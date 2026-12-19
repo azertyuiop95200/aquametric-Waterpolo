@@ -3667,6 +3667,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (capture) dans `premium-product.js` : à la première ouverture, même essai (largeur naturelle gardée seulement si elle
   tient). Chromium 390 px (tableau injecté) : court → 318 px ; nom long insécable → 720 px gardés (1273 px de contenu).
   Test ajouté à `tests/test_video_parts_table_mobile_p2_684.py`.
+- [x] **P2-691** (passage 380, sonde entrée 2 : timeline XML Sportscode en anglais) Repères de période COURTS
+  (bouton « Q1 » / « Q2 » tapé au début de la période, durée nulle ou de quelques secondes, au lieu d'un segment tenu
+  toute la période) : toutes les actions étaient rejetées « periode manquante » (import entier refusé), et un repère
+  de durée nulle devenait lui-même une action rejetée. `timeline_xml._period_starts` : si TOUS les repères font
+  ≤ 60 s et que leurs numéros croissent avec le temps vidéo, chaque repère ouvre sa période jusqu'au suivant (ordre
+  posé par le codeur, jamais un calcul de durée) ; dit « à vérifier si un repère a été posé en retard » ; action avant
+  le 1er repère = toujours rejetée ; ordre incohérent ou mélange long / court = règle d'inclusion P2-139 inchangée ;
+  libellé « Period » de l'action prioritaire. Fin illisible (`inf`) : jamais un repère (P1-293 intact).
+  `tests/test_timeline_period_start_markers_p2_691.py` (5 tests, 4 échouent sans le correctif).
 - [x] **P2-689** (passage 377, piste des passages 375–376) Une ligne rejetée à l'import de stats ne pouvait être
   corrigée qu'en modifiant le fichier puis en le réimportant. FAIT : `analytics/app_bridge.REJECTED_ROWS` (ContextVar,
   aucun effet si non posé) ← `_merge_rows` range les champs bruts de chaque ligne ; `rejected_row_for(message, …)` ;
@@ -12449,3 +12458,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde de l'entrée 1 de bout en bout avec vidéo synthétique ffmpeg + suivi (`/suivi`) à 360 px, ou import
   JSON / XML Sportscode avec groupes inhabituels.
+
+
+### 2026-12-19 ~07:40–08:20 UTC (passage 380)
+- Audit : CI de main verte (897a1db) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde entrée 2 (timeline XML Sportscode anglais : groupes Team / Player « 7 - Durand » / Outcome Goal-Saved-Off
+  Target / Situation « Man Up », Penalty, Turnover, Exclusion) : sans chrono → refus honnête et expliqué (juste) ;
+  avec « Clock » mais repères Q1 / Q2 courts → import entier refusé « periode manquante » : défaut → **P2-691** traité.
+  Après correctif : 7 événements, Lyon 2 – 1 Nice, supériorité 1/1, penalty compté, « périodes 3, 4 sans événement »
+  signalé.
+- Tests : 5 ajoutés ; ciblés timeline / XML (37 fichiers, 361 tests) passés ; suite complète : voir CI.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : message de refus quand des repères de période existent mais sont dans un ordre incohérent (aujourd'hui
+  consigne générique « ajouter des groupes Period ») ; sonde entrée 1 avec vidéo synthétique + `/suivi` à 360 px.

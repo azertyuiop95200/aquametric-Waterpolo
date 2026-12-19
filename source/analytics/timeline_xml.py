@@ -108,6 +108,21 @@ def _reparse_8bit(data):
         return None
 
 
+def _period_starts(markers):
+    """P2-691 : repères de période tous COURTS (≤ MAX_CLIP_S : bouton tapé, pas segment tenu), un par période, numéros
+    croissants avec le temps vidéo -> [(début, période)] ; sinon None (segments longs, mélange, ordre incohérent,
+    prolongation non numérotée : rien n'est daté par l'ordre)."""
+    if not markers or any(b - a > MAX_CLIP_S for a, b, _ in markers):
+        return None
+    ordered = sorted((a, p) for a, _, p in markers)
+    if not all(p.isdigit() for _, p in ordered):
+        return None
+    numbers = [int(p) for _, p in ordered]
+    if any(x >= y for x, y in zip(numbers, numbers[1:])):
+        return None
+    return ordered
+
+
 def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) -> str:
     """Export XML -> texte CSV (une ligne par instance, triées par début). ValueError si illisible ou vide.
 
@@ -163,6 +178,10 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
             # P2-139 : segment « Q1 » / « 2nd Quarter » couvrant une période : pas une action ; sert à dater les actions.
             markers.append((start, end, period))
             continue
+        if period and start is not None and end is not None and end <= start:
+            # P2-691 : repère ponctuel « Q2 » (bouton tapé au début de la période, durée nulle) : pas une action non plus.
+            markers.append((start, start, period))
+            continue
         rows.append((number, start, code, values, notes))
         if start is not None and end is not None and CLIP_S <= end - start <= MAX_CLIP_S:
             clips.append(end - start)
@@ -195,13 +214,20 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
     note_group = next((g for g in groups if mapped.get(g) == 'note'), None)
     period_group = next((g for g in groups if mapped.get(g) == 'periode'), None)
     marker_period = {}
+    starts_mode = _period_starts(markers)
     if markers:
         from analytics.app_bridge import _period_label
         contradictions = []
         for number, start, _, values, _ in rows:
             if start is None:
                 continue
-            inside = {p for a, b, p in markers if a <= start <= b}
+            if starts_mode:
+                # P2-691 : repères COURTS seulement, périodes croissantes dans le temps vidéo : chaque repère ouvre sa
+                # période jusqu'au repère suivant (ordre des repères posés par le codeur, jamais un calcul de durée).
+                inside = {p for a, p in starts_mode if a <= start}
+                inside = {max(inside, key=int)} if inside else set()
+            else:
+                inside = {p for a, b, p in markers if a <= start <= b}
             labelled = values.get(period_group) if period_group else None
             if labelled:
                 # Libellé « Period » de l'action : il fait foi, mais s'il contredit le segment de période qui
@@ -218,7 +244,12 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
             notices.append(f"{n} action{'s' if n > 1 else ''} dont le libellé de période contredit le segment de période "
                            f"de la timeline (ex. début {_fr(first[0])} s : libellé {first[1]}, segment {first[2]}) — "
                            "le libellé de l'action est gardé, à vérifier")
-        if notices is not None and marker_period:
+        if notices is not None and marker_period and starts_mode:
+            n = len(marker_period)
+            notices.append(f"{n} action{'s' if n > 1 else ''} sans période datée{'s' if n > 1 else ''} par les repères de "
+                           f"début de période de la timeline ({', '.join(p for _, p in starts_mode)} : chaque repère "
+                           "ouvre sa période jusqu'au suivant) — à vérifier si un repère a été posé en retard")
+        elif notices is not None and marker_period:
             n = len(marker_period)
             notices.append(f"{n} action{'s' if n > 1 else ''} sans période datée{'s' if n > 1 else ''} par les segments "
                            f"de période de la timeline ({', '.join(sorted({p for *_, p in markers}))}) — à vérifier si un segment déborde")
