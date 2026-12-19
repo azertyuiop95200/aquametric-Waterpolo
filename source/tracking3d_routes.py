@@ -967,7 +967,9 @@ def copy_stage(job_id: int, request: Request, db: Session = Depends(get_db)):
     out.mkdir(parents=True, exist_ok=True)
     copied = []
     for src in (d / "resultats" / "etape_ballon.pkl", d / "camera_track.json", d / "resultats" / "evenements.csv",
-                d / "resultats" / "resume.json", d / "resultats" / "effectif.json"):
+                d / "resultats" / "resume.json", d / "resultats" / "effectif.json",
+                d / "actions_avis.jsonl", d / "joueuses_avis.jsonl", d / "numeros_avis.jsonl",
+                d / "ballon_avis.jsonl", d / "test_complet.jsonl"):
         if src.exists():
             shutil.copyfile(src, out / src.name)
             copied.append([src.name, src.stat().st_size])
@@ -1102,7 +1104,10 @@ def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: in
         i = 0
     if not rows:
         raise HTTPException(status_code=404, detail="aucune action (analyse à faire)")
-    done = {a.get("i") for a in _jsonl(d / "actions_avis.jsonl")} if k0 < 0 else set()
+    # R53 : une action déjà jugée est reconnue par son instant (la liste change à chaque recalcul)
+    judged = [int(a["frame_debut"]) for a in _jsonl(d / "actions_avis.jsonl") if a.get("frame_debut") not in (None, "")]
+    done = {k for k, r in enumerate(rows) if any(abs(int(r.get("frame_debut") or -99) - f) <= 3 for f in judged)} \
+        if k0 < 0 else set()
     if i < 0:
         # tirs d'abord (les plus importants), puis le reste, dans l'ordre du temps
         order = sorted(range(len(rows)), key=lambda k: (rows[k].get("type") != "tir", float(rows[k].get("t_debut_s") or 0)))
