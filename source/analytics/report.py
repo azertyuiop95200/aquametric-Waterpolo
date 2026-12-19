@@ -1359,6 +1359,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         """Comme ``nv`` et « – » aussi quand ces actions de l'équipe sont codées sans joueuse (P1-103, P1-104)."""
         return value if nv(value, *types) is not None and player_stat_measured(S, team, types, provoked, received) else None
 
+    def loss_cell(v, n30):
+        """P2-677 : pertes de la joueuse, avec la part de dépassements des 30 s quand il y en a (« 2 (30 s : 1) »)."""
+        if v is None or not n30:
+            return cell(v)
+        tip = f'dont {n30} dépassement{"s" if n30 > 1 else ""} des 30 s'
+        return f'<td data-v="{v}" title="{tip}">{g(v)} <small>(30 s : {n30})</small></td>'
+
     def row(t, j, c):
         shots_ok = player_stat_measured(S, t, ('tir',))
         attempts_ok = shots_ok and shots_measured(S, t)  # P1-243, P1-251
@@ -1369,7 +1376,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') and attempts_ok else None, p0) + cell(c.get('passes_dec', 0) if player_stat_measured(S, t, (), assist=True) else None)
                 + cell(pv(c.get('excl_provoquees', 0), t, 'exclusion', provoked=True)) + cell(pv(c.get('exclusion', 0), t, 'exclusion'))
                 + (f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' if fouls_ok else cell(None))
-                + cell(pv(c.get('interception', 0), t, 'interception')) + cell(pv(c.get('perte', 0), t, 'perte'))
+                + cell(pv(c.get('interception', 0), t, 'interception')) + loss_cell(pv(c.get('perte', 0), t, 'perte'), c.get('pertes_30s', 0))
                 + cell(pv(c.get('contre', 0), t, 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, p0)
                 + cell(pv(c.get('passes', 0), t, 'passe')) + cell(pv(c.get('passes_recues', 0), t, 'passe', received=True)) + cell(pv(c.get('duels_gagnes', 0), t, 'duel')) + cell(pv(c.get('faute', 0), t, 'faute'))
                 + cell(pv(c.get('penalties_obtenus', 0), t, 'penalty_concede', provoked=True))

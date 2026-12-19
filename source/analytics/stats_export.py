@@ -186,6 +186,7 @@ def players_csv(S):
     # colonne (fautes peut-être non codées, jamais 0 supposé).
     if foul_periods:
         foul_periods = sorted(set(foul_periods) | set(S.get('periodes') or []))
+    header += ['pertes_30s']  # P2-677 : dont pertes par dépassement des 30 s (avant « nom » et les fautes par période)
     header += ['nom']  # P2-230 : nom lu dans les fichiers importés (vide si seul le bonnet est connu)
     header += [f'fautes_perso_p{p}' for p in foul_periods]  # P2-40, en fin de ligne (compatibilité)
     rows = [header]
@@ -208,6 +209,8 @@ def players_csv(S):
                       or (s == 'penalty' and S.get('tirs_penalty_codes')))  # P1-376 : penalties toujours mesurés
                  and (k == 'buts' or shots_measured(S, team)) else ''
                  for s in SITUATIONS for k in ('buts', 'tirs')]
+        line.append(_fmt(c.get('pertes_30s', 0)) if _measured(S, {'perte'}) and _player_measured(S, team, 'perte', {'perte'})
+                    else '')  # P2-677 : vide quand les pertes ne sont pas codées (jamais 0 supposé)
         line.append((S.get('noms_joueuses') or {}).get((team, player), ''))
         # P1-335 : exclusions de l'équipe non codées (l'autre en a 6 ou plus, elle aucune) -> fautes par période inconnues.
         foul_known = team not in (S.get('exclusions_un_seul_cote') or {})

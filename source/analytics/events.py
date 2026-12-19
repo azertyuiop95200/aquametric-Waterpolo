@@ -762,6 +762,8 @@ def compute(events, pool=None, team_names=None):
                 P[k]['cadres'] += e['issue'] in ('but', 'arret')
             elif e['type'] in ('exclusion', 'perte', 'interception', 'contre', 'sprint', 'penalty_concede', 'faute'):
                 P[k][e['type']] += 1
+                if e['type'] == 'perte' and e['issue'] == 'fin_30s':
+                    P[k]['pertes_30s'] += 1  # P2-677 : dont dépassements des 30 s (raison codée sur la ligne perte)
             elif e['type'] == 'passe':
                 P[k]['passes'] += 1
                 P[k]['passes_ok'] += e['issue'] == 'reussie'
