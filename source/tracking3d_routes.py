@@ -975,6 +975,146 @@ def measure_numbers(job_id: int, request: Request, db: Session = Depends(get_db)
             "par_numero": {k: f"{a}/{b}" for k, (a, b) in sorted(per.items())}}
 
 
+def _events_rows(d):
+    import csv as _csv
+    f = d / "resultats" / "evenements.csv"
+    if not f.exists():
+        return []
+    with open(f, encoding="utf-8-sig") as fh:
+        return list(_csv.DictReader(fh, delimiter=";"))
+
+
+@router.get("/tracking-3d/jobs/{job_id}/action-clip")
+def action_clip(job_id: int, request: Request, i: int = -1, db: Session = Depends(get_db)):
+    """R52 : courte séquence d'images autour d'une action candidate (passe, tir, perte…) pour la valider.
+    i = -1 : la prochaine action pas encore jugée."""
+    import base64
+    import pickle
+    import cv2
+    import numpy as np
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    rows = _events_rows(d)
+    if not rows:
+        raise HTTPException(status_code=404, detail="aucune action (analyse à faire)")
+    done = {a.get("i") for a in _jsonl(d / "actions_avis.jsonl")}
+    if i < 0:
+        # tirs d'abord (les plus importants), puis le reste, dans l'ordre du temps
+        order = sorted(range(len(rows)), key=lambda k: (rows[k].get("type") != "tir", float(rows[k].get("t_debut_s") or 0)))
+        i = next((k for k in order if k not in done), -1)
+        if i < 0:
+            return {"fini": True, "bilan": _actions_score(d)}
+    e = rows[i]
+    c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
+    f0, st, fs = c["f_start"], c["stride"], c["fps_src"]
+    a, b = int(f0 + int(e["frame_debut"]) * st), int(f0 + int(e["frame_fin"]) * st)
+    a0, b1 = max(0, a - int(0.8 * fs)), b + int(1.2 * fs)
+    frames = np.linspace(a0, b1, 14).astype(int)
+    from tracking3d.video import open_video
+    cap = open_video(_video_path(job))
+    imgs = []
+    cap.set(cv2.CAP_PROP_POS_FRAMES, int(frames[0]))
+    pos = int(frames[0])
+    for fr in frames:
+        while pos < fr:
+            cap.grab()
+            pos += 1
+        ok, img = cap.read()
+        pos += 1
+        if not ok:
+            break
+        small = cv2.resize(img, (800, int(img.shape[0] * 800 / img.shape[1])), interpolation=cv2.INTER_AREA)
+        if a <= fr <= b:
+            cv2.rectangle(small, (0, 0), (small.shape[1] - 1, small.shape[0] - 1), (0, 200, 255), 4)
+        imgs.append(base64.b64encode(cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode())
+    cap.release()
+    return {"i": i, "total": len(rows), "jugees": len(done), "action": e, "images": imgs,
+            "bilan": _actions_score(d)}
+
+
+def _jsonl(f):
+    out = []
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                pass
+    return out
+
+
+def _actions_score(d):
+    """% d'actions justes par type proposé, et issue des tirs juste, d'après les avis enregistrés."""
+    by = {}
+    for a in _jsonl(d / "actions_avis.jsonl"):
+        t = a.get("type_propose") or "?"
+        x = by.setdefault(t, {"jugees": 0, "justes": 0, "issue_juste": 0, "issue_jugee": 0})
+        x["jugees"] += 1
+        x["justes"] += a.get("type_reel") == t
+        if t == "tir" and a.get("issue_reelle"):
+            x["issue_jugee"] += 1
+            x["issue_juste"] += a.get("issue_reelle") == a.get("issue_proposee")
+    for x in by.values():
+        x["justes_pct"] = round(100 * x["justes"] / max(1, x["jugees"]))
+        if x["issue_jugee"]:
+            x["issue_juste_pct"] = round(100 * x["issue_juste"] / x["issue_jugee"])
+    return by
+
+
+@router.post("/tracking-3d/jobs/{job_id}/action-avis")
+async def action_answer(job_id: int, request: Request, db: Session = Depends(get_db)):
+    import time as _time
+    job = _job(db, _user(request, db), job_id)
+    b = await request.json()
+    rows = _events_rows(_dir(job))
+    i = int(b["i"])
+    e = rows[i] if 0 <= i < len(rows) else {}
+    row = {"i": i, "quand": _time.strftime("%Y-%m-%d %H:%M:%S"), "frame_debut": e.get("frame_debut"),
+           "type_propose": e.get("type"), "issue_proposee": e.get("issue") or None,
+           "type_reel": b.get("type_reel"), "issue_reelle": b.get("issue_reelle"), "note": b.get("note")}
+    with open(_dir(job) / "actions_avis.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return _actions_score(_dir(job))
+
+
+_ACTIONS_HTML = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Vérifier les actions</title>
+<style>body{font-family:system-ui,sans-serif;margin:16px;background:#f4f7fa;color:#14212e}
+img{max-width:100%;border-radius:6px}button{font-size:15px;margin:3px;padding:7px 12px;border-radius:6px;border:1px solid #9ab;background:#fff;cursor:pointer}
+button.on{background:#0a6ebd;color:#fff}.row{margin:8px 0}#info{font-weight:600}#sc{color:#5b6b7a}</style></head><body>
+<h2>Vérifier les actions détectées</h2>
+<p>La séquence passe en boucle ; le cadre orange = pendant l'action. Indique ce qui s'est vraiment passé, puis « Valider ».</p>
+<div id="info">Chargement…</div><img id="im"><div id="pos"></div>
+<div class="row">Action réelle : <span id="types"></span></div>
+<div class="row">Issue du tir : <span id="issues"></span></div>
+<div class="row"><button onclick="send()" style="background:#1a8a4a;color:#fff">Valider (Entrée)</button>
+<button onclick="load()">Passer</button></div><div id="sc"></div>
+<script>
+const JOB=__JOB__;let D=null,ti=0,timer=null,typ=null,iss=null;
+const TYPES=['passe','tir','perte/interception','rien (fausse action)'],ISS=['but','arrêt','hors cadre','contré','autre'];
+function mk(id,list,cb){const s=document.getElementById(id);s.innerHTML='';list.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.onclick=()=>{cb(v);[...s.children].forEach(x=>x.classList.toggle('on',x===b));};s.appendChild(b);});}
+async function load(){clearInterval(timer);document.getElementById('info').textContent='Chargement…';
+const r=await fetch('/tracking-3d/jobs/'+JOB+'/action-clip');D=await r.json();
+if(D.fini){document.getElementById('info').textContent='Toutes les actions sont jugées.';score(D.bilan);return;}
+const a=D.action;typ=a.type;iss=a.issue||null;
+document.getElementById('info').textContent=`Action ${D.i+1}/${D.total} — proposé : ${a.type}${a.issue?' ('+a.issue+')':''} · équipe ${a.equipe||'?'} · ${a.vitesse_kmh||'?'} km/h · ${a.t_debut_s}s`;
+mk('types',TYPES,v=>typ=v);mk('issues',ISS,v=>iss=v);
+[...document.getElementById('types').children].forEach(b=>b.classList.toggle('on',b.textContent===typ));
+[...document.getElementById('issues').children].forEach(b=>b.classList.toggle('on',b.textContent===iss));
+ti=0;timer=setInterval(()=>{document.getElementById('im').src='data:image/jpeg;base64,'+D.images[ti%D.images.length];ti++;},180);score(D.bilan);}
+function score(b){document.getElementById('sc').textContent=Object.entries(b||{}).map(([k,v])=>`${k} : ${v.justes_pct}% justes (${v.jugees})`+(v.issue_juste_pct!=null?`, issue juste ${v.issue_juste_pct}%`:'')).join(' · ');}
+async function send(){if(!D||D.fini)return;await fetch('/tracking-3d/jobs/'+JOB+'/action-avis',{method:'POST',headers:{'Content-Type':'application/json'},
+body:JSON.stringify({i:D.i,type_reel:typ==='rien (fausse action)'?'rien':typ,issue_reelle:typ==='tir'?iss:null})});load();}
+document.addEventListener('keydown',e=>{if(e.key==='Enter')send();});load();
+</script></body></html>"""
+
+
+@router.get("/tracking-3d/actions-verif", response_class=HTMLResponse)
+def actions_page(request: Request, job: int, db: Session = Depends(get_db)):
+    """R52 : page de validation des actions (passes, tirs et leur issue, pertes) sur de courtes séquences."""
+    _job(db, _user(request, db), job)
+    return HTMLResponse(_ACTIONS_HTML.replace("__JOB__", str(int(job))))
+
+
 @router.get("/tracking-3d/jobs/{job_id}/calage-essai")
 def calib_trial(job_id: int, request: Request, frame: int, k1: float = None, cx: float = None, cy: float = None,
                 cz: float = None, bouts: float = 0.0, complet: int = 0, brut: int = 0, db: Session = Depends(get_db)):
