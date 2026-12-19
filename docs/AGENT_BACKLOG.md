@@ -3462,6 +3462,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   531 tests de détection / suivi passés. `tests/test_detect_big_blob_speed_p1_695.py` (3 tests, 2 échouent sans le
   correctif). Reste : calibration automatique ~27 s par plage (moindres carrés `autocalib.py::res`, coût fixe).
 
+- [x] **P1-700 Pas d'analyse 1 s : une image manquée retirait toute une piste de la « distance suivie »** (passage
+  384, sonde de bout en bout SANS simulation : `synthetic_autocalib_video` 12 s + 12 joueuses, import réel
+  `POST /matches`, `/suivi/lancer` au pas 1 s). Suivi excellent (12 pistes, positions à ≤ 0,4 m, distance par piste à
+  2 % près) mais rapport « distance suivie » 36 m pour l'équipe B au lieu de 42 m : une piste à 11 points (une image
+  manquée = trou de 2 s) était coupée par `analytics/spatial._segments` (trou > 1 s), le pas de 2 s rejeté, la piste
+  tombait à 9 s < 10 s et sortait du total. FAIT : trou toléré = une image manquée quel que soit le pas
+  (`spatial.max_gap_s` : max(1 s, 2 × pas médian)) ; contrôle de vitesse inchangé sur ce pas ; pas 0,2 / 0,5 s
+  inchangés. Test `tests/test_track_gap_step_p1_700.py` (4 tests, 2 échouent sans le correctif).
+
 - [x] **P1-698 Vidéo en plusieurs fichiers : écart de calibration automatique présenté comme « mesurable »** (passage
   383, sonde entrée 2 « deux fichiers vidéo -> /suivi/lancer » SANS simulation : 2 × 20 s, calibration automatique
   par partie réussie, 12,0 joueuses par image, 147 m par équipe pour ~153 m de vérité). `_run_parts` déduisait

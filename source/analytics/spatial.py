@@ -119,13 +119,24 @@ def _smooth(v, k):
 JUMP_TOL = 1.0           # m : marge de bruit de détection tolérée au-delà de MAX_SPEED*dt avant de couper la piste
 
 
-def _segments(a):
-    """P1-292 : coupe une piste aux sauts impossibles et aux trous (> 1 s) mesurés sur les positions BRUTES.
+GAP_S = 1.0              # s : trou toléré entre deux positions d'une piste (une image manquée au pas 0,5 s)
+
+
+def max_gap_s(step_s):
+    """P1-700 : trou toléré entre deux positions consécutives d'une piste. Au pas 1 s (« plus rapide », page Suivi),
+    UNE seule image manquée faisait un trou de 2 s : la piste était coupée, le pas perdu, et une piste de 11 s passait
+    sous 10 s et disparaissait de la « distance suivie » (sonde passage 384 : 36 m affichés pour 42 m suivis). Une image
+    manquée est tolérée quel que soit le pas (le contrôle de vitesse reste appliqué sur ce pas)."""
+    return max(GAP_S, 2.0 * float(step_s or 0.0)) + 1e-6
+
+
+def _segments(a, max_gap=GAP_S):
+    """P1-292 : coupe une piste aux sauts impossibles et aux trous (> ``max_gap``) mesurés sur les positions BRUTES.
     Lisser avant de rejeter étalait un changement d'identité (saut de 6 m en un pas) sur plusieurs pas « plausibles » :
     les 6 m étaient comptés en distance et en sprint, sans aucun rejet. Renvoie (segments, nombre de pas coupés)."""
     dt = np.diff(a[:, 0])
     dd = np.hypot(np.diff(a[:, 1]), np.diff(a[:, 2]))
-    cut = (dt > 1.0) | (dd > MAX_SPEED * np.maximum(dt, 0) + JUMP_TOL)
+    cut = (dt > max_gap) | (dd > MAX_SPEED * np.maximum(dt, 0) + JUMP_TOL)
     bounds = [0] + [i + 1 for i in np.flatnonzero(cut)] + [len(a)]
     return [a[lo:hi] for lo, hi in zip(bounds, bounds[1:])], int(cut.sum())
 
@@ -178,8 +189,10 @@ def track_physics(tracks, smooth=None):
         if len(pts) < 3:
             continue
         a = np.asarray(pts, float)
-        segs, cuts = _segments(a)
-        win = smooth or smooth_window(float(np.median(np.diff(a[:, 0]))))
+        step = float(np.median(np.diff(a[:, 0])))
+        gap = max_gap_s(step)
+        segs, cuts = _segments(a, gap)
+        win = smooth or smooth_window(step)
         vs, dts, oks, rejets = [], [], [], cuts
         for seg in segs:
             if len(seg) < 2:
@@ -187,7 +200,7 @@ def track_physics(tracks, smooth=None):
             k = min(win, len(seg))
             xs, ys = _smooth(seg[:, 1], k), _smooth(seg[:, 2], k)
             dt = np.diff(seg[:, 0]); dd = np.hypot(np.diff(xs), np.diff(ys))
-            ok = (dt > 0) & (dt <= 1.0)
+            ok = (dt > 0) & (dt <= gap)
             v = np.where(ok, dd / np.where(dt > 0, dt, 1), 0)
             ok &= v <= MAX_SPEED
             rejets += int((~ok).sum())
