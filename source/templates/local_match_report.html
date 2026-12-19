@@ -179,7 +179,7 @@
       <tr><th>Partie</th><th class="n">Buts détectés</th>{% for t in data.teams %}<th class="n">Possession {{ t.nom }}</th><th class="n">Passes</th><th class="n">Tirs</th><th class="n">Pertes</th>{% endfor %}<th>Précision des positions</th></tr>
       {% for q in data.quarters %}
       <tr><td><b>{{ q.label }}</b>{% if not export %}<br><a href="/tracking-3d/jobs/{{ q.job_id }}" style="font-size:12px">reconstitution 3D</a>{% endif %}</td>
-        {% set sq = (ch.score_estime_par_partie or {}).get(q.label, {}) %}
+        {% set sq0 = (ch.score_estime_par_partie or {}).get(q.label, {}) %}{% set sq = {} %}{% for t in data.teams %}{% set _ = sq.update({t.nom: [sq0.get(t.nom, 0) or 0, (q.par_equipe[t.nom].buts if q.par_equipe and q.par_equipe.get(t.nom) else 0)]|max}) %}{% endfor %}
         <td class="n">{% if q.ok %}{% for t in data.teams %}{{ sq.get(t.nom, 0) }}{% if not loop.last %} – {% endif %}{% endfor %}{% else %}—{% endif %}</td>
         {% if q.ok %}
           {% set tot = (q.par_equipe.values()|map(attribute='possession_s')|sum) %}
