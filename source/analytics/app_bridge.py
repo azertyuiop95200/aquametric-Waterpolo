@@ -3131,6 +3131,13 @@ def _type_with_issue(type_value, issue, situation=''):
                     return type_value, issue, situation  # contradiction : jamais tranchée
                 return head, found, situation
             ambiguous = _vocab('_'.join(rest), ISSUE_SYNONYMS) if rest else ''
+            if ambiguous in _FAILED_SHOT_WORDS and row_issue:
+                # P2-676 : « Tir (revers) - Raté » + issue : issue non-but = tir de revers avec cette issue (comme P2-667) ;
+                # « But » (contradiction) ou issue ambiguë = refus « tir raté : … préciser l'issue » (avant « type
+                # inconnu »), comme « Tir - Raté » + « But » (P2-396). Jamais tranché.
+                if row_issue in SHOT_ISSUES - {'but'}:
+                    return head, issue, situation
+                return 'tir_rate', issue, situation
             if ambiguous in AMBIGUOUS_SHOT_ISSUES and not row_issue:
                 # P2-664 : « Tir (revers) - Raté », « Tir de revers raté » : avant « type inconnu », alors que « Tir -
                 # Raté » et « Tir (revers) » + issue « Raté » sont refusés AVEC la raison (arrêté ou hors cadre ?). L'issue
@@ -3154,7 +3161,7 @@ def _type_with_issue(type_value, issue, situation=''):
             if not (found or row_issue in SHOT_ISSUES):
                 continue  # situation seule sans issue de tir : rien n'est deviné
             return head, found or issue, sit or situation
-        if head == 'tir' and rest and (not row_issue or row_issue in SHOT_ISSUES - {'but'}):
+        if head == 'tir' and rest:
             # P2-666 : « Shot - Missed or saved », « Tir 6c5 - Raté », « Tir - Raté - CA » : avant « type inconnu ». Issue
             # ambiguë (seule ou avec une situation connue) rendue à sa colonne : refusée ensuite AVEC la raison.
             for amb_words, sit_words in [(rest, [])] + [(rest[c:], rest[:c]) for c in range(1, len(rest))] + \
@@ -3164,10 +3171,14 @@ def _type_with_issue(type_value, issue, situation=''):
                 if amb in AMBIGUOUS_SHOT_ISSUES and (not sit_words or (sit in SITUATIONS and row_sit in ('', sit))):
                     if not row_issue:
                         return 'tir', amb, sit or situation
-                    if amb in _FAILED_SHOT_WORDS:
+                    if amb in _FAILED_SHOT_WORDS and row_issue in SHOT_ISSUES - {'but'}:
                         # P2-667 : « Tir 6c5 - Raté » + issue « Arrêté » = tir arrêté en 6c5, comme « Tir - Raté » +
                         # « Arrêté » (P2-396). Seulement un « raté » (jamais « cadré », « off »…) et une issue non-but.
                         return 'tir', issue, sit or situation
+                    if amb in _FAILED_SHOT_WORDS:
+                        # P2-676 : « Tir 6c5 - Raté » + « But » (contradiction) ou + « Raté » (issue ambiguë) : avant « type
+                        # inconnu » ; désormais le refus motivé de « Tir - Raté » + « But » (P2-396), jamais tranché.
+                        return 'tir_rate', issue, sit or situation
                     break
     return type_value, issue, situation
 
