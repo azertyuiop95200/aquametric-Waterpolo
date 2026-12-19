@@ -5454,6 +5454,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P3 — nettoyage / optimisation
 
+- [x] **P3-690** (passage 378, sonde Chromium 360/390/414 px) Page « Coder le match » : le journal des actions (8 colonnes,
+  boutons ▶ ✎ ✕ en dernière colonne) faisait 338 px dans un cadre de 336 px (390 px) et de 306 px (360 px) → défilement
+  horizontal, boutons coupés. Marges des cellules du journal réduites sous 420 px (`templates/match_coding.html`) →
+  306/306 et 336/336. `tests/test_coding_journal_mobile_p3_690.py`.
 - [x] **P3-474** (passage 282, lacune du passage 281) `services/simulation` (scouting) : joueuses rapprochées par
   `_norm` (sensible à l'ordre des mots, retirait « wp » / « club » au MILIEU d'un nom de personne) → nouvelle clé
   `_player_key` = `app_bridge.person_key` (« DUPONT Marie » = « Marie Dupont », accents ignorés).
