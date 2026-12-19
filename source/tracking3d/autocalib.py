@@ -644,6 +644,32 @@ def _batched_lm(X0, fun, max_iter=200, tol=1e-12, out_of_range=None):
     return X, cost
 
 
+# P2-715 : deux minima du LM groupé sont la même pose si leurs rotations diffèrent de moins de 0,5° et leurs centres de
+# moins de 5 cm (la plupart des bons départs convergent vers le même minimum).
+POSE_SAME_MIN_DEG = 0.5
+POSE_SAME_MIN_M = 0.05
+
+
+def _distinct_minima(X, order, n):
+    """Les ``n`` premiers indices de ``order`` (triés par coût) qui sont des poses distinctes : la reprise par
+    ``least_squares`` couvre ainsi ``n`` minima différents au lieu de ``n`` copies du meilleur."""
+    kept, mats = [], []
+    for k in order:
+        M = Rot.from_rotvec(X[k, :3]).as_matrix()
+        same = False
+        for j, Mj in zip(kept, mats):
+            if np.linalg.norm(X[k, 3:] - X[j, 3:]) < POSE_SAME_MIN_M:
+                c = np.clip((np.trace(M @ Mj.T) - 1.0) / 2.0, -1.0, 1.0)
+                if np.degrees(np.arccos(c)) < POSE_SAME_MIN_DEG:
+                    same = True
+                    break
+        if not same:
+            kept.append(k); mats.append(M)
+            if len(kept) >= n:
+                break
+    return kept
+
+
 def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
     """Rotation monde -> caméra de référence (M) et centre C : rayons de la ligne d'eau + verticale.
 
@@ -678,7 +704,7 @@ def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
     best = None
     order = np.argsort(cost)
     above = [k for k in order if np.isfinite(cost[k]) and X[k, 5] > 0.5]     # caméra au-dessus de l'eau
-    for k in above[:POSE_POLISH_CANDIDATES]:
+    for k in _distinct_minima(X, above, POSE_POLISH_CANDIDATES):
         s = least_squares(res, X[k], jac=jac)
         if s.x[5] <= 0.5:
             continue

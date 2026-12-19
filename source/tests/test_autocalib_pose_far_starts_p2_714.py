@@ -58,3 +58,47 @@ def test_fewer_residual_calls(monkeypatch):
     monkeypatch.setattr(autocalib, "POSE_MAX_CAMERA_DIST_M", np.inf)
     _pose_from_rope(rays, P, up)
     assert new < 0.7 * calls["n"]
+
+
+# P2-715 : reprises sur des minima DISTINCTS.
+
+def test_distinct_minima_drops_copies_of_the_same_pose():
+    from tracking3d.autocalib import _distinct_minima
+    rv = Rot.from_euler("x", 100, degrees=True).as_rotvec()
+    rv2 = Rot.from_euler("x", 100.2, degrees=True).as_rotvec()       # même pose (0,2°)
+    rv3 = Rot.from_euler("x", 70, degrees=True).as_rotvec()          # autre pose
+    X = np.array([np.r_[rv, 12, -8, 5], np.r_[rv2, 12.01, -8, 5], np.r_[rv, 12, -8, 5.5], np.r_[rv3, 12, -8, 5]])
+    assert _distinct_minima(X, [0, 1, 2, 3], 6) == [0, 2, 3]
+    assert _distinct_minima(X, [0, 1, 2, 3], 2) == [0, 2]
+
+
+def test_same_pose_as_polishing_the_six_best_starts(monkeypatch):
+    """Les 6 meilleurs départs étaient en pratique 6 copies du même minimum : ne reprendre que les minima distincts
+    donne la même pose (et 1 reprise au lieu de 6 sur ces problèmes)."""
+    calls = {"n": 0}
+    real = autocalib.least_squares
+
+    def spy(*a, **k):
+        calls["n"] += 1
+        return real(*a, **k)
+
+    monkeypatch.setattr(autocalib, "least_squares", spy)
+    for seed in range(12):
+        rays, P, up, near = _problem(seed, with_near=bool(seed % 2))
+        w_up = 1.0 if near is not None else 3.0
+        calls["n"] = 0
+        new = _pose_from_rope(rays, P, up, w_up=w_up, near=near)
+        n_new = calls["n"]
+        monkeypatch.setattr(autocalib, "_distinct_minima", lambda X, order, n: list(order[:n]))
+        calls["n"] = 0
+        old = _pose_from_rope(rays, P, up, w_up=w_up, near=near)
+        n_old = calls["n"]
+        monkeypatch.setattr(autocalib, "_distinct_minima", _distinct_minima_real)
+        assert new is not None and old is not None
+        assert np.abs(new[0] - old[0]).max() < 1e-6
+        assert np.abs(new[1] - old[1]).max() < 1e-5
+        assert np.abs(new[2] - old[2]).max() < 1e-4
+        assert 1 <= n_new < n_old
+
+
+_distinct_minima_real = autocalib._distinct_minima

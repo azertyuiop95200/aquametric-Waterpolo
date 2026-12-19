@@ -3760,9 +3760,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   pratique 6 copies du MÊME minimum (tous les meilleurs départs y convergent) -> la reprise ne couvre pas vraiment « une
   caméra sous l'eau rejetée » ; piste : dédoublonner les minima (rotation < 0,5°, centre < 5 cm) avant la reprise (P2-715).
   `tests/test_autocalib_pose_far_starts_p2_714.py` (3 tests : départs lointains abandonnés, même pose, moins d'appels).
-- [ ] **P2-715** (passage 396) Recherche de pose : dédoublonner les minima du LM groupé avant la reprise `least_squares`
-  (voir P2-714) pour que les 6 reprises couvrent des minima distincts ; critère : même pose sur les bancs, et pose
-  trouvée quand le meilleur minimum est sous l'eau mais qu'un minimum distinct valide existe.
+- [x] **P2-715** (passage 396) Recherche de pose : les minima du LM groupé sont dédoublonnés avant la reprise
+  `least_squares` (`_distinct_minima` : même pose si rotation < 0,5° et centre < 5 cm), pour que les 6 reprises couvrent
+  des minima DISTINCTS. Mesuré après P2-714 : sur 12 problèmes, tous les départs valides (au-dessus de l'eau) convergent
+  vers UN seul minimum -> 1 reprise au lieu de 6, même pose (écarts < 1e-6) ; gain de temps négligeable (reprises
+  ~1 % du temps). Les minima « sous l'eau » sont déjà écartés avant la reprise (z ≤ 0,5 m). Tests : 2 ajoutés dans
+  `tests/test_autocalib_pose_far_starts_p2_714.py` (dédoublonnage, même pose qu'avec les 6 meilleurs départs).
 - [x] **P2-713** (passage 395, piste des passages 391–394) Calibration automatique : recherche de pose sur la ligne
   d'eau (`_pose_from_rope` -> `_batched_lm`, ~1,8 s par plage de 30 s) : `einsum` non optimisé = 30 % du temps. FAIT :
   `_rope_residuals` et les équations normales du LM groupé par `matmul` (BLAS) : résidus identiques à 1e-12 près,
@@ -12905,8 +12908,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (cd63544) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
   P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P1-644 et P2-202 inchangés.
 - **P2-714** : départs « caméra à l'infini » de la recherche de pose abandonnés (même pose, ~2× moins d'appels).
-- Nouvelle lacune : **P2-715** (reprises `least_squares` sur 6 copies du même minimum).
-- Tests : 3 ajoutés ; ciblés calibration / tracking3d : 232 passés ; suite complète : CI GitHub sur `agent/p2-714`.
+- **P2-715** (lacune trouvée ce passage) : reprises `least_squares` sur des minima distincts (même pose).
+- Tests : 5 ajoutés ; ciblés calibration / tracking3d : 232 passés (P2-714) + 11 (P2-715) ; suite complète : CI GitHub
+  sur `agent/p2-714` puis `agent/p2-715`.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : P2-715, `camera_motion._match`.
+  à défaut : `camera_motion._match` (à décider sur vraie vidéo), P3-1.
