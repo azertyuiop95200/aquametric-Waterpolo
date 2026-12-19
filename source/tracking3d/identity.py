@@ -932,8 +932,18 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
             continue
         label[ci] = k
         occ.append((a, b))
-    # R77 : pas de numéro par défaut pour la gardienne (elle peut être remplacée par la n°13, cas de Marseille) :
-    # son numéro doit être lu ou donné ; sinon elle reste « gardienne non identifiée » et va dans la liste à étiqueter
+    # R77 : pas de numéro par défaut pour la gardienne (elle peut être remplacée par la n°13, cas de Marseille).
+    # R78 : logique de la gardienne : une seule par équipe dans l'eau. Un morceau de gardienne non lu prend le
+    # numéro de la gardienne lue la plus proche dans le temps (même équipe) ; entre deux lectures différentes
+    # (remplacement), la coupure se fait au plus près. Sans aucune lecture dans le quart-temps : non identifiée.
+    gk_read = {}
+    for ci in range(len(final)):
+        if gk_of[ci] and label[ci]:
+            gk_read.setdefault(team_of[ci], []).append((span[ci][0], span[ci][1], label[ci]))
+    for ci in range(len(final)):
+        if gk_of[ci] and not label[ci] and gk_read.get(team_of[ci]):
+            a, b = span[ci]
+            label[ci] = min(gk_read[team_of[ci]], key=lambda t: max(t[0] - b, a - t[1], 0))[2]
     n = len(next(iter(players.values()))["traj"]) if players else 0
     assign = {pid: np.zeros(n, int) for pid in players}
     for ci, ch in enumerate(final):
