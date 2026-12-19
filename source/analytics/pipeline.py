@@ -114,6 +114,16 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
         t += step_s
     cap.release()
 
+    usable = sum(1 for c in colours if c is not None)
+    if usable < 4:   # P2-694 : raison et marche à suivre au lieu de « Pas assez de têtes… » seul
+        seen = len(raw)
+        lost_note = f", caméra non suivie sur {lost} image(s)" if lost else ""
+        raise ValueError(
+            f"Pas assez de joueuses repérées dans le bassin pour séparer les deux équipes : {usable} tête(s) "
+            f"exploitable(s) sur {seen} image(s) analysée(s) de {_fr(float(start_s), '.0f')} à "
+            f"{_fr(float(end_s), '.0f')} s{lost_note} (il en faut au moins 4). Choisissez une plage de jeu en plan "
+            "large où des joueuses sont dans l'eau (pas un temps mort, une coupure ou un plan serré), ou vérifiez "
+            "que la vidéo montre bien le match.")
     model = fit_team_colours(colours)
     frames = []
     for r in raw:

@@ -3676,6 +3676,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le 1er repère = toujours rejetée ; ordre incohérent ou mélange long / court = règle d'inclusion P2-139 inchangée ;
   libellé « Period » de l'action prioritaire. Fin illisible (`inf`) : jamais un repère (P1-293 intact).
   `tests/test_timeline_period_start_markers_p2_691.py` (5 tests, 4 échouent sans le correctif).
+- [x] **P2-694** (passage 382, sonde entrée 1 « vidéo + /suivi » de bout en bout, calibration automatique RÉELLE sur
+  `tests/synthetic_autocalib_video.py`) Plage sans joueuse dans l'eau (temps mort, plan vide) : calibration réussie
+  (écart 0,02 m) puis échec affiché « Suivi impossible : Pas assez de têtes pour apprendre les couleurs d'équipe. »
+  — incompréhensible et sans marche à suivre. FAIT : `analytics/pipeline.run` donne le nombre de têtes exploitables,
+  d'images analysées, la plage, les images où la caméra est perdue, le minimum requis (4) et quoi faire (plage de jeu
+  en plan large). `tests/test_tracking_no_players_p2_694.py` (2 tests, le 1er échoue sans le correctif). Sonde Chromium
+  360 / 390 px de /suivi, résultat, /statistiques, /codage, /tracking3d du même match : aucun débordement de page.
 - [x] **P2-693** (passage 381, sonde entrée 2 « JSON ») Export JSON dont les actions sont rangées par groupe
   (`{"periods": [{"period": 1, "events": [...]}, ...]}`, ou `[{"team": "Lyon", "actions": [...]}]`) : tout le fichier
   était refusé « colonnes obligatoires absentes : chrono, equipe, type » (le groupe lu comme une action). FAIT :
@@ -12499,3 +12506,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde entrée 1 avec vidéo synthétique + `/suivi` à 360 px.
+
+
+### 2026-12-19 ~09:40–10:20 UTC (passage 382)
+- Audit : CI de main en cours (d8d8d26) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31),
+  P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde entrée 1 de bout en bout (POST /matches avec vidéo, /suivi/lancer SANS simulation) : la vidéo
+  `synthetic_pool_video` n'a pas de ligne d'eau rouge/jaune → refus honnête de la calibration automatique (juste) ;
+  `synthetic_autocalib_video` (sans joueuse) → calibration réussie puis message d'échec obscur → **P2-694** traité.
+- Tests : 2 ajoutés ; ciblés suivi / pipeline / autocalib : 15 passés ; suite complète : CI GitHub.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : banc de bout en bout combinant `synthetic_autocalib_video` (décor + ligne d'eau) et joueuses de
+  `synthetic_pool_video`, pour éprouver calibration automatique + suivi + rapport sans aucune simulation.
