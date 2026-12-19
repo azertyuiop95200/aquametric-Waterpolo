@@ -3655,6 +3655,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tableau des joueuses du rapport : cellule « Pertes » = « 2 (30 s : 1) » + infobulle quand il y en a ; tableur joueurs
   (`stats_export.players_csv`) : colonne `pertes_30s` juste avant `nom` (les colonnes finales `nom` / `fautes_perso_p*`
   gardent leur place), vide quand les pertes de l'équipe ne sont pas mesurées. `tests/test_player_shot_clock_losses_p2_677.py` (3).
+- [x] **P2-678** (passage 373, sonde) Case type qui dit déjà l'issue / la situation du tir, contredite par la colonne :
+  « Tir - Hors cadre » + « Arrêt », « Tir - Poteau » / « Palo » + « But », « Tir - Contré » + « But », « Tir 6c5 - But »
+  + « Hors cadre », « Fastbreak goal » + « Arrêt » ou situation « 6c5 » → « type inconnu » (rien à corriger visible).
+  FAIT : `_type_with_issue(..., conflicts=)` et le bloc `COMPOSITE_TYPES` de `_clean_rows` notent la contradiction ; à la
+  fin de la lecture, si le type reste inconnu, refus « case type « … » (issue X) contredit la colonne issue « Y » — à
+  corriger ». Jamais tranché ; lectures cohérentes inchangées. `tests/test_type_cell_contradiction_p2_678.py` (12, 8
+  échouent sans le correctif). Restent « type inconnu » : « Tir - Off » + issue (décision P2-667).
 - [x] **P2-383** (passage 248) Impression / « Enregistrer en PDF » (Ctrl+P) du rapport statistique et des pages de l'application : aucune feuille `@media print`. Sonde Chromium (PDF A4) : barres du comparatif et pastilles d'équipe absentes (fonds non imprimés), colonne « Données nécessaires » de la couverture coupée au bord droit (`td{white-space:nowrap}`), menus / liens d'export / navigation de sections imprimés, thème sombre du système appliqué au papier ; page résultat : lien « Aller au contenu », barre latérale, sélecteur de langue, champ fichier et boutons imprimés, texte clair du thème sombre. FAIT : `analytics/report.py::CSS` (thème clair forcé, nav masquée, cellules qui reviennent à la ligne, tableaux non défilants, `print-color-adjust:exact` sur barres / pastilles / SVG, pas de coupure dans une ligne / tuile / graphique), barre de liens de `/statistiques` marquée `noprint` ; `static/simple.css` (feuille d'impression commune : chrome de l'appli masqué, texte noir sur blanc). Écran inchangé. `tests/test_report_print_p2_383.py` (3 tests, échouent sans le correctif).
 - [x] **P2-323** (passage 207, lien YouTube / fichier + feuille de totaux seule) « Points clés » du rapport statistique : « Pas assez de données codées » au-dessus d'un comparatif rempli par la feuille. FAIT : `analytics/box_score.key_points` (meilleure(s) buteuse(s) d'une équipe seulement si TOUTES ses lignes donnent les buts ; réussite au tir seulement si toutes donnent buts et tirs ; source « feuille de totaux importée, sans chronologie » dite ; accord masculin) injecté par `match_stats_routes` quand le comparatif de la feuille est affiché (aucun codage). `tests/test_coverage_box_sheet_p1_348.py` (2 tests). Vérifié : sections de la feuille déjà accordées au masculin par `services/match_wording_middleware` (test de régression ajouté).
 - [x] **P2-324** (passage 207) Export ZIP : la colonne « equipe » de `07_statistiques/evenements_codes.csv` et `feuille_totaux.csv` vaut A / B (codes internes, gardés pour le réimport) sans que rien ne dise à quelle équipe ils correspondent. Ligne « Colonne « equipe » … : A = Granville, B = Rivales » ajoutée au README de 07_statistiques (`match_stats_routes.append_statistics_to_zip`). `tests/test_export_team_codes_p2_324.py` (1, échoue sans le correctif).
@@ -12217,3 +12224,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sens à établir sur une vraie feuille pour « Gol - Fuera », « Gol - Palo », « Tiro - Boya », « Defesa »,
   « Promašaj », « Espulsione subita » ; colonne « pertes aux 30 s » par joueuse.
+
+### 2026-12-19 ~00:40–01:50 UTC (passage 373)
+- Audit : CI « AquaMetric V12.2 CI » de main verte (dcb79fc, en cours au départ puis success). Aucun item marqué EN COURS.
+  P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde bout en bout (TestClient) : `POST /matches` avec 2 vidéos synthétiques ffmpeg + 1 CSV → analyse vidéo
+  enchaînée, tableau des parties (00:00 / 00:15), candidat vidéo « à vérifier » situé « fichier 2 · 00:02 », ligne
+  « sauve » refusée avec sa raison : aucun défaut. Chromium (uvicorn, 1280 et 390 px) sur `/matches/{id}`, résultat,
+  `/matches/new`, `/dashboard`, `/codage` : aucune erreur console, aucun débordement horizontal.
+- Traité : **P2-676** (« Tir 6c5 - Raté » / « Tir (revers) - Raté » + « But » / « Raté » : refus motivé), **P2-677**
+  (pertes aux 30 s par joueuse : rapport « 2 (30 s : 1) » + colonne `pertes_30s` du tableur joueurs), **P2-678**
+  (contradiction case type / colonne issue ou situation : refus motivé au lieu de « type inconnu »).
+- Tests : 23 ajoutés (3 fichiers, échouent sans les correctifs) ; ciblés import / statistiques / rapport / export :
+  2 769 passés (P2-678), 1 520 + 184 (P2-677) ; CI GitHub verte sur `agent/p2-676` → main avancée (9d69bdd) ;
+  `agent/p2-677` puis `agent/p2-678` (contient les 3 items + ce journal) en CI.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Tir - Off » + issue compatible (« Blocked » / « Hors cadre » : lire ? décision P2-667 à revoir sur une
+  vraie feuille) ; colonne « pertes 30 s » aussi dans le tableur joueurs Excel FR (vérifier) ; sondes Chromium du
+  rapport statistique à 390 px avec un tableau des joueuses large.
+

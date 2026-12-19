@@ -2744,8 +2744,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if place:  # P2-651 : « Centre Exclusion », « Exclusion - Centre », « Field Exclusion » (catégories World Aquatics)
             clean['note'] = (place + (' — ' + clean['note'] if clean['note'] else ''))[:200]
         type_cell, issue_cell = clean['type'], clean['issue']
+        cell_conflicts = []
         clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
-            clean['type'], clean['issue'], clean['situation'])
+            clean['type'], clean['issue'], clean['situation'], conflicts=cell_conflicts)
         if (not str(issue_cell or '').strip() and clean['issue'] and clean['type'] != type_cell
                 and _vocab(clean['type'], TYPE_SYNONYMS) == 'perte'):
             clean['_raison_case_type'] = True  # P2-650 : raison de la perte lue dans la case type (« Turnover - Steal »)
@@ -2835,6 +2836,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             if clean['issue'] in ('', c_issue) and (not c_sit or clean['situation'] in ('', c_sit)):
                 clean['type'], clean['issue'] = c_type, c_issue
                 clean['situation'] = clean['situation'] or c_sit
+            elif clean['issue'] not in ('', c_issue):  # P2-678 : « Tir - Hors cadre » + « Arrêt » : motif du refus
+                cell_conflicts.append(('issue', c_issue, clean['issue']))
+            else:
+                cell_conflicts.append(('situation', c_sit, clean['situation']))
         # P2-403 : sur un tir de PENALTY, seule la gardienne défend (règlement : aucune défenseuse entre la tireuse et le
         # but) : « sauvé », « stoppé », « repoussé » n'y ont qu'un sens, l'arrêt. Ailleurs, toujours refusés (contré ?).
         if (_qualified_shot_issue(clean['issue']) in PENALTY_KEEPER_ONLY_ISSUES
@@ -2983,6 +2988,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         elif clean['type'] in OFFENSIVE_EXCLUSION_TYPES and not clean['issue']:
             clean['type'] = 'exclusion'
             clean['note'] = ('exclusion offensive' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        if cell_conflicts and clean['type'] not in TYPE_LABEL and not clean.get('_erreur'):
+            # P2-678 : « Tir - Hors cadre » + issue « Arrêt », « Tir 6c5 - But » + « Hors cadre », « Shot - Goal - Counter »
+            # + situation « 6c5 » : avant « type inconnu », alors que la ligne est lisible mais contradictoire. Refus motivé,
+            # jamais tranché (seulement si le type reste inconnu à la fin de la lecture).
+            kind, in_cell, in_column = cell_conflicts[0]
+            clean['_erreur'] = (f"case type « {type_cell.strip()[:40]} » ({kind} {in_cell}) contredit la colonne {kind} "
+                                f"« {in_column} » — à corriger")
         if clean.get('_erreur_colonnes'):
             clean['_erreur'] = clean.pop('_erreur_colonnes')  # P2-150 : prime sur les autres motifs (cause première)
         if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
@@ -3074,7 +3086,7 @@ def _turnover_shot_clock(type_cell, issue):
     return issue
 
 
-def _type_with_issue(type_value, issue, situation=''):
+def _type_with_issue(type_value, issue, situation='', conflicts=None):
     """P2-362 : tir et issue écrits dans la MÊME case de type (« Shot - Goal », « Shot (Goal) », « Tir : arrêt »,
     « Shot / Saved », « Penalty - Missed ») -> type + issue, seulement si la 1ʳᵉ partie est un tir (ou un penalty) et la
     seconde une issue de tir connue, et si la colonne issue est vide ou dit la même chose. Sinon rien n'est réécrit (la
@@ -3128,6 +3140,8 @@ def _type_with_issue(type_value, issue, situation=''):
                 if not found or sit not in ('', sit_of_head):
                     continue
                 if row_issue and row_issue != found:
+                    if conflicts is not None:
+                        conflicts.append(('issue', found, row_issue))  # P2-678 : motif du refus
                     return type_value, issue, situation  # contradiction : jamais tranchée
                 return head, found, situation
             ambiguous = _vocab('_'.join(rest), ISSUE_SYNONYMS) if rest else ''
@@ -3157,6 +3171,9 @@ def _type_with_issue(type_value, issue, situation=''):
                     continue
                 head, found = 'tir', 'but'
             if (found and row_issue and row_issue != found) or (sit and row_sit and row_sit != sit):
+                if conflicts is not None:  # P2-678 : motif du refus (avant : « type inconnu »)
+                    conflicts.append(('issue', found, row_issue) if found and row_issue and row_issue != found
+                                     else ('situation', sit, row_sit))
                 return type_value, issue, situation  # contradiction : jamais tranchée
             if not (found or row_issue in SHOT_ISSUES):
                 continue  # situation seule sans issue de tir : rien n'est deviné
