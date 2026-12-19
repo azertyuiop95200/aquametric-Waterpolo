@@ -12703,3 +12703,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : jacobienne creuse analytique de `_bundle`, sonde entrée 1 au pas 0,5 s sur vidéo longue (vitesse max /
   sprints après P1-703).
+
+
+### 2026-12-19 ~15:40–16:45 UTC (passage 388)
+- Audit : CI de main verte (de0afa1) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde proposée au passage 387 RÉALISÉE (entrée 1, import réel + `/suivi/lancer` au pas 0,5 s, sans simulation) :
+  300 s de vidéo = suivi > 10 min (arrêté) -> **P2-704** traité (décodeur repositionné à chaque image = 75 % du temps ;
+  150 s : 194 s -> 53 s, JSON identique ; 300 s : 181 s au total, calibration comprise). Distances justes (1 139 / 1 118 m
+  pour 1 151 m) ; vitesse max 0,96 / 1,05 m/s pour 0,73 -> **P1-705** traité (0,80 / 0,92).
+- Tests : 11 ajoutés (2 fichiers) ; ciblés suivi / pipeline / bout en bout (36 passés), spatial / vitesse / suivi /
+  analytics (1 310 passés). CI GitHub VERTE sur `agent/p2-704` -> main ; `agent/p1-705` : voir commit suivant.
+- Nouvelles lacunes : changement d'identité de piste SANS image manquée entre deux joueuses à 0,6 m (0,92 m/s de
+  vitesse max sur la sonde, `pipeline.link_tracks`) ; postes dominants du suivi désormais `detect` (~0,09 s / image)
+  et `camera_motion._match` (~0,05 s / image).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : liaison des pistes au croisement de deux joueuses proches (coût de liaison tenant compte de la direction),
+  `camera_motion._match` (appariement limité / sous-échantillonné).
