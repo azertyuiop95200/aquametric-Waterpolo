@@ -26,7 +26,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
  <div>
   <div class="card">
    <div class="row" style="justify-content:space-between"><h1>Codage · {{ team_a }} – {{ team_b }}</h1><span><a href="/matches/{{ match.id }}/analysis/result">← Rapport du match</a> · <a href="/matches/{{ match.id }}/statistiques">Rapport statistique</a></span></div>
-   <div class="row"><input type="file" id="file" accept="video/*" aria-label="Choisir la vidéo du match sur cet appareil"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}Vidéo YouTube du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
+   <div class="row"><input type="file" id="file" accept="video/*" aria-label="Choisir la vidéo du match sur cet appareil"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}<span id="ytStatus">Lecteur YouTube du match en cours de chargement…</span> ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
    {% if timebase_notice %}<p class="muted" id="youtubeTimebaseNotice" role="note" style="color:#b45309">⚠ {{ timebase_notice }}</p>{% endif %}
    <video id="v" controls preload="metadata"{% if video_src %} src="{{ video_src }}"{% endif %}></video>
    {% if youtube_id %}<div id="ytWrap"><div id="yt" data-youtube-id="{{ youtube_id }}"></div></div>
@@ -109,7 +109,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
 <script>
 const $=s=>document.querySelector(s);const vid=$('#v');
 // Lecteur unique : <video> (fichier) ou lecteur YouTube (lien du match), même interface pour le codage.
-const YT_ID={{ (youtube_id or '')|tojson }};let yt=null,useYT=!!YT_ID;
+const YT_ID={{ (youtube_id or '')|tojson }};let yt=null,useYT=!!YT_ID,ytOk=false,ytFailed=false;
 // Plusieurs liens YouTube : chronologie concaténée, décalage = somme des durées relevées des parties précédentes.
 const PARTS={{ (youtube_parts or [])|tojson }};let cur=0;const multi=PARTS.length>1;
 function partOffset(i){let t=0;for(let k=0;k<i;k++){const d=PARTS[k].duration_s;if(!(d>0))return NaN;t+=d}return t}
@@ -133,8 +133,18 @@ vid.ontimeupdate=()=>{if(!useYT&&v.ontimeupdate)v.ontimeupdate()};
 if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt){notePartDuration();if(v.ontimeupdate)v.ontimeupdate()}},250);
  document.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>loadPart(+b.dataset.part,0));
  window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0},
-  events:{onReady:showPart,onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
- const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
+  events:{onReady:()=>{ytOk=true;const s=$('#ytStatus');if(s)s.textContent='Vidéo YouTube du match chargée';showPart()},
+   onError:e=>{const c=e.data;ytProblem(c===101||c===150?"le propriétaire de la vidéo n'autorise pas sa lecture sur un autre site":c===100?'vidéo introuvable, privée ou supprimée':c===2?'lien YouTube invalide':c===5?'lecture impossible dans ce navigateur':'erreur YouTube '+c)},
+   onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
+ // P2-680 : lecteur bloqué (réseau, bloqueur de publicité, pare-feu de club / d'école) ou vidéo non intégrable (cas
+ // fréquent des diffusions de match) : la page affichait « Vidéo YouTube du match chargée » sans aucun lecteur visible.
+ // On le dit, avec la raison, le lien à ouvrir sur YouTube et ce qui reste possible ; video_s n'est jamais inventé.
+ const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';tag.onerror=()=>ytProblem('lecteur YouTube non chargé : réseau, bloqueur de publicité ou pare-feu');document.head.appendChild(tag);
+ setTimeout(()=>{if(!ytOk&&!ytFailed)ytProblem('lecteur YouTube toujours pas prêt après 15 s : réseau, bloqueur de publicité ou pare-feu')},15000)}
+function ytProblem(why){if(!useYT)return;ytFailed=true;const s=$('#ytStatus');if(s)s.textContent='Lecteur YouTube indisponible';const n=$('#ytNote');if(!n)return;
+ const id=(PARTS[cur]&&PARTS[cur].video_id)||YT_ID;n.textContent='⚠ Lecture YouTube impossible ici'+(multi?' (partie '+(cur+1)+')':'')+' : '+why+'. Tant que le lecteur ne fonctionne pas, l\'instant vidéo (video_s) n\'est pas enregistré (rien n\'est deviné) ; le codage au chrono du tableau reste possible en regardant la vidéo ';
+ const a=document.createElement('a');a.href='https://www.youtube.com/watch?v='+encodeURIComponent(id);a.target='_blank';a.rel='noopener';a.textContent='sur YouTube';n.append(a,', ou choisir le fichier vidéo du match sur cet appareil (champ ci-dessus).');
+ n.setAttribute('role','alert');n.style.color='#b45309'}
 const BOARD={{ board|tojson }};const MID={{ match.id }};const KEY='aquametric_codage_'+MID;const PARTS_SIG={{ (youtube_parts|map(attribute='video_id')|join(','))|tojson }};
 let st={team:'A',cap:'',sit:'jeu_place',shot:null,repos:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
 // P2-523 : un codage modifié hors ligne (action corrigée ou supprimée : même nombre d'actions, voire moins) était

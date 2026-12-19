@@ -3662,6 +3662,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fin de la lecture, si le type reste inconnu, refus « case type « … » (issue X) contredit la colonne issue « Y » — à
   corriger ». Jamais tranché ; lectures cohérentes inchangées. `tests/test_type_cell_contradiction_p2_678.py` (12, 8
   échouent sans le correctif). Restent « type inconnu » : « Tir - Off » + issue (décision P2-667).
+- [x] **P2-680** (passage 374, sonde Chromium de `/codage` d'un match enregistré par lien YouTube, réseau sans YouTube)
+  Lecteur YouTube bloqué (réseau, bloqueur de publicité, pare-feu de club / d'école) ou vidéo non intégrable (erreurs
+  101 / 150, fréquentes pour les diffusions de match ; 100 vidéo privée / supprimée) : la page affichait « Vidéo YouTube
+  du match chargée » SANS aucun lecteur visible ni explication (vidéo masquée, aucun message). FAIT
+  (`templates/match_coding.html`) : statut « en cours de chargement… » → « chargée » seulement sur `onReady` ; échec du
+  script (`onerror`), lecteur pas prêt après 15 s, `onError` du lecteur → alerte (`role=alert`) avec la raison, la partie
+  concernée, le lien « sur YouTube » et ce qui reste possible (codage au chrono ; video_s non enregistré, rien deviné ;
+  fichier local). Vérifié Chromium : script bloqué (réel), lecteur simulé prêt / erreur 150 / 100. Rien ne change quand
+  le lecteur marche. `tests/test_coding_youtube_unavailable_p2_680.py` (2, échouent sans le correctif).
 - [x] **P2-679** (passage 374, sonde Chromium de `/statistiques` à 320–1280 px, piste du passage 373) Menu « Exporter » du
   rapport statistique : P2-625 l'avait calé à GAUCHE DU BOUTON sous 700 px ; à 390 px (iPhone courant) le bouton tombe en
   bout de 2ᵉ ligne (x = 272) → menu de 272 à 492 px : page défilante horizontalement, « Tableur équipes (Excel FR) »
