@@ -601,3 +601,41 @@ def roster_3d(players, cfg, fps, n, reads, job_dir=None, results_dir=None, f_sta
     log(f"      identités 3D (R70) : {len(reads or [])} lectures + {n_user} réponses + {n_sheet} indices feuille -> "
         f"{inf['chaines_numerotees']}/{inf['chaines']} chaînes numérotées, {st['part_temps_numerote_pct']} % du temps suivi")
     return out, st
+
+
+def merge_same_numbers(players, events, holder=None):
+    """Après la feuille de match : deux joueuses de la même équipe avec le même numéro (une numérotée par le
+    raisonnement 3D, l'autre par la feuille) ne font qu'une. Les actions sont reportées sur celle gardée."""
+    by = {}
+    for pid, p in players.items():
+        if p.get("number") is not None:
+            by.setdefault((p["team"], p["number"], p.get("cls") == "GK"), []).append(pid)
+    remap = {}
+    for key, pids in by.items():
+        if len(pids) < 2:
+            continue
+        pids.sort(key=lambda q: (players[q].get("source_numero") != "raisonnement 3D",
+                                 -int(np.isfinite(players[q]["traj"][:, 0]).sum())))
+        keep = players[pids[0]]
+        for q in pids[1:]:
+            o = players[q]
+            m = np.isfinite(o["traj"][:, 0]) & ~np.isfinite(keep["traj"][:, 0])
+            keep["traj"][m] = o["traj"][m]
+            if keep.get("jeu") is not None and o.get("jeu") is not None:
+                keep["jeu"] = keep["jeu"] | o["jeu"]
+            if not keep.get("nom_officiel") and o.get("nom_officiel"):
+                keep["nom_officiel"] = o["nom_officiel"]
+            remap[q] = pids[0]
+            del players[q]
+    for e in events:
+        for role in ("de", "vers"):
+            if e.get(role) in remap:
+                e[role] = remap[e[role]]
+    if holder is not None:
+        for old, new in remap.items():
+            holder[holder == old] = new
+    for p in players.values():          # numéro venu de la feuille sur une joueuse « ? » : son nom suit
+        lab = str(p.get("label") or "")
+        if p.get("number") is not None and "?" in lab:
+            p["label"] = f"{lab.split('?')[0]}{p['number']}"
+    return len(remap)

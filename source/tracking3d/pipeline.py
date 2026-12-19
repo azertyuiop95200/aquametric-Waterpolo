@@ -458,6 +458,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     except Exception as exc:  # noqa: BLE001
         log(f"      (buts au son non lus : {exc})")
     try:
+        from tracking3d.identity import merge_same_numbers
+        _nm = merge_same_numbers(players, events, holder)
+        if _nm:
+            log(f"      joueuses réunies par numéro (feuille + raisonnement 3D) : {_nm}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (réunion par numéro impossible : {exc})")
+    try:
         from tracking3d.identity import fill_actors
         log(f"      actions attribuées à la joueuse la plus proche du ballon (R69) : {fill_actors(events, players, fps)}")
     except Exception as exc:  # noqa: BLE001
@@ -1020,6 +1027,13 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
             events = _audio_goals(_vid, Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
     except Exception as exc:  # noqa: BLE001
         log(f"      (buts au son non lus : {exc})")
+    try:
+        from tracking3d.identity import merge_same_numbers
+        _nm = merge_same_numbers(players, events, holder)
+        if _nm:
+            log(f"      joueuses réunies par numéro (feuille + raisonnement 3D) : {_nm}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (réunion par numéro impossible : {exc})")
     try:
         from tracking3d.identity import fill_actors
         log(f"      actions attribuées à la joueuse la plus proche du ballon (R69) : {fill_actors(events, players, fps)}")
