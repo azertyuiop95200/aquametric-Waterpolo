@@ -3451,6 +3451,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   0,5 s) : écart total 3-4,5 % en cases de 1 m, 1,5-2 % en cases de 2 m (= bruit de position ~0,2 m) — rien à
   corriger. Reste : bonnets de MÊME couleur séparés à < 17 px (voir P1-643) toujours fusionnés.
 
+- [x] **P1-695 Suivi vidéo 25 fois trop lent sur une image de bassin réelle** (passage 383, sonde de bout en bout
+  « POST /matches avec vidéo -> /suivi/lancer » SANS simulation : `synthetic_autocalib_video` + 12 joueuses de
+  `synthetic_pool_video`, 30 s à 5 im/s, 1280×720). Chaîne juste (calibration automatique réussie, 11,9 joueuses par
+  image, distances 112 / 107 m pour 115 m de vérité, vitesses max 0,77 / 0,87 m/s pour 0,73) mais 165 s de calcul :
+  96 % dans `services/local_object_tracking._split_touching_caps` sur ~3 grandes formes par image (plage, mur, bande
+  de flotteurs), dont les milliers de crêtes étaient comparées deux à deux (160 M appels `round`). Un match entier
+  (~5 000 images au pas de 0,5 s) = ~3,5 h. FAIT : garde-fou — une forme de plus de 110 px de côté ou 2 600 px² (720p,
+  = deux bonnets au plus grand) n'est jamais coupée. Après : 6,4 s au lieu de 160,8 s, même nombre de joueuses ;
+  531 tests de détection / suivi passés. `tests/test_detect_big_blob_speed_p1_695.py` (3 tests, 2 échouent sans le
+  correctif). Reste : calibration automatique ~27 s par plage (moindres carrés `autocalib.py::res`, coût fixe).
+
 ### P2 — exhaustivité
 
 - [x] **P2-646** (passage 366, entrées 1/2 « fichier(s) de stats », feuille de match type World Aquatics / FINA) Sonde

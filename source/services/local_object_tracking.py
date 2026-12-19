@@ -103,6 +103,10 @@ def _split_touching_caps(labels,i,blob,scale,skin=None,cover=.75):
     pas deux bonnets."""
     x,y,bw,bh,a,cx,cy=blob
     if max(bw,bh)<1.3*min(bw,bh) or min(bw,bh)<4*scale:return [blob]
+    # P1-695 : deux bonnets qui se touchent tiennent dans 2 bonnets au plus grand (≤ 52 px de côté et ≤ 1 250 px²
+    # chacun, 720p) : une forme plus grande (plage, mur, bande de flotteurs) n'est jamais une paire de bonnets. Sans ce
+    # garde-fou, ses milliers de crêtes étaient comparées deux à deux : 96 % du temps de suivi (2,6 s par image 720p).
+    if max(bw,bh)>110*scale or a>2600*scale**2:return [blob]
     roi=(labels[y:y+bh,x:x+bw]==i).astype(np.uint8)
     # Trous bouchés seulement s'ils sont petits (≤ 1/4 : numéro du bonnet) : un grand trou est un visage entouré d'un liseré
     # clair (compression), qui ne doit pas devenir un 2e disque plein.
