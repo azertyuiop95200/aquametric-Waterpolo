@@ -12552,3 +12552,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : banc de bout en bout combinant `synthetic_autocalib_video` (décor + ligne d'eau) et joueuses de
   `synthetic_pool_video`, pour éprouver calibration automatique + suivi + rapport sans aucune simulation.
+
+
+### 2026-12-19 ~10:40–11:45 UTC (passage 383)
+- Audit : CI de main verte (5c3920a) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Banc de bout en bout proposé au passage 382 RÉALISÉ en sonde (pas de simulation) : `synthetic_autocalib_video` +
+  joueuses de `synthetic_pool_video`, import réel `POST /matches` puis `/suivi/lancer`. Entrée 1 (1 fichier, 30 s) :
+  calibration automatique réussie, 11,9 joueuses / image, distances 112 / 107 m pour 115 m de vérité. Entrée 2 (2
+  fichiers de 20 s ; un doublon exact est bien refusé) : calibration par partie, 12,0 joueuses / image, 147 m pour
+  ~153 m. Défauts trouvés et traités :
+  **P1-695** (suivi 25× trop lent : 2,6 s par image 720p → 0,1 s ; un match entier passe de ~3,5 h à ~10 min),
+  **P1-698** (multi-fichiers : écart de calibration automatique dit « mesurable » à tort),
+  **P3-696** (décimales à l'anglaise dans 9 textes vus par l'utilisateur), **P3-697** (qualité du suivi en clés internes).
+- Tests : 9 ajoutés (3 fichiers), 3 tests existants mis au format français (mêmes contrôles) ; ciblés détection /
+  suivi (531), tracking / stats / rapport (285), formats (209) : tous passés. CI GitHub VERTE sur `agent/p1-695` →
+  main avancée en fast-forward ; CI VERTE aussi sur `agent/p1-698` (P3-696 + P1-698 + P3-697) → main ; suite locale
+  complète : 4 577 passés, 22 ignorés (rapidocr désélectionné).
+- Nouvelles lacunes : calibration automatique ~27 s par plage (moindres carrés `tracking3d/autocalib.py::res` via
+  scipy, 280 000 appels) — désormais le poste le plus lent du suivi ; `services/tactics_link` CSV d'actions écrit la
+  confiance avec un point (format CSV, laissé tel quel).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : accélérer `autocalib` (jacobienne analytique ou moins d'itérations), test de bout en bout sans
+  simulation (vidéo 12 s, pas 1 s) maintenant que le suivi est rapide.
