@@ -224,7 +224,13 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
         qs.sort(key=lambda q: q["label"])
         cards.append({"id": m.id, "title": m.title, "quarters": qs,
                       "done": sum(q["status"] == "done" for q in qs), "running": any(q["status"] in ("running", "queued") for q in qs)})
-    useful = [c for c in cards if c["done"] or c["running"]]
+    # un ancien match dont les quart-temps analysés appartiennent aussi à un match plus récent = doublon
+    useful, seen_jobs = [], set()
+    for c in cards:                     # du plus récent au plus ancien
+        ids_done = {q["id"] for q in c["quarters"] if q["status"] in ("done", "running", "queued")}
+        if (c["done"] or c["running"]) and not (ids_done and ids_done <= seen_jobs):
+            useful.append(c)
+        seen_jobs |= {q["id"] for q in c["quarters"]}
     old_cards = [c for c in cards if c not in useful]
     loose = [j for j in jobs if j.id not in in_match and j.status in ("done", "running", "queued")]
     vids = find_videos()
