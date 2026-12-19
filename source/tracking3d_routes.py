@@ -519,7 +519,9 @@ class StartPayload(BaseModel):
     pool_width: float = Field(20.0, ge=8, le=30)
 
 
-MIN_FREE_RAM_GB = 2.0
+# R51 : 2 Go était une marge prise après le plantage (7 fils de détection + 6 processus de calibration). Avec
+# 2 fils, une file de 4 images (≈ 25 Mo) et l'analyse à 5 i/s, 1,2 Go libres suffisent ; en dessous, mode économe.
+MIN_FREE_RAM_GB = 1.2
 ECO_FREE_RAM_GB = 0.8
 
 
@@ -2679,6 +2681,7 @@ def _run_job_inner(job_id: int):
             os.environ["AQUAMETRIC_CALIB_PROCESSES"] = "0"
             os.environ["AQUAMETRIC_CALIB_WORKERS"] = "1"
         else:
+            cfg.detect_workers = 2           # R51 : 2 fils (mémoire bornée ; ~5 i/s, vitesse du match)
             os.environ.pop("AQUAMETRIC_CALIB_PROCESSES", None)
             os.environ.pop("AQUAMETRIC_CALIB_WORKERS", None)
         last = {"p": -1}
