@@ -1563,6 +1563,10 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
         # pas de lecture automatique des numéros. Plus lent, mais le PC reste utilisable.
         params.update(econome=True, ocr=False)
     job.params_json = json.dumps(params)
+    try:
+        (_dir(job) / "titre.txt").write_text(job.title or "", encoding="utf-8")   # R58 : période lue dans le titre
+    except OSError:
+        pass
     job.status, job.progress = "queued", 0
     job.message = f"En file d'attente (segment {start:.0f}–{end:.0f} s)"
     db.commit()
@@ -2166,6 +2170,10 @@ def replay_ball_route(job_id: int, request: Request, seuil: float | None = None,
     res = _dir(job) / "resultats"
     if not (res / "etape_ballon.pkl").exists():
         raise HTTPException(status_code=409, detail="Analyse antérieure à la sauvegarde d'étape : relancer l'analyse.")
+    try:
+        (_dir(job) / "titre.txt").write_text(job.title or "", encoding="utf-8")   # R58 : période lue dans le titre
+    except OSError:
+        pass
     try:
         from tracking3d import num_learn
         nums = None

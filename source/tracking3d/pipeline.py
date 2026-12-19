@@ -609,7 +609,60 @@ def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=pr
                      "but_par": "sifflet de reprise au centre", "reprise_s": round(g["reprise_s"] + start_s, 1)})
     events.sort(key=lambda e: e["frame_debut"])
     log(f"      buts lus au son : {len(goals)} ({len(sw['sifflets_s'])} coups de sifflet)")
+    # R58 : feuille de match officielle (si elle existe pour ces équipes) calée sur la vidéo
+    from .official_ids import find_reference, official_events, apply_confirmed
+    found = find_reference(cfg, Path(video).name if Path(video).stem != "video" else _job_title(out))
+    if found:
+        ref, per = found
+        anchors = {}
+        af = Path(out).parent / "reference_ancrages.jsonl"
+        if af.exists():
+            for line in af.read_text(encoding="utf-8").splitlines():
+                try:
+                    a = json.loads(line)
+                except ValueError:
+                    continue
+                if a.get("periode") == per and a.get("frame") is not None:
+                    anchors[a["temps_jeu_s"]] = a["frame"] / fps + start_s
+        # R58 : les réponses de la page de validation des actions (« exclusion », « penalty ») recalent
+        # l'événement officiel du même type le plus proche (à 12 s près), s'il n'a pas déjà un point donné
+        vf = Path(out).parent / "actions_avis.jsonl"
+        if vf.exists():
+            from .reference import align_period
+            evs = [e for e in ref["evenements"] if e["periode"] == per]
+            Wa = [w - start_s for w in sw["sifflets_s"] if w >= start_s]
+            est, _ = align_period(evs, Wa, (sw["sirene_s"] - start_s) if sw.get("sirene_s") else None,
+                                  ball_xy, players, cfg, fps)
+            for line in vf.read_text(encoding="utf-8").splitlines():
+                try:
+                    a = json.loads(line)
+                except ValueError:
+                    continue
+                kind = {"exclusion": "exclusion", "penalty": "faute penalty"}.get(a.get("type_reel") or "")
+                if not kind or a.get("frame_debut") in (None, ""):
+                    continue
+                t_ans = int(a["frame_debut"]) / fps
+                best = None
+                for e, p_ in zip(evs, est):
+                    if e["type"].startswith(kind) and e["temps_jeu_s"] not in anchors and abs(p_["t_video_s"] - t_ans) <= 12:
+                        if best is None or abs(p_["t_video_s"] - t_ans) < best[0]:
+                            best = (abs(p_["t_video_s"] - t_ans), e["temps_jeu_s"])
+                if best:
+                    anchors[best[1]] = t_ans + start_s
+        events, hyps = official_events(events, ref, per, sw["sifflets_s"], sw.get("sirene_s"), ball_xy, players,
+                                       cfg, fps, start_s=start_s, anchors=anchors)
+        n_conf = apply_confirmed(hyps, players)
+        (Path(out) / "identites_officielles.json").write_text(json.dumps(hyps, ensure_ascii=False, indent=1, default=float),
+                                                               encoding="utf-8")
+        log(f"      feuille officielle, période {per} : {sum(h['statut'] == 'confirmée' for h in hyps)} identité(s) "
+            f"confirmée(s), {sum(h['statut'] == 'en suspens' for h in hyps)} en suspens ({n_conf} appliquée(s))")
     return events
+
+
+def _job_title(out):
+    """Titre du fichier d'origine (titre.txt du job : « GWP CNM · Q2.mp4 »), pour y lire la période."""
+    f = Path(out).parent / "titre.txt"
+    return f.read_text(encoding="utf-8").strip() if f.exists() else ""
 
 
 def _auto_sides(players, cfg, log=lambda *a: None):

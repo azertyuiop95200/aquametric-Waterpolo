@@ -677,6 +677,7 @@ RESTART_HALF_M = 2.0       # remise en jeu après un but : ballon immobile près
 RESTART_STILL_S = 1.5
 RESTART_WINDOW_S = (4.0, 45.0)
 COUNTER_MIN_M = 10.0       # contre-attaque : le ballon remonte d'au moins 10 m vers la cage adverse…
+COUNTER_MIN_S = 2.0        # R58 (avis) : moins de 2 s = une longue passe, pas une contre-attaque
 COUNTER_MAX_S = 5.0        # … en moins de 5 s (une attaque ordinaire met 7 à 10 s pour s installer)
 COUNTER_ZONE_M = 7.0       # … jusqu'en zone d'attaque (à moins de 7 m de la cage adverse)
 
@@ -733,12 +734,24 @@ def derive_events(events, ball_xy, cfg, fps):
             seg = x[f + 1:min(n, f + w)]
             ok = np.isfinite(seg) & (np.abs(g - seg) <= abs(g - x[f]) - COUNTER_MIN_M) & (np.abs(g - seg) <= COUNTER_ZONE_M)
             if ok.any():
-                hit = (team, f + 1 + int(np.argmax(ok)))
+                f1_ = f + 1 + int(np.argmax(ok))
+                # R58 (avis) : en moins de 2 s, c'est une seule longue passe, pas une contre-attaque
+                hit = (team, f1_, "passe" if (f1_ - f) / fps < COUNTER_MIN_S else "contre-attaque")
                 break
         if hit is None:
             f += 1
             continue
-        team, f1 = hit
+        team, f1, kind_ = hit
+        if kind_ == "passe":
+            if not any(e.get("type") == "passe" and abs(e["frame_debut"] - f) <= fps for e in out):
+                out.append({"type": "passe", "frame_debut": f, "frame_fin": f1, "t_debut_s": round(f / fps, 2),
+                            "duree_s": round((f1 - f) / fps, 2), "de": None, "vers": None, "equipe": team,
+                            "distance_m": round(abs(x[f1] - x[f]), 1), "hauteur_max_m": None, "vitesse_kmh": None,
+                            "cadre": None, "issue": "longue passe", "contre_par": None,
+                            "equipe_par": "sens de la passe", "distance_tir_m": None, "statut": "candidat à vérifier",
+                            "erreur_reproj_px": None, "source": "trajet du ballon"})
+            f = f1 + 1
+            continue
         out.append({"type": "contre-attaque", "frame_debut": f, "frame_fin": f1,
                     "t_debut_s": round(f / fps, 2), "duree_s": round((f1 - f) / fps, 2),
                     "de": None, "vers": None, "equipe": team,
