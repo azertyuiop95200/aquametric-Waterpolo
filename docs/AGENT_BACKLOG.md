@@ -12388,3 +12388,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : corriger une ligne rejetée directement dans l'interface (pré-remplir une action du codage à l'instant de
   la ligne) ; rappel des lignes rejetées aussi dans l'export HTML/ZIP du rapport ? (aujourd'hui `noprint`, page seulement).
+
+### 2026-12-19 ~04:40–05:30 UTC (passage 377)
+- Audit : CI de main verte (90deb3e), 0158615 en CI au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Traité : **P1-687** (l'échec « dépendant de l'ordre » du passage 376 était en fait ALÉATOIRE : `os.urandom(4096)`
+  lu par ffmpeg comme du son `ea_cdata` avec « misdetection possible » ≈ 1 fois sur 4 000 → refus « que du son » faux ;
+  `audio_only` ignore désormais les formats devinés à score faible, test P1-350 rendu déterministe) ; **P2-688** (rappel
+  des lignes rejetées imprimable + présent dans l'export ZIP, rapport et README) ; **P2-689** (lien « Coder à la main »
+  par ligne rejetée → page de codage pré-remplie avec les seules valeurs sûres, contrôlé dans Chromium à 390 px).
+- Tests : 7 ajoutés (3 fichiers, chacun avec au moins 1 test qui échoue sans son correctif) ; ciblés import / stats /
+  parties vidéo : 55 passés ; suite locale complète interrompue à 87 % par le `timeout 1500` (trop court : prévoir
+  ≥ 2 400 s), 3 échecs dans cette partie (non identifiés, sortie -q ; 4 environnementaux rapidocr attendus) ; CI GitHub
+  VERTE sur `agent/p1-687` puis `agent/p2-689` (3 items) → main avancée en fast-forward.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : tableau « Distance renseignée » (piste 375, page à préciser par sonde Chromium à 390 px d'un match avec
+  suivi) ; autres usages de `os.urandom` comme « vidéo illisible » dans les tests (5 fichiers) désormais couverts par P1-687.
