@@ -99,6 +99,10 @@ def _file_candidates(db, match, roots) -> set[Path]:
     upload = roots[0]
     for pattern in (f"u{int(match.owner_id)}_t{int(match.team_id)}_m{int(match.id)}_parts*",):
         found.update(p.resolve() for p in upload.glob(pattern) if p.is_file())
+    # P2-686 : résumé du dernier import de stats (lignes rejetées), ``UPLOAD_DIR/.stats_import/match_{id}.json``.
+    log = upload / ".stats_import" / f"match_{int(match.id)}.json"
+    if log.is_file():
+        found.add(log.resolve())
     return found
 
 

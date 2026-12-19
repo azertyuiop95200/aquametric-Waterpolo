@@ -863,6 +863,59 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
             f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
 
 
+# P2-686 : les lignes rejetées d'un import n'étaient montrées qu'UNE fois (résumé retiré de la session à l'affichage) :
+# après un rechargement ou un retour plus tard, le rapport ne disait plus que des lignes du fichier manquaient → rapport
+# incomplet sans le savoir. Résumé du dernier import gardé à côté des fichiers du match (retiré avec le match).
+def _import_log_path(match: Match) -> Path:
+    from analysis_product_routes import UPLOAD_DIR
+    return Path(UPLOAD_DIR) / ".stats_import" / f"match_{int(match.id)}.json"
+
+
+def _remember_import(match: Match, coding, summary: dict) -> dict:
+    import json
+    try:
+        path = _import_log_path(match)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"owner_id": int(match.owner_id), "team_id": int(match.team_id or 0),
+                                    "revision": int(getattr(coding, "revision", 0) or 0) if coding else 0,
+                                    "at": datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC"),
+                                    "summary": summary}, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass  # le bandeau immédiat (session) reste affiché ; seul le rappel ultérieur manquera
+    return summary
+
+
+def _last_import_html(match: Match, coding) -> str:
+    """Rappel persistant des lignes rejetées au dernier import (rien si aucune ligne rejetée)."""
+    import json
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0):
+        return ""
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    count = int(summary.get("error_count") or 0)
+    errors = [str(e) for e in (summary.get("errors") or [])][:20]
+    if count <= 0:
+        return ""
+    lines = "".join(f"<li>{escape(e)}</li>" for e in errors)
+    more = count - len(errors)
+    revision = int(getattr(coding, "revision", 0) or 0) if coding else 0
+    changed = (' Le codage a été modifié depuis : vérifier si ces lignes ont été recodées.'
+               if data.get("revision") != revision else '')
+    return (f'<details id="lastImportRejections" class="noprint" style="font:14px system-ui;margin:10px 28px;'
+            f'padding:8px 14px;border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
+            f'<summary style="cursor:pointer"><b>Dernier import ({escape(str(data.get("at") or ""))}) :</b> '
+            f'{count} {pl(count, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}, '
+            f'{pl(count, "non compté", "non comptés")} dans ce rapport.</summary>'
+            f'<p style="margin:6px 0 0">Corriger ces lignes dans le fichier puis le réimporter, ou les coder à la '
+            f'main.{changed}</p>'
+            f'{"<ul>" + lines + "</ul>" if lines else ""}'
+            + (f'<p>… et {nb(more, "autre", "autres")}.</p>' if more > 0 else '') + '</details>')
+
+
 def _import_counts(summary):
     """Compteurs du bandeau d'import. P3-77 : « 0 événement retenu » (feuille de totaux seule, sans action datée) et
     « 0 doublon entre fichiers ignoré » (un seul fichier) n'apprenaient rien et se lisaient comme un import raté."""
@@ -937,7 +990,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
                        f'{conflict_html}</div>')
     else:
-        import_html = ""
+        import_html = _last_import_html(match, _coding(db, match.id))
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
             "border-radius:10px;background:var(--surface,Canvas);min-width:220px;max-width:calc(100vw - 32px);right:0")
     nav = (f'<div class="noprint" style="position:relative;font:14px system-ui;padding:10px 28px;display:flex;gap:18px;'
@@ -1658,12 +1711,12 @@ async def coding_import(
                 coding.team_a = equipe_a.strip()[:80] or coding.team_a
                 coding.team_b = equipe_b.strip()[:80] or coding.team_b
             db.commit()
-            request.session["stats_import"] = {"files": len(uploads), "kept": 0, "duplicates": 0,
+            request.session["stats_import"] = _remember_import(match, coding, {"files": len(uploads), "kept": 0, "duplicates": 0,
                                                "box_players": len(box_rows), "error_count": len(box_errors),
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
                                                "ignored_columns": [c[:400] for c in box_ignored[:10]],
                                                "box_checks": [c[:400] for c in box_checks[:6]],
-                                       "box_warnings": [c[:500] for c in box_warnings[:4]]}
+                                       "box_warnings": [c[:500] for c in box_warnings[:4]]})
             if "application/json" in (request.headers.get("accept") or ""):
                 return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50],
                         "colonnes_non_lues": box_ignored[:10], "ecarts_ligne_total": box_checks[:6],
@@ -1679,13 +1732,13 @@ async def coding_import(
             coding.team_a = equipe_a.strip()[:80] or coding.team_a
             coding.team_b = equipe_b.strip()[:80] or coding.team_b
         db.commit()
-        request.session["stats_import"] = {"files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
+        request.session["stats_import"] = _remember_import(match, coding, {"files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
                                            "team_sheet": f"{team_sheet_label} : tableau de totaux par équipe importé "
                                                          f"(score {team_sheet_mod.score(team_sheet)})"[:300],
                                            "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
                                            "ignored_columns": [],
                                            "team_sheet_checks": [c[:400] for c in (team_sheet.get("verifier") or [])[:6]]
-                                           + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]}
+                                           + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]})
         if "application/json" in (request.headers.get("accept") or ""):
             return {"ok": True, "evenements": 0, "feuille_joueuses": 0,
                     "tableau_equipes": {"A": team_sheet["A"], "B": team_sheet["B"],
@@ -1735,7 +1788,7 @@ async def coding_import(
     video_checks = [c for c in conflicts if c.startswith("instant vidéo")]
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
                  and not c.startswith("instant vidéo")]
-    request.session["stats_import"] = {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
+    request.session["stats_import"] = _remember_import(match, coding, {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:400] for c in conflicts[:20]],
@@ -1744,7 +1797,7 @@ async def coding_import(
                                        "video_checks": [c[:260] for c in video_checks[:6]],
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
                                        "box_checks": [c[:400] for c in box_checks[:6]],
-                                       "box_warnings": [c[:500] for c in box_warnings[:4]]}
+                                       "box_warnings": [c[:500] for c in box_warnings[:4]]})
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,
                 "erreurs": errors[:50],
