@@ -432,6 +432,27 @@ def ball_moves(cam, cfg, ball2d, players, fps, flights=(), vmin=4.0, max_gap=3, 
     return out
 
 
+def _team_near(players, xy, f, max_d=4.0):
+    """R53 : équipe la plus probable autour du ballon quand la joueuse n'est pas identifiée : vote des
+    joueuses présentes à moins de `max_d` m, pondéré par 1/distance (la plus proche compte le plus).
+    Renvoie (équipe, confiance 0-1) ou (None, 0)."""
+    w = {}
+    for pid, p in players.items():
+        tr = p.get("traj")
+        if tr is None or p.get("team") not in ("A", "B"):
+            continue
+        for ff in (f, f - 1, f + 1, f - 2, f + 2, f - 4, f + 4):
+            if 0 <= ff < len(tr) and np.isfinite(tr[ff, 0]):
+                d = float(np.hypot(tr[ff, 0] - xy[0], tr[ff, 1] - xy[1]))
+                if d <= max_d:
+                    w[p["team"]] = w.get(p["team"], 0.0) + 1.0 / max(d, 0.5)
+                break
+    if not w:
+        return None, 0.0
+    t = max(w, key=w.get)
+    return t, w[t] / sum(w.values())
+
+
 def _closest_opponent(players, team, xy, f, max_d=1.5):
     """Joueuse de champ de l'équipe adverse la plus proche du point xy à l'image f (ou None au-delà de max_d)."""
     best = None
@@ -459,10 +480,21 @@ def classify_flights(flights, players, cfg, fps):
         pos = fl.positions(fps)
         ta = players[fl.from_player]["team"] if fl.from_player is not None else None
         tb = players[fl.to_player]["team"] if fl.to_player is not None else None
+        # R53 : joueuse non identifiée -> au moins l'équipe, par les joueuses présentes autour du ballon
+        team_src = "joueuse"
+        if ta is None:
+            ta, c = _team_near(players, pos[0, :2], fl.f_start)
+            team_src = "voisinage" if ta is not None and c >= 0.6 else None
+            if team_src is None:
+                ta = None
+        if tb is None:
+            tb_, c = _team_near(players, pos[-1, :2], fl.f_end)
+            tb = tb_ if c >= 0.6 else None
         kind = "vol"
         on_target = False
         is_shot = False
-        if ta is not None and players[fl.from_player]["cls"] != "GK":
+        from_gk = fl.from_player is not None and players[fl.from_player]["cls"] == "GK"
+        if ta is not None and not from_gk:
             gx = L if left_def[ta] else 0.0          # but attaqué
             d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
             to_gk = fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and tb != ta
@@ -479,7 +511,7 @@ def classify_flights(flights, players, cfg, fps):
                         on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
         issue = None
         blocker = None
-        if not is_shot and ta is not None and players[fl.from_player]["cls"] != "GK" and fl.speed_kmh >= 35:
+        if not is_shot and ta is not None and not from_gk and fl.speed_kmh >= 35:
             # R52 : tir CONTRÉ — balle frappée fort vers le but attaqué, arrêtée net bien avant (à > 2,5 m du but)
             # au contact d'une défenseuse de champ adverse
             gx = L if left_def[ta] else 0.0
@@ -516,7 +548,7 @@ def classify_flights(flights, players, cfg, fps):
             "de": fl.from_player, "vers": fl.to_player, "equipe": ta,
             "distance_m": round(horiz, 1), "hauteur_max_m": round(float(pos[:, 2].max()), 2),
             "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": bool(on_target) if kind == "tir" else None,
-            "issue": issue, "contre_par": blocker,
+            "issue": issue, "contre_par": blocker, "equipe_par": team_src if ta is not None else None,
             "distance_tir_m": round(float(abs(pos[0, 0] - (L if left_def[ta] else 0.0))), 1) if kind == "tir" and ta else None,
             "statut": "candidat à vérifier",
             "erreur_reproj_px": round(fl.rms_px, 1), "source": fl.extra.get("source", "vol ajusté"),
