@@ -12356,7 +12356,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sans reproduction (le libellé n'apparaît que dans une tuile `mini()` de `player-metrics-v122.js` et dans
   `services/measurement_report.LABELS`) : le prochain passage doit préciser la page (sonde Chromium à 390 px).
 - Tests : 4 ajoutés (3 échouent sans le correctif) ; ciblés stats / import / suppression / codage (111 fichiers) :
-  597 passés, 22 ignorés ; CI GitHub sur `agent/p2-686`.
+  597 passés, 22 ignorés ; suite locale complète : 4 552 passés, 5 échecs = 4 environnementaux attendus (rapidocr) +
+  `test_tracking_unreadable_video_p1_350::test_tracking_page_explains_unreadable_video_instead_of_500` qui ÉCHOUE dans
+  la suite complète locale (import refusé « ne contient que du son ») mais PASSE seul — dépendance à l'ordre des tests,
+  sans lien avec P2-686 (stats seulement) ; à examiner si elle apparaît en CI. CI GitHub VERTE sur `agent/p2-686`
+  (c54d398) → main avancée en fast-forward.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : corriger une ligne rejetée directement dans l'interface (pré-remplir une action du codage à l'instant de
