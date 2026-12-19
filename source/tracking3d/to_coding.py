@@ -166,6 +166,127 @@ def rows_from_quarter(periode, events):
     return rows
 
 
+def _t(e):
+    return _f(e.get("t_debut_s"), 0.0)
+
+
+def enrich_quarter(periode, events, rows):
+    """R82b : ce qui se déduit logiquement de la chronologie du quart-temps.
+    - passe ratée : une perte sur une passe (ballon parti vers une adversaire) est aussi une passe ratée ;
+    - passe décisive : la dernière passe de l'équipe dans les 5 s avant un but (joueur2 du tir) ;
+    - position d'un but de la feuille : celle du tir vidéo de la même équipe le plus proche (± 8 s) ;
+    - possessions : une possession commence quand le ballon change d'équipe (perte, interception, but encaissé,
+      tir adverse terminé) et finit par but / tir raté / perte / exclusion obtenue / penalty obtenu / fin de période."""
+    gt = clock_mapper(events)
+    ev = sorted([e for e in events if e.get("equipe") in ("A", "B")], key=_t)
+    out = list(rows)
+    # passes ratées
+    for e in ev:
+        if e.get("type") == "perte/interception" and (e.get("vers") or str(e.get("issue") or "") == "interception") \
+                and _f(e.get("distance_m")) is not None:
+            out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(_t(e))), "equipe": e["equipe"],
+                        "joueur": _num(e.get("de")), "type": "passe", "issue": "ratee", "joueur2": "",
+                        "video_s": f"{_t(e):.1f}", "note": "vidéo (passe interceptée)"})
+    # passes décisives et position des buts
+    shots_v = [e for e in ev if e.get("type") == "tir" and _f(e.get("x_depart_m")) is not None]
+    for r in out:
+        if r.get("type") != "tir" or r.get("issue") != "but":
+            continue
+        t = _f(r.get("video_s"), 0.0)
+        passes = [e for e in ev if e.get("type") == "passe" and e["equipe"] == r["equipe"] and 0 < t - _t(e) <= 5.0]
+        if passes and not r.get("joueur2"):
+            p_ = passes[-1]
+            if _num(p_.get("de")) and _num(p_.get("de")) != r.get("joueur"):
+                r["joueur2"] = _num(p_.get("de"))
+        if not r.get("x"):
+            near = [e for e in shots_v if e["equipe"] == r["equipe"] and abs(_t(e) - t) <= 8.0]
+            if near:
+                e = min(near, key=lambda q: abs(_t(q) - t))
+                r["x"] = f"{abs(_f(e['x_depart_m']) - _f(e.get('cage_x_m'), 0.0)):.2f}"
+                r["y"] = f"{_f(e['y_depart_m']):.2f}"
+    # possessions
+    acts = [e for e in ev if e.get("type") in ("passe", "tir", "perte/interception", "exclusion", "penalty (faute)",
+                                                "sprint", "coup franc")]
+    cur, start, start_e = None, None, None
+    acted = [False]
+    poss = []
+
+    def close(issue):
+        # une possession ouverte implicitement (après un but, un tir, une perte) sans aucune action de l'équipe
+        # n'est pas comptée : le ballon a changé de main sans qu'on la voie jouer
+        if cur is not None and acted[0]:
+            poss.append((cur, start, start_e, issue))
+
+    for e in acts:
+        typ, team = e.get("type"), e["equipe"]
+        holder = team
+        if typ in ("exclusion", "penalty (faute)"):
+            holder = "B" if team == "A" else "A"          # l'équipe sanctionnée défend : l'autre a le ballon
+        if typ == "coup franc":
+            holder = team
+        if holder != cur:
+            close("perte" if cur is not None else None)
+            cur, start, start_e = holder, _t(e), e
+            acted[0] = False
+        if typ in ("passe", "tir", "perte/interception", "sprint", "coup franc") and team == cur:
+            acted[0] = True
+        if typ == "tir":
+            iss = str(e.get("issue") or "")
+            close("but" if iss == "but" else "tir_rate")
+            cur = ("B" if team == "A" else "A") if iss == "but" else None
+            start, start_e = _t(e) + 1.0, e
+        elif typ == "perte/interception":
+            close("perte")
+            cur, start, start_e = ("B" if team == "A" else "A"), _t(e), e
+        elif typ == "exclusion" and cur == holder:
+            close("exclusion_obtenue")
+            cur, start, start_e = holder, _t(e) + 0.5, e
+        elif typ == "penalty (faute)":
+            close("penalty_obtenu")
+            cur = None
+    close("fin_periode")
+    for team, t0, e0, issue in poss:
+        if team is None or issue is None:
+            continue
+        sit = "contre_attaque" if "contre-attaque" in str((e0 or {}).get("enchainement") or "") else ""
+        out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(t0)), "equipe": team, "joueur": "",
+                    "type": "possession", "issue": issue, "situation": sit, "video_s": f"{t0:.1f}",
+                    "note": "vidéo (possession déduite)"})
+    return out
+
+
+def goalkeeper_rows(periode, resume, events, names):
+    """Entrée / sortie des gardiennes (une seule par équipe dans l'eau) -> temps de jeu des gardiennes. Deux
+    gardiennes vues dans le quart-temps : partage au prorata du temps vu ; la première est celle qui est créditée
+    d'un arrêt le plus tôt (sinon la n°1)."""
+    letter = {v: k for k, v in (names or {}).items()}
+    by = {}
+    for p in (resume or {}).get("joueuses") or []:
+        if str(p.get("joueuse") or "").startswith("G") and p.get("numero") in (1, 13, "1", "13"):
+            T = letter.get(p.get("equipe"))
+            if T:
+                by.setdefault(T, {}).setdefault(int(p["numero"]), 0.0)
+                by[T][int(p["numero"])] += _f(p.get("temps_presence_s"), 0.0)
+    out = []
+    for T, d in by.items():
+        first = {}
+        for e in sorted(events, key=_t):
+            n = _num(e.get("arret_par"))
+            if n and int(n) in d and int(n) not in first:
+                first[int(n)] = _t(e)
+        order = sorted(d, key=lambda n: (first.get(n, 1e9), n))
+        tot = sum(d.values()) or 1.0
+        left = PERIOD_S
+        for n in order:
+            dur = PERIOD_S * d[n] / tot
+            out.append({"periode": periode, "chrono": _mmss(left), "equipe": T, "joueur": str(n), "type": "entree",
+                        "note": "gardienne"})
+            left -= dur
+            out.append({"periode": periode, "chrono": _mmss(max(0.0, left)), "equipe": T, "joueur": str(n),
+                        "type": "sortie", "note": "gardienne"})
+    return out
+
+
 def to_csv(rows):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLS, extrasaction="ignore", lineterminator="\n")
@@ -175,9 +296,12 @@ def to_csv(rows):
     return buf.getvalue()
 
 
-def match_coding(quarters):
-    """quarters : [(numéro de période, [événements])] -> texte CSV du codage complet."""
+def match_coding(quarters, names=None):
+    """quarters : [(numéro de période, [événements], résumé)] -> texte CSV du codage complet."""
     rows = []
-    for per, evs in quarters:
-        rows += rows_from_quarter(per, evs)
+    for q in quarters:
+        per, evs = q[0], q[1]
+        resume = q[2] if len(q) > 2 else None
+        rows += enrich_quarter(per, evs, rows_from_quarter(per, evs))
+        rows += goalkeeper_rows(per, resume, evs, names)
     return to_csv(rows), rows

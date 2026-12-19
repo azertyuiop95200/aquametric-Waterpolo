@@ -470,10 +470,10 @@ def _coding_for_match(db, m):
     for i, job in enumerate(jobs):
         lab = _quarter_label(job, i)
         per = int(lab[1]) if lab.startswith("Q") else i + 1
-        _resume, events = read_quarter(_dir(job) / "resultats")
-        quarters.append((per, events))
+        resume, events = read_quarter(_dir(job) / "resultats")
+        quarters.append((per, events, resume))
     quarters.sort(key=lambda t: t[0])
-    return match_coding(quarters)
+    return match_coding(quarters, {"A": m.team_a_name, "B": m.team_b_name})
 
 
 @router.get("/analyser/match/{match_id}/codage.csv")
