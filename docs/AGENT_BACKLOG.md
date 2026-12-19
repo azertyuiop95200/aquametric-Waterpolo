@@ -3745,9 +3745,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   différences finies centrées ~2e-7 sur des valeurs ~600. Banc `synthetic_autocalib_video` 30 s : ajustement
   7,4 s -> 4,9 s, plage 15,2 s -> 12,8 s ; précision bassin (vérité terrain) inchangée : bord opposé / proche
   0,068 / 0,065 m -> 0,068 / 0,066 m (zoom 0), 0,137 / 0,092 -> 0,141 / 0,086 m (zoom 0,5) ; qualité rapportée
-  identique (0,03°, contrôle de longueur 0,703 / 0,267°). NB : le 2ᵉ `_bundle` de la plage s'arrête à `max_nfev`
-  (150) avant comme après (non convergé : 912 / 935 de coût), d'où des rotations intermédiaires qui diffèrent
-  jusqu'à 3,5° avant la reprise `_bundle_refine` qui les recolle. Reste : `lsmr` de scipy = ~80 % du temps
+  identique (0,03°, contrôle de longueur 0,703 / 0,267°). NB : le 2ᵉ `_bundle` de la plage (départ focale ×1,25)
+  s'arrête à `max_nfev` (150) avant comme après (non convergé : coût 912 / 935, rotations jusqu'à 3,5° d'écart) ; il
+  est écarté par la médiane au profit du départ ×0,8 (convergé, écart ≤ 0,06°) : sans effet sur le résultat. Reste : `lsmr` de scipy = ~80 % du temps
   d'ajustement ; `tr_solver='exact'` (jacobienne dense) re-essayé avec la jacobienne analytique : 3× plus lent.
   `tests/test_autocalib_analytic_jacobian_p2_708.py` (3 tests).
 - [x] **P2-702** (passage 386, suite de P2-699) Calibration automatique : `_pose_from_rope` faisait 120
@@ -12769,3 +12769,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `camera_motion._match` (~0,05 s / image), `detect` (~0,09 s / image).
+
+
+### 2026-12-19 ~18:40–19:15 UTC (passage 391)
+- Audit : CI de main verte (57b3f0a) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P1-644 (k = 1,3) et P2-202 inchangés.
+- **P2-708** (piste des passages 385–387) : jacobienne analytique de `_bundle` / `_bundle_refine` ; ajustement global
+  7,4 s -> 4,9 s par plage de 30 s (plage 15,2 -> 12,8 s), précision bassin mesurée sur vérité terrain inchangée
+  (zoom 0 et 0,5). Le temps restant de l'ajustement est `lsmr` (scipy) ; `tr_solver='exact'` reste 3× plus lent.
+- Tests : 3 ajoutés ; ciblés calibration / suivi / 3D / caméra : 279 passés ; suite complète : CI GitHub sur
+  `agent/p2-708`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : `_pose_from_rope` (~8 s restants par plage, reprise `least_squares` des 6 minima), `knnMatch` de la
+  calibration (~2 s), `camera_motion._match` (~0,05 s / image, à décider sur vraie vidéo).
