@@ -61,6 +61,46 @@ def read_at(cap, second):
     return f if ok else None
 
 
+class FrameReader:
+    """P2-704 : lecture des images d'une vidéo à des instants CROISSANTS, sans repositionner le décodeur à chaque fois.
+
+    ``cap.set(CAP_PROP_POS_MSEC)`` relit depuis l'image clé précédente à CHAQUE image analysée : 75 % du temps du
+    suivi (0,49 s par image sur une vidéo de 150 s, et de plus en plus loin dans la vidéo). Quand l'instant demandé
+    est un peu plus loin que l'image courante, les images intermédiaires sont simplement passées (``grab``, sans
+    conversion) ; sinon (retour en arrière, grand saut, cadence inconnue) repositionnement comme avant. Même image
+    que ``read_at`` : index ``floor(t × cadence + 0,5)``, la règle d'OpenCV (vérifié par test image par image)."""
+
+    MAX_SKIP_S = 20.0
+
+    def __init__(self, cap):
+        self.cap = cap
+        self.fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        self.next = None        # index de l'image que renverrait ``cap.read()``
+
+    def read_at(self, second):
+        second = max(0.0, float(second))
+        if self.fps > 0 and self.next is not None:
+            k = int(np.floor(second * self.fps + 0.5))
+            gap = k - self.next
+            if 0 <= gap <= self.MAX_SKIP_S * self.fps:
+                for _ in range(gap):
+                    if not self.cap.grab():
+                        self.next = None
+                        return None
+                return self._read()
+        self.cap.set(cv2.CAP_PROP_POS_MSEC, second * 1000)
+        return self._read()
+
+    def _read(self):
+        ok, f = self.cap.read()
+        if not ok:
+            self.next = None
+            return None
+        pos = self.cap.get(cv2.CAP_PROP_POS_FRAMES)
+        self.next = int(round(pos)) if self.fps > 0 and pos and pos > 0 else None
+        return f
+
+
 def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=None):
     cal = json.loads(open(calibration).read()) if isinstance(calibration, str) else calibration
     pool = Pool.for_category(cal.get('categorie', 'femmes'), cal.get('longueur_m'))
@@ -71,7 +111,8 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
         raise ValueError(f'Vidéo illisible : {video_path}')
     dur = cap.get(cv2.CAP_PROP_FRAME_COUNT) / (cap.get(cv2.CAP_PROP_FPS) or 25)
     end_s = min(end_s or dur, dur)
-    key = read_at(cap, cal['image_cle_s'])
+    reader = FrameReader(cap)
+    key = reader.read_at(cal['image_cle_s'])
     if key is None:  # ValueError : une partie multi-fichiers devient « non mesurée » avec sa raison (P1-107)
         cap.release()
         raise ValueError(f"Image de calibration illisible à {_fr(float(cal['image_cle_s']), '.1f')} s de la vidéo.")
@@ -89,7 +130,7 @@ def run(video_path, calibration, *, step_s=0.2, start_s=0, end_s=None, progress=
     raw, colours, lost = [], [], 0
     t = start_s
     while t < end_s:
-        f = read_at(cap, t)
+        f = reader.read_at(t)
         if f is None:
             break
         H, q = cam.update(f)

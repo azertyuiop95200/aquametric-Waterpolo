@@ -5554,6 +5554,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Un seul fichier : rien ne change. Instants des preuves arrondis au ms (« 0.08999999999999986 » → 0.09).
   `tests/test_export_zip_file_parts_p2_527.py` (3, échouent sans le correctif).
 
+- [x] **P2-704 Suivi vidéo : 75 % du temps passé à repositionner le décodeur** (passage 388, sonde entrée 1 de bout en
+  bout SANS simulation, 150 s au pas 0,5 s : 285 s de suivi ; 300 s au pas 0,5 s : > 10 min, arrêté). Profil :
+  `analytics/pipeline.read_at` = `cap.set(CAP_PROP_POS_MSEC)` à CHAQUE image (0,49 s par image, croissant avec la
+  position). FAIT : `pipeline.FrameReader` — instants croissants lus en passant les images intermédiaires (`grab`),
+  repositionnement seulement pour un retour en arrière, un saut > 20 s ou une cadence inconnue ; même image que
+  l'ancien `read_at` (index `floor(t × cadence + 0,5)`, règle d'OpenCV vérifiée image par image, y compris H.264 à
+  images B). Sonde 150 s : 194 s -> 53 s de suivi, résultat JSON IDENTIQUE. `tests/test_sequential_frame_reader_p2_704.py`
+  (7 tests). Reste : `detect` (~0,09 s / image) et `camera_motion._match` (~0,05 s / image) dominent désormais.
+
 ### P3 — nettoyage / optimisation
 
 - [x] **P3-690** (passage 378, sonde Chromium 360/390/414 px) Page « Coder le match » : le journal des actions (8 colonnes,
