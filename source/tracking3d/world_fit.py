@@ -921,6 +921,7 @@ def _end_residuals(cam, fr, sc, L, W, margins, n=24, cap=20.0):
 
 # un mètre d'écart moyen aux plots vaut 3 px d'écart au bord pour départager les solutions (R49)
 MARKER_SCORE_PX_PER_M = 3.0
+GOOD_SCORE = 3.0         # calage jugé juste : < 3 px de bord + plots à moins de ~0,3 m (R49)
 
 
 def _frame_score(e, mk, fr):
@@ -1172,6 +1173,10 @@ def refine_keyframes(track, video, L, W, scale_w=1280, chunk=24, log=lambda *a: 
                 e0 = edge_error(cam0, fr, L, W, sc, margins)
                 from .bench import marker_error
                 mk0 = marker_error(cam0, fr, sc, L, W, margins, goals, cmap=cmap)
+                n_done += 1
+                if _frame_score(e0, mk0, fr) <= GOOD_SCORE:
+                    continue                     # déjà juste (bord + plots) : pas de recherche coûteuse
+                n_done -= 1
                 R, f, e, mk = _solve_frame(fr, sc, C, size, R0, fs[i], L, W, outline, margins, goals,
                                            search=True, f_ref=fs[i], cmap=cmap, exhaustive=True)
                 n_done += 1
