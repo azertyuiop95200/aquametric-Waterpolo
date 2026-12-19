@@ -157,7 +157,7 @@ def validate_calibration(payload: dict, pool: Pool, frame_size: tuple[int, int],
         raise ValueError("Deux repères cliqués au même endroit de l'image.")
     _, err = fit_homography([p[:2] for p in points], [p[2:] for p in points])
     if len(points) > 4 and err > MAX_CALIBRATION_ERROR_M:
-        raise ValueError(f"Repères incohérents (écart moyen {err:.2f} m) : vérifiez chaque clic et le repère choisi.")
+        raise ValueError(f"Repères incohérents (écart moyen {f'{err:.2f}'.replace('.', ',')} m) : vérifiez chaque clic et le repère choisi.")
     try:
         key_s = float(payload.get("image_cle_s") or 0.0)
         step = float(payload.get("pas_s") or 0.5)
@@ -301,7 +301,7 @@ def _part_line(d: dict) -> str:
     span = f"{d['debut_s']:.0f}–{d['fin_s']:.0f} s"
     if d.get("statut") == "suivie":
         err = d.get("erreur_calibration_m")
-        return f"Partie {d['partie']} : suivie ({span}" + (f", erreur {err:.2f} m)" if err is not None else ")")
+        return f"Partie {d['partie']} : suivie ({span}" + (f", erreur {f'{err:.2f}'.replace('.', ',')} m)" if err is not None else ")")
     return f"Partie {d['partie']} : non mesurée ({span}) — {d.get('raison') or 'raison inconnue'}"
 
 

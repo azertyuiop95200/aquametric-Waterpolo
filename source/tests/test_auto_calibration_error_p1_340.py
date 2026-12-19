@@ -57,4 +57,4 @@ def test_multi_part_lines_use_far_side_error(tmp_path, monkeypatch):
     with SessionLocal() as db:
         data = json.loads(Path(tr._row(db, match_id).result_path).read_text(encoding="utf-8"))
     line = data["quality"]["calibration_par_partie"]
-    assert "erreur 0.23 m" in line and "erreur 0.00 m" not in line, line
+    assert "erreur 0,23 m" in line and "erreur 0,00 m" not in line, line

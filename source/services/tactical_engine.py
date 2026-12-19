@@ -112,7 +112,7 @@ def analyze_match_tactics(match) -> dict:
                 "tone": "neutral",
                 "title": "Le tempo en Zone+ peut être revu séquence par séquence",
                 "text": "La moyenne n'est qu'un point de départ. Comparez les séquences à tir rapide et celles à circulation plus longue, la qualité des tirs et le déplacement de la défense avant de juger le tempo.",
-                "evidence": f"{len(power)} séquences de Zone+ taguées · {avg_pp_time:.1f} s en moyenne avant le premier tir tagué · {avg_pp_passes:.1f} passes taguées par séquence."
+                "evidence": f"{len(power)} séquences de Zone+ taguées · {f'{avg_pp_time:.1f}'.replace('.', ',')} s en moyenne avant le premier tir tagué · {f'{avg_pp_passes:.1f}'.replace('.', ',')} passes taguées par séquence."
             })
 
     if len(penalty_kill) >= 2:
@@ -290,5 +290,5 @@ def summarize_phase(key: str, seqs: list[dict]) -> str:
     else:
         base = f"{_seq(seqs)} · {nb(shots, 'tir', 'tirs')} · {nb(goals, 'but', 'buts')} · {nb(losses, 'perte', 'pertes')}"
     if shot_times:
-        base += f" · {sum(shot_times)/len(shot_times):.1f} s en moyenne avant le premier tir tagué"
+        base += f" · {f'{sum(shot_times)/len(shot_times):.1f}'.replace('.', ',')} s en moyenne avant le premier tir tagué"
     return base

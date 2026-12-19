@@ -175,7 +175,7 @@ def heatmap_svg(grid, pool, colour, w=520):
         for i in range(nx):
             if grid[j, i] > 0:
                 op = 0.08 + 0.85 * grid[j, i] / m
-                cells.append(f'<rect x="{i*s:.1f}" y="{h-(j+1)*s:.1f}" width="{s:.1f}" height="{s:.1f}" fill="{colour}" opacity="{op:.2f}"><title>{grid[j,i]*100:.1f} % du temps</title></rect>')
+                cells.append(f'<rect x="{i*s:.1f}" y="{h-(j+1)*s:.1f}" width="{s:.1f}" height="{s:.1f}" fill="{colour}" opacity="{op:.2f}"><title>{dec(grid[j,i]*100)} % du temps</title></rect>')
     lines = ''.join(f'<line x1="{x*s:.1f}" x2="{x*s:.1f}" y1="0" y2="{h:.1f}" stroke="{c}" stroke-dasharray="4 3"/>'
                     for x, c in ((2, '#ec4647'), (5, '#f2a600'), (6, '#0aac23'), (pool.length / 2, 'var(--text2)'),
                                  (pool.length - 6, '#0aac23'), (pool.length - 5, '#f2a600'), (pool.length - 2, '#ec4647')))

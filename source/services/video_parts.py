@@ -400,7 +400,7 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
             if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.02 * expected):
                 target.unlink(missing_ok=True)
                 raise VideoPartsError(
-                    f"Assemblage incomplet : {got:.1f} s obtenues pour {expected:.1f} s attendues. "
+                    f"Assemblage incomplet : {f'{got:.1f}'.replace('.', ',')} s obtenues pour {f'{expected:.1f}'.replace('.', ',')} s attendues. "
                     "Aucune analyse n'est lancée sur une vidéo tronquée.")
     manifest = {"file": target.name, "method": method, "duration": round(got, 3), "expected_duration": round(expected, 3),
                 "parts": rows}
@@ -548,7 +548,7 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
     got = float(ffprobe_video(target).get("duration") or 0) if ok else 0.0
     if not ok or abs(got - expected) > max(DURATION_TOLERANCE_S, 0.02 * expected):
         target.unlink(missing_ok=True)
-        raise VideoPartsError(f"Insertion incomplète : {got:.1f} s obtenues pour {expected:.1f} s attendues. "
+        raise VideoPartsError(f"Insertion incomplète : {f'{got:.1f}'.replace('.', ',')} s obtenues pour {f'{expected:.1f}'.replace('.', ',')} s attendues. "
                               "La vidéo déjà importée est conservée telle quelle.")
     manifest = {"file": target.name, "method": "reencode", "duration": round(got, 3),
                 "expected_duration": round(expected, 3), "parts": rows,
