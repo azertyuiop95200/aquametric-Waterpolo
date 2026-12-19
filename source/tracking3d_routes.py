@@ -1289,7 +1289,10 @@ def refine_ball_route(job_id: int, request: Request, t: str = "", demi: float = 
         seen = [bool(np.isfinite(xy[f][0])) for f in fr]
         ka, kb = int((a - start_s) * fps_a), int((b - start_s) * fps_a)
         seg = bxy[max(0, ka):max(0, kb)]
-        out.append({"t": x, "vu_60": round(100 * float(np.mean(seen)), 1) if seen else None,
+        from tracking3d.refine_ball import classify_window
+        tr_ = [[f / fps_v, float(xy[f][0]), float(xy[f][1])] for f in fr if np.isfinite(xy[f][0])]
+        out.append({"t": x, "lecture": classify_window(tr_, c["cfg"].pool.length, c["cfg"].pool.width, fps=fps_v),
+                    "vu_60": round(100 * float(np.mean(seen)), 1) if seen else None,
                     "vu_15": round(100 * float(np.isfinite(seg[:, 0]).mean()), 1) if len(seg) else None,
                     "trajet": [[round(f / fps_v, 3), round(float(xy[f][0]), 2), round(float(xy[f][1]), 2)]
                                for f in fr if np.isfinite(xy[f][0])]})

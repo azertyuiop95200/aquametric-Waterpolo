@@ -95,3 +95,62 @@ def ground_track(dets_by_frame, fps_v, step, cfg, vcam, start_min=None):
         for f, p in zip(r, xy):
             out[f] = p
     return out
+
+
+SHOT_X_SPEED_MS = 6.0      # tir : le ballon avance vers la cage (axe x, le mieux mesuré) à ≥ 6 m/s…
+SHOT_MAX_D0_M = 10.0       # … à moins de 10 m de la ligne de but
+GK_LINE_M = 1.9            # retour / arrêt à moins de 1,9 m de la ligne = gardienne ; au-delà = contre
+
+
+def classify_window(traj, L, W, goal_half_w=1.5, fps=60.0):
+    """R67 : lecture d'un tir sur le trajet fin [(t, x, y), ...] (secondes, mètres).
+    Règles écrites d'après les actions vérifiées sur Q2 (avis + image) :
+      41,9 s contré  : 7,5 m/s vers la cage, demi-tour à 2,1 m de la ligne
+      87,9 s arrêt   : 8,8 m/s, s'arrête à 1,7 m de la ligne puis ressort
+      618,3 s but    : 12 m/s puis 8 m/s, jusqu'à 1,8 m
+      216,3 s passe  : 4 m/s seulement vers le coin -> pas un tir
+      109,3 s contre-faute : ballon tenu immobile à 2–3 m -> pas un tir
+    Renvoie {"tir": bool, "cage_x", "vitesse_ms", "issue", "t_tir"} ; l'issue « but » n'est donnée que si le
+    ballon franchit la ligne entre les poteaux (sinon c'est la feuille / le son qui décide)."""
+    P = np.array([p for p in traj if np.isfinite(p[1])], float)
+    if len(P) < 8:
+        return {"tir": False, "raison": "ballon trop peu vu"}
+    t, x, y = P[:, 0], P[:, 1], P[:, 2]
+    # lissage léger en x (les sauts d'une image sont des fausses détections)
+    xs = np.convolve(x, np.ones(3) / 3, mode="same")
+    xs[0], xs[-1] = x[0], x[-1]
+    best = None
+    for g in (0.0, float(L)):
+        d = np.abs(xs - g)
+        for i in range(len(P)):
+            for j in range(i + 1, min(len(P), i + int(0.45 * fps))):
+                dt = t[j] - t[i]
+                if dt < 0.08:
+                    continue
+                gain = d[i] - d[j]
+                v = gain / dt
+                if d[i] <= SHOT_MAX_D0_M and gain >= 1.5 and v >= SHOT_X_SPEED_MS:
+                    if best is None or v > best[0]:
+                        best = (v, g, i, j)
+    if best is None:
+        return {"tir": False, "raison": "aucune avancée rapide vers une cage"}
+    v, g, i, j = best
+    d = np.abs(xs - g)
+    after = np.arange(j, len(P))
+    after = after[t[after] <= t[j] + 1.2]
+    k_min = after[np.argmin(d[after])] if len(after) else j
+    dmin = float(d[k_min])
+    yk = float(y[k_min])
+    past = d[after] < 0.3
+    issue = None
+    if past.any():
+        yy = y[after][past]
+        issue = "but" if np.any(np.abs(yy - W / 2) <= goal_half_w) else "hors cadre"
+    elif dmin <= GK_LINE_M:
+        issue = "arrêt"
+    else:
+        # demi-tour avant la gardienne ?
+        back = after[(t[after] > t[k_min]) & (d[after] > dmin + 0.5)]
+        issue = "contré" if len(back) else "arrêt"
+    return {"tir": True, "cage_x": g, "vitesse_ms": round(float(v), 1), "issue": issue,
+            "t_tir": round(float(t[i]), 3), "distance_min_m": round(dmin, 2), "y_fin": round(yk, 2)}
