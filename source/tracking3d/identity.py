@@ -548,15 +548,9 @@ def build_roster(players, asg, cfg, fps, n, log=lambda *a: None):
                       "source_numero": "raisonnement 3D"}
     by_key = {(p["team"], p["number"], p["cls"] == "GK"): k for k, p in final.items()}
     for p in out.values():
-        if p.get("cls") == "GK" and p.get("number") is not None and (p["team"], p["number"], True) in by_key:
-            g = final[by_key[(p["team"], p["number"], True)]]
-            m = np.isfinite(p["traj"][:, 0]) & ~np.isfinite(g["traj"][:, 0])
-            g["traj"][m] = p["traj"][m]
-            g["jeu"] = g["jeu"] | p.get("jeu", np.zeros(n, bool))
-            continue
-        if p.get("cls") != "GK":
-            p["number"] = None
-            p["label"] = f"{teams[p['team']].label}?{gid + 1}"
+        # R77 : le reste n'a pas de numéro sûr, gardienne comprise (le regroupement lui donnait le 1 par défaut)
+        p["number"] = None
+        p["label"] = f"{'G' if p.get('cls') == 'GK' else ''}{teams[p['team']].label}?{gid + 1}"
         gid += 1
         final[gid] = p
     stats = dict(stats or {}, joueuses_numerotees_3d=len(num_players), joueuses=len(final))
@@ -938,13 +932,8 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
             continue
         label[ci] = k
         occ.append((a, b))
-    for ci in range(len(final)):
-        if gk_of[ci] and not label[ci]:
-            a, b = span[ci]
-            occ = taken.setdefault((team_of[ci], 1), [])
-            if not any(not (b < x or y < a) for x, y in occ):
-                label[ci] = 1
-                occ.append((a, b))
+    # R77 : pas de numéro par défaut pour la gardienne (elle peut être remplacée par la n°13, cas de Marseille) :
+    # son numéro doit être lu ou donné ; sinon elle reste « gardienne non identifiée » et va dans la liste à étiqueter
     n = len(next(iter(players.values()))["traj"]) if players else 0
     assign = {pid: np.zeros(n, int) for pid in players}
     for ci, ch in enumerate(final):

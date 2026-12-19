@@ -247,15 +247,18 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                                  "vitesse_kmh": e.get("vitesse_kmh") or ""})
         # R76 : gardienne. Une seule gardienne par équipe dans l'eau ; si une seule (1 ou 13) est vue dans le
         # quart-temps, elle a joué tout le quart-temps (elle ne sort pas, même hors du champ de la caméra).
+        # R77 : la gardienne peut être remplacée : le quart-temps (8 min) est partagé au prorata du temps où chaque
+        # gardienne est vue ; le temps d'une gardienne non identifiée n'est attribué à personne
         gk_seen = {}
         for p in r.get("joueuses") or []:
-            if str(p.get("joueuse") or "").startswith("G") and p.get("numero") in (1, 13):
-                gk_seen.setdefault(p.get("equipe"), {}).setdefault(int(p["numero"]), 0.0)
-                gk_seen[p.get("equipe")][int(p["numero"])] += _f(p.get("temps_presence_s"))
+            if str(p.get("joueuse") or "").startswith("G"):
+                num_ = int(p["numero"]) if p.get("numero") in (1, 13) else None
+                gk_seen.setdefault(p.get("equipe"), {}).setdefault(num_, 0.0)
+                gk_seen[p.get("equipe")][num_] += _f(p.get("temps_presence_s"))
         for tn_, d_ in gk_seen.items():
             tot_ = sum(d_.values()) or 1.0
             for num_, pres_ in d_.items():
-                if tn_ in teams:
+                if tn_ in teams and num_ is not None:
                     ga = players.setdefault((tn_, num_), _new_player(tn_, num_))
                     ga["gardienne"] = True
                     # temps de jeu = chronomètre officiel (8 min par quart-temps), pas la durée de la vidéo
