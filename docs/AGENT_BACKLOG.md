@@ -3751,6 +3751,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   calibration et contrôle de longueur identiques. Plafond `max_nfev` = 40 essayé : même précision sur 30 s, écarté
   (arrêt aveugle, sans critère de convergence). `tests/test_autocalib_bundle_init_ftol_p2_709.py` (2 tests, échouent
   sans le correctif).
+- [x] **P2-714** (passage 396, suite de P2-713) Calibration automatique, recherche de pose sur la ligne d'eau : les ~17
+  départs sur 120 qui tournaient jusqu'à `max_iter` (200) sont des caméras « à l'infini » (centre à 10⁵–10⁹ m du bassin,
+  coût 0,3–1,7 contre ~1e-7 au vrai minimum ; mesuré sur 12 problèmes). FAIT : `_batched_lm(out_of_range=…)` abandonne un
+  départ dès que son itéré sort du domaine physique (coût infini, jamais retenu) ; `_pose_from_rope` l'utilise avec
+  `POSE_MAX_CAMERA_DIST_M` = 1000 m. Même pose retenue sur 12 problèmes ; 0,54 -> 0,27 s pour les 12 (appels de résidus
+  401 -> ~95–160 dans la plupart des cas). Constat noté (non corrigé) : les 6 minima repris par `least_squares` sont en
+  pratique 6 copies du MÊME minimum (tous les meilleurs départs y convergent) -> la reprise ne couvre pas vraiment « une
+  caméra sous l'eau rejetée » ; piste : dédoublonner les minima (rotation < 0,5°, centre < 5 cm) avant la reprise (P2-715).
+  `tests/test_autocalib_pose_far_starts_p2_714.py` (3 tests : départs lointains abandonnés, même pose, moins d'appels).
+- [ ] **P2-715** (passage 396) Recherche de pose : dédoublonner les minima du LM groupé avant la reprise `least_squares`
+  (voir P2-714) pour que les 6 reprises couvrent des minima distincts ; critère : même pose sur les bancs, et pose
+  trouvée quand le meilleur minimum est sous l'eau mais qu'un minimum distinct valide existe.
 - [x] **P2-713** (passage 395, piste des passages 391–394) Calibration automatique : recherche de pose sur la ligne
   d'eau (`_pose_from_rope` -> `_batched_lm`, ~1,8 s par plage de 30 s) : `einsum` non optimisé = 30 % du temps. FAIT :
   `_rope_residuals` et les équations normales du LM groupé par `matmul` (BLAS) : résidus identiques à 1e-12 près,
@@ -12887,3 +12899,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : arrêt anticipé PROUVÉ des départs du LM groupé (~17 / 120 vont à 200 itérations), `camera_motion._match`.
+
+
+### 2026-12-19 ~23:40–00:20 UTC (passage 396)
+- Audit : CI de main verte (cd63544) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P1-644 et P2-202 inchangés.
+- **P2-714** : départs « caméra à l'infini » de la recherche de pose abandonnés (même pose, ~2× moins d'appels).
+- Nouvelle lacune : **P2-715** (reprises `least_squares` sur 6 copies du même minimum).
+- Tests : 3 ajoutés ; ciblés calibration / tracking3d : 232 passés ; suite complète : CI GitHub sur `agent/p2-714`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P2-715, `camera_motion._match`.

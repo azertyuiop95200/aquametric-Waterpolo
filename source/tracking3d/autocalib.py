@@ -592,11 +592,16 @@ def _rope_residuals(X, rays, P, up, w_up, near, w_near):
 # P2-702 : nombre de minima du Levenberg-Marquardt groupé repris par ``least_squares`` (le meilleur suffit en
 # pratique ; les suivants couvrent une caméra sous l'eau rejetée ou deux minima de coût très proche).
 POSE_POLISH_CANDIDATES = 6
+# P2-714 : distance caméra -> bassin au-delà de laquelle un départ de la recherche de pose est abandonné.
+POSE_MAX_CAMERA_DIST_M = 1000.0
 
 
-def _batched_lm(X0, fun, max_iter=200, tol=1e-12):
+def _batched_lm(X0, fun, max_iter=200, tol=1e-12, out_of_range=None):
     """Levenberg-Marquardt pour m départs à la fois : ``fun`` (m, p) -> résidus (m, n). Jacobienne par différences
-    finies au même pas que le « 2-point » de scipy, calculée en un appel groupé. Renvoie (X, coût = ½‖r‖²)."""
+    finies au même pas que le « 2-point » de scipy, calculée en un appel groupé. Renvoie (X, coût = ½‖r‖²).
+
+    ``out_of_range`` (P2-714) : fonction (k, p) -> booléens ; un départ dont l'itéré sort du domaine physique est
+    abandonné (coût infini, jamais retenu) au lieu de dériver jusqu'à ``max_iter``."""
     X = np.array(X0, float)
     m, p = X.shape
     eps_h = np.finfo(float).eps ** 0.5
@@ -632,6 +637,10 @@ def _batched_lm(X0, fun, max_iter=200, tol=1e-12):
             | (np.abs(step).max(1) <= tol * (1.0 + np.abs(Xa).max(1)))
         cost[good] = cn[ok]
         active[idx[conv]] = False
+        if out_of_range is not None and len(good):
+            gone = good[out_of_range(X[good])]
+            cost[gone] = np.inf
+            active[gone] = False
     return X, cost
 
 
@@ -660,7 +669,12 @@ def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
     # sont ensuite repris par ``least_squares`` (mêmes critères d'arrêt qu'avant) -> même solution, ~10× plus vite.
     X0 = np.array([np.r_[rv, C0] for rv in Rot.random(60, random_state=1).as_rotvec()
                    for C0 in ([P[:, 0].mean(), -10, 6], [P[:, 0].mean(), -5, 4])])
-    X, cost = _batched_lm(X0, lambda X_: _rope_residuals(X_, rays, P, up, w_up, near, w_near))
+    # P2-714 : ~15 % des départs partent vers une caméra « à l'infini » (centre à 10⁵–10⁹ m, coût bien au-dessus du
+    # vrai minimum) et tournaient jusqu'à ``max_iter`` ; ils sont abandonnés dès que la caméra est à plus de
+    # ``POSE_MAX_CAMERA_DIST_M`` du bassin (aucune caméra de match n'en est là).
+    centre = P.mean(axis=0)
+    X, cost = _batched_lm(X0, lambda X_: _rope_residuals(X_, rays, P, up, w_up, near, w_near),
+                          out_of_range=lambda X_: np.linalg.norm(X_[:, 3:] - centre, axis=1) > POSE_MAX_CAMERA_DIST_M)
     best = None
     order = np.argsort(cost)
     above = [k for k in order if np.isfinite(cost[k]) and X[k, 5] > 0.5]     # caméra au-dessus de l'eau
