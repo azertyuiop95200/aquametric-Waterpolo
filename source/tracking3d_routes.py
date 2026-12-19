@@ -1086,7 +1086,8 @@ def _events_rows(d):
 
 
 @router.get("/tracking-3d/jobs/{job_id}/action-clip")
-def action_clip(job_id: int, request: Request, i: int = -1, db: Session = Depends(get_db)):
+def action_clip(job_id: int, request: Request, i: int = -1, k0: int = -1, k1: int = -1,
+                db: Session = Depends(get_db)):
     """R52 : courte séquence d'images autour d'une action candidate (passe, tir, perte…) pour la valider.
     i = -1 : la prochaine action pas encore jugée."""
     import base64
@@ -1096,9 +1097,12 @@ def action_clip(job_id: int, request: Request, i: int = -1, db: Session = Depend
     job = _job(db, _user(request, db), job_id)
     d = _dir(job)
     rows = _events_rows(d)
+    if k0 >= 0 and k1 >= k0:
+        rows = [{"type": "segment", "frame_debut": k0, "frame_fin": k1, "t_debut_s": 0}]
+        i = 0
     if not rows:
         raise HTTPException(status_code=404, detail="aucune action (analyse à faire)")
-    done = {a.get("i") for a in _jsonl(d / "actions_avis.jsonl")}
+    done = {a.get("i") for a in _jsonl(d / "actions_avis.jsonl")} if k0 < 0 else set()
     if i < 0:
         # tirs d'abord (les plus importants), puis le reste, dans l'ordre du temps
         order = sorted(range(len(rows)), key=lambda k: (rows[k].get("type") != "tir", float(rows[k].get("t_debut_s") or 0)))

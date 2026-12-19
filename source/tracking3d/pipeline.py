@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from .video import open_video
-from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights
+from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights, ball_moves
 from .camera import Camera
 from .config import Config
 from .detect import Detector
@@ -414,6 +414,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     holder = compute_possession(vcam, cfg, ball2d, players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     _auto_sides(players, cfg, log)
+    flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
     events = classify_flights(flights, players, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
@@ -718,6 +719,7 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     holder = compute_possession(vcam, cfg, ball2d, players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
     _auto_sides(players, cfg, log)
+    flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
     events = classify_flights(flights, players, cfg, fps)
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None

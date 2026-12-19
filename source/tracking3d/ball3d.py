@@ -368,6 +368,70 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
     return ball3d, state, flights
 
 
+def ball_moves(cam, cfg, ball2d, players, fps, flights=(), vmin=4.0, max_gap=3, min_d=3.0, max_d=25.0,
+               attach_m=2.0):
+    """R52 : mouvements du ballon lus DIRECTEMENT sur sa position (sans passer par la possession) : suite
+    d'observations rapprochées où le ballon file à plus de `vmin` m/s sur 3 à 25 m. Vu sur Q2 : la possession
+    n'était reconnue que 26 % du temps et les vols reconstruits correspondaient surtout aux coups de sifflet
+    (avis de l'utilisatrice) ; ces mouvements directs suivent le jeu (≈ 4,5 par minute sur Q2). La joueuse au
+    départ et celle à l'arrivée sont les plus proches (à moins de `attach_m` m). Les vols déjà reconstruits
+    (`flights`) ne sont pas dupliqués. Renvoie des Flight (extra["source"] = "mouvement")."""
+    n = len(ball2d)
+    ok = np.isfinite(ball2d[:, 0])
+    idx = np.flatnonzero(ok)
+    if len(idx) < 2:
+        return []
+    Xh = np.full((n, 3), np.nan)
+    Xh[ok] = cam.backproject_to_height(ball2d[ok, :2], cfg.hand_height_m)
+    segs, cur = [], None
+    for a, b in zip(idx[:-1], idx[1:]):
+        if b - a > max_gap:
+            if cur:
+                segs.append(cur)
+            cur = None
+            continue
+        v = float(np.hypot(*(Xh[b, :2] - Xh[a, :2]))) / ((b - a) / fps)
+        if vmin < v < 30.0:
+            cur = [a, b] if cur is None else [cur[0], b]
+        elif cur:
+            segs.append(cur)
+            cur = None
+    if cur:
+        segs.append(cur)
+    taken = [(fl.f_start, fl.f_end) for fl in flights]
+    pids = list(players)
+
+    def nearest(f, xy):
+        best = None
+        for pid in pids:
+            tr = players[pid].get("traj")
+            if tr is None:
+                continue
+            for ff in (f, f - 1, f + 1, f - 2, f + 2):
+                if 0 <= ff < len(tr) and np.isfinite(tr[ff, 0]):
+                    d = float(np.hypot(tr[ff, 0] - xy[0], tr[ff, 1] - xy[1]))
+                    if d <= attach_m and (best is None or d < best[0]):
+                        best = (d, pid)
+                    break
+        return None if best is None else best[1]
+
+    out = []
+    for s_, e_ in segs:
+        d = float(np.hypot(*(Xh[e_, :2] - Xh[s_, :2])))
+        if not (min_d <= d <= max_d):
+            continue
+        if any(not (e_ < a or s_ > b) for a, b in taken):
+            continue
+        dur = max((e_ - s_) / fps, 1.0 / fps)
+        v0 = np.r_[(Xh[e_, :2] - Xh[s_, :2]) / dur, 0.5 * G * dur]      # retombe à la même hauteur
+        a_ = nearest(s_, Xh[s_, :2])
+        b_ = nearest(e_, Xh[e_, :2])
+        fl = Flight(int(s_), int(e_), np.r_[Xh[s_, :2], cfg.hand_height_m], v0, 0.0, a_, b_)
+        fl.extra["source"] = "mouvement"
+        out.append(fl)
+    return out
+
+
 def _closest_opponent(players, team, xy, f, max_d=1.5):
     """Joueuse de champ de l'équipe adverse la plus proche du point xy à l'image f (ou None au-delà de max_d)."""
     best = None
@@ -455,6 +519,6 @@ def classify_flights(flights, players, cfg, fps):
             "issue": issue, "contre_par": blocker,
             "distance_tir_m": round(float(abs(pos[0, 0] - (L if left_def[ta] else 0.0))), 1) if kind == "tir" and ta else None,
             "statut": "candidat à vérifier",
-            "erreur_reproj_px": round(fl.rms_px, 1),
+            "erreur_reproj_px": round(fl.rms_px, 1), "source": fl.extra.get("source", "vol ajusté"),
         })
     return events
