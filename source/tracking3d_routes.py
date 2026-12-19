@@ -1238,6 +1238,10 @@ def _config_from_params(params: dict):
                             ColorRange(CAP_COLORS[params.get("team_b_color", "bleu")]),
                             not bool(params.get("team_a_defends_left", True)))
     cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
+    # R50 : objectif « vitesse de lecture du match » (x1) sur le PC de l'utilisatrice : détection ≈ 440 ms par
+    # image et par fil, 2 fils -> ~5 images analysées par seconde de match. Une joueuse bouge de 0,4 m au plus en
+    # 0,2 s : le suivi relie sans peine. Réglable par analyse (analysis_fps).
+    cfg.analysis_fps = float(params.get("analysis_fps", 5.0))
     return cfg
 
 
