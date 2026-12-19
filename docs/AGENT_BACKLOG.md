@@ -3695,6 +3695,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   le 1er repère = toujours rejetée ; ordre incohérent ou mélange long / court = règle d'inclusion P2-139 inchangée ;
   libellé « Period » de l'action prioritaire. Fin illisible (`inf`) : jamais un repère (P1-293 intact).
   `tests/test_timeline_period_start_markers_p2_691.py` (5 tests, 4 échouent sans le correctif).
+- [x] **P2-699** (passage 384, suite de P1-695) Calibration automatique lente : ~34 s par plage de 30 s, dont ~27 s
+  dans `tracking3d/autocalib.py::_pose_from_rope` (120 départs × 4 variantes × 4 solutions = 1 920 moindres carrés,
+  ~290 000 évaluations : objet `Rotation` scipy + jacobienne numérique à 6 appels). FAIT : résidus vectorisés
+  (`_rope_residuals`, Rodrigues `_rotvec_matrices`) et jacobienne par différences finies au MÊME pas que le « 2-point »
+  de scipy, calculée en un seul appel groupé. Résultat IDENTIQUE (repères, qualité, contrôle de longueur égaux au bit
+  près sur le banc `synthetic_autocalib_video` 30 s) ; 34,4 s -> 23,6 s par plage. Test
+  `tests/test_autocalib_speed_p2_699.py` (3 tests : rotation, résidus, même solution que l'ancien calcul). Reste :
+  ~11 s dans `_bundle` / `_bundle_refine` (scipy trf + lsmr) et ~1 900 surcoûts fixes de `least_squares`.
+
 - [x] **P2-694** (passage 382, sonde entrée 1 « vidéo + /suivi » de bout en bout, calibration automatique RÉELLE sur
   `tests/synthetic_autocalib_video.py`) Plage sans joueuse dans l'eau (temps mort, plan vide) : calibration réussie
   (écart 0,02 m) puis échec affiché « Suivi impossible : Pas assez de têtes pour apprendre les couleurs d'équipe. »

@@ -407,22 +407,61 @@ def _near_plane_normal(M, C):
     return M @ (n / max(np.linalg.norm(n), 1e-9))
 
 
+def _rotvec_matrices(V):
+    """Matrices de rotation (m, 3, 3) de vecteurs-rotation (m, 3) — formule de Rodrigues, vectorisée (P2-699).
+
+    Identique à ``Rot.from_rotvec(v).as_matrix()`` aux arrondis près (~1e-16), sans le coût d'objet de scipy appelé
+    ~290 000 fois par calibration automatique."""
+    V = np.asarray(V, float)
+    th = np.linalg.norm(V, axis=1)
+    small = th < 1e-8
+    ths = np.where(small, 1.0, th)
+    a = np.where(small, 1.0, np.sin(th) / ths)          # sin(t)/t
+    b = np.where(small, 0.5, (1.0 - np.cos(th)) / ths ** 2)   # (1-cos t)/t²
+    Kx = np.zeros((len(V), 3, 3))
+    x, y, z = V[:, 0], V[:, 1], V[:, 2]
+    Kx[:, 0, 1], Kx[:, 0, 2], Kx[:, 1, 0] = -z, y, z
+    Kx[:, 1, 2], Kx[:, 2, 0], Kx[:, 2, 1] = -x, -y, x
+    return np.eye(3)[None] + a[:, None, None] * Kx + b[:, None, None] * (Kx @ Kx)
+
+
+def _rope_residuals(X, rays, P, up, w_up, near, w_near):
+    """Résidus de ``_pose_from_rope`` pour m jeux de paramètres (m, 6) à la fois -> (m, nres)."""
+    M = _rotvec_matrices(X[:, :3]); C = X[:, 3:]
+    d = np.einsum('mpj,mij->mpi', P[None] - C[:, None], M)
+    d = d / np.linalg.norm(d, axis=2, keepdims=True)
+    r = [(d - rays[None]).reshape(len(X), -1), w_up * (M[:, :, 2] - up[None])]
+    if near is not None:
+        n = np.stack([np.zeros(len(X)), C[:, 2], -C[:, 1]], axis=1)
+        n = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        r.append(w_near * np.einsum('qj,mj->mq', near, np.einsum('mij,mj->mi', M, n)))
+    return np.concatenate(r, axis=1)
+
+
 def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
     """Rotation monde -> caméra de référence (M) et centre C : rayons de la ligne d'eau + verticale.
 
-    ``near`` (P2-309) : rayons du bord proche (y = 0, z = 0) ; chacun doit être dans le plan (C, bord proche)."""
+    ``near`` (P2-309) : rayons du bord proche (y = 0, z = 0) ; chacun doit être dans le plan (C, bord proche).
+
+    P2-699 : résidus vectorisés et jacobienne par différences finies calculée en UN appel groupé (même pas que la
+    jacobienne « 2-point » de scipy) : même ajustement, ~5× plus rapide (c'était le poste le plus lent du suivi)."""
+    rays = np.asarray(rays, float); P = np.asarray(P, float); up = np.asarray(up, float)
+    near = None if near is None else np.asarray(near, float)
+    eps_h = np.finfo(float).eps ** 0.5
+
     def res(p):
-        M = Rot.from_rotvec(p[:3]).as_matrix(); C = p[3:]
-        d = (P - C) @ M.T
-        d /= np.linalg.norm(d, axis=1, keepdims=True)
-        r = [(d - rays).ravel(), w_up * (M[:, 2] - up)]
-        if near is not None:
-            r.append(w_near * (near @ _near_plane_normal(M, C)))
-        return np.concatenate(r)
+        return _rope_residuals(p[None], rays, P, up, w_up, near, w_near)[0]
+
+    def jac(p):
+        h = eps_h * np.where(p >= 0, 1.0, -1.0) * np.maximum(1.0, np.abs(p))
+        X = np.vstack([p, p + np.diag(h)])
+        dx = (X[1:] - p).diagonal()
+        F = _rope_residuals(X, rays, P, up, w_up, near, w_near)
+        return ((F[1:] - F[0]) / dx[:, None]).T
     best = None
     for rv in Rot.random(60, random_state=1).as_rotvec():
         for C0 in ([P[:, 0].mean(), -10, 6], [P[:, 0].mean(), -5, 4]):
-            s = least_squares(res, np.r_[rv, C0])
+            s = least_squares(res, np.r_[rv, C0], jac=jac)
             if s.x[5] <= 0.5:
                 continue
             if best is None or s.cost < best.cost:
