@@ -1212,6 +1212,35 @@ async def action_answer(job_id: int, request: Request, db: Session = Depends(get
     return _actions_score(_dir(job))
 
 
+@router.get("/tracking-3d/jobs/{job_id}/diag-audio")
+def audio_diag(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """R56 (diagnostic) : outils disponibles pour lire la piste son de la vidéo."""
+    import importlib.util
+    import shutil
+    import subprocess
+    job = _job(db, _user(request, db), job_id)
+    out = {"ffmpeg_path": shutil.which("ffmpeg"), "ffprobe_path": shutil.which("ffprobe")}
+    for mod in ("imageio_ffmpeg", "av", "soundfile", "scipy", "moviepy", "librosa", "pydub"):
+        out[mod] = importlib.util.find_spec(mod) is not None
+    exe = out["ffmpeg_path"]
+    if not exe and out["imageio_ffmpeg"]:
+        try:
+            import imageio_ffmpeg
+            exe = imageio_ffmpeg.get_ffmpeg_exe()
+            out["ffmpeg_imageio"] = exe
+        except Exception as exc:  # noqa: BLE001
+            out["ffmpeg_imageio_err"] = str(exc)[:200]
+    vp = _video_path(job)
+    out["video"] = str(vp) if vp else None
+    if exe and vp:
+        try:
+            r = subprocess.run([exe, "-hide_banner", "-i", str(vp)], capture_output=True, text=True, timeout=30)
+            out["streams"] = [l.strip() for l in (r.stderr or "").splitlines() if "Stream" in l or "Duration" in l][:6]
+        except Exception as exc:  # noqa: BLE001
+            out["probe_err"] = str(exc)[:200]
+    return out
+
+
 @router.get("/tracking-3d/jobs/{job_id}/reference")
 def official_events(job_id: int, request: Request, periode: int = 1, db: Session = Depends(get_db)):
     """R55 : événements de la feuille de match officielle (FFN) pour cette période, avec leur temps estimé dans
