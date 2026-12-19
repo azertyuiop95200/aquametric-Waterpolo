@@ -86,6 +86,14 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ball_world = _BallWorldFilter(cfg.pool.length, cfg.pool.width)
     t0 = time.time()
     n_ocr = 0
+    shots = num_reader = None
+    try:
+        from tracking3d import num_cnn
+        if num_cnn.available() and getattr(cfg, "num_cnn", True):
+            num_reader = num_cnn.Reader.load()
+            shots = num_cnn.BestShots(k=16, rmin=11.0, gap=max(1, int(round(0.5 * fps))))
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (lecteur de numéros R51 indisponible : {exc})")
     cpu = os.cpu_count() or 2
     # R45 : 3 fils au plus — avec 7 fils, le PC de l'utilisateur a manqué de mémoire vive (« Could not allocate
     # memory », navigateur bloqué) pendant l'analyse de Q2
@@ -216,6 +224,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 balls = [_to_virtual(d, cam_k, vcam) for d in balls]
             ball_dets.append(balls)
             k_last = k
+            if shots is not None:
+                # R51 : meilleurs moments de chaque piste (gros bonnet net), vignettes pleine résolution
+                for t in trk.tracks:
+                    if t.dead or not t.frames or t.frames[-1][0] != k or not t.frames[-1][6] or t.cls not in ("A", "B", "GK"):
+                        continue
+                    _, _, _, u, v, r, _ = t.frames[-1]
+                    shots.offer(id(t), k, frame, u, v, r)
             if ocr:
                 # Lecture des numéros planifiée par piste (R28) : toutes les `ocr_every_s` tant que le numéro
                 # n'est pas confirmé ; une fois confirmé, plus aucune lecture (la piste garde son identité, et
@@ -271,6 +286,23 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         if ocr_pool is not None:
             ocr_pool.shutdown(wait=True)
     n = k_last + 1
+    if shots is not None:
+        # R51 : numéro de chaque piste par vote sur ses meilleurs moments (lecteur appris + confusions mesurées) ;
+        # « incertain » -> aucun vote (pas de numéro plutôt qu'un faux)
+        n_dec = n_tr = 0
+        for t in trk.tracks:
+            cr = shots.crops(id(t))
+            if not cr:
+                continue
+            n_tr += 1
+            allowed = (1, 13) if t.cls == "GK" else tuple(range(1, 15))
+            num, marg, _ = num_reader.vote(cr, allowed)
+            if num is not None:
+                n_dec += 1
+                for kk in shots.frames(id(t)):
+                    t.numbers.append((kk, num, 1.0))
+        log(f"      numéros (lecteur R51) : {n_dec}/{n_tr} pistes identifiées sur leurs meilleurs moments")
+        shots = None
     for t in trk.tracks:                  # votes OCR remis dans l'ordre des images
         t.numbers.sort(key=lambda x: x[0])
     cap.release()
