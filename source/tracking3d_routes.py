@@ -3707,6 +3707,111 @@ def reinforce_answers(job_id: int, request: Request, db: Session = Depends(get_d
     return out
 
 
+@router.get("/tracking-3d/jobs/{job_id}/renforcer/verifier", response_class=HTMLResponse)
+def reinforce_verify_page(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Propositions de Claude à vérifier : « Oui » valide tout, sinon taper le bon numéro (vide = illisible)."""
+    job = _job(db, _user(request, db), job_id)
+    return HTMLResponse(_VERIF_HTML.replace("__JOB__", str(job_id)).replace("__TITRE__", job.title or f"Analyse {job_id}"))
+
+
+@router.get("/tracking-3d/jobs/{job_id}/renforcer/a-verifier")
+def reinforce_to_verify(job_id: int, request: Request, db: Session = Depends(get_db)):
+    job = _job(db, _user(request, db), job_id)
+    f = _dir(job) / "renforcer_reponses.jsonl"
+    last, checked = {}, set()
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                a = json.loads(line)
+            except Exception:  # noqa: BLE001
+                continue
+            if a.get("source") == "verification":
+                checked.add(a.get("cle"))
+            else:
+                last[a.get("cle")] = a
+    return [a for k, a in last.items() if a.get("source") == "claude" and k not in checked]
+
+
+@router.post("/tracking-3d/jobs/{job_id}/renforcer/exporter")
+def reinforce_export(job_id: int, request: Request, par_reponse: int = 16, db: Session = Depends(get_db)):
+    """R74 : jeu d'apprentissage du lecteur de numéros tiré de TOUTES les réponses (utilisatrice, Claude vérifié) :
+    chaque bonnet nommé donne aussi les autres images de son morceau de suivi sûr (même joueuse, sans croisement),
+    soit jusqu'à `par_reponse` vignettes par réponse. Écrit _donnees/renfort_job{id}.npz (X 64 px comme le lecteur,
+    X96 avec plus de contexte, y = numéro, equipe, image, source)."""
+    import copy
+    import pickle
+    import threading
+    import cv2
+    import numpy as np
+    from tracking3d import ball_learn, identity, num_cnn, num_learn
+    from tracking3d.video import open_video
+    from tracking3d.world_fit import undistort_image
+    job = _job(db, _user(request, db), job_id)
+    key = ("renfort", job_id)
+    if _NUMEXP.get(key, {}).get("etat") == "en cours":
+        return _NUMEXP[key]
+    d = _dir(job)
+    params = json.loads(job.params_json or "{}")
+    video = _video_path(job)
+    st = _NUMEXP[key] = {"etat": "en cours", "fait": 0}
+
+    def work():
+        try:
+            c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
+            players, fps, f0, stride = c["players"], c["fps"], c["f_start"], c["stride"]
+            raw = num_learn._raw_labels(d)
+            ev = identity.evidence_anchors(raw, players, f0, stride)
+            srcs = {}
+            for a in raw.values():
+                for fr, u, v, r in a.get("ancres") or []:
+                    srcs[int(round((float(fr) - f0) / stride))] = a.get("source", "utilisatrice")
+            pieces = identity.build_pieces(players, fps)
+            own = {}
+            for pc in pieces:
+                for k in pc["idx"]:
+                    own[(pc["pid"], int(k))] = pc
+            want = {}
+            for e in ev:
+                pc = own.get((e["pid"], int(e["k"])))
+                if pc is None:
+                    continue
+                px = players[pc["pid"]]["pix"]
+                ks = [int(k) for k in pc["idx"] if np.isfinite(px[k, 0]) and px[k, 2] >= 9]
+                ks.sort(key=lambda k: abs(k - int(e["k"])))
+                for k in ks[:par_reponse]:
+                    want.setdefault(k, {})[pc["pid"]] = (e["numero"], players[pc["pid"]]["team"], srcs.get(int(e["k"]), ""))
+            _track, k1, _cfg = ball_learn.job_context(d, copy.deepcopy(_config_from_params(params)))
+            cap = open_video(str(video))
+            X, X96, meta, info = [], [], [], []
+            st["total"] = len(want)
+            for i, k in enumerate(sorted(want)):
+                f = int(f0 + k * stride)
+                cap.set(cv2.CAP_PROP_POS_FRAMES, f)
+                ok, img = cap.read()
+                st["fait"] = i + 1
+                if not ok:
+                    continue
+                img = undistort_image(img, k1)
+                for pid, (num, team, src) in want[k].items():
+                    u, v, r = (float(x) for x in players[pid]["pix"][k, :3])
+                    a = num_cnn.crop(img, u, v, r)
+                    b = num_cnn.crop(img, u, v, r * 1.45, size=96)
+                    if a is None or b is None:
+                        continue
+                    X.append(a); X96.append(b)
+                    meta.append([f, u, v, r, num]); info.append([team, src, str(pid)])
+            cap.release()
+            out = Path(__file__).resolve().parent / "_donnees"
+            out.mkdir(exist_ok=True)
+            np.savez_compressed(out / f"renfort_job{job_id}.npz", X=np.array(X, np.uint8), X96=np.array(X96, np.uint8),
+                                meta=np.array(meta, np.float32), info=np.array(info, dtype="<U16"))
+            st.update(etat="fini", vignettes=len(X), reponses=len(ev))
+        except Exception as exc:  # noqa: BLE001
+            st.update(etat="erreur", erreur=str(exc))
+    threading.Thread(target=work, daemon=True).start()
+    return st
+
+
 @router.post("/tracking-3d/jobs/{job_id}/renforcer/appliquer")
 def reinforce_apply(job_id: int, request: Request, db: Session = Depends(get_db)):
     """Rejoue le quart-temps avec les réponses (lectures de bonnets déjà en cache : 1 à 2 minutes), en tâche de fond."""
@@ -3740,6 +3845,38 @@ def reinforce_state(job_id: int, request: Request, db: Session = Depends(get_db)
     return _RENF.get(job_id, {"etat": "aucun"})
 
 
+_VERIF_HTML = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Vérifier les numéros proposés · __TITRE__</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f8}header{background:#14365c;color:#fff;padding:12px 20px}
+header a{color:#cfe3ff}main{max-width:1100px;margin:0 auto;padding:16px}.row{background:#fff;border-radius:8px;padding:10px;margin-bottom:12px}
+.vs{display:flex;gap:10px;flex-wrap:wrap}.v{text-align:center}.v img{width:220px;border-radius:4px;background:#ddd;min-height:150px}
+.v b{font-size:1.5em;color:#1d6fd6}.v input{width:60px;font-size:1.2em;text-align:center}
+button{font-size:1.05em;padding:6px 16px;border-radius:6px;cursor:pointer}.oui{background:#11803a;color:#fff;border:0}</style></head><body>
+<header><b>Vérifier les numéros proposés par Claude</b> · __TITRE__ · <a href="/tracking-3d/jobs/__JOB__/renforcer">Renforcer</a> · <a href="/">Mes matchs</a></header>
+<main><p id="info">Chargement…</p><div id="liste"></div></main>
+<script>
+const J=__JOB__;
+async function charger(){
+ const L=await (await fetch(`/tracking-3d/jobs/${J}/renforcer/a-verifier`)).json();
+ document.getElementById('info').textContent=L.length?`${L.length} joueuse(s) à vérifier. Le numéro proposé est sous chaque bonnet (– = pas de proposition). « Oui » si tout est juste, sinon tape le bon numéro sous la vignette fausse (x = pas cette équipe, vide = illisible) puis « Corriger ».`:'Rien à vérifier pour le moment.';
+ document.getElementById('liste').innerHTML=L.map((a,j)=>`<div class="row" id="r${j}"><div class="vs">${a.reponses.map((q,i)=>`<div class="v">
+ <img src="/tracking-3d/jobs/${J}/renforcer/vignette?frame=${q.frame}&u=${q.u}&v=${q.v}&r=${q.r}"><div><b>${q.numero??'–'}</b>
+ <input id="c${j}_${i}" placeholder="corr."></div></div>`).join('')}</div>
+ <p><button class="oui" onclick="ok(${j})">Oui, tout est juste</button> <button onclick="corr(${j})">Corriger</button></p></div>`).join('');
+ window._L=L;
+}
+async function envoyer(a,reps){
+ await fetch(`/tracking-3d/jobs/${J}/renforcer/reponse`,{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({cle:a.cle,equipe:a.equipe,source:'verification',reponses:reps})});
+}
+async function ok(j){const a=_L[j];await envoyer(a,a.reponses);document.getElementById('r'+j).style.opacity=.35}
+async function corr(j){const a=_L[j];
+ const reps=a.reponses.map((q,i)=>{const s=document.getElementById(`c${j}_${i}`).value.trim().toLowerCase();
+   if(s==='')return q; if(s==='x')return {...q,numero:'annule'}; if(/^\\d+$/.test(s))return {...q,numero:parseInt(s)}; return q});
+ await envoyer(a,reps);document.getElementById('r'+j).style.opacity=.35}
+charger();
+</script></body></html>"""
+
+
 _RENF_HTML = """<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>Renforcer les numéros · __TITRE__</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
@@ -3761,7 +3898,7 @@ button.sec{padding:6px 12px;border:1px solid #9aa7b6;background:#fff;border-radi
 .aide{color:#556;font-size:.92em;margin:6px 0 12px}
 .ok{color:#11803a}
 </style></head><body>
-<header><b>Renforcer les numéros</b><span>__TITRE__</span><a href="/">Mes matchs</a></header>
+<header><b>Renforcer les numéros</b><span>__TITRE__</span><a href="/tracking-3d/jobs/__JOB__/renforcer/verifier">Vérifier les propositions de Claude</a><a href="/">Mes matchs</a></header>
 <main>
 <div class="bar" id="bar">Chargement…</div>
 <div class="card" id="card"></div>
