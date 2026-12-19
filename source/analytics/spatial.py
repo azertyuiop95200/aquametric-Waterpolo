@@ -159,12 +159,24 @@ def smooth_window(dt_s):
 SUSTAINED_S = 1.0        # s : la vitesse max est la meilleure vitesse moyenne tenue sur au moins 1 s
 
 
-def _sustained_max(v, dt, ok):
-    """P1-641 : vitesse max = meilleure vitesse MOYENNE sur ≥ 1 s de pas valides consécutifs. Le maximum d'un seul pas
-    suivait surtout le bruit de détection (banc synthétique, vérité 0,73 m/s : 1,34 m/s avec 10 cm de bruit au pas
-    0,2 s, 1,78 avec 20 cm). Piste sans 1 s continue : maximum des pas valides (seule mesure disponible)."""
+def sustained_s(step_s):
+    """P1-701 : durée minimale de tenue de la vitesse max. Aux pas 0,2 / 0,5 s, les positions sont lissées sur ~1 s puis
+    la vitesse est tenue ≥ 1 s. Au pas 1 s, la fenêtre de lissage vaut 1 image (aucun lissage) : « tenue ≥ 1 s » = UN
+    seul pas, dominé par le bruit (banc, vérité 0,73 m/s, bruit 10 cm : 1,21 m/s au pas 1 s contre 0,94–0,97 aux pas
+    0,2 / 0,5 s ; 20 cm : 1,69 contre 1,21–1,24). La tenue couvre donc au moins 2 pas (2 s au pas 1 s : 0,96 / 1,43) ;
+    un vrai sprint de 2 s à 2 m/s reste mesuré 2,0. Pas ≤ 0,5 s : inchangé (1 s)."""
+    step = float(step_s or 0.0)
+    return max(SUSTAINED_S, 2.0 * step) if 0 < step <= 1.0 + 1e-6 else SUSTAINED_S
+
+
+def _sustained_max(v, dt, ok, hold=None):
+    """P1-641 : vitesse max = meilleure vitesse MOYENNE sur ≥ ``hold`` (1 s par défaut) de pas valides consécutifs. Le
+    maximum d'un seul pas suivait surtout le bruit de détection (banc synthétique, vérité 0,73 m/s : 1,34 m/s avec 10 cm
+    de bruit au pas 0,2 s, 1,78 avec 20 cm). Piste sans tenue continue suffisante : maximum des pas valides (seule
+    mesure disponible)."""
     if not ok.any():
         return None
+    hold = SUSTAINED_S if hold is None else hold
     best = None
     n = len(v)
     for i in range(n):
@@ -173,7 +185,7 @@ def _sustained_max(v, dt, ok):
             if not ok[j]:
                 break
             dist += v[j] * dt[j]; dur += dt[j]
-            if dur >= SUSTAINED_S - 1e-9:
+            if dur >= hold - 1e-9:
                 best = max(best or 0.0, dist / dur)
                 break
     return float(best) if best is not None else float(v[ok].max())
@@ -223,6 +235,6 @@ def track_physics(tracks, smooth=None):
         sprints += run >= 1.0
         out[tid] = dict(team=tr['team'], label=tr.get('label'), duree_s=dur, distance_m=dist,
                         vitesse_moy=dist / dur if dur else None,  # P1-94 : aucun pas valide = non mesuré, pas 0 m/s
-                        vitesse_max=_sustained_max(v, dt, ok),
+                        vitesse_max=_sustained_max(v, dt, ok, sustained_s(step)),
                         sprints=int(sprints), bandes=bands, rejets=rejets)
     return out
