@@ -202,3 +202,41 @@ def align_period(events, whistles_s, horn_s, ball_xy, players, cfg, fps):
             out.append({"t_video_s": round(tv_e, 1), "reprise_s": None, "sur_sifflet": bool(near)})
     return out, {"debut_s": round(t_start, 1), "fin_s": round(t_end, 1), "nb_sifflets": len(whistles_s),
                  "reprises": [round(r, 1) if r else None for r in restarts]}
+
+
+def _ball_centre_dist(ball_xy, cfg, fps, w_s):
+    L = cfg.pool.length
+    a, b = max(0, int((w_s - 8) * fps)), int((w_s - 0.5) * fps)
+    x = ball_xy[a:b, 0]
+    x = x[np.isfinite(x)]
+    return float(np.median(np.abs(x - L / 2))) if len(x) else 99.0
+
+
+def detect_goals(whistles_s, ball_xy, players, cfg, fps, t_start=0.0, sep_min=0.25, centre_max_m=3.0):
+    """R56 : buts SANS feuille de match. Après un but, le jeu reprend au centre sur un coup de sifflet, les
+    deux équipes chacune dans leur moitié. Un sifflet précédé (8 s) d'équipes séparées (≥ 0,25) et d'un ballon
+    au centre (≤ 3 m) = reprise après un but. Le but a eu lieu au dernier passage du ballon devant une cage ;
+    il est marqué par l'équipe qui attaque cette cage. Vérifié sur Q2 GWP–CNM : 7 reprises trouvées sur 7,
+    aucune fausse."""
+    L = cfg.pool.length
+    left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
+    n = len(ball_xy)
+    out, last = [], t_start
+    for w in whistles_s:
+        if w <= t_start + 5 or (out and w - out[-1]["reprise_s"] < 12):
+            continue
+        if _restart_score(players, cfg, fps, n, w) < sep_min or _ball_centre_dist(ball_xy, cfg, fps, w) > centre_max_m:
+            continue
+        gm = goal_moment(ball_xy, cfg, fps, w, last)
+        f = int(round((gm + 3.0) * fps))
+        a = max(0, int((w - 50) * fps))
+        x = ball_xy[a:int((w - 6) * fps), 0]
+        x = x[np.isfinite(x) & ((x < 4.5) | (x > L - 4.5))]
+        side = None if not len(x) else (L if x[-1] > L / 2 else 0.0)
+        team = None
+        if side is not None:
+            team = "A" if (side == L) == bool(left_def["A"]) else "B"     # A attaque la cage de droite si elle défend la gauche
+        out.append({"but_s": round(gm, 1), "reprise_s": round(w, 1), "equipe": team,
+                    "cage_x_m": side, "frame_but": max(0, f - int(3 * fps))})
+        last = w
+    return out

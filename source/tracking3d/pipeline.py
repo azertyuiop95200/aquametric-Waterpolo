@@ -423,6 +423,10 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
     events = derive_events(events, _bxy, cfg, fps)
     events = link_sequences(events, players, _bxy, cfg, fps)
+    try:
+        events = _audio_goals(Path(video), Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (buts au son non lus : {exc})")
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
@@ -561,33 +565,124 @@ def _reproject(src: Camera, dst: Camera, uv):
     return d[:2] / d[2]
 
 
+def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=print):
+    """R56 : buts lus au son (sifflet de reprise après une scène de remise en jeu au centre) — vérifié sur
+    Q2 GWP–CNM : 7 buts sur 7 au bon moment (± 5 s) et à la bonne équipe. Le tir correspondant devient
+    « but » ; s'il n'a pas été vu, un tir « but » est ajouté. Les sifflets sont gardés dans sifflets.json."""
+    from .audio import extract_audio, read_wav, whistles
+    from .reference import detect_goals
+    sf = out / "sifflets.json"
+    if sf.exists():
+        sw = json.loads(sf.read_text(encoding="utf-8"))
+    else:
+        wav = out / "son.wav"
+        if not wav.exists():
+            extract_audio(video, wav, sr=16000)
+        x, sr = read_wav(wav)
+        W, horn = whistles(x, sr)
+        sw = {"sifflets_s": W, "sirene_s": horn}
+        sf.write_text(json.dumps(sw), encoding="utf-8")
+    # sifflets en temps vidéo -> temps de l'analyse (le ballon est indexé depuis start_s)
+    W = [w - start_s for w in sw["sifflets_s"] if w >= start_s]
+    goals = detect_goals(W, ball_xy, players, cfg, fps, t_start=(W[0] if W else 0.0))
+    for g in goals:
+        f_goal = int(round(g["but_s"] * fps))
+        shot = None
+        for e in events:
+            if e["type"] == "tir" and -6 * fps <= e["frame_debut"] - f_goal <= 4 * fps:
+                shot = e
+        if shot is None:
+            shot = {"type": "tir", "frame_debut": f_goal, "frame_fin": f_goal + int(fps), "t_debut_s": round(f_goal / fps, 2),
+                    "duree_s": 1.0, "de": None, "vers": None, "distance_m": None, "hauteur_max_m": None,
+                    "vitesse_kmh": None, "contre_par": None, "distance_tir_m": None, "statut": "candidat à vérifier",
+                    "erreur_reproj_px": None, "source": "remise au centre (son)"}
+            if g.get("cage_x_m") is not None:
+                shot["cage_x_m"] = g["cage_x_m"]
+            events.append(shot)
+        shot.update({"issue": "but", "cadre": True, "equipe": g["equipe"], "equipe_par": "cage du but",
+                     "but_par": "sifflet de reprise au centre", "reprise_s": round(g["reprise_s"] + start_s, 1)})
+    events.sort(key=lambda e: e["frame_debut"])
+    log(f"      buts lus au son : {len(goals)} ({len(sw['sifflets_s'])} coups de sifflet)")
+    return events
+
+
 def _auto_sides(players, cfg, log=lambda *a: None):
-    """R37 : quel but chaque équipe défend dans CE fichier, d'après la vidéo (les équipes changent de côté à la
-    mi-temps ; le réglage par défaut « A défend à gauche » rendait les tirs de la mi-temps faux). Gardienne
-    d'abord (médiane de ses positions), sinon toute l'équipe (indice plus faible)."""
+    """Quel but chaque équipe défend dans CE fichier (les équipes changent de côté à la mi-temps).
+
+    R56 : d'abord les JOUEUSES DE CHAMP aux moments où les deux équipes sont séparées, chacune dans sa moitié
+    (sprint de début de période, remise en jeu après un but) : la couleur des bonnets de champ est fiable,
+    alors que l'équipe des gardiennes (bonnet rouge pour les deux) ne l'est pas — sur Q2 GWP–CNM les
+    gardiennes étaient interverties, ce qui inversait tirs, contre-attaques et buteuses. Les gardiennes sont
+    ensuite rattachées à l'équipe qui défend leur cage. À défaut de moment séparé : gardiennes, puis équipe."""
     L = cfg.pool.length
-    med = {}
-    for team in ("A", "B"):
-        gk, allx = [], []
+    field = {"A": [], "B": []}
+    n = 0
+    for p in players.values():
+        if p.get("team") in field and p.get("cls") != "GK" and p.get("traj") is not None:
+            field[p["team"]].append(np.asarray(p["traj"], float)[:, 0])
+            n = max(n, len(p["traj"]))
+    votes = 0.0
+    if field["A"] and field["B"] and n:
+        def stack(lst):
+            M = np.full((len(lst), n), np.nan)
+            for i, x in enumerate(lst):
+                M[i, :len(x)] = x
+            return M
+        XA, XB = stack(field["A"]), stack(field["B"])
+        win = 30
+        for f in range(0, n - win, win):
+            xa, xb = XA[:, f:f + win], XB[:, f:f + win]
+            xa, xb = xa[np.isfinite(xa)], xb[np.isfinite(xb)]
+            if len(xa) < 20 or len(xb) < 20:
+                continue
+            la, lb = float(np.mean(xa < L / 2)), float(np.mean(xb < L / 2))
+            if abs(la - lb) >= 0.6:                       # chacune dans sa moitié
+                votes += (la - lb)
+    a_left = None
+    if abs(votes) >= 1.0:
+        a_left = votes > 0
+        src = "joueuses de champ séparées"
+    else:
+        med = {}
+        for team in ("A", "B"):
+            gk, allx = [], []
+            for p in players.values():
+                if p.get("team") != team:
+                    continue
+                xs = np.asarray(p["traj"], float)[:, 0]
+                xs = xs[np.isfinite(xs)]
+                (gk if p.get("cls") == "GK" else allx).extend(xs.tolist())
+            srcx = gk if len(gk) > 100 else allx
+            if srcx:
+                med[team] = float(np.median(srcx))
+        if "A" in med and "B" in med and abs(med["A"] - med["B"]) > 0.5:
+            a_left = med["A"] < med["B"]
+        elif "A" in med:
+            a_left = med["A"] < L / 2
+        src = "gardiennes"
+    if a_left is None:
+        return
+    if a_left != cfg.team_a.defends_left_goal:
+        log(f"      sens du jeu lu sur la vidéo ({src}) : l'équipe A défend le but de {'gauche' if a_left else 'droite'}")
+    cfg.team_a.defends_left_goal = a_left
+    cfg.team_b.defends_left_goal = not a_left
+    if src.startswith("joueuses"):
         for p in players.values():
-            if p.get("team") != team:
+            if p.get("cls") != "GK" or p.get("traj") is None:
                 continue
             xs = np.asarray(p["traj"], float)[:, 0]
             xs = xs[np.isfinite(xs)]
-            (gk if p.get("cls") == "GK" else allx).extend(xs.tolist())
-        src = gk if len(gk) > 100 else allx
-        if src:
-            med[team] = float(np.median(src))
-    if "A" in med and "B" in med and abs(med["A"] - med["B"]) > 0.5:
-        a_left = med["A"] < med["B"]
-    elif "A" in med:
-        a_left = med["A"] < L / 2
-    else:
-        return
-    if a_left != cfg.team_a.defends_left_goal:
-        log(f"      sens du jeu lu sur la vidéo : l'équipe A défend le but de {'gauche' if a_left else 'droite'}")
-    cfg.team_a.defends_left_goal = a_left
-    cfg.team_b.defends_left_goal = not a_left
+            if len(xs) < 30:
+                continue
+            gk_left = float(np.median(xs)) < L / 2
+            team = "A" if gk_left == a_left else "B"
+            if p.get("team") != team:
+                log(f"      gardienne {p.get('label', '')} rattachée à l'équipe {team} (elle garde la cage de {'gauche' if gk_left else 'droite'})")
+                p["team"] = team
+                tc = cfg.team_a if team == "A" else cfg.team_b
+                p["team_name"] = getattr(tc, "name", p.get("team_name"))
+                num = p.get("number")
+                p["label"] = f"G{tc.label}{num}" if num is not None else f"G{tc.label}"
 
 
 class _BallWorldFilter:
@@ -741,6 +836,12 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
     events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
     events = derive_events(events, _bxy, cfg, fps)
     events = link_sequences(events, players, _bxy, cfg, fps)
+    try:
+        _vid = next(Path(out).parent.glob("video.*"), None)
+        if _vid is not None:
+            events = _audio_goals(_vid, Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
+    except Exception as exc:  # noqa: BLE001
+        log(f"      (buts au son non lus : {exc})")
     for e in events:
         e["de"] = players[e["de"]]["label"] if e["de"] is not None else None
         e["vers"] = players[e["vers"]]["label"] if e["vers"] is not None else None
