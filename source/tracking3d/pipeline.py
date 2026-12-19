@@ -302,6 +302,27 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 for kk in shots.frames(id(t)):
                     t.numbers.append((kk, num, 1.0))
         log(f"      numéros (lecteur R51) : {n_dec}/{n_tr} pistes identifiées sur leurs meilleurs moments")
+        try:
+            # meilleurs moments gardés (JPEG) : vérification en un clic des joueuses « incertaines » et nouveaux
+            # exemples pour le lecteur
+            import json as _json
+            mm = out / "meilleurs_moments"
+            mm.mkdir(exist_ok=True)
+            index = []
+            for t in trk.tracks:
+                cr = shots.crops(id(t))
+                if not cr:
+                    continue
+                num, marg, lus = num_reader.vote(cr, (1, 13) if t.cls == "GK" else tuple(range(1, 15)))
+                strip = cv2.hconcat(cr[:8])
+                name = f"piste_{t.id}.jpg"
+                cv2.imwrite(str(mm / name), strip, [cv2.IMWRITE_JPEG_QUALITY, 85])
+                index.append({"piste": int(t.id), "equipe": t.cls, "numero": num, "marge": round(float(marg), 2),
+                              "lus": lus, "images": [int(f_start + kk * stride) for kk in shots.frames(id(t))],
+                              "vignettes": name})
+            (mm / "index.json").write_text(_json.dumps(index, ensure_ascii=False), encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (meilleurs moments non enregistrés : {exc})")
         shots = None
     for t in trk.tracks:                  # votes OCR remis dans l'ordre des images
         t.numbers.sort(key=lambda x: x[0])
