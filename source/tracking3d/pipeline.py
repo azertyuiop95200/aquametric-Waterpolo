@@ -585,6 +585,12 @@ def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=pr
     # sifflets en temps vidéo -> temps de l'analyse (le ballon est indexé depuis start_s)
     W = [w - start_s for w in sw["sifflets_s"] if w >= start_s]
     goals = detect_goals(W, ball_xy, players, cfg, fps, t_start=(W[0] if W else 0.0))
+    if W:
+        # un « but » déduit autrement (tir suivi d'un ballon immobile au centre) n'est gardé que s'il est
+        # confirmé par une reprise au son
+        for e in events:
+            if e.get("type") == "tir" and e.get("issue") == "but":
+                e["issue"], e["but_par"] = "cadré (issue à vérifier)", None
     for g in goals:
         f_goal = int(round(g["but_s"] * fps))
         shot = None

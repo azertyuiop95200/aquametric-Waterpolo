@@ -204,6 +204,22 @@ def align_period(events, whistles_s, horn_s, ball_xy, players, cfg, fps):
                  "reprises": [round(r, 1) if r else None for r in restarts]}
 
 
+def _field_speed(players, fps, n, w_s):
+    """Vitesse médiane des joueuses de champ (m/s) sur les 8 s avant w_s : faible pendant une remise en jeu,
+    forte pendant une transition (où les équipes sont aussi un instant chacune dans une moitié)."""
+    a, b = max(0, int((w_s - 8) * fps)), min(n, int((w_s - 0.5) * fps))
+    v = []
+    for p in players.values():
+        if p.get("cls") == "GK" or p.get("traj") is None:
+            continue
+        x = np.asarray(p["traj"], float)[a:b]
+        if len(x) < 2:
+            continue
+        d = np.hypot(*np.diff(x, axis=0).T) * fps
+        v.extend(d[np.isfinite(d)].tolist())
+    return float(np.median(v)) if v else 0.0
+
+
 def _ball_centre_dist(ball_xy, cfg, fps, w_s):
     L = cfg.pool.length
     a, b = max(0, int((w_s - 8) * fps)), int((w_s - 0.5) * fps)
@@ -212,25 +228,45 @@ def _ball_centre_dist(ball_xy, cfg, fps, w_s):
     return float(np.median(np.abs(x - L / 2))) if len(x) else 99.0
 
 
-def detect_goals(whistles_s, ball_xy, players, cfg, fps, t_start=0.0, sep_min=0.25, centre_max_m=3.0):
+def detect_goals(whistles_s, ball_xy, players, cfg, fps, t_start=0.0, sep_min=0.25, centre_max_m=3.5,
+                 sep_blind=0.5, scene_s=15.0, speed_max=1.8):
     """R56 : buts SANS feuille de match. Après un but, le jeu reprend au centre sur un coup de sifflet, les
     deux équipes chacune dans leur moitié. Un sifflet précédé (8 s) d'équipes séparées (≥ 0,25) et d'un ballon
-    au centre (≤ 3 m) = reprise après un but. Le but a eu lieu au dernier passage du ballon devant une cage ;
-    il est marqué par l'équipe qui attaque cette cage. Vérifié sur Q2 GWP–CNM : 7 reprises trouvées sur 7,
-    aucune fausse."""
+    au centre (≤ 3,5 m) — ou d'équipes nettement séparées (≥ 0,5) si le ballon n'est pas vu — est un sifflet
+    de la scène de remise en jeu, si les joueuses sont presque immobiles (< 1,8 m/s ; une transition rapide
+    sépare aussi les équipes un instant) (plusieurs sifflets à moins de 15 s = une scène) ; la REPRISE est le premier
+    sifflet après lequel le ballon quitte le centre. Le but a eu lieu au dernier passage du ballon devant une cage ; il est marqué par l'équipe
+    qui attaque cette cage. Vérifié à l'image sur GWP–CNM : voir etat_actions_19dec (Q1 et Q2)."""
     L = cfg.pool.length
     left_def = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
     n = len(ball_xy)
-    out, last = [], t_start
+    cands = []
     for w in whistles_s:
-        if w <= t_start + 5 or (out and w - out[-1]["reprise_s"] < 12):
+        if w <= t_start + 5:
             continue
-        if _restart_score(players, cfg, fps, n, w) < sep_min or _ball_centre_dist(ball_xy, cfg, fps, w) > centre_max_m:
-            continue
-        gm = goal_moment(ball_xy, cfg, fps, w, last)
+        sep = _restart_score(players, cfg, fps, n, w)
+        bc = _ball_centre_dist(ball_xy, cfg, fps, w)
+        if ((sep >= sep_min and bc <= centre_max_m) or (sep >= sep_blind and bc >= 99.0)) \
+                and _field_speed(players, fps, n, w) < speed_max:
+            cands.append(w)
+    scenes = []
+    for w in cands:                       # une scène = sifflets à moins de 15 s ; reprise = le dernier
+        if scenes and w - scenes[-1][-1] <= scene_s:
+            scenes[-1].append(w)
+        else:
+            scenes.append([w])
+    out, last = [], t_start
+    def departs(w):                       # le ballon quitte le centre (> 4 m) dans les 6 s : le jeu a repris
+        a, b = int(w * fps), min(n, int((w + 6) * fps))
+        x = ball_xy[a:b, 0]
+        x = x[np.isfinite(x)]
+        return bool(len(x)) and float(np.max(np.abs(x - L / 2))) > 4.0
+    for sc in scenes:
+        w = next((v for v in sc if departs(v)), sc[0])
+        gm = goal_moment(ball_xy, cfg, fps, sc[0], last)
         f = int(round((gm + 3.0) * fps))
-        a = max(0, int((w - 50) * fps))
-        x = ball_xy[a:int((w - 6) * fps), 0]
+        a = max(0, int((sc[0] - 50) * fps))
+        x = ball_xy[a:max(a + 1, int((sc[0] - 6) * fps)), 0]
         x = x[np.isfinite(x) & ((x < 4.5) | (x > L - 4.5))]
         side = None if not len(x) else (L if x[-1] > L / 2 else 0.0)
         team = None
