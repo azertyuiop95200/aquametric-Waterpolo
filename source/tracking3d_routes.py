@@ -710,6 +710,109 @@ def speed_probe(job_id: int, request: Request, n: int = 12, db: Session = Depend
             "lecture_seule_ips": round(1000 / max(per["lecture_suivante"], 1e-3), 1)}
 
 
+_NUMEXP = {}
+
+
+@router.post("/tracking-3d/jobs/{job_id}/exporter-numeros")
+def export_number_set(job_id: int, request: Request, size: int = 64, db: Session = Depends(get_db)):
+    """R51 : jeu de vignettes de bonnets NUMÉROTÉS pour entraîner le lecteur de numéros : ancres des numéros
+    lus (planches, figer-numeros) + numéros saisis sur la page de test. Vignette en pleine résolution autour du
+    bonnet (2,2 rayons), mise à size×size. Écrit dans le dossier de l'application (_donnees/) ; tâche de fond,
+    images lues dans l'ordre, une à la fois (mémoire)."""
+    import threading
+    import cv2
+    import numpy as np
+    from tracking3d import num_learn
+    from tracking3d.ball_review import _read
+    job = _job(db, _user(request, db), job_id)
+    if _NUMEXP.get(job_id, {}).get("etat") == "en cours":
+        return _NUMEXP[job_id]
+    d = _dir(job)
+    params = json.loads(job.params_json or "{}")
+    video = _video_path(job)
+    cols = {"A": params.get("team_a_color", "blanc"), "B": params.get("team_b_color", "noir")}
+    names = {params.get("team_a_name", ""): "A", params.get("team_b_name", ""): "B"}
+    items = []
+    for a in num_learn._raw_labels(d).values():
+        if not isinstance(a.get("numero"), int):
+            continue
+        team = names.get(a.get("equipe"), a.get("equipe"))
+        for fr, u, v, r in a.get("ancres") or []:
+            items.append((int(fr), float(u), float(v), float(r), int(a["numero"]), str(team), "ancre", str(a.get("id"))))
+    tf = d / "test_complet.jsonl"
+    if tf.exists():
+        for line in tf.read_text(encoding="utf-8").splitlines():
+            try:
+                a = json.loads(line)
+            except ValueError:
+                continue
+            for x in a.get("dets", []):
+                if isinstance(x.get("numero"), int) and not x.get("faux"):
+                    items.append((int(a["frame"]), float(x["u"]), float(x["v"]), float(x["r"]), int(x["numero"]),
+                                  str(x.get("cls")), "test", ""))
+    st = _NUMEXP[job_id] = {"etat": "en cours", "fait": 0, "total": len(items)}
+    out_dir = Path(__file__).resolve().parent / "_donnees"
+    out_dir.mkdir(exist_ok=True)
+
+    def run():
+        try:
+            from tracking3d.ball_learn import job_context
+            import copy
+            track, k1, cfg = job_context(d, copy.deepcopy(_config_from_params(params)))
+            X, M = [], []
+            by = {}
+            for it in items:
+                by.setdefault(it[0], []).append(it)
+            for i, fr in enumerate(sorted(by)):
+                img, _, _ = _read(video, fr, k1)
+                st["fait"] = i + 1
+                if img is None:
+                    continue
+                H, W = img.shape[:2]
+                for (_, u, v, r, num, team, src, pid) in by[fr]:
+                    half = int(max(6, 2.2 * r))
+                    x0, y0 = int(u) - half, int(v) - half
+                    if x0 < 0 or y0 < 0 or x0 + 2 * half > W or y0 + 2 * half > H:
+                        continue
+                    X.append(cv2.resize(img[y0:y0 + 2 * half, x0:x0 + 2 * half], (size, size),
+                                        interpolation=cv2.INTER_AREA if half * 2 > size else cv2.INTER_CUBIC))
+                    M.append([fr, u, v, r, num])
+                    st.setdefault("meta", []).append([team, src, pid])
+            np.savez_compressed(out_dir / f"numeros_job{job_id}.npz", X=np.array(X, np.uint8).reshape(-1, size, size, 3),
+                                meta=np.array(M, np.float32).reshape(-1, 5),
+                                info=np.array(st.get("meta", []), dtype=object).reshape(-1, 3).astype(str))
+            st.pop("meta", None)
+            st.update(etat="fini", vignettes=len(X), fichier=str(out_dir / f"numeros_job{job_id}.npz"))
+        except Exception as exc:  # noqa: BLE001
+            st.pop("meta", None)
+            st.update(etat="erreur", message=str(exc)[:400])
+
+    st["fait"] = 0
+    threading.Thread(target=run, daemon=True, name="t3d-export-numeros").start()
+    return {k: v for k, v in st.items() if k != "meta"}
+
+
+@router.get("/tracking-3d/jobs/{job_id}/exporter-numeros")
+def export_number_state(job_id: int, request: Request, db: Session = Depends(get_db)):
+    _job(db, _user(request, db), job_id)
+    return {k: v for k, v in _NUMEXP.get(job_id, {"etat": "aucun"}).items() if k != "meta"}
+
+
+@router.get("/tracking-3d/jobs/{job_id}/test-reponses")
+def full_test_rows(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """R51 : réponses brutes de la page de test (pour les analyser)."""
+    job = _job(db, _user(request, db), job_id)
+    f = _dir(job) / "test_complet.jsonl"
+    rows = []
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass
+    return {"reponses": rows, "bilan": _full_test_score(_dir(job))}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/calage-essai")
 def calib_trial(job_id: int, request: Request, frame: int, k1: float = None, cx: float = None, cy: float = None,
                 cz: float = None, bouts: float = 0.0, complet: int = 0, brut: int = 0, db: Session = Depends(get_db)):
