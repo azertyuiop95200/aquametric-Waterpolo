@@ -362,6 +362,21 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
     return ball3d, state, flights
 
 
+def _closest_opponent(players, team, xy, f, max_d=1.5):
+    """Joueuse de champ de l'équipe adverse la plus proche du point xy à l'image f (ou None au-delà de max_d)."""
+    best = None
+    for pid, p in players.items():
+        if p.get("team") == team or p.get("cls") == "GK":
+            continue
+        tr = p.get("traj")
+        if tr is None or not (0 <= f < len(tr)) or not np.isfinite(tr[f, 0]):
+            continue
+        d = float(np.hypot(tr[f, 0] - xy[0], tr[f, 1] - xy[1]))
+        if d <= max_d and (best is None or d < best[0]):
+            best = (d, pid)
+    return None if best is None else best[1]
+
+
 def classify_flights(flights, players, cfg, fps):
     """Passe / interception / tir (+ cadré).
 
@@ -381,7 +396,8 @@ def classify_flights(flights, players, cfg, fps):
             gx = L if left_def[ta] else 0.0          # but attaqué
             d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
             to_gk = fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and tb != ta
-            centred = abs(pos[-1, 1] - W / 2) < gw / 2 + 1.5
+            # R52 : un tir hors cadre finit à côté des poteaux : jusqu'à 4 m de part et d'autre, si la balle va vite
+            centred = abs(pos[-1, 1] - W / 2) < gw / 2 + (4.0 if fl.speed_kmh >= 30 else 1.5)
             if d1 < d0 - 1.0 and ((d1 < 2.5 and centred) or to_gk):
                 is_shot = True
                 # point de passage au plan du but (extrapolé si la gardienne a capté avant)
@@ -391,8 +407,35 @@ def classify_flights(flights, players, cfg, fps):
                     if tt > 0:
                         Pg = simulate(fl.p0, fl.v0, [tt])[0]
                         on_target = abs(Pg[1] - W / 2) < gw / 2 and 0 <= Pg[2] < cfg.pool.goal_height + 0.1
+        issue = None
+        blocker = None
+        if not is_shot and ta is not None and players[fl.from_player]["cls"] != "GK" and fl.speed_kmh >= 35:
+            # R52 : tir CONTRÉ — balle frappée fort vers le but attaqué, arrêtée net bien avant (à > 2,5 m du but)
+            # au contact d'une défenseuse de champ adverse
+            gx = L if left_def[ta] else 0.0
+            d0, d1 = abs(pos[0, 0] - gx), abs(pos[-1, 0] - gx)
+            toward = (fl.v0[0] > 0) == (gx > pos[0, 0])
+            if toward and d0 < 12.0 and d1 >= 2.5:
+                blocker = _closest_opponent(players, ta, pos[-1, :2], fl.f_end, max_d=1.5)
+                if blocker is not None:
+                    is_shot = True
+                    issue = "contré"
         if is_shot:
             kind = "tir"
+            if issue is None:
+                gx = L if left_def[ta] else 0.0
+                past = (pos[-1, 0] - gx) * (1 if gx > L / 2 else -1) > 0.1      # au-delà de la ligne de but
+                in_mouth = abs(pos[-1, 1] - W / 2) < gw / 2
+                to_gk = fl.to_player is not None and players[fl.to_player]["cls"] == "GK" and tb != ta
+                if to_gk:
+                    issue = "arrêt"              # captée par la gardienne adverse : cadrée par définition
+                    on_target = True
+                elif not on_target:
+                    issue = "hors cadre"
+                elif past and in_mouth:
+                    issue = "but"
+                else:
+                    issue = "cadré (issue à vérifier)"
         elif ta is not None and tb is not None:
             kind = "passe" if ta == tb else "perte/interception"
         fl.kind = kind
@@ -403,6 +446,9 @@ def classify_flights(flights, players, cfg, fps):
             "de": fl.from_player, "vers": fl.to_player, "equipe": ta,
             "distance_m": round(horiz, 1), "hauteur_max_m": round(float(pos[:, 2].max()), 2),
             "vitesse_kmh": round(fl.speed_kmh, 1), "cadre": bool(on_target) if kind == "tir" else None,
+            "issue": issue, "contre_par": blocker,
+            "distance_tir_m": round(float(abs(pos[0, 0] - (L if left_def[ta] else 0.0))), 1) if kind == "tir" and ta else None,
+            "statut": "candidat à vérifier",
             "erreur_reproj_px": round(fl.rms_px, 1),
         })
     return events

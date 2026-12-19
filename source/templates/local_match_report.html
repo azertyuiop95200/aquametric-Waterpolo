@@ -125,6 +125,8 @@
         <div class="kpi"><span>Possession</span><b>{{ (t.possession_pct|round|int ~ ' %') if t.possession_pct is not none else 'non mesurée' }}</b></div>
         <div class="kpi"><span>Passes (candidates)</span><b>{{ t.passes }}</b></div>
         <div class="kpi"><span>Tirs (candidats)</span><b>{{ t.tirs }}</b></div>
+        <div class="kpi"><span>dont buts (candidats)</span><b>{{ t.buts or 0 }}</b></div>
+        <div class="kpi"><span>arrêtés / hors cadre / contrés</span><b>{{ t.tirs_arretes or 0 }} / {{ t.tirs_hors_cadre or 0 }} / {{ t.tirs_contres or 0 }}</b></div>
         <div class="kpi"><span>Pertes de balle (candidates)</span><b>{{ t.pertes }}</b></div>
         {% set dphys = ((data.chain.dynamique or {}).get('equipes') or {}).get(t.nom, {}).get('physique') if data.chain.dynamique else none %}
         <div class="kpi"><span>Distance nagée, toute l'équipe</span><b>{{ '{:,}'.format(dphys.distance_m if dphys and dphys.distance_m is not none else t.distance_m).replace(',', ' ') }} m</b></div>

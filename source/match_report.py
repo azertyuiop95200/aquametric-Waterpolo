@@ -17,6 +17,8 @@ import json
 from pathlib import Path
 
 EVENT_TYPES = {"passe": "passes", "tir": "tirs", "perte/interception": "pertes"}
+# R52 : issue d'un tir (candidats à vérifier) : but, arrêt de la gardienne, hors cadre, contré par une défenseuse
+ISSUE_KEYS = {"but": "buts", "arrêt": "tirs_arretes", "hors cadre": "tirs_hors_cadre", "contré": "tirs_contres"}
 # vitesses de balle possibles en water-polo (km/h) : au-delà, la trajectoire est un artefact de suivi
 MAX_KMH = {"passe": 90.0, "tir": 110.0, "perte/interception": 110.0}
 MAX_SWIM_MS = 2.5          # vitesse de nage maximale plausible (grille de contrôle)
@@ -85,7 +87,7 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
     team_names : {"A": nom, "B": nom}."""
     names = [team_names.get("A", "Équipe A"), team_names.get("B", "Équipe B")]
     teams = {n: {"possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0, "distance_m": 0.0,
-                 "pistes": 0, "identifiees": 0} for n in names}
+                 "pistes": 0, "identifiees": 0, **{k: 0 for k in ISSUE_KEYS.values()}} for n in names}
     letter = {"A": names[0], "B": names[1]}
     players: dict[tuple, dict] = {}
     rows, warnings = [], []
@@ -131,8 +133,12 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                 if tn in teams:
                     teams[tn][key] += 1
                     row["par_equipe"][tn][key] += 1
+                ik = ISSUE_KEYS.get(e.get("issue") or "")
+                if ik and tn in teams:
+                    teams[tn][ik] += 1
                 tm = offset + max(0.0, _f(e.get("t_debut_s")) - t0)
-                timeline.append({"t_match_s": round(tm, 1), "partie": q["label"], "type": e.get("type"),
+                timeline.append({"t_match_s": round(tm, 1), "partie": q["label"],
+                                 "type": e.get("type") + (f" ({e.get('issue')})" if e.get("issue") else ""),
                                  "equipe": tn, "de": who(e.get("de")), "vers": who(e.get("vers")),
                                  "vitesse_kmh": e.get("vitesse_kmh") or ""})
         for p in r.get("joueuses") or []:
