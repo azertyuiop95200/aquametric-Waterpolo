@@ -317,7 +317,10 @@ def reconstruct_ball(cam, cfg, ball2d, holder, players, fps):
         L, W = cfg.pool.length, cfg.pool.width
         inside = (pos[:, 0] > -2.5) & (pos[:, 0] < L + 2.5) & (pos[:, 1] > -1.5) & (pos[:, 1] < W + 1.5) & \
             (pos[:, 2] < 8.0)
-        if rms > 12.0 or not inside.all():
+        # R52 : vitesse impossible en water-polo (> 100 km/h ; record des tirs ≈ 90 km/h) ou vol sous l'eau :
+        # vu sur Q2 (vols à 158 et 177 km/h, hauteur négative) = ballon confondu entre deux images
+        impossible = fl.speed_kmh > 100.0 or float(np.max(pos[:, 2])) < -0.2
+        if rms > 12.0 or not inside.all() or impossible:
             # R39 : vol impossible (sort du bassin, monte à plus de 8 m, ou ne passe pas par les observations) :
             # vu sur Q2 (ballon tricolore), des « vols » partaient à 50 m du bassin et faisaient croire à un
             # ballon suivi la moitié du temps. On garde seulement les observations, posées à hauteur de main,

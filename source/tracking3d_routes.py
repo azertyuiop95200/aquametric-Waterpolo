@@ -956,6 +956,25 @@ def export_ball_state(job_id: int, request: Request, db: Session = Depends(get_d
     return _NUMEXP.get(("ballons", job_id), {"etat": "aucun"})
 
 
+@router.post("/tracking-3d/jobs/{job_id}/copier-etape")
+def copy_stage(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """R52 (diagnostic) : copie l'étape « ballon » de l'analyse (etape_ballon.pkl), le calage caméra et les
+    réglages dans _donnees/ pour rejouer la reconstruction du ballon hors du PC."""
+    import shutil
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job)
+    out = Path(__file__).resolve().parent / "_donnees" / f"etape_job{job_id}"
+    out.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for src in (d / "resultats" / "etape_ballon.pkl", d / "camera_track.json", d / "resultats" / "evenements.csv",
+                d / "resultats" / "resume.json", d / "resultats" / "effectif.json"):
+        if src.exists():
+            shutil.copyfile(src, out / src.name)
+            copied.append([src.name, src.stat().st_size])
+    (out / "params.json").write_text(job.params_json or "{}", encoding="utf-8")
+    return {"dossier": str(out), "fichiers": copied}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/exporter-numeros")
 def export_number_state(job_id: int, request: Request, db: Session = Depends(get_db)):
     _job(db, _user(request, db), job_id)
