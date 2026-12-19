@@ -75,7 +75,12 @@ def audio_only(path: Path) -> bool:
         out = subprocess.run([exe, "-hide_banner", "-i", str(path)], capture_output=True, text=True, timeout=60)
     except (VideoPartsError, subprocess.TimeoutExpired, OSError):
         return False
-    streams = [line for line in (out.stderr or "").splitlines() if "Stream #" in line]
+    stderr = out.stderr or ""
+    if "misdetection possible" in stderr:
+        # P1-687 : format deviné « avec un score faible » (ex. octets quelconques lus comme du son « ea_cdata ») :
+        # fichier illisible, pas un fichier son → pas de refus « que du son » trompeur.
+        return False
+    streams = [line for line in stderr.splitlines() if "Stream #" in line]
     video = [line for line in streams if ": Video:" in line and "attached pic" not in line]
     audio = [line for line in streams if ": Audio:" in line]
     return bool(audio) and not video

@@ -3667,6 +3667,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (capture) dans `premium-product.js` : à la première ouverture, même essai (largeur naturelle gardée seulement si elle
   tient). Chromium 390 px (tableau injecté) : court → 318 px ; nom long insécable → 720 px gardés (1273 px de contenu).
   Test ajouté à `tests/test_video_parts_table_mobile_p2_684.py`.
+- [x] **P1-687** (passage 377, échec intermittent noté au passage 376) Import d'un fichier illisible parfois refusé
+  avec « ne contient que du son » : ffmpeg devine certains octets quelconques (≈ 1 fichier aléatoire de 4 Ko sur 4 000)
+  comme du son `ea_cdata` « detected only with low score of 12, misdetection possible! » → message faux, et
+  `test_tracking_unreadable_video_p1_350` qui échouait au hasard (pas une dépendance à l'ordre). FAIT :
+  `services/video_parts.audio_only` renvoie False quand ffmpeg signale « misdetection possible » (fichier illisible,
+  traité comme tel ensuite) ; le test P1-350 utilise des octets fixes non vidéo au lieu de `os.urandom`.
+  `tests/test_audio_only_misdetection_p1_687.py` (2, 1 échoue sans le correctif ; vrai MP3 toujours détecté).
 - [x] **P2-686** (passage 376, piste du passage 375 « lignes refusées d'un import ») Les lignes rejetées d'un import de
   stats n'étaient listées qu'UNE fois (`request.session.pop("stats_import")` sur `/statistiques?import=1`) : au
   rechargement ou au retour plus tard, le rapport ne disait plus que des lignes du fichier manquaient → statistiques

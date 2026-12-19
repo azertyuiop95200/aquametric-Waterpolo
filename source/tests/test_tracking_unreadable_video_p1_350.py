@@ -30,7 +30,7 @@ def _match_with_corrupt_video(monkeypatch, client) -> int:
     r = client.post(
         "/matches",
         data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-        files={"video_file": ("match.mp4", os.urandom(4096), "video/mp4")},
+        files={"video_file": ("match.mp4", b"pas une video " * 300, "video/mp4")},
         follow_redirects=False,
     )
     assert r.status_code == 303, r.text
