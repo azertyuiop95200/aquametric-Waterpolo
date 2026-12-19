@@ -24,6 +24,7 @@ MAX_CLIP_S = 60.0  # au-delà : segment (possession, période), pas un clip d'ac
 CLIP_S = 3.0  # durée à partir de laquelle une action est un clip (contexte avant / après l'action)
 STAT_COLUMNS = ('periode', 'chrono', 'equipe', 'joueur', 'joueur2', 'type', 'issue', 'situation', 'video_s',
                 'gardienne', '_ecoule', 'x', 'y')
+UNUSED_MARKERS = 'repères de période de la timeline non utilisés'
 _FORBIDDEN = re.compile(rb'<!(?:DOCTYPE|ENTITY)', re.I)
 
 
@@ -244,6 +245,15 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
             notices.append(f"{n} action{'s' if n > 1 else ''} dont le libellé de période contredit le segment de période "
                            f"de la timeline (ex. début {_fr(first[0])} s : libellé {first[1]}, segment {first[2]}) — "
                            "le libellé de l'action est gardé, à vérifier")
+        if notices is not None and not marker_period and not period_group and any(r[1] is not None for r in rows):
+            # P2-692 : repères présents mais aucune action datée : dit pourquoi (avant : consigne générique « ajouter
+            # des groupes Period », alors que le codeur avait posé des repères). Rien n'est deviné.
+            seen = ', '.join(f'{p} à {_fr(a)} s' for a, _, p in sorted(markers)[:6])
+            why = ('numéros de période dans le désordre par rapport au temps vidéo'
+                   if all(b - a <= MAX_CLIP_S for a, b, _ in markers) else
+                   'aucune action ne commence à l\'intérieur d\'un segment de période')
+            notices.append(f"{UNUSED_MARKERS} ({seen}) : {why} — corriger les repères dans la timeline (un repère par "
+                           "période, posé à son début, ou un segment couvrant toute la période)")
         if notices is not None and marker_period and starts_mode:
             n = len(marker_period)
             notices.append(f"{n} action{'s' if n > 1 else ''} sans période datée{'s' if n > 1 else ''} par les repères de "

@@ -46,3 +46,18 @@ def test_action_period_label_still_wins_over_the_start_marker():
                _instance(40, 'Shot', [('Period', '2'), ('Clock', '7:20'), ('Team', 'A'), ('Result', 'Goal')]))
     _, parsed, errors, _ = merge_csv_files([('m.xml', raw)])
     assert not errors and parsed[0]['periode'] == 2
+
+
+def test_unused_markers_are_named_in_the_refusal_p2_692():
+    """P2-692 : repères posés mais inutilisables -> le refus le dit (avant : « ajouter des groupes Period »)."""
+    raw = _xml(_instance(5, 'Q2', [], end=6), _shot(40, '7:20'), _instance(300, 'Q1', [], end=301), _shot(340, '7:30'))
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)])
+    assert not parsed and len(errors) == 1, errors
+    assert 'repères de période de la timeline non utilisés (2 à 5 s, 1 à 300 s)' in errors[0], errors
+    assert 'désordre' in errors[0] and 'ajouter des groupes de libellés' not in errors[0], errors
+
+
+def test_unused_long_segments_are_named_too_p2_692():
+    raw = _xml(_instance(0, 'Q1', [], end=100), _shot(200, '7:20'))
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)])
+    assert not parsed and 'aucune action ne commence à l\'intérieur' in errors[0], errors

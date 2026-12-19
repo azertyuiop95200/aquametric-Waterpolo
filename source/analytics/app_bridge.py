@@ -25,7 +25,7 @@ def rejected_row_for(error: str, sink: dict | None):
 
 from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
-from analytics.timeline_xml import is_timeline_xml, timeline_to_csv
+from analytics.timeline_xml import UNUSED_MARKERS, is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
@@ -3563,7 +3563,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
-        rejects, refs = [], None
+        rejects, refs, notices = [], None, []
         try:
             if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
                 notices, refs = [], []
@@ -3620,6 +3620,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                                 "(« Lyon Shot »), ou un fichier par équipe nommé comme elle (Lyon.xml)"
                                 if missing == {'equipe'} else
                                 " — export XML : ajouter un groupe de libellés « Action » (type d'action) dans la timeline")
+                    elif label.lower().endswith('.xml') and 'periode' in missing and any(
+                            n.startswith(UNUSED_MARKERS) for n in notices):
+                        hint = ' — ' + next(n for n in notices if n.startswith(UNUSED_MARKERS))  # P2-692
                     elif label.lower().endswith('.xml') and 'colonnes obligatoires' in str(exc):
                         hint = (" — export XML : ajouter des groupes de libellés « Period » et « Clock » (chrono restant "
                                 "au tableau) dans la timeline, ou un fichier par période nommé Q1.xml, Q2.xml…, ou lancer "
