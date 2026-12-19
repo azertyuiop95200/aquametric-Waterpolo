@@ -3462,6 +3462,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   531 tests de détection / suivi passés. `tests/test_detect_big_blob_speed_p1_695.py` (3 tests, 2 échouent sans le
   correctif). Reste : calibration automatique ~27 s par plage (moindres carrés `autocalib.py::res`, coût fixe).
 
+- [x] **P1-705 Pas 0,5 s : changement d'identité pendant une image manquée étalé par le lissage dans la vitesse max**
+  (passage 388, sonde entrée 1 de bout en bout SANS simulation, 300 s au pas 0,5 s : distances 1 139 / 1 118 m pour
+  1 151 m, mais vitesse max 0,96 / 1,05 m/s pour 0,73 m/s vrais). Les deux maxima : piste anonyme passant d'une joueuse
+  à sa voisine (0,6 m) pendant une image manquée ; P1-703 retirait le pas du trou mais la moyenne glissante (3 positions)
+  étalait le saut sur les pas voisins. FAIT : `analytics/spatial._away_from_gaps` retire aussi de la vitesse max et des
+  sprints les pas dont le lissage touche le trou (distance inchangée). Sonde : 0,80 / 0,92 m/s (150 s : 0,81 / 0,80) ;
+  pas 1 s inchangé (pas de lissage). `tests/test_max_speed_gap_smoothing_p1_705.py` (4 tests, 2 échouent sans le
+  correctif). Reste (non traité) : 0,92 m/s = changement d'identité SANS image manquée (deux joueuses à 0,6 m) ;
+  relève de la liaison des pistes (`pipeline.link_tracks`), libellé « à vérifier » déjà affiché.
+
 - [x] **P1-701 Pas d'analyse 1 s : « vitesse max » = un seul pas non lissé, dominé par le bruit** (passage 385, constaté
   au passage 384 : 0,80–0,86 m/s affichés pour 0,73 m/s vrais). Au pas 1 s, la fenêtre de lissage (P1-640) vaut 1 image
   et la tenue « ≥ 1 s » (P1-641) = 1 pas. Banc `synthetic_pool_video` 300 s, vérité 0,73 m/s : bruit 10 cm -> 1,21 m/s au

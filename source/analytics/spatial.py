@@ -176,6 +176,21 @@ def sustained_s(step_s):
 NOMINAL_STEP_FACTOR = 1.5
 
 
+def _away_from_gaps(nominal, half):
+    """P1-705 : pas nominaux qui ne « voient » pas un pas enjambant une image manquée à travers le lissage.
+
+    P1-703 retirait de la vitesse max le seul pas qui enjambe le trou ; mais la moyenne glissante (fenêtre de
+    ``2 × half + 1`` positions) étale le changement d'identité de piste survenu pendant le trou sur les ``half`` pas de
+    chaque côté. Sonde passage 388 (300 s, pas 0,5 s, sans simulation) : 0,96 / 1,05 m/s affichés pour 0,73 m/s vrais,
+    les deux maxima sur des croisements de joueuses avec une image manquée. Ces pas restent dans la distance."""
+    out = np.asarray(nominal, bool).copy()
+    if half <= 0:
+        return out
+    for g in np.flatnonzero(~out):
+        out[max(0, g - half):g + half + 1] = False
+    return out
+
+
 def _sustained_max(v, dt, ok, hold=None):
     """P1-641 : vitesse max = meilleure vitesse MOYENNE sur ≥ ``hold`` (1 s par défaut) de pas valides consécutifs. Le
     maximum d'un seul pas suivait surtout le bruit de détection (banc synthétique, vérité 0,73 m/s : 1,34 m/s avec 10 cm
@@ -214,7 +229,7 @@ def track_physics(tracks, smooth=None):
         gap = max_gap_s(step)
         segs, cuts = _segments(a, gap)
         win = smooth or smooth_window(step)
-        vs, dts, oks, rejets = [], [], [], cuts
+        vs, dts, oks, nominal, rejets = [], [], [], [], cuts
         for seg in segs:
             if len(seg) < 2:
                 continue
@@ -226,14 +241,16 @@ def track_physics(tracks, smooth=None):
             ok &= v <= MAX_SPEED
             rejets += int((~ok).sum())
             vs.append(v); dts.append(dt); oks.append(ok)
+            nominal.append(_away_from_gaps(dt <= NOMINAL_STEP_FACTOR * step + 1e-6, (k - 1) // 2))
             # pas fictif non valide entre deux segments : coupe le sprint en cours
             vs.append(np.zeros(1)); dts.append(np.zeros(1)); oks.append(np.zeros(1, bool))
+            nominal.append(np.zeros(1, bool))
         v = np.concatenate(vs) if vs else np.zeros(0)
         dt = np.concatenate(dts) if dts else np.zeros(0)
         ok = np.concatenate(oks) if oks else np.zeros(0, bool)
         dist = float((v * dt)[ok].sum()); dur = float(dt[ok].sum())
         bands = {name: float(dt[ok & (v >= lo) & (v < hi)].sum()) for lo, hi, name in SPEED_BANDS}
-        peak_ok = ok & (dt <= NOMINAL_STEP_FACTOR * step + 1e-6)
+        peak_ok = ok & (np.concatenate(nominal) if nominal else np.zeros(0, bool))
         sprints, run = 0, 0.0
         for s, d, o in zip(v, dt, peak_ok):
             if o and s >= SPRINT_SPEED:
