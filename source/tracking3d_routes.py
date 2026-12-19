@@ -3678,15 +3678,33 @@ async def reinforce_answer(job_id: int, request: Request, db: Session = Depends(
     rows = []
     for i, a in enumerate(body.get("reponses") or []):
         num = a.get("numero")
-        if isinstance(num, int) and 1 <= num <= 14:
-            rows.append({"id": f"R73-{body.get('cle')}-{i}", "numero": num, "equipe": body.get("equipe"),
-                         "ancres": [[int(a["frame"]), float(a["u"]), float(a["v"]), float(a["r"])]], "source": "renforcer"})
+        if (isinstance(num, int) and 1 <= num <= 14) or num == "annule":
+            # « annule » : même identifiant, sans numéro -> remplace une réponse donnée par erreur
+            rows.append({"id": f"R73-{body.get('cle')}-{i}", "numero": num if isinstance(num, int) else None,
+                         "equipe": body.get("equipe"), "source": body.get("source", "renforcer"),
+                         "ancres": [[int(a["frame"]), float(a["u"]), float(a["v"]), float(a["r"])]]})
     if rows:
         num_learn.record(d, rows)
     with open(d / "renforcer_reponses.jsonl", "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"cle": body.get("cle"), "reponses": body.get("reponses"),
+        fh.write(json.dumps({"cle": body.get("cle"), "equipe": body.get("equipe"), "source": body.get("source", "renforcer"),
+                             "reponses": body.get("reponses"),
                              "quand": time.strftime("%Y-%m-%d %H:%M:%S")}, ensure_ascii=False) + "\n")
     return {"enregistrees": len(rows)}
+
+
+@router.get("/tracking-3d/jobs/{job_id}/renforcer/reponses")
+def reinforce_answers(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """Réponses déjà données (pour les revoir ou les corriger)."""
+    job = _job(db, _user(request, db), job_id)
+    f = _dir(job) / "renforcer_reponses.jsonl"
+    out = []
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except Exception:  # noqa: BLE001
+                pass
+    return out
 
 
 @router.post("/tracking-3d/jobs/{job_id}/renforcer/appliquer")
