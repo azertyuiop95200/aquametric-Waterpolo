@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-779** (passage 414, entrées 1/2) « GK » / « Goalie » / « Gardienne » / « G » écrit à la place du bonnet de la
+  gardienne (colonne gardienne, ou bonnet d'une ligne « save ») : avant, une gardienne « GK » à part de la gardienne 1 (deux
+  gardiennes pour un poste). Maintenant gardienne non notée (arrêt / but compté à l'équipe), note « gardienne non
+  identifiée (« GK » écrit au lieu du bonnet) », jamais devinée. `app_bridge._KEEPER_ROLE_WORDS` ;
+  `tests/test_keeper_role_word_p2_779.py` (3).
 - [x] **P2-778** (passage 414, entrées 1/2) Colonne équipe en initiales « H » / « V » (home / visitor, feuilles US) et
   « W » (white) : avant « ni A / B ni le nom exact », sans dire que c'est domicile / extérieur. Maintenant même lecture que
   « Home » / « Away » / « White » : traduites seulement avec le réglage « Notre équipe » (sinon refus expliqué). « D »

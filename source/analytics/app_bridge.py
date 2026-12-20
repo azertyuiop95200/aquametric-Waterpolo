@@ -2662,6 +2662,9 @@ def _video_time_column(header, records):
 # P3-405 : cases « vides » écrites avec un tiret, un point… (jamais lues comme une valeur illisible).
 _PLACEHOLDER = re.compile(r'[-–—_./\\|*?…\s]*')
 # P1-453 : mots d'une case joueuse / passeuse / gardienne « sans valeur » (aucune joueuse, inconnue).
+# P2-779 : mots de RÔLE écrits à la place du bonnet de la gardienne (pas une identité de joueuse).
+_KEEPER_ROLE_WORDS = frozenset({'gk', 'g', 'goalie', 'goalkeeper', 'keeper', 'gardien', 'gardienne', 'gardien de but',
+                                'gardienne de but', 'gb', 'portero', 'portiere', 'torwart', 'torhuterin', 'kapus'})
 NO_PLAYER_WORDS = {'none', 'n/a', 'n.a', 'n.a.', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'aucun', 'aucune',
                    'nobody', 'personne', 'no assist', 'sans passe', 'pas de passe', 'non renseigne', 'non renseignee'}
 _TOTAL_ROW = re.compile(r'^(total|totaux|totals?|sous[- ]total|grand total|sum|somme|cumul)\b', re.I)
@@ -3586,6 +3589,14 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['_erreur'] = (f"{what} codé avec une situation de supériorité / infériorité : impossible de savoir si "
                                     f"elle est vue de la gardienne ou de la tireuse — coder {shot} de l'équipe "
                                     f"tireuse (type tir, issue {keeper_issue}, gardienne) avec sa situation")
+        if _norm_name(clean.get('gardienne')) in _KEEPER_ROLE_WORDS:
+            # P2-779 : « GK » / « Goalie » / « Gardienne » écrit à la place du bonnet de la gardienne : avant, une gardienne
+            # nommée « GK » apparaissait à part de la gardienne 1 (deux gardiennes pour un même poste). Rôle, pas une
+            # identité : gardienne non notée (arrêt compté à l'équipe), mention gardée en note, jamais devinée.
+            role = clean['gardienne'].strip()[:20]
+            clean['gardienne'] = ''
+            clean['note'] = (f"gardienne non identifiée (« {role} » écrit au lieu du bonnet)"
+                             + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
         if clean['type'] in UNCOUNTED_TYPES:
             clean['_erreur'] = UNCOUNTED_TYPES[clean['type']]
         if clean['type'] in EWS_TYPES and not clean['issue']:
