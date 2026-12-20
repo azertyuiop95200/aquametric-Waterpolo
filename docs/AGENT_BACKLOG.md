@@ -13142,3 +13142,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : intégrer les 4 items sur main ; P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14
   (b–d) sur vraies vidéos 1080p ; à défaut : étendre la pré-lecture aux autres réglages déclarés (domicile / extérieur
   pour une colonne « Home / Away », période d'un tableau d'équipe), P3-1.
+
+
+### 2026-12-20 ~06:40–07:45 UTC (passage 403)
+- Audit : CI de main verte (4042595) au départ. Aucun item marqué EN COURS sur main. P1-530 (Render), PR #111 (P1-31),
+  P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **Intégration du passage 402** : ses 4 items (P3-726, P3-727, P2-728, P3-729, CI verte) n'avaient pas été poussés sur
+  main (poussée refusée par le mode automatique) ; `agent/p3-729` poussé sur main en avance rapide (8129b29).
+  Leçon : AVANT de commencer un item, `git branch -r | grep agent/` et comparer avec main (branches non fusionnées du
+  passage précédent) — ce passage a d'abord recodé la même pré-lecture en doublon (`agent/p2-726`, `agent/p2-727`,
+  abandonnées, NE PAS intégrer).
+- **P2-730** : pré-lecture complétée : question « Notre équipe » (Home / Away, bonnets) et feuilles de totaux par
+  joueuse (équipe, domicile) ; `notre_equipe` choisi relu ; `match_id` hors plage -> 404.
+- Tests : 5 ajoutés (+ 6 réponses attendues complétées d'une clé vide) ; ciblés import / stats / codage : 823 passés,
+  22 ignorés ; CI GitHub VERTE sur `agent/p2-730` -> main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : pré-lecture des tableaux de totaux PAR ÉQUIPE (période déclarée), P3-1.
