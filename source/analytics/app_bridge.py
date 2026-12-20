@@ -1502,13 +1502,19 @@ _CAP = re.compile(r'^(?:(?:joueuses?|joueurs?|player|gardiennes?|gardiens?|goalk
 # P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
 # comme quand les colonnes Cap et Player sont séparées (P1-54 : le bonnet l'emporte). Avant, « 7 Dupont » et « 7 »
 # faisaient deux joueuses (buts éclatés, feuille de totaux jamais rapprochée). « Dupont 7 » (sans marque) reste tel quel.
-_CAP_NAME = re.compile(r'^(?:[(\[]\s*)?(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*(?:[-–.):\]/,|]\s*|\s+)[^\W\d_][\'’]?[^\W\d_][\w\'’ .-]*$',
+_CAP_NAME = re.compile(r'^(?:[(\[]\s*)?(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*(?:[-–.):\]/,|]\s*|\s+)'
+                       r'(?P<name>(?:[^\W\d_][\'’]?[^\W\d_]|[^\W\d_]\.\s*[^\W\d_]{2})[\w\'’ .-]*)$',
                        re.I)  # P2-764 : « (7) Dupont », « [7] Dupont » aussi ; P2-785 : « 7 O'Neil », « 7 D'Amico »
 # P2-787 : « 7/Dupont », « #7 / Dupont » (barre oblique après le bonnet) = bonnet 7 nommé Dupont, comme « 7 - Dupont ».
 # P2-788 : « 7, Dupont », « 7 | Dupont » (virgule, barre) aussi ; « Dupont, Marie (7) » (nom « Nom, Prénom ») aussi ;
 # « 7 Dupont GK » (marque de gardienne APRÈS le nom) = bonnet 7 nommé Dupont (avant : nom « Dupont GK », autre que « Dupont »).
 _NAME_GOALIE_MARK = re.compile(r'\s+(?:gk|goalie|goalkeeper|gardienne?)$', re.I)
-_NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .,-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*\)|#\s*0*(?P<cap2>\d{1,2}))$', re.I)
+# P2-790 : « Dupont #07 » (avant : nom « Dupont #0 »), « Dupont (n°7) » (avant : nom « Dupont (n° »), « Dupont n°7 »,
+# « Dupont No.7 », « Dupont [7] », « 7 (Dupont) », « 7 M. Dupont » (initiale du prénom) = bonnet 7 nommé Dupont.
+_NAME_CAP = re.compile(r'^(?P<name>[^\W\d_][\w\'’ .,-]*?)\s*(?:[(\[]\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*[)\]]'
+                       r'|(?:#|(?<!\w)(?:n°|nº|no\.?))\s*0*(?P<cap2>\d{1,2}))$', re.I)
+_CAP_BRACKET_NAME = re.compile(r'^(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*[(\[]\s*'
+                               r'(?P<name>[^\W\d_][\'’]?[^\W\d_][\w\'’ .,-]*?)\s*[)\]]$', re.I)
 
 
 # P1-393 : marque de capitaine / gardienne collée au bonnet (« 7 (C) », « 7C », « 7* », « 1 (GK) », « Dupont (7) (C) ») :
@@ -1550,12 +1556,11 @@ def split_cap_name(value):
     raw = _strip_role_mark((value or '').strip())
     if _CAP.match(raw):  # P2-769 : « Player #7 » = bonnet 7, sans nom « Player »
         return _cap_label(raw), ''
-    for pattern in (_CAP_NAME, _NAME_CAP):
+    for pattern in (_CAP_NAME, _NAME_CAP, _CAP_BRACKET_NAME):
         m = pattern.match(raw)
         if m:
-            cap = next(g for g in m.groups() if g and g.isdigit())
-            name = (raw[m.end(m.lastindex):] if pattern is _CAP_NAME else raw[:m.start(m.lastindex)])
-            name = name.strip(" -–.):(#[]/,|").strip()
+            cap = m.group('cap') or m.groupdict().get('cap2')
+            name = m.group('name').strip(" -–.):(#[]/,|").strip()
             return str(int(cap)), (_NAME_GOALIE_MARK.sub('', name).strip() or name)
     lettered = _lettered_cap_name(raw)
     if lettered:
@@ -1600,7 +1605,7 @@ def _cap_label(value):
         label = _cap_label(inner.group(1))
         if label.isdigit():
             return label
-    for pattern in (_CAP, _CAP_NAME, _NAME_CAP):
+    for pattern in (_CAP, _CAP_NAME, _NAME_CAP, _CAP_BRACKET_NAME):
         m = pattern.match(raw)
         if m:
             return str(int(next(g for g in m.groups() if g and g.isdigit())))

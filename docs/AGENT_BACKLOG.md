@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-790** (passage 416, entrées 1/2) DÉFAUT : « Dupont #07 » donnait le nom « Dupont #0 » et « Dupont (n°7) » le nom
+  « Dupont (n° » (nom coupé au chiffre au lieu de la marque) -> conflit de nom avec « 7 Dupont ». Corrigé (groupe `name`
+  explicite). Aussi lus : « Dupont n°7 », « Dupont No.7 », « Dupont [7] », « 7 (Dupont) », « #7 [Dupont] », « 7 M. Dupont »
+  (initiale + nom). Inchangés : « Bruno 7 » / « Juno 7 » (« no » collé au nom n'est pas une marque), « 7 D. », « 7 (C) ».
+  `app_bridge._CAP_NAME`, `_NAME_CAP`, `_CAP_BRACKET_NAME` ; `tests/test_name_cap_marks_p2_790.py` (4).
 - [x] **P2-789** (passage 416, entrées 1/2) Marque de rôle AVANT le bonnet ou ENTRE bonnet et nom (« (C) 7 Dupont »,
   « GK 1 », « (GK) 13 », « 1 (GK) Dupont », « 1A (GK) Dupont ») : avant joueuse / gardienne à part du bonnet. Maintenant
   bonnet (nommé le cas échéant). Sans bonnet (« GK Dupont », « (C) Dupont ») rien n'est retiré.
