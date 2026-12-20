@@ -121,7 +121,7 @@
     <div class="bar" role="img" aria-label="Possession {{ t0.nom }} {{ t0.possession_pct }} %, {{ t1.nom }} {{ t1.possession_pct }} %">
       <span style="width:{{ t0.possession_pct }}%;background:#0a6ebd"></span><span style="width:{{ t1.possession_pct }}%;background:#d98b00"></span>
     </div>
-    <p class="muted">Possession mesurée (temps où une joueuse identifiée tient le ballon)</p>
+    <p class="muted">Possession = temps d'attaque de chaque équipe (placement des joueuses dans le bassin), même source que le rapport complet</p>
     {% else %}
     <p class="muted">Possession non mesurée : le ballon n'est pas suivi assez longtemps pour la chiffrer.</p>
     {% endif %}
