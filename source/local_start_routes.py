@@ -669,6 +669,59 @@ def _fiabilite_match(db, m, rows):
     }
 
 
+@router.get("/analyser/match/{match_id}/verifier", response_class=HTMLResponse)
+def match_verify_hub(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """R83b : tableau de bord des vérifications : par quart-temps et par type d'action, combien de propositions
+    restent à juger, combien sont jugées et leur justesse ; un clic ouvre la page de vérification filtrée."""
+    from html import escape as _e
+    from tracking3d_routes import _events_rows, _jsonl
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    ids = json.loads(m.job_ids_json or "[]")
+    jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
+    kinds = [("tir:arrêt", "Tirs arrêtés", lambda r: r.get("type") == "tir" and (r.get("issue") or "").lower() == "arrêt"),
+             ("tir", "Tous les tirs", lambda r: r.get("type") == "tir"),
+             ("passe", "Passes", lambda r: r.get("type") == "passe"),
+             ("perte", "Pertes de balle", lambda r: r.get("type") == "perte"),
+             ("interception", "Interceptions", lambda r: r.get("type") == "interception"),
+             ("contre", "Contres", lambda r: r.get("type") == "contre")]
+    head = "".join(f"<th>{_e(_quarter_label(j, i))}</th>" for i, j in enumerate(jobs))
+    body = ""
+    tot_j = tot_ok = 0
+    for key, lab, test in kinds:
+        cells = ""
+        for j in jobs:
+            d = _dir(j)
+            rows = _events_rows(d)
+            judged = {int(a["frame_debut"]): a for a in _jsonl(d / "actions_avis.jsonl") if a.get("frame_debut") not in (None, "")}
+            sel = [r for r in rows if test(r)]
+            done = ok = 0
+            for r in sel:
+                f = int(r.get("frame_debut") or -99)
+                a = next((judged[g] for g in judged if abs(g - f) <= 3), None)
+                if a is None:
+                    continue
+                done += 1
+                ok += a.get("type_reel") == r.get("type") and (not a.get("issue_reelle") or a.get("issue_reelle") == a.get("issue_proposee"))
+            if key != "tir":
+                tot_j += done; tot_ok += ok
+            reste = len(sel) - done
+            jus = f"<br><small>{round(100*ok/done)} % justes ({done})</small>" if done else ""
+            link = f"/tracking-3d/actions-verif?job={j.id}&filtre={key}"
+            cells += (f"<td>{'<a href=' + chr(34) + link + chr(34) + '>' + str(reste) + ' à vérifier</a>' if reste else '✓ tout vérifié' if sel else '–'}{jus}</td>")
+        body += f"<tr><th style='text-align:left'>{_e(lab)}</th>{cells}</tr>"
+    glob = f"{round(100*tot_ok/tot_j)} % des actions vérifiées sont justes ({tot_j} vérifiées)" if tot_j else "aucune action vérifiée"
+    html = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vérifications · {_e(m.title or '')}</title><style>body{{font:15px system-ui,sans-serif;margin:24px;max-width:980px}}
+table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #ddd;padding:8px;text-align:center}}a{{color:#0b5cad}}
+.sub{{color:#5c6370;font-size:13px}}</style></head><body>
+<h1>Vérifier les stats du match</h1><p class="sub">Chaque vérification mesure la justesse du rapport complet (colonne « Justesse »)
+et sert à entraîner la détection. Commencer par les tirs arrêtés, puis les pertes et les passes.</p>
+<p><b>{_e(glob)}</b> · <a href="/analyser/match/{m.id}/rapport-complet">Rapport complet</a> · <a href="/analyser/match/{m.id}">Rapport du match</a></p>
+<table><thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table></body></html>"""
+    return HTMLResponse(html)
+
+
 @router.get("/analyser/match/{match_id}/rapport-complet", response_class=HTMLResponse)
 def match_full_report(match_id: int, request: Request, db: Session = Depends(get_db)):
     """R82 : rapport complet (moteur statistique `analytics`) alimenté automatiquement par l'analyse vidéo."""
@@ -685,7 +738,7 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
     try:
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
                                        banner=banner, tracking=tracking if tracking and tracking.get("frames") else None,
-                                       fiabilite=fiab)
+                                       fiabilite=fiab, meta={"verifier": f"/analyser/match/{m.id}/verifier"})
     except Exception as exc:  # noqa: BLE001  (le suivi ne doit pas empêcher le rapport)
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name),
                                        title=m.title or "Rapport de match", banner=banner + f" (suivi non branché : {exc})")

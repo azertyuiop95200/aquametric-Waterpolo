@@ -68,7 +68,7 @@ def half_pool_svg(shots, pool, colour, w=360, depth_max=12.0):
     depth = min(pool.length / 2, depth_max)
     s = w / pool.width
     top = 14
-    h = depth * s + top + 18
+    h = depth * s + top + 4
     cx0 = pool.width / 2 * s
     out = [f'<svg viewBox="0 0 {w} {h:.0f}" width="100%" role="img" aria-label="Carte des tirs">',
            f'<rect x="0" y="{top}" width="{w}" height="{depth*s:.0f}" fill="var(--water)" rx="4"/>']
@@ -94,15 +94,14 @@ def half_pool_svg(shots, pool, colour, w=360, depth_max=12.0):
         z = _zone_of(e['x'], e['y'], pool)
         b, t = cnt.get(z, (0, 0))
         cnt[z] = (b + (e['issue'] == 'but'), t + 1)
-    pos = {'0-2 m': (cx0, Z(1.25)), '2-5 m axe': (cx0, Z(4.6)), '+8 m': (cx0, Z(min(depth, 11.5) - .2)),
+    pos = {'0-2 m': (cx0, Z(1.25)), '2-5 m axe': (cx0, Z(4.6)), '+8 m': (cx0, Z(9.2)),
            '5-8 m axe': (cx0, Z(7.6))}
     for z, (b, t) in cnt.items():
         if z.endswith('aile'):
             d = 4.6 if z.startswith('2-5') else 7.6
-            pts = [(18, Z(d)), (w - 18, Z(d))]
-            # une seule étiquette d'aile : à gauche (les deux ailes sont regroupées dans les zones)
-            px_, py_ = pts[0]
-            out.append(f'<text x="{px_:.0f}" y="{py_:.1f}" style="font-size:12px;font-weight:600;fill:var(--text)">{b}/{t}</text>')
+            # les deux ailes forment une seule zone : même chiffre affiché de chaque côté, en gris
+            for px_ in (14, w - 14):
+                out.append(f'<text x="{px_:.0f}" y="{d and Z(d):.1f}" text-anchor="middle" style="font-size:11px;font-weight:600;fill:var(--text2)">{b}/{t}</text>')
             continue
         px_, py_ = pos[z]
         out.append(f'<text x="{px_+(0 if z=="0-2 m" else 0):.0f}" y="{py_:.1f}" text-anchor="middle" '
@@ -118,7 +117,6 @@ def half_pool_svg(shots, pool, colour, w=360, depth_max=12.0):
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" fill="none" stroke="{colour}" stroke-width="2"><title>{tip}</title></circle>')
         else:
             out.append(f'<path d="M{cx-4:.1f},{cy-4:.1f}L{cx+4:.1f},{cy+4:.1f}M{cx+4:.1f},{cy-4:.1f}L{cx-4:.1f},{cy+4:.1f}" stroke="{colour}" stroke-width="2"><title>{tip}</title></path>')
-    out.append(f'<text x="4" y="{h-4:.0f}">Chiffres : buts / tirs par zone (ailes gauche + droite regroupées). Tirs de plus de {depth:.0f} m posés sur le bord bas.</text>')
     out.append('</svg>')
     return ''.join(out)
 
@@ -319,7 +317,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if coverage:
         badge = {'Mesuré': ('var(--good)', '●'), 'Partiel': ('#d28e05', '◐'), 'Non mesuré': ('var(--text2)', '○')}
         secs.append('<section id="couverture"><h2>Couverture des 12 familles statistiques</h2>'
-                    '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. Colonne de droite : ce qu\'il faut coder ou mesurer pour la compléter.</p>'
+                    '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. « Justesse » : contrôles réellement faits (feuille officielle, actions vérifiées) — '
+                    + (f'<a href="{E(meta["verifier"])}">vérifier d\'autres actions</a> pour la mesurer et l\'améliorer.' if meta.get('verifier') else 'à mesurer en vérifiant des actions.') + '</p>'
                     '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Source</th><th style="text-align:left">Justesse</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
                     + ''.join(f'<tr><td>{E(r["famille"])}</td><td style="text-align:left;color:{badge[r["statut"]][0]}">{badge[r["statut"]][1]} {r["statut"]}</td>'
                               f'<td style="text-align:left;white-space:normal">{E(r.get("source") or "–")}</td>'
@@ -390,7 +389,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, k)}' for k, v in X['issues'].most_common())
     secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
-                '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail.</p><div class="grid2">'
+                '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail. '
+                'Chiffres : buts / tirs par zone (0-2 m, 2-5 m axe ou ailes, 5-8 m axe ou ailes, +8 m ; les deux ailes forment une zone). Tirs de plus de 12 m posés sur le bord bas.</p><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
                           f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")}</p>{zone_table(X)}{choice(X)}</div>'
