@@ -876,8 +876,61 @@ def _import_log_path(match: Match) -> Path:
     return Path(UPLOAD_DIR) / ".stats_import" / f"match_{int(match.id)}.json"
 
 
-def _remember_import(match: Match, coding, summary: dict) -> dict:
+_PREVIOUS_IMPORT = "import précédent"
+
+
+def _carry_previous_rejections(match: Match, summary: dict, revision) -> dict:
+    """P2-734 : un import qui ne remplace pas le codage (« Ajouter au codage », feuille de totaux seule) écrasait le
+    résumé du dernier import : les lignes rejetées de l'import PRÉCÉDENT (jamais comptées) disparaissaient du rappel du
+    rapport, et l'avertissement « réussite au tir surestimée » (P1-716) avec elles, alors qu'elles manquent toujours.
+    Reprises seulement si le codage n'a pas changé depuis cet import (même révision : rien n'a pu être recodé)."""
     import json
+    if revision is None:
+        return summary
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return summary
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0) or data.get("revision") != int(revision or 0):
+        return summary
+    prev = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    try:
+        prev_count = int(prev.get("error_count") or 0)
+    except (TypeError, ValueError):
+        return summary
+    if prev_count <= 0:
+        return summary
+    label = f"{_PREVIOUS_IMPORT} ({data.get('at') or 'date inconnue'}) : "
+    prev_errors = [str(e) if str(e).startswith(_PREVIOUS_IMPORT) else (label + str(e))[:300]
+                   for e in (prev.get("errors") or [])]
+    out = dict(summary)
+    out["error_count"] = int(summary.get("error_count") or 0) + prev_count
+    out["errors"] = (list(summary.get("errors") or []) + prev_errors)[:20]
+    out["carried_error_count"] = prev_count
+    recode = [r for r in (summary.get("recode") or []) if isinstance(r, dict)]
+    out["recode"] = (recode + [r for r in (prev.get("recode") or []) if isinstance(r, dict)])[:20]
+    shots = {k: dict(v) for k, v in (summary.get("rejected_shots") or {}).items() if isinstance(v, dict)}
+    for team, d in (prev.get("rejected_shots") or {}).items():
+        if not isinstance(d, dict):
+            continue
+        cur = shots.setdefault(team, {"tirs": 0, "non_marques": 0})
+        try:
+            cur["tirs"] = int(cur.get("tirs") or 0) + int(d.get("tirs") or 0)
+            cur["non_marques"] = int(cur.get("non_marques") or 0) + int(d.get("non_marques") or 0)
+        except (TypeError, ValueError):
+            continue
+        caps = list(cur.get("bonnets_non_marques") or []) + list(d.get("bonnets_non_marques") or [])
+        if caps:
+            cur["bonnets_non_marques"] = caps[:14]
+    if shots:
+        out["rejected_shots"] = shots
+    return out
+
+
+def _remember_import(match: Match, coding, summary: dict, carry_from_revision=None) -> dict:
+    import json
+    summary = _carry_previous_rejections(match, summary, carry_from_revision)
     try:
         path = _import_log_path(match)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1893,7 +1946,8 @@ async def coding_import(
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
                                                "ignored_columns": [c[:400] for c in box_ignored[:10]],
                                                "box_checks": [c[:400] for c in box_checks[:6]],
-                                       "box_warnings": [c[:500] for c in box_warnings[:4]]})
+                                       "box_warnings": [c[:500] for c in box_warnings[:4]]},
+                                               carry_from_revision=int(getattr(coding, "revision", 0) or 0) if coding else 0)
             if "application/json" in (request.headers.get("accept") or ""):
                 return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50],
                         "colonnes_non_lues": box_ignored[:10], "ecarts_ligne_total": box_checks[:6],
@@ -1915,7 +1969,8 @@ async def coding_import(
                                            "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
                                            "ignored_columns": [],
                                            "team_sheet_checks": [c[:400] for c in (team_sheet.get("verifier") or [])[:6]]
-                                           + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]})
+                                           + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]},
+                                           carry_from_revision=int(getattr(coding, "revision", 0) or 0) if coding else 0)
         if "application/json" in (request.headers.get("accept") or ""):
             return {"ok": True, "evenements": 0, "feuille_joueuses": 0,
                     "tableau_equipes": {"A": team_sheet["A"], "B": team_sheet["B"],
@@ -1956,6 +2011,8 @@ async def coding_import(
         raise HTTPException(400, detail=detail[:1500])
     if box_rows:
         _save_box_score(db, match, user, box_rows)
+    # P2-734 : « Ajouter » garde les lignes rejetées de l'import précédent dans le rappel (codage inchangé depuis).
+    carry_from = int(coding.revision or 0) if mode == "ajouter" and coding and coding.csv_text else None
     if not coding:
         coding = MatchStatCoding(match_id=match.id, owner_id=user.id)
         db.add(coding)
@@ -1987,7 +2044,8 @@ async def coding_import(
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
                                        "box_checks": [c[:400] for c in box_checks[:6]],
                                        "box_warnings": [c[:500] for c in box_warnings[:4]],
-                                       "recode": recode, "rejected_shots": shots_rejected})
+                                       "recode": recode, "rejected_shots": shots_rejected},
+                                       carry_from_revision=carry_from)
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,
                 "erreurs": errors[:50],
