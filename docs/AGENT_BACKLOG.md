@@ -3644,6 +3644,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-797** (passage 418, entrées 1/2) Page résultat d'un match codé + tableau d'équipes : le tableau n'y était pas
+  mentionné (seulement quand il était seul). Maintenant `#teamSheetWithCoding` : score tel qu'importé, écart avec le
+  score codé signalé, lien vers `#tableauEquipes`. Test ajouté à `tests/test_team_sheet_with_actions_p2_794.py`.
 - [x] **P2-796** (passage 418, entrées 1/2/3) Page résultat : « tirs 10 – 14 » affiché sans dire que 6 tirs rejetés au
   dernier import manquaient (réussite au tir surestimée) — seul le rapport statistique le disait. Maintenant rappel
   `#lastImportRejected` (nombre de lignes, dont tirs, codage modifié depuis ?) + lien vers le rapport statistique.

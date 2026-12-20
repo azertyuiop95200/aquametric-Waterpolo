@@ -82,3 +82,14 @@ def test_contradicting_sheets_not_saved_but_said():
     r = _new(client, [("actions.csv", ACTIONS), ("equipes.csv", SHEET), ("autre.csv", other)])
     html = client.get(r.headers["location"]).text
     assert "tableau de totaux par équipe non enregistré" in html and 'id="tableauEquipes"' not in html
+
+
+def test_result_page_mentions_the_sheet_next_to_the_coding():
+    client = _client()
+    r = _new(client, [("actions.csv", ACTIONS), ("equipes.csv", SHEET)])
+    match_id = int(r.headers["location"].split("/")[2])
+    html = client.get(f"/matches/{match_id}/analysis/result").text
+    note = html[html.index('id="teamSheetWithCoding"'):]
+    note = note[:note.index("</p>")]
+    assert "score 2 – 1 (tel qu’importé)" in note and "différent du score codé" not in note
+    assert f'/matches/{match_id}/statistiques#tableauEquipes' in note
