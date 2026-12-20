@@ -482,7 +482,12 @@ def _coding_for_match(db, m):
             traj = None
         quarters.append((per, events, resume, traj))
     quarters.sort(key=lambda t: t[0])
-    return match_coding(quarters, {"A": m.team_a_name, "B": m.team_b_name})
+    from tracking3d.to_coding import tracking_for_report
+    names = {"A": m.team_a_name, "B": m.team_b_name}
+    tracking, offsets = tracking_for_report(quarters, names)
+    text, rows = match_coding(quarters, names, offsets)
+    _coding_for_match.tracking = tracking
+    return text, rows
 
 
 @router.get("/analyser/match/{match_id}/codage.csv")
@@ -505,8 +510,13 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
     banner = (f"Rapport alimenté automatiquement par l'analyse vidéo des quart-temps ({len(rows)} actions codées, "
               f"dont {n_feuille} de la feuille de match officielle). Buts, exclusions et penalties viennent de la feuille ; "
               "passes, tirs, pertes, arrêts et contres de la vidéo (candidats vérifiés en partie).")
-    html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
-                                   banner=banner)
+    tracking = getattr(_coding_for_match, "tracking", None)
+    try:
+        html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
+                                       banner=banner, tracking=tracking if tracking and tracking.get("frames") else None)
+    except Exception as exc:  # noqa: BLE001  (le suivi ne doit pas empêcher le rapport)
+        html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name),
+                                       title=m.title or "Rapport de match", banner=banner + f" (suivi non branché : {exc})")
     if errors:
         html = html.replace("</body>", "<!-- lignes refusées : " + str(len(errors)) + " -->" + "</body>")
     return HTMLResponse(html)

@@ -384,7 +384,7 @@ def to_csv(rows):
     return buf.getvalue()
 
 
-def match_coding(quarters, names=None):
+def match_coding(quarters, names=None, offsets=None):
     """quarters : [(numéro de période, [événements], résumé, trajectoires ou None)] -> texte CSV du codage complet.
     Avec les trajectoires, les possessions viennent du placement des joueuses (phases d'attaque) et les pertes
     « ballon » qui ne sont suivies d'aucune attaque adverse sont écartées (fausses pertes)."""
@@ -407,6 +407,58 @@ def match_coding(quarters, names=None):
                                             (r.get("type") == "passe" and r.get("issue") == "ratee")) or
                     confirmed(r if r.get("type") != "interception" else dict(r, equipe="B" if r["equipe"] == "A" else "A"))]
             base += possessions_from_phases(per, phases, evs, gt)
+        if offsets and per in offsets:
+            for r in base:
+                v = _f(r.get("video_s"))
+                if v is not None:
+                    r["video_s"] = f"{v + offsets[per]:.1f}"
         rows += base
         rows += goalkeeper_rows(per, resume, evs, names)
     return to_csv(rows), rows
+
+
+def tracking_for_report(quarters, names, length=25.0, width=20.0):
+    """R82d : suivi des 4 quart-temps -> format du moteur `analytics` (frames / tracks / attack / mi-temps), sur
+    une chronologie unique (chaque quart-temps décalé après le précédent, comme les `video_s` du codage).
+    Renvoie (tracking, décalages par période)."""
+    import numpy as np
+    letter = {v: k for k, v in (names or {}).items()}
+    frames, tracks, offsets = [], {}, {}
+    off = 0.0
+    attack = None
+    mid = None
+    for q in sorted(quarters, key=lambda t: t[0]):
+        per, evs = q[0], q[1]
+        traj = q[3] if len(q) > 3 else None
+        offsets[per] = off
+        if per == 3:
+            mid = off
+        tmax = 0.0
+        if traj:
+            by_t = {}
+            for r in traj:
+                T = letter.get(r.get("equipe"))
+                t, x, y = _f(r.get("t_s")), _f(r.get("x_m")), _f(r.get("y_m"))
+                if T is None or t is None or x is None or y is None:
+                    continue
+                lab = str(r.get("joueuse") or "")
+                gk = lab.startswith("G")
+                tg = round(t + off, 2)
+                by_t.setdefault(tg, []).append({"team": T, "x": x, "y": y, "gk": gk, "conf": 1.0})
+                key = f"{T}-{lab}" if lab and "?" not in lab else f"{T}-{lab}-P{per}"
+                tr = tracks.setdefault(key, {"team": T, "label": lab, "points": []})
+                tr["points"].append((tg, x, y))
+                tmax = max(tmax, t)
+            frames += [{"t": t, "players": ps} for t, ps in sorted(by_t.items())]
+        if attack is None and per in (1, 2):
+            gx = [_f(e.get("cage_x_m")) for e in evs if e.get("type") == "tir" and e.get("equipe") == "A"
+                  and _f(e.get("cage_x_m")) is not None]
+            if gx:
+                a_right = float(np.median(gx)) > length / 2
+                attack = {"A": "droite" if a_right else "gauche", "B": "gauche" if a_right else "droite"}
+        if not tmax:
+            tmax = max((_f(e.get("t_debut_s"), 0.0) for e in evs), default=0.0)
+        off += tmax + 30.0
+    tracking = {"frames": frames, "tracks": tracks, "attack": attack or {"A": "droite", "B": "gauche"},
+                "mi_temps_s": mid, "quality": {"source": "suivi 3D AquaMetric", "images": len(frames)}}
+    return tracking, offsets
