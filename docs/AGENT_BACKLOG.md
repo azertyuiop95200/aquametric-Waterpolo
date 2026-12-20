@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-804** (passage 419, entrées 1/2) Classeur actions + feuilles PAR JOUEUSE « Q1 »…« Q4 » : 4 feuilles de période
+  réunies comme LA feuille du match (Dupont 1 but, 4 codés : écarts faux), période non déclarable par feuille. Maintenant
+  période lue dans le nom strict de la feuille SI les feuilles du classeur couvrent P1–P4 sans doublon, puis somme P2-516 ;
+  sinon comportement inchangé. `match_stats_routes.py`, `tests/test_workbook_box_periods_p2_804.py` (2).
 - [x] **P2-803** (passage 419, entrée 2) « Reste » de P2-800 traité : la pré-lecture compte aussi les buts des fichiers
   d'actions (même fusion que l'import) et pose `periode_a_preciser` pour des tableaux d'équipes au MÊME score dont la
   somme est exactement le score codé (helper partagé `_period_sheets_summing_to_coded`). Test ajouté à

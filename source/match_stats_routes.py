@@ -1929,9 +1929,26 @@ async def coding_import(
     box_period_files: set[str] = set()
     box_period_errors: list[str] = []
     box_period_unread: list[str] = []
-    if declared_periods and box_files:
-        period_boxes = [(n, declared_periods[n.split(" › ")[0]], t) for n, t in box_files
-                        if n.split(" › ")[0] in declared_periods]
+    # P2-804 : feuilles par joueuse d'un CLASSEUR nommées par leur seule période (« Q1 »…« Q4 », lecture stricte comme
+    # les feuilles d'actions, P2-51) : leur période ne peut pas être déclarée au formulaire (une déclaration par
+    # fichier). Lue dans le nom seulement si les feuilles du classeur couvrent P1–P4 sans doublon ; sinon rien ne
+    # change (feuilles réunies comme avant, écarts dits).
+    from analytics.app_bridge import period_from_name
+    box_sheet_periods: dict[str, int] = {}
+    by_book: dict[str, list] = {}
+    for n, _ in box_files:
+        if " › " in n and n.split(" › ")[0] not in declared_periods and period_from_name(n):
+            by_book.setdefault(n.split(" › ")[0], []).append((n, int(period_from_name(n))))
+    for items in by_book.values():
+        found = [p for _, p in items]
+        if len(found) == len(set(found)) and {1, 2, 3, 4} <= set(found):
+            box_sheet_periods.update(dict(items))
+
+    def _box_period(n):
+        return box_sheet_periods.get(n) or declared_periods.get(n.split(" › ")[0])
+
+    if (declared_periods or box_sheet_periods) and box_files:
+        period_boxes = [(n, _box_period(n), t) for n, t in box_files if _box_period(n)]
         if period_boxes:
             summed, box_period_errors, box_period_unread = box_score.sum_periods(
                 period_boxes, aliases, names={"A": equipe_a.strip() or default_a or "Équipe A",
@@ -1942,7 +1959,7 @@ async def coding_import(
             box_period_files = {n.split(" › ")[0] for n, _, _ in period_boxes}
             label = "feuilles par période (" + ", ".join(sorted({n for n, _, _ in period_boxes})) + ")"
             box_files = [(label[:100], box_score.to_csv(summed))] + [
-                (n, t) for n, t in box_files if n.split(" › ")[0] not in declared_periods]
+                (n, t) for n, t in box_files if not _box_period(n)]
     # P2-507 : tableau de totaux PAR ÉQUIPE importé seul (aucune action codée, aucun fichier d'actions) : enregistré à
     # part (score, périodes, indicateurs par équipe), jamais converti en actions. Avec un codage : contrôle du score.
     team_sheet = team_sheet_label = None
