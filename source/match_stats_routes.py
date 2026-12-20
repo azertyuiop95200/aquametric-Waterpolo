@@ -946,6 +946,44 @@ def _recode_links_html(match: Match, recode) -> str:
             f'<ul class="noprint">{"".join(items)}</ul>')
 
 
+def _rejected_shots_html(match: Match, coding, shots) -> str:
+    """P1-716 : tirs rejetés au dernier import, dits par équipe. Le rapport annonçait « N lignes rejetées » sans dire que
+    des TIRS manquaient : le nombre de tirs, la réussite et le cadrage étaient calculés sans eux, et quand les tirs
+    rejetés sont des tirs non marqués (« raté » : arrêté ou hors cadre ?), la réussite au tir affichée était surestimée
+    (exemple mesuré : 7 buts sur 12 tirs affichés 70 % au lieu de 58 %)."""
+    if not isinstance(shots, dict):
+        return ""
+    names = dict(zip(("A", "B"), _names(match, coding)))
+    total = missed = 0
+    parts = []
+    for team in ("A", "B", "?"):
+        d = shots.get(team)
+        if not isinstance(d, dict):
+            continue
+        try:
+            n, m = int(d.get("tirs") or 0), int(d.get("non_marques") or 0)
+        except (TypeError, ValueError):
+            continue
+        if n <= 0:
+            continue
+        total += n
+        missed += min(m, n)
+        parts.append(f'{names.get(team, "équipe non reconnue")} {n}')
+    if not total:
+        return ""
+    text = (f'Dont {nb(total, "tir", "tirs")} ({", ".join(parts)}) : nombre de tirs, réussite au tir et cadrage de '
+            f'{"cette équipe" if len(parts) == 1 else "ces équipes"} calculés SANS {"lui" if total == 1 else "eux"}')
+    if missed == total:
+        text += (" — ce sont des tirs non marqués : la réussite au tir affichée est SURESTIMÉE tant qu'ils ne sont "
+                 "pas recodés avec leur issue (arret, hors_cadre, contre, poteau).")
+    elif missed:
+        text += (f" — dont {nb(missed, 'tir non marqué', 'tirs non marqués')} : la réussite au tir affichée peut être "
+                 "surestimée tant qu'ils ne sont pas recodés avec leur issue.")
+    else:
+        text += " — à recoder avec leur issue."
+    return f'<span id="rejectedShots" style="display:block;margin:6px 0 0"><b>{escape(text)}</b></span>'
+
+
 def _last_import_text(match: Match) -> str:
     """P2-688 : même rappel en une ligne de texte (README de l'export)."""
     found = _last_import_rejections(match)
@@ -954,7 +992,20 @@ def _last_import_text(match: Match) -> str:
     data, count, _ = found
     return (f"Dernier import de stats ({data.get('at') or 'date inconnue'}) : "
             f"{count} {pl(count, 'ligne ou fichier rejeté', 'lignes ou fichiers rejetés')}, "
-            f"{pl(count, 'non compté', 'non comptés')} dans ce rapport (raisons dans rapport_statistique.html).")
+            f"{pl(count, 'non compté', 'non comptés')} dans ce rapport (raisons dans rapport_statistique.html)."
+            + _rejected_shots_text(data.get("summary", {}).get("rejected_shots")))
+
+
+def _rejected_shots_text(shots) -> str:
+    """P1-716 : même avertissement en texte (README de l'export)."""
+    try:
+        total = sum(int(d.get("tirs") or 0) for d in shots.values() if isinstance(d, dict))
+    except (AttributeError, TypeError, ValueError):
+        return ""
+    if total <= 0:
+        return ""
+    return (f" Dont {nb(total, 'tir', 'tirs')} : nombre de tirs, réussite au tir et cadrage calculés sans "
+            f"{'lui' if total == 1 else 'eux'} (réussite surestimée si ce sont des tirs non marqués).")
 
 
 def _last_import_html(match: Match, coding) -> str:
@@ -975,7 +1026,8 @@ def _last_import_html(match: Match, coding) -> str:
             f'padding:8px 14px;border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
             f'<summary style="cursor:pointer"><b>Dernier import ({escape(str(data.get("at") or ""))}) :</b> '
             f'{count} {pl(count, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}, '
-            f'{pl(count, "non compté", "non comptés")} dans ce rapport.</summary>'
+            f'{pl(count, "non compté", "non comptés")} dans ce rapport.'
+            f'{_rejected_shots_html(match, coding, data.get("summary", {}).get("rejected_shots"))}</summary>'
             f'<p style="margin:6px 0 0">Corriger ces lignes dans le fichier puis le réimporter, ou les coder à la '
             f'main.{changed}</p>'
             f'{"<ul>" + lines + "</ul>" if lines else ""}'
@@ -1053,6 +1105,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{_import_counts(summary)}'
                        + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
                        (f' {escape(str(summary["team_sheet"]))}.' if summary.get("team_sheet") else '') +
+                       f'{_rejected_shots_html(match, _coding(db, match.id), summary.get("rejected_shots"))}'
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
                        f'{conflict_html}{_recode_links_html(match, summary.get("recode"))}</div>')
     else:
@@ -1838,6 +1891,8 @@ async def coding_import(
         raise HTTPException(400, detail=str(exc))
     finally:
         REJECTED_ROWS.reset(_sink)
+    from analytics.app_bridge import rejected_shots
+    shots_rejected = rejected_shots(errors, raw_rows)  # P1-716
     recode = []
     for err in errors:
         fields = rejected_row_for(err, raw_rows)
@@ -1880,7 +1935,7 @@ async def coding_import(
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
                                        "box_checks": [c[:400] for c in box_checks[:6]],
                                        "box_warnings": [c[:500] for c in box_warnings[:4]],
-                                       "recode": recode})
+                                       "recode": recode, "rejected_shots": shots_rejected})
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,
                 "erreurs": errors[:50],

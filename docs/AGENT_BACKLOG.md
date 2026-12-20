@@ -3401,6 +3401,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   qu'avant. Essai écarté : seuil de fusion même couleur en rayons au lieu de 17 px (+0,5 fausse tête / image : bord
   clair sous le visage). Limite restante : deux bonnets de même couleur SÉPARÉS mais à < 17 px (petits bonnets
   lointains de 6 px de rayon à ~2,6 rayons) restent fusionnés, comme avant.
+- [~] **P1-716 Tirs rejetés à l'import : réussite au tir SURESTIMÉE sans le dire** (passage 397, sonde de bout en bout
+  `/stats/import/new` + Chromium, 65 lignes réalistes). Un tir d'issue ambiguë (« raté » : arrêté ou hors cadre ?, P2-130)
+  est rejeté (correct : jamais deviné), mais il manque alors au nombre de tirs ET à la réussite : 7 buts sur 12 tirs
+  affichés « 70 % » (vrai : 58 %) ; le rapport ne disait que « 14 lignes rejetées ». (a) FAIT : `app_bridge.rejected_shots`
+  (tirs parmi les lignes rejetées, par équipe, dont non marqués) ; bandeau d'import immédiat, rappel persistant (dans le
+  `<summary>`, donc imprimé) et README de l'export : « Dont 3 tirs (Lyon 2, Nice 1) : … calculés SANS eux — … réussite
+  au tir affichée SURESTIMÉE ». `tests/test_rejected_shots_warning_p1_716.py` (4 tests). (b) RESTE : compter un tir
+  « non marqué » d'issue ambiguë comme TENTATIVE (tirs, réussite justes) avec cadrage / arrêts « partiels » (issue
+  inconnue) — touche `events.SHOT_ISSUES` et ~60 usages de `arret` / `hors_cadre` (cadrage, gardiennes, zones, xG,
+  cohérence, codage) : à faire par étapes ; ou au minimum marquer « Réussite au tir % » de l'équipe concernée comme
+  surestimée dans le Comparatif et les Points clés.
 - [~] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** (passage 363, constaté ; PARTIEL passages 364 et 365, voir ci-dessous) Deux
   joueuses à bonnet blanc l'une derrière l'autre (1,2 à 2,6 rayons d'écart), image JPEG qualité 70–85 : souvent 0
   bonnet détecté (ni l'une ni l'autre), avant comme après P1-643 ; un bonnet blanc seul est vu. Cause probable : le
@@ -12914,3 +12925,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : `camera_motion._match` (à décider sur vraie vidéo), P3-1.
+
+
+### 2026-12-20 ~00:40–01:30 UTC (passage 397)
+- Audit : CI de main verte (a9500f3). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain ; P2-202 inchangé.
+- P1-644 (k = 1,3) réexaminé : sous JPEG la forme des deux bonnets n'a plus de col (crête 8,0 / sommet 8,4 = 0,95 à
+  r = 10, q 85) : limite d'information, pas de règle sûre sans couper des bonnets seuls -> laissé. Cas plus grave
+  constaté : r = 6, k = 1,3, JPEG 70 -> 0 bonnet (test « visage sous le bonnet » à la marge : 62 px de peau pour 62,7
+  exigés sur la forme fusionnée ; la seconde chance ne garde jamais un bonnet seul, choix voulu du passage 365). Noté.
+- Sonde de bout en bout entrée « fichier de stats » (65 lignes, Chromium 1280 / 360 px, 7 pages) : aucune erreur JS, pas
+  de débordement, aucun NaN / None ; score, buts par période, exclusions justes ; lacune -> **P1-716** (a) traité.
+- Tests : 4 ajoutés ; ciblés import / stats (415 passés, 22 ignorés) ; suite complète : CI GitHub sur `agent/p1-716`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P1-716 (b) (tir « non marqué » compté comme tentative, cadrage partiel).

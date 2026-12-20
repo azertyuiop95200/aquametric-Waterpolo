@@ -49,6 +49,26 @@ PHASE_MAP = {'power_play': 'superiorite', 'penalty_kill': 'inferiorite', 'counte
              'centre_play': 'centre'}
 
 
+def rejected_shots(errors, sink):
+    """P1-716 : tirs parmi les lignes rejetées d'un import, par équipe ({'A': {'tirs', 'non_marques'}, ...}).
+
+    Un tir rejeté (issue ambiguë « raté », « tir cadré » sans issue, chrono illisible…) manque au nombre de tirs, à la
+    réussite et au cadrage de son équipe. Les rejets ne touchant que des tirs NON marqués (« raté », « manqué »…),
+    la réussite au tir affichée est alors SURESTIMÉE : le rapport doit le dire, pas seulement « N lignes rejetées »."""
+    shot_types = {'tir'} | FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES | ON_TARGET_TYPES | set(SITUATION_SHOT_TYPES)
+    out = {}
+    for err in errors or []:
+        fields = rejected_row_for(err, sink)
+        if not fields or fields.get('type') not in shot_types:
+            continue
+        team = fields.get('equipe') if fields.get('equipe') in ('A', 'B') else '?'
+        missed = fields['type'] in (FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES) or fields.get('issue') in _FAILED_SHOT_WORDS
+        d = out.setdefault(team, {'tirs': 0, 'non_marques': 0})
+        d['tirs'] += 1
+        d['non_marques'] += bool(missed)
+    return out
+
+
 def rows_to_csv(rows):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLS, extrasaction='ignore', lineterminator='\n')
