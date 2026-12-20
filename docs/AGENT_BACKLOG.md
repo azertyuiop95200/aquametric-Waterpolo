@@ -13313,7 +13313,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (« Définitive », « Penalty ») signalées ou lues, P3-1.
 
 
-### 2026-12-20 ~10:40–11:15 UTC (passage 407)
+### 2026-12-20 ~10:40–11:25 UTC (passage 407)
 - Audit : CI de main en cours (d7335ac, journal 406) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111
   (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - Sonde du vocabulaire d'issue d'EXCLUSION (suggestion du passage 406) : penalty perdu en silence (« Avec penalty »),
@@ -13322,7 +13322,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   seul refusé).
 - **P1-744** : penalty concédé d'issue « Brutalité » / « Avec exclusion » (exclusion perdue) ; « Exclusion » seule refusée.
 - Tests : 39 ajoutés ; analytics 1157 passés ; ciblés import / stats / codage (380 fichiers) : 2121 passés, 50 ignorés,
-  0 échec (venv Python 3.12 local). CI GitHub sur `agent/p1-743` avant main.
+  0 échec (venv Python 3.12 local, refait après chaque item). CI GitHub VERTE sur `agent/p1-743`, `agent/p1-744`,
+  `agent/p1-744b` (empilées) -> main en avance rapide (e2f6991).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : même sonde sur l'import JSON / application (`json_events`), issues de tir de penalty / de faute
