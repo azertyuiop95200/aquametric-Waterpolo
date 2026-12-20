@@ -13555,3 +13555,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : « Dupont 7 » (nom puis bonnet sans marque) toujours joueuse à part — décider avec la feuille de match
   (relier seulement si le roster a ce bonnet / ce nom), P3-1.
+
+
+### 2026-12-20 ~15:40–16:40 UTC (passage 412)
+- Audit : CI de main en cours (bc95d7b) au départ, verte sur d090d5e. Aucun item marqué EN COURS. P1-530 (Render),
+  PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde « Dupont 7 » (suggestion du passage 411) : joueuse « Dupont 7 » comptée à part de « 7 Dupont », sans mention,
+  dans un même fichier comme entre deux fichiers ; « Martin 9 » seul jamais signalé.
+- **P2-771** « Dupont 7 » relié au bonnet 7 seulement si ce bonnet porte ce nom ailleurs (sinon signalé, non deviné).
+- Tests : 6 ajoutés ; suite complète locale (Python 3.13) : 4978 passés, 22 ignorés, 12 désélectionnés (rapidocr,
+  environnementaux), 0 échec. CI GitHub VERTE sur `agent/p2-771` -> main en avance rapide depuis la RÉF DISTANTE.
+  NB : suite locale séquentielle désormais ~15 min (lancer en arrière-plan avec `nohup … > log &`, la commande Bash
+  est coupée à 10 min) ; CI ~13 min.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Dupont 7 » dans les colonnes nom séparées (nom de la passeuse / gardienne), P3-1.
