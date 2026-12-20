@@ -5666,6 +5666,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   images B). Sonde 150 s : 194 s -> 53 s de suivi, résultat JSON IDENTIQUE. `tests/test_sequential_frame_reader_p2_704.py`
   (7 tests). Reste : `detect` (~0,09 s / image) et `camera_motion._match` (~0,05 s / image) dominent désormais.
 
+- [x] **P2-717 Tracking 3D lancé depuis un match à vidéo importée : la vidéo devait être RENVOYÉE** (passage 399, sonde
+  de bout en bout entrée 2 : 2 fichiers vidéo synthétiques, analyse réelle). Le lien « Lancer une analyse Tracking 3D /
+  Gemini pour ce match » de `/suivi` ouvrait un formulaire au fichier obligatoire alors que le match a déjà sa vidéo
+  (souvent plusieurs Go) ; l'analyse obtenue n'était alignée sur le match qu'après saisie manuelle d'un décalage, et la
+  page annonçait « lien YouTube du match … repris » même sans lien. FAIT : `tracking3d_routes.tracking_new` reprend la
+  vidéo importée ACTUELLE du match quand aucun fichier n'est joint (lien dur, sinon copie ; `_reuse_match_video`,
+  propriétaire vérifié par `_match_for_link`), note `source_match.json` (match, `video_path`) ;
+  `services/tactics_link.timeline_alignment(same_match_file=…)` -> mode « same_file » (décalage 0, temps du FICHIER,
+  jamais le temps YouTube), seulement tant que `match.video_path` est inchangé (vidéo réassemblée = non aligné) ; la
+  mi-temps du codage est pré-remplie dans les réglages comme avec un décalage saisi. Formulaire : fichier facultatif
+  (`data-match-video`, `static/tracking3d.js` v4) + note ; `/suivi` dit ce qui est repris. Match sans vidéo : 400 comme
+  avant. `tests/test_tracking3d_reuses_match_video_p2_717.py` (3).
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-712** (passage 395) Échec ponctuel en CI (passage 394) de `test_youtube_player_stall_p1_296::
   test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie` (`stallPauseCount` 3 au lieu de 1) : analysé — le JS testé et

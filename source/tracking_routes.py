@@ -614,7 +614,8 @@ def linked_tactics(db: Session, match: Match) -> dict | None:
     from services.video import youtube_video_id
     alignment = timeline_alignment(offset_s=link.offset_s, match_youtube_id=youtube_video_id(match.video_url or ""),
                                    job_youtube_id=youtube_video_id(getattr(job, "youtube_url", "") or ""),
-                                   youtube_parts=_parts_with_starts(db, match))
+                                   youtube_parts=_parts_with_starts(db, match),
+                                   same_match_file=t3d.job_uses_match_video(job, match))
     return {"job_id": job.id, "title": job.title or job.video_name or f"tâche {job.id}", "summary": summary,
             "alignment": alignment, "offset_s": link.offset_s, "team_a_is": link.team_a_is,
             "teams": _tactics_teams(db, match, link.team_a_is),

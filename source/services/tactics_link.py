@@ -152,10 +152,12 @@ def parse_offset(raw) -> float | None:
 
 
 def timeline_alignment(*, offset_s=None, match_youtube_id: str = "", job_youtube_id: str = "",
-                       youtube_parts: list[dict] | None = None) -> dict:
+                       youtube_parts: list[dict] | None = None, same_match_file: bool = False) -> dict:
     """Comment placer les actions de la tâche sur la vidéo du match.
 
     - décalage saisi : instant match = instant de la tâche (temps YouTube s'il est connu, sinon temps du fichier) + décalage ;
+    - sinon, tâche lancée sur la vidéo importée actuelle du match (``same_match_file``, P2-717) : même fichier, instant
+      match = instant du fichier ;
     - sinon, même vidéo YouTube qu'une partie du match (``youtube_parts`` : video_id, start_s connu) : temps YouTube +
       début de la partie ; une partie dont le début n'est pas calé = non aligné ;
     - sinon, même vidéo YouTube que le lien du match : instant match = temps YouTube de l'action ;
@@ -164,6 +166,8 @@ def timeline_alignment(*, offset_s=None, match_youtube_id: str = "", job_youtube
     if isinstance(offset_s, (int, float)):
         return {"mode": "offset", "offset_s": float(offset_s),
                 "label": f"décalage saisi ({float(offset_s):+.1f} s)"}
+    if same_match_file:
+        return {"mode": "same_file", "offset_s": 0.0, "label": "même fichier que la vidéo importée du match"}
     if job_youtube_id:
         for number, part in enumerate(youtube_parts or [], start=1):
             if part.get("video_id") != job_youtube_id:
@@ -212,6 +216,8 @@ def timeline_rows(events: list[dict] | None, alignment: dict, teams: dict | None
         second = None
         if mode == "offset" and ref is not None:
             second = ref + float(alignment["offset_s"])
+        elif mode == "same_file" and isinstance(t_file, (int, float)):
+            second = float(t_file)  # P2-717 : temps du fichier = temps de la vidéo du match (pas le temps YouTube)
         elif mode == "same_youtube" and isinstance(t_yt, (int, float)):
             second = float(t_yt) + float(alignment.get("offset_s") or 0.0)
         if second is not None and second < 0:

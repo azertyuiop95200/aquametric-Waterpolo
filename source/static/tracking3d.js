@@ -237,7 +237,8 @@
       });
       form.querySelector("input[name=youtube_url]").required = m !== "tracking";
       form.querySelector("input[name=yt_end]").required = m !== "tracking";
-      form.querySelector("input[name=video]").required = m !== "youtube";
+      // P2-717 : match qui a déjà sa vidéo importée -> fichier facultatif (la vidéo du match est reprise)
+      form.querySelector("input[name=video]").required = m !== "youtube" && form.dataset.matchVideo !== "1";
     }
     form.querySelectorAll("input[name=mode]").forEach(function (r) { r.addEventListener("change", sync); });
     form.addEventListener("submit", function (e) {

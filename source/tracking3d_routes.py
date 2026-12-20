@@ -235,6 +235,11 @@ async def _store_video(video: UploadFile, d: Path):
                 raise HTTPException(status_code=413, detail=f"Vidéo trop lourde (max {MAX_UPLOAD_MB} Mo).")
             fh.write(chunk)
     dest = await _convert_if_needed(dest, d)
+    return await _probe_stored_video(dest, d, video.filename or "")
+
+
+async def _probe_stored_video(dest: Path, d: Path, name: str) -> dict:
+    """Durée connue, lecture OpenCV, image d'aperçu ; dossier nettoyé si la vidéo est illisible."""
     from starlette.concurrency import run_in_threadpool
     from services.video_duration import ensure_known_duration, plausible_duration
     await run_in_threadpool(ensure_known_duration, dest)  # P2-199 : enregistrement sans durée (WebM de navigateur)
@@ -258,7 +263,52 @@ async def _store_video(video: UploadFile, d: Path):
     cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
     duration = plausible_duration(fps, n)  # inconnue = 0, jamais négative (P2-199)
     return {"width": w, "height": h, "fps": float(fps), "duration_s": round(duration, 1) if duration else 0.0,
-            "video_name": (video.filename or "")[:255]}
+            "video_name": (name or "")[:255]}
+
+
+# P2-717 : analyse Tracking 3D lancée depuis un match qui a DÉJÀ sa vidéo importée (un fichier ou plusieurs parties
+# assemblées) -> la vidéo du match est reprise côté serveur au lieu d'exiger un nouvel envoi du même fichier (souvent
+# plusieurs Go). La tâche note de quel fichier du match elle vient : même fichier = instants identiques (alignement
+# exact, décalage 0), tant que la vidéo du match n'a pas été réassemblée depuis.
+SOURCE_MATCH_FILE = "source_match.json"
+
+
+def _match_video_file(match) -> Path | None:
+    if match is None:
+        return None
+    from tracking_routes import _video_file
+    return _video_file(match)
+
+
+async def _reuse_match_video(match, d: Path) -> dict:
+    src = _match_video_file(match)
+    if src is None:
+        raise HTTPException(status_code=400, detail="Joindre le fichier vidéo du match pour le Tracking 3D.")
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / f"video{src.suffix.lower() or '.mp4'}"
+    try:
+        os.link(src, dest)            # même disque : aucune copie
+    except OSError:
+        from starlette.concurrency import run_in_threadpool
+        try:
+            await run_in_threadpool(shutil.copyfile, src, dest)
+        except OSError:
+            shutil.rmtree(d, ignore_errors=True)
+            raise HTTPException(status_code=500, detail="Copie de la vidéo du match impossible (espace disque ?).") from None
+    meta = await _probe_stored_video(dest, d, f"Vidéo importée du match ({src.name})")
+    (d / SOURCE_MATCH_FILE).write_text(json.dumps({"match_id": match.id, "video_path": match.video_path}),
+                                       encoding="utf-8")
+    return meta
+
+
+def job_uses_match_video(job, match) -> bool:
+    """Vrai si la vidéo de la tâche est la vidéo importée ACTUELLE du match (même fichier, mêmes instants)."""
+    try:
+        info = json.loads((_dir(job) / SOURCE_MATCH_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(info, dict) and info.get("match_id") == match.id
+            and bool(match.video_path) and info.get("video_path") == match.video_path)
 
 
 async def _convert_if_needed(dest: Path, d: Path) -> Path:
@@ -319,7 +369,8 @@ def _match_prefill(db: Session, match) -> dict:
     a, b = _match_names(db, match)
     url = match.video_url if youtube_video_id(match.video_url or "") else ""
     return {"id": match.id, "label": f"{a} – {b}", "team_a": _clean_name(a, "Équipe A"),
-            "team_b": _clean_name(b, "Équipe B"), "youtube_url": url}
+            "team_b": _clean_name(b, "Équipe B"), "youtube_url": url,
+            "has_video": _match_video_file(match) is not None}
 
 
 def _link_job_to_match(db: Session, match, job, local_match_id: int | None = None) -> None:
@@ -479,9 +530,12 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
         if off is not None:
             job.offset_s = -off if offset.strip().startswith("-") else off
     if mode in ("tracking", "both"):
-        if not has_file:
+        if has_file:
+            meta = await _store_video(video, _dir(job))
+        elif _match_video_file(target_match) is not None:
+            meta = await _reuse_match_video(target_match, _dir(job))
+        else:
             raise HTTPException(status_code=400, detail="Joindre le fichier vidéo du match pour le Tracking 3D.")
-        meta = await _store_video(video, _dir(job))
         for k, v in meta.items():
             setattr(job, k, v)
     job.title = (title or (video.filename if has_file else "") or job.youtube_url or "Analyse")[:200]
@@ -612,8 +666,8 @@ def _suggested_halftime(db: Session, user, job) -> dict | None:
             return None
         # Seul un décalage SAISI cale le temps du fichier suivi sur la vidéo du match (une même vidéo YouTube ne dit
         # rien du fichier importé pour le suivi, qui peut commencer ailleurs).
-        alignment = timeline_alignment(offset_s=link.offset_s)
-        if alignment.get("mode") != "offset":
+        alignment = timeline_alignment(offset_s=link.offset_s, same_match_file=job_uses_match_video(job, match))
+        if alignment.get("mode") not in ("offset", "same_file"):
             return None
         value = job_halftime_from_match(match_ht, alignment.get("offset_s"), job.duration_s)
         if value is None:

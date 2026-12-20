@@ -23,7 +23,7 @@
   <div class="section-head"><div><span class="eyebrow">NOUVELLE ANALYSE</span><h2>Choisir le chemin</h2></div></div>
   {% if not gemini_ready %}<p class="t3d-msg t3d-warn">Gemini n'est pas activé sur ce serveur : les chemins 1 et 3 sont indisponibles. {{ gemini_message }}</p>{% endif %}
   {% if for_match %}<p class="t3d-msg" id="t3dForMatch">Analyse rattachée au match <a href="/matches/{{ for_match.id }}/analysis/result">{{ for_match.label }}</a> : dès qu'elle sera terminée, ses actions détectées (candidats à vérifier) et son analyse tactique apparaîtront dans le rapport de ce match.{% if for_match.replaces %} <b id="t3dForMatchReplaces">Elle remplacera l'analyse n° <a href="/tracking-3d/jobs/{{ for_match.replaces.job_id }}">{{ for_match.replaces.job_id }}</a>{% if for_match.replaces.title %} (« {{ for_match.replaces.title }} »){% endif %} rattachée aujourd'hui à ce match{% if for_match.replaces.offset %}, et son décalage vidéo réglé sera effacé{% endif %}</b> (elle restera dans la liste ci-dessous).{% endif %}</p>{% endif %}
-  <form class="t3d-new" method="post" action="/tracking-3d/new" enctype="multipart/form-data" id="t3d-new">
+  <form class="t3d-new" method="post" action="/tracking-3d/new" enctype="multipart/form-data" id="t3d-new"{% if for_match and for_match.has_video %} data-match-video="1"{% endif %}>
     {% if for_match %}<input type="hidden" name="match_id" value="{{ for_match.id }}">{% endif %}
     <fieldset class="t3d-modes">
       <legend>Source</legend>
@@ -49,8 +49,9 @@
       <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo par fichier <input name="video" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi" multiple></label>
       <p class="muted t3d-note">Chemin « Fichier » : l'analyse démarre seule (couleurs reconnues sur la vidéo, calibration automatique), les fichiers passent l'un après l'autre et donnent <b>un seul rapport du match</b>. Plus rapide pour de gros fichiers : <a href="/analyser">choisir les vidéos directement sur ce PC</a> (aucune copie).</p>
       {% else %}
-      <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo) <input name="video" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi"></label>
+      <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo){% if for_match and for_match.has_video %} <small>(facultatif)</small>{% endif %} <input name="video" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi"></label>
       {% endif %}
+      {% if for_match and for_match.has_video %}<p class="muted t3d-note" id="t3dMatchVideo">Sans fichier choisi, <b>la vidéo déjà importée pour ce match est reprise</b> (aucun nouvel envoi) : ses instants sont ceux du rapport du match, sans décalage à régler.</p>{% endif %}
     </div>
     <div class="t3d-off" data-for="both">
       <label>Le fichier commence à quel moment de la vidéo YouTube ? <small>(facultatif)</small> <input name="offset" placeholder="ex. 12:30 — vide = alignement automatique" pattern="-?[0-9:.,]*"></label>
@@ -86,5 +87,5 @@
 {% else %}
 <section class="panel"><p>Connecte-toi pour lancer une analyse. <a class="btn small" href="/login">Connexion</a></p></section>
 {% endif %}
-<script defer src="/static/tracking3d.js?v=3"></script>
+<script defer src="/static/tracking3d.js?v=4"></script>
 {% endblock %}
