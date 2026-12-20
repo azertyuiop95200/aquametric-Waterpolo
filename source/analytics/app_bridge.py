@@ -66,6 +66,9 @@ def rejected_shots(errors, sink):
         d = out.setdefault(team, {'tirs': 0, 'non_marques': 0})
         d['tirs'] += 1
         d['non_marques'] += bool(missed)
+        cap = str(fields.get('joueur') or '').strip()[:12]
+        if missed and cap and len(d.setdefault('bonnets_non_marques', [])) < 14:
+            d['bonnets_non_marques'].append(cap)  # P1-716 (c) : réussite individuelle de ces tireuses surestimée
     return out
 
 

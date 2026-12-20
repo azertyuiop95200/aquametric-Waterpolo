@@ -33,8 +33,8 @@ def test_rejected_shots_counted_by_team():
     finally:
         app_bridge.REJECTED_ROWS.reset(token)
     assert len(rows) == 3 and len(errors) == 3
-    assert app_bridge.rejected_shots(errors, sink) == {"A": {"tirs": 2, "non_marques": 2},
-                                                       "B": {"tirs": 1, "non_marques": 1}}
+    assert app_bridge.rejected_shots(errors, sink) == {"A": {"tirs": 2, "non_marques": 2, "bonnets_non_marques": ["6", "7"]},
+                                                       "B": {"tirs": 1, "non_marques": 1, "bonnets_non_marques": ["9"]}}
 
 
 def test_goal_row_rejected_for_another_reason_is_a_shot_but_not_missed():
@@ -117,6 +117,8 @@ def test_stats_page_says_overestimated_until_coding_changes():
     assert "Réussite au tir de Lyon surestimée : 2 tirs non marqués rejetés" in html
     assert "2/4 = 50 %" in html  # 2 buts sur 2 tirs affichés 100 %
     assert "Réussite au tir de Nice" not in html  # 0 but : 0 % reste 0 %, rien de surestimé
+    players = html[html.index('id="rejectedShotsPlayers"'):][:500]
+    assert "Lyon : n°6, n°7" in players and "Nice : n°9" in players and "surestimée" in players, players
     from db import SessionLocal
     from match_stats_routes import _coding
     db = SessionLocal()
@@ -126,4 +128,14 @@ def test_stats_page_says_overestimated_until_coding_changes():
         db.commit()
     finally:
         db.close()
-    assert "surestimée : " not in client.get(f"/matches/{match_id}/statistiques").text
+    html = client.get(f"/matches/{match_id}/statistiques").text
+    assert "surestimée : " not in html and 'id="rejectedShotsPlayers"' not in html
+
+
+def test_players_note_counts_repeated_caps_and_escapes():
+    from analytics.cli import generate_report
+    text = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,6:00,A,6,tir,arret\n"
+    html, _ = generate_report(text, team_names=("Lyon", "Nice"),
+                              meta={"bonnets_tirs_rejetes": {"A": ["6", "6", "<b>"]}})
+    note = html[html.index('id="rejectedShotsPlayers"'):][:400]
+    assert "n°6 (2 tirs)" in note and "&lt;b&gt;" in note and "<b>" not in note.split("</p>")[0]

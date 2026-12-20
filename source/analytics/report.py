@@ -936,6 +936,27 @@ def shots_rejected_notes(S, rows, rejected):
     return out
 
 
+def rejected_caps_note(S, caps):
+    """P1-716 (c) : tireuses dont un tir non marqué a été rejeté à l'import (issue ambiguë) : leurs tirs et leur %
+    individuels sont calculés sans ce tir, donc leur réussite est surestimée. Dit au-dessus du tableau des joueuses."""
+    if not isinstance(caps, dict):
+        return ''
+    parts = []
+    for T in ('A', 'B'):
+        lst = caps.get(T)
+        if isinstance(lst, list) and lst:
+            counts = {}
+            for c in lst[:14]:
+                counts[str(c)] = counts.get(str(c), 0) + 1
+            parts.append(f'{E(S["equipes"][T]["nom"])} : ' + ', '.join(
+                f'n°{E(c)}' + (f' ({n} tirs)' if n > 1 else '') for c, n in counts.items()))
+    if not parts:
+        return ''
+    return ('<p class="warn" id="rejectedShotsPlayers">Tirs non marqués rejetés au dernier import (issue ambiguë, non '
+            'comptés) : ' + ' ; '.join(parts) + '. Tirs et % de ces joueuses calculés sans eux : réussite '
+            'individuelle surestimée tant qu\'ils ne sont pas recodés.</p>')
+
+
 def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None,
           period_s=None, overtime_s=None):
     pool = pool or Pool()
@@ -1475,6 +1496,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     'zéro). Coder le match ou importer le journal des actions pour les obtenir.</p></section>')
     else:
         secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note + blk_note
+                + rejected_caps_note(S, meta.get('bonnets_tirs_rejetes'))
                 + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
                   '<th title="Exclusions provoquées (joueuse codée en joueur2 de l’exclusion adverse) ; penalties : colonne « Pen. obt. »">Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
                   '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th title="Penalties obtenus (joueuse codée en joueur2 du penalty concédé par l’adversaire)">Pen. obt.</th><th>+/-</th></tr></thead><tbody>'

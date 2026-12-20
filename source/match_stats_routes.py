@@ -762,7 +762,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)
                                          or _team_sheet_only_score(db, match, text, period_s, overtime_s),
                                          "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes",
-                                         "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding)},
+                                         "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
+                                         "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding)},
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match))
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
@@ -995,6 +996,22 @@ def _last_import_text(match: Match) -> str:
             f"{count} {pl(count, 'ligne ou fichier rejeté', 'lignes ou fichiers rejetés')}, "
             f"{pl(count, 'non compté', 'non comptés')} dans ce rapport (raisons dans rapport_statistique.html)."
             + _rejected_shots_text(data.get("summary", {}).get("rejected_shots")))
+
+
+def _rejected_unscored_caps(match: Match, coding) -> dict:
+    """P1-716 (c) : bonnets des tireuses dont un tir NON marqué a été rejeté au dernier import ({'A': ['6', ...]}),
+    mêmes conditions que ``_rejected_unscored_shots`` (codage inchangé depuis l'import)."""
+    if not _rejected_unscored_shots(match, coding):
+        return {}
+    shots = (_last_import_rejections(match)[0].get("summary") or {}).get("rejected_shots") or {}
+    out = {}
+    for team in ("A", "B"):
+        caps = (shots.get(team) or {}).get("bonnets_non_marques") if isinstance(shots.get(team), dict) else None
+        if isinstance(caps, list):
+            caps = [str(c)[:12] for c in caps if str(c).strip()][:14]
+            if caps:
+                out[team] = caps
+    return out
 
 
 def _rejected_unscored_shots(match: Match, coding) -> dict:
