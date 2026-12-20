@@ -5705,6 +5705,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
 ### P3 — nettoyage / optimisation
+- [x] **P2-728** (passage 402, sonde Chromium 390 px de la pré-lecture P3-726 sur la page résultat) `stats-swap-files.js`
+  n'était inclus dans `analysis_result_clean_v2.html` QUE dans le bloc `{% if capture_progress.active %}` : hors capture
+  en cours, le formulaire « Importer un fichier de stats » de la page résultat n'offrait ni « A / B inversées » (P2-385),
+  ni la période par fichier (P2-513), ni « joueuse absente = 0 » (P2-519) — import multi-fichiers depuis le rapport
+  incomplet. FAIT : script chargé juste après le formulaire ; case à cocher qui s'étirait en grand carré (styles
+  `.actions` / `.report-card`) ramenée à sa taille (`simple.css`, `?v=2`). Test : `test_result_page_swap_script_p2_728.py`
+  (échoue avant correction).
 - [x] **P3-727** (passage 402, suite de P3-726) Même pré-lecture pour l'équipe des fichiers SANS colonne équipe (refus
   « fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers ») : `app_bridge.import_questions` renvoie
   `temps` et `equipe` ; la question d'équipe n'est posée que si les DEUX noms d'équipe sont connus (`match_id` d'un match

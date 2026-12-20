@@ -111,6 +111,9 @@
     {# P1-595 : « Remplacer le codage » (choix par défaut) effaçait sans prévenir les événements déjà codés depuis cette
        page — la page de codage, elle, demande confirmation. Même confirmation ici. #}
     <script>(function(){var f=document.getElementById('statsImportForm');if(!f)return;f.addEventListener('submit',function(e){var n=+f.getAttribute('data-coded')||0,m=f.querySelector('select[name=mode]');if(n>0&&m&&m.value==='remplacer'&&!confirm('Remplacer les '+n+' événement'+(n>1?'s':'')+' du codage par les fichiers importés ? (Choisir « Ajouter au codage » pour les garder.)'))e.preventDefault();});})();</script>
+    {# P2-728 : script des réglages par fichier (A / B inversées, période, pré-lecture P3-726) : avant, chargé seulement
+       pendant une capture en cours -> réglages absents du formulaire d'import de la page résultat. #}
+    <script src="/static/stats-swap-files.js" defer></script>
     <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part. Un tableau de totaux par équipe importé avec les actions sert seulement à contrôler le score codé (écart signalé, jamais converti en actions).</p>
           </details>
         </div>
@@ -203,7 +206,6 @@
     <p class="evidence-note">Les nouvelles données apparaissent automatiquement. Une vidéo en cours de lecture ne sera pas interrompue.</p>
   </section>
   <script src="/static/report-progress.js" defer></script>
-  <script src="/static/stats-swap-files.js" defer></script>
   {% elif capture_progress.stale %}
   <section class="report-card status-warn"><h2>Traitement interrompu</h2><p>La dernière consolidation n’a pas terminé. Les données déjà enregistrées restent consultables ; tu peux relancer les extraits si la capture est encore disponible.</p></section>
   {% endif %}
