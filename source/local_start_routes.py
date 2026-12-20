@@ -466,6 +466,7 @@ def _coding_for_match(db, m):
     from tracking3d.to_coding import match_coding
     ids = json.loads(m.job_ids_json or "[]")
     jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
+    unreliable = set()
     quarters = []
     for i, job in enumerate(jobs):
         lab = _quarter_label(job, i)
@@ -501,12 +502,31 @@ def _coding_for_match(db, m):
                 fins = {round(float(k), 2): v for k, v in json.loads(ff.read_text(encoding="utf-8")).items()}
         except (OSError, ValueError):
             fins = {}
+        # R98 : quart-temps dont les numéros affichés sont mesurés peu fiables (bonnets tirés au hasard, moins de
+        # 60 % de justes) : ses actions vidéo vont aux stats d'équipe, ses pistes restent anonymes (fiches joueuses)
+        try:
+            dj = json.loads((_dir(job) / "resultats" / "diag_identites_hasard.json").read_text(encoding="utf-8"))
+            if dj.get("numerotes", 0) >= 5 and dj["justes"] / dj["numerotes"] < 0.6:
+                unreliable.add(per)
+                if traj:
+                    traj = [dict(r, joueuse="?") if not str(r.get("joueuse") or "").startswith("G") else r for r in traj]
+        except (OSError, ValueError, KeyError, ZeroDivisionError):
+            pass
         quarters.append((per, events, resume, traj, holders, fins))
     quarters.sort(key=lambda t: t[0])
     from tracking3d.to_coding import tracking_for_report
     names = {"A": m.team_a_name, "B": m.team_b_name}
     tracking, offsets = tracking_for_report(quarters, names)
     text, rows = match_coding(quarters, names, offsets)
+    if unreliable:
+        from tracking3d.to_coding import to_csv as _to_csv
+        for r in rows:
+            if r.get("periode") in unreliable and r.get("note") != "feuille" and r.get("type") not in ("entree", "sortie") \
+                    and r.get("type") != "relance":
+                r["joueur"] = ""
+                r["joueur2"] = ""
+        text = _to_csv(rows)
+    _coding_for_match.non_fiables = sorted(unreliable)
     _coding_for_match.tracking = tracking
     return text, rows
 
@@ -779,6 +799,10 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
               f"dont {n_feuille} de la feuille de match officielle). Buts, exclusions et penalties viennent de la feuille ; "
               "passes, tirs, pertes, arrêts et contres de la vidéo (candidats vérifiés en partie).")
     tracking = getattr(_coding_for_match, "tracking", None)
+    nf = getattr(_coding_for_match, "non_fiables", [])
+    if nf:
+        banner += (" Numéros des joueuses mesurés peu fiables en " + ", ".join(f"P{p}" for p in nf)
+                   + " (bonnets tirés au hasard) : les actions vidéo de ces périodes comptent pour l'équipe, pas pour une joueuse.")
     fiab = _fiabilite_match(db, m, rows)
     noms = {"A": {}, "B": {}}
     try:      # R83c : nom officiel de chaque joueuse (feuille de match) à côté de son numéro
