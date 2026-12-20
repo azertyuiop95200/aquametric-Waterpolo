@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P2-751** (passage 408, entrées 1/2, JSON et CSV) Colonne « Sous-type » / « Subtype » / « Qualifier » /
+  « Detail » (`SUBTYPE_HEADERS`) : avant, non lue — « type: Shot, subtype: Penalty » = but compté en jeu placé,
+  « Exclusion / Brutality » = simple exclusion (penalty perdu). Valeur lue comme situation, sinon issue / nature
+  d'exclusion (vocabulaire des étiquettes), sinon gardée dans la note ; contradiction avec la colonne situation / issue
+  -> ligne rejetée. Faute « subtype: Penalty » -> refus P1-746. `tests/test_subtype_column_p2_751.py` (5).
 - [x] **P2-750** (passage 408, JSON) Drapeaux d'issue rangés sous la clé d'issue (« result: {goal: true} », « outcome:
   {name: Goal, isGoal: false} ») : colonne aplatie « result goal » lue comme un drapeau d'issue (P1-745), contradiction
   avec le nom de l'issue rejetée ; sous une autre clé (« player info: {won: true} ») jamais lu, listé non lu.

@@ -1751,6 +1751,39 @@ def _video_seconds(value):
 PART_COLUMNS = ('partie', 'partie_video', 'part', 'video_part')
 # P2-191 : colonne optionnelle de TECHNIQUE de tir (« Shot type », « Type de tir »…) : gardée dans la note du tir (texte
 # libre, aucune statistique n'en dépend) ; avant, la colonne était ignorée sans le dire.
+# P2-751 : colonne « Sous-type » / « Subtype » / « Qualifier » / « Detail » (exports JSON et CSV : « type: Shot, subtype:
+# Penalty », « type: Exclusion, subtype: Brutality ») : avant, colonne non lue — but de penalty compté en jeu placé,
+# brutalité comptée comme simple exclusion (penalty perdu). Valeur lue comme situation, sinon comme issue / nature, sinon
+# gardée dans la note ; une valeur qui contredit la colonne situation / issue rejette la ligne (jamais tranché).
+SUBTYPE_HEADERS = frozenset({'subtype', 'sub_type', 'sous_type', 'soustype', 'event_subtype', 'action_subtype',
+                             'subcategory', 'sub_category', 'sous_categorie', 'qualifier', 'detail', 'details',
+                             'type_detail'})
+
+
+def _apply_subtype(clean, value, column):
+    if not value or clean.get('_erreur_colonnes'):
+        return
+    from analytics.json_events import _tag_groups
+    situations = set(SITUATION_SYNONYMS.values())
+    groups = _tag_groups(value)
+    role = None
+    if 'situation' in groups and _vocab(value, SITUATION_SYNONYMS) in situations:
+        role = 'situation'
+    elif 'issue' in groups:
+        role = 'issue'
+    if role is None:
+        if _norm_name(value) not in _norm_name(clean['note']):
+            clean['note'] = (value[:40] + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        return
+    vocab = SITUATION_SYNONYMS if role == 'situation' else ISSUE_SYNONYMS
+    written = clean[role]
+    if not written:
+        clean[role] = value
+    elif _vocab(written, vocab) != _vocab(value, vocab) and _norm_name(written) != _norm_name(value):
+        clean['_erreur_colonnes'] = (f"colonnes « {role} » et « {column} » contradictoires (« {written[:20]} » / "
+                                     f"« {value[:20]} ») — à corriger")
+
+
 TECHNIQUE_COLUMNS = ('shot_type', 'shottype', 'type_de_tir', 'technique', 'technique_de_tir', 'shot_technique',
                      'tir_technique', 'technique_tir')
 
@@ -2844,6 +2877,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     flag_raws = {raw for raw, key in header.items() if key not in COLS and _flag_key(raw, penalty=True)
                  and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
                  and any((rec.get(raw) or '').strip() for rec in records)}
+    subtype_raws = [raw for raw, key in header.items() if key in SUBTYPE_HEADERS]  # P2-751
     # P1-745 : colonnes drapeaux d'ISSUE (« Goal » / « isGoal » / « Successful » / « Won » : 1 / 0, oui / non, booléens
     # JSON) : lues sur les types dont l'issue change le compte (voir ``json_events.apply_outcome_flags``).
     from analytics.json_events import apply_outcome_flags, outcome_flag_kind, outcome_flag_reads
@@ -2867,7 +2901,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
                        and (raw not in flag_raws or raw in unread_penalty)
                        and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
-                       and raw not in min_sec_raws)
+                       and raw not in min_sec_raws and key not in SUBTYPE_HEADERS)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -2975,6 +3009,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 if _vocab(extra, vocab) != _vocab(clean[role], vocab):
                     clean['_erreur_colonnes'] = (f"colonnes « {mains[role].strip()} » et « {raw.strip()} » "
                                                  f"contradictoires (« {clean[role][:20]} » / « {extra[:20]} ») — à corriger")
+        for raw in subtype_raws:
+            _apply_subtype(clean, (r.get(raw) or '').strip(), raw.strip())
         if flag_raws:
             probe = {'type': clean['type'], 'situation': clean['situation']}
             problem = _apply_flags({raw: r.get(raw) for raw in flag_raws}, probe, 'situation', flag_raws)
