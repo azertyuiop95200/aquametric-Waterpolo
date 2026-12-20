@@ -3710,16 +3710,32 @@ def files_needing_time_column(files):
     Pré-lecture avant l'envoi du formulaire (pour ouvrir le réglage « Temps » au bon moment) : la fusion réelle
     (``merge_csv_files``, sans sens déclaré) est exécutée et seuls ses refus « choisir le sens » sont repris ; rien n'est
     deviné ni enregistré. ``files`` : liste de (nom, contenu bytes|str)."""
+    return import_questions(files)['temps']
+
+
+# P3-727 : refus « fichier d'une seule équipe » (aucune colonne équipe) : l'équipe des fichiers est à déclarer.
+TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers",)
+
+
+def import_questions(files, aliases=None, check_team=False):
+    """P3-726 / P3-727 : réglages d'import à DÉCLARER pour que la fusion accepte les fichiers, lus sur ses refus réels.
+
+    Renvoie ``{'temps': [noms], 'equipe': [noms]}`` : fichiers refusés faute de sens de la colonne de temps, et (si
+    ``check_team``, c.-à-d. noms des deux équipes connus et passés dans ``aliases``) faute d'équipe déclarée. Sans les noms
+    d'équipe, la question d'équipe n'est jamais posée (un fichier nommé comme l'équipe serait signalé à tort)."""
+    out = {'temps': [], 'equipe': []}
     try:
-        _, _, errors, _ = merge_csv_files(files)
+        _, _, errors, _ = merge_csv_files(files, aliases=aliases)
     except ValueError:
-        return []
-    names = []
+        return out
+    checks = [('temps', TIME_QUESTION_MARKERS)] + ([('equipe', TEAM_QUESTION_MARKERS)] if check_team else [])
     for name, _ in files or ():
         label = str(name or 'fichier')[:80]
-        if any(err.startswith((label + ' ', label + ',')) and any(m in err for m in TIME_QUESTION_MARKERS) for err in errors):
-            names.append(str(name or 'fichier'))
-    return names
+        own = [err for err in errors if err.startswith((label + ' ', label + ','))]
+        for key, markers in checks:
+            if any(m in err for err in own for m in markers):
+                out[key].append(str(name or 'fichier'))
+    return out
 
 
 # P3-451 : types dont l'issue est lue par les statistiques (tir, passe, duel, relance, possession, sprint : contrôlée par

@@ -2001,17 +2001,29 @@ async def coding_import(
 
 
 @router.post("/stats/import/preview")
-async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), db: Session = Depends(get_db)):
+async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), match_id: str = Form(""),
+                               team_name: str = Form(""), opponent: str = Form(""), db: Session = Depends(get_db)):
     """P3-726 : pré-lecture des fichiers de stats choisis, AVANT l'envoi du formulaire d'import.
 
     Renvoie ``{"temps_a_preciser": [noms]}`` : fichiers que l'import refuserait faute de sens déclaré pour leur colonne
     « Temps » / « Time » (ou « Min » + « Sec »), pour que la page ouvre ce réglage. Rien n'est enregistré ni deviné ;
-    fichiers hors format, trop gros ou trop nombreux : ignorés (l'import les refusera avec son propre message)."""
+    fichiers hors format, trop gros ou trop nombreux : ignorés (l'import les refusera avec son propre message).
+
+    P3-727 : ``"equipe_a_preciser"`` : fichiers refusés faute d'équipe déclarée (aucune colonne équipe). Seulement si les
+    noms des deux équipes sont connus (``match_id`` d'un match de l'utilisateur, ou ``team_name`` + ``opponent`` du
+    formulaire Nouvelle analyse) : un fichier nommé comme une équipe est accepté par l'import, jamais signalé à tort."""
     from starlette.concurrency import run_in_threadpool
-    from analytics.app_bridge import files_needing_time_column
+    from analytics.app_bridge import import_questions, team_aliases
     uid = request.session.get("user_id")
     if not uid or not db.get(User, uid):
         raise HTTPException(status_code=401, detail="Connexion requise.")
+    names = (team_name.strip(), opponent.strip())
+    if match_id.strip():
+        match = db.get(Match, int(match_id)) if match_id.strip().isdigit() else None
+        if not match or match.owner_id != uid:
+            raise HTTPException(status_code=404)
+        names = _names(match, _coding(db, match.id))
+    aliases = team_aliases(*names) if all(names) else None
     sources = []
     for upload in [f for f in (files or []) if f is not None and (f.filename or "")][:MAX_IMPORT_FILES]:
         name = Path(upload.filename or "fichier.csv").name
@@ -2021,8 +2033,9 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         await upload.close()
         if raw and len(raw) <= MAX_IMPORT_BYTES:
             sources.append((name, raw))
-    names = await run_in_threadpool(files_needing_time_column, sources) if sources else []
-    return JSONResponse({"temps_a_preciser": names})
+    found = (await run_in_threadpool(import_questions, sources, aliases, bool(aliases)) if sources
+             else {"temps": [], "equipe": []})
+    return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"]})
 
 
 @router.post("/stats/import/new")

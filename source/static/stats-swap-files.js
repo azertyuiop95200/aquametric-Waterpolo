@@ -55,9 +55,20 @@
   }
   // P3-726 : pré-lecture des fichiers choisis (POST /stats/import/preview, même lecture que l'import) : si l'import
   // refuserait un fichier faute de sens déclaré pour sa colonne « Temps », le réglage est ouvert et signalé AVANT
-  // l'envoi. Aucune valeur n'est choisie à la place de l'utilisateur ; en cas d'échec réseau, rien ne change.
-  function timeNote(select) {
-    var id = (select.id || 'colonneTemps') + 'Preview';
+  // l'envoi. P3-727 : idem pour l'équipe des fichiers sans colonne équipe (seulement si les deux noms d'équipe sont
+  // connus). Aucune valeur n'est choisie à la place de l'utilisateur ; en cas d'échec réseau, rien ne change.
+  var QUESTIONS = [
+    { field: 'colonne_temps', key: 'temps_a_preciser', text: function (n) {
+      return 'la colonne de temps ne dit pas si c’est le temps restant au tableau, le temps écoulé dans la période ou '
+        + 'le temps de la vidéo. Choisis-le ici, sinon ' + (n > 1 ? 'ces fichiers seront refusés' : 'ce fichier sera refusé')
+        + ' à l’import.'; } },
+    { field: 'equipe_fichiers', key: 'equipe_a_preciser', text: function (n) {
+      return (n > 1 ? 'ces fichiers n’ont' : 'ce fichier n’a') + ' pas de colonne équipe. Choisis ici l’équipe qu’'
+        + (n > 1 ? 'ils concernent' : 'il concerne') + ', sinon ' + (n > 1 ? 'ils seront refusés' : 'il sera refusé')
+        + ' à l’import.'; } }
+  ];
+  function noteFor(select) {
+    var id = (select.id || select.name) + 'Preview';
     var note = document.getElementById(id);
     if (!note) {
       note = document.createElement('small');
@@ -73,35 +84,48 @@
   }
   function preview(input) {
     var form = input.form;
-    var select = form && form.querySelector('select[name=colonne_temps]');
-    if (!select || !window.fetch || !window.FormData) return;
-    var note = timeNote(select);
+    if (!form || !window.fetch || !window.FormData) return;
+    var asked = QUESTIONS.map(function (q) {
+      var select = form.querySelector('select[name=' + q.field + ']');
+      return select ? { q: q, select: select, note: noteFor(select) } : null;
+    }).filter(Boolean);
+    if (!asked.length) return;
+    asked.forEach(function (a) { a.note.hidden = true; a.note.textContent = ''; });
     var files = Array.prototype.slice.call(input.files || []);
-    note.hidden = true;
-    note.textContent = '';
     if (!files.length) return;
     var data = new FormData();
     files.forEach(function (f) { data.append('files', f, f.name); });
+    var m = (form.getAttribute('action') || '').match(/^\/matches\/(\d+)\//);
+    if (m) data.append('match_id', m[1]);
+    ['team_name', 'opponent'].forEach(function (n) {
+      var field = form.querySelector('[name=' + n + ']');
+      if (field && field.value) data.append(n, field.value);
+    });
     var token = (input._previewToken || 0) + 1;
     input._previewToken = token;
     fetch('/stats/import/preview', { method: 'POST', body: data, credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (res) {
         if (!res || token !== input._previewToken) return;
-        var names = res.temps_a_preciser || [];
-        if (!names.length || select.value) return;
-        note.textContent = '« ' + names.join(' », « ') + ' » : la colonne de temps ne dit pas si c’est le temps '
-          + 'restant au tableau, le temps écoulé dans la période ou le temps de la vidéo. Choisis-le ici, sinon '
-          + (names.length > 1 ? 'ces fichiers seront refusés' : 'ce fichier sera refusé') + ' à l’import.';
-        note.hidden = false;
-        var details = select.closest('details');
-        if (details) details.open = true;
+        asked.forEach(function (a) {
+          var names = res[a.q.key] || [];
+          if (!names.length || a.select.value) return;
+          a.note.textContent = '« ' + names.join(' », « ') + ' » : ' + a.q.text(names.length);
+          a.note.hidden = false;
+          var details = a.select.closest('details');
+          if (details) details.open = true;
+        });
       })
       .catch(function () {});
   }
   function init() {
     document.querySelectorAll('input[type=file][data-swap-target]').forEach(function (input) {
       input.addEventListener('change', function () { render(input); preview(input); });
+      // P3-727 : noms d'équipe saisis après le choix des fichiers (Nouvelle analyse) : pré-lecture refaite.
+      ['team_name', 'opponent'].forEach(function (n) {
+        var field = input.form && input.form.querySelector('[name=' + n + ']');
+        if (field) field.addEventListener('change', function () { preview(input); });
+      });
       render(input);
     });
   }

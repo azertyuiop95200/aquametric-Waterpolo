@@ -5705,6 +5705,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
 ### P3 — nettoyage / optimisation
+- [x] **P3-727** (passage 402, suite de P3-726) Même pré-lecture pour l'équipe des fichiers SANS colonne équipe (refus
+  « fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers ») : `app_bridge.import_questions` renvoie
+  `temps` et `equipe` ; la question d'équipe n'est posée que si les DEUX noms d'équipe sont connus (`match_id` d'un match
+  possédé -> `_names`, 404 sinon ; ou `team_name` + `opponent` du formulaire Nouvelle analyse, pré-lecture refaite quand
+  ils changent) : un fichier nommé comme une équipe est accepté par l'import, jamais signalé à tort. Réponse :
+  `{"temps_a_preciser": [...], "equipe_a_preciser": [...]}`. Tests : même fichier (cohérence avec le vrai import : refus
+  400 sans déclaration, 303 avec ; Chromium).
 - [x] **P3-726** (passage 402, piste de P3-725) Colonne « Temps » / « Time » (ou « Min » + « Sec ») sans sens déclaré :
   le refus n'arrivait qu'APRÈS l'envoi (sur Nouvelle analyse, après création du match -> page P2-724). FAIT :
   `POST /stats/import/preview` (`match_stats_routes.stats_import_preview`, connexion requise, rien d'enregistré) exécute la

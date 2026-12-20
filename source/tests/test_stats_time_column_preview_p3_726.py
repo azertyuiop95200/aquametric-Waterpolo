@@ -47,9 +47,9 @@ def test_route_needs_login_and_lists_only_ambiguous_files():
     client.post("/register", data={"name": "P", "email": f"p3726-{uuid.uuid4().hex[:10]}@example.com",
                                    "password": "password123"})
     r = client.post("/stats/import/preview", files=files)
-    assert r.status_code == 200 and r.json() == {"temps_a_preciser": ["a.csv"]}
+    assert r.status_code == 200 and r.json() == {"temps_a_preciser": ["a.csv"], "equipe_a_preciser": []}
     assert client.post("/stats/import/preview", files=[("files", ("b.csv", EXPLICITE.encode(), "text/csv"))]).json() \
-        == {"temps_a_preciser": []}
+        == {"temps_a_preciser": [], "equipe_a_preciser": []}
 
 
 def test_new_analysis_form_opens_the_time_setting_in_browser():
@@ -100,4 +100,51 @@ def test_new_analysis_form_opens_the_time_setting_in_browser():
         assert page.input_value("#statsTimeColumn") == ""  # jamais choisi à la place de l'utilisateur
         page.select_option("#statsTimeColumn", "chrono")
         assert page.evaluate("document.getElementById('statsTimeColumnPreview').hidden") is True
+        # P3-727 : équipe des fichiers sans colonne équipe, noms saisis dans le même formulaire.
+        page.fill("input[name=team_name]", "Lyon")
+        page.fill("input[name=opponent]", "Nice")
+        page.set_input_files("#statsFilesInput", [{"name": "x.csv", "mimeType": "text/csv",
+                                                   "buffer": SANS_EQUIPE.encode()}])
+        page.wait_for_selector("#statsFileTeamPreview:not([hidden])")
+        assert "x.csv" in page.inner_text("#statsFileTeamPreview")
+        assert page.input_value("#statsFileTeam") == ""
         browser.close()
+
+
+# P3-727 : fichier d'une seule équipe (aucune colonne équipe) : équipe à déclarer, signalée avant l'envoi.
+SANS_EQUIPE = "periode,chrono,type,issue\n1,5:32,tir,but\n1,4:00,tir,arret\n"
+
+
+def test_team_question_only_with_both_team_names():
+    from analytics.app_bridge import import_questions, team_aliases
+    files = [("x.csv", SANS_EQUIPE), ("Lyon.csv", SANS_EQUIPE), ("a.csv", AMBIGU)]
+    found = import_questions(files, aliases=team_aliases("Lyon", "Nice"), check_team=True)
+    assert found == {"temps": ["a.csv"], "equipe": ["x.csv"]}  # Lyon.csv : nommé comme l'équipe, accepté par l'import
+    assert import_questions(files)["equipe"] == []  # noms inconnus : jamais signalé (risque de faux refus)
+
+
+def test_route_team_question_uses_owned_match_names():
+    client = _client()
+    client.post("/register", data={"name": "P", "email": f"p3727-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    files = [("files", ("x.csv", SANS_EQUIPE.encode(), "text/csv")),
+             ("files", ("Nice.csv", SANS_EQUIPE.encode(), "text/csv"))]
+    r = client.post("/stats/import/preview", files=files, data={"team_name": "Lyon", "opponent": "Nice"})
+    assert r.json() == {"temps_a_preciser": [], "equipe_a_preciser": ["x.csv"]}
+    assert client.post("/stats/import/preview", files=files).json()["equipe_a_preciser"] == []
+    r = client.post("/analysis/url/create", data={"team_name": "Lyon", "opponent": "Nice",
+                                                  "video_url": "https://www.youtube.com/watch?v=abc"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    r = client.post("/stats/import/preview", files=files, data={"match_id": str(match_id)})
+    assert r.json()["equipe_a_preciser"] == ["x.csv"]
+    other = _client()
+    other.post("/register", data={"name": "Q", "email": f"p3727o-{uuid.uuid4().hex[:10]}@example.com",
+                                  "password": "password123"})
+    assert other.post("/stats/import/preview", files=files, data={"match_id": str(match_id)}).status_code == 404
+    # Cohérence avec l'import réel : le fichier signalé est refusé sans déclaration, accepté avec.
+    r = client.post(f"/matches/{match_id}/codage/import", files=[files[0]], follow_redirects=False)
+    assert r.status_code == 400 and "équipe" in r.text
+    r = client.post(f"/matches/{match_id}/codage/import", files=[files[0]], data={"equipe_fichiers": "A"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
