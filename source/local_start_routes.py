@@ -618,30 +618,40 @@ def _fiabilite_match(db, m, rows):
     """R83 : source et justesse mesurée de chaque famille du rapport complet.
     La justesse vient des contrôles réellement faits : avis de l'utilisatrice sur les actions proposées
     (page « Vérifier les actions ») et feuille de match officielle. Rien n'est inventé : sans contrôle, « non évaluée »."""
-    from tracking3d_routes import _actions_score
+    # Justesse = avis donnés sur les actions actuellement proposées (même appariement que la page de vérification)
+    from tracking3d_routes import _events_rows, _jsonl
     ids = json.loads(m.job_ids_json or "[]")
     agg = {}
+    tests = {"tir": lambda r: r.get("type") == "tir",
+             "tir:arrêt": lambda r: r.get("type") == "tir" and (r.get("issue") or "").lower() == "arrêt",
+             "passe": lambda r: r.get("type") == "passe",
+             "perte/interception": lambda r: r.get("type") == "perte/interception"}
     for j in (db.get(Tracking3DJob, i) for i in ids):
-        if j is None:
+        if j is None or j.status != "done":
             continue
+        d = _dir(j)
         try:
-            sc = _actions_score(_dir(j))
+            evr = _events_rows(d)
+            judged = {int(a["frame_debut"]): a for a in _jsonl(d / "actions_avis.jsonl") if a.get("frame_debut") not in (None, "")}
         except Exception:  # noqa: BLE001
             continue
-        for t, x in sc.items():
-            if t.startswith("_"):
-                continue
-            a = agg.setdefault(t, [0, 0, 0, 0])
-            a[0] += x["jugees"]; a[1] += x["justes"]; a[2] += x.get("issue_jugee", 0); a[3] += x.get("issue_juste", 0)
+        for key, test in tests.items():
+            a_ = agg.setdefault(key, [0, 0])
+            for r in evr:
+                if not test(r):
+                    continue
+                f = int(r.get("frame_debut") or -99)
+                av = next((judged[g] for g in judged if abs(g - f) <= 3), None)
+                if av is None:
+                    continue
+                a_[0] += 1
+                a_[1] += av.get("type_reel") == r.get("type") and (not av.get("issue_reelle") or av.get("issue_reelle") == av.get("issue_proposee"))
 
     def ctl(t, label):
         a = agg.get(t)
         if not a or not a[0]:
             return f"{label} : pas encore vérifiées"
-        txt = f"{label} : {round(100*a[1]/a[0])} % justes sur {a[0]} vérifiées"
-        if a[2]:
-            txt += f" ; issue juste {round(100*a[3]/a[2])} % ({a[2]})"
-        return txt
+        return f"{label} : {round(100*a[1]/a[0])} % justes sur {a[0]} vérifiées"
     feuille = any(r.get("note") == "feuille" for r in rows)
     goals = [r for r in rows if r.get("type") == "tir" and r.get("issue") == "but"]
     loc = sum(1 for r in goals if str(r.get("x") or "").strip())
@@ -655,7 +665,7 @@ def _fiabilite_match(db, m, rows):
         "Possessions, pertes, durée": dict(source="Vidéo : placement des deux équipes (moitié de bassin occupée)",
                                            justesse=ctl("perte/interception", "pertes")),
         "Gardiennes, arrêts, relances": dict(source="Vidéo : gardienne en poste ; arrêts = tirs cadrés non marqués",
-                                             justesse=ctl("tir", "tirs (dont arrêts)")),
+                                             justesse=ctl("tir:arrêt", "arrêts")),
         "Défense, duels, pression": dict(source="Vidéo : ballon (interceptions, contres)", justesse=ctl("perte/interception", "pertes et interceptions")),
         "Fautes, exclusions, penalties": dict(source=F if feuille else "Vidéo", justesse="100 % (feuille)" if feuille else "non évaluée"),
         "Supériorité, infériorité, transitions": dict(source=(F + " (exclusions) + vidéo (issue)") if feuille else "Vidéo",
