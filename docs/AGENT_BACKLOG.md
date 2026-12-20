@@ -3538,6 +3538,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
+- [x] **P2-741** (passage 406) Action ET issue dans la case TYPE : « Passe réussie », « Bonne passe », « Duel gagné /
+  remporté / perdu », « Relance réussie / manquée / ratée », « Contre réussi », « Interception réussie » : avant « type
+  inconnu ». `COMPOSITE_TYPES` (contradiction avec la colonne issue listée, P2-54). « Interception ratée », « Contre raté »,
+  « Bloc raté », « Tentative d'interception » -> refus avec la raison (`UNCOUNTED_TYPES`, même règle que P1-740).
+  `tests/test_analytics_import_composite_binary_types_p2_741.py` (18 tests).
 - [x] **P2-739** (passage 406) Fins de POSSESSION écrites comme sur une feuille de match : « Exclusion provoquée »,
   « Penalty provoqué », « Tir manqué / arrêté », « Arrêt », « Hors cadre », « Contrée » (-> tir_rate), « Temps écoulé »,
   « 30 s » (-> fin_30s), « Fin de période / du quart » (-> fin_periode), « Interception », « Mauvaise passe », « Faute

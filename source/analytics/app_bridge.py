@@ -1583,6 +1583,31 @@ def _binary_issue_variants(clean):
                                 "préciser l'issue (perte, tir_rate)")
 
 
+# P2-741 : action ET issue dans la case type (« Passe réussie », « Duel gagné », « Relance manquée », « Contre réussi ») :
+# avant « type inconnu ». Même lecture que type + issue (contradiction avec la colonne issue listée, P2-54). « Passe
+# ratée / manquée » reste une perte (P2-396 / P2-737).
+for _k, _v in {
+        **{k: ('passe', 'reussie', '') for k in ('passe_reussie', 'passes_reussies', 'passe_completee', 'bonne_passe',
+                                                'bonnes_passes', 'completed_pass', 'completed_passes')},
+        **{k: ('duel', 'gagne', '') for k in ('duel_gagne', 'duels_gagnes', 'duel_remporte', 'duels_remportes', 'duel_won',
+                                             'duels_won')},
+        **{k: ('duel', 'perdu', '') for k in ('duel_perdu', 'duels_perdus', 'duel_lost', 'duels_lost')},
+        **{k: ('relance', 'reussie', '') for k in ('relance_reussie', 'relances_reussies')},
+        **{k: ('relance', 'ratee', '') for k in ('relance_ratee', 'relances_ratees', 'relance_manquee',
+                                                'relances_manquees', 'relance_perdue')},
+        **{k: ('contre', '', '') for k in ('contre_reussi', 'contres_reussis', 'bloc_reussi', 'blocs_reussis')},
+        **{k: ('interception', '', '') for k in ('interception_reussie', 'interceptions_reussies')}}.items():
+    COMPOSITE_TYPES.setdefault(_k, _v)
+# P1-740 : tentative ratée d'interception / de contre écrite comme TYPE : refusée avec la raison (jamais comptée réussie).
+for _k in ('interception_ratee', 'interceptions_ratees', 'interception_manquee', 'interceptions_manquees',
+           "tentative_d'interception", 'tentative_d_interception', 'tentative_interception', 'interception_tentee',
+           'failed_steal', 'steal_attempt', 'contre_rate', 'contres_rates', 'contre_manque', 'bloc_rate', 'blocs_rates',
+           'tentative_de_contre', 'failed_block', 'block_attempt'):
+    UNCOUNTED_TYPES.setdefault(_k, "tentative (ratée ou issue non dite) d'interception / de contre : non comptée — "
+                                   "une ligne interception ou contre compte une action RÉUSSIE ; supprimer la ligne, "
+                                   "ou coder l'action réussie")
+
+
 def _known_issue(key):
     return (key in ISSUE_SYNONYMS or key in SHOT_ISSUES or key in set(ISSUE_SYNONYMS.values()) or key in AMBIGUOUS_SHOT_ISSUES
             or _qualified_shot_issue(key) != key)
