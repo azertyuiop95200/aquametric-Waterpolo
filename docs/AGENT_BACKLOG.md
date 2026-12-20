@@ -3644,6 +3644,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-784** (passage 415, entrées 1/2) Marque de gardienne COLLÉE au bonnet (« 13GK », « 1gb ») : avant joueuse
+  « 13GK » à part de la gardienne 13 (P2-448 ne lisait que « 13 GK » avec espace). `app_bridge._ROLE_MARK` ;
+  `tests/test_lettered_cap_p2_783.py::test_glued_goalie_mark_is_the_cap`.
+- [x] **P2-783** (passage 415, entrées 1/2) Bonnet lettré « 1A » / « 1a » / « 1-A » / « 01-a » (gardiennes remplaçantes des
+  feuilles US / NFHS) : avant trois ou quatre joueuses (tirs / arrêts éclatés). Une seule écriture « 1A » (lettre A / B
+  seulement), toujours DISTINCTE de « 1 » ; « 1 A » (espace : équipe A ?) et « 7C » (capitaine, P1-393) inchangés.
+  `app_bridge._LETTER_CAP` dans `_cap_label` ; `tests/test_lettered_cap_p2_783.py` (3) ;
+  `test_analytics_import_headers::test_cap_numbers_written_differently_are_one_player` attend désormais « 4B » (et non
+  « 4b ») : même garde (jamais réduit à « 4 »), seule la casse est unifiée.
 - [x] **P2-782** (passage 414, entrées 1/2) Sprint codé « W / L » (won / lost) ou « G / P » (gagné / perdu) : avant refus
   « coder l'équipe qui GAGNE le sprint ». Maintenant gagné / perdu (sprint perdu = gagné par l'autre équipe, P2-132),
   seulement sur le type sprint (une seule lecture pour un sprint). `app_bridge._SPRINT_LETTER_ISSUES` ;

@@ -1511,7 +1511,7 @@ _NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\
 # avant, « 7 (C) » restait un joueur DISTINCT de « 7 » (stats de la capitaine coupées en deux lignes, sans avertissement).
 # P2-448 : « 1 GK » / « 13 Goalie » (marque de gardienne SANS parenthèses après le bonnet) : avant, joueuse « 1 » nommée « GK ».
 _ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*|(?<=\d)\s*c'
-                        r'|(?<=\d)\s+(?:gk|gb|gdb|goalie|goalkeeper|gardienne?))$', re.I)
+                        r'|(?<=\d)\s*(?:gk|gb|gdb|goalie|goalkeeper|gardienne?))$', re.I)  # P2-784 : « 13GK » collé aussi
 
 
 def _strip_role_mark(raw):
@@ -1564,7 +1564,16 @@ def _cap_label(value):
         m = pattern.match(raw)
         if m:
             return str(int(next(g for g in m.groups() if g and g.isdigit())))
+    lettered = _LETTER_CAP.fullmatch(raw)
+    if lettered:  # P2-783 : « 1a » / « 1-A » / « 01A » = bonnet « 1A » (gardienne remplaçante, feuilles US)
+        return str(int(lettered.group(1))) + lettered.group(2).upper()
     return raw
+
+
+# P2-783 : bonnet suivi d'une lettre A / B (« 1A », « 1-B » : gardiennes remplaçantes des feuilles US / NFHS). Avant, « 1A »,
+# « 1a » et « 1-A » faisaient trois joueuses (tirs / arrêts éclatés). Une seule écriture « 1A » ; « 1A » reste DISTINCTE de
+# « 1 » (autre joueuse). « 1 A » (espace : équipe A ?) et les autres lettres (« 7C » = capitaine, P1-393) ne sont pas lus ainsi.
+_LETTER_CAP = re.compile(r'(?:#|n°|nº|no\.?)?\s*0*(\d{1,2})-?([ab])', re.I)
 
 
 def _qualified_shot_issue(issue):
