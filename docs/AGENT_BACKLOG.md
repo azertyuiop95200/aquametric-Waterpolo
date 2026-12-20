@@ -13274,3 +13274,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : autres mots d'issue (pertes, fautes) au féminin / variantes, P3-1.
+
+
+### 2026-12-20 ~09:40–10:50 UTC (passage 406)
+- Audit : CI de main verte (32032ba) au départ. Aucun item marqué EN COURS ; aucune branche `agent/*` du passage 405 non
+  fusionnée. P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde du vocabulaire d'issue hors tirs (suggestion du passage 405) : 3 erreurs de JUSTESSE silencieuses trouvées.
+- **P1-736** : perte « gagnée / provoquée / forcée / obtenue » (« Turnover won / drawn / forced ») comptée comme perte de
+  l'équipe de la ligne -> refus expliqué (perdu ou récupéré ?).
+- **P1-740** : interception / contre « Ratée / Manquée / Tentée / Échec » comptés comme réussis -> refus expliqué.
+- **P1-742** : exclusion « Brutalité » = brutalité (penalty compté) ; exclusion « Double / Mutuelle » refusée (supériorité
+  inventée).
+- **P2-737** : issues de passe / relance / duel / possession au féminin et synonymes sûrs lues (masculin sur une passe
+  toujours refusé, décision d'un test existant respectée).
+- **P2-738** : issues de faute « Grave », « Sifflée », « Défensive », « Commise (exclusion) », « Obtenue - penalty ».
+- **P2-739** : fins de possession de feuille de match (exclusion provoquée, tir arrêté, temps écoulé, fin de période…).
+- **P2-741** : « Passe réussie », « Duel gagné », « Relance manquée », « Contre réussi » en case type.
+- Tests : 143 ajoutés ; ciblés import / stats / codage / analytics (≈ 400 fichiers) : 3112 passés, 22 ignorés, 0 échec ;
+  2 tests existants (P3-451 / P2-477 : interception « but » gardée et signalée) ont fait revoir P1-740 (« but » exclu),
+  rien d'affaibli. CI GitHub VERTE sur `agent/p1-736`, `agent/p2-738`, `agent/p2-739`, `agent/p1-740`, `agent/p2-741`,
+  `agent/p1-742` (empilées) -> main en avance rapide après chaque CI verte.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : mêmes sondes de vocabulaire sur l'import JSON / application (`json_events`), issues libres d'exclusion
+  (« Définitive », « Penalty ») signalées ou lues, P3-1.
