@@ -178,14 +178,18 @@ def login_required_handler(request: Request, exc: HTTPException):
     return RedirectResponse(login_url_for(request.url.path, request.url.query), status_code=303)
 
 
-def _form_error_page(request: Request, status_code: int, detail):
-    """P2-252 : un formulaire envoyé par le navigateur reçoit une page lisible, pas du JSON brut."""
+def _form_error_page(request: Request, status_code: int, detail, *, created=None):
+    """P2-252 : un formulaire envoyé par le navigateur reçoit une page lisible, pas du JSON brut.
+
+    P2-724 : ``created`` = {"title", "links": [(url, libellé), …]} quand l'envoi a DÉJÀ créé quelque chose (match +
+    vidéo gardés, seuls les fichiers de stats refusés) : la page ne dit plus « Impossible de continuer » ni « renvoie
+    le formulaire » (renvoyer créerait un second match et renverrait la vidéo) et mène à l'objet créé."""
     from services.html_errors import back_url, readable_detail
     with SessionLocal() as db:
         user = current_user(request, db)
         return render(request, "form_error.html", status_code=status_code, user=user,
                       code=status_code, message=readable_detail(detail, status_code), back=back_url(request),
-                      is_post=request.method != "GET")
+                      is_post=request.method != "GET", created=created)
 
 
 @app.exception_handler(StarletteHTTPException)

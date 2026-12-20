@@ -414,7 +414,12 @@ def _import_stats_with_new_match(request, db, match, team, user, stats_files, st
         if not wants_html_page(request):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": message, "match_id": match.id}, status_code=status)
-        return _form_error_page(request, status, message)
+        links = [(f"/matches/{match.id}/codage#importShort", "Importer les statistiques dans ce match")]
+        if match.video_source == "upload":
+            links.append((f"/matches/{match.id}/analysis/result", "Suivre l’analyse de la vidéo"))
+        html_message = message.rsplit(" Corrige-les puis", 1)[0] + " Corrige-les puis importe-les dans ce match :"
+        return _form_error_page(request, status, html_message, created={
+            "title": "Match créé — statistiques non importées", "links": links})
 
 
 @router.post("/matches/{match_id}/video/replace")

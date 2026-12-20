@@ -118,3 +118,33 @@ def test_form_explains_stats_files_go_with_the_video():
     page = client.get("/matches/new").text
     assert "Fichier(s) de statistiques (avec ou sans vidéo)" in page
     assert "importe aussi ces fichiers dans le même match" in page
+
+
+def test_rejected_stats_page_leads_to_the_created_match_not_to_resending_p2_724(monkeypatch):
+    """P2-724 : la page de refus disait « Impossible de continuer … renvoie le formulaire » alors que le match et sa
+    vidéo étaient DÉJÀ créés : renvoyer créait un second match (et renvoyait la vidéo). Elle mène au match créé."""
+    _no_video_analysis(monkeypatch)
+    client = _client()
+    opponent = f"Adv {uuid.uuid4().hex[:6]}"
+    r = client.post("/matches",
+                    data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": opponent, "video_url": ""},
+                    files=[("video_file", ("match.mp4", os.urandom(2048), "video/mp4")),
+                           ("files", ("stats.csv", b"periode,temps,equipe,joueur,action\n1,7:00,A,5,tir\n",
+                                      "text/csv"))],
+                    headers={"accept": "text/html"}, follow_redirects=False)
+    assert r.status_code == 400
+    [match] = _matches(opponent)
+    assert "Impossible de continuer" not in r.text
+    assert "renvoie le formulaire" not in r.text and "Revenir au formulaire" not in r.text
+    assert "Match créé" in r.text and "chrono" in r.text
+    assert f'href="/matches/{match.id}/codage#importShort"' in r.text
+    assert f'href="/matches/{match.id}/analysis/result"' in r.text
+    assert 'id="importShort"' in client.get(f"/matches/{match.id}/codage").text
+
+
+def test_ordinary_form_error_page_unchanged_p2_724():
+    client = _client()
+    r = client.post("/matches", data={"team_name": "", "opponent": "x", "video_url": ""},
+                    headers={"accept": "text/html"}, follow_redirects=False)
+    assert r.status_code in (400, 422)
+    assert "Impossible de continuer" in r.text and "Revenir au formulaire" in r.text

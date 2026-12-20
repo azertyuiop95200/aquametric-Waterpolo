@@ -5694,6 +5694,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   stats -> match créé, vidéo gardée et analysée, stats importées (`/statistiques?import=1`). Autres formats : refus
   inchangé. `tests/test_stats_file_among_videos_p2_722.py` (3).
 
+- [x] **P2-724** (passage 401, sonde Chromium iPhone 13 : vidéo + fichier de stats refusé dans Nouvelle analyse) Quand
+  les fichiers de stats sont refusés APRÈS la création du match (P1-356 : match + vidéo gardés, analyse lancée), la page
+  disait « Impossible de continuer … Corrige le point ci-dessus puis renvoie le formulaire » avec un bouton « Revenir au
+  formulaire » : renvoyer créait un SECOND match et renvoyait la vidéo ; le chemin du match n'était qu'un texte brut.
+  FAIT : `_form_error_page(…, created=…)` (main.py) + `form_error.html` -> titre « Match créé — statistiques non
+  importées », « Ne renvoie pas le formulaire », boutons « Importer les statistiques dans ce match »
+  (`/matches/{id}/codage#importShort`) et « Suivre l'analyse de la vidéo ». Réponse JSON inchangée. Parcours vérifié en
+  Chromium jusqu'au rapport (sens « temps restant » choisi à l'import -> 5 événements, score 2–1). Tests : 2 ajoutés dans
+  `tests/test_new_match_video_and_stats_files_p1_356.py`.
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-712** (passage 395) Échec ponctuel en CI (passage 394) de `test_youtube_player_stall_p1_296::
   test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie` (`stallPauseCount` 3 au lieu de 1) : analysé — le JS testé et
