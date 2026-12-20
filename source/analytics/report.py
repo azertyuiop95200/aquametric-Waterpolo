@@ -72,6 +72,12 @@ th{font-size:12px;text-transform:uppercase;letter-spacing:.04em}td,th{border-bot
 .insight-cards li{background:var(--bg);border-radius:12px;padding:10px 14px;margin:0;border-left:4px solid var(--accent);font-size:14px}
 .donuts{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.donuts .lg{font-size:13px;line-height:1.8}
 details.more>summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0}
+.ptab{font-size:13px}.ptab td,.ptab th{padding:6px 7px;text-align:center}.ptab td.pn,.ptab th:first-child{text-align:left;white-space:nowrap}
+.ptab tr.grp th{font-size:10.5px;color:var(--text2);border-bottom:0;padding-bottom:0;text-align:center;letter-spacing:.08em}
+.ptab tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 70%,transparent)}.ptab td.em{font-weight:800;font-size:14px}
+.ptab .mb{position:relative;min-width:56px;height:20px;border-radius:5px;background:var(--grid);overflow:hidden}
+.ptab .mb i{position:absolute;left:0;top:0;bottom:0;opacity:.35}.ptab .mb b{position:relative;line-height:20px;font-weight:650}
+.ptab tfoot td{font-size:11.5px;color:var(--text2);border-top:2px solid var(--grid);border-bottom:0}
 """
 
 SORT_JS = """document.querySelectorAll('table.sortable th').forEach((th,i)=>th.onclick=()=>{const tb=th.closest('table').tBodies[0];
@@ -90,61 +96,83 @@ def _zone_of(x, y, pool):
     return '+8 m'
 
 
-def half_pool_svg(shots, pool, colour, w=360, depth_max=12.0):
-    """Demi-bassin vu du but attaqué (but en haut), limité à 12 m (au-delà : tirs posés sur le bord bas).
-    Zones de tir tracées et chiffrées (buts / tirs) pour lire d'un coup d'œil où l'équipe tire et marque."""
+def half_pool_svg(shots, pool, colour, w=380, depth_max=12.0):
+    """R108 : demi-bassin vu du but attaqué (but en haut), zones colorées selon la réussite (buts / tirs),
+    tirs marqués par leur issue (vert but, ambre arrêt, violet contré, gris hors cadre)."""
     depth = min(pool.length / 2, depth_max)
     s = w / pool.width
-    top = 14
-    h = depth * s + top + 4
+    top = 22
+    h = depth * s + top + 30
     cx0 = pool.width / 2 * s
-    out = [f'<svg viewBox="0 0 {w} {h:.0f}" width="100%" role="img" aria-label="Carte des tirs">',
-           f'<rect x="0" y="{top}" width="{w}" height="{depth*s:.0f}" fill="var(--water)" rx="4"/>']
-    # zones : 0-2 m ; 2-5 m axe (±3 m) / ailes ; 5-8 m axe (±4 m) / ailes ; +8 m
     Z = lambda d: top + d * s
-    zl = 'stroke="var(--line)" stroke-width="1"'
-    out.append(f'<line x1="0" x2="{w}" y1="{Z(8):.1f}" y2="{Z(8):.1f}" {zl}/>'
-               f'<line x1="{cx0-3*s:.1f}" x2="{cx0-3*s:.1f}" y1="{Z(2):.1f}" y2="{Z(5):.1f}" {zl}/>'
-               f'<line x1="{cx0+3*s:.1f}" x2="{cx0+3*s:.1f}" y1="{Z(2):.1f}" y2="{Z(5):.1f}" {zl}/>'
-               f'<line x1="{cx0-4*s:.1f}" x2="{cx0-4*s:.1f}" y1="{Z(5):.1f}" y2="{Z(8):.1f}" {zl}/>'
-               f'<line x1="{cx0+4*s:.1f}" x2="{cx0+4*s:.1f}" y1="{Z(5):.1f}" y2="{Z(8):.1f}" {zl}/>')
-    for d, col, lab in ((2, '#ec4647', '2 m'), (5, '#f2a600', '5 m'), (6, '#0aac23', '6 m')):
-        yy = Z(d)
-        out.append(f'<line x1="0" x2="{w}" y1="{yy:.1f}" y2="{yy:.1f}" stroke="{col}" stroke-width="1.5" stroke-dasharray="5 4"/>'
-                   f'<text x="{w-4}" y="{yy-3:.1f}" text-anchor="end">{lab}</text>')
-    gx0 = (pool.width / 2 - 1.5) * s
-    out.append(f'<rect x="{gx0:.1f}" y="6" width="{3*s:.1f}" height="8" fill="none" stroke="var(--text)" stroke-width="2"/>')
-    # chiffres par zone (buts/tirs), posés dans un coin de chaque zone
     cnt = {}
     for e in shots:
         if e['x'] is None:
             continue
         z = _zone_of(e['x'], e['y'], pool)
-        b, t = cnt.get(z, (0, 0))
-        cnt[z] = (b + (e['issue'] == 'but'), t + 1)
-    pos = {'0-2 m': (cx0, Z(1.25)), '2-5 m axe': (cx0, Z(4.6)), '+8 m': (cx0, Z(9.2)),
-           '5-8 m axe': (cx0, Z(7.6))}
-    for z, (b, t) in cnt.items():
-        if z.endswith('aile'):
-            d = 4.6 if z.startswith('2-5') else 7.6
-            # les deux ailes forment une seule zone : même chiffre affiché de chaque côté, en gris
-            for px_ in (14, w - 14):
-                out.append(f'<text x="{px_:.0f}" y="{d and Z(d):.1f}" text-anchor="middle" style="font-size:11px;font-weight:600;fill:var(--text2)">{b}/{t}</text>')
-            continue
-        px_, py_ = pos[z]
-        out.append(f'<text x="{px_+(0 if z=="0-2 m" else 0):.0f}" y="{py_:.1f}" text-anchor="middle" '
-                   f'style="font-size:12px;font-weight:600;fill:var(--text);paint-order:stroke;stroke:var(--water);stroke-width:3">{b}/{t}</text>')
+        b_, t_ = cnt.get(z, (0, 0))
+        cnt[z] = (b_ + (e['issue'] == 'but'), t_ + 1)
+    out = [f'<svg viewBox="0 0 {w} {h:.0f}" width="100%" style="max-width:{w+40}px" role="img" aria-label="Carte des tirs">',
+           '<defs><linearGradient id="wtr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9eef6"/><stop offset="1" stop-color="#eef7fb"/></linearGradient></defs>',
+           f'<rect x="0" y="{top}" width="{w}" height="{depth*s:.0f}" fill="url(#wtr)" rx="8"/>']
+    # zones (rectangles) : couleur = réussite, opacité = volume
+    def zfill(z):
+        b_, t_ = cnt.get(z, (0, 0))
+        if not t_:
+            return 'none', 0
+        r = b_ / t_
+        col = '#0a7d32' if r >= .5 else '#f2a600' if r >= .3 else '#c0392b'
+        return col, min(.38, .1 + .05 * t_)
+    rects = {'0-2 m': [(0, 0, pool.width, 2)], '2-5 m axe': [(pool.width / 2 - 3, 2, 6, 3)],
+             '2-5 m aile': [(0, 2, pool.width / 2 - 3, 3), (pool.width / 2 + 3, 2, pool.width / 2 - 3, 3)],
+             '5-8 m axe': [(pool.width / 2 - 4, 5, 8, 3)],
+             '5-8 m aile': [(0, 5, pool.width / 2 - 4, 3), (pool.width / 2 + 4, 5, pool.width / 2 - 4, 3)],
+             '+8 m': [(0, 8, pool.width, depth - 8)]}
+    for z, rs in rects.items():
+        col, op = zfill(z)
+        for x_, d_, ww, dd in rs:
+            out.append(f'<rect x="{x_*s:.1f}" y="{Z(d_):.1f}" width="{ww*s:.1f}" height="{dd*s:.1f}" fill="{col}" fill-opacity="{op:.2f}" stroke="#ffffff" stroke-width="1.5"/>')
+    for d, col, lab in ((2, '#e5484d', '2 m'), (5, '#f2a600', '5 m'), (6, '#30a46c', '6 m')):
+        out.append(f'<line x1="0" x2="{w}" y1="{Z(d):.1f}" y2="{Z(d):.1f}" stroke="{col}" stroke-width="2" opacity=".8"/>'
+                   f'<text x="-4" y="{Z(d)+4:.1f}" text-anchor="end" style="font-size:10px;font-weight:700;fill:{col}">{lab}</text>')
+    gx0 = (pool.width / 2 - 1.5) * s
+    out.append(f'<rect x="{gx0:.1f}" y="{top-12}" width="{3*s:.1f}" height="12" rx="2" fill="#fff" stroke="#1f2937" stroke-width="2.5"/>'
+               + ''.join(f'<line x1="{gx0+k*3*s/6:.1f}" x2="{gx0+k*3*s/6:.1f}" y1="{top-11}" y2="{top-1}" stroke="#9aa4b2" stroke-width=".7"/>' for k in range(1, 6)))
+    # étiquettes de zone en pastilles
+    pos = {'0-2 m': (cx0, 1.0), '2-5 m axe': (cx0, 3.5), '5-8 m axe': (cx0, 6.5), '+8 m': (cx0, 10.0),
+           '2-5 m aile': ((pool.width / 2 - 3) / 2, 3.5), '5-8 m aile': ((pool.width / 2 - 4) / 2, 6.5)}
+    for z, (b_, t_) in cnt.items():
+        px_, dd = pos[z]
+        xs = [px_ * s] + ([w - px_ * s] if z.endswith('aile') else [])
+        for xx in xs:
+            lab = f'{b_}/{t_} · {100*b_/t_:.0f} %'
+            ww = 7.2 * len(lab) + 10
+            out.append(f'<g><rect x="{xx-ww/2:.1f}" y="{Z(dd)-10:.1f}" width="{ww:.1f}" height="19" rx="9.5" fill="#ffffff" fill-opacity=".92" stroke="#d0d7de"/>'
+                       f'<text x="{xx:.1f}" y="{Z(dd)+4:.1f}" text-anchor="middle" style="font-size:11.5px;font-weight:700;fill:#1f2937">{lab}</text></g>')
+    col_of = {'but': '#0a7d32', 'arret': '#f2a600', 'contre': '#8e6bd8'}
     for e in shots:
         if e['x'] is None:
             continue
         cx, cy = e['y'] * s, top + min(e['x'], depth - .3) * s
         tip = E(f"#{e['joueur'] or '?'} · {e['issue']} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {e['x']:.1f} m · P{e['periode']} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
+        c_ = col_of.get(e['issue'], '#8a94a3')
         if e['issue'] == 'but':
-            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" fill="{colour}" stroke="var(--surface)" stroke-width="2"><title>{tip}</title></circle>')
-        elif e['issue'] == 'arret':
-            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" fill="none" stroke="{colour}" stroke-width="2"><title>{tip}</title></circle>')
+            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6.5" fill="{c_}" stroke="#fff" stroke-width="2"><title>{tip}</title></circle>')
+        elif e['issue'] in ('arret', 'contre'):
+            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5.5" fill="#fff" stroke="{c_}" stroke-width="2.5"><title>{tip}</title></circle>')
         else:
-            out.append(f'<path d="M{cx-4:.1f},{cy-4:.1f}L{cx+4:.1f},{cy+4:.1f}M{cx+4:.1f},{cy-4:.1f}L{cx-4:.1f},{cy+4:.1f}" stroke="{colour}" stroke-width="2"><title>{tip}</title></path>')
+            out.append(f'<path d="M{cx-4.5:.1f},{cy-4.5:.1f}L{cx+4.5:.1f},{cy+4.5:.1f}M{cx+4.5:.1f},{cy-4.5:.1f}L{cx-4.5:.1f},{cy+4.5:.1f}" stroke="{c_}" stroke-width="2.5" stroke-linecap="round"><title>{tip}</title></path>')
+    ly = h - 10
+    leg = [('#0a7d32', 'But', 'f'), ('#f2a600', 'Arrêté', 'o'), ('#8e6bd8', 'Contré', 'o'), ('#8a94a3', 'Hors cadre', 'x')]
+    lx = 4
+    for c_, l_, k_ in leg:
+        mk = (f'<circle cx="{lx+5}" cy="{ly-4}" r="5" fill="{c_}"/>' if k_ == 'f' else
+              f'<circle cx="{lx+5}" cy="{ly-4}" r="4.5" fill="#fff" stroke="{c_}" stroke-width="2.2"/>' if k_ == 'o' else
+              f'<path d="M{lx+1},{ly-8}L{lx+9},{ly}M{lx+9},{ly-8}L{lx+1},{ly}" stroke="{c_}" stroke-width="2.2"/>')
+        out.append(mk + f'<text x="{lx+14}" y="{ly}" style="font-size:11px;fill:var(--text2)">{l_}</text>')
+        lx += 22 + 7 * len(l_)
+    out.append(f'<text x="{w-2}" y="{ly}" text-anchor="end" style="font-size:10.5px;fill:var(--text2)">zone : vert ≥ 50 %, ambre ≥ 30 %, rouge &lt; 30 %</text>')
+    out[0] = out[0].replace(f'viewBox="0 0 {w}', f'viewBox="-26 0 {w+28}')
     out.append('</svg>')
     return ''.join(out)
 
@@ -158,9 +186,15 @@ def heatmap_svg(grid, pool, colour, w=520, attack=None):
     for j in range(ny):
         for i in range(nx):
             if grid[j, i] > 0:
-                op = 0.08 + 0.85 * grid[j, i] / m
-                cells.append(f'<rect x="{i*s:.1f}" y="{h-(j+1)*s:.1f}" width="{s:.1f}" height="{s:.1f}" fill="{colour}" opacity="{op:.2f}"><title>{grid[j,i]*100:.1f} % du temps</title></rect>')
-    lines = ''.join(f'<line x1="{x*s:.1f}" x2="{x*s:.1f}" y1="0" y2="{h:.1f}" stroke="{c}" stroke-dasharray="4 3"/>'
+                # R108 : rampe chaude lissée (jaune → orange → rouge), lisible même en petit
+                r_ = (grid[j, i] / m) ** .7
+                stops = ((255, 237, 160), (253, 141, 60), (189, 0, 38))
+                k_ = min(1.0, r_) * 2
+                c0, c1 = (stops[0], stops[1]) if k_ <= 1 else (stops[1], stops[2])
+                f_ = k_ if k_ <= 1 else k_ - 1
+                rgb = tuple(int(c0[q] + (c1[q] - c0[q]) * f_) for q in range(3))
+                cells.append(f'<rect x="{i*s-s*.25:.1f}" y="{h-(j+1)*s-s*.25:.1f}" width="{s*1.5:.1f}" height="{s*1.5:.1f}" fill="rgb{rgb}" opacity="{.25+.7*r_:.2f}"><title>{grid[j,i]*100:.1f} % du temps</title></rect>')
+    lines = ''.join(f'<line x1="{x*s:.1f}" x2="{x*s:.1f}" y1="0" y2="{h:.1f}" stroke="{c}" stroke-width="1.2" opacity=".55"/>'
                     for x, c in ((2, '#ec4647'), (5, '#f2a600'), (6, '#0aac23'), (pool.length / 2, 'var(--text2)'),
                                  (pool.length - 6, '#0aac23'), (pool.length - 5, '#f2a600'), (pool.length - 2, '#ec4647')))
     arrow = ''
@@ -169,8 +203,10 @@ def heatmap_svg(grid, pool, colour, w=520, attack=None):
         arrow = (f'<line x1="{x0:.0f}" x2="{x1:.0f}" y1="{h-8:.0f}" y2="{h-8:.0f}" stroke="var(--text2)" stroke-width="1.5"/>'
                  f'<path d="M{x1:.0f},{h-8:.0f}l{-6 if attack=="droite" else 6},-4v8z" fill="var(--text2)"/>'
                  f'<text x="{w/2:.0f}" y="{h-12:.0f}" text-anchor="middle">attaque</text>')
-    return (f'<svg viewBox="0 0 {w} {h:.0f}" width="100%"><rect width="{w}" height="{h:.0f}" fill="var(--water)" rx="4"/>'
-            f'{"".join(cells)}{lines}{arrow}</svg>')
+    goals = ''.join(f'<rect x="{x:.1f}" y="{h/2-1.5*s:.1f}" width="4" height="{3*s:.1f}" rx="1" fill="#1f2937"/>' for x in (0, w - 4))
+    return (f'<svg viewBox="0 0 {w} {h:.0f}" width="100%"><defs><filter id="hb" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="{s*.55:.1f}"/></filter>'
+            f'<clipPath id="hc"><rect width="{w}" height="{h:.0f}" rx="6"/></clipPath></defs><rect width="{w}" height="{h:.0f}" fill="#e7f2f7" rx="6"/>'
+            f'<g clip-path="url(#hc)"><g filter="url(#hb)">{"".join(cells)}</g></g>{lines}{goals}{arrow}</svg>')
 
 
 def score_timeline_svg(S, w=720, h=240):
@@ -467,8 +503,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, k)}' for k, v in X['issues'].most_common())
     secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
-                '<p class="sub">Vue depuis le but attaqué. ● but · ○ arrêt · ✕ hors cadre / contré / poteau. Survoler pour le détail. '
-                'Chiffres : buts / tirs par zone (0-2 m, 2-5 m axe ou ailes, 5-8 m axe ou ailes, +8 m ; les deux ailes forment une zone). Tirs de plus de 12 m posés sur le bord bas.</p><div class="grid2">'
+                '<p class="sub">Vue depuis le but attaqué. Chaque zone porte buts / tirs et sa réussite (les deux ailes forment une zone) ; '
+                'survoler un tir pour la tireuse et l\'instant. Tirs de plus de 12 m posés sur le bord bas.</p><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
                           f'{shot_donut(X)}<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")}</p>{zone_table(X)}{choice(X)}</div>'
@@ -676,24 +712,73 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         """None (cellule « – ») quand aucun de ces types n'est codé dans le match : non mesuré, pas zéro."""
         return value if S.get('types_codes') is None or set(types) & coded else None
 
-    def cell(v, fmt=lambda v: f'{v:g}'):
-        return f'<td data-v="{-999 if v is None else v}">{"–" if v is None else fmt(v)}</td>'
-    body = ''.join(
-        f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}'
-        f'{(" " + E(noms_j[t][str(j)])) if str(j) in noms_j.get(t, {}) else ""}</td>'
-        + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
-        + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
-        + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede')) + cell(nv(c.get('exclusion', 0), 'exclusion'))
-        + f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' + cell(nv(c.get('interception', 0), 'interception')) + cell(nv(c.get('perte', 0), 'perte'))
-        + cell(nv(c.get('contre', 0), 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes', 0) >= 5 else None, lambda v: f'{v:.0f} %')
-        + cell(nv(c.get('passes', 0), 'passe')) + cell(nv(c.get('passes_recues', 0), 'passe')) + cell(nv(c.get('duels_gagnes', 0), 'duel')) + cell(nv(c.get('faute', 0), 'faute'))
-        + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
-    note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
-    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Cliquer sur un en-tête pour trier. Le tableau défile horizontalement sur mobile. « – » : action non codée dans ce match (non mesuré, pas zéro).</p>' + note
-                + '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min</th><th>Buts</th><th>Tirs</th><th>%</th><th>Passes déc.</th>'
-                  '<th>Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>Interc.</th><th>Pertes</th><th>Contres</th><th>Passes %</th><th>Passes</th>'
-                  '<th>Reçues</th><th>Duels +</th><th>Fautes</th><th>+/-</th></tr></thead><tbody>'
-                + body + '</tbody></table></div></section>')
+    def cell(v, fmt=lambda v: f'{v:g}', cls=''):
+        c_ = f' class="{cls}"' if cls else ''
+        return f'<td data-v="{-999 if v is None else v}"{c_}>{"–" if v is None else ("" if v == 0 and cls == "z" else fmt(v))}</td>'
+    # R107 : minutes reconnues = temps où le suivi vidéo reconnaît la joueuse par son numéro (pistes ≥ 10 s)
+    reco = {}
+    for v in (physics or {}).values():
+        lab = str(v.get('label') or '')
+        num = ''.join(ch for ch in lab if ch.isdigit())
+        if num and '?' not in lab:
+            reco[(v['team'], str(int(num)))] = reco.get((v['team'], str(int(num))), 0.0) + v['duree_s'] / 60
+    pct_ = lambda v: f'{v:.0f} %'
+    def bar(v, mx, T):
+        if not v:
+            return '<td data-v="0" class="z"></td>'
+        return (f'<td data-v="{v}"><div class="mb"><i style="width:{100*v/mx:.0f}%;background:var(--{T})"></i><b>{v:g}</b></div></td>')
+    mx_t = max([c.get('tirs', 0) for _, c in pl] + [1])
+    mx_p = max([c.get('passes', 0) for _, c in pl] + [1])
+    def prow(t, j, c):
+        nm = noms_j.get(t, {}).get(str(j), '')
+        rm = reco.get((t, str(j)))
+        return (f'<tr><td class="pn"><span class="chip" style="background:var(--{t})"></span><b>#{E(j)}</b> {E(nm)}</td>'
+                + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(rm, lambda v: f'{v:.1f}')
+                + f'<td data-v="{c.get("buts", 0)}" class="em">{c.get("buts", 0) or ""}</td>'
+                + bar(c.get('tirs', 0), mx_t, t) + cell(c.get('cadres', 0), cls='z') + cell(c.get('non_cadres', 0), cls='z')
+                + cell(c.get('tirs_contres', 0), cls='z')
+                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs', 0) >= 3 else None, pct_)
+                + cell(100 * c['cadres'] / c['tirs'] if c.get('tirs', 0) >= 3 else None, pct_)
+                + cell(c.get('passes_dec', 0), cls='z')
+                + bar(nv(c.get('passes', 0), 'passe') or 0, mx_p, t) + cell(nv(c.get('passes_ratees', 0), 'passe'), cls='z')
+                + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes', 0) >= 5 else None, pct_)
+                + cell(nv(c.get('perte', 0), 'perte', 'possession'), cls='z') + cell(nv(c.get('interception', 0), 'interception'), cls='z')
+                + cell(nv(c.get('contre', 0), 'contre'), cls='z')
+                + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede'), cls='z') + cell(nv(c.get('exclusion', 0), 'exclusion'), cls='z')
+                + f'<td data-v="{c.get("fautes_perso", 0)}">{c.get("fautes_perso", 0) or ""}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>'
+                + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
+
+    def team_total(T):
+        rows_ = [c for (t, _), c in pl if t == T]
+        X = S['equipes'][T]
+        att = lambda key: sum(c.get(key, 0) for c in rows_)
+        return (f'<tr class="tot"><td>Attribuées à une joueuse / équipe</td><td></td><td></td><td>{att("buts")}/{X["buts"]}</td>'
+                f'<td>{att("tirs")}/{X["tirs"]}</td><td>{att("cadres")}/{X["cadres"]}</td><td>{att("non_cadres")}/{X["issues"].get("hors_cadre", 0) + X["issues"].get("poteau", 0)}</td>'
+                f'<td>{att("tirs_contres")}/{X["issues"].get("contre", 0)}</td><td></td><td></td><td></td>'
+                f'<td>{att("passes")}/{X["passes"].get("passes", att("passes")) if isinstance(X.get("passes"), dict) else att("passes")}</td><td></td><td></td>'
+                f'<td>{att("perte")}/{X["pertes"]}</td><td>{att("interception")}/{X["interceptions"]}</td><td>{att("contre")}/{X["contres"]}</td>'
+                f'<td colspan="4"></td></tr>')
+    head = ('<thead><tr class="grp"><th></th><th colspan="2">Temps</th><th colspan="8">Tir</th><th>Jeu</th><th colspan="3">Passes</th>'
+            '<th colspan="3">Ballon</th><th colspan="3">Fautes</th><th></th></tr>'
+            '<tr><th>Joueuse</th><th title="Temps de jeu (feuille / entrées-sorties codées)">Jouées</th>'
+            '<th title="Temps où le suivi vidéo reconnaît la joueuse par son numéro">Reconnues</th><th>Buts</th><th>Tirs</th>'
+            '<th title="But ou arrêt">Cadrés</th><th title="Hors cadre ou poteau">Non cadrés</th><th title="Tirs contrés par un bras adverse">Contrés</th>'
+            '<th title="Buts / tirs (dès 3 tirs)">Réussite</th><th title="Tirs cadrés / tirs (dès 3 tirs)">Cadrage</th><th>Passes déc.</th>'
+            '<th>Passes</th><th title="Interceptée ou suivie d\'une perte">Ratées</th><th title="Dès 5 passes ; un maximum">Réussies %</th>'
+            '<th title="Ballon perdu quand elle le portait">Pertes</th><th title="Ballon récupéré">Récup.</th><th title="Tir adverse contré">Contres</th>'
+            '<th>Excl. prov.</th><th>Excl. com.</th><th title="Exclusions + penalties concédés ; 3 = exclue pour le reste du match">F. perso</th><th>+/-</th></tr></thead>')
+    tabs_ = ''
+    for T in 'AB':
+        rr = [(t, j, c) for (t, j), c in pl if t == T]
+        if not rr:
+            continue
+        tabs_ += (f'<h3><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])}</h3>'
+                  f'<div style="overflow-x:auto"><table class="sortable ptab">{head}<tbody>'
+                  + ''.join(prow(t, j, c) for t, j, c in rr) + f'</tbody><tfoot>{team_total(T)}</tfoot></table></div>')
+    note = '' if S.get('temps_de_jeu_disponible') else '<p class="sub">« Jouées » n\'est connu que pour les gardiennes (entrées / sorties codées).</p>'
+    secs.append('<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub">Une case vide = 0 ; « – » = non mesuré. '
+                'La dernière ligne de chaque tableau dit combien d\'actions de l\'équipe sont attribuées à une joueuse : le reste '
+                'compte pour l\'équipe (numéro non reconnu au moment de l\'action). Cliquer un en-tête pour trier.</p>' + note + tabs_ + '</section>')
 
     if spatial:
         def sp(T):

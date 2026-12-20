@@ -737,6 +737,28 @@ def match_coding(quarters, names=None, offsets=None):
                     if base[k]["type"] not in by_type or d < by_type[base[k]["type"]][0]:
                         by_type[base[k]["type"]] = (d, k)
                 keep |= {k for _, k in by_type.values()}
+                # R106 : perte attribuée à la porteuse du ballon (dernière porteuse de l'équipe, < 8 s avant la fin de
+                # l'attaque, reconnue par son numéro) ; sinon perte d'équipe (sans joueuse). Interception adverse : la
+                # porteuse adverse qui a le ballon juste après.
+                if "perte" not in by_type:
+                    cur = None
+                    for th, lab in (holders or []):
+                        if th > b + 1.0:
+                            break
+                        if th >= b - 8.0 and gk_team.get(lab) == T and not str(lab).startswith("G"):
+                            cur = (th, lab)
+                    base.append({"periode": per, "chrono": _mmss(PERIOD_S - gt(b)), "equipe": T,
+                                 "joueur": _num(cur[1]) if cur else "", "type": "perte", "issue": "", "situation": "",
+                                 "video_s": f"{b:.1f}", "note": "perte (fin d'attaque" + (", porteuse du ballon)" if cur else ", porteuse non reconnue)")})
+                    keep.add(len(base) - 1)
+                if "interception" not in by_type:
+                    nxt = next(((th, lab) for th, lab in (holders or []) if b - 1.0 <= th <= b + 4.0
+                                and gk_team.get(lab) not in (None, T)), None)
+                    if nxt and not str(nxt[1]).startswith("G"):
+                        base.append({"periode": per, "chrono": _mmss(PERIOD_S - gt(nxt[0])), "equipe": gk_team.get(nxt[1]),
+                                     "joueur": _num(nxt[1]), "type": "interception", "issue": "", "situation": "",
+                                     "video_s": f"{nxt[0]:.1f}", "note": "récupération (porteuse adverse juste après la perte)"})
+                        keep.add(len(base) - 1)
             base = [r for k, r in enumerate(base) if r.get("type") not in ("perte", "interception") or k in keep]
             base += prow
             transitions_and_ends(base, phases, traj, names, evs)

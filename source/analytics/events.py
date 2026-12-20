@@ -263,11 +263,15 @@ def compute(events, pool=None, team_names=None):
                 P[k]['tirs'] += 1
                 P[k]['buts'] += e['issue'] == 'but'
                 P[k]['cadres'] += e['issue'] in ('but', 'arret')
+                P[k]['non_cadres'] += e['issue'] in ('hors_cadre', 'poteau')
+                P[k]['tirs_contres'] += e['issue'] == 'contre'
+                P[k]['tirs_arretes'] += e['issue'] == 'arret'
             elif e['type'] in ('exclusion', 'perte', 'interception', 'contre', 'sprint', 'penalty_concede', 'faute'):
                 P[k][e['type']] += 1
             elif e['type'] == 'passe':
                 P[k]['passes'] += 1
                 P[k]['passes_ok'] += e['issue'] == 'reussie'
+                P[k]['passes_ratees'] += e['issue'] == 'ratee'
             elif e['type'] == 'duel':
                 P[k]['duels'] += 1
                 P[k]['duels_gagnes'] += e['issue'] == 'gagne'
