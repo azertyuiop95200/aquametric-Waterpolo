@@ -1519,8 +1519,17 @@ _ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|g
 # P2-786 : « 1A GK » / « 1B (GK) » (bonnet lettré + marque de gardienne) aussi : avant, joueuse « 1A GK » à part de « 1A ».
 
 
+# P2-789 : marque de rôle AVANT le bonnet ou ENTRE bonnet et nom (« (C) 7 Dupont », « GK 1 », « 1 (GK) Dupont ») : avant,
+# joueuse « (C) 7 Dupont » / « GK 1 » à part du bonnet 7 / 1. Retirée seulement si un bonnet la suit / la précède.
+_LEAD_ROLE_MARK = re.compile(r'^(?:\(\s*(?:c|cap|capt|capitaine|captain|k|gk|gb|gdb|gardienne?)\s*\.?\s*\)|gk|gb|gdb)\s*'
+                             r'(?=(?:#|n°|nº|no\.?)?\s*\d)', re.I)
+_MID_ROLE_MARK = re.compile(r'^((?:#|n°|nº|no\.?)?\s*\d{1,2}(?:-?[ab])?)\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|gb|gdb|'
+                            r'gardienne?)\s*\.?\s*\)\s*(?=[^\W\d_])', re.I)
+
+
 def _strip_role_mark(raw):
     """Retire UNE marque de rôle finale si ce qui reste contient un bonnet (« 7 (C) » -> « 7 ») ; sinon inchangé."""
+    raw = _MID_ROLE_MARK.sub(r'\1 ', _LEAD_ROLE_MARK.sub('', raw))
     bare = _ROLE_MARK.sub('', raw).strip()
     return bare if bare != raw and re.search(r'\d', bare) else raw
 

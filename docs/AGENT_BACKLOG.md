@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-789** (passage 416, entrées 1/2) Marque de rôle AVANT le bonnet ou ENTRE bonnet et nom (« (C) 7 Dupont »,
+  « GK 1 », « (GK) 13 », « 1 (GK) Dupont », « 1A (GK) Dupont ») : avant joueuse / gardienne à part du bonnet. Maintenant
+  bonnet (nommé le cas échéant). Sans bonnet (« GK Dupont », « (C) Dupont ») rien n'est retiré.
+  `app_bridge._LEAD_ROLE_MARK`, `_MID_ROLE_MARK` dans `_strip_role_mark` ; `tests/test_leading_role_mark_p2_789.py` (3).
 - [x] **P2-788** (passage 416, entrées 1/2) « 7, Dupont » / « 7 | Dupont » (virgule, barre après le bonnet), « Dupont, Marie
   (7) » (nom « Nom, Prénom » + bonnet) : avant joueuse à part de la 7. « 7 Dupont GK » / « 13 Dupont Goalie » (marque de
   gardienne APRÈS le nom) : avant nom « Dupont GK » (conflit de nom avec « 7 Dupont »). Maintenant bonnet nommé « Dupont ».
