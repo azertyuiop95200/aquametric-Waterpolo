@@ -880,6 +880,107 @@ def solve_prob(players, fps, evidence, contact_m=CONTACT_M, iters=40, damp=0.5, 
 _JOB_POLICY = {}
 
 
+BRIDGE_OUT_S = 60.0    # s : absence maximale d'une joueuse sortie du champ de la caméra
+BRIDGE_LOST_S = 12.0   # s : perte de détection maximale au milieu de l'image
+EDGE_FRAC = 0.07       # bord de l'image : 7 % de la largeur (ou de la hauteur en bas)
+
+
+def _edge_state(players, pc, fps, at_end, W, H):
+    """Où le morceau finit (ou commence) dans l'image : « bord » si la joueuse sort (ou entre) du champ de la caméra."""
+    px = players[pc["pid"]].get("pix")
+    if px is None:
+        return None
+    idx = pc["idx"]
+    w = max(2, int(1.0 * fps))
+    sel = idx[-w:] if at_end else idx[:w]
+    pts = px[sel]
+    ok = np.isfinite(pts[:, 0])
+    if not ok.any():
+        return None
+    u, v = (pts[ok][-1] if at_end else pts[ok][0])[:2]
+    return bool(u < EDGE_FRAC * W or u > (1 - EDGE_FRAC) * W or v > (1 - EDGE_FRAC) * H)
+
+
+def bridge_chains(final, pc_by, players, fps, votes, conflict_w=1.0, max_cost=2.5, log=lambda *a: None):
+    """R110 : recollage par élimination. Une chaîne qui s'arrête au bord de l'image (joueuse sortie du champ de la
+    caméra, souvent en attaque quand la caméra suit le ballon) est reliée à la chaîne de la même équipe et du même
+    rôle qui y revient plus tard ; de même pour une courte perte de détection au milieu de l'image. Association
+    globale (chaque fin au plus une suite) : quand une seule joueuse de l'équipe est sortie, la seule qui revient
+    est elle. Interdit : deux numéros solidement lus différents, distance impossible à la nage, chevauchement."""
+    from scipy.optimize import linear_sum_assignment
+    if len(final) < 2:
+        return final, 0
+    allpx = [players[pid].get("pix") for pid in players if players[pid].get("pix") is not None]
+    if not allpx:
+        return final, 0
+    U = np.concatenate([np.asarray(a, float)[:, 0] for a in allpx])
+    V = np.concatenate([np.asarray(a, float)[:, 1] for a in allpx])
+    if not np.isfinite(U).any():
+        return final, 0
+    W, H = float(np.nanmax(U)), float(np.nanmax(V))
+    info = []
+    for ch in final:
+        a, b = pc_by[ch[0]], pc_by[ch[-1]]
+        v = votes(ch)
+        strong = {k for k, w in v.items() if w >= conflict_w}
+        top = max(v.items(), key=lambda t: t[1])[0] if v else None
+        info.append(dict(team=a["team"], gk=a["gk"], f0=int(a["idx"][0]), f1=int(b["idx"][-1]),
+                         p0=a["xy"][0], p1=b["xy"][-1], e0=_edge_state(players, a, fps, False, W, H),
+                         e1=_edge_state(players, b, fps, True, W, H), strong=strong, top=top))
+    n = len(final)
+    BIG = 1e6
+    C = np.full((2 * n, 2 * n), BIG)
+    kinds = {}
+    for i, A in enumerate(info):
+        for j, B in enumerate(info):
+            if i == j or A["team"] != B["team"] or A["gk"] != B["gk"]:
+                continue
+            dt = (B["f0"] - A["f1"]) / fps
+            if dt <= 0:
+                continue
+            if A["strong"] and B["strong"] and not (A["strong"] & B["strong"]):
+                continue                                   # deux numéros sûrs différents : deux joueuses
+            if not (np.isfinite(A["p1"]).all() and np.isfinite(B["p0"]).all()):
+                continue
+            d = float(np.hypot(*(B["p0"] - A["p1"])))
+            out_in = A["e1"] and B["e0"]
+            if out_in and dt <= BRIDGE_OUT_S and d <= 2.0 + 1.6 * dt:
+                c = 0.6 + dt / 40.0 + d / 12.0
+                kinds[(i, j)] = "hors_champ"
+            elif A["e1"] is False and B["e0"] is False and dt <= BRIDGE_LOST_S and d <= 1.0 + 1.2 * dt:
+                c = 1.0 + dt / 8.0 + d / 4.0
+                kinds[(i, j)] = "perte"
+            else:
+                continue
+            if A["top"] is not None and A["top"] == B["top"]:
+                c -= 0.8                                   # même numéro lu des deux côtés
+            C[i, j] = c
+    if not kinds:
+        return final, 0
+    C[np.arange(n), n + np.arange(n)] = max_cost
+    C[n + np.arange(n), np.arange(n)] = max_cost
+    C[n:, n:] = 0.0
+    r, c = linear_sum_assignment(C)
+    nxt = {int(a): int(b) for a, b in zip(r, c) if a < n and b < n and C[a, b] < max_cost}
+    has_prev = set(nxt.values())
+    merged = []
+    for i in range(n):
+        if i in has_prev:
+            continue
+        grp = list(final[i])
+        k = i
+        while k in nxt:
+            k = nxt[k]
+            grp += final[k]
+        merged.append(grp)
+    nk = {}
+    for a, b in nxt.items():
+        nk[kinds[(a, b)]] = nk.get(kinds[(a, b)], 0) + 1
+    log(f"R110 recollage : {len(nxt)} raccords ({nk}), {n} → {len(merged)} chaînes")
+    bridge_chains.stats = dict(raccords=len(nxt), **nk)
+    return merged, len(nxt)
+
+
 def _policy():
     """R93 : politique de numérotation lue à chaque résolution (modifiable sans redémarrer) ; R96 : celle du
     quart-temps en cours (politique_identites.json dans son dossier) complète et remplace la politique générale."""
@@ -977,6 +1078,10 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
         todo += [ch[:t + 1], ch[t + 1:]]
         n_split += 1
     pc_by = {pc["id"]: pc for pc in pieces}
+    n_bridge = 0
+    if _policy().get("pont_hors_champ", True):
+        final.sort(key=lambda ch: int(pc_by[ch[0]]["idx"][0]))
+        final, n_bridge = bridge_chains(final, pc_by, players, fps, votes, conflict_w=conflict_w, log=log)
     span = [(min(int(pc_by[p]["idx"][0]) for p in ch), max(int(pc_by[p]["idx"][-1]) for p in ch)) for ch in final]
     team_of = [pc_by[ch[0]]["team"] for ch in final]
     gk_of = [pc_by[ch[0]]["gk"] for ch in final]
@@ -1085,6 +1190,6 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
                       "debut_k": span[ci][0], "fin_k": span[ci][1], "vignettes_k": picks,
                       "lectures": {str(k): round(w, 2) for k, w in sorted(v_.items(), key=lambda t: -t[1])[:3]}})
     todo_.sort(key=lambda t: -t["duree_s"])
-    info = {"morceaux": npc, "liens": len(nxt), "chaines": len(final), "chaines_numerotees": sum(1 for x in label if x),
+    info = {"morceaux": npc, "liens": len(nxt), "raccords_hors_champ": n_bridge, "chaines": len(final), "chaines_numerotees": sum(1 for x in label if x),
             "coupes_logiques": n_split, "a_etiqueter": todo_}
     return assign, info
