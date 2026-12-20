@@ -19,6 +19,7 @@ Sortie : pour chaque piste d'origine et chaque instant, le numéro déduit (ou r
 """
 from __future__ import annotations
 
+import json
 import numpy as np
 
 SWIM_MAX = 2.5       # m/s
@@ -836,6 +837,16 @@ def solve_prob(players, fps, evidence, contact_m=CONTACT_M, iters=40, damp=0.5, 
     return assign, info
 
 
+def _policy():
+    """R93 : politique de numérotation lue à chaque résolution (modifiable sans redémarrer)."""
+    try:
+        from pathlib import Path
+        f = Path(__file__).resolve().parent / "data" / "politique_identites.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_weight=1.0, min_share=0.6,
               conflict_w=1.0, confusion=None, post_min=0.9, log=lambda *a: None):
     """R71b : association la plus probable sur tout le quart-temps, puis logique.
@@ -928,15 +939,18 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
         Cm = np.asarray(confusion, float)[:14, :14] + 1e-3
         Cm = Cm / Cm.sum(1, keepdims=True)
         allowed_f = np.array([n not in GK_NUMBERS for n in range(1, 15)])
+        pol = _policy()
         for ci, ch in enumerate(final):
             ll = np.zeros(14)
             nev = 0
+            strong = False
             for p in ch:
                 for num, w in ev_by.get(p, []):
                     if not 1 <= num <= 14:
                         continue
                     nev += 1
                     if w >= 2.5:                  # réponse de l'utilisatrice
+                        strong = True
                         l = np.full(14, np.log(0.03 / 13)); l[num - 1] = np.log(0.97)
                     else:
                         l = np.log(Cm[:, num - 1]) * min(1.0, max(0.3, w))
@@ -947,6 +961,12 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
             ll = np.where(ok, ll, -np.inf)
             post = np.exp(ll - ll.max()); post /= post.sum()
             k = int(post.argmax())
+            # R93 : politique de prudence (tracking3d/data/politique_identites.json). Mesure sur Q4 (bonnets tirés au
+            # hasard, relus à la main) : les chaînes numérotées par les seules lectures sont fausses 4 fois sur 5 ;
+            # celles qui portent une réponse de l'utilisatrice sont justes à 89 %.
+            if not strong and (post[k] < pol.get("post_min_sans_reponse", post_min)
+                               or nev < pol.get("lectures_min_sans_reponse", 0)):
+                continue
             if post[k] >= post_min:
                 ranked.append((float(post[k]) + 0.01 * nev, ci, k + 1))
     else:
