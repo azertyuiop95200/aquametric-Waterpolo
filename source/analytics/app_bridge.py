@@ -2256,8 +2256,9 @@ RECEIVER_HEADERS = {'receveuse', 'receveur', 'receptrice', 'recepteur', 'receive
                     'recipient', 'receveuse_passe', 'receveur_passe'}
 HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
 # P2-237 : nom de la passeuse décisive (« Assist name ») : seule colonne passeuse -> elle l'identifie (« 4 Durand »).
-HEADER_SYNONYMS.update({h: 'joueur2' for h in ('assist_name', 'assisted_by_name', 'nom_passeuse', 'nom_passeur',
-                                               'passeuse_nom', 'passeur_nom', 'assist_player', 'assist_player_name')})
+ASSIST_NAME_HEADERS = ('assist_name', 'assisted_by_name', 'nom_passeuse', 'nom_passeur', 'passeuse_nom', 'passeur_nom',
+                       'assist_player', 'assist_player_name')
+HEADER_SYNONYMS.update({h: 'joueur2' for h in ASSIST_NAME_HEADERS})
 # P2-231 : zone de tir écrite (« Centre », « Aile gauche », « 2 m », « Zone 4 ») : avant, « colonne non lue ». Gardée
 # telle quelle (jamais convertie en position x/y : le découpage varie d'un outil à l'autre).
 HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_tir', 'shot_zone', 'shot_area',
@@ -2937,12 +2938,15 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     # « oui » / « non » / « true » devenaient une PASSEUSE (passe décisive créditée à « non » dans le tableau des
     # joueuses). Un mot drapeau n'est jamais une joueuse ; « 0 » / « 1 » seulement si toute la colonne est 0 / 1.
     j2_raw = mains.get('joueur2')
-    # P2-757 : « assist: {name, number} » -> le bonnet identifie la passeuse, le nom est gardé comme nom de la passeuse.
-    j2_name_raw = next((raw for raw, key in header.items() if key not in COLS and HEADER_SYNONYMS.get(key) == 'joueur2'
-                        and key not in RECEIVER_HEADERS), None) if (
-        j2_raw and _canon_header(j2_raw) in ASSIST_CAP_HEADERS) else None
     j2_values = [(rec.get(j2_raw) or '').strip() for rec in records] if j2_raw else []
     j2_values = [v for v in j2_values if v]
+    # P2-757 : « assist: {name, number} » -> le bonnet identifie la passeuse, le nom est gardé comme nom de la passeuse.
+    # P2-768 : idem pour « Passeur » (bonnets seulement) + « Nom passeur » : avant, « colonne non lue », nom perdu.
+    j2_caps_only = bool(j2_values) and all(_cap_label(v).isdigit() or _PLACEHOLDER.fullmatch(v) for v in j2_values)
+    j2_name_raw = next((raw for raw, key in header.items() if key not in COLS and HEADER_SYNONYMS.get(key) == 'joueur2'
+                        and key not in RECEIVER_HEADERS and (
+                            _canon_header(j2_raw) in ASSIST_CAP_HEADERS or (j2_caps_only and key in ASSIST_NAME_HEADERS))),
+                       None) if j2_raw and _canon_header(j2_raw) not in RECEIVER_HEADERS else None
     j2_digit_flags = bool(j2_values) and all(v in ('0', '1') for v in j2_values) and '0' in j2_values
     j2_flagged = any(_assist_flag(v, j2_digit_flags) is not None for v in j2_values)
     # P1-756 : même défaut pour la colonne gardienne (« Gardien: oui » -> arrêt crédité à une gardienne « oui »).
@@ -3196,6 +3200,28 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                     if label not in ignored:
                         ignored.append(label)
             clean[key] = _cap_label(clean[key])
+        for cap_key, name_key, role in (('joueur', 'nom', 'joueuse'), ('gardienne', 'nom_gardienne', 'gardienne'),
+                                        ('joueur2', '_nom_joueur2', 'passeuse')):
+            name = ' '.join(str(clean.get(name_key) or '').split())
+            if not name or not clean.get(cap_key):
+                continue
+            mention = ''
+            if _two_names(name):
+                # P1-766 : colonne « nom » à DEUX noms (« Dupont / Martin ») à côté d'un bonnet : avant, le bonnet 7 était
+                # nommé « Dupont / Martin » (nom inventé dans le tableau des joueuses). Le bonnet reste, le nom est écarté.
+                mention = f"deux noms « {name[:24]} » pour le bonnet {clean[cap_key]} : nom de la {role} non retenu"
+            else:
+                cap, rest = split_cap_name(name)
+                if rest and cap.isdigit() and clean[cap_key].isdigit():
+                    if cap != clean[cap_key]:
+                        # P2-767 : bonnet 7 mais nom « (9) Dupont » : contradiction jamais tranchée, le nom est écarté.
+                        mention = (f"bonnet {clean[cap_key]} mais nom « {name[:24]} » (bonnet {cap}) : "
+                                   f"nom de la {role} non retenu, à vérifier")
+                    else:
+                        clean[name_key] = rest  # P2-767 : « (7) Dupont » à côté du bonnet 7 -> « Dupont »
+            if mention:
+                clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+                clean[name_key] = ''
         if _cap_label(clean['nom']) == clean['joueur'] or clean['nom'] == clean['joueur']:
             clean['nom'] = ''  # colonne « nom » qui répète le bonnet : pas un nom
         if _cap_label(clean['nom_gardienne']) == clean['gardienne'] or clean['nom_gardienne'] == clean['gardienne']:
