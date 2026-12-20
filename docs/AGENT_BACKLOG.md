@@ -3644,6 +3644,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-773** (passage 413, entrées 1/2) Colonne nom qui porte un AUTRE bonnet (« 9 » / « #9 » à côté du bonnet 7) :
+  avant, la joueuse 7 s'appelait « 9 » dans le tableau des joueuses ; « nom passeur » 9 à côté du passeur 8 et « nom
+  gardienne » 13 à côté de la gardienne 1 écartés sans mention. Maintenant bonnet de la colonne bonnet gardé, nom vide,
+  note « bonnet 7 mais colonne nom « 9 » (autre bonnet) : joueuse à vérifier » ; même bonnet répété (« 07 », « #8 ») :
+  silencieux comme avant. `app_bridge._note_cap_clash` ; `tests/test_name_column_other_cap_p2_773.py` (3, 2 échouent
+  sans le correctif).
+- [x] **P2-772** (passage 413, entrées 1/2) Colonnes nom séparées (« nom », « nom passeur », « nom gardienne ») écrites
+  « Dupont 7 » à côté d'une colonne bonnet : avant, nom « Dupont 7 » gardé tel quel (et « Dupont 9 » à côté du bonnet 7
+  donné au bonnet 7 sans mention, seulement « nommé … puis … »). Maintenant même nombre que le bonnet -> « Dupont » ;
+  autre nombre -> nom non retenu, note « bonnet 7 mais nom « Dupont 9 » (nombre 9) … à vérifier » (comme P2-767) ;
+  « Joueuse 7 » toujours lu comme le bonnet (P2-769). `app_bridge._file_rows` ; `tests/test_name_column_name_number_p2_772.py`
+  (5, 4 échouent sans le correctif).
 - [x] **P2-771** (passage 412, entrées 1/2) « Dupont 7 » (nom PUIS nombre, sans marque) : avant, joueuse « Dupont 7 »
   comptée à part de « 7 Dupont » sans aucune mention (buts / tirs éclatés). Maintenant reliée au bonnet 7 SEULEMENT si
   le bonnet 7 de la même équipe porte ce nom ailleurs dans l'import (conflit listé « à vérifier ») ; sinon gardée à

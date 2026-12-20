@@ -1460,6 +1460,17 @@ def _strip_role_mark(raw):
     return bare if bare != raw and re.search(r'\d', bare) else raw
 
 
+def _note_cap_clash(clean, cap, other, role):
+    """P2-773 : colonne « nom » qui porte un AUTRE bonnet (« 9 » à côté du bonnet 7) : avant, la joueuse 7 s'appelait « 9 »
+    (nom de la passeuse / gardienne : écarté sans mention). Rien n'est tranché : le bonnet de la colonne bonnet reste,
+    la contradiction est notée « à vérifier ». Renvoie True si contradiction."""
+    if not (cap.isdigit() and other.isdigit()) or int(cap) == int(other):
+        return False
+    mention = f"bonnet {cap} mais colonne nom « {other} » (autre bonnet) : {role} à vérifier"
+    clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+    return True
+
+
 def split_cap_name(value):
     """« 7 Dupont » / « Dupont (7) » -> ('7', 'Dupont') ; sinon (_cap_label(value), '')."""
     raw = _strip_role_mark((value or '').strip())
@@ -3185,6 +3196,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['gardienne'], clean['nom_gardienne'] = cap_g, name_g
         elif _cap_label(clean['nom_gardienne']).isdigit():
             # deuxième colonne gardienne qui porte un bonnet, pas un nom : ancien repli (bonnet si absent ailleurs)
+            _note_cap_clash(clean, _cap_label(clean['gardienne']), _cap_label(clean['nom_gardienne']), 'gardienne')
             clean['gardienne'] = clean['gardienne'] or clean['nom_gardienne']
             clean['nom_gardienne'] = ''
         if not clean['nom_gardienne']:
@@ -3193,6 +3205,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         named = ' '.join(str(r.get(j2_name_raw) or '').split()) if j2_name_raw and clean['joueur2'] else ''
         if named and not clean['_nom_joueur2'] and not named.isdigit() and not _PLACEHOLDER.fullmatch(named):
             clean['_nom_joueur2'] = named  # P2-757
+        elif named and _cap_label(named).isdigit() and not split_cap_name(named)[1]:
+            _note_cap_clash(clean, _cap_label(clean['joueur2']), _cap_label(named), 'passeuse')
+        if (not _two_names(clean['nom']) and _cap_label(clean['nom']).isdigit() and not split_cap_name(clean['nom'])[1]
+                and _cap_label(clean['joueur']).isdigit()):
+            if _note_cap_clash(clean, _cap_label(clean['joueur']), _cap_label(clean['nom']), 'joueuse'):
+                clean['nom'] = ''
         for key in ('joueur', 'joueur2', 'gardienne'):
             if (_TWO_CAPS.fullmatch(clean[key] or '') and not re.fullmatch(r'\s*\d{1,2},0+\s*', clean[key])
                     or _two_names(clean[key])):
@@ -3222,10 +3240,15 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 mention = f"deux noms « {name[:24]} » pour le bonnet {clean[cap_key]} : nom de la {role} non retenu"
             else:
                 cap, rest = split_cap_name(name)
+                bare = None if rest or _cap_label(name).isdigit() else _NAME_NUMBER.match(name)  # « Joueuse 7 » : P2-769
+                if bare:
+                    # P2-772 : colonne nom « Dupont 7 » (nom puis nombre sans marque) à côté du bonnet 7 : avant, la joueuse
+                    # s'appelait « Dupont 7 » ; à côté du bonnet 9, nom « Dupont 7 » donné au bonnet 9 sans mention.
+                    cap, rest = str(int(bare.group('cap'))), bare.group('name').strip()
                 if rest and cap.isdigit() and clean[cap_key].isdigit():
                     if cap != clean[cap_key]:
                         # P2-767 : bonnet 7 mais nom « (9) Dupont » : contradiction jamais tranchée, le nom est écarté.
-                        mention = (f"bonnet {clean[cap_key]} mais nom « {name[:24]} » (bonnet {cap}) : "
+                        mention = (f"bonnet {clean[cap_key]} mais nom « {name[:24]} » ({'nombre' if bare else 'bonnet'} {cap}) : "
                                    f"nom de la {role} non retenu, à vérifier")
                     else:
                         clean[name_key] = rest  # P2-767 : « (7) Dupont » à côté du bonnet 7 -> « Dupont »
