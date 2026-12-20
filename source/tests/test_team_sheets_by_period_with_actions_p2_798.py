@@ -89,3 +89,26 @@ def test_same_match_sheets_still_merged():
     assert r.status_code == 303, r.text
     assert "recap.csv + tableur.csv : tableau de totaux par équipe enregistré tel quel (score 1 – 0)" in client.get(
         r.headers["location"]).text
+
+
+def test_p2_803_preview_asks_the_period_of_same_score_sheets_next_to_actions():
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2803-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    files = [(f"actions_q{q}.csv", _actions(q)) for q in range(1, 5)] + [
+        (f"equipes_q{q}.csv", _sheet()) for q in range(1, 5)]
+    form = {"team_name": "Rouen", "opponent": "Nice"}
+    res = client.post("/stats/import/preview", data=form,
+                      files=[("files", (n, t.encode(), "text/csv")) for n, t in files]).json()
+    assert res["periode_a_preciser"] == [f"equipes_q{q}.csv" for q in range(1, 5)]
+    declared = client.post("/stats/import/preview",
+                           data={**form, "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in range(1, 5)]},
+                           files=[("files", (n, t.encode(), "text/csv")) for n, t in files]).json()
+    assert declared["periode_a_preciser"] == []
+    # deux tableaux du match complet au score codé : aucune question
+    full = [("actions.csv", _actions(1)), ("recap.csv", _sheet()), ("tableur.csv", _sheet())]
+    res = client.post("/stats/import/preview", data=form,
+                      files=[("files", (n, t.encode(), "text/csv")) for n, t in full]).json()
+    assert res["periode_a_preciser"] == []

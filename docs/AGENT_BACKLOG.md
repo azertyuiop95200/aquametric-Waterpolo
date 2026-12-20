@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-803** (passage 419, entrée 2) « Reste » de P2-800 traité : la pré-lecture compte aussi les buts des fichiers
+  d'actions (même fusion que l'import) et pose `periode_a_preciser` pour des tableaux d'équipes au MÊME score dont la
+  somme est exactement le score codé (helper partagé `_period_sheets_summing_to_coded`). Test ajouté à
+  `tests/test_team_sheets_by_period_with_actions_p2_798.py`.
 - [x] **P2-802** (passage 419, entrées 1/2) Aide de la page résultat (« Importer des fichiers de stats ») périmée depuis
   P2-794 : « un tableau de totaux par équipe importé avec les actions sert seulement à contrôler le score codé ».
   Maintenant : enregistré tel quel et comparé au codage ; tableau d'une période additionné seulement si P1–P4.

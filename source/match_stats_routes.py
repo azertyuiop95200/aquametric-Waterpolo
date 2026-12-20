@@ -1549,6 +1549,19 @@ def _read_team_sheet_source(raw, aliases):
         return None
 
 
+def _period_sheets_summing_to_coded(side_sheets, merged, events):
+    """P2-798 / P2-803 : tableaux d'équipes non déclarés réunis (même score) dont la SOMME des scores est exactement le
+    score codé, différent de leur score commun -> cette somme {'A', 'B'} (tableaux de période probables) ; sinon None.
+    Tirs au but exclus du score codé."""
+    from analytics.events import SHOOTOUT
+    if merged is None or len(side_sheets) < 2:
+        return None
+    coded = {T: sum(1 for e in events or [] if e.get("type") == "tir" and e.get("issue") == "but"
+                    and e.get("equipe") == T and e.get("situation") != SHOOTOUT) for T in ("A", "B")}
+    total = {T: sum(s[T]["buts"] for _, s in side_sheets) for T in ("A", "B")}
+    return total if total == coded and coded != {T: merged[T]["buts"] for T in ("A", "B")} else None
+
+
 def _workbook_team_sheets(name, raw, aliases):
     """P2-799 : classeur de PLUSIEURS feuilles (actions + « Équipes » / « Bilan ») : ses feuilles qui sont des tableaux
     de totaux par équipe -> [(« fichier.xlsx › feuille », tableau lu)]. Avant : seule la feuille seule d'un classeur
@@ -2097,15 +2110,12 @@ async def coding_import(
     finally:
         REJECTED_ROWS.reset(_sink)
     if side_sheet is not None and not side_periods and len(side_sheets) >= 2:
-        from analytics.events import SHOOTOUT as _SHOOTOUT
         # P2-798 : plusieurs tableaux d'équipes NON déclarés au même score, réunis comme tableaux du match complet —
         # mais si leur SOMME est exactement le score codé (et pas leur score commun), ce sont très probablement des
         # tableaux de période (ex. 1 – 0 à chaque période, 4 – 0 codé) : rien n'est enregistré ni additionné, la
         # question est posée (déclarer la période de chaque fichier).
-        coded = {T: sum(1 for e in parsed if e.get("type") == "tir" and e.get("issue") == "but"
-                        and e.get("equipe") == T and e.get("situation") != _SHOOTOUT) for T in ("A", "B")}
-        total = {T: sum(s[T]["buts"] for _, s in side_sheets) for T in ("A", "B")}
-        if total == coded and coded != {T: side_sheet[T]["buts"] for T in ("A", "B")}:
+        total = _period_sheets_summing_to_coded(side_sheets, side_sheet, parsed)
+        if total:
             side_sheet = None
             side_sheet_why = (f"{len(side_sheets)} tableaux au même score {team_sheet_mod.score(side_sheets[0][1])} "
                               f"dont la somme ({total['A']} – {total['B']}) est le score codé : tableaux par période ? "
@@ -2267,6 +2277,7 @@ def _team_sheets_needing_period(sources, aliases, declared):
     # P2-798 : tableaux d'équipes importés À CÔTÉ de fichiers d'actions : l'import les lit aussi (P2-794) et accepte
     # désormais leur période déclarée -> même question (avant : jamais posée, l'import disait seulement après coup
     # « non enregistré — déclarer la période de chaque fichier »).
+    others = [(n, raw) for (n, raw), (_, s) in zip(sources, read) if s is None]
     read = [(n, s) for n, s in read if s is not None]
     undeclared = [(n, s) for n, s in read if n not in declared]
     if not undeclared:
@@ -2277,8 +2288,20 @@ def _team_sheets_needing_period(sources, aliases, declared):
         if summed is None:
             return [n for n, _ in undeclared]  # périodes incomplètes : les fichiers sans période en sont peut-être
         undeclared = [("tableaux par période", summed)] + undeclared
-    if len(undeclared) < 2 or team_sheet_mod.merge(undeclared)[0] is not None:
+    if len(undeclared) < 2:
         return []
+    merged = team_sheet_mod.merge(undeclared)[0]
+    if merged is not None:
+        # P2-803 : tableaux au MÊME score à côté de fichiers d'actions : même contrôle que l'import (leur somme est le
+        # score codé -> tableaux de période probables), pour poser la question AVANT l'envoi.
+        if named or not others:
+            return []
+        try:
+            events = merge_csv_files(others, aliases=aliases)[1]
+        except Exception:
+            return []
+        if not _period_sheets_summing_to_coded(undeclared, merged, events):
+            return []
     return [n for n, _ in undeclared if n in dict(read)]
 
 
