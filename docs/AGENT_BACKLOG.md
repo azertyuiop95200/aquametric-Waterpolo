@@ -207,6 +207,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-746** (passage 408, entrées 1/2) Faute / exclusion en situation « penalty » (colonne situation, ou étiquettes
+  JSON « tags: [Exclusion, Penalty] » rangées en situation) : avant, comptée comme simple faute / exclusion, le penalty
+  perdu en silence (alors que l'issue « Penalty » est refusée depuis P1-743). Refusée avec la raison (exclusion ET penalty,
+  ou penalty à la place ? / penalty concédé ou faute ordinaire ?) ; type « exclusion + penalty » inchangé (deux fautes).
+  `tests/test_foul_penalty_situation_p1_746.py` (5).
+- [x] **P1-745** (passage 408, entrées 1/2 « fichier(s) de stats », JSON et CSV) Drapeaux booléens d'ISSUE (« goal: true »,
+  « isGoal », « scored », « successful / success / won / reussi » ou « failed / missed / lost / echec », booléens JSON ou
+  colonnes 1 / 0, oui / non) : avant, colonne listée non lue et l'action comptée comme réussie — perte « won: true »
+  comptée perte de l'équipe de la ligne, interception / contre « success: false » comptés réussis, tir « result: goal,
+  isGoal: false » compté but, tir « goal: true » sans issue rejeté. Maintenant (`json_events.apply_outcome_flags`, branché
+  dans `app_bridge._file_rows`, donc JSON ET CSV) : tir + drapeau de but vrai -> but ; but faux ne devine jamais l'issue ;
+  passe / relance -> réussie / ratée ; duel -> gagné / perdu ; perte « won » et interception / contre ratés refusés avec la
+  raison ; issue écrite contredite ou deux drapeaux contraires -> rejet. Drapeau sur un autre type (faute…) : colonne
+  toujours listée non lue ; colonne non booléenne (« Won: 3 ») jamais lue. `tests/test_outcome_flags_p1_745.py` (10).
 - [x] **P1-744** (passage 407, entrées 1/2 « fichier(s) de stats ») Penalty concédé dont l'issue nomme une exclusion :
   « Brutalité » / « Violent action » -> brutalité (exclusion notée + penalty) ; « Avec exclusion » / « + exclusion » ->
   les deux fautes ; avant, penalty seul (exclusion perdue). « Exclusion » / « Exclu » seuls -> refus expliqué.

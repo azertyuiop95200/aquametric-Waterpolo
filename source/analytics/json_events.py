@@ -473,3 +473,97 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
     for line in rows:
         writer.writerow([line.get(c, '') for c in header])
     return out.getvalue()
+
+
+# P1-745 : drapeaux booléens d'ISSUE (« goal: true », « isGoal », « successful: false », « won: true », « missed: 1 »…),
+# en JSON ou en colonne CSV 1 / 0. Avant : colonne listée non lue et l'action comptée comme si elle était réussie (une
+# perte « won: true » comptée perte de l'équipe, une interception « success: false » comptée réussie, un tir « result:
+# goal, isGoal: false » compté but). Lus SEULEMENT sur les types dont l'issue change le compte, via le vocabulaire du
+# codage (les refus existants s'appliquent : perte « gagnée » = sens à préciser, interception ratée non comptée…) ;
+# une issue écrite qui contredit le drapeau, ou deux drapeaux contraires, rejettent l'action (jamais tranché).
+GOAL_FLAGS = ('goal', 'scored', 'isgoal', 'butmarque')
+POSITIVE_FLAGS = ('success', 'successful', 'succeeded', 'won', 'win', 'reussi', 'reussie', 'reussite', 'accurate')
+NEGATIVE_FLAGS = ('failed', 'fail', 'failure', 'unsuccessful', 'missed', 'miss', 'lost', 'inaccurate', 'echec',
+                  'echoue')
+_OUTCOME_TYPES = {  # type canonique -> (mot si réussi, mot si raté)
+    'passe': ('reussie', 'ratee'), 'relance': ('reussie', 'ratee'), 'duel': ('gagne', 'perdu'),
+    'perte': ('gagne', ''), 'interception': ('reussie', 'ratee'), 'contre': ('reussie', 'ratee'),
+}
+_POSITIVE_ISSUES = ('reussie', 'gagne')
+_NEGATIVE_ISSUES = ('ratee', 'rate', 'perdu', 'echec')
+
+
+def outcome_flag_kind(name):
+    """'goal' / 'pos' / 'neg' pour un nom de colonne drapeau d'issue (préfixe « is » / « was » retiré), sinon None."""
+    compact = ''.join(ch for ch in str(name).lower() if ch.isalpha())
+    for candidate in (compact, compact[2:] if compact.startswith('is') else None,
+                      compact[3:] if compact.startswith('was') else None):
+        if not candidate:
+            continue
+        if candidate in GOAL_FLAGS:
+            return 'goal'
+        if candidate in POSITIVE_FLAGS:
+            return 'pos'
+        if candidate in NEGATIVE_FLAGS:
+            return 'neg'
+    return None
+
+
+def outcome_flag_reads(type_value):
+    """Vrai si le type de l'action fait lire les drapeaux d'issue (sinon la colonne reste listée non lue)."""
+    from analytics.app_bridge import TYPE_SYNONYMS, _vocab
+    return _is_shot({'type': type_value or ''}) or _vocab(type_value or '', TYPE_SYNONYMS) in _OUTCOME_TYPES
+
+
+def apply_outcome_flags(values, type_value, issue_value):
+    """``values`` : {colonne: valeur} des drapeaux d'issue de l'action. Renvoie (issue, motif de rejet ou None)."""
+    from analytics.app_bridge import ISSUE_SYNONYMS, TYPE_SYNONYMS, _vocab
+    flags = []
+    for name, value in values.items():
+        kind, flag = outcome_flag_kind(name), _as_bool(value)
+        if kind and flag is not None:
+            flags.append((str(name).strip(), kind, flag))
+    issue = issue_value or ''
+    if not flags:
+        return issue, None
+    shown = ', '.join(f'{n}: {"true" if v else "false"}' for n, _k, v in flags)[:60]
+    written = _vocab(issue, ISSUE_SYNONYMS) if issue.strip() else ''
+    if _is_shot({'type': type_value or ''}):
+        kind_type = _vocab(type_value or '', TYPE_SYNONYMS)
+        goals = {v for _n, k, v in flags if k == 'goal'}
+        generic = {v if k == 'pos' else not v for _n, k, v in flags if k != 'goal'}
+        if len(goals) > 1:
+            return issue, f'drapeaux d\'issue contradictoires ({shown})'
+        is_goal = written == 'but' or (kind_type == 'but' and not written)
+        if goals:
+            goal = goals.pop()
+            if goal and written and written != 'but' or not goal and is_goal:
+                what = f'issue « {issue[:20]} »' if written else 'type « but »'
+                return issue, f'{what} contredite par « {shown} »'
+            if goal and not written and kind_type != 'but':
+                issue = 'but'
+        elif False in generic and is_goal:
+            what = f'issue « {issue[:20]} »' if written else 'type « but »'
+            return issue, f'{what} contredite par « {shown} »'
+        return issue, None
+    words = _OUTCOME_TYPES.get(_vocab(type_value or '', TYPE_SYNONYMS))
+    if not words:
+        return issue, None
+    success = {v if k == 'pos' else not v for _n, k, v in flags if k != 'goal'}
+    if not success:
+        return issue, None
+    if len(success) > 1:
+        return issue, f'drapeaux d\'issue contradictoires ({shown})'
+    ok = success.pop()
+    kind_type = _vocab(type_value or '', TYPE_SYNONYMS)
+    if kind_type == 'perte' and ok:
+        return issue, (f'perte avec « {shown} » : ballon perdu par l\'équipe de la ligne ou récupéré par elle ? — coder '
+                       f'« perte » sur l\'équipe qui perd le ballon (ou « interception » sur celle qui le récupère)')
+    if kind_type in ('interception', 'contre') and not ok:
+        return issue, (f'{kind_type} avec « {shown} » : une ligne {kind_type} compte une action réussie — tentative '
+                       f'ratée non comptée : supprimer la ligne ou corriger le drapeau')
+    if not written:
+        return (words[0] if ok else words[1]), None
+    if (ok and written in _NEGATIVE_ISSUES) or (not ok and written in _POSITIVE_ISSUES):
+        return issue, f'issue « {issue[:20]} » contredite par « {shown} »'
+    return issue, None

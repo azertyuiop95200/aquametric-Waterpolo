@@ -2844,6 +2844,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     flag_raws = {raw for raw, key in header.items() if key not in COLS and _flag_key(raw, penalty=True)
                  and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
                  and any((rec.get(raw) or '').strip() for rec in records)}
+    # P1-745 : colonnes drapeaux d'ISSUE (« Goal » / « isGoal » / « Successful » / « Won » : 1 / 0, oui / non, booléens
+    # JSON) : lues sur les types dont l'issue change le compte (voir ``json_events.apply_outcome_flags``).
+    from analytics.json_events import apply_outcome_flags, outcome_flag_kind, outcome_flag_reads
+    outcome_raws = {raw for raw, key in header.items() if key not in COLS and raw not in flag_raws
+                    and outcome_flag_kind(raw)
+                    and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
+                    and any((rec.get(raw) or '').strip() for rec in records)}
     if ignored is not None:
         # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
         # P3-69 : colonne de technique de tir (« Shot type ») gardée dans la note des tirs (P2-191) : plus listée non lue.
@@ -2854,8 +2861,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         # Drapeau « penalty » sur une faute / exclusion (provoqué ou concédé ?) : non lu (P2-143), colonne toujours listée.
         unread_penalty = {raw for raw in flag_raws if not _flag_key(raw) and any(
             _as_bool(rec.get(raw)) and not _is_shot({'type': rec.get(type_raw) or ''}) for rec in records)}
+        # Drapeau d'issue sur un type qui ne le lit pas (faute, exclusion…) : colonne toujours listée (P1-745).
+        unread_outcome = {raw for raw in outcome_raws if any(
+            (rec.get(raw) or '').strip() and not outcome_flag_reads(rec.get(type_raw) or '') for rec in records)}
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
-                       and (raw not in flag_raws or raw in unread_penalty) and raw != receiver_extra
+                       and (raw not in flag_raws or raw in unread_penalty)
+                       and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
                        and raw not in min_sec_raws)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
@@ -2971,6 +2982,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['_erreur_colonnes'] = problem + ' — à corriger'
             elif not problem:
                 clean['situation'] = probe['situation']
+        if outcome_raws and not clean.get('_erreur_colonnes'):
+            issue, problem = apply_outcome_flags({raw: r.get(raw) for raw in outcome_raws}, clean['type'], clean['issue'])
+            if problem:
+                clean['_erreur_colonnes'] = problem + ' — à corriger'
+            else:
+                clean['issue'] = issue
         if doubled and not clean.get('_erreur_colonnes'):
             clean['_erreur_colonnes'] = (f"deux colonnes « {doubled[0]} » contradictoires (« {doubled[1][:20]} » / "
                                          f"« {doubled[2][:20]} ») — à corriger")
@@ -3081,6 +3098,16 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean['_plus_penalty'] = True
             elif type_key in EXCLUSION_DEFINITIVE_TYPES:
                 _note_head(clean, 'exclusion définitive')
+        if (clean['type'] in ('faute', 'exclusion') and clean['situation'] == 'penalty' and not clean.get('_plus_penalty')
+                and not clean.get('_erreur')):
+            # P1-746 : faute / exclusion en situation « penalty » (étiquettes JSON « Exclusion, Penalty », colonne
+            # situation) : avant, comptée comme simple faute / exclusion, le penalty perdu sans le dire. Même ambiguïté
+            # que l'issue « Penalty » (P1-743) : refusée avec la raison.
+            clean['_erreur'] = ("exclusion en situation « penalty » : exclusion ET penalty concédé, ou penalty concédé à "
+                                "la place ? — coder « exclusion + penalty » (ou deux lignes), ou le type penalty_concede "
+                                "seul" if clean['type'] == 'exclusion' else
+                                "faute en situation « penalty » : penalty concédé, ou faute ordinaire ? — coder le type "
+                                "penalty_concede, ou la faute sans situation penalty")
         if raw_type and not clean['type'] and not _PLACEHOLDER.fullmatch(raw_type) and not clean.get('_erreur'):
             # P3-405 : type écrit en symbole / émoji (« ⚽ », « ✓ ») : avant « type inconnu '' » (valeur effacée du message).
             clean['_erreur'] = (f"type illisible « {raw_type[:20]} » (symbole : écrire l'action en toutes lettres, "
