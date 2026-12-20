@@ -13433,3 +13433,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : contradiction « result: saved, tags: [Goal] » (étiquette seule non rangeable) signalée, autres drapeaux
   booléens (assist, keyPass…) listés, P3-1.
+
+
+### 2026-12-20 ~12:40–13:35 UTC (passage 409)
+- Audit : CI de main en cours (e30782a, journal 408) au départ, verte sur 3b8f154. Aucun item marqué EN COURS. P1-530
+  (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde des colonnes JOUEUSE / PASSEUSE / GARDIENNE d'un import (suggestion du passage 408 : autres drapeaux « assist »…) :
+  « Passe décisive: oui / non » et « assist: true » créditaient une passeuse « oui » / « non » ; « Gardien: oui » une
+  gardienne « oui » ; « 7/8 » une joueuse « 7/8 » ; « assist: {number: 8} » perdait la passe décisive ; objet JSON de
+  2e niveau perdu sans mention ; tir « saved: true » rejeté et « result: goal, saved: true » compté but.
+- **P1-753** drapeaux dans la colonne passeuse ; **P2-754** drapeaux d'issue propres au tir ; **P2-755** étiquette
+  seule contredisant l'issue écrite refusée ; **P1-756** drapeaux dans la colonne gardienne ; **P2-757** bonnet de la
+  passeuse (« assist number ») + objet imbriqué listé ; **P1-758** deux bonnets dans une case.
+- Tests : 22 ajoutés (1 test existant P2-748 rendu plus strict : la contradiction est refusée au lieu d'être gardée en
+  silence, l'issue écrite n'est toujours jamais remplacée) ; ciblés (analytics + import / stats / codage, ≈ 450 fichiers,
+  Python 3.13 local, `-n 8` tests purs, séquentiel tests avec base) : 2415 + 351 passés, 22 ignorés, 0 échec après chaque
+  item (1 échec intermédiaire « 3,0 » = bonnet décimal P1-151, corrigé avant commit). CI GitHub VERTE sur `agent/p1-753`,
+  `agent/p2-754`, `agent/p2-755`, `agent/p1-756` -> main en avance rapide depuis la RÉF DISTANTE (leçon 408 appliquée).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : colonne receveuse secondaire (`receiver_extra`) avec drapeaux / deux bonnets, « 0 » seul en colonne
+  passeuse (bonnet inexistant), bonnets hors 1–15 signalés, P3-1.
