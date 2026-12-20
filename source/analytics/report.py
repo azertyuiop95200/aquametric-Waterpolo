@@ -288,7 +288,7 @@ def insights(S, spatial=None):
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
         if pz.get('passes'):
-            out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}), jeu articulé autour de la #{E(pz['plaque_tournante'] or '?')}.")
+            out.append(f"{E(X['nom'])} : {pz['reussies']}/{pz['passes']} passes réussies ({p0(pz['pct'])}, au plus), jeu articulé autour de la #{E(pz['plaque_tournante'] or '?')}.")
         if c.get('tirs_localises', 0) >= 5 and c.get('buts_attendus_match') is not None:
             d = c['buts'] - c['buts_attendus_match']
             out.append(f"Finition de {E(X['nom'])} : {'+' if d >= 0 else ''}{d:.1f} but(s) par rapport au taux de réussite du match dans les mêmes zones ; "
@@ -496,7 +496,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return (f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {pz["reussies"]}/{pz["passes"]} réussies ({p0(pz["pct"])})</h3>'
                 f'{network_svg(pz, f"var(--{T})", T=T)}<p class="sub">Plaque tournante : #{E(pz["plaque_tournante"] or "?")} (passes données + reçues).</p>'
                 f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table></div>')
-    secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet).</p>'
+    secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet) ; avec le suivi, chaque joueuse est placée à sa position moyenne en attaque. Une passe ratée n\'est comptée que si l\'interception est vue : le % de passes réussies est un maximum.</p>'
                 '<div class="grid2">' + ''.join(pass_block(T, X) for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
