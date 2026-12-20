@@ -3644,6 +3644,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-785** (passage 415, entrées 1/2) Bonnet + nom à apostrophe dans la même case (« 7 O'Neil », « #7 - D’Amico ») :
+  avant joueuse « 7 O'Neil » à part de la joueuse 7 (`_CAP_NAME` exigeait 2 lettres d'affilée). Maintenant bonnet 7 nommé
+  « O'Neil ». `app_bridge._CAP_NAME` ; `tests/test_apostrophe_name_cap_p2_785.py` (2).
 - [x] **P2-784** (passage 415, entrées 1/2) Marque de gardienne COLLÉE au bonnet (« 13GK », « 1gb ») : avant joueuse
   « 13GK » à part de la gardienne 13 (P2-448 ne lisait que « 13 GK » avec espace). `app_bridge._ROLE_MARK` ;
   `tests/test_lettered_cap_p2_783.py::test_glued_goalie_mark_is_the_cap`.
