@@ -442,7 +442,49 @@ def locate_goals(rows, traj, names, events, length=25.0):
     return n
 
 
-def goalkeeper_rows(periode, resume, events, names):
+def _gk_switch(traj, names, T, nums, gt):
+    """R86 : ordre et instant du changement de gardienne d'après les étiquettes « G… » du suivi : coupure qui
+    sépare au mieux les apparitions des deux gardiennes (avant : l'une, après : l'autre). None si indécidable."""
+    letter = {v: k for k, v in (names or {}).items()}
+    pts = []
+    for r in traj or []:
+        lab = str(r.get("joueuse") or "")
+        if not lab.startswith("G") or letter.get(r.get("equipe")) != T:
+            continue
+        n = _num(lab)
+        t = _f(r.get("t_s"))
+        if n and t is not None and int(n) in nums:
+            pts.append((t, int(n)))
+    if len(pts) < 20:
+        return None
+    pts.sort()
+    a, b = sorted(nums)
+    best = None
+    for first, second in ((a, b), (b, a)):
+        before = 0
+        after = sum(1 for _, n in pts if n == second)
+        for i, (t, n) in enumerate(pts):
+            score = before + after
+            if best is None or score > best[0]:
+                best = (score, first, second, t)
+            before += n == first
+            after -= n == second
+        score = before + after
+        if score > best[0]:
+            best = (score, first, second, pts[-1][0] + 0.1)
+    score, first, second, t_sw = best
+    if score < 0.8 * len(pts):
+        return None
+    share_first = sum(1 for t, _ in pts if t < t_sw) / len(pts)
+    if share_first < 0.12:          # quelques lectures isolées : une seule gardienne, la seconde
+        return [(second, PERIOD_S, 0.0)]
+    if share_first > 0.88:
+        return [(first, PERIOD_S, 0.0)]
+    rem = max(0.0, min(PERIOD_S, PERIOD_S - gt(t_sw)))
+    return [(first, PERIOD_S, rem), (second, rem, 0.0)]
+
+
+def goalkeeper_rows(periode, resume, events, names, traj=None):
     """Entrée / sortie des gardiennes (une seule par équipe dans l'eau) -> temps de jeu des gardiennes. Deux
     gardiennes vues dans le quart-temps : partage au prorata du temps vu ; la première est celle qui est créditée
     d'un arrêt le plus tôt (sinon la n°1)."""
@@ -455,7 +497,16 @@ def goalkeeper_rows(periode, resume, events, names):
                 by.setdefault(T, {}).setdefault(int(p["numero"]), 0.0)
                 by[T][int(p["numero"])] += _f(p.get("temps_presence_s"), 0.0)
     out = []
+    gt = clock_mapper(events) if traj else None
     for T, d in by.items():
+        sw = _gk_switch(traj, names, T, set(d), gt) if traj and len(d) == 2 else None
+        if sw:
+            for n, a, b in sw:
+                out.append({"periode": periode, "chrono": _mmss(a), "equipe": T, "joueur": str(n), "type": "entree",
+                            "note": "gardienne"})
+                out.append({"periode": periode, "chrono": _mmss(b), "equipe": T, "joueur": str(n), "type": "sortie",
+                            "note": "gardienne"})
+            continue
         first = {}
         for e in sorted(events, key=_t):
             n = _num(e.get("arret_par"))
@@ -547,7 +598,7 @@ def match_coding(quarters, names=None, offsets=None):
                 v = _f(r.get("video_s"))
                 if v is not None:
                     r["video_s"] = f"{v + offsets[per]:.1f}"
-        gkr = goalkeeper_rows(per, resume, evs, names)
+        gkr = goalkeeper_rows(per, resume, evs, names, traj)
         # R84c : gardienne face à chaque tir cadré (but ou arrêt) = gardienne adverse en poste à cet instant
         spans = {}
         for r in gkr:
