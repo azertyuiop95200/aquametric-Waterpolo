@@ -682,9 +682,8 @@ def match_verify_hub(match_id: int, request: Request, db: Session = Depends(get_
     kinds = [("tir:arrêt", "Tirs arrêtés", lambda r: r.get("type") == "tir" and (r.get("issue") or "").lower() == "arrêt"),
              ("tir", "Tous les tirs", lambda r: r.get("type") == "tir"),
              ("passe", "Passes", lambda r: r.get("type") == "passe"),
-             ("perte", "Pertes de balle", lambda r: r.get("type") == "perte"),
-             ("interception", "Interceptions", lambda r: r.get("type") == "interception"),
-             ("contre", "Contres", lambda r: r.get("type") == "contre")]
+             ("perte/interception", "Pertes de balle et interceptions", lambda r: r.get("type") == "perte/interception"),
+             ("tir:contré", "Tirs contrés (contres)", lambda r: r.get("type") == "tir" and (r.get("issue") or "").lower() == "contré")]
     head = "".join(f"<th>{_e(_quarter_label(j, i))}</th>" for i, j in enumerate(jobs))
     body = ""
     tot_j = tot_ok = 0
