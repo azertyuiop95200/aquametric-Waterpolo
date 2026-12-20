@@ -366,6 +366,9 @@ def locate_goals(rows, traj, names, events, length=25.0):
             idx.setdefault(int(t * 2), []).append(r)
     n = 0
     for g in rows:
+        if g.get("type") == "tir" and g.get("situation") == "penalty" and not g.get("x"):
+            g["x"], g["y"] = "5.00", "10.00"        # penalty : tiré sur la ligne des 5 m, face au but
+            continue
         if g.get("type") != "tir" or g.get("issue") != "but" or g.get("x") or g.get("situation") == "penalty":
             continue
         T, t = g["equipe"], _f(g.get("video_s"))
