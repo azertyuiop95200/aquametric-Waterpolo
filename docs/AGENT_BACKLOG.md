@@ -13755,3 +13755,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : même sonde bonnet + nom sur les colonnes passeuse / gardienne séparées et le roster (feuille de match), P3-1.
+
+
+### 2026-12-20 ~20:40–21:30 UTC (passage 417)
+- Audit : CI de main en cours (700a71f) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde suggérée au passage 416 (bonnet + nom dans les colonnes passeuse / gardienne et la feuille de totaux) : cases
+  combinées toutes justes (passeuse, gardienne, feuille de totaux). Deux VRAIS défauts trouvés ailleurs : colonne NOM séparée
+  de la feuille de totaux jamais nettoyée (P2-792) et nom seul + marque de rôle = joueuse à part (P2-793).
+- **P2-792** `check_cap_name` partagé actions / feuille de totaux ; **P2-793** marque de rôle retirée d'un nom seul.
+- Tests : 7 ajoutés (2 fichiers) ; ciblés purs analytics / import (433 fichiers, `-n 8`) : 2523 passés, 22 ignorés, 0 échec ;
+  tests avec base touchant import CSV / feuilles (156 fichiers) : 705 passés. CI GitHub VERTE sur `agent/p2-792` et
+  `agent/p2-793` -> main en avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : relecture d'un import réel multi-fichiers (actions + totaux + feuille d'équipe) dans Chromium pour vérifier
+  l'affichage des « points à vérifier » de la feuille, P3-1.
