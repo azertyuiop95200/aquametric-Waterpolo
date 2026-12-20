@@ -3401,7 +3401,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   qu'avant. Essai écarté : seuil de fusion même couleur en rayons au lieu de 17 px (+0,5 fausse tête / image : bord
   clair sous le visage). Limite restante : deux bonnets de même couleur SÉPARÉS mais à < 17 px (petits bonnets
   lointains de 6 px de rayon à ~2,6 rayons) restent fusionnés, comme avant.
-- [~] **P1-716 Tirs rejetés à l'import : réussite au tir SURESTIMÉE sans le dire** (passage 397, sonde de bout en bout
+- [x] **P1-716 Tirs rejetés à l'import : réussite au tir SURESTIMÉE sans le dire** (passage 397, sonde de bout en bout
   `/stats/import/new` + Chromium, 65 lignes réalistes). Un tir d'issue ambiguë (« raté » : arrêté ou hors cadre ?, P2-130)
   est rejeté (correct : jamais deviné), mais il manque alors au nombre de tirs ET à la réussite : 7 buts sur 12 tirs
   affichés « 70 % » (vrai : 58 %) ; le rapport ne disait que « 14 lignes rejetées ». (a) FAIT : `app_bridge.rejected_shots`
@@ -3412,6 +3412,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   inconnue) — touche `events.SHOT_ISSUES` et ~60 usages de `arret` / `hors_cadre` (cadrage, gardiennes, zones, xG,
   cohérence, codage) : à faire par étapes ; ou au minimum marquer « Réussite au tir % » de l'équipe concernée comme
   surestimée dans le Comparatif et les Points clés.
+  (b) FAIT passage 398 (variante minimale sûre) : `report.shots_rejected_notes` + meta `tirs_non_marques_rejetes`
+  (`match_stats_routes._rejected_unscored_shots`, seulement tant que la révision du codage = celle de l'import) :
+  Comparatif « Réussite au tir % (surestimée : tirs rejetés) » / « Tirs (sans les tirs rejetés) » + note par équipe
+  « En les comptant : 7/14 = 50 % (affiché : 7/12 = 58 %) », même phrase en tête des Points clés. Rien pour une équipe
+  sans but (0 % reste 0 %). 3 tests ajoutés. Reste éventuel (P2) : réussite par JOUEUSE de la tireuse rejetée, et
+  issue « inconnue » de première classe dans `events` (cadrage partiel) — non fait, l'avertissement suffit à la justesse.
 - [~] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** (passage 363, constaté ; PARTIEL passages 364 et 365, voir ci-dessous) Deux
   joueuses à bonnet blanc l'une derrière l'autre (1,2 à 2,6 rayons d'écart), image JPEG qualité 70–85 : souvent 0
   bonnet détecté (ni l'une ni l'autre), avant comme après P1-643 ; un bonnet blanc seul est vu. Cause probable : le
@@ -12940,3 +12946,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P1-716 (b) (tir « non marqué » compté comme tentative, cadrage partiel).
+
+
+### 2026-12-20 ~01:40– UTC (passage 398)
+- Audit : CI de main verte (0700ff0). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **P1-716 (b)** : réussite au tir marquée surestimée sur place (Comparatif + Points clés) avec la valeur corrigée.
+- Tests : 3 ajoutés ; ciblés rapport / import (134 + 7 passés) ; suite complète : CI GitHub sur `agent/p1-716b`.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
