@@ -1933,7 +1933,13 @@ async def coding_import(
                 if team_sheet is None:
                     raise HTTPException(400, detail=why[:1500])
             team_sheet_label, sources = label, []
-    leftover = [n for n in declared_periods if n not in box_period_files] if team_sheet is None else []
+    # P2-798 : tableau d'équipes d'une période DÉCLARÉE importé AVEC des actions : pris en charge plus bas (somme
+    # P1–P4), plus refusé (avant : 400 « seulement sans actions codées », alors que le refus des tableaux aux scores
+    # différents conseillait justement de déclarer la période de chaque fichier).
+    side_declared = ({n for n, raw in sources if n in declared_periods and _read_team_sheet_source(raw, aliases)
+                      is not None} if team_sheet is None else set())
+    leftover = ([n for n in declared_periods if n not in box_period_files and n not in side_declared]
+                if team_sheet is None else [])
     if leftover:
         raise HTTPException(400, detail="Période déclarée par fichier : seulement pour des tableaux de totaux par "
                                         "équipe importés sans actions codées, ou des feuilles de totaux par joueuse ("
@@ -2019,14 +2025,24 @@ async def coding_import(
         if sheet is not None:
             side_sheets.append((name, sheet))
     side_sheet = side_sheet_label = side_sheet_why = None
+    side_periods = {n: declared_periods[n] for n, _ in side_sheets if n in declared_periods}
     if side_sheets:
         side_sheet_label = " + ".join(n for n, _ in side_sheets)
         read = list(side_sheets)
+        if side_periods:
+            # P2-798 : tableaux d'équipes PAR PÉRIODE déclarée, à côté des actions : additionnés seulement si P1–P4
+            # sont toutes là (même règle que sans actions) ; sinon non enregistrés, dit (les actions restent importées).
+            summed, why = team_sheet_mod.sum_periods([(n, side_periods[n], s) for n, s in side_sheets
+                                                      if n in side_periods])
+            read = ([("tableaux par période", summed)] if summed is not None else []) + [
+                (n, s) for n, s in side_sheets if n not in side_periods]
+            if summed is None:
+                side_sheet_why, read = why, []
         if mode == "ajouter" and _team_sheet(db, match):
             read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
         if len(read) == 1:
             side_sheet = read[0][1]
-        else:
+        elif read:
             side_sheet, side_sheet_why = team_sheet_mod.merge(read)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
@@ -2043,11 +2059,25 @@ async def coding_import(
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),
                                                            file_team=file_team, time_column=time_column,
-                                                           swapped_files=swap_names)
+                                                           swapped_files=swap_names, sheet_periods=side_periods)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     finally:
         REJECTED_ROWS.reset(_sink)
+    if side_sheet is not None and not side_periods and len(side_sheets) >= 2:
+        from analytics.events import SHOOTOUT as _SHOOTOUT
+        # P2-798 : plusieurs tableaux d'équipes NON déclarés au même score, réunis comme tableaux du match complet —
+        # mais si leur SOMME est exactement le score codé (et pas leur score commun), ce sont très probablement des
+        # tableaux de période (ex. 1 – 0 à chaque période, 4 – 0 codé) : rien n'est enregistré ni additionné, la
+        # question est posée (déclarer la période de chaque fichier).
+        coded = {T: sum(1 for e in parsed if e.get("type") == "tir" and e.get("issue") == "but"
+                        and e.get("equipe") == T and e.get("situation") != _SHOOTOUT) for T in ("A", "B")}
+        total = {T: sum(s[T]["buts"] for _, s in side_sheets) for T in ("A", "B")}
+        if total == coded and coded != {T: side_sheet[T]["buts"] for T in ("A", "B")}:
+            side_sheet = None
+            side_sheet_why = (f"{len(side_sheets)} tableaux au même score {team_sheet_mod.score(side_sheets[0][1])} "
+                              f"dont la somme ({total['A']} – {total['B']}) est le score codé : tableaux par période ? "
+                              "Rien n'est additionné ni choisi : déclarer la période de chaque fichier puis réimporter.")
     from analytics.app_bridge import rejected_shots
     shots_rejected = rejected_shots(errors, raw_rows)  # P1-716
     recode = []

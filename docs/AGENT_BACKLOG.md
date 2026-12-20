@@ -3644,6 +3644,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-798** (passage 419, entrée 2) Tableaux d'équipes PAR PÉRIODE importés avec les fichiers d'actions
+  (actions_q1…q4 + equipes_q1…q4). Avant : période déclarée -> 400 « seulement sans actions codées » (alors que le
+  refus « scores différents » conseillait de la déclarer) ; tableaux de période au MÊME score (1 – 0 chacun) réunis
+  sans un mot comme LE tableau du match (1 – 0 enregistré, 4 – 0 codé). Maintenant : périodes déclarées additionnées
+  (P1–P4 exigées, sinon non enregistré et dit, actions importées quand même), chaque tableau contrôlé contre les buts
+  codés de SA période (`team_sheet_conflicts(..., sheet_periods)`) ; tableaux non déclarés au même score dont la somme
+  est exactement le score codé : non enregistrés, question posée. `match_stats_routes.py`, `analytics/app_bridge.py`,
+  `tests/test_team_sheets_by_period_with_actions_p2_798.py` (5 tests).
 - [x] **P2-797** (passage 418, entrées 1/2) Page résultat d'un match codé + tableau d'équipes : le tableau n'y était pas
   mentionné (seulement quand il était seul). Maintenant `#teamSheetWithCoding` : score tel qu'importé, écart avec le
   score codé signalé, lien vers `#tableauEquipes`. Test ajouté à `tests/test_team_sheet_with_actions_p2_794.py`.

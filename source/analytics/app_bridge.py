@@ -2981,10 +2981,11 @@ def _period_team_sheet(table, aliases=None):
     return {'A': sum(v['A'] for v in periods.values()), 'B': sum(v['B'] for v in periods.values()), 'periodes': periods}
 
 
-def team_sheet_conflicts(sheets, kept):
+def team_sheet_conflicts(sheets, kept, sheet_periods=None):
     """P2-408 : écart entre le score d'une feuille « Bilan » par équipe et les buts codés (hors tirs au but).
     Rien n'est corrigé : l'écart est dit. Aucun tir codé : rien à contrôler. Équipe sans aucune action codée (codage
-    d'une seule équipe) : seule l'autre équipe est contrôlée."""
+    d'une seule équipe) : seule l'autre équipe est contrôlée. P2-798 : feuille d'une période DÉCLARÉE
+    (``sheet_periods`` {nom de fichier: période}) : comparée aux seuls buts codés de cette période."""
     if not sheets or not any(r.get('_tir') for r in kept if not r.get('_tab')):
         return []
     def period(r):
@@ -2997,6 +2998,17 @@ def team_sheet_conflicts(sheets, kept):
     active = {T for T in ('A', 'B') if any(r.get('_equipe') == T and not r.get('_tab') for r in kept)}
     out = []
     for label, sheet in sheets:
+        only = (sheet_periods or {}).get(str(label).split(' › ')[0])
+        if only:
+            got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) == only)
+                   for T in ('A', 'B')}
+            gaps = [T for T in sorted(active) if sheet[T] != got[T]]
+            if gaps:
+                name = f'P{only}' if only <= 4 else f'Prol. {only - 4}'
+                out.append(f"{label} : tableau de totaux par équipe déclaré {name} — buts du tableau A {sheet['A']} – "
+                           f"{sheet['B']} B, buts codés en {name} A {got['A']} – {got['B']} B : écart pour l'équipe "
+                           f"{' et '.join(gaps)} (but manquant, en trop ou mal attribué ?) — à vérifier")
+            continue
         gaps = [T for T in sorted(active) if sheet[T] != coded[T]]
         details = []
         for p, score in sorted((sheet.get('periodes') or {}).items()):
@@ -4235,8 +4247,11 @@ def _merge_assists(out):
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
                     scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None,
-                    swapped_files=None):
+                    swapped_files=None, sheet_periods=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
+
+    ``sheet_periods`` (P2-798) : {nom de fichier: période} des tableaux de totaux par équipe d'UNE période déclarée,
+    importés à côté des actions : leur score est contrôlé contre les buts codés de cette période seulement.
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
     lignes analysées, erreurs détaillées par fichier, nombre de doublons ignorés).
@@ -4387,7 +4402,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _flag_swapped_teams(kept, conflicts)
     if conflicts is not None:
         conflicts.extend(score_column_conflicts(kept))
-        conflicts.extend(team_sheet_conflicts(team_sheets, kept))
+        conflicts.extend(team_sheet_conflicts(team_sheets, kept, sheet_periods))
     _join_name_only_players(kept, roster, conflicts)
     for row in kept:
         team = str(row.get('equipe', '')).upper()
