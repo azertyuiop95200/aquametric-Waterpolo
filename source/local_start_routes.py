@@ -538,6 +538,7 @@ def reread_attack_ends(match_id: int, request: Request, db: Session = Depends(ge
             from tracking3d import ball_learn
             from tracking3d.refine_ball import ground_track, read_action, scan
             from tracking3d.to_coding import attack_phases, unexplained_ends
+            from tracking3d_routes import _video_path
             import csv as _csv
             plan = []
             for job in jobs:
