@@ -3644,6 +3644,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-800** (passage 419, entrée 2) Pré-lecture du formulaire : tableaux d'équipes aux scores différents posés À
+  CÔTÉ de fichiers d'actions -> `periode_a_preciser` posée aussi (avant : jamais, refus dit seulement après l'envoi ;
+  l'import accepte maintenant la période déclarée, P2-798). Assertion « mixte -> [] » de
+  `tests/test_stats_preview_team_periods_p2_731.py` mise à jour (comportement voulu changé, pas affaibli) + cas « un seul
+  tableau -> aucune question ». Reste : tableaux de période au MÊME score à côté des actions -> question seulement
+  après l'import (la pré-lecture ne compte pas les buts codés).
 - [x] **P2-799** (passage 419, entrées 1/2) Classeur Excel « Actions » + « Équipes » / « Bilan » : la feuille de totaux
   par équipe ne servait qu'au contrôle du score puis disparaissait sans un mot (même tableau en CSV séparé : enregistré
   depuis P2-794). Maintenant `_workbook_team_sheets` (libellé « fichier.xlsx › feuille », comme la fusion) : enregistrée

@@ -2254,8 +2254,10 @@ def _team_sheets_needing_period(sources, aliases, declared):
     entre eux : tableaux de périodes ?). Même lecture que l'import (``_read_team_sheet_source`` + ``team_sheet.merge``) ;
     rien n'est choisi : seule la question est posée."""
     read = [(name, _read_team_sheet_source(raw, aliases)) for name, raw in sources]
-    if not all(sheet is not None for _, sheet in read):
-        return []  # l'import ne lit les tableaux d'équipes que si TOUS les fichiers en sont
+    # P2-798 : tableaux d'équipes importés À CÔTÉ de fichiers d'actions : l'import les lit aussi (P2-794) et accepte
+    # désormais leur période déclarée -> même question (avant : jamais posée, l'import disait seulement après coup
+    # « non enregistré — déclarer la période de chaque fichier »).
+    read = [(n, s) for n, s in read if s is not None]
     undeclared = [(n, s) for n, s in read if n not in declared]
     if not undeclared:
         return []  # tout est déclaré : un refus éventuel (période manquante) est dit par l'import lui-même

@@ -41,9 +41,13 @@ def test_team_sheets_with_different_scores_ask_their_period():
     declared = client.post("/stats/import/preview", files=_files(("q1.csv", P1), ("q2.csv", P2)),
                            data={"periodes_fichiers": ["q1.csv=1", "q2.csv=2"]}).json()
     assert declared["periode_a_preciser"] == []
-    # un fichier d'actions parmi eux : l'import ne lit pas les tableaux comme tableaux d'équipes -> pas cette question
+    # P2-798 : un fichier d'actions parmi eux : l'import lit aussi les tableaux d'équipes posés à côté (P2-794) et
+    # accepte leur période déclarée -> même question (avant P2-798 : jamais posée, refus seulement après l'envoi)
     mixed = client.post("/stats/import/preview", files=_files(("q1.csv", P1), ("q2.csv", P2), ("act.csv", ACTIONS)))
-    assert mixed.json()["periode_a_preciser"] == []
+    assert mixed.json()["periode_a_preciser"] == ["q1.csv", "q2.csv"]
+    # un seul tableau à côté des actions : aucune question
+    one = client.post("/stats/import/preview", files=_files(("q1.csv", P1), ("act.csv", ACTIONS)))
+    assert one.json()["periode_a_preciser"] == []
 
 
 def test_preview_matches_the_import_refusal_and_acceptance():
