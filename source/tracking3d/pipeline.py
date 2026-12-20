@@ -980,7 +980,7 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
         try:   # R70 : effectif construit sur le raisonnement 3D (lectures enregistrées, sinon relues dans la vidéo)
             from tracking3d import identity as _identity
             cache = out / "lectures_numeros.json"
-            reads = c.get("lectures")
+            reads = None if reread else c.get("lectures")     # R89b : relire = nouveau lecteur, même si l'étape a des lectures
             if reads:
                 tid2pid = {t: pid for pid, p in players.items() for t in p.get("track_ids", [])}
                 reads = [dict(r, pid=tid2pid.get(r["track"])) for r in reads if tid2pid.get(r.get("track")) is not None]
