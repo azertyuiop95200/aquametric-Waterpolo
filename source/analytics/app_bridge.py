@@ -2897,7 +2897,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             _as_bool(rec.get(raw)) and not _is_shot({'type': rec.get(type_raw) or ''}) for rec in records)}
         # Drapeau d'issue sur un type qui ne le lit pas (faute, exclusion…) : colonne toujours listée (P1-745).
         unread_outcome = {raw for raw in outcome_raws if any(
-            (rec.get(raw) or '').strip() and not outcome_flag_reads(rec.get(type_raw) or '') for rec in records)}
+            (rec.get(raw) or '').strip() and not outcome_flag_reads(rec.get(type_raw) or '', raw) for rec in records)}
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
                        and (raw not in flag_raws or raw in unread_penalty)
                        and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra

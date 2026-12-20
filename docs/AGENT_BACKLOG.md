@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-752** (passage 408, entrées 1/2, JSON et CSV) Drapeaux « shootout / penaltyShootout: true » : avant, colonne
+  non lue et le tir au but compté dans le SCORE du match ; maintenant situation « tirs_au_but » (hors score, prioritaire sur
+  « penalty: true », contradiction avec une situation écrite rejetée). « ownGoal / isOwnGoal / csc: true » : avant, but
+  compté à l'équipe de la ligne ; maintenant même refus que le type « but contre son camp » (P2-360) ; faux = rien.
+  `tests/test_shootout_own_goal_flags_p1_752.py` (6).
 - [x] **P2-751** (passage 408, entrées 1/2, JSON et CSV) Colonne « Sous-type » / « Subtype » / « Qualifier » /
   « Detail » (`SUBTYPE_HEADERS`) : avant, non lue — « type: Shot, subtype: Penalty » = but compté en jeu placé,
   « Exclusion / Brutality » = simple exclusion (penalty perdu). Valeur lue comme situation, sinon issue / nature

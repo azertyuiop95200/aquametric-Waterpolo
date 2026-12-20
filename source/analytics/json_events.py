@@ -35,8 +35,11 @@ FLAG_SITUATIONS = {
     **{k: 'superiorite' for k in ('powerplay', 'manup', 'extraman', 'superiority', 'superiorite', 'manadvantage')},
     **{k: 'inferiorite' for k in ('penaltykill', 'mandown', 'shorthanded', 'inferiority', 'inferiorite')},
     **{k: 'contre_attaque' for k in ('counterattack', 'fastbreak', 'contreattaque', 'counter')},
+    # P1-752 : tir de la séance de tirs au but (« shootout: true ») : avant, colonne non lue et le but compté dans le score
+    # du match. Prioritaire sur « penalty: true » (un tir au but est un penalty de la séance).
+    **{k: 'tirs_au_but' for k in ('shootout', 'penaltyshootout', 'tirsaubut', 'seancedetirsaubut', 'shootoutshot')},
 }
-_EVEN_SITUATIONS = ('jeu_place', 'superiorite', 'inferiorite', 'contre_attaque')
+_EVEN_SITUATIONS = ('jeu_place', 'superiorite', 'inferiorite', 'contre_attaque', 'tirs_au_but')
 TAG_KEYS = ('tags', 'tag', 'labels', 'etiquettes', 'étiquettes', 'descriptors', 'qualifiers', 'codes', 'keywords')
 _TAG_GROUPS = ('type', 'issue', 'situation')
 _LIST_KEYS = ('events', 'actions', 'evenements', 'événements', 'instances', 'data', 'rows', 'items', 'records')
@@ -325,6 +328,8 @@ def _apply_flags(item, line, sit_col, boolish=None):
                 flags.setdefault(FLAG_SITUATIONS.get(flag, 'penalty'), []).append(key)
     if not flags:
         return None
+    if 'tirs_au_but' in flags:
+        flags.pop('penalty', None)
     if 'penalty' in flags and len(flags) == 2:
         flags = {'penalty': flags['penalty']}
     if len(flags) > 1:
@@ -506,6 +511,9 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
 # codage (les refus existants s'appliquent : perte « gagnée » = sens à préciser, interception ratée non comptée…) ;
 # une issue écrite qui contredit le drapeau, ou deux drapeaux contraires, rejettent l'action (jamais tranché).
 GOAL_FLAGS = ('goal', 'scored', 'isgoal', 'butmarque')
+# P1-752 : « ownGoal: true » : même refus que le type « but contre son camp » (P2-360 : équipe de la ligne = celle qui
+# marque contre son camp ou celle qui en bénéficie ? jamais deviné) ; avant, but compté à l'équipe de la ligne.
+OWN_GOAL_FLAGS = ('owngoal', 'butcontresoncamp', 'contresoncamp', 'csc', 'autogoal')
 POSITIVE_FLAGS = ('success', 'successful', 'succeeded', 'won', 'win', 'reussi', 'reussie', 'reussite', 'accurate')
 NEGATIVE_FLAGS = ('failed', 'fail', 'failure', 'unsuccessful', 'missed', 'miss', 'lost', 'inaccurate', 'echec',
                   'echoue')
@@ -531,6 +539,8 @@ def outcome_flag_kind(name):
                       compact[3:] if compact.startswith('was') else None):
         if not candidate:
             continue
+        if candidate in OWN_GOAL_FLAGS:
+            return 'own'
         if candidate in GOAL_FLAGS:
             return 'goal'
         if candidate in POSITIVE_FLAGS:
@@ -540,9 +550,11 @@ def outcome_flag_kind(name):
     return None
 
 
-def outcome_flag_reads(type_value):
+def outcome_flag_reads(type_value, column=None):
     """Vrai si le type de l'action fait lire les drapeaux d'issue (sinon la colonne reste listée non lue)."""
     from analytics.app_bridge import TYPE_SYNONYMS, _vocab
+    if column is not None and outcome_flag_kind(column) == 'own':
+        return True  # lu sur toute action (vrai = refus)
     return _is_shot({'type': type_value or ''}) or _vocab(type_value or '', TYPE_SYNONYMS) in _OUTCOME_TYPES
 
 
@@ -555,6 +567,10 @@ def apply_outcome_flags(values, type_value, issue_value):
         if kind and flag is not None:
             flags.append((str(name).strip(), kind, flag))
     issue = issue_value or ''
+    if any(k == 'own' and v for _n, k, v in flags):
+        from analytics.app_bridge import UNCOUNTED_TYPES
+        return issue, UNCOUNTED_TYPES['own_goal']
+    flags = [f for f in flags if f[1] != 'own']
     if not flags:
         return issue, None
     shown = ', '.join(f'{n}: {"true" if v else "false"}' for n, _k, v in flags)[:60]
