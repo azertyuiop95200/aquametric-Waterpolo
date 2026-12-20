@@ -13030,3 +13030,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde Chromium du formulaire Tracking 3D sans fichier (JS `required`), export .zip d'un match multi-parties.
+
+
+### 2026-12-20 ~03:40–04:25 UTC (passage 400)
+- Audit : CI de main verte (ebf4e3a) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes : export .zip d'un match vidéo en 2 parties (analyse réelle) -> contenu juste ; formulaire Tracking 3D en
+  Chromium 360 px (match à vidéo importée : fichier facultatif, envoi sans fichier -> réglages ; sans match : `required`
+  bloque l'envoi) -> aucun défaut, aucune erreur JS, pas de débordement ; mélange vidéos / fichiers de stats -> lacunes.
+- **P3-721** : README 07_statistiques sans donnée -> « ne repose sur aucune donnée ».
+- **P2-722** : .csv / .xlsx déposé parmi les vidéos de Nouvelle analyse -> importé comme stats (avant : refus, rien créé).
+- **P3-723** (+ b) : vidéo choisie parmi les stats, ou stats choisies comme vidéo d'un match existant -> refus qui dit
+  où choisir le fichier.
+- Tests : 7 ajoutés ; ciblés import / vidéo / stats : 727 passés, 22 ignorés ; suite complète locale : 4663 passés,
+  4 échecs environnementaux connus (rapidocr) ; CI GitHub VERTE sur `agent/p3-721`, `agent/p2-722`, `agent/p3-723`,
+  `agent/p3-723b` -> main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sonde Chromium du formulaire Nouvelle analyse (vidéo + stats ensemble, mode téléphone), P3-1.
