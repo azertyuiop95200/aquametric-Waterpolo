@@ -2839,6 +2839,16 @@ def _assist_flag(value, digits=False):
 
 
 _TWO_CAPS = re.compile(r'\s*#?\d{1,2}\s*(?:[,/&+;|]|-|\bet\b|\band\b|\by\b)\s*#?\d{1,2}\s*', re.I)
+# P1-761 : deux joueuses NOMMÉES dans une case (« Dupont / Martin », « Dupont & Martin », « Dupont et Martin »). La
+# virgule n'en fait pas partie (« Dupont, M. » = nom, initiale) ni « y » (double nom espagnol « García y López »).
+_NAME_SPLIT = re.compile(r'\s*[/&+|;]\s*|\s+(?:et|and)\s+', re.I)
+
+
+def _two_names(value):
+    parts = _NAME_SPLIT.split(value or '')
+    return len(parts) == 2 and all(re.search(r'[^\W\d_]{2}', p) for p in parts)
+
+
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
@@ -3159,17 +3169,19 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if named and not clean['_nom_joueur2'] and not named.isdigit() and not _PLACEHOLDER.fullmatch(named):
             clean['_nom_joueur2'] = named  # P2-757
         for key in ('joueur', 'joueur2', 'gardienne'):
-            if _TWO_CAPS.fullmatch(clean[key] or '') and not re.fullmatch(r'\s*\d{1,2},0+\s*', clean[key]):
+            if (_TWO_CAPS.fullmatch(clean[key] or '') and not re.fullmatch(r'\s*\d{1,2},0+\s*', clean[key])
+                    or _two_names(clean[key])):
                 # P1-758 : deux bonnets dans une case (« 7/8 », « 7, 8 », « 7 et 8 ») : avant, une joueuse « 7/8 »
                 # inventée (buteuse du tableau des joueuses, passe décisive créditée à « 8, 9 »). L'action est gardée
                 # (score juste), la case n'est attribuée à personne (jamais tranché) et la note le dit.
                 role = {'joueur': 'joueuse', 'joueur2': 'passeuse', 'gardienne': 'gardienne'}[key]
-                mention = f"deux bonnets « {clean[key][:12]} » : {role} non attribuée"
+                what = 'deux joueuses' if _two_names(clean[key]) else 'deux bonnets'  # P1-761
+                mention = f"{what} « {clean[key][:24]} » : {role} non attribuée"
                 clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
                 clean[key] = ''
                 clean[{'joueur': 'nom', 'joueur2': '_nom_joueur2', 'gardienne': 'nom_gardienne'}[key]] = ''
                 if ignored is not None and mains.get(key):
-                    label = f"{mains[key].strip()[:20]} (2 bonnets / case)"
+                    label = f"{mains[key].strip()[:20]} ({'2 noms' if what == 'deux joueuses' else '2 bonnets'} / case)"
                     if label not in ignored:
                         ignored.append(label)
             clean[key] = _cap_label(clean[key])

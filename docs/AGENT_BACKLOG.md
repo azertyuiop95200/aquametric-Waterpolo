@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-761** (passage 410, entrées 1/2, CSV et JSON) Deux joueuses NOMMÉES dans une case (« Dupont / Martin »,
+  « Dupont & Martin », « Dupont et Martin », gardienne « Martin/Leroy ») : avant, joueuse « Dupont / Martin » inventée
+  (tableau des joueuses, arrêts d'une gardienne « Martin/Leroy »). Même traitement que P1-758 : action gardée, case non
+  attribuée, note « deux joueuses … », colonne listée « (2 noms / case) ». Restent un seul nom : « Dupont, M. »,
+  « García y López », « Jean-Marie Dupont », « 7 / Dupont ». `app_bridge._two_names` ;
+  `tests/test_two_names_in_one_cell_p1_761.py` (3).
 - [x] **P1-759** (passage 410, entrées 1/2, CSV et JSON) Colonne RECEVEUSE secondaire (fichier avec passeuse ET
   receveuse, P2-228) remplie de drapeaux (« Receveuse: oui / non », « x », 0 / 1) : avant, receveuse « oui » / « non »
   inventée (réseau de passes, passes reçues). Maintenant jamais copiée ; « oui » noté « receveuse signalée (non notée) »
