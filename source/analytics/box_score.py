@@ -628,6 +628,15 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 raw['nom'] = cell_name  # P1-153 : « 7 Dupont » = bonnet 7, nom Dupont
             if _empty_cell(raw.get('nom')):
                 raw['nom'] = ''
+            elif raw.get('nom') and not cell_name and player.isdigit():
+                # P2-792 : colonnes bonnet + nom SÉPARÉES, nom « Dupont #7 » / « 7 Dupont » / « Dupont (C) » / « GK » : avant,
+                # joueuse nommée ainsi (autre nom que « Dupont » de la feuille d'actions) ; « Dupont (9) » à côté du
+                # bonnet 7 nommait le bonnet 7 sans mention. Même règle que l'import d'actions (P2-767).
+                from analytics.app_bridge import check_cap_name
+                kept, mention = check_cap_name(player, raw['nom'], 'joueuse')
+                raw['nom'] = kept
+                if mention and warnings is not None:
+                    warnings.append(f'{label}, ligne {n} : {mention}.')
             if player and not raw['nom'] and _NAME_NOT_CAP.search(player) and not any(c.isdigit() for c in player):
                 # P2-466 : colonne « Player » / « Joueuse » / « Spieler » SANS colonne bonnet, remplie de noms : avant, le
                 # nom était pris pour un BONNET (« bonnet Dupont », nom vide) — jamais relié à la même joueuse écrite

@@ -1594,6 +1594,44 @@ def _lettered_cap_name(raw):
     return None
 
 
+# P2-792 : marque de rôle seule dans la colonne NOM (« Dupont (C) », « Dupont GK », « Dupont* », « GK ») à côté d'un bonnet :
+# avant, joueuse nommée « Dupont (C) » / « GK » (deux noms pour une même joueuse entre fichiers, gardienne nommée « GK »).
+_NAME_ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*'
+                             r'|\s+(?:gk|goalie|goalkeeper|gardienne?))$', re.I)
+_ROLE_ONLY_NAME = re.compile(r'^\(?\s*(?:c|cap|capt|capitaine|captain|gk|gb|gdb|goalie|goalkeeper|gardienne?)\s*\.?\s*\)?$', re.I)
+
+
+def check_cap_name(cap, name, role='joueuse'):
+    """Nom lu dans une colonne « nom » à côté du bonnet ``cap`` -> (nom retenu, mention à vérifier ou '').
+
+    « (7) Dupont » / « Dupont #7 » à côté du bonnet 7 -> « Dupont » (P2-767) ; bonnet ou nombre CONTRAIRE (« Dupont (9) »,
+    « Dupont 9 » à côté du bonnet 7) ou deux noms (« Dupont / Martin ») -> nom écarté, mention (P2-767, P2-772, P1-766) ;
+    marque de rôle (« Dupont (C) », « GK ») retirée (P2-792). Partagé par l'import d'actions et les feuilles de totaux."""
+    name = ' '.join(str(name or '').split())
+    if not name or not cap:
+        return name, ''
+    if _ROLE_ONLY_NAME.fullmatch(name):
+        return '', ''
+    stripped = _NAME_ROLE_MARK.sub('', name).strip()
+    if stripped and stripped != name and re.search(r'[^\W\d_]', stripped):
+        name = stripped
+    if _two_names(name):
+        return '', f"deux noms « {name[:24]} » pour le bonnet {cap} : nom de la {role} non retenu"
+    split_cap, rest = split_cap_name(name)
+    bare = None if rest or _cap_label(name).isdigit() else _NAME_NUMBER.match(name)  # « Joueuse 7 » : P2-769
+    if bare:
+        # P2-772 : colonne nom « Dupont 7 » (nom puis nombre sans marque) à côté du bonnet 7 : avant, la joueuse
+        # s'appelait « Dupont 7 » ; à côté du bonnet 9, nom « Dupont 7 » donné au bonnet 9 sans mention.
+        split_cap, rest = str(int(bare.group('cap'))), bare.group('name').strip()
+    if rest and split_cap.isdigit() and str(cap).isdigit():
+        if split_cap != str(cap):
+            # P2-767 : bonnet 7 mais nom « (9) Dupont » : contradiction jamais tranchée, le nom est écarté.
+            return '', (f"bonnet {cap} mais nom « {name[:24]} » ({'nombre' if bare else 'bonnet'} {split_cap}) : "
+                        f"nom de la {role} non retenu, à vérifier")
+        return rest, ''  # P2-767 : « (7) Dupont » à côté du bonnet 7 -> « Dupont »
+    return name, ''
+
+
 def _cap_label(value):
     """Bonnet écrit « #4 », « 04 », « N°4 », « No. 4 », « Cap 4 » -> « 4 » (P1-50) : sinon une même joueuse
     apparaissait sur deux lignes (« #4 » et « 4 ») quand les fichiers viennent d'outils différents. Un nom ou une
@@ -3359,28 +3397,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             name = ' '.join(str(clean.get(name_key) or '').split())
             if not name or not clean.get(cap_key):
                 continue
-            mention = ''
-            if _two_names(name):
-                # P1-766 : colonne « nom » à DEUX noms (« Dupont / Martin ») à côté d'un bonnet : avant, le bonnet 7 était
-                # nommé « Dupont / Martin » (nom inventé dans le tableau des joueuses). Le bonnet reste, le nom est écarté.
-                mention = f"deux noms « {name[:24]} » pour le bonnet {clean[cap_key]} : nom de la {role} non retenu"
-            else:
-                cap, rest = split_cap_name(name)
-                bare = None if rest or _cap_label(name).isdigit() else _NAME_NUMBER.match(name)  # « Joueuse 7 » : P2-769
-                if bare:
-                    # P2-772 : colonne nom « Dupont 7 » (nom puis nombre sans marque) à côté du bonnet 7 : avant, la joueuse
-                    # s'appelait « Dupont 7 » ; à côté du bonnet 9, nom « Dupont 7 » donné au bonnet 9 sans mention.
-                    cap, rest = str(int(bare.group('cap'))), bare.group('name').strip()
-                if rest and cap.isdigit() and clean[cap_key].isdigit():
-                    if cap != clean[cap_key]:
-                        # P2-767 : bonnet 7 mais nom « (9) Dupont » : contradiction jamais tranchée, le nom est écarté.
-                        mention = (f"bonnet {clean[cap_key]} mais nom « {name[:24]} » ({'nombre' if bare else 'bonnet'} {cap}) : "
-                                   f"nom de la {role} non retenu, à vérifier")
-                    else:
-                        clean[name_key] = rest  # P2-767 : « (7) Dupont » à côté du bonnet 7 -> « Dupont »
+            kept, mention = check_cap_name(clean[cap_key], name, role)
+            if kept != name:
+                clean[name_key] = kept
             if mention:
                 clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
-                clean[name_key] = ''
         if _cap_label(clean['nom']) == clean['joueur'] or clean['nom'] == clean['joueur']:
             clean['nom'] = ''  # colonne « nom » qui répète le bonnet : pas un nom
         if _cap_label(clean['nom_gardienne']) == clean['gardienne'] or clean['nom_gardienne'] == clean['gardienne']:

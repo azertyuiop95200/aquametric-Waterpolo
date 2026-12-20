@@ -3644,6 +3644,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-792** (passage 417, entrées 1/2) DÉFAUT : feuille de totaux à colonnes bonnet + nom SÉPARÉES : nom « Dupont #7 » /
+  « 7 Dupont » / « Dupont (7) » gardé tel quel (autre nom que « Dupont » des actions) et « Dupont (9) » à côté du bonnet 7
+  nommait le bonnet 7 SANS mention (l'import d'actions le signalait déjà, P2-767). Les deux imports : « Dupont (C) »,
+  « Dupont GK », « Dupont* » gardaient la marque dans le nom, « GK » seul = gardienne NOMMÉE « GK ». Maintenant fonction
+  partagée `app_bridge.check_cap_name` (règles P1-766 / P2-767 / P2-772 + marque de rôle retirée) appelée par la fusion
+  d'actions et `box_score.parse_files` (contradiction -> `warnings` « points à vérifier » de la feuille). Inchangés :
+  « Capucine », « Dupont C », « Goal Marie ». `tests/test_name_column_cleanup_p2_792.py` (4).
 - [x] **P2-791** (passage 416, entrées 1/2) DÉFAUT : « Cap #7 » / « Bonnet n°7 » donnaient une joueuse 7 NOMMÉE « Cap » /
   « Bonnet » (conflit de nom) ; « Cap. 7 », « GK: 1 », « Gardienne : 1 » = joueuse à part ; « Joueuse 7 Dupont »,
   « Player #7 Dupont », « Nr. 7 Dupont » = joueuse à part. Maintenant préfixe commun `_CAP_PREFIX` (rôle ? + mot bonnet ? +
