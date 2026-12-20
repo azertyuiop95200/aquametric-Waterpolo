@@ -13680,3 +13680,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : « GA » (goals against) sur une ligne de gardienne avec garde-fous, bonnet en lettres (« G », « 1A ») pour une
   tireuse, P3-1.
+
+
+### 2026-12-20 ~18:40–19:30 UTC (passage 415)
+- Audit : CI de main en cours (cd9e5d6) au départ, puis verte. Aucun item marqué EN COURS. P1-530 (Render, « Verify live »
+  toujours rouge), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde des bonnets écrits autrement (suggestion du passage 414) : « 1A » / « 1a » / « 1-A » = trois joueuses ; « 13GK »
+  collé à part de « 13 » ; « 7 O'Neil » à part de « 7 ». Sans défaut / laissés volontairement : « No.7 », « Nr 7 », « #07 »,
+  « 7.0 » (= 7) ; « 1 A » (équipe A ?), « N7 », « VII », « Dupont - 7 », « 7/Dupont » gardés tels quels (non devinés).
+- **P2-783** bonnet lettré unifié « 1A » ; **P2-784** « 13GK » collé ; **P2-785** nom à apostrophe après le bonnet.
+- Tests : 5 ajoutés ; 1 attente mise à jour (« 4b » -> « 4B », même garde) ; ciblés purs analytics / import (442 fichiers,
+  `-n 8`) : 2807 passés, 22 ignorés, 0 échec. CI GitHub VERTE sur `agent/p2-785` (contient P2-783/784) -> main en avance
+  rapide (1b2fefd). (La CI de `agent/p2-783` restée en file : inutile, contenue dans p2-785.)
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Dupont - 7 » / « 7/Dupont » (séparateur explicite : décider avec la feuille de match), bonnet lettré dans la
+  feuille de totaux et le roster (vérifier « 1A » rapproché), P3-1.
