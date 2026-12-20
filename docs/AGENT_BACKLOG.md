@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-781** (passage 414, entrées 1/2) Issue de tir en une lettre (colonne résultat « G / S / M / B / P », aussi « H »,
+  « A », « C ») : avant « issue de tir inconnue 'b' ». Chaque lettre a plusieurs lectures selon la langue (« B » = but ou
+  blocked ; « S » = saved ou scored) : refus motivé, jamais devinée ; « M » (missed) compté non marqué dans
+  `rejected_shots`. `app_bridge._LETTER_SHOT_ISSUES` ; `tests/test_letter_shot_issue_p2_781.py` (2).
 - [x] **P2-780** (passage 414, entrées 1/2) Abréviations de box score NCAA / USA Water Polo écrites comme TYPE d'événement
   (« Sht », « Ast », « Sv », « Stl », « Blk », « Exc » / « Excl ») : avant « type inconnu 'stl' ». Maintenant lues comme
   « Shot », « Assist », « Save », « Steal », « Block », « Exclusion » (une seule lecture possible chacune). « GA » (goals

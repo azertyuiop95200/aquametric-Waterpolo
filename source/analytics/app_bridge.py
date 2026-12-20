@@ -64,7 +64,7 @@ def rejected_shots(errors, sink):
         team = fields.get('equipe') if fields.get('equipe') in ('A', 'B') else '?'
         missed = (fields['type'] in (FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES) or fields.get('issue') in _FAILED_SHOT_WORDS
                   or AMBIGUOUS_SHOT_ISSUES.get(fields.get('issue')) == _DISALLOWED  # P2-774 : but refusé = non marqué
-                  or (fields['type'] == 'tir' and fields.get('issue') in _BINARY_NO))  # P2-776 : « non » / « 0 »
+                  or (fields['type'] == 'tir' and fields.get('issue') in _BINARY_NO | {'m'}))  # P2-776 / P2-781
         d = out.setdefault(team, {'tirs': 0, 'non_marques': 0})
         d['tirs'] += 1
         d['non_marques'] += bool(missed)
@@ -1228,6 +1228,16 @@ _BINARY_SHOT_ISSUES = {
         '1', 'oui', 'yes', 'y', 'o', 'true', 'vrai')},
     **{k: "réponse oui / non : tir non marqué, mais arrêté, hors cadre ou contré ? jamais deviné" for k in _BINARY_NO},
 }
+# P2-781 : issue de tir en UNE lettre (colonne « résultat » G / S / M / B / P de certaines feuilles) : avant « issue de tir
+# inconnue 'b' ». Chaque lettre a plusieurs lectures selon la langue de la feuille : refus motivé, jamais devinée.
+# « M » (missed) = non marqué (compté dans l'alerte P1-716).
+_LETTER_SHOT_ISSUES = {
+    'g': "lettre « G » : but (goal) ? lettre seule", 's': "lettre « S » : arrêté (saved) ou marqué (scored) ?",
+    'm': "lettre « M » (missed) : non marqué, mais arrêté ou hors cadre ?", 'b': "lettre « B » : but ou contré (blocked) ?",
+    'p': "lettre « P » : poteau (post) ou penalty ?", 'h': "lettre « H » : hors cadre ?", 'a': "lettre « A » : arrêt ?",
+    'c': "lettre « C » : contré ou cadré ?",
+}
+_BINARY_SHOT_ISSUES.update({k: v for k, v in _LETTER_SHOT_ISSUES.items() if k not in _BINARY_SHOT_ISSUES})
 # P2-733 : « pas marqué », « pas de but », « non réussi » = « non marqué » (ambigu : arrêté, hors cadre ou contré ?).
 ISSUE_SYNONYMS.update({k: 'non_marque' for k in ('pas_marque', 'pas_de_but', 'non_reussi', 'pas_reussi')})
 PENALTY_KEEPER_ONLY_ISSUES = {'sauve', 'stoppe', 'stoppee', 'repousse'}
