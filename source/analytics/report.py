@@ -616,9 +616,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             opts = '; '.join(f"partenaire à {o['distance_but']:.1f} m du but, libre de {o['espace']:.1f} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
             lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
             who = f'#{e["joueur"]} {noms_j3.get(e["equipe"], {}).get(str(e["joueur"]), "")}'.strip() if e['joueur'] else '#?'
-            title = f'{S["noms"][e["equipe"]]} {who} — {lab} · P{e["periode"]} {int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}'
-            opts_html += f'<option value="{k}">{E(title)}</option>'
-            cards += (f'<div class="s3d" data-k="{k}"{"" if k == 0 else " hidden"}><h3>{E(title)}</h3>{iso_svg(sn, pool)}'
+            ttl3 = f'{S["noms"][e["equipe"]]} {who} — {lab} · P{e["periode"]} {int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}'
+            opts_html += f'<option value="{k}">{E(ttl3)}</option>'
+            cards += (f'<div class="s3d" data-k="{k}"{"" if k == 0 else " hidden"}><h3>{E(ttl3)}</h3>{iso_svg(sn, pool)}'
                       f'<p class="sub">Tir à {sn["distance_tir"]:.1f} m, tireuse libre de {sn["espace_tireuse"]:.1f} m. Options : {E(opts)}.</p></div>')
         # R88 : visionneuse — tous les tirs replacés dans le suivi, un à la fois (liste + précédent / suivant)
         viewer = ('<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">'
