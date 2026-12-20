@@ -13646,3 +13646,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : abréviations de feuilles (« EX », « E », « P », « TO ») avec garde-fous, P3-1.
 
+
+
+### 2026-12-20 ~17:40–18:40 UTC (passage 414)
+- Audit : CI de main verte (e5eca58). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde des abréviations de feuilles (suggestion du passage 413) dans les colonnes type / issue / situation / équipe /
+  gardienne : « EX », « TO », « E »… et « PP », « X » refusés sans raison ; « PEN », « MU », « MD », « FB », « Sht »,
+  « Stl », « Blk », « Ast », « Sv », « Exc » rejetés alors qu'ils n'ont qu'une lecture ; issue de tir « 1 / 0 »,
+  « oui / non », « G / S / M / B » refusée sans raison et « 0 » / « non » / « M » absents de l'alerte de réussite
+  surestimée ; équipe « H / V / W » sans l'explication domicile / bonnet ; « GK » gardienne distincte de la gardienne 1 ;
+  sprint « W / L » refusé.
+- **P2-775** abréviations ambiguës en type ; **P2-776** issue oui / non ; **P2-777** situations abrégées ; **P2-778**
+  équipe « H / V / W » ; **P2-779** « GK » à la place du bonnet de la gardienne ; **P2-780** abréviations de box score en
+  type ; **P2-781** issue de tir en une lettre ; **P2-782** sprint « W / L » / « G / P ».
+- Tests : 21 ajoutés ; 2 tests existants mis à jour (refus toujours vérifié, désormais avec la raison : P2-395 « EX »,
+  P1-236 « PP ») ; ciblés purs analytics / import (~430 fichiers, `-n 8`) : 2522 passés, 22 ignorés, 0 échec après chaque
+  item ; tests venue avec base (52) verts. CI GitHub VERTE sur chaque branche `agent/p2-775` … `agent/p2-782` -> main en
+  avance rapide depuis la RÉF DISTANTE.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « GA » (goals against) sur une ligne de gardienne avec garde-fous, bonnet en lettres (« G », « 1A ») pour une
+  tireuse, P3-1.
