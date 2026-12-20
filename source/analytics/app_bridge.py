@@ -1434,7 +1434,9 @@ def _clock_label(value):
 # « 7.0 » / « 7,0 » : colonne de bonnets exportée en nombres décimaux (pandas, LibreOffice) = bonnet 7 (P1-151) ; sinon
 # « 7.0 » et « 7 » faisaient deux joueuses distinctes (buts, passes décisives éclatés). « 7.5 » reste tel quel.
 # P2-448 : « Bonnet 7 » (français), « Nr. 7 » / « Nummer 7 » (allemand, néerlandais) aussi.
-_CAP = re.compile(r'^(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap|bonnet|nr\.?|nummer)?\s*0*(\d{1,2})(?:[.,]0+)?$', re.I)
+# P2-769 : « Joueuse 7 », « Joueur n°7 », « Player 7 », « Gardienne 1 » = bonnet (avant : joueuse « Joueuse 7 » distincte de « 7 »).
+_CAP = re.compile(r'^(?:(?:joueuses?|joueurs?|player|gardiennes?|gardiens?|goalkeeper|goalie|keeper|passeuses?|passeurs?)\s*)?'
+                  r'(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap|bonnet|nr\.?|nummer)?\s*0*(\d{1,2})(?:[.,]0+)?$', re.I)
 
 
 # P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
@@ -1461,6 +1463,8 @@ def _strip_role_mark(raw):
 def split_cap_name(value):
     """« 7 Dupont » / « Dupont (7) » -> ('7', 'Dupont') ; sinon (_cap_label(value), '')."""
     raw = _strip_role_mark((value or '').strip())
+    if _CAP.match(raw):  # P2-769 : « Player #7 » = bonnet 7, sans nom « Player »
+        return _cap_label(raw), ''
     for pattern in (_CAP_NAME, _NAME_CAP):
         m = pattern.match(raw)
         if m:
