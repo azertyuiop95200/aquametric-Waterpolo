@@ -1024,7 +1024,15 @@ async def identity_diag(job_id: int, request: Request, db: Session = Depends(get
             res_.append({"attendu": lab, "affiche": labs[int(np.nanargmin(dd))], "d_px": round(float(np.nanmin(dd)), 1)})
         if body.get("enregistrer"):   # mesure gardée pour le rapport complet (colonne « Justesse »)
             num = [o for o in res_ if o and o.get("affiche") and any(ch.isdigit() for ch in o["affiche"]) and "?" not in o["affiche"]]
-            ok = sum("".join(ch for ch in o["affiche"] if ch.isdigit()) == "".join(ch for ch in o["attendu"] if ch.isdigit()) for o in num)
+
+            def _same(o):
+                # même numéro ET même équipe : attendu « A11 » / « B11 » (équipe A / B) ; affiché « B11 » (blanc =
+                # équipe A), « N11 » (noir = équipe B), « GB1 » / « GN1 » (gardiennes)
+                a, f = o["attendu"], o["affiche"].lstrip("G")
+                same_num = "".join(ch for ch in a if ch.isdigit()) == "".join(ch for ch in f if ch.isdigit())
+                same_team = {"A": "B", "B": "N"}.get(a[:1]) == f[:1]
+                return same_num and same_team
+            ok = sum(_same(o) for o in num)
             (d / f"diag_identites_{body.get('enregistrer')}.json").write_text(json.dumps(
                 {"bonnets": len(res_), "numerotes": len(num), "justes": ok, "quand": time.strftime("%Y-%m-%d %H:%M")},
                 ensure_ascii=False), encoding="utf-8")
