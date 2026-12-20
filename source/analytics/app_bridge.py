@@ -1611,6 +1611,31 @@ def _exclusion_issue_detail(clean):
     return True
 
 
+# P1-744 : même lecture pour un PENALTY CONCÉDÉ dont l'issue nomme une exclusion. Avant : « Brutalité » (exclusion pour
+# le reste du match + penalty) et « Avec exclusion » / « + exclusion » comptaient le penalty seul (exclusion perdue).
+PENALTY_PLUS_EXCLUSION_WORDS = frozenset({'avec_exclusion', '+_exclusion', '+exclusion', 'et_exclusion', 'plus_exclusion',
+                                          'and_exclusion', 'with_exclusion', 'penalty_+_exclusion', 'penalty_et_exclusion',
+                                          'penalty_avec_exclusion', 'and_exclusion_foul', '+_exclu', 'avec_exclu'})
+
+
+def _penalty_issue_detail(clean):
+    """P1-744 : nature d'un penalty concédé écrite en issue -> brutalité, exclusion ajoutée, ou refus motivé
+    (« Exclusion » seule : les deux, ou exclusion à la place ?). Rend True si l'issue a été traitée."""
+    key = _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_')
+    words = {clean['issue'], key}
+    if words & BRUTALITY_TYPES:
+        clean['type'], clean['issue'] = 'brutalite', ''  # exclusion (note brutalité) + penalty, comme le type
+    elif words & PENALTY_PLUS_EXCLUSION_WORDS:
+        clean['type'], clean['issue'], clean['_plus_penalty'] = 'exclusion', '', True
+    elif words & (FOUL_ISSUE_EXCLUSION - {'faute_grave'}):
+        clean['_erreur'] = (f"penalty concédé d'issue « {clean.get('_issue_brute') or clean['issue']} » : penalty ET "
+                            "exclusion, ou exclusion à la place du penalty ? — coder « exclusion + penalty » (ou deux "
+                            "lignes), ou le type exclusion seul")
+    else:
+        return False
+    return True
+
+
 def _binary_issue_variants(clean):
     typ, issue = clean['type'], clean['issue']
     if typ in ('passe', 'relance'):
@@ -1638,6 +1663,8 @@ def _binary_issue_variants(clean):
         # comme exclusion simple de l'équipe de la ligne (supériorité adverse inventée). Même refus que le type.
         clean['_erreur'] = UNCOUNTED_TYPES['double_exclusion']
     elif typ == 'exclusion' and not clean.get('_erreur') and _exclusion_issue_detail(clean):
+        pass
+    elif typ == 'penalty_concede' and not clean.get('_erreur') and _penalty_issue_detail(clean):
         pass
     elif typ == 'duel' and issue in DUEL_WON_WORDS:
         clean['issue'] = 'gagne'

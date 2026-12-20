@@ -207,6 +207,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-744** (passage 407, entrées 1/2 « fichier(s) de stats ») Penalty concédé dont l'issue nomme une exclusion :
+  « Brutalité » / « Violent action » -> brutalité (exclusion notée + penalty) ; « Avec exclusion » / « + exclusion » ->
+  les deux fautes ; avant, penalty seul (exclusion perdue). « Exclusion » / « Exclu » seuls -> refus expliqué.
+  Fichier : `analytics/app_bridge.py` (`_penalty_issue_detail`). Test : `tests/test_analytics_import_penalty_issue_kind_p1_744.py`.
 - [x] **P1-743** (passage 407, entrées 1/2 « fichier(s) de stats ») Nature d'une EXCLUSION écrite en issue / type :
   « Définitive », « Sans remplacement », type « Exclusion définitive » -> note « exclusion définitive » (ajoutée à
   `events.DEFINITIVE_EXCLUSION_NOTES` : temps de jeu, +/-, fautes, contrôle « actions après exclusion ») ; avant, issue
@@ -13315,9 +13319,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   exclusion définitive non vue par le temps de jeu.
 - **P1-743** : voir l'item (définitive / avec remplacement / offensive notés ; exclusion + penalty compté ; « Penalty »
   seul refusé).
-- Tests : 24 ajoutés ; analytics 1157 passés ; ciblés import / stats / codage (380 fichiers) : 2121 passés, 50 ignorés,
+- **P1-744** : penalty concédé d'issue « Brutalité » / « Avec exclusion » (exclusion perdue) ; « Exclusion » seule refusée.
+- Tests : 36 ajoutés ; analytics 1157 passés ; ciblés import / stats / codage (380 fichiers) : 2121 passés, 50 ignorés,
   0 échec (venv Python 3.12 local). CI GitHub sur `agent/p1-743` avant main.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : même sonde sur l'import JSON / application (`json_events`) et les issues de penalty concédé
-  (« Obtenu », « Brutalité »…), P3-1.
+  à défaut : même sonde sur l'import JSON / application (`json_events`), issues de tir de penalty / de faute
+  ordinaire, P3-1.
