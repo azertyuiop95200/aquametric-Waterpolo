@@ -91,3 +91,22 @@ def test_not_carried_after_coding_changed():
     _add(client, match_id, "ajouter")
     html = client.get(f"/matches/{match_id}/statistiques").text
     assert 'id="rejectedShots"' not in html and "import précédent" not in html
+
+
+# P2-735 : bandeau d'un import « Ajouter » : nombre ajouté et total du codage dits séparément (avant : « 4 événements
+# retenus » pour un fichier de 2 lignes), lignes rejetées reprises de l'import précédent signalées comme telles.
+
+def test_append_banner_counts_added_events_and_carried_rejections():
+    client = _client()
+    match_id = _new_match(client)
+    r = client.post(f"/matches/{match_id}/codage/import", data={"mode": "ajouter"},
+                    files=[("files", ("p2.csv", SECOND.encode(), "text/csv"))])
+    assert r.status_code == 200
+    assert "2 événements ajoutés au codage (4 au total)" in r.text, r.text[:3000]
+    assert "1 ligne ou fichier rejeté (dont 1 à l'import précédent, toujours non comptée)" in r.text
+
+
+def test_import_counts_unchanged_for_first_import():
+    from match_stats_routes import _import_counts
+    assert _import_counts({"files": 1, "kept": 3, "error_count": 1}) == \
+        "1 fichier, 3 événements retenus, 1 ligne ou fichier rejeté."

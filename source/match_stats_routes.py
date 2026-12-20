@@ -1136,9 +1136,21 @@ def _import_counts(summary):
     files, kept = int(summary.get("files", 0)), int(summary.get("kept", 0))
     errors, dups = int(summary.get("error_count", 0)), int(summary.get("duplicates", 0))
     parts = [nb(files, "fichier", "fichiers")]
-    if kept or not (summary.get("box_players") or summary.get("team_sheet")):
+    try:
+        existing, carried = int(summary.get("existing") or 0), int(summary.get("carried_error_count") or 0)
+    except (TypeError, ValueError):
+        existing = carried = 0
+    if existing > 0 and kept:
+        # P2-735 : « Ajouter au codage » : « 8 événements retenus » pour un fichier de 2 lignes comptait le codage déjà
+        # présent ; le nombre ajouté et le total du codage sont dits séparément.
+        added = max(0, kept - existing)
+        parts.append(f'{nb(added, "événement ajouté", "événements ajoutés")} au codage ({kept} au total)')
+    elif kept or not (summary.get("box_players") or summary.get("team_sheet")):
         parts.append(nb(kept, "événement retenu", "événements retenus"))
-    parts.append(f'{errors} {pl(errors, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}')
+    rejected = f'{errors} {pl(errors, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}'
+    if 0 < carried <= errors:
+        rejected += f" (dont {carried} à l'import précédent, toujours non {pl(carried, 'comptée', 'comptées')})"
+    parts.append(rejected)
     if dups or files > 1:
         parts.append(nb(dups, "doublon entre fichiers ignoré", "doublons entre fichiers ignorés"))
     return ", ".join(parts) + "."
@@ -2013,6 +2025,7 @@ async def coding_import(
         _save_box_score(db, match, user, box_rows)
     # P2-734 : « Ajouter » garde les lignes rejetées de l'import précédent dans le rappel (codage inchangé depuis).
     carry_from = int(coding.revision or 0) if mode == "ajouter" and coding and coding.csv_text else None
+    existing = int(coding.event_count or 0) if carry_from is not None else 0  # P2-735
     if not coding:
         coding = MatchStatCoding(match_id=match.id, owner_id=user.id)
         db.add(coding)
@@ -2044,7 +2057,7 @@ async def coding_import(
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
                                        "box_checks": [c[:400] for c in box_checks[:6]],
                                        "box_warnings": [c[:500] for c in box_warnings[:4]],
-                                       "recode": recode, "rejected_shots": shots_rejected},
+                                       "recode": recode, "rejected_shots": shots_rejected, "existing": existing},
                                        carry_from_revision=carry_from)
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,

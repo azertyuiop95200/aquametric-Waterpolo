@@ -5704,6 +5704,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chromium jusqu'au rapport (sens « temps restant » choisi à l'import -> 5 événements, score 2–1). Tests : 2 ajoutés dans
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
+- [x] **P2-735** (passage 405) Bandeau d'un import « Ajouter au codage » : « 4 événements retenus » pour un fichier de 2
+  lignes (comptait le codage déjà présent) -> « 2 événements ajoutés au codage (4 au total) » ; lignes rejetées reprises
+  de l'import précédent (P2-734) dites « (dont N à l'import précédent, toujours non comptées) ». Premier import
+  inchangé. `match_stats_routes._import_counts` (+ clé `existing` du résumé) ; 2 tests dans
+  `tests/test_import_append_keeps_rejections_p2_734.py`.
 - [x] **P2-734** (passage 405) Sonde Chromium 390 px de l'import sur la PAGE DE CODAGE (« Importer » -> formulaire
   complet -> « Ajouter au codage » -> rapport 3 – 2 juste, aucune erreur JS). Défaut trouvé : un import « Ajouter » (ou
   une feuille de totaux seule) ÉCRASAIT le résumé du dernier import -> la ligne rejetée du 1er fichier (tir « manque »,
@@ -13221,9 +13226,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   viser `button:has-text(...)`.
 - **P2-733** : issues de tir au féminin / « loupé » / « pas de but » lues ou refusées avec leur raison.
 - **P2-734** : « Ajouter au codage » garde les lignes rejetées de l'import précédent (rappel + réussite surestimée).
-- Tests : 27 ajoutés ; ciblés import / stats / codage / analytics : 1395 passés, 22 ignorés ; suite complète locale
+- **P2-735** : bandeau d'un import « Ajouter » : nombre ajouté et total du codage dits séparément.
+- Tests : 29 ajoutés ; ciblés import / stats / codage / analytics : 1395 passés, 22 ignorés ; suite complète locale
   (voir ci-dessous) ; CI GitHub sur `agent/p2-734` avant main.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : autres mots d'issue (pertes, fautes) au féminin / variantes, le compteur « N événements retenus » d'un import
-  « Ajouter » (compte le codage existant : dire « N importés, total M »), P3-1.
+  à défaut : autres mots d'issue (pertes, fautes) au féminin / variantes, P3-1.
