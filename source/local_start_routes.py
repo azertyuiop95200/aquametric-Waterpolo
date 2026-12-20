@@ -576,7 +576,11 @@ def reread_attack_ends(match_id: int, request: Request, db: Session = Depends(ge
                         else:
                             res[f"{t_end:.2f}"] = {"tir": False, "raison": lec.get("raison") or lec.get("issue")}
                     except Exception as exc:  # noqa: BLE001
+                        import traceback
                         res[f"{t_end:.2f}"] = {"tir": False, "erreur": str(exc)[:120]}
+                        st.setdefault("erreurs", [])
+                        if len(st["erreurs"]) < 2:
+                            st["erreurs"].append(traceback.format_exc()[-600:])
                     st["fait"] += 1
                     (d / "resultats" / "fins_possession.json").write_text(json.dumps(res), encoding="utf-8")
             st["etat"] = "fini"
