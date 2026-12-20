@@ -25,20 +25,22 @@ LABELS = {
 }
 
 
-def _kept(name, raw, *, name_a="", name_b="", venue="", period_s=None, time_column=None, file_team=None) -> int:
+def _kept(name, raw, *, name_a="", name_b="", venue="", period_s=None, scoreboard=None, time_column=None,
+          file_team=None) -> int:
     try:
         _, rows, _, _ = merge_csv_files([(name, raw)], aliases=team_aliases(name_a, name_b, venue),
-                                        period_s=period_s, time_column=time_column, file_team=file_team)
+                                        period_s=period_s, scoreboard=scoreboard, time_column=time_column,
+                                        file_team=file_team)
     except ValueError:
         return 0
     return len(rows)
 
 
-def precheck_file(name: str, raw, *, name_a: str = "", name_b: str = "", period_s=None) -> dict:
+def precheck_file(name: str, raw, *, name_a: str = "", name_b: str = "", period_s=None, scoreboard=None) -> dict:
     """Lignes lues sans réglage, et réglages qui en feraient lire davantage (``needs``, dans l'ordre du formulaire)."""
     if raw is None or len(raw) > MAX_IMPORT_BYTES:
         return {"name": name, "rows": 0, "needs": [], "unread": True}
-    common = {"name_a": name_a, "name_b": name_b, "period_s": period_s}
+    common = {"name_a": name_a, "name_b": name_b, "period_s": period_s, "scoreboard": scoreboard}
     base = _kept(name, raw, **common)
     needs = []
     for setting, values, key in (("notre_equipe", _VENUE_VALUES, "venue"),
@@ -55,9 +57,11 @@ def precheck_file(name: str, raw, *, name_a: str = "", name_b: str = "", period_
     return {"name": name, "rows": base, "needs": needs, "unread": False}
 
 
-def precheck_files(sources, *, name_a: str = "", name_b: str = "", period_s=None) -> dict:
-    """``sources`` : [(nom, bytes|None)]. Renvoie le détail par fichier et l'union des réglages à ouvrir."""
-    files = [precheck_file(n, raw, name_a=name_a, name_b=name_b, period_s=period_s) for n, raw in sources]
+def precheck_files(sources, *, name_a: str = "", name_b: str = "", period_s=None, scoreboard=None) -> dict:
+    """``sources`` : [(nom, bytes|None)]. Renvoie le détail par fichier et l'union des réglages à ouvrir.
+    ``scoreboard`` : lectures du tableau d'affichage d'un match existant (un temps vidéo y devient période / chrono)."""
+    files = [precheck_file(n, raw, name_a=name_a, name_b=name_b, period_s=period_s, scoreboard=scoreboard)
+             for n, raw in sources]
     needs = []
     for f in files:
         needs.extend(s for s in f["needs"] if s not in needs)

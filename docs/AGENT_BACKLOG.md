@@ -5714,7 +5714,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   marque le(s) sélecteur(s) `aria-invalid` et explique ; sinon « N actions lisibles sans réglage ». Vérifié en Chromium
   390 px (pas de débordement, aucune erreur JS). `tests/test_stats_precheck_p2_726.py` (6). Limites : feuilles de
   totaux par joueuse et tableaux d'équipes non pré-lus (l'import dit pourquoi) ; page d'import d'un match existant
-  (`match_coding.html`) pas encore branchée.
+  (`match_coding.html`) pas encore branchée (-> P2-727).
+- [x] **P2-727** (passage 402) Pré-lecture P2-726 aussi pour un match EXISTANT : formulaires d'import de la page de codage
+  et de la page résultat (`data-precheck*` sur le champ fichier, `stats-precheck.js` générique) ; `match_id` facultatif
+  du point d'API (propriétaire seulement, 404 sinon / hors plage) -> durée des périodes, noms d'équipes et lectures du
+  tableau d'affichage du match. Défaut découvert et corrigé : sur la page résultat, `stats-swap-files.js` n'était chargé
+  QUE pendant une capture en cours -> cases « A / B inversées » / période par fichier absentes le reste du temps ;
+  scripts déplacés sous le formulaire d'import. Vérifié en Chromium 390 px (codage et résultat). 3 tests ajoutés.
 
 ### P3 — nettoyage / optimisation
 - [x] **P3-725** (passage 401, même sonde, lien YouTube + fichier de stats à colonne « Temps ») Le refus dit « choisir à

@@ -100,7 +100,7 @@
     {% if source_embed and not match.video_path %}<p class="evidence-note" id="youtubeCodingHint">Le codage se fait sur le lecteur YouTube du lien : chaque événement garde son instant vidéo. {% if youtube_parts %}Les {{ youtube_parts|length }} parties ci-dessus se codent l’une après l’autre sur la même chronologie ; ajouter, retirer ou réordonner un lien se fait depuis la page de codage.{% else %}Match en plusieurs vidéos : ajoute les autres liens depuis la page de codage.{% endif %}</p>{% endif %}
           <details class="inline-details" id="statsImport"><summary>Importer un fichier de stats</summary>
     <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center" id="statsImportForm" data-coded="{{ ((stats_summary.events or 0) + (stats_summary.shootout_events or 0)) if stats_summary else 0 }}">
-      <label>Fichiers de stats (CSV, Excel .xlsx / .xls, LibreOffice .ods, timeline XML Sportscode / Nacsport ou JSON ; un ou plusieurs) <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel" multiple required data-swap-target="resultSwapFiles"></label>
+      <label>Fichiers de stats (CSV, Excel .xlsx / .xls, LibreOffice .ods, timeline XML Sportscode / Nacsport ou JSON ; un ou plusieurs) <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel" multiple required data-swap-target="resultSwapFiles" data-precheck data-precheck-match="{{match.id}}" data-precheck-venue="venueSelect" data-precheck-file-team="fileTeamSelect" data-precheck-time="timeColumnSelect"></label>
       <div id="resultSwapFiles" class="swap-files" hidden></div>
       <select name="mode" aria-label="Mode d’import"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
       <select name="notre_equipe" id="venueSelect" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
@@ -108,6 +108,10 @@
       <select name="colonne_temps" id="timeColumnSelect" aria-label="Sens de la colonne Temps des fichiers"><option value="">Colonne « Temps » / « Time » (ou « Min » + « Sec ») : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé dans la période</option><option value="video_s">C’est le temps de la vidéo</option></select>
       <button class="btn secondary" type="submit">Importer</button>
     </form>
+    {# P2-727 : scripts du formulaire d'import chargés pour toute page résultat (avant : seulement pendant une capture en
+       cours — cases « A / B inversées » / période par fichier absentes le reste du temps). #}
+    <script src="/static/stats-swap-files.js" defer></script>
+    <script src="/static/stats-precheck.js" defer></script>
     {# P1-595 : « Remplacer le codage » (choix par défaut) effaçait sans prévenir les événements déjà codés depuis cette
        page — la page de codage, elle, demande confirmation. Même confirmation ici. #}
     <script>(function(){var f=document.getElementById('statsImportForm');if(!f)return;f.addEventListener('submit',function(e){var n=+f.getAttribute('data-coded')||0,m=f.querySelector('select[name=mode]');if(n>0&&m&&m.value==='remplacer'&&!confirm('Remplacer les '+n+' événement'+(n>1?'s':'')+' du codage par les fichiers importés ? (Choisir « Ajouter au codage » pour les garder.)'))e.preventDefault();});})();</script>
@@ -203,7 +207,6 @@
     <p class="evidence-note">Les nouvelles données apparaissent automatiquement. Une vidéo en cours de lecture ne sera pas interrompue.</p>
   </section>
   <script src="/static/report-progress.js" defer></script>
-  <script src="/static/stats-swap-files.js" defer></script>
   {% elif capture_progress.stale %}
   <section class="report-card status-warn"><h2>Traitement interrompu</h2><p>La dernière consolidation n’a pas terminé. Les données déjà enregistrées restent consultables ; tu peux relancer les extraits si la capture est encore disponible.</p></section>
   {% endif %}

@@ -2008,6 +2008,7 @@ async def precheck_stats_files(
     team_name: str = Form(""),
     opponent: str = Form(""),
     duree_periode: str = Form(""),
+    match_id: int | None = Form(None),
     db: Session = Depends(get_db),
 ):
     """P2-726 : pré-lecture des fichiers de stats choisis dans « Nouvelle analyse », AVANT l'envoi.
@@ -2015,6 +2016,8 @@ async def precheck_stats_files(
     Répond quels réglages facultatifs (sens de la colonne « Temps », équipe d'un fichier sans colonne équipe,
     domicile / extérieur ou bonnet) feraient lire davantage de lignes — jamais leur valeur, qui reste déclarée.
     Rien n'est créé ni enregistré ; seuls les fichiers aux extensions de stats sont lus.
+    P2-727 : ``match_id`` (page de codage / page résultat d'un match existant, propriétaire seulement) : durée des
+    périodes, noms d'équipes et lecture du tableau d'affichage de ce match.
     """
     from premium_ingest_routes import _clean, _user
     from services.stats_precheck import precheck_files
@@ -2029,7 +2032,16 @@ async def precheck_stats_files(
         period_s = parse_period_length(duree_periode) or None
     except ValueError:
         period_s = None
-    name_a = _clean(team_name)
+    name_a, name_b, scoreboard = _clean(team_name), _clean(opponent), None
+    if match_id is not None:
+        from security import sql_id_in_range  # P1-584 : identifiant hors plage = match introuvable
+        if not sql_id_in_range(match_id):
+            raise HTTPException(404)
+        _, match = _owned_match(match_id, request, db)
+        default_a, default_b = _names(match, _coding(db, match.id))
+        name_a, name_b = name_a or default_a or "", name_b or default_b or ""
+        period_s = period_s or _period_settings(db, match.id)[0]
+        scoreboard = _scoreboard_readings(db, match)
     if team_id and not name_a:
         from models import Team
         from security import sql_id_in_range
@@ -2044,7 +2056,8 @@ async def precheck_stats_files(
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
         await upload.close()
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
-    return JSONResponse(precheck_files(sources, name_a=name_a, name_b=_clean(opponent), period_s=period_s))
+    return JSONResponse(precheck_files(sources, name_a=name_a, name_b=name_b, period_s=period_s,
+                                       scoreboard=scoreboard))
 
 
 @router.post("/stats/import/new")

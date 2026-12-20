@@ -80,6 +80,59 @@ def test_new_analysis_form_loads_the_precheck_script():
     html = (src / "templates" / "match_new.html").read_text(encoding="utf-8")
     assert '/static/stats-precheck.js' in html
     js = (src / "static" / "stats-precheck.js").read_text(encoding="utf-8")
-    assert "/stats/import/precheck" in js and "statsSettings" in js
+    assert "/stats/import/precheck" in js and 'data-precheck-details="statsSettings"' in html
     # le script ne choisit jamais de valeur à la place de l'utilisateur
     assert ".value =" not in js and ".selectedIndex" not in js
+
+
+def _registered():
+    client = TestClient(app)
+    email = f"p2727-{uuid.uuid4().hex[:10]}@example.com"
+    assert client.post("/register", data={"name": "Coach", "email": email, "password": "password123"},
+                       follow_redirects=False).status_code == 303
+    return client
+
+
+def test_p2_727_existing_match_uses_its_team_names_and_stays_private():
+    owner = _registered()
+    opponent = f"Rouen{uuid.uuid4().hex[:4]}"
+    r = owner.post("/stats/import/new", data={"team_name": "Granville", "opponent": opponent},
+                   files=[("files", ("ok.csv", READABLE, "text/csv"))], follow_redirects=False)
+    assert r.status_code == 303, r.text
+    with SessionLocal() as db:
+        [match] = list(db.scalars(select(Match).where(Match.opponent == opponent)))
+    named = (f"periode,chrono,equipe,joueur,type,issue\n1,7:00,Granville,5,tir,but\n1,6:00,{opponent},3,tir,arret\n"
+             ).encode()
+    r = owner.post("/stats/import/precheck", data={"match_id": str(match.id)},
+                   files=[("files", ("n.csv", named, "text/csv"))])
+    assert r.status_code == 200, r.text
+    assert r.json()["files"][0]["rows"] == 2   # noms du match reconnus dans la colonne équipe
+    stranger = _registered()
+    assert stranger.post("/stats/import/precheck", data={"match_id": str(match.id)},
+                         files=[("files", ("n.csv", named, "text/csv"))]).status_code == 404
+    assert owner.post("/stats/import/precheck", data={"match_id": str(2 ** 70)},
+                      files=[("files", ("n.csv", named, "text/csv"))]).status_code == 404
+
+
+def test_p2_727_existing_match_import_forms_load_the_precheck():
+    src = Path(__file__).resolve().parents[1]
+    for page, venue, time_id in (("match_coding.html", "venue", "timeColumn"),
+                                 ("analysis_result_clean_v2.html", "venueSelect", "timeColumnSelect")):
+        html = (src / "templates" / page).read_text(encoding="utf-8")
+        assert "/static/stats-precheck.js" in html and "data-precheck-match=" in html, page
+        assert f'data-precheck-venue="{venue}"' in html and f'data-precheck-time="{time_id}"' in html, page
+        assert f'id="{venue}"' in html and f'id="{time_id}"' in html, page
+
+
+def test_p2_727_result_page_loads_import_scripts_without_a_capture_in_progress():
+    client = _registered()
+    opponent = f"Adv{uuid.uuid4().hex[:6]}"
+    r = client.post("/stats/import/new", data={"team_name": "Eq", "opponent": opponent},
+                    files=[("files", ("ok.csv", READABLE, "text/csv"))], follow_redirects=False)
+    assert r.status_code == 303, r.text
+    with SessionLocal() as db:
+        [match] = list(db.scalars(select(Match).where(Match.opponent == opponent)))
+    html = client.get(f"/matches/{match.id}/analysis/result").text
+    assert 'id="statsImportForm"' in html
+    # avant : chargés seulement pendant une capture en cours -> cases « A / B inversées » absentes
+    assert "/static/stats-swap-files.js" in html and "/static/stats-precheck.js" in html
