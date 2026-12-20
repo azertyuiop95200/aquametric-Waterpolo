@@ -776,6 +776,26 @@ def match_report_page(match_id: int, request: Request, db: Session = Depends(get
             data["synthese"] = [(f"Possession (temps d'attaque, placement des équipes) : {m.team_a_name} {pa:.0f} % – "
                                  f"{m.team_b_name} {pb:.0f} %.") if str(x).startswith("Possession :") else x
                                 for x in data.get("synthese") or []]
+        # R87b : temps de jeu des gardiennes = entrées / sorties du codage (changement daté par le suivi, R86)
+        gk = {}
+        for r in crow:
+            if r.get("type") in ("entree", "sortie") and r.get("note") == "gardienne":
+                gk.setdefault((r["equipe"], str(r["joueur"]), r["periode"]), []).append(r)
+        secs = {}
+        for (T, n, _per), rs in gk.items():
+            def _s(c):
+                mm, ss = str(c).split(":")
+                return int(mm) * 60 + int(ss)
+            ent = [_s(r["chrono"]) for r in rs if r["type"] == "entree"]
+            sor = [_s(r["chrono"]) for r in rs if r["type"] == "sortie"]
+            if ent and sor:
+                secs[(T, n)] = secs.get((T, n), 0) + max(0, max(ent) - min(sor))
+        for p_ in data.get("players") or []:
+            T = "A" if p_.get("equipe") == m.team_a_name else "B" if p_.get("equipe") == m.team_b_name else None
+            k = (T, str(p_.get("numero")))
+            if p_.get("gardienne") and k in secs:
+                p_["temps_jeu_s"] = float(secs[k])
+                p_["temps_jeu_min"] = round(secs[k] / 60, 1)
     except Exception:  # noqa: BLE001 - à défaut, la possession du ballon suivi reste affichée
         pass
     try:
