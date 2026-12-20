@@ -456,7 +456,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         if len(nodes) < 2:
             return ''
         mx = max(n for _, n in links)
-        if T and all((T, str(n)) in mean_pos for n in nodes):
+        spread_ok = T and all((T, str(n)) in mean_pos for n in nodes) and min(
+            math.dist(mean_pos[(T, str(a))], mean_pos[(T, str(b))]) for i, a in enumerate(nodes) for b in nodes[i + 1:]) >= 1.5
+        if spread_ok:      # positions assez distinctes pour être lisibles ; sinon disposition en cercle
             # R85c : réseau posé sur le bassin, chaque joueuse à sa position moyenne en attaque (suivi vidéo)
             w = 420
             sc = w / pool.length
