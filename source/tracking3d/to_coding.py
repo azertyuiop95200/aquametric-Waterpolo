@@ -588,8 +588,9 @@ def match_coding(quarters, names=None, offsets=None):
                         continue
                     if any(abs(tg - phases[k][1]) <= 3.0 and phases[k][2] == g["equipe"] for k in taken):
                         continue
+                    lag = 35.0 if g.get("situation") == "penalty" else 12.0   # penalty : sifflet, placement, tir
                     cand = [(abs(tg - b), k) for k, (a, b, T) in enumerate(phases)
-                            if T == g["equipe"] and k not in taken and a - 2.0 <= tg <= b + 12.0]
+                            if T == g["equipe"] and k not in taken and a - 2.0 <= tg <= b + lag]
                     if cand:
                         k = min(cand)[1]
                         pos_rows[k]["issue"] = "but"
