@@ -437,15 +437,41 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           for X in (A, B)) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(X)}</div>' for X in (A, B)) + '</div></section>')
 
-    def network_svg(pz, colour, w=300):
+    import numpy as _np
+    mean_pos = {}
+    for (T_, n_), (g_, _k) in (player_heat or {}).items():
+        if g_.sum():
+            yy_, xx_ = _np.indices(g_.shape)
+            mean_pos[(T_, n_)] = (float((g_ * (xx_ + .5)).sum()), float((g_ * (yy_ + .5)).sum()))
+
+    def network_svg(pz, colour, w=300, T=None):
         import math
         links = pz['reseau'][:14]
         nodes = sorted({a for a, _ in [l[0] for l in links]} | {b for _, b in [l[0] for l in links]})
         if len(nodes) < 2:
             return ''
+        mx = max(n for _, n in links)
+        if T and all((T, str(n)) in mean_pos for n in nodes):
+            # R85c : réseau posé sur le bassin, chaque joueuse à sa position moyenne (suivi vidéo, sens d'attaque fixe)
+            w = 420
+            sc = w / pool.length
+            h = pool.width * sc
+            pos = {n: (mean_pos[(T, str(n))][0] * sc, h - mean_pos[(T, str(n))][1] * sc) for n in nodes}
+            out = [f'<svg viewBox="0 0 {w} {h:.0f}" width="100%" style="max-width:{w}px"><rect width="{w}" height="{h:.0f}" fill="var(--water)" rx="4"/>'
+                   + ''.join(f'<line x1="{x*sc:.1f}" x2="{x*sc:.1f}" y1="0" y2="{h:.0f}" stroke="{c_}" stroke-dasharray="4 3"/>'
+                             for x, c_ in ((2, '#ec4647'), (5, '#f2a600'), (pool.length / 2, 'var(--text2)'), (pool.length - 5, '#f2a600'), (pool.length - 2, '#ec4647')))]
+            for (a, b), n in links:
+                (x1, y1), (x2, y2) = pos[a], pos[b]
+                out.append(f'<line x1="{x1:.0f}" y1="{y1:.0f}" x2="{x2:.0f}" y2="{y2:.0f}" stroke="{colour}" stroke-width="{1 + 4 * n / mx:.1f}" opacity=".6"><title>#{E(a)} → #{E(b)} : {n} passe(s)</title></line>')
+            for n_, (x, y) in pos.items():
+                out.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="11" fill="var(--surface)" stroke="{colour}" stroke-width="2"/><text x="{x:.0f}" y="{y+4:.0f}" text-anchor="middle" style="fill:var(--text);font-size:10px">{E(n_)}</text>')
+            att = (attack or {}).get(T)
+            if att:
+                out.append(f'<text x="{w/2:.0f}" y="{h-6:.0f}" text-anchor="middle">attaque {"→" if att == "droite" else "←"}</text>')
+            out.append('</svg>')
+            return ''.join(out)
         R, c = w / 2 - 28, w / 2
         pos = {n: (c + R * math.cos(2 * math.pi * i / len(nodes) - math.pi / 2), c + R * math.sin(2 * math.pi * i / len(nodes) - math.pi / 2)) for i, n in enumerate(nodes)}
-        mx = max(n for _, n in links)
         out = [f'<svg viewBox="0 0 {w} {w}" width="100%" style="max-width:{w}px">']
         for (a, b), n in links:
             (x1, y1), (x2, y2) = pos[a], pos[b]
@@ -460,7 +486,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             return f'<div><h3>{E(X["nom"])}</h3><p class="sub">Aucune passe codée.</p></div>'
         top = ''.join(f'<tr><td>#{E(a)} → #{E(b)}</td><td>{n}</td></tr>' for (a, b), n in pz['reseau'][:8])
         return (f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {pz["reussies"]}/{pz["passes"]} réussies ({p0(pz["pct"])})</h3>'
-                f'{network_svg(pz, f"var(--{T})")}<p class="sub">Plaque tournante : #{E(pz["plaque_tournante"] or "?")} (passes données + reçues).</p>'
+                f'{network_svg(pz, f"var(--{T})", T=T)}<p class="sub">Plaque tournante : #{E(pz["plaque_tournante"] or "?")} (passes données + reçues).</p>'
                 f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table></div>')
     secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet).</p>'
                 '<div class="grid2">' + ''.join(pass_block(T, X) for T, X in (('A', A), ('B', B))) + '</div></section>')
