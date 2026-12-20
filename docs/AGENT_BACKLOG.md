@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-774** (passage 413, entrées 1/2) Issue de tir « But refusé », « But annulé », « Goal disallowed », « But non
+  valide » : avant, « issue de tir inconnue 'but_refuse' », sans dire que ce n'est pas un but, et non compté dans
+  l'alerte « tirs non marqués rejetés -> réussite surestimée » (P1-716). Maintenant refus motivé (« pas un but au score —
+  issue réelle du tir à écrire ») et compté non marqué dans `rejected_shots`. `app_bridge.AMBIGUOUS_SHOT_ISSUES` ;
+  `tests/test_disallowed_goal_p2_774.py` (2, échouent sans le correctif).
 - [x] **P2-773** (passage 413, entrées 1/2) Colonne nom qui porte un AUTRE bonnet (« 9 » / « #9 » à côté du bonnet 7) :
   avant, la joueuse 7 s'appelait « 9 » dans le tableau des joueuses ; « nom passeur » 9 à côté du passeur 8 et « nom
   gardienne » 13 à côté de la gardienne 1 écartés sans mention. Maintenant bonnet de la colonne bonnet gardé, nom vide,

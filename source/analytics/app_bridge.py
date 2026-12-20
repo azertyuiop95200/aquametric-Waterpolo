@@ -62,7 +62,8 @@ def rejected_shots(errors, sink):
         if not fields or fields.get('type') not in shot_types:
             continue
         team = fields.get('equipe') if fields.get('equipe') in ('A', 'B') else '?'
-        missed = fields['type'] in (FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES) or fields.get('issue') in _FAILED_SHOT_WORDS
+        missed = (fields['type'] in (FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES) or fields.get('issue') in _FAILED_SHOT_WORDS
+                  or AMBIGUOUS_SHOT_ISSUES.get(fields.get('issue')) == _DISALLOWED)  # P2-774 : but refusé = non marqué
         d = out.setdefault(team, {'tirs': 0, 'non_marques': 0})
         d['tirs'] += 1
         d['non_marques'] += bool(missed)
@@ -1186,6 +1187,12 @@ AMBIGUOUS_SHOT_ISSUES = {
     # P2-733 : « loupé » / « foiré » = « raté » (avant : « issue de tir inconnue », sans la raison).
     'loupe': 'arrêté ou hors cadre ?', 'foire': 'arrêté ou hors cadre ?', 'ratee': 'arrêté ou hors cadre ?',
 }
+# P2-774 : « But refusé », « But annulé », « Goal disallowed » : avant, « issue de tir inconnue 'but_refuse' » (sans dire
+# que ce n'est PAS un but au score). Jamais compté but ; l'issue à écrire est demandée (rien n'est deviné).
+_DISALLOWED = 'but refusé / annulé : pas un but au score — issue réelle du tir à écrire (arrêt, hors cadre, contré…) ?'
+AMBIGUOUS_SHOT_ISSUES.update({k: _DISALLOWED for k in (
+    'but_refuse', 'but_annule', 'but_refusee', 'but_annulee', 'but_invalide', 'but_non_valide', 'goal_disallowed',
+    'disallowed_goal', 'disallowed', 'goal_annulled', 'goal_cancelled', 'goal_canceled', 'no_goal_var')})
 # P2-667 : issues ambiguës qui disent seulement « non marqué » (compatibles avec arrêt, hors cadre, contré, poteau).
 _FAILED_SHOT_WORDS = frozenset({'rate', 'manque', 'missed_or_saved', 'echec', 'no_goal', 'non_marque', 'fallado',
                                 'sbagliato', 'loupe', 'foire', 'ratee'})
