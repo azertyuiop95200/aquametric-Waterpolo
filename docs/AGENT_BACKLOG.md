@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-793** (passage 417, entrées 1/2) DÉFAUT : joueuse désignée par son NOM seul avec une marque de rôle
+  (« Dupont (C) », « Martin GK », « Dupont* », « Dupont (GK) ») = joueuse à part de « Dupont » (buts / passes éclatés,
+  actions ET feuille de totaux). Maintenant `_cap_label` retire la marque (`_NAME_ROLE_MARK`) d'une case SANS chiffre qui
+  garde ≥ 2 lettres. Inchangés : « GK » seul, « (C) », « Dupont C », « Capucine ». `tests/test_name_role_mark_p2_793.py` (3).
 - [x] **P2-792** (passage 417, entrées 1/2) DÉFAUT : feuille de totaux à colonnes bonnet + nom SÉPARÉES : nom « Dupont #7 » /
   « 7 Dupont » / « Dupont (7) » gardé tel quel (autre nom que « Dupont » des actions) et « Dupont (9) » à côté du bonnet 7
   nommait le bonnet 7 SANS mention (l'import d'actions le signalait déjà, P2-767). Les deux imports : « Dupont (C) »,

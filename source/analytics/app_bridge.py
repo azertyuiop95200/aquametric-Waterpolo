@@ -1657,6 +1657,11 @@ def _cap_label(value):
     lettered = _LETTER_CAP.fullmatch(raw)
     if lettered:  # P2-783 : « 1a » / « 1-A » / « 01A » = bonnet « 1A » (gardienne remplaçante, feuilles US)
         return str(int(lettered.group(1))) + lettered.group(2).upper()
+    named = _NAME_ROLE_MARK.sub('', raw).strip()
+    if named != raw and not re.search(r'\d', raw) and len(re.findall(r'[^\W\d_]', named)) >= 2:
+        # P2-793 : joueuse désignée par son NOM avec marque de rôle (« Dupont (C) », « Martin GK », « Dupont* ») : avant,
+        # joueuse « Dupont (C) » à part de « Dupont » (buts éclatés sur deux lignes). Marque retirée ; « GK » seul inchangé.
+        return named
     return raw
 
 
