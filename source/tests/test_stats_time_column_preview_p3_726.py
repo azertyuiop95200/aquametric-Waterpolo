@@ -148,3 +148,71 @@ def test_route_team_question_uses_owned_match_names():
     r = client.post(f"/matches/{match_id}/codage/import", files=[files[0]], data={"equipe_fichiers": "A"},
                     follow_redirects=False)
     assert r.status_code == 303, r.text
+
+
+# P3-729 : un fichier sans sens de temps NI équipe : la question d'équipe vient une fois le sens de « Temps » choisi.
+NI_TEMPS_NI_EQUIPE = "periode,temps,type,issue\n1,5:32,tir,but\n"
+
+
+def test_team_question_follows_the_declared_time_direction():
+    from analytics.app_bridge import import_questions, team_aliases
+    files, aliases = [("x.csv", NI_TEMPS_NI_EQUIPE)], team_aliases("Lyon", "Nice")
+    assert import_questions(files, aliases, True) == {"temps": ["x.csv"], "equipe": []}
+    assert import_questions(files, aliases, True, time_column="chrono") == {"temps": [], "equipe": ["x.csv"]}
+
+
+def test_route_reads_declared_time_direction_and_ignores_invalid_value():
+    client = _client()
+    client.post("/register", data={"name": "P", "email": f"p3729-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    files = [("files", ("x.csv", NI_TEMPS_NI_EQUIPE.encode(), "text/csv"))]
+    base = {"team_name": "Lyon", "opponent": "Nice"}
+    assert client.post("/stats/import/preview", files=files, data={**base, "colonne_temps": "chrono"}).json() == {
+        "temps_a_preciser": [], "equipe_a_preciser": ["x.csv"]}
+    assert client.post("/stats/import/preview", files=files, data={**base, "colonne_temps": "nimporte"}).json() == {
+        "temps_a_preciser": ["x.csv"], "equipe_a_preciser": []}
+
+
+def test_coding_page_asks_team_after_time_in_browser():
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("playwright absent")
+    client = _client()
+    client.post("/register", data={"name": "P", "email": f"p3729b-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    r = client.post("/analysis/url/create", data={"team_name": "Lyon", "opponent": "Nice",
+                                                  "video_url": "https://www.youtube.com/watch?v=abc"},
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    html = client.get(f"/matches/{match_id}/codage").text
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            pytest.skip(f"chromium indisponible : {exc}")
+        page = browser.new_page()
+
+        def handle(route):
+            req = route.request
+            if req.url.endswith("/static/stats-swap-files.js"):
+                route.fulfill(body=JS.read_text(encoding="utf-8"), content_type="application/javascript")
+            elif req.url.endswith("/stats/import/preview"):
+                r = client.post("/stats/import/preview", content=req.post_data_buffer,
+                                headers={"content-type": req.headers["content-type"]})
+                route.fulfill(status=r.status_code, body=r.text, content_type="application/json")
+            elif req.url.startswith(f"http://app.test/matches/{match_id}/codage"):
+                route.fulfill(body=html, content_type="text/html")
+            else:
+                route.fulfill(body="")
+        page.route("**/*", handle)
+        page.goto(f"http://app.test/matches/{match_id}/codage")
+        page.set_input_files("input[name=files]", [{"name": "x.csv", "mimeType": "text/csv",
+                                                    "buffer": NI_TEMPS_NI_EQUIPE.encode()}])
+        page.wait_for_selector("#timeColumnPreview:not([hidden])")
+        assert page.evaluate("document.getElementById('fileTeamPreview').hidden") is True
+        page.select_option("#timeColumn", "chrono")
+        page.wait_for_selector("#fileTeamPreview:not([hidden])")
+        assert page.evaluate("document.getElementById('timeColumnPreview').hidden") is True
+        assert page.input_value("#fileTeam") == ""
+        browser.close()

@@ -3717,15 +3717,17 @@ def files_needing_time_column(files):
 TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers",)
 
 
-def import_questions(files, aliases=None, check_team=False):
+def import_questions(files, aliases=None, check_team=False, time_column=None):
     """P3-726 / P3-727 : réglages d'import à DÉCLARER pour que la fusion accepte les fichiers, lus sur ses refus réels.
 
     Renvoie ``{'temps': [noms], 'equipe': [noms]}`` : fichiers refusés faute de sens de la colonne de temps, et (si
     ``check_team``, c.-à-d. noms des deux équipes connus et passés dans ``aliases``) faute d'équipe déclarée. Sans les noms
-    d'équipe, la question d'équipe n'est jamais posée (un fichier nommé comme l'équipe serait signalé à tort)."""
+    d'équipe, la question d'équipe n'est jamais posée (un fichier nommé comme l'équipe serait signalé à tort).
+    P3-729 : ``time_column`` = sens déjà choisi dans le formulaire ; la fusion le reçoit comme l'import (le refus
+    « équipe » d'un fichier n'apparaît qu'une fois sa colonne de temps comprise)."""
     out = {'temps': [], 'equipe': []}
     try:
-        _, _, errors, _ = merge_csv_files(files, aliases=aliases)
+        _, _, errors, _ = merge_csv_files(files, aliases=aliases, time_column=time_column)
     except ValueError:
         return out
     checks = [('temps', TIME_QUESTION_MARKERS)] + ([('equipe', TEAM_QUESTION_MARKERS)] if check_team else [])

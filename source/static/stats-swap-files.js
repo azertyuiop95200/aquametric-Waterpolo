@@ -97,7 +97,7 @@
     files.forEach(function (f) { data.append('files', f, f.name); });
     var m = (form.getAttribute('action') || '').match(/^\/matches\/(\d+)\//);
     if (m) data.append('match_id', m[1]);
-    ['team_name', 'opponent'].forEach(function (n) {
+    ['team_name', 'opponent', 'colonne_temps'].forEach(function (n) {
       var field = form.querySelector('[name=' + n + ']');
       if (field && field.value) data.append(n, field.value);
     });
@@ -122,7 +122,8 @@
     document.querySelectorAll('input[type=file][data-swap-target]').forEach(function (input) {
       input.addEventListener('change', function () { render(input); preview(input); });
       // P3-727 : noms d'équipe saisis après le choix des fichiers (Nouvelle analyse) : pré-lecture refaite.
-      ['team_name', 'opponent'].forEach(function (n) {
+      // P3-729 : sens de la colonne « Temps » choisi : pré-lecture refaite (question d'équipe éventuelle ensuite).
+      ['team_name', 'opponent', 'colonne_temps'].forEach(function (n) {
         var field = input.form && input.form.querySelector('[name=' + n + ']');
         if (field) field.addEventListener('change', function () { preview(input); });
       });

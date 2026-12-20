@@ -2002,7 +2002,8 @@ async def coding_import(
 
 @router.post("/stats/import/preview")
 async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), match_id: str = Form(""),
-                               team_name: str = Form(""), opponent: str = Form(""), db: Session = Depends(get_db)):
+                               team_name: str = Form(""), opponent: str = Form(""), colonne_temps: str = Form(""),
+                               db: Session = Depends(get_db)):
     """P3-726 : pré-lecture des fichiers de stats choisis, AVANT l'envoi du formulaire d'import.
 
     Renvoie ``{"temps_a_preciser": [noms]}`` : fichiers que l'import refuserait faute de sens déclaré pour leur colonne
@@ -2024,6 +2025,10 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
             raise HTTPException(status_code=404)
         names = _names(match, _coding(db, match.id))
     aliases = team_aliases(*names) if all(names) else None
+    try:  # P3-729 : sens de la colonne « Temps » déjà choisi : même lecture que l'import
+        time_column = normalize_time_column(colonne_temps)
+    except ValueError:
+        time_column = None
     sources = []
     for upload in [f for f in (files or []) if f is not None and (f.filename or "")][:MAX_IMPORT_FILES]:
         name = Path(upload.filename or "fichier.csv").name
@@ -2033,7 +2038,7 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         await upload.close()
         if raw and len(raw) <= MAX_IMPORT_BYTES:
             sources.append((name, raw))
-    found = (await run_in_threadpool(import_questions, sources, aliases, bool(aliases)) if sources
+    found = (await run_in_threadpool(import_questions, sources, aliases, bool(aliases), time_column) if sources
              else {"temps": [], "equipe": []})
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"]})
 

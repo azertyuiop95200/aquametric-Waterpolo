@@ -5705,6 +5705,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
 ### P3 — nettoyage / optimisation
+- [x] **P3-729** (passage 402, même sonde) Fichier sans sens de « Temps » NI colonne équipe : l'import refuse d'abord sur
+  le temps (colonnes manquantes chrono + equipe -> indice « Temps » seul) ; une fois le sens choisi, il aurait refusé sur
+  l'équipe, sans que la pré-lecture le dise. FAIT : la pré-lecture reçoit `colonne_temps` (valeur invalide ignorée) et
+  la passe à la fusion ; le choix du sens relance la pré-lecture -> la question d'équipe apparaît alors. Tests dans
+  `test_stats_time_column_preview_p3_726.py` (dont Chromium sur la page de codage).
 - [x] **P2-728** (passage 402, sonde Chromium 390 px de la pré-lecture P3-726 sur la page résultat) `stats-swap-files.js`
   n'était inclus dans `analysis_result_clean_v2.html` QUE dans le bloc `{% if capture_progress.active %}` : hors capture
   en cours, le formulaire « Importer un fichier de stats » de la page résultat n'offrait ni « A / B inversées » (P2-385),
