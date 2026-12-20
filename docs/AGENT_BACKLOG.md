@@ -3532,6 +3532,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
+- [x] **P2-738** (passage 406) Issues de FAUTE : « Grave » (= faute grave, exclusion, comme le type P2-396), « Sifflée »,
+  « Défensive », « Called » (faute ordinaire de la joueuse de la ligne), et issues qui disent le sens ET la nature
+  (« Commise (exclusion) », « Exclusion commise », « Obtenue - penalty », « Ordinaire obtenue ») : avant « nature de la
+  faute inconnue ». `app_bridge.FOUL_ISSUE_CALLED`, `_foul_issue_with_direction` (exactement un mot de sens + une nature
+  connue ; sinon refus inchangé ; obtenue avec provocatrice en joueur2 refusée comme avant). « Personnelle » (exclusion
+  ou penalty ?) toujours refusée. `tests/test_analytics_import_foul_issue_variants_p2_738.py` (15 tests).
 - [x] **P2-737** (passage 406) Issues de passe / relance / duel / possession écrites autrement : « Manquée », « Loupée »,
   « Perdue », « Interceptée », « Mauvaise », « Contrée », « Échec », « Non réussie », « Missed », « Lost » (passe /
   relance -> ratee), « Bonne », « Validée », « Réussite » (-> reussie), duel « Remporté(e) » (-> gagne), possession

@@ -905,9 +905,47 @@ def _foul_kind_from_issue(clean):
         clean['type'], clean['issue'] = 'faute_offensive', ''
     elif issue in EWS_TYPES or kind in EWS_TYPES:
         clean['type'], clean['issue'] = 'ews', ''
+    elif issue in FOUL_ISSUE_CALLED:  # P2-738 : « sifflée », « défensive » = faute ordinaire de la joueuse de la ligne
+        clean['issue'] = ''
+    elif _foul_issue_with_direction(clean):  # P2-738 : « Commise (exclusion) », « Obtenue - penalty »
+        return
     else:
         clean['_erreur'] = (f"faute d'issue « {issue} » : nature de la faute inconnue — préciser (attendu : issue vide "
                             f"ou « ordinaire », « exclusion », « penalty », « obtenue »)")
+
+
+# P2-738 : « Faute | Grave » (= « faute grave », déjà lue comme type, P2-396) ; « Sifflée » / « Défensive » / « Called »
+# = faute ordinaire commise par la joueuse de la ligne (cas par défaut, comme « Defensive Exclusion », P2-659).
+FOUL_ISSUE_EXCLUSION = FOUL_ISSUE_EXCLUSION | {'grave', 'faute_grave_(exclusion)'}
+FOUL_ISSUE_CALLED = frozenset({'sifflee', 'siffle', 'whistled', 'called', 'defensive', 'en_defense', 'defensif',
+                               'defensive_foul', 'faute_defensive'})
+
+
+def _foul_issue_with_direction(clean):
+    """P2-738 : issue de faute qui dit À LA FOIS le sens et la nature (« Commise (exclusion) », « Exclusion commise »,
+    « Obtenue - penalty », « Ordinaire obtenue ») : avant « nature de la faute inconnue ». Lue seulement si elle se coupe
+    en exactement un mot de sens (commise / obtenue…) et une nature connue ; sinon refus inchangé."""
+    tokens = [t for t in re.split(r'[_()\-:/,]+', clean['issue']) if t]
+    if len(tokens) < 2:
+        return False
+    for i, tok in enumerate(tokens):
+        if tok not in COMMITTED_ISSUES and tok not in DRAWN_ISSUES:
+            continue
+        kind_key = '_'.join(tokens[:i] + tokens[i + 1:])
+        if any(t in COMMITTED_ISSUES or t in DRAWN_ISSUES for t in tokens[:i] + tokens[i + 1:]):
+            return False
+        kind = _vocab(kind_key, TYPE_SYNONYMS)
+        if kind_key in FOUL_ISSUE_EXCLUSION or kind == 'exclusion':
+            new_type = 'exclusion'
+        elif kind_key in FOUL_ISSUE_PENALTY or kind == 'penalty_concede':
+            new_type = 'penalty_concede'
+        elif kind_key in FOUL_ISSUE_ORDINARY or kind == 'faute':
+            new_type = 'faute'
+        else:
+            return False
+        clean['type'], clean['issue'] = new_type, ('' if tok in COMMITTED_ISSUES else 'obtenue')
+        return True
+    return False
 DRAWN_ISSUES = {'drawn', 'earned', 'gagne', 'obtenue', 'obtenu', 'obtenues', 'obtenus', 'provoquee', 'provoque',
                 'provoquees', 'subie', 'subi', 'recue', 'recu', 'received', 'won_foul', 'drawn_foul', 'fault_drawn'}
 DRAWN_ISSUE_BY_TYPE = {'exclusion': {'exclusion_obtenue'}, 'penalty_concede': {'penalty_obtenu'}, 'faute': set()}
