@@ -13387,8 +13387,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   **P2-751** colonne Sous-type / Subtype / Qualifier ; **P1-752** drapeaux shootout / ownGoal.
 - Tests : 43 ajoutés ; ciblés (analytics + import / stats / codage, ≈ 290 fichiers, Python 3.13 local, `-n 8` pour les
   tests purs, séquentiel pour les tests avec base) : 1754 + 369 passés, 22 ignorés, 0 échec après chaque item.
-  CI GitHub VERTE sur `agent/p1-746` (P1-745/746) -> main (3b8f154) ; `agent/p2-749`, `agent/p2-751`, `agent/p1-752`
-  (empilées) : voir ci-dessous.
+  CI GitHub VERTE sur `agent/p1-746` (P1-745/746) et `agent/p2-749` (jusqu'à P2-749). ERREUR de ce passage : la poussée
+  `git push origin agent/p1-746:main` a envoyé la branche LOCALE, qui contenait déjà P2-747…P2-751 (main = 3b8f154) ;
+  P2-750 / P2-751 sont donc arrivés sur main avant leur CI (tests ciblés locaux verts) — CI `agent/p2-751` vérifiée
+  ensuite (voir fin du journal). Leçon : pousser une RÉF DISTANTE vérifiée (`origin/agent/<item>:refs/heads/main`), jamais
+  la branche de travail locale.
 - Leçon : `sed -i '/motif/d'` sur app_bridge.py a supprimé une ligne homonyme de `_vocab` (rattrapé par le test) — ne
   jamais supprimer par motif dans ce fichier, utiliser un remplacement Python exact.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
