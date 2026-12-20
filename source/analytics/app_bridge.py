@@ -680,6 +680,11 @@ TYPE_SYNONYMS = {
     'nage_gagnee': 'sprint', 'nages_gagnees': 'sprint', 'mauvaise_passe': 'perte', 'mauvaises_passes': 'perte',
     'passe_ratee': 'perte', 'passes_ratees': 'perte', 'bad_pass': 'perte', 'bad_passes': 'perte',
 }
+# P2-780 : abréviations des colonnes de box score NCAA / USA Water Polo (« Sht », « Stl », « Blk », « Exc ») écrites comme
+# TYPE d'événement : avant « type inconnu 'stl' ». Une seule lecture possible chacune (« Ast » = assist, « Sv » = save
+# ci-dessous). « GA » (goals against ou goal attempt ?), « Int », « SO » restent refusés (ambigus).
+TYPE_SYNONYMS.update({'sht': 'tir', 'shts': 'tir', 'stl': 'interception', 'stls': 'interception', 'blk': 'contre',
+                      'blks': 'contre', 'exc': 'exclusion', 'excl': 'exclusion', 'excls': 'exclusion'})
 # P2-737 : autres écritures de la passe ratée codée comme TYPE (même lecture que « Passe ratée » = perte de balle).
 TYPE_SYNONYMS.update({k: 'perte' for k in (
     'passe_manquee', 'passes_manquees', 'passe_perdue', 'passes_perdues', 'passe_interceptee', 'passes_interceptees',
@@ -2121,6 +2126,8 @@ ASSIST_TYPES.update({'assistencia', 'assistencias'})
 for _k in ('klepsimo', 'klepsimata'):
     TYPE_SYNONYMS.setdefault(_k, 'interception')
 ASSIST_TYPES.update({'teliki_pasa', 'telikes_pases', 'asist'})
+ASSIST_TYPES.update({'ast', 'asts'})  # P2-780 : « Ast » (box score NCAA / USA WP)
+SAVE_TYPES.update({'sv', 'svs'})  # P2-780 : « Sv » (save)
 # P2-370 : penalty / exclusion « commis » ou « provoqué » écrits dans la langue de l'export (« Penalti cometido »,
 # « Rigore procurato », « Expulsión provocada », « Strafwurf herausgeholt »). Seuls les participes sans ambiguïté :
 # « recibido » (es) et « subito » (it) disent, selon les feuilles, la faute subie OU la sanction reçue -> jamais lus.
