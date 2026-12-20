@@ -108,6 +108,11 @@ def _flatten(item):
             if isinstance(val, list):
                 simple = [_scalar(v) for v in val if not isinstance(v, (dict, list)) and _scalar(v)]
                 simple = list(dict.fromkeys(simple))
+                if len(simple) == 1 and name.strip().lower() in TAG_KEYS:
+                    # P2-748 : liste d'étiquettes à UN élément (« tags: [Shot], result: goal ») : avant, lue comme une
+                    # colonne « tags » non lue et l'action rejetée « type absent ». Rangée comme les listes plus longues.
+                    out[(_TAG_MARK, name)] = simple
+                    continue
                 if len(simple) > 1:
                     if name.strip().lower() in TAG_KEYS:
                         out[(_TAG_MARK, name)] = simple   # réparti plus bas (P2-147), sinon rejeté
@@ -187,6 +192,16 @@ def _split_tags(line, names=()):
         name = next(iter(lists))
         return name, lists[name], 'plusieurs listes d\'étiquettes'
     (name, tags), = lists.items()
+    problem = _place_tags(line, names, name, tags)
+    if problem and len(tags) == 1:
+        line[name] = tags[0]  # P2-748 : étiquette seule non rangeable : colonne simple comme avant (listée non lue)
+        return None
+    return problem
+
+
+def _place_tags(line, names, name, tags):
+    from itertools import product
+    from analytics.app_bridge import _header_map
     written = set(_header_map([k for k, val in line.items() if val]).values())
     unknown = [t for t in tags if not _tag_groups(t)]
     if unknown:

@@ -211,7 +211,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Definitive », « EWS », « Violent action », « [Foul, Offensive] ») : avant « étiquette inconnue », action rejetée, alors
   que les mêmes mots en colonnes type / issue sont lus. Rangées comme type / issue (mêmes ensembles que le codage) ; sur un
   tir toujours refusées ; seules, jamais un type inventé. `tests/test_json_exclusion_tags_p2_747.py` (4).
-  NB : une liste « tags » à UN seul élément reste lue comme une simple valeur de colonne « tags » (type absent) — piste P2.
+  NB : liste « tags » à un seul élément : voir P2-748.
+- [x] **P2-748** (passage 408, JSON) Liste d'étiquettes à UN élément (« tags: [Shot], result: goal », « type: shot, tags:
+  [Saved] ») : avant, colonne « tags » non lue et l'action rejetée (type absent) ou sans issue. Rangée comme les listes
+  plus longues ; si elle ne se range pas (étiquette inconnue « Lob », colonne déjà écrite), colonne simple listée non lue
+  comme avant (jamais de rejet nouveau). `tests/test_json_single_tag_p2_748.py` (4). Reste : « result: saved, tags:
+  [Goal] » garde l'arrêt écrit, étiquette listée non lue (contradiction non signalée, comportement antérieur).
 - [x] **P1-746** (passage 408, entrées 1/2) Faute / exclusion en situation « penalty » (colonne situation, ou étiquettes
   JSON « tags: [Exclusion, Penalty] » rangées en situation) : avant, comptée comme simple faute / exclusion, le penalty
   perdu en silence (alors que l'issue « Penalty » est refusée depuis P1-743). Refusée avec la raison (exclusion ET penalty,
