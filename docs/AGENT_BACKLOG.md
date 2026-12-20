@@ -12992,3 +12992,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : nouvelle sonde de bout en bout (entrée YouTube ou vidéo multi-parties) pour trouver des lacunes, P3-1.
+
+
+### 2026-12-20 ~02:40–03:20 UTC (passage 399)
+- Audit : CI de main verte (ef07787) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sondes de bout en bout : entrée 2 (2 fichiers vidéo synthétiques de bassin, analyse RÉELLE sans simulation, 35 s) et
+  entrée 3 (2 liens YouTube à la création) ; 7 pages chacune : aucun None / NaN / undefined, parties et décalages justes.
+- **P2-717** : Tracking 3D lancé depuis un match à vidéo importée -> vidéo du match reprise (plus de renvoi de plusieurs
+  Go), alignement exact « même fichier » tant que la vidéo du match n'a pas changé, mi-temps du codage pré-remplie.
+- **P2-718** : « Mesures physiques » non mesurées par joueuse -> lien vers le suivi calibré par équipe.
+- **P3-719** : aide au codage YouTube cohérente quand les parties sont déjà enregistrées.
+- **P3-720** : `/suivi` sans fichier mène au vrai formulaire d'import (le bouton cité n'existait pas).
+- Tests : 5 ajoutés (+ 1 assertion) ; ciblés Tracking 3D / tactique / suivi / import : 94 + 49 + 38 + 15 passés ; suite
+  complète : CI GitHub VERTE sur `agent/p2-717` et `agent/p2-718` -> main ; `agent/p3-719`, `agent/p3-720` en CI.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : sonde Chromium du formulaire Tracking 3D sans fichier (JS `required`), export .zip d'un match multi-parties.
