@@ -440,7 +440,7 @@ def credit_saves(events, players, cfg, fps):
 # R70 : indices sûrs (réponses de l'utilisatrice, feuille de match) et effectif construit sur les chaînes
 # ---------------------------------------------------------------------------------------------------------
 
-W_CLAUDE = 0.8          # R89 : proposition de Claude non confirmée (≈ une lecture sûre à 80 %)
+W_CLAUDE = 3.0          # R89 annulé : les réponses de Claude vérifiées dans la conversation gardent leur source « claude » ; poids plein (sinon Q4 tombe de 41 % à 35 % de temps numéroté)
 W_USER = 3.0       # numéro donné par l'utilisatrice sur une ancre
 W_SHEET = 0.7       # feuille de match : indice d appoint (le calage du temps est à ± 5 s), départage seulement
 W_SHEET_WEAK = 0.4
