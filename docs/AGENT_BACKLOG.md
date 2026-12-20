@@ -3644,6 +3644,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-776** (passage 414, entrées 1/2) Issue de tir écrite en oui / non, 1 / 0, vrai / faux (colonne « marqué ? ») :
+  avant « issue de tir inconnue '0' » sans raison, et les « non » / « 0 » rejetés absents de l'alerte « tirs non marqués
+  rejetés -> réussite surestimée » (P1-716). Maintenant refus motivé (« 1 » / « oui » = but ou seulement cadré ? ;
+  « 0 » / « non » = arrêté, hors cadre ou contré ?), jamais deviné, et « non » / « 0 » comptés non marqués dans
+  `rejected_shots`. `app_bridge._BINARY_SHOT_ISSUES` (hors `AMBIGUOUS_SHOT_ISSUES` pour ne pas toucher la lecture des
+  types composés) ; `tests/test_binary_shot_issue_p2_776.py` (2).
 - [x] **P2-775** (passage 414, entrées 1/2) Abréviations ambiguës des feuilles en colonne type (« EX », « E », « X »,
   « TO », « T », « P », « S », « G ») : avant « type inconnu 'ex' » sans raison. Maintenant refus motivé (« abréviation
   « TO » ambiguë : temps mort ou perte de balle ? jamais devinée — écrire l'action en toutes lettres »), rien deviné.

@@ -63,7 +63,8 @@ def rejected_shots(errors, sink):
             continue
         team = fields.get('equipe') if fields.get('equipe') in ('A', 'B') else '?'
         missed = (fields['type'] in (FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES) or fields.get('issue') in _FAILED_SHOT_WORDS
-                  or AMBIGUOUS_SHOT_ISSUES.get(fields.get('issue')) == _DISALLOWED)  # P2-774 : but refusé = non marqué
+                  or AMBIGUOUS_SHOT_ISSUES.get(fields.get('issue')) == _DISALLOWED  # P2-774 : but refusé = non marqué
+                  or (fields['type'] == 'tir' and fields.get('issue') in _BINARY_NO))  # P2-776 : « non » / « 0 »
         d = out.setdefault(team, {'tirs': 0, 'non_marques': 0})
         d['tirs'] += 1
         d['non_marques'] += bool(missed)
@@ -1208,6 +1209,15 @@ AMBIGUOUS_SHOT_ISSUES.update({k: _DISALLOWED for k in (
 # P2-667 : issues ambiguës qui disent seulement « non marqué » (compatibles avec arrêt, hors cadre, contré, poteau).
 _FAILED_SHOT_WORDS = frozenset({'rate', 'manque', 'missed_or_saved', 'echec', 'no_goal', 'non_marque', 'fallado',
                                 'sbagliato', 'loupe', 'foire', 'ratee'})
+# P2-776 : issue de tir écrite en oui / non, 1 / 0, vrai / faux (colonne « marqué ? » de certaines feuilles) : avant
+# « issue de tir inconnue '0' » sans raison. Jamais devinée : « 1 » / « oui » peut dire but OU tir cadré selon la feuille,
+# « 0 » / « non » ne dit pas arrêté, hors cadre ou contré. Les « non » rejetés sont comptés tirs NON marqués (P1-716).
+_BINARY_NO = frozenset({'0', 'non', 'no', 'n', 'false', 'faux'})
+_BINARY_SHOT_ISSUES = {
+    **{k: "réponse oui / non : but, ou seulement tir cadré / réussi ? jamais deviné" for k in (
+        '1', 'oui', 'yes', 'y', 'o', 'true', 'vrai')},
+    **{k: "réponse oui / non : tir non marqué, mais arrêté, hors cadre ou contré ? jamais deviné" for k in _BINARY_NO},
+}
 # P2-733 : « pas marqué », « pas de but », « non réussi » = « non marqué » (ambigu : arrêté, hors cadre ou contré ?).
 ISSUE_SYNONYMS.update({k: 'non_marque' for k in ('pas_marque', 'pas_de_but', 'non_reussi', 'pas_reussi')})
 PENALTY_KEEPER_ONLY_ISSUES = {'sauve', 'stoppe', 'stoppee', 'repousse'}
@@ -3460,6 +3470,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             if clean['issue'] in AMBIGUOUS_SHOT_ISSUES:
                 # P2-130 : « Raté », « Cadré », « Off »… : arrêté ou hors cadre ? but ou arrêt ? jamais deviné, dit clairement.
                 clean['_erreur'] = (f"issue de tir « {clean['issue']} » ambiguë ({AMBIGUOUS_SHOT_ISSUES[clean['issue']]}) — "
+                                    "préciser l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
+            elif clean['issue'] in _BINARY_SHOT_ISSUES:
+                # P2-776 : colonne issue en oui / non, 1 / 0 (« marqué ? ») : avant « issue de tir inconnue '0' ».
+                clean['_erreur'] = (f"issue de tir « {raw_issue[:20]} » ({_BINARY_SHOT_ISSUES[clean['issue']]}) — "
                                     "préciser l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
             elif not clean['issue'] and raw_issue and not _PLACEHOLDER.fullmatch(raw_issue):
                 # P3-405 : issue en symbole (« ✓ », « ✗ ») : avant « issue du tir manquante » alors qu'elle est écrite ;
