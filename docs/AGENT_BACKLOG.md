@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-787** (passage 416, entrées 1/2) « 7/Dupont », « #7 / Dupont » (barre oblique après le bonnet) : avant joueuse
+  « 7/Dupont » à part de la joueuse 7. Maintenant bonnet 7 nommé Dupont (comme « 7 - Dupont »). « Dupont-7 », « Dupont/7 »
+  (nom puis nombre, séparateur collé) : avant joueuse à part SANS mention ; maintenant même règle que « Dupont 7 » (P2-771 :
+  relié au bonnet 7 seulement s'il porte ce nom, sinon signalé « Non deviné »). « 7/8 » inchangé.
+  `app_bridge._CAP_NAME`, `_NAME_NUMBER` ; `tests/test_slash_cap_name_p2_787.py` (3).
 - [x] **P2-786** (passage 416, entrées 1/2) Bonnet LETTRÉ + nom ou + marque de gardienne dans la même case (« 1A Dupont »,
   « #1-B - Martin », « Dupont (1A) », « Dupont #1b », « 1A GK », « 1B (GK) ») : avant joueuse distincte de la gardienne « 1A »
   (P2-783 ne lisait que le bonnet seul). Maintenant bonnet « 1A » (nommé le cas échéant). « 1 A Dupont » (espace) et
