@@ -13725,3 +13725,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : « Dupont - 7 » / « 7/Dupont » (séparateur explicite : décider avec la feuille de match), bonnet lettré dans la
   feuille de totaux et le roster (vérifier « 1A » rapproché), P3-1.
+
+
+### 2026-12-20 ~19:40–20:40 UTC (passage 416)
+- Audit : CI de main verte (1b2fefd). Aucun item marqué EN COURS. P1-530 (Render, « Verify live » rouge), PR #111 (P1-31,
+  « Mobile Regression » rouge, connu), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde des cases bonnet + nom (suite du passage 415) : bonnet lettré avec nom / marque, séparateurs « / », « , », « | »,
+  marques de rôle devant / au milieu, mots « Cap » / « Bonnet » devant la marque. Deux VRAIS défauts trouvés : « Dupont #07 »
+  -> nom « Dupont #0 », « Dupont (n°7) » -> nom « Dupont (n° » (P2-790) ; « Cap #7 » / « Bonnet n°7 » -> joueuse nommée
+  « Cap » / « Bonnet » (P2-791).
+- **P2-786** bonnet lettré + nom / GK ; **P2-787** « 7/Dupont », « Dupont-7 » ; **P2-788** « 7, Dupont », « 7 | Dupont »,
+  « Dupont, Marie (7) », « 7 Dupont GK » ; **P2-789** « (C) 7 Dupont », « GK 1 », « 1 (GK) Dupont » ; **P2-790** nom coupé à
+  la marque ; **P2-791** préfixe commun `_CAP_PREFIX`.
+- Tests : 20 ajoutés (6 fichiers) ; ciblés purs analytics / import (~433 fichiers, `-n 8`) : 2547 passés, 22 ignorés,
+  0 échec après chaque item. CI GitHub VERTE sur chaque branche `agent/p2-786` … `agent/p2-791` -> main en avance rapide.
+  (CI ~15 min par run aujourd'hui : pousser chaque item dès qu'il est prêt, avancer main au fil des runs verts.)
+- Laissé volontairement : « 1 A Dupont » (équipe A ?), « Dupont, 7 », « Captain 7 », « GA » seul (ambigu G/A).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : même sonde bonnet + nom sur les colonnes passeuse / gardienne séparées et le roster (feuille de match), P3-1.
