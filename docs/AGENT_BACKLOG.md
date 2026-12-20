@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-753** (passage 409, entrées 1/2, CSV et JSON) Colonne passeuse / receveuse remplie de DRAPEAUX (« Passe
+  décisive: oui / non », « assist: true », « x », « ✓ ») : avant, « oui », « non », « true », « false » devenaient une
+  PASSEUSE (passe décisive créditée à « non » dans le tableau des joueuses). Un mot drapeau n'est jamais une joueuse
+  (`app_bridge._assist_flag`) ; vrai -> note « passe décisive signalée (passeuse non notée) », jamais créditée ; « 0 » /
+  « 1 » drapeaux seulement si toute la colonne est 0 / 1 (un « 1 » seul reste le bonnet 1) ; colonne listée non lue
+  « (oui / non ≠ joueuse) ». `tests/test_assist_flag_column_p1_753.py` (5).
 - [x] **P1-752** (passage 408, entrées 1/2, JSON et CSV) Drapeaux « shootout / penaltyShootout: true » : avant, colonne
   non lue et le tir au but compté dans le SCORE du match ; maintenant situation « tirs_au_but » (hors score, prioritaire sur
   « penalty: true », contradiction avec une situation écrite rejetée). « ownGoal / isOwnGoal / csc: true » : avant, but

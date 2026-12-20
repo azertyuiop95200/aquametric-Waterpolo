@@ -2812,6 +2812,23 @@ def team_sheet_conflicts(sheets, kept):
     return out
 
 
+_ASSIST_TRUE_MARKS = {'x', '✓', '✔'}
+
+
+def _assist_flag(value, digits=False):
+    """P1-753 : case passeuse écrite comme un drapeau (« oui », « non », « true », « x », « ✓ ») : True / False ; None
+    si c'est une joueuse (bonnet, nom). « 0 » / « 1 » ne sont des drapeaux que si ``digits`` (colonne entière 0 / 1)."""
+    from analytics.json_events import _as_bool
+    text = (value or '').strip().lower()
+    if not text:
+        return None
+    if text.isdigit():
+        return (text == '1') if digits and text in ('0', '1') else None
+    if text in _ASSIST_TRUE_MARKS:
+        return True
+    return _as_bool(text)
+
+
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
@@ -2885,7 +2902,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                     and outcome_flag_kind(raw)
                     and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
                     and any((rec.get(raw) or '').strip() for rec in records)}
+    # P1-753 : colonne passeuse / receveuse remplie de drapeaux (« Assist: oui / non », « assist: true », « x ») : avant,
+    # « oui » / « non » / « true » devenaient une PASSEUSE (passe décisive créditée à « non » dans le tableau des
+    # joueuses). Un mot drapeau n'est jamais une joueuse ; « 0 » / « 1 » seulement si toute la colonne est 0 / 1.
+    j2_raw = mains.get('joueur2')
+    j2_values = [(rec.get(j2_raw) or '').strip() for rec in records] if j2_raw else []
+    j2_values = [v for v in j2_values if v]
+    j2_digit_flags = bool(j2_values) and all(v in ('0', '1') for v in j2_values) and '0' in j2_values
+    j2_flagged = any(_assist_flag(v, j2_digit_flags) is not None for v in j2_values)
     if ignored is not None:
+        if j2_flagged:
+            ignored.append(f"{j2_raw.strip()[:20]} (oui / non ≠ joueuse)")
         # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
         # P3-69 : colonne de technique de tir (« Shot type ») gardée dans la note des tirs (P2-191) : plus listée non lue.
         known = (set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
@@ -3062,6 +3089,14 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-455 : situation « ? » / « n/a » / « unknown » = non codée (P1-345 : jamais « jeu placé ») ; avant, la
             # ligne était rejetée « situation inconnue » (but perdu du score). « - » reste lu comme une case vide.
             clean['situation'] = NOT_CODED
+        if j2_flagged and clean.get('joueur2'):
+            assisted = _assist_flag(clean['joueur2'], j2_digit_flags)
+            if assisted is not None:  # P1-753 : drapeau, jamais une joueuse ; « oui » gardé dans la note, non crédité
+                clean['joueur2'] = ''
+                if assisted:
+                    mention = ('receveuse signalée (non notée)' if receiver_only
+                               else 'passe décisive signalée (passeuse non notée)')
+                    clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
         for key in ('joueur', 'joueur2', 'gardienne', 'nom', 'nom_gardienne', 'x', 'y', 'video_s', 'zone'):  # P1-454 / P2-455
             # P1-453 : case « vide » écrite (« - », « — », « ? », « / », « n/a », « none », « inconnu »…) = joueuse INCONNUE.
             # Avant, « - » / « none » devenaient une joueuse : passe décisive créditée à « none », buteuse « - » dans le
