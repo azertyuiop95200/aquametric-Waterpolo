@@ -1495,14 +1495,18 @@ def _clock_label(value):
 # « 7.0 » et « 7 » faisaient deux joueuses distinctes (buts, passes décisives éclatés). « 7.5 » reste tel quel.
 # P2-448 : « Bonnet 7 » (français), « Nr. 7 » / « Nummer 7 » (allemand, néerlandais) aussi.
 # P2-769 : « Joueuse 7 », « Joueur n°7 », « Player 7 », « Gardienne 1 » = bonnet (avant : joueuse « Joueuse 7 » distincte de « 7 »).
-_CAP = re.compile(r'^(?:(?:joueuses?|joueurs?|player|gardiennes?|gardiens?|goalkeeper|goalie|keeper|passeuses?|passeurs?)\s*)?'
-                  r'(?:#|n°|n º|no\.?|nº|num(?:ero|éro)?\.?|cap|bonnet|nr\.?|nummer)?\s*0*(\d{1,2})(?:[.,]0+)?$', re.I)
+# P2-791 : rôle + mot « bonnet » + marque ensemble, avec « : » / « . » (« Cap #7 », « Bonnet n°7 », « Cap. 7 », « GK: 1 »,
+# « Gardienne : 1 ») : avant, « Cap #7 » / « Bonnet n°7 » donnaient une joueuse 7 NOMMÉE « Cap » / « Bonnet » et « GK: 1 »
+# une joueuse à part. Même préfixe devant un nom (« Joueuse 7 Dupont », « Player #7 Dupont », « Nr. 7 Dupont »).
+_CAP_PREFIX = (r'(?:(?:joueuses?|joueurs?|player|gardiennes?|gardiens?|goalkeeper|goalie|keeper|passeuses?|passeurs?|gk)'
+               r'\s*[:.]?\s*)?(?:(?:num(?:ero|éro)?|cap|bonnet|nr|nummer)\s*[:.]?\s*)?(?:#|n°|n º|no\.?|nº)?\s*')
+_CAP = re.compile(r'^' + _CAP_PREFIX + r'0*(\d{1,2})(?:[.,]0+)?$', re.I)
 
 
 # P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
 # comme quand les colonnes Cap et Player sont séparées (P1-54 : le bonnet l'emporte). Avant, « 7 Dupont » et « 7 »
 # faisaient deux joueuses (buts éclatés, feuille de totaux jamais rapprochée). « Dupont 7 » (sans marque) reste tel quel.
-_CAP_NAME = re.compile(r'^(?:[(\[]\s*)?(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*(?:[-–.):\]/,|]\s*|\s+)'
+_CAP_NAME = re.compile(r'^(?:[(\[]\s*)?' + _CAP_PREFIX + r'0*(?P<cap>\d{1,2})\s*(?:[-–.):\]/,|]\s*|\s+)'
                        r'(?P<name>(?:[^\W\d_][\'’]?[^\W\d_]|[^\W\d_]\.\s*[^\W\d_]{2})[\w\'’ .-]*)$',
                        re.I)  # P2-764 : « (7) Dupont », « [7] Dupont » aussi ; P2-785 : « 7 O'Neil », « 7 D'Amico »
 # P2-787 : « 7/Dupont », « #7 / Dupont » (barre oblique après le bonnet) = bonnet 7 nommé Dupont, comme « 7 - Dupont ».

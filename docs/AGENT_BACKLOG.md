@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-791** (passage 416, entrées 1/2) DÉFAUT : « Cap #7 » / « Bonnet n°7 » donnaient une joueuse 7 NOMMÉE « Cap » /
+  « Bonnet » (conflit de nom) ; « Cap. 7 », « GK: 1 », « Gardienne : 1 » = joueuse à part ; « Joueuse 7 Dupont »,
+  « Player #7 Dupont », « Nr. 7 Dupont » = joueuse à part. Maintenant préfixe commun `_CAP_PREFIX` (rôle ? + mot bonnet ? +
+  « : » / « . » ? + marque ?) pour `_CAP` et `_CAP_NAME`. Inchangés : « Captain 7 », « Capucine 7 », « Bonnie 7 », « Noé 7 ».
+  `tests/test_cap_prefix_words_p2_791.py` (4).
 - [x] **P2-790** (passage 416, entrées 1/2) DÉFAUT : « Dupont #07 » donnait le nom « Dupont #0 » et « Dupont (n°7) » le nom
   « Dupont (n° » (nom coupé au chiffre au lieu de la marque) -> conflit de nom avec « 7 Dupont ». Corrigé (groupe `name`
   explicite). Aussi lus : « Dupont n°7 », « Dupont No.7 », « Dupont [7] », « 7 (Dupont) », « #7 [Dupont] », « 7 M. Dupont »
