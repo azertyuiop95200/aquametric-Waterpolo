@@ -31,7 +31,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                   attack=tracking.get('attack'),
                   player_heat=spatial.player_heatmaps(tracking['tracks'], pool, tracking.get('mi_temps_s')))
     from analytics import advanced, shot_context
-    snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack']) if tracking else []
+    snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack'], limit=120) if tracking else []
     cov = advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps))
     for r in cov:  # source et justesse mesurée de chaque famille, fournies par l'appelant (contrôles faits)
         r.update((fiabilite or {}).get(r['famille'], {}))

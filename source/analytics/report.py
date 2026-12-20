@@ -609,18 +609,29 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if snaps:
         from analytics.shot_context import iso_svg, summary
         sm = summary(snaps)
-        cards = ''
-        for sn in snaps:
+        cards, opts_html = '', ''
+        noms_j3 = (meta or {}).get('noms_joueuses') or {}
+        for k, sn in enumerate(snaps):
             e = sn['event']
             opts = '; '.join(f"partenaire à {o['distance_but']:.1f} m du but, libre de {o['espace']:.1f} m" for o in sn['options']) or 'aucune partenaire plus proche et libre'
             lab = dict(but='but', arret='arrêté', hors_cadre='hors cadre', contre='contré', poteau='poteau').get(e['issue'], e['issue'])
-            cards += (f'<div><h3>{E(S["noms"][e["equipe"]])} #{E(e["joueur"] or "?")} — {E(lab)} · P{e["periode"]} '
-                      f'{int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}</h3>{iso_svg(sn, pool)}'
+            who = f'#{e["joueur"]} {noms_j3.get(e["equipe"], {}).get(str(e["joueur"]), "")}'.strip() if e['joueur'] else '#?'
+            title = f'{S["noms"][e["equipe"]]} {who} — {lab} · P{e["periode"]} {int(e["chrono"]//60)}:{int(e["chrono"]%60):02d}'
+            opts_html += f'<option value="{k}">{E(title)}</option>'
+            cards += (f'<div class="s3d" data-k="{k}"{"" if k == 0 else " hidden"}><h3>{E(title)}</h3>{iso_svg(sn, pool)}'
                       f'<p class="sub">Tir à {sn["distance_tir"]:.1f} m, tireuse libre de {sn["espace_tireuse"]:.1f} m. Options : {E(opts)}.</p></div>')
-        secs.append('<section id="tir3d"><h2>Moment du tir en 3D et alternatives</h2>'
+        # R88 : visionneuse — tous les tirs replacés dans le suivi, un à la fois (liste + précédent / suivant)
+        viewer = ('<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">'
+                  '<button type="button" onclick="s3d(-1)">◀</button>'
+                  f'<select id="s3dsel" onchange="s3d(0,+this.value)" style="max-width:100%">{opts_html}</select>'
+                  '<button type="button" onclick="s3d(1)">▶</button></div>'
+                  '<script>let S3K=0;function s3d(step,to){const c=[...document.querySelectorAll(".s3d")];'
+                  'S3K=to!==undefined?to:(S3K+step+c.length)%c.length;c.forEach(d=>d.hidden=+d.dataset.k!==S3K);'
+                  'document.getElementById("s3dsel").value=S3K}</script>')
+        secs.append('<section id="tir3d"><h2>Cartographie 3D des tirs et alternatives</h2>'
                     f'<p class="sub">{sm["tirs_contextualises"]} tirs replacés dans le suivi vidéo ; {sm["tirs_avec_option"]} avec au moins une partenaire plus proche du but et libre (> 2 m), '
-                    f'dont {sm["tirs_rates_avec_option"]} tirs non marqués. Trait plein : tir ; pointillés : passes possibles. Pistes de relecture, pas un jugement automatique.</p>'
-                    f'<div class="grid2">{cards}</div></section>')
+                    f'dont {sm["tirs_rates_avec_option"]} tirs non marqués. Trait plein : tir ; pointillés : passes possibles. Choisir un tir dans la liste. Pistes de relecture, pas un jugement automatique.</p>'
+                    f'{viewer}<div style="max-width:640px">{cards}</div></section>')
 
     q = S['qualite']
     coh_items = S.get('coherence') or []
