@@ -114,7 +114,7 @@
     {# P2-728 : script des réglages par fichier (A / B inversées, période, pré-lecture P3-726) : avant, chargé seulement
        pendant une capture en cours -> réglages absents du formulaire d'import de la page résultat. #}
     <script src="/static/stats-swap-files.js" defer></script>
-    <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part. Un tableau de totaux par équipe importé avec les actions sert seulement à contrôler le score codé (écart signalé, jamais converti en actions).</p>
+    <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part. Un tableau de totaux par équipe importé avec les actions est enregistré tel quel et comparé au codage (écarts signalés, jamais converti en actions) ; un tableau d’une seule période (fichier dont la période est déclarée, ou feuille de classeur nommée Q1…Q4) n’est additionné que si P1 à P4 sont toutes là.</p>
           </details>
         </div>
       </li>

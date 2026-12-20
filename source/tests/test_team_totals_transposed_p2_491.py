@@ -77,7 +77,9 @@ def test_app_team_export_reimported_next_to_actions():
 def test_import_help_mentions_team_totals_control():
     from pathlib import Path
     html = (Path(__file__).resolve().parents[1] / "templates" / "analysis_result_clean_v2.html").read_text(encoding="utf-8")
-    assert "tableau de totaux par équipe importé avec les actions sert seulement à contrôler le score codé" in html
+    # P2-802 : aide mise à jour (depuis P2-794 le tableau est enregistré et comparé, plus seulement contrôlé)
+    assert "tableau de totaux par équipe importé avec les actions est enregistré tel quel et comparé au codage" in html
+    assert "sert seulement à contrôler le score codé" not in html
 
 
 def test_period_team_sheet_reads_goals_by_period():

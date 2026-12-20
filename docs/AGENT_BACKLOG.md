@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-802** (passage 419, entrées 1/2) Aide de la page résultat (« Importer des fichiers de stats ») périmée depuis
+  P2-794 : « un tableau de totaux par équipe importé avec les actions sert seulement à contrôler le score codé ».
+  Maintenant : enregistré tel quel et comparé au codage ; tableau d'une période additionné seulement si P1–P4.
+  `templates/analysis_result_clean_v2.html`, assertion de `tests/test_team_totals_transposed_p2_491.py` alignée.
 - [x] **P2-801** (passage 419, entrées 1/2) Classeur actions + feuilles d'équipes PAR PÉRIODE : leur période ne peut pas
   être déclarée au formulaire (une déclaration par fichier) et le refus conseillait pourtant « déclarer la période de
   chaque fichier ». Maintenant : feuille au nom de période sans ambiguïté (« Q2 », « P3 », « 3e période », lecture
