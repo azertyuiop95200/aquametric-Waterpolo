@@ -2998,7 +2998,7 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
     active = {T for T in ('A', 'B') if any(r.get('_equipe') == T and not r.get('_tab') for r in kept)}
     out = []
     for label, sheet in sheets:
-        only = (sheet_periods or {}).get(str(label).split(' › ')[0])
+        only = (sheet_periods or {}).get(str(label)) or (sheet_periods or {}).get(str(label).split(' › ')[0])
         if only:
             got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) == only)
                    for T in ('A', 'B')}

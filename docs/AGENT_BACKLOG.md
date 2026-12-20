@@ -3644,6 +3644,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-801** (passage 419, entrées 1/2) Classeur actions + feuilles d'équipes PAR PÉRIODE : leur période ne peut pas
+  être déclarée au formulaire (une déclaration par fichier) et le refus conseillait pourtant « déclarer la période de
+  chaque fichier ». Maintenant : feuille au nom de période sans ambiguïté (« Q2 », « P3 », « 3e période », lecture
+  stricte `period_from_name` comme les feuilles d'actions) -> période lue, feuilles additionnées (P1–P4) et contrôlées par
+  période ; nom ambigu (« Equipes P1 ») -> non additionné, consigne « nommer chaque feuille Q1…Q4 » ajoutée ; note
+  tronquée à 900 car. (300 coupait le message). 2 tests dans `tests/test_workbook_team_sheet_with_actions_p2_799.py`.
 - [x] **P2-800** (passage 419, entrée 2) Pré-lecture du formulaire : tableaux d'équipes aux scores différents posés À
   CÔTÉ de fichiers d'actions -> `periode_a_preciser` posée aussi (avant : jamais, refus dit seulement après l'envoi ;
   l'import accepte maintenant la période déclarée, P2-798). Assertion « mixte -> [] » de

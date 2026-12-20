@@ -93,3 +93,26 @@ def test_workbook_team_sheet_with_other_score_still_checked():
 def test_workbook_without_team_sheet_unchanged():
     _, html = _import([("Q1", [r[1:] for r in ACTIONS[:4]]), ("Q2", [ACTIONS[0][1:]] + [r[1:] for r in ACTIONS[4:]])])
     assert 'id="tableauEquipes"' not in html and "tableau de totaux par équipe" not in html
+
+
+def _period_book(names, goals):
+    acts = [HEAD] + [r for q in range(1, 5) for r in ([q, "07:00", "A", 4, "tir", "but"], [q, "06:30", "B", 7, "tir", "arret"])]
+    return [("Actions", acts)] + [(n, [["Statistique", "Rouen", "Nice"], ["Buts", g, 0]]) for n, g in zip(names, goals)]
+
+
+def test_p2_801_period_sheets_named_q1_q4_summed():
+    """P2-801 : feuilles d'équipes « Q1 »…« Q4 » d'un classeur : période lue dans le nom (strict, comme les feuilles
+    d'actions), additionnées, chacune contrôlée contre les buts codés de sa période."""
+    _, html = _import(_period_book(["Q1", "Q2", "Q3", "Q4"], [1, 2, 1, 1]))
+    assert "tableau de totaux par équipe enregistré tel quel (score 5 – 0)" in html
+    sec = html[html.index('id="tableauEquipes"'):]
+    assert "P1 1 – 0 · P2 2 – 0 · P3 1 – 0 · P4 1 – 0" in sec[:sec.index("</section>")]
+    # Q2 : 2 buts au tableau, 1 codé en P2 -> écart dit pour cette période seulement
+    assert "match.xlsx › Q2 : tableau de totaux par équipe déclaré P2 — buts du tableau A 2 – 0 B, buts codés en P2" in html
+    assert "match.xlsx › Q1 : tableau de totaux par équipe déclaré" not in html
+
+
+def test_p2_801_ambiguous_sheet_names_not_summed_and_told_how():
+    _, html = _import(_period_book(["Equipes P1", "Equipes P2", "Equipes P3", "Equipes P4"], [1, 2, 1, 1]))
+    assert 'id="tableauEquipes"' not in html
+    assert "Classeur : nommer chaque feuille d&#x27;équipes Q1, Q2, Q3, Q4 (période lue dans le nom)" in html

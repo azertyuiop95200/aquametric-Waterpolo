@@ -2051,6 +2051,13 @@ async def coding_import(
             side_sheets += _workbook_team_sheets(name, raw, aliases)  # P2-799
     side_sheet = side_sheet_label = side_sheet_why = None
     side_periods = {n: declared_periods[n] for n, _ in side_sheets if n in declared_periods}
+    from analytics.app_bridge import period_from_name
+    for n, _ in side_sheets:
+        # P2-801 : feuille d'équipes d'un CLASSEUR (« match.xlsx › Q2 ») : sa période ne peut pas être déclarée au
+        # formulaire (une déclaration par fichier) ; elle est lue dans le nom de la feuille seulement s'il est sans
+        # ambiguïté (« Q2 », « P3 », « 3e période » : même lecture stricte que les feuilles d'actions, P2-51).
+        if " › " in n and n not in side_periods and period_from_name(n):
+            side_periods[n] = int(period_from_name(n))
     if side_sheets:
         side_sheet_label = " + ".join(n for n, _ in side_sheets)
         read = list(side_sheets)
@@ -2123,7 +2130,10 @@ async def coding_import(
                            f"{team_sheet_mod.score(side_sheet)}), comparé au codage en fin de rapport — les totaux du "
                            "rapport restent calculés à partir des actions")[:300]
     elif side_sheet_why:
-        side_sheet_note = (f"{side_sheet_label} : tableau de totaux par équipe non enregistré — {side_sheet_why}")[:300]
+        if any(" › " in n for n, _ in side_sheets):
+            # P2-801 : feuilles d'un classeur : « déclarer la période de chaque fichier » est impossible pour elles.
+            side_sheet_why += " Classeur : nommer chaque feuille d'équipes Q1, Q2, Q3, Q4 (période lue dans le nom)"
+        side_sheet_note = (f"{side_sheet_label} : tableau de totaux par équipe non enregistré — {side_sheet_why}")[:900]
     # P2-734 : « Ajouter » garde les lignes rejetées de l'import précédent dans le rappel (codage inchangé depuis).
     carry_from = int(coding.revision or 0) if mode == "ajouter" and coding and coding.csv_text else None
     existing = int(coding.event_count or 0) if carry_from is not None else 0  # P2-735
