@@ -440,9 +440,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     import numpy as _np
     mean_pos = {}
     for (T_, n_), (g_, _k) in (player_heat or {}).items():
-        if g_.sum():
-            yy_, xx_ = _np.indices(g_.shape)
-            mean_pos[(T_, n_)] = (float((g_ * (xx_ + .5)).sum()), float((g_ * (yy_ + .5)).sum()))
+        yy_, xx_ = _np.indices(g_.shape)
+        att_ = (attack or {}).get(T_)
+        # position moyenne en attaque (moitié de bassin attaquée) : en défense et en transition tout se mélange
+        m_ = (xx_ >= g_.shape[1] / 2) if att_ == 'droite' else (xx_ < g_.shape[1] / 2) if att_ == 'gauche' else _np.ones_like(g_, bool)
+        gg_ = g_ * m_
+        if gg_.sum():
+            gg_ = gg_ / gg_.sum()
+            mean_pos[(T_, n_)] = (float((gg_ * (xx_ + .5)).sum()), float((gg_ * (yy_ + .5)).sum()))
 
     def network_svg(pz, colour, w=300, T=None):
         import math
@@ -452,7 +457,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             return ''
         mx = max(n for _, n in links)
         if T and all((T, str(n)) in mean_pos for n in nodes):
-            # R85c : réseau posé sur le bassin, chaque joueuse à sa position moyenne (suivi vidéo, sens d'attaque fixe)
+            # R85c : réseau posé sur le bassin, chaque joueuse à sa position moyenne en attaque (suivi vidéo)
             w = 420
             sc = w / pool.length
             h = pool.width * sc
