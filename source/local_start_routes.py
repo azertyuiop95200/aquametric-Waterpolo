@@ -735,10 +735,18 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
               "passes, tirs, pertes, arrêts et contres de la vidéo (candidats vérifiés en partie).")
     tracking = getattr(_coding_for_match, "tracking", None)
     fiab = _fiabilite_match(db, m, rows)
+    noms = {"A": {}, "B": {}}
+    try:      # R83c : nom officiel de chaque joueuse (feuille de match) à côté de son numéro
+        for p in match_data(db, m).get("players") or []:
+            T = "A" if p.get("equipe") == m.team_a_name else "B" if p.get("equipe") == m.team_b_name else None
+            if T and p.get("nom") and p.get("numero") is not None:
+                noms[T][str(p["numero"])] = p["nom"]
+    except Exception:  # noqa: BLE001
+        pass
     try:
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
                                        banner=banner, tracking=tracking if tracking and tracking.get("frames") else None,
-                                       fiabilite=fiab, meta={"verifier": f"/analyser/match/{m.id}/verifier"})
+                                       fiabilite=fiab, meta={"verifier": f"/analyser/match/{m.id}/verifier", "noms_joueuses": noms})
     except Exception as exc:  # noqa: BLE001  (le suivi ne doit pas empêcher le rapport)
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name),
                                        title=m.title or "Rapport de match", banner=banner + f" (suivi non branché : {exc})")

@@ -476,6 +476,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
+    noms_j = (meta or {}).get('noms_joueuses') or {}   # {'A': {'5': 'NOM Prénom'}} (feuille de match)
     def nv(value, *types):
         """None (cellule « – ») quand aucun de ces types n'est codé dans le match : non mesuré, pas zéro."""
         return value if S.get('types_codes') is None or set(types) & coded else None
@@ -483,7 +484,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     def cell(v, fmt=lambda v: f'{v:g}'):
         return f'<td data-v="{-999 if v is None else v}">{"–" if v is None else fmt(v)}</td>'
     body = ''.join(
-        f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}</td>'
+        f'<tr><td><span class="chip" style="background:var(--{t})"></span>{E(S["noms"][t])} #{E(j)}'
+        f'{(" " + E(noms_j[t][str(j)])) if str(j) in noms_j.get(t, {}) else ""}</td>'
         + cell(c.get('minutes'), lambda v: f'{v:.1f}') + cell(c.get('buts', 0)) + cell(c.get('tirs', 0))
         + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
         + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede')) + cell(nv(c.get('exclusion', 0), 'exclusion'))
