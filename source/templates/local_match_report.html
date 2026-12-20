@@ -170,7 +170,7 @@
     <p class="muted">Les buts et exclusions viennent de la feuille officielle ; passes, tirs et pertes sont attribués à la joueuse
       reconnue au moment de l'action. Une action dont la joueuse n'est pas encore reconnue compte seulement dans la stat de son équipe.</p>
     {% if data.players %}
-    <table>
+    <div style="overflow-x:auto"><table>
       <tr><th>Équipe</th><th class="n">N°</th><th>Nom</th><th class="n">Buts</th><th class="n">Tirs</th><th class="n">Passes</th><th class="n">Pertes</th><th class="n">Exclusions</th><th class="n">Fautes pén.</th><th class="n">Arrêts</th><th class="n">Contres</th><th class="n">Temps de jeu</th><th class="n">Suivie</th><th class="n">Distance</th><th class="n">Vitesse max</th></tr>
       {% for t in data.teams %}
       {% for p in data.players if p.equipe == t.nom %}
@@ -187,7 +187,7 @@
         <td class="n">{{ t.non_attribue.pertes or '' }}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
       {% endif %}
       {% endfor %}
-    </table>
+    </table></div>
     {% else %}
     <p class="muted">Aucun numéro de bonnet lu pour l'instant. Une joueuse n'est suivie sur tout le match que si son numéro est lu : sans numéro, rien ne garantit que la piste « P?3 » d'un fichier soit la même joueuse dans le suivant.</p>
     {% endif %}
