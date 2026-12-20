@@ -344,3 +344,47 @@ def sum_periods(declared):
     out['verifier'] = checks(out) + [f"{PERIOD_LABELS[p]} — {c}" for p, s in sorted(sheets.items())
                                      for c in s.get('verifier') or []]
     return out, None
+
+
+# P2-795 : indicateurs du tableau d'équipes comparés au codage (équipe T) : (libellé, test sur une action, équipe dont
+# l'action compte : 'T' = l'équipe elle-même, 'O' = l'adversaire, ex. exclusions provoquées = exclusions adverses).
+_CODED = {
+    'tirs': ('tir', lambda e: True, 'T'),
+    'tirs_cadres': ('tir', lambda e: e.get('issue') in ('but', 'arret'), 'T'),
+    'exclusions': ('exclusion', lambda e: True, 'T'),
+    'excl_provoquees': ('exclusion', lambda e: True, 'O'),
+    'penalties_concedes': ('penalty_concede', lambda e: True, 'T'),
+    'penalties_obtenus': ('penalty_concede', lambda e: True, 'O'),
+    'arrets': ('tir', lambda e: e.get('issue') == 'arret', 'O'),
+    'interceptions': ('interception', lambda e: True, 'T'),
+    'pertes': ('perte', lambda e: True, 'T'),
+}
+
+
+def coding_gaps(sheet, events, names=None):
+    """P2-795 : écarts entre les indicateurs du tableau de totaux par équipe et les actions codées (hors tirs au but),
+    dits « à vérifier » — rien n'est corrigé, ni le tableau ni le codage. Un indicateur n'est comparé que si le codage
+    contient ce type d'action et que l'équipe dont les actions comptent a au moins une action codée (codage d'une seule
+    équipe : l'autre n'est pas déclarée « 0 »). Buts : contrôlés à part (score)."""
+    if not sheet or not events:
+        return []
+    names = names or {'A': 'A', 'B': 'B'}
+    other = {'A': 'B', 'B': 'A'}
+    types = {e.get('type') for e in events}
+    active = {e.get('equipe') for e in events}
+    out = []
+    for stat, (etype, test, whose) in _CODED.items():
+        if etype not in types or not any(stat in sheet[T] for T in ('A', 'B')):
+            continue
+        gaps = []
+        for T in ('A', 'B'):
+            src = T if whose == 'T' else other[T]
+            if stat not in sheet[T] or src not in active:
+                continue
+            coded = sum(1 for e in events if e.get('type') == etype and e.get('equipe') == src and test(e))
+            if coded != sheet[T][stat]:
+                gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {coded} codé{'s' if coded > 1 else ''}")
+        if gaps:
+            label = box_score.FULL_LABELS.get(stat, box_score.LABELS[stat])
+            out.append(f"{label} : " + " ; ".join(gaps))
+    return out

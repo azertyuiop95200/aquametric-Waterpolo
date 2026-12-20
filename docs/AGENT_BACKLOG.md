@@ -3644,6 +3644,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-795** (passage 418, entrées 1/2) Tableau de totaux par équipe + actions codées : ses indicateurs (tirs, tirs
+  cadrés, exclusions commises / provoquées, penalties, arrêts, interceptions, pertes) n'étaient jamais comparés au codage
+  (seul le score l'était). Maintenant `team_sheet.coding_gaps` : écart « Rouen 9 dans le tableau, 7 codés » dit « à
+  vérifier » dans la section `#tableauEquipes` (`#tableauEquipesEcarts`) ; type d'action absent du codage ou équipe sans
+  action codée : non comparé (jamais « 0 codé »). Rien n'est corrigé. `tests/test_team_sheet_with_actions_p2_794.py`.
+- [x] **P2-794** (passage 418, entrées 1/2) DÉFAUT (trouvé en relisant un import réel multi-fichiers dans Chromium) :
+  tableau de totaux PAR ÉQUIPE importé AVEC un fichier d'actions (ou « Ajouter » à un codage) : servait au contrôle du
+  score puis disparaissait SANS UN MOT (score égal : rien dit) ; importé AVANT les actions il restait enregistré et
+  affiché → le rapport dépendait de l'ordre d'import. Maintenant enregistré tel quel (jamais converti en actions ; les
+  totaux du rapport restent ceux des actions), mentionné dans le bandeau d'import et le JSON (`tableau_equipes`,
+  `tableau_equipes_note`) ; tableaux contradictoires : non enregistré, raison dite. `tests/test_team_sheet_with_actions_p2_794.py` (4).
 - [x] **P2-793** (passage 417, entrées 1/2) DÉFAUT : joueuse désignée par son NOM seul avec une marque de rôle
   (« Dupont (C) », « Martin GK », « Dupont* », « Dupont (GK) ») = joueuse à part de « Dupont » (buts / passes éclatés,
   actions ET feuille de totaux). Maintenant `_cap_label` retire la marque (`_NAME_ROLE_MARK`) d'une case SANS chiffre qui

@@ -799,7 +799,7 @@ def build_stats_report(db: Session, match: Match) -> str:
         events, _ = split_shootout(load_events(text or "", period_s=period_s, overtime_s=overtime_s)[0])
         coded = ({T: sum(1 for e in events if e["equipe"] == T and e["type"] == "tir" and e.get("issue") == "but")
                   for T in ("A", "B")} if any(e["type"] == "tir" for e in events) else None)
-        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded) + "</main>", 1).replace(
+        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events) + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
@@ -1567,7 +1567,7 @@ def _team_sheet(db: Session, match: Match) -> dict | None:
         return None
 
 
-def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None) -> str:
+def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
@@ -1575,12 +1575,16 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
+    gaps = team_sheet_mod.coding_gaps(sheet, events or [], label)  # P2-795
     per = team_sheet_mod.periods_text(sheet, label)
     return ('<section id="tableauEquipes"><h2>Tableau de totaux par équipe importé</h2>'
             f'<p class="sub">Score {escape(names[0])} {escape(team_sheet_mod.score(sheet))} {escape(names[1])} (tel qu\'importé).'
             + (f" {escape(per)}." if per else "") + '</p>'
             + team_sheet_mod.comparison_html(sheet, label)
             + ('<p class="sub">À vérifier : ' + escape(" ; ".join(notes)) + '</p>' if notes else '')
+            + ('<p class="sub" id="tableauEquipesEcarts">Écart avec les actions codées, à vérifier (action non codée, '
+               'en trop ou mal attribuée ? lignes rejetées à l\'import non comptées ; rien n\'est corrigé) : '
+               + escape(" ; ".join(gaps)) + '</p>' if gaps else '')
             + ('<p class="sub">Non lu : ' + escape(" ; ".join(sheet.get("non_lus") or [])) + '</p>'
                if sheet.get("non_lus") else '')
             + '</section>')
@@ -1990,6 +1994,25 @@ async def coding_import(
                     "points_a_verifier_tableau": team_sheet.get("verifier") or [],
                     "non_lus": team_sheet.get("non_lus") or []}
         return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
+    # P2-794 : tableau de totaux PAR ÉQUIPE importé AVEC un fichier d'actions (ou ajouté à un codage) : avant, il ne
+    # servait qu'au contrôle du score puis disparaissait sans un mot (score égal : rien dit), alors qu'importé AVANT les
+    # actions il restait enregistré et affiché — le rapport dépendait de l'ordre d'import. Il est maintenant enregistré
+    # (tel qu'importé, jamais converti en actions) et toujours contrôlé contre le codage par ``merge_csv_files``.
+    side_sheets = []
+    for name, raw in sources:
+        sheet = _read_team_sheet_source(raw, aliases)
+        if sheet is not None:
+            side_sheets.append((name, sheet))
+    side_sheet = side_sheet_label = side_sheet_why = None
+    if side_sheets:
+        side_sheet_label = " + ".join(n for n, _ in side_sheets)
+        read = list(side_sheets)
+        if mode == "ajouter" and _team_sheet(db, match):
+            read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
+        if len(read) == 1:
+            side_sheet = read[0][1]
+        else:
+            side_sheet, side_sheet_why = team_sheet_mod.merge(read)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
     conflicts: list[str] = []
@@ -2023,6 +2046,14 @@ async def coding_import(
         raise HTTPException(400, detail=detail[:1500])
     if box_rows:
         _save_box_score(db, match, user, box_rows)
+    side_sheet_note = None
+    if side_sheet is not None:
+        _save_team_sheet(db, match, user, side_sheet, side_sheet_label)
+        side_sheet_note = (f"{side_sheet_label} : tableau de totaux par équipe enregistré tel quel (score "
+                           f"{team_sheet_mod.score(side_sheet)}), comparé au codage en fin de rapport — les totaux du "
+                           "rapport restent calculés à partir des actions")[:300]
+    elif side_sheet_why:
+        side_sheet_note = (f"{side_sheet_label} : tableau de totaux par équipe non enregistré — {side_sheet_why}")[:300]
     # P2-734 : « Ajouter » garde les lignes rejetées de l'import précédent dans le rappel (codage inchangé depuis).
     carry_from = int(coding.revision or 0) if mode == "ajouter" and coding and coding.csv_text else None
     existing = int(coding.event_count or 0) if carry_from is not None else 0  # P2-735
@@ -2057,7 +2088,8 @@ async def coding_import(
                                        "ignored_columns": [c[:400] for c in ignored_columns[:10]],
                                        "box_checks": [c[:400] for c in box_checks[:6]],
                                        "box_warnings": [c[:500] for c in box_warnings[:4]],
-                                       "recode": recode, "rejected_shots": shots_rejected, "existing": existing},
+                                       "recode": recode, "rejected_shots": shots_rejected, "existing": existing,
+                                       **({"team_sheet": side_sheet_note} if side_sheet_note else {})},
                                        carry_from_revision=carry_from)
     if "application/json" in (request.headers.get("accept") or ""):
         return {"ok": True, "evenements": len(parsed), "feuille_joueuses": len(box_rows), "doublons": duplicates,
@@ -2067,6 +2099,9 @@ async def coding_import(
                 "ecarts_ligne_total": box_checks[:6],
                 "points_a_verifier_feuille": box_warnings[:4],
                 "fichiers_inverses": swap_names,
+                **({"tableau_equipes": {"A": side_sheet["A"], "B": side_sheet["B"],
+                                        "periodes": side_sheet.get("periodes") or {}}} if side_sheet is not None else {}),
+                **({"tableau_equipes_note": side_sheet_note} if side_sheet_note else {}),
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 
