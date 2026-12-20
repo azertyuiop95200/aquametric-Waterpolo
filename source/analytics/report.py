@@ -563,7 +563,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 if tr_:
                     dist = sum(v['distance_m'] for v in tr_); dur = sum(v['duree_s'] for v in tr_)
                     phys += (f'<div class="tile"><div class="k">{E(S["noms"][T])} — distance suivie (pistes ≥10 s)</div><div class="v">{dist:.0f} m</div></div>'
-                             f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / max</div><div class="v">{dist/dur:.2f} / {max(v["vitesse_max"] for v in tr_):.2f} m/s</div></div>'
+                             f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / de pointe (p95)</div><div class="v">{dist/dur:.2f} / {max((v.get("vitesse_p95") or 0) for v in tr_ if v["duree_s"] >= 60) if any(v["duree_s"] >= 60 for v in tr_) else 0:.2f} m/s</div></div>'
                              f'<div class="tile"><div class="k">{E(S["noms"][T])} — sprints ≥1 s (pistes ≥10 s)</div><div class="v">{sum(v["sprints"] for v in tr_)}</div></div>')
         hm = ''
         if heat:
@@ -585,7 +585,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             if not num or '?' in lab or lab.startswith('G'):
                 continue
             a = agg.setdefault((v['team'], str(int(num))), dict(d=0.0, s=0.0, vm=0.0, sp=0))
-            a['d'] += v['distance_m']; a['s'] += v['duree_s']; a['vm'] = max(a['vm'], v['vitesse_max']); a['sp'] += v['sprints']
+            a['d'] += v['distance_m']; a['s'] += v['duree_s']; a['vm'] = max(a['vm'], v.get('vitesse_p95') or 0.0); a['sp'] += v['sprints']
         cards = {'A': [], 'B': []}
         for (T, n), a in sorted(agg.items(), key=lambda kv: -kv[1]['s']):
             if a['s'] < 60 or (T, n) not in player_heat:
@@ -594,7 +594,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             nom = noms_j.get(T, {}).get(n, '')
             cards[T].append(f'<div class="tile"><div class="k"><b>#{E(n)}</b> {E(nom)}</div>'
                             f'<div style="font-size:12.5px;color:var(--text2)">suivie {a["s"]/60:.1f} min · {a["d"]:.0f} m · '
-                            f'{a["d"]/(a["s"]/60):.0f} m/min · v. max {a["vm"]:.1f} m/s · {a["sp"]} sprint(s)</div>'
+                            f'{a["d"]/(a["s"]/60):.0f} m/min · v. de pointe {a["vm"]:.1f} m/s · {a["sp"]} sprint(s)</div>'
                             f'{heatmap_svg(g, pool, f"var(--{T})", w=260, attack=(attack or {}).get(T))}</div>')
         if cards['A'] or cards['B']:
             ids_ = [i for i, _ in nav]

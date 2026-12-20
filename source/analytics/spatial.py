@@ -161,5 +161,8 @@ def track_physics(tracks, smooth=5):
         sprints += run >= 1.0
         out[tid] = dict(team=tr['team'], label=tr.get('label'), duree_s=dur, distance_m=dist,
                         vitesse_moy=dist / dur if dur else 0.0, vitesse_max=float(v[ok].max()) if ok.any() else 0.0,
+                        # vitesse de pointe robuste : 95e centile des vitesses valides (le maximum touche le plafond
+                        # de rejet à cause du bruit de suivi)
+                        vitesse_p95=float(np.percentile(v[ok], 95)) if ok.sum() >= 20 else None,
                         sprints=int(sprints), bandes=bands, rejets=int((~ok).sum()))
     return out
