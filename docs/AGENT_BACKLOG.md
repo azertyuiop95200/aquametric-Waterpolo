@@ -5704,6 +5704,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chromium jusqu'au rapport (sens « temps restant » choisi à l'import -> 5 événements, score 2–1). Tests : 2 ajoutés dans
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
+- [x] **P2-726** (passage 402, piste de P3-725) Pré-lecture des fichiers de stats de « Nouvelle analyse » AVANT l'envoi :
+  un fichier à colonne « Temps » ambiguë, sans colonne équipe ou à colonne « Home / Away » n'était refusé qu'après
+  l'envoi, le réglage utile restant dans un volet replié. FAIT : `POST /stats/import/precheck` (match_stats_routes,
+  connexion requise, rien créé, extensions de stats seulement) + `services/stats_precheck.py` : méthode EMPIRIQUE, le
+  fichier est lu par la même fusion que l'import (`merge_csv_files`) sans réglage puis avec chaque valeur possible ;
+  un réglage est signalé seulement si une valeur fait lire PLUS de lignes — jamais sa valeur (rien n'est deviné, aucune
+  valeur choisie dans le formulaire). `static/stats-precheck.js` (chargé par `match_new.html`) ouvre `#statsSettings`,
+  marque le(s) sélecteur(s) `aria-invalid` et explique ; sinon « N actions lisibles sans réglage ». Vérifié en Chromium
+  390 px (pas de débordement, aucune erreur JS). `tests/test_stats_precheck_p2_726.py` (6). Limites : feuilles de
+  totaux par joueuse et tableaux d'équipes non pré-lus (l'import dit pourquoi) ; page d'import d'un match existant
+  (`match_coding.html`) pas encore branchée.
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-725** (passage 401, même sonde, lien YouTube + fichier de stats à colonne « Temps ») Le refus dit « choisir à
   l'import le sens de la colonne « Temps » », mais sur « Nouvelle analyse » ce réglage est dans un volet replié dont le

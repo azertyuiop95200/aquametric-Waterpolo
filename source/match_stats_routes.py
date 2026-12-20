@@ -2000,6 +2000,53 @@ async def coding_import(
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 
 
+@router.post("/stats/import/precheck")
+async def precheck_stats_files(
+    request: Request,
+    files: list[UploadFile] = File(None),
+    team_id: int | None = Form(None),
+    team_name: str = Form(""),
+    opponent: str = Form(""),
+    duree_periode: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """P2-726 : pré-lecture des fichiers de stats choisis dans « Nouvelle analyse », AVANT l'envoi.
+
+    Répond quels réglages facultatifs (sens de la colonne « Temps », équipe d'un fichier sans colonne équipe,
+    domicile / extérieur ou bonnet) feraient lire davantage de lignes — jamais leur valeur, qui reste déclarée.
+    Rien n'est créé ni enregistré ; seuls les fichiers aux extensions de stats sont lus.
+    """
+    from premium_ingest_routes import _clean, _user
+    from services.stats_precheck import precheck_files
+    from analytics.events import parse_period_length
+    user = _user(request, db)
+    uploads = [f for f in (files or []) if f is not None and (f.filename or "")]
+    if not uploads:
+        raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques.")
+    if len(uploads) > MAX_IMPORT_FILES:
+        raise HTTPException(400, detail=f"Trop de fichiers (max {MAX_IMPORT_FILES}).")
+    try:
+        period_s = parse_period_length(duree_periode) or None
+    except ValueError:
+        period_s = None
+    name_a = _clean(team_name)
+    if team_id and not name_a:
+        from models import Team
+        from security import sql_id_in_range
+        team = db.get(Team, team_id) if sql_id_in_range(team_id) else None
+        name_a = team.name if team is not None and team.owner_id == user.id else ""
+    sources = []
+    for upload in uploads:
+        name = Path(upload.filename or "fichier.csv").name
+        if Path(name).suffix.lower() not in STATS_FILE_EXTENSIONS:
+            await upload.close()
+            continue
+        raw = await upload.read(MAX_IMPORT_BYTES + 1)
+        await upload.close()
+        sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
+    return JSONResponse(precheck_files(sources, name_a=name_a, name_b=_clean(opponent), period_s=period_s))
+
+
 @router.post("/stats/import/new")
 async def create_match_from_stats_files(
     request: Request,
