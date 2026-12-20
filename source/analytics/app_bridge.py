@@ -1502,10 +1502,13 @@ _CAP = re.compile(r'^(?:(?:joueuses?|joueurs?|player|gardiennes?|gardiens?|goalk
 # P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
 # comme quand les colonnes Cap et Player sont séparées (P1-54 : le bonnet l'emporte). Avant, « 7 Dupont » et « 7 »
 # faisaient deux joueuses (buts éclatés, feuille de totaux jamais rapprochée). « Dupont 7 » (sans marque) reste tel quel.
-_CAP_NAME = re.compile(r'^(?:[(\[]\s*)?(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*(?:[-–.):\]/]\s*|\s+)[^\W\d_][\'’]?[^\W\d_][\w\'’ .-]*$',
+_CAP_NAME = re.compile(r'^(?:[(\[]\s*)?(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*(?:[-–.):\]/,|]\s*|\s+)[^\W\d_][\'’]?[^\W\d_][\w\'’ .-]*$',
                        re.I)  # P2-764 : « (7) Dupont », « [7] Dupont » aussi ; P2-785 : « 7 O'Neil », « 7 D'Amico »
 # P2-787 : « 7/Dupont », « #7 / Dupont » (barre oblique après le bonnet) = bonnet 7 nommé Dupont, comme « 7 - Dupont ».
-_NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*\)|#\s*0*(?P<cap2>\d{1,2}))$', re.I)
+# P2-788 : « 7, Dupont », « 7 | Dupont » (virgule, barre) aussi ; « Dupont, Marie (7) » (nom « Nom, Prénom ») aussi ;
+# « 7 Dupont GK » (marque de gardienne APRÈS le nom) = bonnet 7 nommé Dupont (avant : nom « Dupont GK », autre que « Dupont »).
+_NAME_GOALIE_MARK = re.compile(r'\s+(?:gk|goalie|goalkeeper|gardienne?)$', re.I)
+_NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .,-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*\)|#\s*0*(?P<cap2>\d{1,2}))$', re.I)
 
 
 # P1-393 : marque de capitaine / gardienne collée au bonnet (« 7 (C) », « 7C », « 7* », « 1 (GK) », « Dupont (7) (C) ») :
@@ -1543,7 +1546,8 @@ def split_cap_name(value):
         if m:
             cap = next(g for g in m.groups() if g and g.isdigit())
             name = (raw[m.end(m.lastindex):] if pattern is _CAP_NAME else raw[:m.start(m.lastindex)])
-            return str(int(cap)), name.strip(" -–.):(#[]/").strip()
+            name = name.strip(" -–.):(#[]/,|").strip()
+            return str(int(cap)), (_NAME_GOALIE_MARK.sub('', name).strip() or name)
     lettered = _lettered_cap_name(raw)
     if lettered:
         return lettered

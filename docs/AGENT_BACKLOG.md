@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-788** (passage 416, entrées 1/2) « 7, Dupont » / « 7 | Dupont » (virgule, barre après le bonnet), « Dupont, Marie
+  (7) » (nom « Nom, Prénom » + bonnet) : avant joueuse à part de la 7. « 7 Dupont GK » / « 13 Dupont Goalie » (marque de
+  gardienne APRÈS le nom) : avant nom « Dupont GK » (conflit de nom avec « 7 Dupont »). Maintenant bonnet nommé « Dupont ».
+  « Dupont, 7 » (nom puis nombre) et « 7,5 » inchangés. `app_bridge._CAP_NAME`, `_NAME_CAP`, `_NAME_GOALIE_MARK` ;
+  `tests/test_cap_name_separators_p2_788.py` (3).
 - [x] **P2-787** (passage 416, entrées 1/2) « 7/Dupont », « #7 / Dupont » (barre oblique après le bonnet) : avant joueuse
   « 7/Dupont » à part de la joueuse 7. Maintenant bonnet 7 nommé Dupont (comme « 7 - Dupont »). « Dupont-7 », « Dupont/7 »
   (nom puis nombre, séparateur collé) : avant joueuse à part SANS mention ; maintenant même règle que « Dupont 7 » (P2-771 :
