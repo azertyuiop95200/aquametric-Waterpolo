@@ -13587,3 +13587,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : « Dupont 7 » dans les colonnes nom séparées (nom de la passeuse / gardienne), P3-1.
+
+
+### 2026-12-20 ~16:40–17:25 UTC (passage 413)
+- Audit : CI de main verte (d3590e1). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde des colonnes nom séparées (suite du passage 412) et des issues de tir : nom « Dupont 7 » gardé tel quel à côté du
+  bonnet 7 ; « Dupont 9 » / « 9 » à côté du bonnet 7 donnés au bonnet 7 (ou écartés sans mention pour passeuse /
+  gardienne) ; « But refusé / annulé » rejeté comme « issue inconnue » et absent de l'alerte de réussite surestimée.
+- **P2-772** nom « Dupont 7 » en colonne nom ; **P2-773** colonne nom portant un autre bonnet ; **P2-774** but refusé.
+- Tests : 10 ajoutés (1 garde ajoutée après un échec intermédiaire P2-769 « Joueuse 7 », 1 après P2-767 « (9) Dupont ») ;
+  ciblés import / analytics (389 fichiers + `test_analytics_*`) : 2835 passés, 22 ignorés, 0 échec ; suite complète locale
+  interrompue à 51 % sans échec (remplacée par la CI). CI GitHub VERTE sur `agent/p2-773` (P2-772 + P2-773) et
+  `agent/p2-774` -> main en avance rapide.
+- Sondes sans défaut : « Exclusion 20s », « Brutalité » (exclusion + penalty), « Exclusion définitive », « Carton jaune »
+  (refus motivé), « Temps mort ». Petit écart vu : type « EX » (abréviation d'exclusion des feuilles) = « type inconnu » —
+  laissé (abréviation non sûre seule), à décider.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : abréviations de feuilles (« EX », « E », « P », « TO ») avec garde-fous, P3-1.
+
