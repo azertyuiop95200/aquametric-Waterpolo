@@ -5704,6 +5704,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chromium jusqu'au rapport (sens « temps restant » choisi à l'import -> 5 événements, score 2–1). Tests : 2 ajoutés dans
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
+- [x] **P2-730** (passage 403) Pré-lecture P3-726/727 complétée avec les deux questions que l'import pose encore après
+  l'envoi : « Notre équipe » (colonne équipe « Home / Away » ou « Blanc / Bleu », refus `venue_hint`, posée même sans
+  les noms d'équipe) et les FEUILLES DE TOTAUX par joueuse (avant : envoyées à la fusion d'actions, jamais signalées) —
+  tri identique à `_split_box_scores` (classeur actions + totaux lu des deux façons), équipe via le refus de
+  `box_score.parse_files`, domicile par essai des réglages (jamais retenus). `notre_equipe` déjà choisi est lu comme à
+  l'import ; `match_id` hors plage -> 404 (était une 500 possible). `analytics/app_bridge.import_questions`,
+  `/stats/import/preview` (`domicile_a_preciser`), `static/stats-swap-files.js` (3e question). Test :
+  `tests/test_stats_preview_venue_box_p2_730.py` (5) ; `test_stats_time_column_preview_p3_726` : réponses attendues
+  complétées de la nouvelle clé vide (mêmes contrôles).
+  Note : passage 403 avait d'abord recodé la même pré-lecture (branche locale abandonnée, `agent/p2-726` / `agent/p2-727`
+  poussées mais NON intégrées : doublon de P3-726…729) avant de voir les branches non fusionnées du passage 402.
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-729** (passage 402, même sonde) Fichier sans sens de « Temps » NI colonne équipe : l'import refuse d'abord sur
   le temps (colonnes manquantes chrono + equipe -> indice « Temps » seul) ; une fois le sens choisi, il aurait refusé sur

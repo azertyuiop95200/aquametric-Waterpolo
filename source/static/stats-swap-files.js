@@ -57,7 +57,13 @@
   // refuserait un fichier faute de sens déclaré pour sa colonne « Temps », le réglage est ouvert et signalé AVANT
   // l'envoi. P3-727 : idem pour l'équipe des fichiers sans colonne équipe (seulement si les deux noms d'équipe sont
   // connus). Aucune valeur n'est choisie à la place de l'utilisateur ; en cas d'échec réseau, rien ne change.
+  // P2-730 : idem pour une colonne équipe « Home / Away » ou « Blanc / Bleu » (réglage « Notre équipe »), et pour les
+  // feuilles de totaux par joueuse.
   var QUESTIONS = [
+    { field: 'notre_equipe', key: 'domicile_a_preciser', text: function (n) {
+      return 'la colonne équipe dit domicile / extérieur ou une couleur de bonnet. Choisis ici où jouait ou quel bonnet '
+        + 'portait ton équipe, sinon ' + (n > 1 ? 'leurs lignes seront refusées' : 'ses lignes seront refusées')
+        + ' à l’import.'; } },
     { field: 'colonne_temps', key: 'temps_a_preciser', text: function (n) {
       return 'la colonne de temps ne dit pas si c’est le temps restant au tableau, le temps écoulé dans la période ou '
         + 'le temps de la vidéo. Choisis-le ici, sinon ' + (n > 1 ? 'ces fichiers seront refusés' : 'ce fichier sera refusé')
@@ -97,7 +103,7 @@
     files.forEach(function (f) { data.append('files', f, f.name); });
     var m = (form.getAttribute('action') || '').match(/^\/matches\/(\d+)\//);
     if (m) data.append('match_id', m[1]);
-    ['team_name', 'opponent', 'colonne_temps'].forEach(function (n) {
+    ['team_name', 'opponent', 'colonne_temps', 'notre_equipe'].forEach(function (n) {
       var field = form.querySelector('[name=' + n + ']');
       if (field && field.value) data.append(n, field.value);
     });
@@ -123,7 +129,7 @@
       input.addEventListener('change', function () { render(input); preview(input); });
       // P3-727 : noms d'équipe saisis après le choix des fichiers (Nouvelle analyse) : pré-lecture refaite.
       // P3-729 : sens de la colonne « Temps » choisi : pré-lecture refaite (question d'équipe éventuelle ensuite).
-      ['team_name', 'opponent', 'colonne_temps'].forEach(function (n) {
+      ['team_name', 'opponent', 'colonne_temps', 'notre_equipe'].forEach(function (n) {
         var field = input.form && input.form.querySelector('[name=' + n + ']');
         if (field) field.addEventListener('change', function () { preview(input); });
       });

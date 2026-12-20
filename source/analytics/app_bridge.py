@@ -3714,28 +3714,75 @@ def files_needing_time_column(files):
 
 
 # P3-727 : refus « fichier d'une seule équipe » (aucune colonne équipe) : l'équipe des fichiers est à déclarer.
-TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers",)
+# P2-730 : même refus pour une feuille de totaux par joueuse (`box_score.parse_files`, autre tournure).
+TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers", "choisir l'équipe de ces fichiers à l'import")
+# P2-730 : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe » (`venue_hint`).
+VENUE_QUESTION_MARKERS = ("(champ « Notre équipe »)",)
+
+
+def _box_sheets_for_questions(name, raw):
+    """P2-730 : feuilles de totaux par joueuse d'un fichier, comme le tri de l'import (`_split_box_scores`) ->
+    ([(nom, texte)], le fichier va-t-il AUSSI à la fusion d'actions)."""
+    from analytics import box_score
+    from analytics.xlsx_import import is_workbook, xlsx_sheets
+    try:
+        if is_workbook(raw):
+            sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(',', '').strip()]
+            boxes = [(f"{name} › {n}" if len(sheets) > 1 else name, t) for n, t in sheets if box_score.is_box_score(t)]
+            return boxes, len(boxes) < len(sheets)
+        text = _decode(raw) if isinstance(raw, (bytes, bytearray)) else str(raw or '')
+    except ValueError:
+        return [], True
+    return ([(name, text)], False) if box_score.is_box_score(text) else ([], True)
+
+
+def _box_rows(sheets, aliases):
+    from analytics import box_score
+    try:
+        rows, errors = box_score.parse_files(sheets, aliases or {})
+    except ValueError as exc:
+        return 0, [f"{sheets[0][0]} : {exc}"]
+    return len(rows), errors
 
 
 def import_questions(files, aliases=None, check_team=False, time_column=None):
     """P3-726 / P3-727 : réglages d'import à DÉCLARER pour que la fusion accepte les fichiers, lus sur ses refus réels.
 
-    Renvoie ``{'temps': [noms], 'equipe': [noms]}`` : fichiers refusés faute de sens de la colonne de temps, et (si
+    Renvoie ``{'temps': [noms], 'equipe': [noms], 'domicile': [noms]}`` : fichiers refusés faute de sens de la colonne de temps, et (si
     ``check_team``, c.-à-d. noms des deux équipes connus et passés dans ``aliases``) faute d'équipe déclarée. Sans les noms
     d'équipe, la question d'équipe n'est jamais posée (un fichier nommé comme l'équipe serait signalé à tort).
     P3-729 : ``time_column`` = sens déjà choisi dans le formulaire ; la fusion le reçoit comme l'import (le refus
-    « équipe » d'un fichier n'apparaît qu'une fois sa colonne de temps comprise)."""
-    out = {'temps': [], 'equipe': []}
+    « équipe » d'un fichier n'apparaît qu'une fois sa colonne de temps comprise).
+    P2-730 : ``'domicile'`` = fichiers dont la colonne équipe dit « Home / Away » ou « Blanc / Bleu » sans réglage
+    « Notre équipe » (refus `venue_hint`, posé même sans les noms d'équipe) ; feuilles de totaux par joueuse lues par
+    ``box_score.parse_files`` comme à l'import (question d'équipe et de domicile)."""
+    out = {'temps': [], 'equipe': [], 'domicile': []}
+    events, errors, box_venue = [], [], set()
+    for name, raw in files or ():
+        sheets, to_merge = _box_sheets_for_questions(str(name or 'fichier'), raw)
+        if to_merge:
+            events.append((name, raw))
+        if sheets:
+            kept, box_errors = _box_rows(sheets, aliases)
+            errors.extend(box_errors)
+            # « Home / Away » d'une feuille de totaux : refus sans `venue_hint` -> essai des réglages déclarables
+            # (jamais retenus : seule la question est posée).
+            if any(_box_rows(sheets, {**(aliases or {}), **team_aliases('', '', venue)})[0] > kept
+                   for venue in VENUES):
+                box_venue.add(str(name or 'fichier')[:80])
     try:
-        _, _, errors, _ = merge_csv_files(files, aliases=aliases, time_column=time_column)
+        if events:
+            _, _, merge_errors, _ = merge_csv_files(events, aliases=aliases, time_column=time_column)
+            errors.extend(merge_errors)
     except ValueError:
-        return out
-    checks = [('temps', TIME_QUESTION_MARKERS)] + ([('equipe', TEAM_QUESTION_MARKERS)] if check_team else [])
+        pass
+    checks = ([('temps', TIME_QUESTION_MARKERS)] + ([('equipe', TEAM_QUESTION_MARKERS)] if check_team else [])
+              + [('domicile', VENUE_QUESTION_MARKERS)])
     for name, _ in files or ():
         label = str(name or 'fichier')[:80]
         own = [err for err in errors if err.startswith((label + ' ', label + ','))]
         for key, markers in checks:
-            if any(m in err for err in own for m in markers):
+            if any(m in err for err in own for m in markers) or (key == 'domicile' and label in box_venue):
                 out[key].append(str(name or 'fichier'))
     return out
 

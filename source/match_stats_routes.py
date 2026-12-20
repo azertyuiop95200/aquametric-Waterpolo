@@ -2003,7 +2003,7 @@ async def coding_import(
 @router.post("/stats/import/preview")
 async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), match_id: str = Form(""),
                                team_name: str = Form(""), opponent: str = Form(""), colonne_temps: str = Form(""),
-                               db: Session = Depends(get_db)):
+                               notre_equipe: str = Form(""), db: Session = Depends(get_db)):
     """P3-726 : pré-lecture des fichiers de stats choisis, AVANT l'envoi du formulaire d'import.
 
     Renvoie ``{"temps_a_preciser": [noms]}`` : fichiers que l'import refuserait faute de sens déclaré pour leur colonne
@@ -2020,11 +2020,17 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         raise HTTPException(status_code=401, detail="Connexion requise.")
     names = (team_name.strip(), opponent.strip())
     if match_id.strip():
-        match = db.get(Match, int(match_id)) if match_id.strip().isdigit() else None
+        from security import sql_id_in_range  # P2-730 : identifiant hors plage = introuvable (P1-584), pas une 500
+        mid = int(match_id) if match_id.strip().isdigit() else None
+        match = db.get(Match, mid) if mid is not None and sql_id_in_range(mid) else None
         if not match or match.owner_id != uid:
             raise HTTPException(status_code=404)
         names = _names(match, _coding(db, match.id))
-    aliases = team_aliases(*names) if all(names) else None
+    try:  # P2-730 : « Notre équipe » déjà choisi : même traduction Home / Away que l'import
+        venue = parse_venue(notre_equipe)
+    except ValueError:
+        venue = ""
+    aliases = team_aliases(*names, venue) if all(names) or venue else None
     try:  # P3-729 : sens de la colonne « Temps » déjà choisi : même lecture que l'import
         time_column = normalize_time_column(colonne_temps)
     except ValueError:
@@ -2038,9 +2044,11 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         await upload.close()
         if raw and len(raw) <= MAX_IMPORT_BYTES:
             sources.append((name, raw))
-    found = (await run_in_threadpool(import_questions, sources, aliases, bool(aliases), time_column) if sources
-             else {"temps": [], "equipe": []})
-    return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"]})
+    found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column) if sources
+             else {"temps": [], "equipe": [], "domicile": []})
+    # P2-730 : « domicile_a_preciser » : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe ».
+    return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
+                         "domicile_a_preciser": found["domicile"]})
 
 
 @router.post("/stats/import/new")
