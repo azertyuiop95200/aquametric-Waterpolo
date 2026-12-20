@@ -330,6 +330,19 @@ def attack_phases(traj_rows, names, events, length=25.0, margin=2.0, min_s=3.0):
     return merged
 
 
+def _fin_key(fins, b, tol=1.5):
+    """R97 : fin d'attaque relue la plus proche (± 1,5 s) : les phases bougent un peu quand le suivi est rejoué."""
+    best = None
+    for k in fins:
+        try:
+            d = abs(float(k) - b)
+        except (TypeError, ValueError):
+            continue
+        if d <= tol and (best is None or d < best[0]):
+            best = (d, k)
+    return best[1] if best else None
+
+
 def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=None, fins=None):
     """Une phase d'attaque = une possession ; son issue vient des événements de la phase (+ 2 s) :
     but > penalty obtenu > exclusion obtenue > tir raté > perte (dernière phase : fin de période).
@@ -357,8 +370,8 @@ def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=N
             issue = "exclusion_obtenue"
         elif any(e.get("type") == "tir" and e.get("equipe") == T for e in inside):
             issue = "tir_rate"
-        elif fins and (round(b, 2) in fins) and fins[round(b, 2)].get("tir") and fins[round(b, 2)].get("equipe") == T:
-            f_ = fins[round(b, 2)]
+        elif fins and (fk := _fin_key(fins, b)) is not None and fins[fk].get("tir") and fins[fk].get("equipe") == T:
+            f_ = fins[fk]
             iss = {"arrêt": "arret", "contré": "contre", "hors cadre": "hors_cadre"}.get(f_.get("issue"), "arret")
             issue = "tir_rate"
             # R84d : tireuse = porteuse du ballon au moment du tir (si elle a le ballon depuis moins de 8 s)
