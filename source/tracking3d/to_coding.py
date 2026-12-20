@@ -575,6 +575,25 @@ def match_coding(quarters, names=None, offsets=None):
             # R84 : cohérence pertes / possessions. Une perte (ou une interception adverse) ne compte que si elle
             # termine une possession de l'équipe close par une perte : au plus une par possession, la plus proche
             # de la fin. Sinon (ballon perdu puis repris, possession finie par un tir ou un but) elle est écartée.
+            # R91 : chaque but (feuille ou vidéo) clôt une possession de l'équipe qui marque : la phase d'attaque de cette
+            # équipe dont la fin est la plus proche du but (± 12 s) prend l'issue « but » si elle ne l'a pas déjà.
+            pos_rows = [r for r in prow if r.get("type") == "possession"]
+            if len(pos_rows) == len(phases):
+                taken = {k for k, r in enumerate(pos_rows) if r["issue"] == "but"}
+                for g in base:
+                    if g.get("type") != "tir" or g.get("issue") != "but":
+                        continue
+                    tg = _f(g.get("video_s"))
+                    if tg is None:
+                        continue
+                    if any(abs(tg - phases[k][1]) <= 3.0 and phases[k][2] == g["equipe"] for k in taken):
+                        continue
+                    cand = [(abs(tg - b), k) for k, (a, b, T) in enumerate(phases)
+                            if T == g["equipe"] and k not in taken and a - 2.0 <= tg <= b + 12.0]
+                    if cand:
+                        k = min(cand)[1]
+                        pos_rows[k]["issue"] = "but"
+                        taken.add(k)
             issues = [r["issue"] for r in prow if r.get("type") == "possession"]
             keep = set()
             for (a, b, T), iss in zip(phases, issues):
