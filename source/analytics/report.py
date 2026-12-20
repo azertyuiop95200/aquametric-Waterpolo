@@ -602,7 +602,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             secs.append('<section id="fiches"><h2>Fiches joueuses : déplacements et zones de jeu</h2>'
                         '<p class="sub">Joueuses reconnues par leur numéro dans le suivi vidéo (au moins 1 min suivie). « Suivie » = temps '
                         'pendant lequel la joueuse est identifiée, pas son temps de jeu. Carte : présence dans le bassin, chaque équipe '
-                        'attaquant toujours le même but (côtés échangés à la mi-temps).</p>'
+                        'attaquant toujours le même but (côtés échangés à la mi-temps). Attention : la justesse des numéros affichés est mesurée dans « Couverture & justesse » ; seules les joueuses confirmées par une réponse sont fiables.</p>'
                         + ''.join(f'<h3><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])}</h3>'
                                   f'<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">{"".join(cards[T])}</div>'
                                   for T in 'AB' if cards[T]) + '</section>')

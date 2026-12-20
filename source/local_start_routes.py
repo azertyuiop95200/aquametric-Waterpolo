@@ -614,6 +614,26 @@ def match_coding_csv(match_id: int, request: Request, db: Session = Depends(get_
                     headers={"Content-Disposition": f'attachment; filename="codage_match_{m.id}.csv"'})
 
 
+def _justesse_identites(db, ids):
+    """R92 : mesures des numéros affichés (bonnets relus à la main) enregistrées par la route diag-identites :
+    « hasard » = bonnets tirés au hasard dans tout le quart-temps ; « reponses » = joueuses répondues."""
+    parts = []
+    for i, jid in enumerate(ids):
+        j = db.get(Tracking3DJob, jid)
+        if j is None:
+            continue
+        lab_q = _quarter_label(j, i)
+        for kind, lab in (("hasard", "bonnets tirés au hasard"), ("reponses", "joueuses répondues")):
+            try:
+                x = json.loads((_dir(j) / "resultats" / f"diag_identites_{kind}.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if x.get("numerotes"):
+                parts.append(f"{lab_q}, {lab} : {x['justes']}/{x['numerotes']} numéros affichés justes "
+                             f"({x['bonnets']} bonnets lisibles, {x['bonnets'] - x['numerotes']} sans numéro)")
+    return "; ".join(parts) or "numéros affichés : justesse non mesurée"
+
+
 def _fiabilite_match(db, m, rows):
     """R83 : source et justesse mesurée de chaque famille du rapport complet.
     La justesse vient des contrôles réellement faits : avis de l'utilisatrice sur les actions proposées
@@ -673,7 +693,7 @@ def _fiabilite_match(db, m, rows):
         "Temps de jeu, rotations": dict(source="Vidéo : présence au poste de gardienne ; joueuses de champ non mesurées",
                                         justesse="gardiennes : changements vus à ±2 min"),
         "Distances, vitesses, charge": dict(source="Suivi 3D calibré, identités par numéros lus + logique physique",
-                                            justesse="identités ≈ 91 % justes sur les chaînes sûres (Q2, 206 bonnets vérifiés)"),
+                                            justesse=_justesse_identites(db, ids)),
         "Jeu sans ballon, espaces": dict(source="Suivi 3D calibré", justesse="positions : non évaluée"),
         "Choix de tir, alternatives, 3D": dict(source="Tirs localisés + suivi 3D synchronisé", justesse="non évaluée"),
     }

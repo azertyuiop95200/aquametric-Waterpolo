@@ -1008,6 +1008,12 @@ async def identity_diag(job_id: int, request: Request, db: Session = Depends(get
                 res_.append({"attendu": lab, "affiche": None, "raison": "pas de piste"})
                 continue
             res_.append({"attendu": lab, "affiche": labs[int(np.nanargmin(dd))], "d_px": round(float(np.nanmin(dd)), 1)})
+        if body.get("enregistrer"):   # mesure gardée pour le rapport complet (colonne « Justesse »)
+            num = [o for o in res_ if o and o.get("affiche") and any(ch.isdigit() for ch in o["affiche"]) and "?" not in o["affiche"]]
+            ok = sum("".join(ch for ch in o["affiche"] if ch.isdigit()) == "".join(ch for ch in o["attendu"] if ch.isdigit()) for o in num)
+            (d / f"diag_identites_{body.get('enregistrer')}.json").write_text(json.dumps(
+                {"bonnets": len(res_), "numerotes": len(num), "justes": ok, "quand": time.strftime("%Y-%m-%d %H:%M")},
+                ensure_ascii=False), encoding="utf-8")
         return res_
     c = pickle.loads((d / "etape_ballon.pkl").read_bytes())
     players, f_start, stride = c["players"], c["f_start"], c["stride"]
