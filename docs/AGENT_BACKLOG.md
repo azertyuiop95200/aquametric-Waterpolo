@@ -6242,6 +6242,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   FAIT : `analytics/report.py::SORT_JS` (tabIndex, Entrée / Espace, `aria-sort`, non mesuré toujours en fin de
   tableau). `tests/test_report_sort_keyboard_p3_638.py` (2 tests dont 1 dans Chromium, sauté sans Playwright).
 
+- [x] **P3-719** (passage 399, sonde entrée 3 : 2 liens YouTube à la création) L'aide au codage de la page résultat
+  disait « Match en plusieurs vidéos : ajoute les autres liens depuis la page de codage » alors que les parties étaient
+  déjà enregistrées (liste juste au-dessus). FAIT : avec des parties, « Les N parties ci-dessus se codent l'une après
+  l'autre … ajouter, retirer ou réordonner un lien se fait depuis la page de codage ». Assertion ajoutée à
+  `test_new_analysis_with_several_youtube_links_chains_part_captures`.
+
 ## Journal
 
 

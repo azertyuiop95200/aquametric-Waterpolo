@@ -695,6 +695,9 @@ def test_new_analysis_with_several_youtube_links_chains_part_captures():
     with SessionLocal() as db:
         assert [p["video_id"] for p in _youtube_parts(db, match_id)] == ["dQw4w9WgXcQ", "AAAAAAAAAAA", "BBBBBBBBBBB"]
     base = f"/matches/{match_id}/analysis/browser-capture"
+    # P3-719 : l'aide au codage ne demande pas d'« ajouter les autres liens » déjà donnés
+    result = client.get(f"/matches/{match_id}/analysis/result").text
+    assert "Les 3 parties ci-dessus se codent" in result and "ajoute les autres liens" not in result
     assert client.get(r.headers["location"]).status_code == 200
     assert client.get(base + "?partie=2").status_code == 409
     # La session de capture de la partie 1 transmet la durée lue par le lecteur : la partie 2 devient calée.
