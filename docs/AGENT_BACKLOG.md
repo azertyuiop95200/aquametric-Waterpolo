@@ -207,6 +207,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-762** (passage 410, entrée JSON) Liste de DEUX joueuses dans une colonne joueuse / passeuse / gardienne
+  (« player: [7, 8] », « assist: [8, 9] », « goalkeeper: ["Martin", "Leroy"] ») : avant, action entière REJETÉE (but
+  perdu du score pour une passeuse ambiguë), alors que le CSV « 7/8 » garde l'action depuis P1-758. Maintenant jointe
+  « 7 / 8 » : action gardée, case attribuée à personne, note « deux bonnets … non attribuée ». 3 valeurs et plus, ou
+  liste dans une autre colonne statistique (période, issue) : toujours rejetées. 3 tests existants (P1-233,
+  `test_analytics_json_events` ×2) mis à jour : ils exigeaient le rejet ; ils exigent maintenant l'action gardée SANS
+  joueuse choisie (l'invariant « jamais tranché » reste vérifié) + rejet à 3 valeurs. `json_events._player_role` ;
+  `tests/test_json_two_players_list_p1_762.py` (3).
 - [x] **P1-761** (passage 410, entrées 1/2, CSV et JSON) Deux joueuses NOMMÉES dans une case (« Dupont / Martin »,
   « Dupont & Martin », « Dupont et Martin », gardienne « Martin/Leroy ») : avant, joueuse « Dupont / Martin » inventée
   (tableau des joueuses, arrêts d'une gardienne « Martin/Leroy »). Même traitement que P1-758 : action gardée, case non

@@ -32,8 +32,14 @@ def test_two_values_in_one_field_reject_the_action_never_choose():
                               'result': 'goal'},
                              {'period': 1, 'clock': '4:00', 'team': 'A', 'player': [6], 'type': 'shot',
                               'result': 'goal'}]), rejects)
+    # P1-762 : deux joueuses -> « 3 / 5 » transmis tel quel (jamais 3 ni 5) ; l'import n'attribue pas la case (P1-758).
+    assert rejects == []
+    assert [line.split(',')[3] for line in text.splitlines()[1:]] == ['3 / 5', '6']
+    rejects = []
+    json_to_csv(_raw([{'period': 1, 'clock': '5:00', 'team': 'A', 'player': [3, 5, 8], 'type': 'shot',
+                       'result': 'goal'}, {'period': 1, 'clock': '4:00', 'team': 'A', 'player': 6, 'type': 'shot',
+                                           'result': 'goal'}]), rejects)
     assert len(rejects) == 1 and 'plusieurs valeurs pour « player »' in rejects[0]
-    assert text.splitlines()[1].split(',')[3] == '6'
 
 
 def test_unreadable_or_ambiguous_json_is_explained():
@@ -190,8 +196,11 @@ def test_tag_list_never_guessed():
 
 
 def test_other_multi_value_lists_still_rejected():
-    rows, errors = _tag_import({'player': [7, 9], 'type': 'Shot', 'result': 'Goal'}, {'type': 'Shot', 'result': 'Goal'})
+    rows, errors = _tag_import({'player': [7, 9, 4], 'type': 'Shot', 'result': 'Goal'}, {'type': 'Shot', 'result': 'Goal'})
     assert len(rows) == 1 and 'plusieurs valeurs pour « player »' in errors[0]
+    # P1-762 : deux joueuses : action gardée, joueuse non attribuée (jamais 7 ni 9).
+    rows, errors = _tag_import({'player': [7, 9], 'type': 'Shot', 'result': 'Goal'}, {'type': 'Shot', 'result': 'Goal'})
+    assert len(rows) == 2 and not errors and '7' not in rows[0][3] and '9' not in rows[0][3]
 
 
 def test_goal_with_contradictory_issue_explained():

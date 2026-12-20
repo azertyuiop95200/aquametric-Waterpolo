@@ -123,6 +123,12 @@ def _flatten(item):
                 if len(simple) > 1:
                     if name.strip().lower() in TAG_KEYS:
                         out[(_TAG_MARK, name)] = simple   # réparti plus bas (P2-147), sinon rejeté
+                    elif _player_role(name) and len(simple) == 2:
+                        # P1-762 : deux joueuses dans une colonne joueuse / passeuse / gardienne (« player: [7, 8] »,
+                        # « assist: ["Dupont", "Martin"] ») : avant, l'action entière rejetée (but perdu du score pour une
+                        # passeuse ambiguë). Jointes « 7 / 8 » : l'import garde l'action et n'attribue la case à personne
+                        # (P1-758 / P1-761), jamais tranché.
+                        out[name] = ' / '.join(simple)
                     elif _stat_role(name):
                         clash = clash or (name, simple)
                     else:
@@ -137,6 +143,12 @@ def _flatten(item):
 
 
 _TAG_MARK = object()
+
+
+def _player_role(name):
+    """P1-762 : colonne qui désigne UNE joueuse (joueuse, passeuse / receveuse, gardienne)."""
+    from analytics.app_bridge import _header_map
+    return _header_map([name]).get(name) in ('joueur', 'joueur2', 'gardienne')
 
 
 def _stat_role(name):
