@@ -80,3 +80,50 @@ def test_no_shot_rejected_no_warning():
     loc = _import(client, CSV_NO_SHOT)
     assert 'id="rejectedShots"' not in client.get(loc).text
     assert 'id="rejectedShots"' not in client.get(loc.split("?")[0]).text
+
+
+# P1-716 (b) : la réussite au tir SURESTIMÉE est dite sur place (Comparatif, Points clés), avec la valeur en comptant
+# les tirs non marqués rejetés ; plus rien dès que le codage a changé depuis l'import (tirs peut-être recodés).
+
+def test_report_marks_overestimated_rate_with_corrected_value():
+    from analytics.cli import generate_report
+    text = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,6:00,A,6,tir,arret\n1,5:00,A,8,tir,but\n" \
+           "1,4:00,B,4,tir,but\n"
+    html, _ = generate_report(text, team_names=("Lyon", "Nice"), meta={"tirs_non_marques_rejetes": {"A": 2}})
+    cmp = html[html.index('<section id="comparatif">'):]
+    cmp = cmp[:cmp.index('</section>')]
+    assert "Réussite au tir % (surestimée : tirs rejetés)" in cmp and "Tirs (sans les tirs rejetés)" in cmp
+    note = cmp[cmp.index('rejectedShotsNote'):]
+    assert "Réussite au tir de Lyon surestimée : 2 tirs non marqués rejetés" in note
+    assert "2/5 = 40 %" in note and "2/3 = 67 %" in note, note[:400]
+    keys = html[html.index('<section id="cles">'):]
+    assert 'rejectedShotsPoint' in keys[:keys.index('</section>')]
+    assert "Réussite au tir de Nice" not in html
+
+
+def test_report_unchanged_without_rejected_shots():
+    from analytics.cli import generate_report
+    text = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,6:00,A,6,tir,arret\n"
+    for meta in (None, {"tirs_non_marques_rejetes": {}}, {"tirs_non_marques_rejetes": {"A": "x"}}):
+        html, _ = generate_report(text, team_names=("Lyon", "Nice"), meta=meta)
+        assert "surestimée" not in html and "rejectedShots" not in html
+
+
+def test_stats_page_says_overestimated_until_coding_changes():
+    client = _client()
+    loc = _import(client, CSV_SHOTS)
+    match_id = int(loc.split("/matches/")[1].split("/")[0])
+    html = client.get(f"/matches/{match_id}/statistiques").text
+    assert "Réussite au tir de Lyon surestimée : 2 tirs non marqués rejetés" in html
+    assert "2/4 = 50 %" in html  # 2 buts sur 2 tirs affichés 100 %
+    assert "Réussite au tir de Nice" not in html  # 0 but : 0 % reste 0 %, rien de surestimé
+    from db import SessionLocal
+    from match_stats_routes import _coding
+    db = SessionLocal()
+    try:
+        coding = _coding(db, match_id)
+        coding.revision += 1  # codage modifié depuis l'import : les tirs ont pu être recodés
+        db.commit()
+    finally:
+        db.close()
+    assert "surestimée : " not in client.get(f"/matches/{match_id}/statistiques").text

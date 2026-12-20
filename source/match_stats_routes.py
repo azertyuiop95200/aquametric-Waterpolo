@@ -761,7 +761,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "video_parts": _assembled_video_parts(db, match),
                                          "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)
                                          or _team_sheet_only_score(db, match, text, period_s, overtime_s),
-                                         "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes"},
+                                         "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes",
+                                         "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding)},
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match))
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
@@ -994,6 +995,28 @@ def _last_import_text(match: Match) -> str:
             f"{count} {pl(count, 'ligne ou fichier rejeté', 'lignes ou fichiers rejetés')}, "
             f"{pl(count, 'non compté', 'non comptés')} dans ce rapport (raisons dans rapport_statistique.html)."
             + _rejected_shots_text(data.get("summary", {}).get("rejected_shots")))
+
+
+def _rejected_unscored_shots(match: Match, coding) -> dict:
+    """P1-716 (b) : tirs NON marqués rejetés au dernier import, par équipe ({'A': n, 'B': n}), seulement tant que le
+    codage n'a pas changé depuis cet import (sinon ils ont pu être recodés : ne pas corriger deux fois la réussite)."""
+    found = _last_import_rejections(match)
+    if not found or not coding:
+        return {}
+    data = found[0]
+    if data.get("revision") != int(getattr(coding, "revision", 0) or 0):
+        return {}
+    shots = (data.get("summary") or {}).get("rejected_shots")
+    out = {}
+    for team in ("A", "B"):
+        d = shots.get(team) if isinstance(shots, dict) else None
+        try:
+            n = min(int(d.get("non_marques") or 0), int(d.get("tirs") or 0)) if isinstance(d, dict) else 0
+        except (TypeError, ValueError):
+            n = 0
+        if n > 0:
+            out[team] = n
+    return out
 
 
 def _rejected_shots_text(shots) -> str:

@@ -907,6 +907,35 @@ def _int_period(p):
         return 0
 
 
+def shots_rejected_notes(S, rows, rejected):
+    """P1-716 (b) : [(équipe, phrase)] pour chaque équipe dont des tirs NON marqués ont été rejetés au dernier import
+    (issue ambiguë : « raté » = arrêté ou hors cadre ?) alors que sa réussite au tir est affichée. Ces tirs manquent au
+    nombre de tirs : la réussite affichée (si l'équipe a marqué) est SURESTIMÉE (mesuré : 7/12 affiché 70 % au lieu de 7/12 = 58 %). La
+    réussite en les comptant est exacte (ce sont des tirs non marqués) ; cadrage et arrêts restent inconnus pour eux."""
+    if not isinstance(rejected, dict):
+        return []
+    shown = {'A': False, 'B': False}
+    for label, a, b, _ in rows:
+        if label == 'Réussite au tir %':
+            shown = {'A': a is not None, 'B': b is not None}
+    out = []
+    for T in ('A', 'B'):
+        try:
+            n = int(rejected.get(T) or 0)
+        except (TypeError, ValueError):
+            continue
+        X = S['equipes'][T]
+        if n <= 0 or not shown[T] or not X.get('tirs') or not X.get('buts'):
+            continue  # sans but, la réussite reste 0 % : rien de surestimé (les tirs rejetés restent dits au bandeau)
+        goals, shots = int(X['buts']), int(X['tirs'])
+        out.append((T, f'Réussite au tir de {E(X["nom"])} surestimée : {nb(n, "tir non marqué rejeté", "tirs non marqués rejetés")} '
+                       f'au dernier import (issue ambiguë, à recoder : arret, hors_cadre, contre, poteau) '
+                       f'{"n’est" if n == 1 else "ne sont"} pas compté{"" if n == 1 else "s"}. En '
+                       f'{"le" if n == 1 else "les"} comptant : {goals}/{shots + n} = {p0(100 * goals / (shots + n))} '
+                       f'(affiché : {goals}/{shots} = {p0(X["pct_tir"])}).'))
+    return out
+
+
 def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None,
           period_s=None, overtime_s=None):
     pool = pool or Pool()
@@ -1099,10 +1128,19 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         hide = lambda T, l: T in uncoded or (l.split(' (')[0] in dep and not (l.split(' (')[0] in ('Exclusions obtenues', 'Supériorité %')
                                                                              and excl_obtained_known(T)))
         rows = [(l, None if hide('A', l) else a, None if hide('B', l) else b, f) for l, a, b, f in rows]
+    rejected_notes = shots_rejected_notes(S, rows, meta.get('tirs_non_marques_rejetes'))
+    if rejected_notes:
+        # P1-716 (b) : tirs non marqués rejetés à l'import (issue ambiguë) : réussite au tir SURESTIMÉE, dit sur place.
+        rows = [(l + ' (surestimée : tirs rejetés)', a, b, f) if l == 'Réussite au tir %' else
+                (l + ' (sans les tirs rejetés)', a, b, f) if l == 'Tirs' else (l, a, b, f) for l, a, b, f in rows]
+        idx = next(i for i, s in enumerate(secs) if s.startswith('<section id="cles">'))
+        secs[idx] = secs[idx].replace('<ul class="insights">', '<ul class="insights">' + ''.join(
+            f'<li class="rejectedShotsPoint">{n}</li>' for _, n in rejected_notes), 1)
     secs.append('<section id="comparatif"><h2>Comparatif des équipes</h2>'
                 f'<div class="legend"><span><span class="chip" style="background:var(--A)"></span>{E(A["nom"])}</span>'
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
                 + ''.join(cmp_row(l, a, b, f or g) for l, a, b, f in rows)
+                + ''.join(f'<p class="sub rejectedShotsNote">{n}</p>' for _, n in rejected_notes)
                 + ''.join(f'<p class="sub bppIncoherent">Buts / possession non affiché pour {E(X["nom"])} : '
                           f'{nb(X["buts_par_possession_incoherent"][0], "but")} dans les périodes à possessions codées pour '
                           f'{nb(X["buts_par_possession_incoherent"][1], "possession")} pouvant finir par un but (les autres '
