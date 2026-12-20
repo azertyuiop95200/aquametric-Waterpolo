@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P2-749** (passage 408, entrées 1/2, JSON) Timeline d'outil de découpage exportée en JSON (« instances: [{code,
+  start, end, labels: [{group: Result, text: Goal}, …]}] », structure de l'export XML Sportscode / Nacsport) : avant,
+  étiquettes « non lues » et tout le fichier refusé (colonnes obligatoires absentes). `json_events.json_timeline_xml`
+  la convertit en XML timeline (texte échappé par ElementTree), lue par `timeline_to_csv` : mêmes règles que le XML
+  (bouton = type ou équipe, valeurs contradictoires rejetées, période / chrono jamais calculés depuis la vidéo, clips
+  signalés). Un JSON d'actions ordinaire n'est jamais pris pour une timeline. `tests/test_json_timeline_p2_749.py` (5).
 - [x] **P2-747** (passage 408, entrées 1/2, JSON) Étiquettes de nature d'exclusion (« tags: [Exclusion, Brutality] »,
   « Definitive », « EWS », « Violent action », « [Foul, Offensive] ») : avant « étiquette inconnue », action rejetée, alors
   que les mêmes mots en colonnes type / issue sont lus. Rangées comme type / issue (mêmes ensembles que le codage) ; sur un

@@ -26,7 +26,7 @@ def rejected_row_for(error: str, sink: dict | None):
 from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import UNUSED_MARKERS, is_timeline_xml, timeline_to_csv
-from analytics.json_events import is_json_events, json_to_csv
+from analytics.json_events import is_json_events, json_timeline_xml, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
         'gardienne', 'nom', 'zone', 'nom_gardienne', 'nom_joueur2']
@@ -3908,6 +3908,13 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
                 notices, refs = [], []
                 parts = [(label, timeline_to_csv(raw, rejects, aliases, notices, refs=refs))]
+                errors.extend(f'{label}, {r}' for r in rejects)
+                if conflicts is not None:
+                    conflicts.extend(f'{label} : {n}' for n in notices)
+            elif is_json_events(raw) and json_timeline_xml(raw) is not None:
+                # P2-749 : timeline (instances + étiquettes group / text) exportée en JSON : lue comme la timeline XML
+                notices, refs = [], []
+                parts = [(label, timeline_to_csv(json_timeline_xml(raw), rejects, aliases, notices, refs=refs))]
                 errors.extend(f'{label}, {r}' for r in rejects)
                 if conflicts is not None:
                     conflicts.extend(f'{label} : {n}' for n in notices)

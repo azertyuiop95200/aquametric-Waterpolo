@@ -591,3 +591,72 @@ def apply_outcome_flags(values, type_value, issue_value):
     if (ok and written in _NEGATIVE_ISSUES) or (not ok and written in _POSITIVE_ISSUES):
         return issue, f'issue « {issue[:20]} » contredite par « {shown} »'
     return issue, None
+
+
+# P2-749 : timeline d'outil de découpage exportée en JSON (« instances: [{code: "Lyon Shot", start, end, labels: [{group:
+# "Result", text: "Goal"}, ...]}] », même structure que l'export XML Sportscode / Nacsport). Avant : les étiquettes (liste
+# d'objets) étaient « non lues » et tout le fichier refusé « colonnes obligatoires absentes ». Converti en XML timeline
+# puis lu par ``timeline_xml.timeline_to_csv`` : mêmes règles (bouton = type ou équipe, groupes = colonnes, période /
+# chrono jamais calculés depuis la vidéo, clips signalés, valeurs contradictoires rejetées).
+_TIMELINE_LABEL_KEYS = ('labels', 'label')
+_TIMELINE_FIXED = ('id', 'start', 'end', 'code')
+
+
+def _lower_keys(item):
+    return {str(k).strip().lower(): v for k, v in item.items()}
+
+
+def _timeline_labels(item):
+    """Étiquettes [(groupe, texte)] d'une instance JSON, ou None si l'objet n'a pas la forme timeline."""
+    low = _lower_keys(item)
+    raw = next((low[k] for k in _TIMELINE_LABEL_KEYS if k in low), None)
+    if raw is None:
+        return []
+    if isinstance(raw, dict):
+        raw = [raw]
+    if not isinstance(raw, list) or not all(isinstance(x, dict) for x in raw):
+        return None
+    labels = []
+    for label in raw:
+        lab = _lower_keys(label)
+        if 'text' not in lab:
+            return None
+        labels.append((_scalar(lab.get('group')), _scalar(lab.get('text'))))
+    return labels
+
+
+def json_timeline_xml(raw):
+    """Texte XML timeline équivalent si le JSON est une timeline (instances avec « code » et étiquettes group / text),
+    sinon None (le JSON est alors lu comme une liste d'actions ordinaire)."""
+    import xml.etree.ElementTree as ET
+    if isinstance(raw, (bytes, bytearray)):
+        from analytics.app_bridge import _decode_bytes
+        text = _decode_bytes(bytes(raw)).lstrip('\ufeff')
+    else:
+        text = str(raw).lstrip('\ufeff')
+    try:
+        items = _find_list(json.loads(text))
+    except (ValueError, RecursionError):
+        return None
+    items = [x for x in items if isinstance(x, dict)]
+    if not items or not all('code' in _lower_keys(x) for x in items):
+        return None
+    labelled = [_timeline_labels(x) for x in items]
+    if any(labels is None for labels in labelled) or not any(labelled):
+        return None
+    root = ET.Element('file')
+    holder = ET.SubElement(root, 'ALL_INSTANCES')
+    for item, labels in zip(items, labelled):
+        node = ET.SubElement(holder, 'instance')
+        low = _lower_keys(item)
+        for key in _TIMELINE_FIXED:
+            if key in low and not isinstance(low[key], (dict, list)):
+                ET.SubElement(node, key if key != 'id' else 'ID').text = _scalar(low[key])
+        extra = [(str(k).strip(), v) for k, v in item.items() if str(k).strip().lower() not in
+                 (*_TIMELINE_FIXED, *_TIMELINE_LABEL_KEYS) and not isinstance(v, (dict, list))]
+        for group, value in [*extra, *labels]:
+            label = ET.SubElement(node, 'label')
+            if group:
+                ET.SubElement(label, 'group').text = _scalar(group)
+            ET.SubElement(label, 'text').text = _scalar(value)
+    return ET.tostring(root, encoding='unicode')
