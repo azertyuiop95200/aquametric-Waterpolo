@@ -13389,8 +13389,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   tests purs, séquentiel pour les tests avec base) : 1754 + 369 passés, 22 ignorés, 0 échec après chaque item.
   CI GitHub VERTE sur `agent/p1-746` (P1-745/746) et `agent/p2-749` (jusqu'à P2-749). ERREUR de ce passage : la poussée
   `git push origin agent/p1-746:main` a envoyé la branche LOCALE, qui contenait déjà P2-747…P2-751 (main = 3b8f154) ;
-  P2-750 / P2-751 sont donc arrivés sur main avant leur CI (tests ciblés locaux verts) — CI `agent/p2-751` vérifiée
-  ensuite (voir fin du journal). Leçon : pousser une RÉF DISTANTE vérifiée (`origin/agent/<item>:refs/heads/main`), jamais
+  P2-750 / P2-751 sont donc arrivés sur main avant leur CI (tests ciblés locaux verts) — CI `agent/p2-751` VERTE
+  ensuite (main validée a posteriori) ; CI `agent/p1-752` VERTE -> main. Leçon : pousser une RÉF DISTANTE vérifiée (`origin/agent/<item>:refs/heads/main`), jamais
   la branche de travail locale.
 - Leçon : `sed -i '/motif/d'` sur app_bridge.py a supprimé une ligne homonyme de `_vocab` (rattrapé par le test) — ne
   jamais supprimer par motif dans ce fichier, utiliser un remplacement Python exact.
