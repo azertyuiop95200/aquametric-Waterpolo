@@ -6248,6 +6248,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   l'autre … ajouter, retirer ou réordonner un lien se fait depuis la page de codage ». Assertion ajoutée à
   `test_new_analysis_with_several_youtube_links_chains_part_captures`.
 
+- [x] **P3-720** (passage 399, même sonde YouTube) `/suivi` d'un match sans fichier renvoyait vers un bouton « Ajouter le
+  fichier vidéo » qui n'existe pas. FAIT : lien direct vers le formulaire `#attachMatchVideo` de la page résultat, avec le
+  vrai libellé (« Ou importer le fichier vidéo du même match » si lien, sinon « Fichier(s) vidéo de ce match »).
+
 ## Journal
 
 

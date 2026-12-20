@@ -115,6 +115,11 @@ def test_tracking3d_from_match_without_video_still_requires_file(tmp_path, monke
                                                   "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"},
                     follow_redirects=False)
     match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    # P3-720 : /suivi nomme le vrai formulaire d'import de la page résultat (« Ajouter le fichier vidéo » n'existait pas)
+    suivi = client.get(f"/matches/{match_id}/suivi").text
+    assert 'id="noVideoAttach"' in suivi and "Ou importer le fichier vidéo du même match" in suivi
+    assert "Ajouter le fichier vidéo" not in suivi
+    assert 'id="attachMatchVideo"' in client.get(f"/matches/{match_id}/analysis/result").text
     page = client.get(f"/tracking-3d?match_id={match_id}").text
     assert 'data-match-video' not in page and 'id="t3dMatchVideo"' not in page
     r = client.post("/tracking-3d/new", data={"mode": "tracking", "match_id": str(match_id)})

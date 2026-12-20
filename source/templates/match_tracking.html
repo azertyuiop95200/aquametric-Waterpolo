@@ -28,7 +28,7 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 {% if not has_video %}
 <div class="card" id="noVideo"><h2>Fichier vidéo nécessaire</h2>
 <p>Le suivi lit la vidéo image par image : il faut le <b>fichier vidéo</b> du match. Un lien YouTube seul ne suffit pas
-(la vidéo n'est jamais téléchargée par le serveur). Importez le fichier depuis la page du rapport (« Ajouter le fichier vidéo »).</p></div>
+(la vidéo n'est jamais téléchargée par le serveur). Importez le fichier depuis <a href="/matches/{{ match.id }}/analysis/result#attachMatchVideo" id="noVideoAttach">la page du rapport</a>, étape 1 ({% if match.video_url %}« Ou importer le fichier vidéo du même match »{% else %}« Fichier(s) vidéo de ce match »{% endif %}).</p></div>
 {% elif not info.width %}
 <div class="card" id="unreadableVideo"><h2>Fichier vidéo illisible</h2>
 <p>Aucune image n'a pu être lue dans le fichier importé (fichier corrompu, export incomplet ou format non vidéo) :
