@@ -163,10 +163,34 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         from services.analysis_diagnostics import coded_team_side
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                              a_side=coded_team_side(names, ocr))  # P2-577
+        summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
         parts = _timeline_parts(db, match)
         if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé
             summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s"), parts)} for e in summary["timeline"]]
     return summary
+
+
+def _last_import_rejected(match, coding) -> dict | None:
+    """P2-796 : lignes rejetées au dernier import, rappelées sur la page résultat. Elle affichait « tirs 10 – 14 » sans
+    dire que 6 tirs rejetés manquaient (réussite au tir surestimée), ce que seul le rapport statistique disait."""
+    try:
+        from match_stats_routes import _last_import_rejections
+        found = _last_import_rejections(match)
+    except Exception:
+        return None
+    if not found:
+        return None
+    data, count, _ = found
+    shots = (data.get("summary") or {}).get("rejected_shots")
+    n_shots = 0
+    if isinstance(shots, dict):
+        for d in shots.values():
+            try:
+                n_shots += max(0, int((d or {}).get("tirs") or 0)) if isinstance(d, dict) else 0
+            except (TypeError, ValueError):
+                pass
+    return {"count": int(count), "shots": n_shots, "at": str(data.get("at") or ""),
+            "changed": data.get("revision") != int(getattr(coding, "revision", 0) or 0)}
 
 
 def _timebase_notice(db, match) -> str:
