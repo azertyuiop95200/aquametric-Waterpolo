@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P2-747** (passage 408, entrées 1/2, JSON) Étiquettes de nature d'exclusion (« tags: [Exclusion, Brutality] »,
+  « Definitive », « EWS », « Violent action », « [Foul, Offensive] ») : avant « étiquette inconnue », action rejetée, alors
+  que les mêmes mots en colonnes type / issue sont lus. Rangées comme type / issue (mêmes ensembles que le codage) ; sur un
+  tir toujours refusées ; seules, jamais un type inventé. `tests/test_json_exclusion_tags_p2_747.py` (4).
+  NB : une liste « tags » à UN seul élément reste lue comme une simple valeur de colonne « tags » (type absent) — piste P2.
 - [x] **P1-746** (passage 408, entrées 1/2) Faute / exclusion en situation « penalty » (colonne situation, ou étiquettes
   JSON « tags: [Exclusion, Penalty] » rangées en situation) : avant, comptée comme simple faute / exclusion, le penalty
   perdu en silence (alors que l'issue « Penalty » est refusée depuis P1-743). Refusée avec la raison (exclusion ET penalty,

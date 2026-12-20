@@ -159,9 +159,18 @@ def _tag_groups(tag):
     key = _norm_name(tag).replace(' ', '_')
     compact = ''.join(ch for ch in key if ch.isalnum())
     issues = {**ISSUE_SYNONYMS, **{k: k for k in (*DRAWN_ISSUES, *COMMITTED_ISSUES)}}
+    # P2-747 : natures d'exclusion lues par le codage (« Brutality », « Definitive », « EWS », « Offensive »…) : avant
+    # « étiquette inconnue » et l'action rejetée, alors que les mêmes mots en colonnes type / issue sont lus.
+    from analytics.app_bridge import (BRUTALITY_TYPES, EXCLUSION_DEFINITIVE_TYPES, EXCLUSION_DEFINITIVE_WORDS,
+                                      EXCLUSION_EWS_WORDS, EXCLUSION_OFFENSIVE_WORDS, EXCLUSION_PLUS_PENALTY_TYPES,
+                                      EXCLUSION_PLUS_PENALTY_WORDS)
+    extra_types = BRUTALITY_TYPES | EXCLUSION_DEFINITIVE_TYPES | EXCLUSION_PLUS_PENALTY_TYPES
+    extra_issues = (BRUTALITY_TYPES | EXCLUSION_DEFINITIVE_WORDS | EXCLUSION_EWS_WORDS | EXCLUSION_OFFENSIVE_WORDS
+                    | EXCLUSION_PLUS_PENALTY_WORDS)
     groups = []
     for group, vocab in (('type', TYPE_SYNONYMS), ('issue', issues), ('situation', SITUATION_SYNONYMS)):
-        if key in vocab or key in vocab.values() or (group == 'situation' and compact in FLAG_SITUATIONS):
+        if (key in vocab or key in vocab.values() or (group == 'situation' and compact in FLAG_SITUATIONS)
+                or (group == 'type' and key in extra_types) or (group == 'issue' and key in extra_issues)):
             groups.append(group)
     return groups
 
