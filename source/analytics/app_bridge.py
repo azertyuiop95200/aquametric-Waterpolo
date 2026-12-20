@@ -1511,7 +1511,8 @@ _NAME_CAP = re.compile(r'^[^\W\d_][\w\'’ .-]*?\s*(?:\(\s*(?:#|n°|nº|no\.?)?\
 # avant, « 7 (C) » restait un joueur DISTINCT de « 7 » (stats de la capitaine coupées en deux lignes, sans avertissement).
 # P2-448 : « 1 GK » / « 13 Goalie » (marque de gardienne SANS parenthèses après le bonnet) : avant, joueuse « 1 » nommée « GK ».
 _ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*|(?<=\d)\s*c'
-                        r'|(?<=\d)\s*(?:gk|gb|gdb|goalie|goalkeeper|gardienne?))$', re.I)  # P2-784 : « 13GK » collé aussi
+                        r'|(?:(?<=\d)|(?<=\d[ab]))\s*(?:gk|gb|gdb|goalie|goalkeeper|gardienne?))$', re.I)  # P2-784 : « 13GK » collé aussi
+# P2-786 : « 1A GK » / « 1B (GK) » (bonnet lettré + marque de gardienne) aussi : avant, joueuse « 1A GK » à part de « 1A ».
 
 
 def _strip_role_mark(raw):
@@ -1542,7 +1543,32 @@ def split_cap_name(value):
             cap = next(g for g in m.groups() if g and g.isdigit())
             name = (raw[m.end(m.lastindex):] if pattern is _CAP_NAME else raw[:m.start(m.lastindex)])
             return str(int(cap)), name.strip(" -–.):(#[]").strip()
+    lettered = _lettered_cap_name(raw)
+    if lettered:
+        return lettered
     return _cap_label(raw), ''
+
+
+# P2-786 : bonnet LETTRÉ + nom dans la même case (« 1A Dupont », « #1-B - Martin », « Dupont (1A) », « Dupont #1b ») = bonnet
+# « 1A » nommé Dupont, comme « 7 Dupont » (P1-153). Avant, joueuse « 1A Dupont » à part de la gardienne « 1A » (P2-783).
+# Lettre collée au bonnet ou après un tiret seulement (« 1 A Dupont » : équipe A ? reste tel quel), suivie d'un séparateur.
+_LETTER_CAP_NAME = re.compile(r'^(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})-?(?P<letter>[ab])(?:\s*[-–.):\]]\s*|\s+)'
+                              r'(?P<name>[^\W\d_][\'’]?[^\W\d_][\w\'’ .-]*)$', re.I)
+_NAME_LETTER_CAP = re.compile(r'^(?P<name>[^\W\d_][\w\'’ .-]*?)\s*(?:\(\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})-?(?P<letter>[ab])\s*\)'
+                              r'|#\s*0*(?P<cap2>\d{1,2})-?(?P<letter2>[ab]))$', re.I)
+
+
+def _lettered_cap_name(raw):
+    """P2-786 : « 1A Dupont » / « Dupont (1A) » -> ('1A', 'Dupont') ; sinon None."""
+    for pattern in (_LETTER_CAP_NAME, _NAME_LETTER_CAP):
+        m = pattern.match(raw)
+        if m:
+            cap = m.group('cap') or m.groupdict().get('cap2')
+            letter = m.group('letter') or m.groupdict().get('letter2')
+            name = m.group('name').strip(" -–.):(#[]").strip()
+            if name:
+                return str(int(cap)) + letter.upper(), name
+    return None
 
 
 def _cap_label(value):
@@ -1553,7 +1579,7 @@ def _cap_label(value):
     bare = _strip_role_mark(raw)
     if bare != raw:
         label = _cap_label(bare)
-        if label.isdigit():
+        if label.isdigit() or _LETTER_CAP.fullmatch(label):  # P2-786 : « 1B (GK) » = « 1B »
             return label
     inner = re.fullmatch(r'[(\[]\s*([^()\[\]]+?)\s*[)\]]', raw)
     if inner:  # P2-764 : bonnet entre parenthèses « (7) », « [#7] » : avant, une joueuse « (7) » à part de « 7 »
@@ -1564,6 +1590,9 @@ def _cap_label(value):
         m = pattern.match(raw)
         if m:
             return str(int(next(g for g in m.groups() if g and g.isdigit())))
+    named = _lettered_cap_name(raw)
+    if named:  # P2-786 : « 1A Dupont » = bonnet « 1A »
+        return named[0]
     lettered = _LETTER_CAP.fullmatch(raw)
     if lettered:  # P2-783 : « 1a » / « 1-A » / « 01A » = bonnet « 1A » (gardienne remplaçante, feuilles US)
         return str(int(lettered.group(1))) + lettered.group(2).upper()
