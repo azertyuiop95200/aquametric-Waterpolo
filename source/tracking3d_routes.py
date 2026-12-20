@@ -956,6 +956,20 @@ def export_ball_state(job_id: int, request: Request, db: Session = Depends(get_d
     return _NUMEXP.get(("ballons", job_id), {"etat": "aucun"})
 
 
+@router.post("/tracking-3d/jobs/{job_id}/politique-identites")
+async def identity_policy(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """R96 : politique de numérotation propre à ce quart-temps (ex. {"no_link_p": 0.9}) ; {} = politique générale.
+    Prise en compte à la prochaine relecture (« rejouer-ballon »)."""
+    job = _job(db, _user(request, db), job_id)
+    body = await request.json()
+    f = _dir(job) / "politique_identites.json"
+    if body:
+        f.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    elif f.exists():
+        f.unlink()
+    return {"politique": body}
+
+
 @router.get("/tracking-3d/jobs/{job_id}/diag-echantillon")
 def identity_sample(job_id: int, request: Request, n: int = 48, graine: int = 1, rmin: float = 14.0,
                     db: Session = Depends(get_db)):

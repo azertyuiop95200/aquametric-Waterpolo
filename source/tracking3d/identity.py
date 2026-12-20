@@ -660,6 +660,14 @@ def roster_3d(players, cfg, fps, n, reads, job_dir=None, results_dir=None, f_sta
         _C = Reader.load().C
     except Exception:  # noqa: BLE001
         _C = None
+    _JOB_POLICY.clear()
+    try:     # R96 : politique propre au quart-temps (ex. raccords plus exigeants là où les pistes se mélangent)
+        from pathlib import Path as _P
+        _pf = _P(job_dir) / "politique_identites.json" if job_dir else None
+        if _pf is not None and _pf.exists():
+            _JOB_POLICY.update(json.loads(_pf.read_text(encoding="utf-8")))
+    except Exception:  # noqa: BLE001
+        pass
     asg, inf = solve_map(players, fps, ev, confusion=_C, post_min=0.8)   # R71b : association globale + logique
     out, st = build_roster(players, asg, cfg, fps, n, log=log)
     if results_dir is not None:
@@ -869,14 +877,20 @@ def solve_prob(players, fps, evidence, contact_m=CONTACT_M, iters=40, damp=0.5, 
     return assign, info
 
 
+_JOB_POLICY = {}
+
+
 def _policy():
-    """R93 : politique de numérotation lue à chaque résolution (modifiable sans redémarrer)."""
+    """R93 : politique de numérotation lue à chaque résolution (modifiable sans redémarrer) ; R96 : celle du
+    quart-temps en cours (politique_identites.json dans son dossier) complète et remplace la politique générale."""
+    out = {}
     try:
         from pathlib import Path
         f = Path(__file__).resolve().parent / "data" / "politique_identites.json"
-        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        out = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
     except Exception:  # noqa: BLE001
-        return {}
+        out = {}
+    return {**out, **_JOB_POLICY}
 
 
 def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_weight=1.0, min_share=0.6,
