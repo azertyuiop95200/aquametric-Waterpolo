@@ -689,6 +689,7 @@ TYPE_SYNONYMS.update({'sht': 'tir', 'shts': 'tir', 'stl': 'interception', 'stls'
 TYPE_SYNONYMS.update({k: 'perte' for k in (
     'passe_manquee', 'passes_manquees', 'passe_perdue', 'passes_perdues', 'passe_interceptee', 'passes_interceptees',
     'passe_loupee', 'passes_loupees', 'passe_rate', 'passe_manque')})
+_SPRINT_LETTER_ISSUES = {'w': 'gagne', 'g': 'gagne', 'l': 'perdu', 'p': 'perdu'}  # P2-782
 # P2-99 : sprint PERDU codé sur la ligne de la perdante = sprint gagné par l'AUTRE équipe (gagnante inconnue : joueur vide).
 SPRINT_LOST_TYPES = {'sprint_lost', 'sprints_lost', 'swim_off_lost', 'swimoff_lost', 'sprint_perdu', 'sprints_perdus',
                      'nage_perdue', 'nages_perdues', 'engagement_perdu', 'engagements_perdus'}  # P2-396
@@ -3569,6 +3570,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['joueur'], clean['joueur2'] = '', clean['joueur']
             clean['_nom_role'] = 'joueur2_adverse'
             clean['_obtenue'] = True
+        if clean['type'] == 'sprint' and clean['issue'] in _SPRINT_LETTER_ISSUES:
+            # P2-782 : sprint codé « W / L » (won / lost) ou « G / P » (gagné / perdu) : avant, refus « coder l'équipe qui
+            # GAGNE ». Pour un sprint, chaque lettre n'a qu'une lecture (seulement sur le type sprint).
+            clean['issue'] = _SPRINT_LETTER_ISSUES[clean['issue']]
         # P2-132 : « Sprint » + issue « Lost / Perdu » = sprint perdu par l'équipe de la ligne (avant : rejeté).
         lost_sprint = clean['type'] == 'sprint' and clean['issue'] == 'perdu'
         if (clean['type'] in SPRINT_LOST_TYPES and not clean['issue'] or lost_sprint) and clean['equipe'].upper() in ('A', 'B'):

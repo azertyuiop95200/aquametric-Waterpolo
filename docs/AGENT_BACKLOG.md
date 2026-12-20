@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-782** (passage 414, entrées 1/2) Sprint codé « W / L » (won / lost) ou « G / P » (gagné / perdu) : avant refus
+  « coder l'équipe qui GAGNE le sprint ». Maintenant gagné / perdu (sprint perdu = gagné par l'autre équipe, P2-132),
+  seulement sur le type sprint (une seule lecture pour un sprint). `app_bridge._SPRINT_LETTER_ISSUES` ;
+  `tests/test_sprint_letters_p2_782.py` (2).
 - [x] **P2-781** (passage 414, entrées 1/2) Issue de tir en une lettre (colonne résultat « G / S / M / B / P », aussi « H »,
   « A », « C ») : avant « issue de tir inconnue 'b' ». Chaque lettre a plusieurs lectures selon la langue (« B » = but ou
   blocked ; « S » = saved ou scored) : refus motivé, jamais devinée ; « M » (missed) compté non marqué dans
