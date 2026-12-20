@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-758** (passage 409, entrées 1/2, CSV et JSON) Deux bonnets dans une case joueuse / passeuse / gardienne
+  (« 7/8 », « 7, 8 », « 7 & 8 », « 7 et 8 ») : avant, une joueuse « 7/8 » inventée (buteuse du tableau des joueuses,
+  passe décisive créditée à « 8, 9 » ; « 7 et 8 » devenait même la joueuse 7). Maintenant l'action est gardée (score
+  juste), la case n'est attribuée à personne, la note dit « deux bonnets « 7/8 » : joueuse non attribuée » et la colonne
+  est listée « (2 bonnets / case) ». « 3,0 » (virgule décimale, P1-151) reste le bonnet 3. `app_bridge._TWO_CAPS` ;
+  `tests/test_two_caps_in_one_cell_p1_758.py` (3).
 - [x] **P1-756** (passage 409, entrées 1/2, CSV et JSON) Colonne GARDIENNE remplie de drapeaux (« Gardien: oui / non »,
   « true », « x ») : avant, arrêt crédité à une gardienne « oui ». Mot drapeau effacé (jamais deviné), colonne listée
   « (oui / non ≠ gardienne) » ; « 1 » / « 0 » toujours lus comme bonnets (le 1 est le bonnet habituel de la gardienne).
