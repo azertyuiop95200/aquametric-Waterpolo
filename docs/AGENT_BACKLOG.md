@@ -13449,7 +13449,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   silence, l'issue écrite n'est toujours jamais remplacée) ; ciblés (analytics + import / stats / codage, ≈ 450 fichiers,
   Python 3.13 local, `-n 8` tests purs, séquentiel tests avec base) : 2415 + 351 passés, 22 ignorés, 0 échec après chaque
   item (1 échec intermédiaire « 3,0 » = bonnet décimal P1-151, corrigé avant commit). CI GitHub VERTE sur `agent/p1-753`,
-  `agent/p2-754`, `agent/p2-755`, `agent/p1-756` -> main en avance rapide depuis la RÉF DISTANTE (leçon 408 appliquée).
+  `agent/p2-754`, `agent/p2-755`, `agent/p1-756`, `agent/p2-757`, `agent/p1-758` -> main en avance rapide depuis la RÉF DISTANTE (leçon 408 appliquée).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : colonne receveuse secondaire (`receiver_extra`) avec drapeaux / deux bonnets, « 0 » seul en colonne
