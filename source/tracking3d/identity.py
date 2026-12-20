@@ -901,83 +901,86 @@ def _edge_state(players, pc, fps, at_end, W, H):
     return bool(u < EDGE_FRAC * W or u > (1 - EDGE_FRAC) * W or v > (1 - EDGE_FRAC) * H)
 
 
-def bridge_chains(final, pc_by, players, fps, votes, conflict_w=1.0, max_cost=2.5, log=lambda *a: None):
-    """R110 : recollage par élimination. Une chaîne qui s'arrête au bord de l'image (joueuse sortie du champ de la
-    caméra, souvent en attaque quand la caméra suit le ballon) est reliée à la chaîne de la même équipe et du même
-    rôle qui y revient plus tard ; de même pour une courte perte de détection au milieu de l'image. Association
-    globale (chaque fin au plus une suite) : quand une seule joueuse de l'équipe est sortie, la seule qui revient
-    est elle. Interdit : deux numéros solidement lus différents, distance impossible à la nage, chevauchement."""
-    from scipy.optimize import linear_sum_assignment
+def bridge_chains(final, pc_by, players, fps, votes, conflict_w=1.0, log=lambda *a: None):
+    """R110b : recollage par élimination (règle de l'utilisatrice). En suivant le temps, équipe par équipe :
+    une chaîne qui s'arrête au bord de l'image = joueuse sortie du champ de la caméra ; une chaîne qui commence au
+    bord = joueuse qui revient. Si, à ce retour, une SEULE joueuse de l'équipe (même rôle) est sortie et pas encore
+    revenue (et aucune autre n'a été perdue de vue au milieu de l'image dans les 12 dernières secondes), c'est
+    elle : on relie les deux chaînes. Sinon on ne relie que si un seul des numéros lus correspond. Interdit :
+    deux numéros sûrs différents, distance impossible à la nage."""
     if len(final) < 2:
         return final, 0
     allpx = [players[pid].get("pix") for pid in players if players[pid].get("pix") is not None]
     if not allpx:
         return final, 0
-    U = np.concatenate([np.asarray(a, float)[:, 0] for a in allpx])
-    V = np.concatenate([np.asarray(a, float)[:, 1] for a in allpx])
+    U = np.concatenate([np.asarray(a_, float)[:, 0] for a_ in allpx])
+    V = np.concatenate([np.asarray(a_, float)[:, 1] for a_ in allpx])
     if not np.isfinite(U).any():
         return final, 0
     W, H = float(np.nanmax(U)), float(np.nanmax(V))
     info = []
     for ch in final:
-        a, b = pc_by[ch[0]], pc_by[ch[-1]]
+        a_, b_ = pc_by[ch[0]], pc_by[ch[-1]]
         v = votes(ch)
-        strong = {k for k, w in v.items() if w >= conflict_w}
-        top = max(v.items(), key=lambda t: t[1])[0] if v else None
-        info.append(dict(team=a["team"], gk=a["gk"], f0=int(a["idx"][0]), f1=int(b["idx"][-1]),
-                         p0=a["xy"][0], p1=b["xy"][-1], e0=_edge_state(players, a, fps, False, W, H),
-                         e1=_edge_state(players, b, fps, True, W, H), strong=strong, top=top))
-    n = len(final)
-    BIG = 1e6
-    C = np.full((2 * n, 2 * n), BIG)
-    kinds = {}
+        info.append(dict(team=a_["team"], gk=a_["gk"], f0=int(a_["idx"][0]), f1=int(b_["idx"][-1]),
+                         p0=a_["xy"][0], p1=b_["xy"][-1], e0=_edge_state(players, a_, fps, False, W, H),
+                         e1=_edge_state(players, b_, fps, True, W, H),
+                         strong={k for k, w in v.items() if w >= conflict_w},
+                         top=max(v.items(), key=lambda t: t[1])[0] if v else None))
+    nxt = {}
+    nb = {"unique": 0, "numero": 0}
+    groups = {}
     for i, A in enumerate(info):
-        for j, B in enumerate(info):
-            if i == j or A["team"] != B["team"] or A["gk"] != B["gk"]:
+        groups.setdefault((A["team"], A["gk"]), []).append(i)
+    for key, ids in groups.items():
+        evs = sorted([(info[i]["f1"], 1, i) for i in ids] + [(info[i]["f0"], 0, i) for i in ids])
+        out_open, lost = {}, {}                       # chaîne -> image de sortie (bord) / perte (milieu)
+        for f, kind, i in evs:
+            if kind == 1:                                # fin de chaîne
+                (out_open if info[i]["e1"] else lost)[i] = f
                 continue
-            dt = (B["f0"] - A["f1"]) / fps
-            if dt <= 0:
+            for d_ in (out_open, lost):
+                for j in [j for j, fj in d_.items() if (f - fj) / fps > (BRIDGE_OUT_S if d_ is out_open else BRIDGE_LOST_S)]:
+                    del d_[j]
+            if not info[i]["e0"]:
                 continue
-            if A["strong"] and B["strong"] and not (A["strong"] & B["strong"]):
-                continue                                   # deux numéros sûrs différents : deux joueuses
-            if not (np.isfinite(A["p1"]).all() and np.isfinite(B["p0"]).all()):
-                continue
-            d = float(np.hypot(*(B["p0"] - A["p1"])))
-            out_in = A["e1"] and B["e0"]
-            if out_in and dt <= BRIDGE_OUT_S and d <= 2.0 + 1.6 * dt:
-                c = 0.6 + dt / 40.0 + d / 12.0
-                kinds[(i, j)] = "hors_champ"
-            elif A["e1"] is False and B["e0"] is False and dt <= BRIDGE_LOST_S and d <= 1.0 + 1.2 * dt:
-                c = 1.0 + dt / 8.0 + d / 4.0
-                kinds[(i, j)] = "perte"
-            else:
-                continue
-            if A["top"] is not None and A["top"] == B["top"]:
-                c -= 0.8                                   # même numéro lu des deux côtés
-            C[i, j] = c
-    if not kinds:
+            B = info[i]
+            ok = []
+            for j, fj in out_open.items():
+                A = info[j]
+                dt = (B["f0"] - A["f1"]) / fps
+                if dt <= 0 or (A["strong"] and B["strong"] and not (A["strong"] & B["strong"])):
+                    continue
+                if not (np.isfinite(A["p1"]).all() and np.isfinite(B["p0"]).all()):
+                    continue
+                if float(np.hypot(*(B["p0"] - A["p1"]))) > 2.0 + 1.6 * dt:
+                    continue
+                ok.append(j)
+            pick = None
+            if len(ok) == 1 and len(out_open) == 1 and not lost:
+                pick, how = ok[0], "unique"
+            elif B["top"] is not None:
+                same = [j for j in ok if info[j]["top"] == B["top"]]
+                if len(same) == 1:
+                    pick, how = same[0], "numero"
+            if pick is not None:
+                nxt[pick] = i
+                nb[how] += 1
+                del out_open[pick]
+    if not nxt:
         return final, 0
-    C[np.arange(n), n + np.arange(n)] = max_cost
-    C[n + np.arange(n), np.arange(n)] = max_cost
-    C[n:, n:] = 0.0
-    r, c = linear_sum_assignment(C)
-    nxt = {int(a): int(b) for a, b in zip(r, c) if a < n and b < n and C[a, b] < max_cost}
     has_prev = set(nxt.values())
     merged = []
-    for i in range(n):
+    for i in range(len(final)):
         if i in has_prev:
             continue
-        grp = list(final[i])
-        k = i
+        grp, k = list(final[i]), i
         while k in nxt:
             k = nxt[k]
             grp += final[k]
         merged.append(grp)
-    nk = {}
-    for a, b in nxt.items():
-        nk[kinds[(a, b)]] = nk.get(kinds[(a, b)], 0) + 1
-    log(f"R110 recollage : {len(nxt)} raccords ({nk}), {n} → {len(merged)} chaînes")
-    bridge_chains.stats = dict(raccords=len(nxt), **nk)
+    log(f"R110 recollage par élimination : {len(nxt)} raccords {nb}, {len(final)} → {len(merged)} chaînes")
+    bridge_chains.stats = dict(raccords=len(nxt), **nb)
     return merged, len(nxt)
 
 
