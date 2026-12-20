@@ -102,7 +102,7 @@ def half_pool_svg(shots, pool, colour, w=380, depth_max=12.0):
     depth = min(pool.length / 2, depth_max)
     s = w / pool.width
     top = 22
-    h = depth * s + top + 30
+    h = depth * s + top + 46
     cx0 = pool.width / 2 * s
     Z = lambda d: top + d * s
     cnt = {}
@@ -122,7 +122,7 @@ def half_pool_svg(shots, pool, colour, w=380, depth_max=12.0):
             return 'none', 0
         r = b_ / t_
         col = '#0a7d32' if r >= .5 else '#f2a600' if r >= .3 else '#c0392b'
-        return col, min(.38, .1 + .05 * t_)
+        return col, min(.26, .08 + .03 * t_)
     rects = {'0-2 m': [(0, 0, pool.width, 2)], '2-5 m axe': [(pool.width / 2 - 3, 2, 6, 3)],
              '2-5 m aile': [(0, 2, pool.width / 2 - 3, 3), (pool.width / 2 + 3, 2, pool.width / 2 - 3, 3)],
              '5-8 m axe': [(pool.width / 2 - 4, 5, 8, 3)],
@@ -139,7 +139,8 @@ def half_pool_svg(shots, pool, colour, w=380, depth_max=12.0):
     out.append(f'<rect x="{gx0:.1f}" y="{top-12}" width="{3*s:.1f}" height="12" rx="2" fill="#fff" stroke="#1f2937" stroke-width="2.5"/>'
                + ''.join(f'<line x1="{gx0+k*3*s/6:.1f}" x2="{gx0+k*3*s/6:.1f}" y1="{top-11}" y2="{top-1}" stroke="#9aa4b2" stroke-width=".7"/>' for k in range(1, 6)))
     # étiquettes de zone en pastilles
-    pos = {'0-2 m': (cx0, 1.0), '2-5 m axe': (cx0, 3.5), '5-8 m axe': (cx0, 6.5), '+8 m': (cx0, 10.0),
+    mid = pool.width / 2
+    pos = {'0-2 m': (mid, 1.0), '2-5 m axe': (mid, 3.5), '5-8 m axe': (mid, 6.5), '+8 m': (mid, 10.0),
            '2-5 m aile': ((pool.width / 2 - 3) / 2, 3.5), '5-8 m aile': ((pool.width / 2 - 4) / 2, 6.5)}
     for z, (b_, t_) in cnt.items():
         px_, dd = pos[z]
@@ -153,7 +154,7 @@ def half_pool_svg(shots, pool, colour, w=380, depth_max=12.0):
     for e in shots:
         if e['x'] is None:
             continue
-        cx, cy = e['y'] * s, top + min(e['x'], depth - .3) * s
+        cx, cy = min(max(e['y'], .3), pool.width - .3) * s, top + min(max(e['x'], .2), depth - .3) * s
         tip = E(f"#{e['joueur'] or '?'} · {e['issue']} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {e['x']:.1f} m · P{e['periode']} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
         c_ = col_of.get(e['issue'], '#8a94a3')
         if e['issue'] == 'but':
@@ -162,7 +163,7 @@ def half_pool_svg(shots, pool, colour, w=380, depth_max=12.0):
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5.5" fill="#fff" stroke="{c_}" stroke-width="2.5"><title>{tip}</title></circle>')
         else:
             out.append(f'<path d="M{cx-4.5:.1f},{cy-4.5:.1f}L{cx+4.5:.1f},{cy+4.5:.1f}M{cx+4.5:.1f},{cy-4.5:.1f}L{cx-4.5:.1f},{cy+4.5:.1f}" stroke="{c_}" stroke-width="2.5" stroke-linecap="round"><title>{tip}</title></path>')
-    ly = h - 10
+    ly = h - 24
     leg = [('#0a7d32', 'But', 'f'), ('#f2a600', 'Arrêté', 'o'), ('#8e6bd8', 'Contré', 'o'), ('#8a94a3', 'Hors cadre', 'x')]
     lx = 4
     for c_, l_, k_ in leg:
@@ -170,8 +171,8 @@ def half_pool_svg(shots, pool, colour, w=380, depth_max=12.0):
               f'<circle cx="{lx+5}" cy="{ly-4}" r="4.5" fill="#fff" stroke="{c_}" stroke-width="2.2"/>' if k_ == 'o' else
               f'<path d="M{lx+1},{ly-8}L{lx+9},{ly}M{lx+9},{ly-8}L{lx+1},{ly}" stroke="{c_}" stroke-width="2.2"/>')
         out.append(mk + f'<text x="{lx+14}" y="{ly}" style="font-size:11px;fill:var(--text2)">{l_}</text>')
-        lx += 22 + 7 * len(l_)
-    out.append(f'<text x="{w-2}" y="{ly}" text-anchor="end" style="font-size:10.5px;fill:var(--text2)">zone : vert ≥ 50 %, ambre ≥ 30 %, rouge &lt; 30 %</text>')
+        lx += 30 + 6.5 * len(l_)
+    out.append(f'<text x="4" y="{ly+18}" style="font-size:10.5px;fill:var(--text2)">Fond de zone : vert ≥ 50 % de réussite, ambre ≥ 30 %, rouge &lt; 30 %</text>')
     out[0] = out[0].replace(f'viewBox="0 0 {w}', f'viewBox="-26 0 {w+28}')
     out.append('</svg>')
     return ''.join(out)
