@@ -956,6 +956,30 @@ def export_ball_state(job_id: int, request: Request, db: Session = Depends(get_d
     return _NUMEXP.get(("ballons", job_id), {"etat": "aucun"})
 
 
+@router.get("/tracking-3d/jobs/{job_id}/diag-echantillon")
+def identity_sample(job_id: int, request: Request, n: int = 48, graine: int = 1, rmin: float = 14.0,
+                    db: Session = Depends(get_db)):
+    """R92 (diagnostic) : bonnets tirés au hasard dans tout le quart-temps (toutes pistes, répondues ou non), pour
+    les relire à la main et mesurer la justesse réelle des numéros affichés (route diag-identites)."""
+    import pickle
+    import numpy as np
+    job = _job(db, _user(request, db), job_id)
+    c = pickle.loads((_dir(job) / "resultats" / "etape_ballon.pkl").read_bytes())
+    rng = np.random.default_rng(graine)
+    pool = []
+    for pid, p in c["players"].items():
+        px = p.get("pix")
+        if px is None or np.asarray(px).shape[1] < 3:
+            continue
+        px = np.asarray(px, float)
+        for k in np.where(np.isfinite(px[:, 0]) & (px[:, 2] >= rmin))[0]:
+            pool.append((int(k), float(px[k, 0]), float(px[k, 1]), float(px[k, 2])))
+    if not pool:
+        return []
+    pick = rng.choice(len(pool), size=min(n, len(pool)), replace=False)
+    return [[c["f_start"] + pool[i][0] * c["stride"], pool[i][1], pool[i][2], pool[i][3]] for i in sorted(pick)]
+
+
 @router.post("/tracking-3d/jobs/{job_id}/diag-identites")
 async def identity_diag(job_id: int, request: Request, db: Session = Depends(get_db)):
     """R92 (diagnostic) : justesse des numéros affichés. Corps : {"ancres": [[image, u, v, r, numéro attendu], ...]}
