@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-778** (passage 414, entrées 1/2) Colonne équipe en initiales « H » / « V » (home / visitor, feuilles US) et
+  « W » (white) : avant « ni A / B ni le nom exact », sans dire que c'est domicile / extérieur. Maintenant même lecture que
+  « Home » / « Away » / « White » : traduites seulement avec le réglage « Notre équipe » (sinon refus expliqué). « D »
+  (domicile ou dark ?) jamais lu. `app_bridge.HOME_WORDS` / `AWAY_WORDS` / `WHITE_WORDS` ; `tests/test_venue_initials_p2_778.py` (3).
 - [x] **P2-777** (passage 414, entrées 1/2) Abréviations de la colonne situation (feuilles anglophones) : « MU » / « MD »
   (man up / man down), « FB » (fast break), « PEN » rejetées « situation inconnue » -> maintenant lues (aussi dans le type :
   « Goal MU », « Shot FB »). « PP » (power play ou penalty ?), « X » / « EX » (extra ou exclusion subie ?) toujours refusées,

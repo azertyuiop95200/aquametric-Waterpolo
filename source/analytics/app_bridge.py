@@ -513,10 +513,15 @@ def person_key(value):
 HOME_WORDS = ('home', 'domicile', 'dom', 'recevant', 'recevante', 'local', 'locaux', 'home team', 'hote', 'hotes')
 AWAY_WORDS = ('away', 'exterieur', 'ext', 'visiteur', 'visiteurs', 'visiteuse', 'visiteuses', 'visitor', 'visitors',
               'away team', 'guest', 'guests', 'visitante', 'visitantes')
+# P2-778 : initiales « H » (home) / « V » (visitor, visiteur) des feuilles américaines et « W » (white) : même lecture, et
+# seulement avec le réglage « Notre équipe » (sinon refus expliqué, venue_hint). « D » (domicile ou dark ?) jamais lu.
+HOME_WORDS += ('h',)
+AWAY_WORDS += ('v',)
 # P2-93 : même principe pour une colonne equipe en couleur de bonnet (« Blanc / Bleu », « White / Dark »).
 WHITE_WORDS = ('blanc', 'blancs', 'blanche', 'blanches', 'white', 'whites', 'bonnet blanc', 'bonnets blancs')
 DARK_WORDS = ('bleu', 'bleus', 'bleue', 'bleues', 'blue', 'blues', 'dark', 'fonce', 'fonces', 'noir', 'noirs', 'black',
               'bonnet bleu', 'bonnets bleus', 'bonnet fonce', 'bonnets fonces', 'bonnet noir', 'bonnets noirs')
+WHITE_WORDS += ('w',)  # P2-778
 # réglage -> (mots de NOTRE équipe A, mots de l'adversaire B)
 VENUES = {'domicile': (HOME_WORDS, AWAY_WORDS), 'exterieur': (AWAY_WORDS, HOME_WORDS),
           'blanc': (WHITE_WORDS, DARK_WORDS), 'fonce': (DARK_WORDS, WHITE_WORDS)}
