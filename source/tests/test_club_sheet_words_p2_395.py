@@ -20,4 +20,5 @@ def test_club_words_are_read():
 
 def test_ex_stays_refused():
     rows, errors = _rows(['EX'])
-    assert not rows and any("type inconnu 'ex'" in e for e in errors)
+    # P2-775 : toujours refusé, désormais avec la raison (abréviation ambiguë) au lieu de « type inconnu 'ex' ».
+    assert not rows and any("abréviation « EX » ambiguë" in e for e in errors)

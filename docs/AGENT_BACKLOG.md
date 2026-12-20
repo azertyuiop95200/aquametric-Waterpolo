@@ -3644,6 +3644,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-775** (passage 414, entrées 1/2) Abréviations ambiguës des feuilles en colonne type (« EX », « E », « X »,
+  « TO », « T », « P », « S », « G ») : avant « type inconnu 'ex' » sans raison. Maintenant refus motivé (« abréviation
+  « TO » ambiguë : temps mort ou perte de balle ? jamais devinée — écrire l'action en toutes lettres »), rien deviné.
+  « PEN » lu comme « penalty » (même lecture : issue de tir -> tir de penalty, « concede » -> penalty concédé, sans issue
+  -> refus motivé existant). `app_bridge._AMBIGUOUS_ABBREVIATIONS` / `PENALTY_SHOT_TYPES` ;
+  `tests/test_ambiguous_abbreviations_p2_775.py` (4) ; `test_club_sheet_words_p2_395::test_ex_stays_refused` vérifie
+  désormais le refus motivé (toujours refusé).
 - [x] **P2-774** (passage 413, entrées 1/2) Issue de tir « But refusé », « But annulé », « Goal disallowed », « But non
   valide » : avant, « issue de tir inconnue 'but_refuse' », sans dire que ce n'est pas un but, et non compté dans
   l'alerte « tirs non marqués rejetés -> réussite surestimée » (P1-716). Maintenant refus motivé (« pas un but au score —

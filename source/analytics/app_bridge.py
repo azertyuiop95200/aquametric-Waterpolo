@@ -1058,6 +1058,18 @@ UNCOUNTED_TYPES.update({k: (
     "personnelles doivent être suivies, coder une ligne « exclusion » par joueuse et relire les occasions de supériorité"
 ) for k in ('double_exclusion', 'double_exclusions', 'exclusion_double', 'exclusions_doubles', 'double_ejection',
             'double_ejections', 'double_kick_out', 'double_exclusion_20_s')})
+# P2-775 : abréviations d'une ou deux lettres des feuilles de match, AMBIGUËS d'une feuille à l'autre : avant « type inconnu
+# 'ex' » sans dire pourquoi. Jamais devinées (une exclusion lue comme supériorité, un temps mort lu comme perte de balle,
+# fausseraient les statistiques) : refus motivé, mot entier à écrire. « PEN » (penalty) est lu comme « penalty ».
+_AMBIGUOUS_ABBREVIATIONS = {
+    'ex': "exclusion ou extra (supériorité numérique) ?", 'e': "exclusion, entrée ou extra (supériorité) ?",
+    'to': "temps mort (time-out) ou perte de balle (turnover) ?", 't': "tir, temps mort ou perte de balle (turnover) ?",
+    'p': "penalty, passe, perte ou poteau ?", 's': "tir (shot), arrêt (save), interception (steal) ou sprint ?",
+    'g': "but (goal) ou gardienne (goalkeeper) ?", 'x': "exclusion ou supériorité numérique (extra) ?",
+}
+UNCOUNTED_TYPES.update({k: (f"abréviation « {k.upper()} » ambiguë selon les feuilles : {v} jamais devinée — écrire l'action en "
+                            "toutes lettres (« exclusion », « temps mort », « perte », « tir »…) puis réimporter")
+                        for k, v in _AMBIGUOUS_ABBREVIATIONS.items()})
 # P2-403 : jet neutre (= entre-deux, déjà expliqué) : avant « type inconnu ».
 UNCOUNTED_TYPES.update({k: UNCOUNTED_TYPES['entre_deux'] for k in (
     'neutre', 'ballon_neutre', 'jet_neutre', 'lancer_neutre', 'remise_neutre', 'neutral', 'neutral_ball')})
@@ -1249,6 +1261,7 @@ PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', '
                       # P2-402 : « 5 meter » / « 5 metre » / « 5 meter shot » écrits en toutes lettres (comme « 5m »).
                       '5_meter', '5_metre', '5_meters', '5_metres', '5_meter_shot', '5_metre_shot', 'five_meter',
                       'five_metre', 'five_meter_shot', 'five_metre_shot', 'five_meter_penalty', 'five_metre_penalty'}
+PENALTY_SHOT_TYPES.add('pen')  # P2-775 : « PEN » = abréviation courante de penalty (même lecture)
 # Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché
 # comme période de jeu, la situation tirs_au_but l'exclut du score du match).
 # P2-117 : « Penalties » / « Shoot-out » / « Séance de tirs au but » écrits dans la colonne période (avant : période illisible).
