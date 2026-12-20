@@ -13065,3 +13065,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde Chromium du formulaire Nouvelle analyse (vidéo + stats ensemble, mode téléphone), P3-1.
+
+
+### 2026-12-20 ~04:40–05:25 UTC (passage 401)
+- Audit : CI de main verte (a605304) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde Chromium (iPhone 13 et 1280 px) du formulaire Nouvelle analyse : vidéo + fichier de stats ensemble, lien YouTube
+  + fichier de stats (bouton du lien -> confirmation P2-219), fichier refusé (colonne « Temps » ambiguë) puis réimport
+  depuis le match jusqu'au rapport : aucune erreur JS, pas de débordement (390 px), score et points clés justes.
+- **P2-724** : stats refusées après création du match -> page « Match créé — statistiques non importées » avec liens
+  vers l'import du match et l'analyse vidéo (avant : « Impossible de continuer … renvoie le formulaire » = 2e match).
+- **P3-725** : titre du volet de réglages de Nouvelle analyse cite le sens de la colonne « Temps ».
+- Tests : 3 ajoutés ; ciblés import / formulaires : 300 + 176 passés ; suite complète locale interrompue (> 10 min,
+  limite de l'outil) ; CI GitHub VERTE sur `agent/p2-724` -> main ; `agent/p3-725` VERTE -> main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : point d'API de pré-lecture des en-têtes de stats (ouvrir le réglage « Temps » avant l'envoi), P3-1.
