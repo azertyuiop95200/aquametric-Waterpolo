@@ -549,7 +549,7 @@ def tracking_for_report(quarters, names, length=25.0, width=20.0):
     return tracking, offsets
 
 
-def unexplained_ends(phases, events, min_len=8.0):
+def unexplained_ends(phases, events, min_len=4.0):
     """Fins d'attaque (≥ min_len s) sans tir, but, exclusion ni penalty vus : instants (s vidéo) à relire."""
     out = []
     for i, (a, b, T) in enumerate(phases[:-1]):

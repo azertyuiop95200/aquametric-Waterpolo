@@ -557,7 +557,15 @@ def reread_attack_ends(match_id: int, request: Request, db: Session = Depends(ge
                 from tracking3d.pipeline import _auto_sides
                 _auto_sides(c["players"], c["cfg"])
                 res = {}
+                try:
+                    res = json.loads((d / "resultats" / "fins_possession.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    res = {}
                 for t_end, T in ends:
+                    if f"{t_end:.2f}" in res and "erreur" not in res[f"{t_end:.2f}"]:
+                        st["fait"] += 1
+                        st["tirs"] += 1 if res[f"{t_end:.2f}"].get("tir") else 0
+                        continue
                     win = (max(0.0, t_end - 3.0), t_end + 2.0)
                     try:
                         dets, fps_v = scan(d, _video_path(job), [win], step=2, sorter_path=sp)
