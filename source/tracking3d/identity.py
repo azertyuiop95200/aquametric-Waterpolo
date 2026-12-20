@@ -440,6 +440,7 @@ def credit_saves(events, players, cfg, fps):
 # R70 : indices sûrs (réponses de l'utilisatrice, feuille de match) et effectif construit sur les chaînes
 # ---------------------------------------------------------------------------------------------------------
 
+W_CLAUDE = 0.8          # R89 : proposition de Claude non confirmée (≈ une lecture sûre à 80 %)
 W_USER = 3.0       # numéro donné par l'utilisatrice sur une ancre
 W_SHEET = 0.7       # feuille de match : indice d appoint (le calage du temps est à ± 5 s), départage seulement
 W_SHEET_WEAK = 0.4
@@ -478,7 +479,11 @@ def evidence_anchors(raw_labels, players, f_start, stride, names=None):
                 continue
             j = int(np.nanargmin(d))
             if d[j] <= max(20.0, 1.5 * float(r)):
-                out.append({"k": k, "pid": ids[j], "numero": int(num), "poids": W_USER, "source": "utilisatrice"})
+                # R89 : un numéro proposé par Claude et pas encore confirmé par l'utilisatrice ne pèse pas plus qu'une
+                # bonne lecture du lecteur ; confirmé (source « verification ») ou donné par elle : poids plein.
+                claude = a.get("source") == "claude"
+                out.append({"k": k, "pid": ids[j], "numero": int(num), "poids": W_CLAUDE if claude else W_USER,
+                            "source": "claude" if claude else "utilisatrice"})
     return out
 
 
