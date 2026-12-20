@@ -404,6 +404,108 @@ def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=N
     return out
 
 
+def _counts_at(idx, names, t):
+    """Joueuses de champ (par piste) de chaque équipe autour de l'instant t (± 0,6 s) : {(équipe, piste): x}."""
+    letter = {v: k for k, v in (names or {}).items()}
+    seen = {}
+    for k in range(int((t - 0.6) * 2), int((t + 0.6) * 2) + 1):
+        for r in idx.get(k, []):
+            tt = _f(r.get("t_s"))
+            if tt is None or abs(tt - t) > 0.6 or str(r.get("joueuse") or "").startswith("G"):
+                continue
+            T = letter.get(r.get("equipe"))
+            x = _f(r.get("x_m"))
+            if T is None or x is None:
+                continue
+            seen.setdefault((T, r.get("id") or r.get("joueuse")), x)
+    return seen
+
+
+def transitions_and_ends(rows, phases, traj, names, events, length=25.0):
+    """R100 / R101 / R102 (comme water-polo-stats) :
+    - contre-attaque : tir ou but qui arrive moins de 10 s après le changement de possession (fin de l'attaque
+      adverse), ou avec au moins 2 attaquantes de plus que de défenseuses de champ dans la moitié attaquée ;
+      le tir, le but et la possession passent en « contre_attaque » (sauf penalty et supériorité) ;
+    - fin de possession détaillée (note « fin=… ») : tir arrêté / hors cadre / contré, passe interceptée,
+      mauvaise passe, ballon perdu, 30 s écoulées, exclusion ou penalty obtenu, fin de période ;
+    - passe ratée : dernière passe de l'équipe juste avant une perte (−4 s → +1 s)."""
+    import numpy as np
+    side = {}
+    for T in ("A", "B"):
+        gx = [_f(e.get("cage_x_m")) for e in events if e.get("type") == "tir" and e.get("equipe") == T
+              and _f(e.get("cage_x_m")) is not None]
+        if gx:
+            side[T] = float(np.median(gx))
+    ends = [(b, T) for a, b, T in phases]
+    idx = {}
+    for r in traj or []:
+        tt = _f(r.get("t_s"))
+        if tt is not None:
+            idx.setdefault(int(tt * 2), []).append(r)
+
+    def change_time(T, t):
+        prev = [b for b, U in ends if U != T and b <= t + 0.5 and b >= t - 30.0]
+        return max(prev) if prev else None
+
+    def counter(T, t):
+        tc = change_time(T, t)
+        if tc is not None and t - tc <= 10.0:
+            return True
+        if traj and T in side:
+            gxT = side[T]
+            seen = _counts_at(idx, names, t)
+            half = [(U, x) for (U, _), x in seen.items() if abs(x - gxT) < length / 2]
+            att = sum(1 for U, _ in half if U == T)
+            dfn = sum(1 for U, _ in half if U != T)
+            if att + dfn >= 7 and att - dfn >= 2:
+                return True
+        return False
+
+    shots = [r for r in rows if r.get("type") == "tir"]
+    for r in shots:
+        t = _f(r.get("video_s"))
+        if t is None or r.get("situation") not in ("", "jeu_place", None):
+            continue
+        if counter(r["equipe"], t):
+            r["situation"] = "contre_attaque"
+            r["note"] = (r.get("note") or "") + " · contre-attaque (tir < 10 s après le changement de possession)"
+    poss = [r for r in rows if r.get("type") == "possession"]
+    for r in poss:
+        T, a = r["equipe"], _f(r.get("video_s"), 0.0)
+        ph = next(((pa, pb) for pa, pb, U in phases if U == T and abs(pa - a) < 0.6), None)
+        b = ph[1] if ph else a + 8.0
+        inside = [s_ for s_ in shots if s_["equipe"] == T and a - 1.0 <= _f(s_.get("video_s"), -99) <= b + 3.0]
+        if r["issue"] == "but":
+            inside = [s_ for s_ in inside if s_.get("issue") == "but"] or inside
+        if any(s_.get("situation") == "contre_attaque" for s_ in inside) and r.get("situation") in ("", None, "jeu_place"):
+            r["situation"] = "contre_attaque"
+        fin = r["issue"]
+        if r["issue"] == "tir_rate":
+            last = max(inside, key=lambda s_: _f(s_.get("video_s"), 0)) if inside else None
+            fin = {"arret": "tir_arrete", "hors_cadre": "tir_hors_cadre", "contre": "tir_contre",
+                   "poteau": "tir_hors_cadre"}.get((last or {}).get("issue"), "tir_rate")
+        elif r["issue"] == "perte":
+            near = [x for x in rows if x.get("type") in ("perte", "interception", "passe") and b - 4.0 <= _f(x.get("video_s"), -99) <= b + 3.0]
+            itc = [x for x in near if x["type"] == "interception" and x["equipe"] != T]
+            lost = [x for x in near if x["type"] == "perte" and x["equipe"] == T]
+            pas = [x for x in near if x["type"] == "passe" and x["equipe"] == T and _f(x.get("video_s"), 0) <= b + 1.0]
+            if itc:
+                fin = "passe_interceptee"
+            elif pas and lost:
+                fin = "mauvaise_passe"
+            elif lost:
+                fin = "ballon_perdu"
+            elif ph and ph[1] - ph[0] >= 27.0:
+                fin = "temps_30s"
+            else:
+                fin = "perte"
+            if pas and fin in ("passe_interceptee", "mauvaise_passe"):
+                lastp = max(pas, key=lambda x: _f(x.get("video_s"), 0))
+                lastp["issue"] = "ratee"
+                lastp["note"] = (lastp.get("note") or "") + " · ratée (suivie d'une perte)"
+        r["note"] = f"fin={fin} · " + (r.get("note") or "")
+
+
 def locate_goals(rows, traj, names, events, length=25.0):
     """R82e : position d'un but sans tir vidéo voisin : la buteuse (numéro de la feuille) suivie 0,5 à 2 s avant le
     but ; sinon la joueuse de l'équipe la plus proche de la cage attaquée à cet instant (à moins de 8 m)."""
@@ -637,6 +739,7 @@ def match_coding(quarters, names=None, offsets=None):
                 keep |= {k for _, k in by_type.values()}
             base = [r for k, r in enumerate(base) if r.get("type") not in ("perte", "interception") or k in keep]
             base += prow
+            transitions_and_ends(base, phases, traj, names, evs)
         if traj:
             locate_goals(base, traj, names, evs)
         if offsets and per in offsets:

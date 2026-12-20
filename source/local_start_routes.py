@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy import Column, DateTime, Integer, String, Text, select
 from sqlalchemy.orm import Session
 
@@ -527,6 +527,7 @@ def _coding_for_match(db, m):
                 r["joueur2"] = ""
         text = _to_csv(rows)
     _coding_for_match.non_fiables = sorted(unreliable)
+    _coding_for_match.offsets = offsets
     _coding_for_match.tracking = tracking
     return text, rows
 
@@ -815,13 +816,158 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
     try:
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
                                        banner=banner, tracking=tracking if tracking and tracking.get("frames") else None,
-                                       fiabilite=fiab, meta={"verifier": f"/analyser/match/{m.id}/verifier", "noms_joueuses": noms})
+                                       fiabilite=fiab, meta={"verifier": f"/analyser/match/{m.id}/verifier", "noms_joueuses": noms,
+                                             "reconstitution_3d": f"/analyser/match/{m.id}/reconstitution-3d"})
     except Exception as exc:  # noqa: BLE001  (le suivi ne doit pas empêcher le rapport)
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name),
                                        title=m.title or "Rapport de match", banner=banner + f" (suivi non branché : {exc})")
     if errors:
         html = html.replace("</body>", "<!-- lignes refusées : " + str(len(errors)) + " -->" + "</body>")
     return HTMLResponse(html)
+
+
+def _quarter_jobs(db, m):
+    ids = json.loads(m.job_ids_json or "[]")
+    jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
+    out = {}
+    for i, job in enumerate(jobs):
+        lab = _quarter_label(job, i)
+        out[int(lab[1]) if lab.startswith("Q") else i + 1] = job
+    return out
+
+
+def _numbers_unreliable(res):
+    """R98 : numéros mesurés peu fiables (bonnets tirés au hasard, moins de 60 % de justes)."""
+    try:
+        dj = json.loads((res / "diag_identites_hasard.json").read_text(encoding="utf-8"))
+        return dj.get("numerotes", 0) >= 5 and dj["justes"] / dj["numerotes"] < 0.6
+    except (OSError, ValueError, KeyError, ZeroDivisionError):
+        return False
+
+
+@router.get("/analyser/match/{match_id}/scene-3d.json")
+def match_scene_3d(match_id: int, request: Request, q: int = 1, db: Session = Depends(get_db)):
+    """R104 : scène 3D d'un quart-temps reconstruite depuis le suivi actuel (trajectoires + ballon rejoués, numéros
+    à jour), au format de la visionneuse (joueuses, ballon 3D, ~5 images/s)."""
+    import csv as _csv
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    job = _quarter_jobs(db, m).get(q)
+    if job is None:
+        raise HTTPException(404, "quart-temps non analysé")
+    res = _dir(job) / "resultats"
+    unreliable = _numbers_unreliable(res)
+    frames, players = {}, {}
+    with open(res / "trajectoires.csv", encoding="utf-8", newline="") as fh:
+        rows = list(_csv.DictReader(fh))
+    ts = {}
+    for r in rows:
+        ts.setdefault(int(float(r["frame"])), float(r["t_s"]))
+    fr = sorted(ts)
+    fps = (len(fr) - 1) / max(1e-6, ts[fr[-1]] - ts[fr[0]]) if len(fr) > 1 else 25.0
+    step = max(1, round(fps / 5))
+    for r in rows:
+        f = int(float(r["frame"]))
+        if f % step:
+            continue
+        try:
+            x, y = float(r["x_m"]), float(r["y_m"])
+        except (TypeError, ValueError):
+            continue
+        pid = r.get("id") or ""
+        lab = str(r.get("joueuse") or "")
+        T = "A" if r.get("equipe") == m.team_a_name else "B" if r.get("equipe") == m.team_b_name else None
+        if pid not in players:
+            gk = lab.startswith("G")
+            num = "".join(ch for ch in lab if ch.isdigit())
+            shown = ("G" if gk else "") + (num if num and (gk or not unreliable) and "?" not in lab else "?")
+            players[pid] = {"label": shown, "team": r.get("equipe"), "cls": "GK" if gk else (T or "A")}
+        frames.setdefault(f, {"t": round(float(r["t_s"]), 2), "p": [], "b": None, "s": ""})["p"].append(
+            [pid, round(x, 2), round(y, 2)])
+    try:
+        with open(res / "ballon.csv", encoding="utf-8", newline="") as fh:
+            for r in _csv.DictReader(fh):
+                f = int(float(r["frame"]))
+                if f in frames:
+                    try:
+                        frames[f]["b"] = [round(float(r["x_m"]), 2), round(float(r["y_m"]), 2),
+                                          round(float(r.get("z_m") or 0), 2)]
+                    except (TypeError, ValueError):
+                        pass
+                    frames[f]["s"] = r.get("etat") or ""
+    except OSError:
+        pass
+    return JSONResponse({"pool": {"length": 25, "width": 20, "goal_width": 3, "goal_height": 0.9}, "fps": fps / step,
+                         "players": players, "frames": [frames[k] for k in sorted(frames)]})
+
+
+@router.get("/analyser/match/{match_id}/reconstitution-3d", response_class=HTMLResponse)
+def match_reconstruction_3d(match_id: int, request: Request, q: int = 1, db: Session = Depends(get_db)):
+    """R104 : reconstitution 3D complète, quart-temps par quart-temps : joueuses (numéros), ballon 3D, vues dessus,
+    tribune, côté, derrière chaque but, arbitre ; liste des actions codées pour sauter au bon instant."""
+    from html import escape as _e
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    qj = _quarter_jobs(db, m)
+    if q not in qj:
+        q = min(qj) if qj else 1
+    acts = []
+    try:
+        _t, rows = _coding_for_match(db, m)
+        off = (getattr(_coding_for_match, "offsets", {}) or {}).get(q, 0.0)
+        lab = {"but": "But", "arret": "Tir arrêté", "hors_cadre": "Tir hors cadre", "contre": "Tir contré", "poteau": "Poteau"}
+        other = {"exclusion": "Exclusion", "perte": "Perte", "interception": "Interception",
+                 "penalty_concede": "Penalty concédé", "temps_mort": "Temps mort"}
+        for r in rows:
+            if r.get("periode") != q or not r.get("video_s"):
+                continue
+            typ = r.get("type")
+            if typ == "tir":
+                txt = lab.get(r.get("issue"), "Tir") + (" (contre-attaque)" if r.get("situation") == "contre_attaque" else "")
+            elif typ in other:
+                txt = other[typ]
+            else:
+                continue
+            team = m.team_a_name if r.get("equipe") == "A" else m.team_b_name
+            acts.append((float(r["video_s"]) - off, r.get("chrono") or "",
+                         f"{txt} · {team}" + (f" #{r['joueur']}" if r.get("joueur") else ""), r.get("equipe")))
+        acts.sort()
+    except Exception:  # noqa: BLE001
+        acts = []
+    unreliable = q in qj and _numbers_unreliable(_dir(qj[q]) / "resultats")
+    tabs = "".join(f'<a class="tab{" on" if k == q else ""}" href="?q={k}">P{k}</a>' for k in sorted(qj))
+    li = "".join(f'<li tabindex="0" data-t="{t:.1f}"><b>{_e(c)}</b> <span class="chip {T}"></span>{_e(x)}</li>'
+                 for t, c, x, T in acts)
+    views = "".join(f'<button type="button" data-v="{v}" aria-pressed="{str(v == "tribune").lower()}">{l}</button>' for v, l in (
+        ("tribune", "Tribune"), ("dessus", "Dessus"), ("cote", "Côté, ras de l'eau"), ("but", "Derrière le but gauche"),
+        ("but2", "Derrière le but droit"), ("arbitre", "Côté arbitre")))
+    warn = " Numéros masqués sur ce quart-temps : mesurés peu fiables." if unreliable else ""
+    return HTMLResponse(f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reconstitution 3D · {_e(m.title or '')} · P{q}</title><link rel="stylesheet" href="/static/tracking3d.css">
+<style>body{{margin:0;font-family:system-ui,"Segoe UI",sans-serif;background:#0b1620;color:#e8f4f8}}main{{max-width:1280px;margin:0 auto;padding:14px}}
+h1{{font-size:20px;margin:4px 0}}p{{color:#9fb7c4;margin:0 0 8px;font-size:14px}}a{{color:#8fc1ff}}
+.tab{{display:inline-block;padding:6px 14px;border-radius:8px;background:#163040;margin-right:6px;text-decoration:none;color:#e8f4f8}}.tab.on{{background:#1f7fb3}}
+.lay{{display:grid;grid-template-columns:1fr 300px;gap:12px}}@media(max-width:900px){{.lay{{grid-template-columns:1fr}}}}
+.t3d-viewer{{height:62vh;min-height:380px}}#t3d-events{{list-style:none;margin:0;padding:0;max-height:66vh;overflow:auto;font-size:13px}}
+#t3d-events li{{padding:6px 8px;border-bottom:1px solid #1d3442;cursor:pointer}}#t3d-events li.on{{background:#1f7fb3}}
+.chip{{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 5px}}.chip.A{{background:#f4f6f7}}.chip.B{{background:#2a7de1}}
+.btn{{background:#1f7fb3;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}}</style></head><body><main>
+<p><a href="/analyser/match/{m.id}/rapport-complet">← Rapport complet</a></p>
+<h1>Reconstitution 3D du match · {_e(m.team_a_name)} – {_e(m.team_b_name)}</h1>
+<p>{tabs}</p>
+<p>Positions mesurées sur la vidéo (bassin 25 × 20 m) ; numéros reconnus par le suivi (« ? » = non reconnu).{warn}
+Blanc = {_e(m.team_a_name)}, bleu = {_e(m.team_b_name)}, rouge = gardiennes, jaune = ballon à sa hauteur réelle. Glisser pour tourner, molette pour zoomer ; cliquer une action pour y aller.</p>
+<div class="lay"><div>
+<div id="t3d-viewer" class="t3d-viewer" data-scene="/analyser/match/{m.id}/scene-3d.json?q={q}">
+  <canvas id="t3d-canvas" aria-label="Reconstitution 3D du bassin"></canvas>
+  <div class="t3d-hud"><span class="t3d-chip" id="t3d-hud-t">chargement…</span><span class="t3d-chip" id="t3d-hud-b">ballon —</span></div>
+  <div class="t3d-views">{views}</div>
+</div>
+<div class="t3d-transport"><button class="btn primary" type="button" id="t3d-play">Lecture</button>
+<input type="range" id="t3d-seek" min="0" max="0" value="0" aria-label="Position"><span id="t3d-time" class="t3d-time">0,0 s</span>
+<select id="t3d-speed" aria-label="Vitesse"><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select></div>
+</div><div><h3 style="margin:4px 0 6px">Actions du P{q} ({len(acts)})</h3><ul id="t3d-events">{li}</ul></div></div>
+</main><script src="/static/tracking3d.js"></script></body></html>""")
 
 
 @router.get("/analyser/match/{match_id}", response_class=HTMLResponse)

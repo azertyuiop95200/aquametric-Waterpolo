@@ -172,6 +172,9 @@
       document.querySelectorAll(".t3d-views button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.v === v)); });
       if (v === "dessus") { cam.yaw = 0; cam.pitch = 1.53; cam.dist = 40; }
       else if (v === "but") { cam.yaw = -Math.PI / 2; cam.pitch = 0.45; cam.dist = 26; }
+      else if (v === "but2") { cam.yaw = Math.PI / 2; cam.pitch = 0.45; cam.dist = 26; }
+      else if (v === "cote") { cam.yaw = 0; cam.pitch = 0.16; cam.dist = 30; }
+      else if (v === "arbitre") { cam.yaw = Math.PI; cam.pitch = 0.5; cam.dist = 30; }
       else { cam.yaw = 0; cam.pitch = 0.62; cam.dist = 34; }
       draw();
     }

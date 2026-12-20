@@ -44,6 +44,12 @@ SITUATION_LABEL = {'jeu_place': 'Jeu placé (6c6)', 'superiorite': 'Supériorit�
                    'coup_franc': 'Coup franc direct (+6 m)', SHOOTOUT: 'Tirs au but'}
 
 
+def _fin_detail(e):
+    import re
+    m = re.search(r'fin=([a-z_0-9]+)', e.get('note') or '')
+    return m.group(1) if m else e['issue']
+
+
 def parse_clock(s):
     s = str(s).strip()
     if not s:
@@ -229,6 +235,8 @@ def compute(events, pool=None, team_names=None):
             tirs_par_possession=len(ts) / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
             issues_possession=Counter(e['issue'] for e in poss),
+            # R101 : fin de possession détaillée (note « fin=… » du codage automatique), sinon l'issue
+            fins_possession=Counter(_fin_detail(e) for e in poss),
             pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
             pct_pertes=pct(losses, len(poss)) if poss else None,
             interceptions=cnt['interception'], contres=cnt['contre'], sprints=cnt['sprint'], temps_morts=cnt['temps_mort'],

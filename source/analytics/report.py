@@ -417,13 +417,75 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     for X in (A, B)) + '</div><div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>{sit_table(X)}</div>' for X in (A, B)) + '</div></section>')
 
+    def possession_timeline():
+        """R101 : chronologie des possessions (changements de possession visibles), une bande par période."""
+        ev = [e for e in (events or []) if e.get('type') == 'possession']
+        if not ev:
+            return ''
+        import re as _re
+        sym = dict(but=('●', 'But'), tir_arrete=('◐', 'Tir arrêté'), tir_hors_cadre=('○', 'Tir hors cadre'),
+                   tir_contre=('◑', 'Tir contré'), tir_rate=('○', 'Tir sans but'), passe_interceptee=('✕', 'Passe interceptée'),
+                   mauvaise_passe=('✕', 'Mauvaise passe'), ballon_perdu=('✕', 'Ballon perdu'), temps_30s=('⌛', '30 s'),
+                   perte=('✕', 'Perte'), exclusion_obtenue=('!', 'Exclusion obtenue'), penalty_obtenu=('P', 'Penalty obtenu'),
+                   fin_periode=('|', 'Fin de période'))
+        W, lh = 760, 34
+        pers = sorted({e['periode'] for e in ev})
+        out = [f'<h3>Chronologie des possessions</h3><p class="sub">Chaque bande = une possession (couleur de l\'équipe), '
+               'de son début au changement de possession ; hachures = contre-attaque. Symbole de fin : ● but, ◐ arrêt, ◑ contré, '
+               '○ hors cadre / sans but, ✕ perte, ⌛ 30 s, ! exclusion obtenue, P penalty obtenu. Survoler pour le détail.</p>'
+               f'<svg viewBox="0 0 {W} {len(pers)*lh+24}" width="100%"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#fff" stroke-width="2" opacity=".7"/></pattern></defs>']
+        x0 = 34
+        sc = (W - x0 - 6) / 480.0
+        for i, p in enumerate(pers):
+            y = 6 + i * lh
+            out.append(f'<text x="2" y="{y+17}" style="font-size:11px;fill:var(--text2)">P{p}</text>'
+                       f'<rect x="{x0}" y="{y}" width="{480*sc:.0f}" height="24" fill="var(--grid)" rx="3"/>')
+            pe = [e for e in ev if e['periode'] == p]
+            for k, e in enumerate(pe):
+                t0 = e['t'] - e['debut_periode_t']
+                t1 = (pe[k + 1]['t'] - e['debut_periode_t']) if k + 1 < len(pe) else min(480.0, t0 + 30.0)
+                t1 = min(t1, t0 + 40.0)
+                if t1 <= t0:
+                    continue
+                m = _re.search(r'fin=([a-z_0-9]+)', e.get('note') or '')
+                f_ = m.group(1) if m else e['issue']
+                s_, l_ = sym.get(f_, ('·', f_))
+                ca = e.get('situation') == 'contre_attaque'
+                tip = f"{S['noms'][e['equipe']]} · P{p} {int((480-t0)//60)}:{int((480-t0)%60):02d} → {l_}" + (' · contre-attaque' if ca else '')
+                xx, ww = x0 + t0 * sc, max(2.0, (t1 - t0) * sc - 1)
+                out.append(f'<g><title>{E(tip)}</title><rect x="{xx:.1f}" y="{y+2}" width="{ww:.1f}" height="20" rx="2" fill="var(--{e["equipe"]})" opacity=".85"/>'
+                           + (f'<rect x="{xx:.1f}" y="{y+2}" width="{ww:.1f}" height="20" fill="url(#hatch)"/>' if ca else '')
+                           + f'<text x="{xx+ww-1:.1f}" y="{y+16}" text-anchor="end" style="font-size:11px;fill:#fff;font-weight:700">{s_}</text></g>')
+        for mnt in range(0, 9):
+            out.append(f'<text x="{x0+mnt*60*sc:.0f}" y="{len(pers)*lh+20}" text-anchor="middle" style="font-size:10px;fill:var(--text2)">{8-mnt}:00</text>')
+        out.append('</svg>')
+        return ''.join(out)
+
     def poss_table(X):
-        lab = dict(but='But', tir_rate='Tir sans but', perte='Perte', exclusion_obtenue='Exclusion obtenue',
-                   penalty_obtenu='Penalty obtenu', fin_30s='Temps de possession écoulé', fin_periode='Fin de période')
+        # R101 : fins de possession détaillées, regroupées comme water-polo-stats (tir / perte / faute obtenue / autre)
+        lab = dict(but='But', tir_arrete='Tir arrêté', tir_hors_cadre='Tir hors cadre', tir_contre='Tir contré',
+                   tir_rate='Tir sans but (issue non vue)', passe_interceptee='Passe interceptée', mauvaise_passe='Mauvaise passe',
+                   ballon_perdu='Ballon perdu / volé', temps_30s='Temps de possession écoulé', perte='Perte (type non vu)',
+                   exclusion_obtenue='Exclusion obtenue', penalty_obtenu='Penalty obtenu', fin_30s='Temps de possession écoulé',
+                   fin_periode='Fin de période')
+        grp = dict(but='Tir', tir_arrete='Tir', tir_hors_cadre='Tir', tir_contre='Tir', tir_rate='Tir',
+                   passe_interceptee='Perte', mauvaise_passe='Perte', ballon_perdu='Perte', temps_30s='Perte', perte='Perte',
+                   fin_30s='Perte', exclusion_obtenue='Faute obtenue', penalty_obtenu='Faute obtenue', fin_periode='Autre')
+        fins = X.get('fins_possession') or X['issues_possession']
         n = X['possessions'] or 1
-        return ('<table><thead><tr><th>Issue</th><th>Nb</th><th>%</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{lab.get(k, k)}</td><td>{v}</td><td>{100*v/n:.0f} %</td></tr>' for k, v in X['issues_possession'].most_common())
-                + '</tbody></table>')
+        order = ['Tir', 'Perte', 'Faute obtenue', 'Autre']
+        rows_ = []
+        for g_ in order:
+            items = [(k, v) for k, v in fins.most_common() if grp.get(k, 'Autre') == g_]
+            if not items:
+                continue
+            tot = sum(v for _, v in items)
+            rows_.append(f'<tr style="font-weight:600"><td>{g_}</td><td>{tot}</td><td>{100*tot/n:.0f} %</td>'
+                         f'<td><div style="background:var(--grid);border-radius:3px"><div style="width:{100*tot/n:.0f}%;height:8px;border-radius:3px;background:var(--text2)"></div></div></td></tr>')
+            rows_ += [f'<tr><td style="padding-left:18px">{lab.get(k, k)}</td><td>{v}</td><td>{100*v/n:.0f} %</td>'
+                      f'<td><div style="width:{100*v/n:.0f}%;height:6px;border-radius:3px;background:var(--{X.get("_T", "A")})"></div></td></tr>' for k, v in items]
+        return ('<table><thead><tr><th>Fin de possession</th><th>Nb</th><th>%</th><th style="width:35%"></th></tr></thead><tbody>'
+                + ''.join(rows_) + '</tbody></table>')
     if S.get('types_codes') is not None and 'possession' not in coded:
         secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Aucune ligne « possession » codée : '
                     'possessions, durées, transitions et contre-attaques sont non mesurées (pas zéro). Coder une ligne '
@@ -436,7 +498,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                           f'<div class="tile"><div class="k">{E(X["nom"])} — contre-attaques converties</div><div class="v">{X["transitions"]["contre_attaques_buts"]}/{X["transitions"]["contre_attaques"]}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — buts encaissés juste après une perte</div><div class="v">{X["transitions"]["buts_encaisses_apres_perte"]}/{X["transitions"]["possessions_adverses_apres_perte"]}</div></div>'
                           for X in (A, B)) + '</div><div class="grid2">'
-                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(X)}</div>' for X in (A, B)) + '</div></section>')
+                + ''.join(f'<div><h3>{E(X["nom"])}</h3>{poss_table(dict(X, _T=T_))}</div>' for T_, X in (('A', A), ('B', B))) + '</div>'
+                + possession_timeline() + '</section>')
 
     import numpy as _np
     mean_pos = {}
@@ -457,15 +520,31 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         if len(nodes) < 2:
             return ''
         mx = max(n for _, n in links)
-        spread_ok = T and all((T, str(n)) in mean_pos for n in nodes) and min(
-            math.dist(mean_pos[(T, str(a))], mean_pos[(T, str(b))]) for i, a in enumerate(nodes) for b in nodes[i + 1:]) >= 1.5
-        if spread_ok:      # positions assez distinctes pour être lisibles ; sinon disposition en cercle
-            # R85c : réseau posé sur le bassin, chaque joueuse à sa position moyenne en attaque (suivi vidéo)
-            w = 420
+        known = [n for n in nodes if T and (T, str(n)) in mean_pos]
+        spread_ok = len(known) >= 2
+        if spread_ok:      # R102 : toujours à l'échelle du bassin (25 × 20 m) ; positions trop proches écartées d'1,6 m
+            w = 560
             sc = w / pool.length
             h = pool.width * sc
-            pos = {n: (mean_pos[(T, str(n))][0] * sc, h - mean_pos[(T, str(n))][1] * sc) for n in nodes}
+            P = {n: list(mean_pos[(T, str(n))]) for n in known}
+            for _ in range(60):
+                moved = False
+                for i, a in enumerate(known):
+                    for b in known[i + 1:]:
+                        dx, dy = P[b][0] - P[a][0], P[b][1] - P[a][1]
+                        d = math.hypot(dx, dy) or 0.01
+                        if d < 1.6:
+                            k = (1.6 - d) / 2 / d
+                            P[a][0] -= dx * k; P[a][1] -= dy * k; P[b][0] += dx * k; P[b][1] += dy * k
+                            moved = True
+                if not moved:
+                    break
+            unk = [n for n in nodes if n not in P]
+            for j, n in enumerate(unk):          # joueuses sans position suivie : rangées au bord, hors bassin utile
+                P[n] = [pool.length / 2 + (j - (len(unk) - 1) / 2) * 1.8, 0.9]
+            pos = {n: (min(max(P[n][0], .6), pool.length - .6) * sc, h - min(max(P[n][1], .6), pool.width - .6) * sc) for n in nodes}
             out = [f'<svg viewBox="0 0 {w} {h:.0f}" width="100%" style="max-width:{w}px"><rect width="{w}" height="{h:.0f}" fill="var(--water)" rx="4"/>'
+                   + f'<rect x="0" y="{h/2-1.5*sc:.0f}" width="4" height="{3*sc:.0f}" fill="var(--text2)"/><rect x="{w-4}" y="{h/2-1.5*sc:.0f}" width="4" height="{3*sc:.0f}" fill="var(--text2)"/>'
                    + ''.join(f'<line x1="{x*sc:.1f}" x2="{x*sc:.1f}" y1="0" y2="{h:.0f}" stroke="{c_}" stroke-dasharray="4 3"/>'
                              for x, c_ in ((2, '#ec4647'), (5, '#f2a600'), (pool.length / 2, 'var(--text2)'), (pool.length - 5, '#f2a600'), (pool.length - 2, '#ec4647')))]
             for (a, b), n in links:
@@ -496,7 +575,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return (f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {pz["reussies"]}/{pz["passes"]} réussies ({p0(pz["pct"])})</h3>'
                 f'{network_svg(pz, f"var(--{T})", T=T)}<p class="sub">Plaque tournante : #{E(pz["plaque_tournante"] or "?")} (passes données + reçues).</p>'
                 f'<table><thead><tr><th>Liaison la plus utilisée</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table></div>')
-    secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet) ; avec le suivi, chaque joueuse est placée à sa position moyenne en attaque. Une passe ratée n\'est comptée que si l\'interception est vue : le % de passes réussies est un maximum.</p>'
+    secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet) ; avec le suivi, chaque joueuse est placée à sa position moyenne en attaque. Bassin à l\'échelle (25 × 20 m, lignes 2 m / 5 m / milieu), but attaqué indiqué par la flèche. Une passe est ratée quand elle est interceptée ou suivie d\'une perte du ballon ; les passes perdues sans perte visible restent comptées réussies : le % est un maximum. Le % individuel n\'est donné qu\'à partir de 5 passes.</p>'
                 '<div class="grid2">' + ''.join(pass_block(T, X) for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
@@ -532,7 +611,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         + cell(100 * c['buts'] / c['tirs'] if c.get('tirs') else None, lambda v: f'{v:.0f} %') + cell(c.get('passes_dec', 0))
         + cell(nv(c.get('excl_provoquees', 0), 'exclusion', 'penalty_concede')) + cell(nv(c.get('exclusion', 0), 'exclusion'))
         + f'<td>{c.get("fautes_perso", 0)}{" ⛔" if c.get("fautes_perso", 0) >= 3 else ""}</td>' + cell(nv(c.get('interception', 0), 'interception')) + cell(nv(c.get('perte', 0), 'perte'))
-        + cell(nv(c.get('contre', 0), 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, lambda v: f'{v:.0f} %')
+        + cell(nv(c.get('contre', 0), 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes', 0) >= 5 else None, lambda v: f'{v:.0f} %')
         + cell(nv(c.get('passes', 0), 'passe')) + cell(nv(c.get('passes_recues', 0), 'passe')) + cell(nv(c.get('duels_gagnes', 0), 'duel')) + cell(nv(c.get('faute', 0), 'faute'))
         + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>' for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
@@ -565,12 +644,41 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     phys += (f'<div class="tile"><div class="k">{E(S["noms"][T])} — distance suivie (pistes ≥10 s)</div><div class="v">{dist:.0f} m</div></div>'
                              f'<div class="tile"><div class="k">{E(S["noms"][T])} — vitesse moy. / de pointe (p95)</div><div class="v">{dist/dur:.2f} / {max((v.get("vitesse_p95") or 0) for v in tr_ if v["duree_s"] >= 60) if any(v["duree_s"] >= 60 for v in tr_) else 0:.2f} m/s</div></div>'
                              f'<div class="tile"><div class="k">{E(S["noms"][T])} — sprints ≥1 s (pistes ≥10 s)</div><div class="v">{sum(v["sprints"] for v in tr_)}</div></div>')
+        # R103 : distances par joueuse identifiée (numéro lu), triables ; estimation sur le temps de jeu = rythme suivi
+        # × minutes jouées (feuille / entrées-sorties), affichée comme estimation
+        agg_p = {}
+        for v in (physics or {}).values():
+            lab = str(v.get('label') or '')
+            num = ''.join(ch for ch in lab if ch.isdigit())
+            if not num or '?' in lab:
+                continue
+            a = agg_p.setdefault((v['team'], str(int(num)), lab.startswith('G')), dict(d=0.0, s=0.0, vm=0.0, sp=0))
+            a['d'] += v['distance_m']; a['s'] += v['duree_s']; a['vm'] = max(a['vm'], v.get('vitesse_p95') or 0.0); a['sp'] += v['sprints']
+        noms_p = (meta or {}).get('noms_joueuses') or {}
+        dist_rows = []
+        for (T, n, gk), a in sorted(agg_p.items(), key=lambda kv: (kv[0][0], -kv[1]['d'])):
+            if a['s'] < 30:
+                continue
+            mins = (S['joueuses'].get((T, n)) or {}).get('minutes')
+            rate = a['d'] / (a['s'] / 60)
+            est = rate * mins if mins else None
+            nm = noms_p.get(T, {}).get(n, '')
+            dist_rows.append(f'<tr><td><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])} #{E(n)}{" (G)" if gk else ""} {E(nm)}</td>'
+                             f'<td data-v="{a["s"]/60:.1f}">{a["s"]/60:.1f}</td><td data-v="{a["d"]:.0f}">{a["d"]:.0f}</td>'
+                             f'<td data-v="{rate:.0f}">{rate:.0f}</td><td data-v="{est or -1:.0f}">{"–" if est is None else f"≈ {est:.0f}"}</td>'
+                             f'<td data-v="{a["vm"]:.2f}">{a["vm"]:.2f}</td><td data-v="{a["sp"]}">{a["sp"]}</td></tr>')
+        dist_tab = ('<h3>Distances par joueuse</h3><p class="sub">Temps et distance où la joueuse est suivie et reconnue par son numéro '
+                    '(une partie du match seulement) ; « estimée » = rythme suivi × minutes jouées. Joueuses du 4e quart-temps non '
+                    'comptées quand ses numéros sont peu fiables. Cliquer un en-tête pour trier.</p>'
+                    '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th><th>Min suivies</th><th>Distance suivie (m)</th>'
+                    '<th>Rythme (m/min)</th><th>Distance estimée sur le temps de jeu (m)</th><th>Vitesse de pointe p95 (m/s)</th><th>Sprints ≥1 s</th></tr></thead><tbody>'
+                    + ''.join(dist_rows) + '</tbody></table></div>') if dist_rows else ''
         hm = ''
         if heat:
             hm = '<div class="grid2">' + ''.join(f'<div><h3>Occupation — {E(S["noms"][T])}</h3>{heatmap_svg(heat[T], pool, f"var(--{T})", attack=(attack or {}).get(T))}</div>' for T in 'AB') + '</div>'
         secs.append('<section id="spatial"><h2>Occupation de l\'espace et activité physique</h2>'
-                    '<p class="sub">Issu du suivi vidéo (positions converties en mètres). Pistes anonymes : valeurs d\'équipe, pas individuelles. « Distance suivie » = somme des pistes d\'au moins 10 s : sous-estime la distance réelle quand des joueuses sortent du champ ou sont masquées.</p>'
-                    + (f'<div class="tiles">{phys}</div>' if phys else '') + hm
+                    '<p class="sub">Issu du suivi vidéo (positions converties en mètres). Tuiles : valeurs d\'équipe ; tableau : chaque joueuse reconnue par son numéro. « Distance suivie » = somme des pistes d\'au moins 10 s : sous-estime la distance réelle quand des joueuses sortent du champ ou sont masquées.</p>'
+                    + (f'<div class="tiles">{phys}</div>' if phys else '') + dist_tab + hm
                     + '<div class="grid2">' + ''.join(f'<div><h3>{E(S["noms"][T])}</h3>{sp(T)}</div>' for T in 'AB') + '</div></section>')
 
     if player_heat and physics:
@@ -666,5 +774,5 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 <header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
 <div class="score"><span class="team"><span class="chip" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="num">{A['buts']} – {B['buts']}</span>
 <span class="team"><span class="chip" style="background:var(--B)"></span>{E(B['nom'])}</span></div>{banner_html}</header>
-<nav>{''.join(f'<a href="#{i}">{l}</a>' for i, l in nav)}</nav><main>{''.join(secs)}</main>
+<nav>{''.join(f'<a href="#{i}">{l}</a>' for i, l in nav)}{(f'<a href="{E((meta or {})["reconstitution_3d"])}" style="font-weight:700">▶ Reconstitution 3D du match</a>') if (meta or {}).get('reconstitution_3d') else ''}</nav><main>{''.join(secs)}</main>
 <footer>AquaMetric · rapport généré le {date.today():%d/%m/%Y}</footer><script>{SORT_JS}</script></body></html>"""
