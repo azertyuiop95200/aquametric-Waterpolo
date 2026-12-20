@@ -44,6 +44,34 @@ tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .cmp .lab{text-align:center;color:var(--text2)}.bar{height:12px;border-radius:0 4px 4px 0}.cmp .l .bar{border-radius:4px 0 0 4px}
 svg text{fill:var(--text2);font-size:11px}.legend{font-size:12.5px;color:var(--text2);display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
 footer{color:var(--text2);font-size:12px;text-align:center;padding:20px}
+/* R105 : présentation modernisée */
+body{font:15px/1.55 "Inter","Segoe UI Variable","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;letter-spacing:-.005em}
+header.hero{background:linear-gradient(135deg,#0b3c5d 0%,#0e6a8a 55%,#1593a8 100%);color:#fff;border:0;padding:26px 28px 22px}
+.hero .meta{color:#cfe8f2;font-size:13px}.hero .board{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:18px;max-width:900px;margin:8px auto 0}
+.hero .tm{font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px}.hero .tm.b{justify-content:flex-end}
+.hero .dot{width:16px;height:16px;border-radius:50%;border:2px solid #fff}
+.hero .big{font-size:58px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;text-align:center;white-space:nowrap}
+.hero .qs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.hero .q{background:rgba(255,255,255,.14);border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:900px;margin:18px auto 0}
+.kpi{background:rgba(255,255,255,.1);border-radius:12px;padding:10px 12px}.kpi .k{font-size:12px;color:#cfe8f2}
+.kpi .vv{display:flex;justify-content:space-between;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .sb{display:flex;height:5px;border-radius:3px;overflow:hidden;margin-top:6px;background:rgba(255,255,255,.2)}.kpi .sb i{display:block;height:100%}.kpi .sb i+i{margin-left:2px}
+.hero details{max-width:900px;margin:14px auto 0;font-size:12.5px;color:#d9eef5}.hero summary{cursor:pointer}
+nav{flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:8px 20px;scrollbar-width:thin;box-shadow:0 2px 8px rgba(0,0,0,.05)}
+nav a{white-space:nowrap;padding:5px 12px;border-radius:999px;background:var(--bg);font-weight:500}nav a:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+section{border:0;border-radius:16px;padding:22px 26px;box-shadow:0 1px 2px rgba(16,24,40,.06),0 4px 16px rgba(16,24,40,.05)}
+h2{font-size:20px;font-weight:750;display:flex;align-items:center;gap:10px}h2::before{content:"";width:5px;height:22px;border-radius:3px;background:linear-gradient(var(--A),var(--B))}
+.tile{border:0;background:var(--bg);border-radius:12px;padding:12px 14px}.tile .v{font-size:24px;font-weight:750}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em}td,th{border-bottom-color:color-mix(in srgb,var(--grid) 70%,transparent)}
+.cmp2{display:grid;grid-template-columns:70px 1fr 70px;align-items:center;gap:4px 10px;margin:9px 0}
+.cmp2 .lab{text-align:center;font-size:13px;color:var(--text2)}.cmp2 .va,.cmp2 .vb{font-variant-numeric:tabular-nums;font-size:15px}.cmp2 .vb{text-align:right}
+.cmp2 .win{font-weight:800}.cmp2 .split{grid-column:1/4;display:flex;height:9px;border-radius:5px;overflow:hidden;background:var(--grid)}
+.cmp2 .split i{display:block;height:100%}.cmp2 .split i+i{margin-left:2px}
+.insight-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:0;margin:0;list-style:none}
+.insight-cards li{background:var(--bg);border-radius:12px;padding:10px 14px;margin:0;border-left:4px solid var(--accent);font-size:14px}
+.donuts{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.donuts .lg{font-size:13px;line-height:1.8}
+details.more>summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0}
 """
 
 SORT_JS = """document.querySelectorAll('table.sortable th').forEach((th,i)=>th.onclick=()=>{const tb=th.closest('table').tBodies[0];
@@ -145,7 +173,7 @@ def heatmap_svg(grid, pool, colour, w=520, attack=None):
             f'{"".join(cells)}{lines}{arrow}</svg>')
 
 
-def score_timeline_svg(S, w=720, h=180):
+def score_timeline_svg(S, w=720, h=240):
     tl = S['timeline']
     bornes = S.get('bornes_periodes') or {p: ((p - 1) * 480, p * 480) for p in S['periodes']}
     T = max(max(b[1] for b in bornes.values()), 1)
@@ -163,7 +191,7 @@ def score_timeline_svg(S, w=720, h=180):
         for g in tl:
             d += f'H{px(g["t"]):.1f}V{py(g[team]):.1f}'
         d += f'H{px(T):.1f}'
-        out.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2"/>')
+        out.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="3" stroke-linejoin="round"/>')
         for g in tl:
             if g['equipe'] == team:
                 out.append(f'<circle cx="{px(g["t"]):.1f}" cy="{py(g[team]):.1f}" r="4" fill="{col}" stroke="var(--surface)" stroke-width="2">'
@@ -189,9 +217,9 @@ def goals_table(S, video_link=None, noms=None):
                     f'<td>#{E(g["joueur"] or "?")} {E((noms or {}).get(g["equipe"], {}).get(str(g["joueur"]), ""))}</td>'
                     f'<td>{("#" + E(g["passeuse"]) + " " + E((noms or {}).get(g["equipe"], {}).get(str(g["passeuse"]), ""))) if g.get("passeuse") else "–"}</td>'
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
-    return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
+    return (f'<details class="more"><summary id="listeButs">Liste des buts ({len(rows)}) — buteuse, passe décisive, situation, vidéo</summary><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
             '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
-            + ''.join(rows) + '</tbody></table></div>')
+            + ''.join(rows) + '</tbody></table></div></details>')
 
 
 def fouls_table(S, video_link=None):
@@ -235,12 +263,47 @@ def goalkeepers_table(S):
 
 
 def cmp_row(label, a, b, fmt=lambda v: f'{v:g}', higher_better=True):
+    """R105 : barre partagée (part de chaque équipe), valeur la plus haute en gras ; ligne masquée si 0 – 0."""
+    if a is None and b is None:
+        return (f'<div class="cmp2"><span class="va">–</span><div class="lab">{E(label)}</div><span class="vb">–</span></div>')
     av, bv = a or 0, b or 0
-    m = max(av, bv, 1e-9)
-    wa, wb = 100 * av / m, 100 * bv / m
-    return (f'<div class="cmp"><div class="l"><span>{"–" if a is None else fmt(a)}</span><div class="bar" style="width:{wa*.8:.0f}%;background:var(--A)"></div></div>'
-            f'<div class="lab">{E(label)}</div><div class="r"><div class="bar" style="width:{wb*.8:.0f}%;background:var(--B)"></div>'
-            f'<span>{"–" if b is None else fmt(b)}</span></div></div>')
+    if av == 0 and bv == 0:
+        return ''
+    tot = av + bv
+    wa = 100 * av / tot
+    ca, cb = ('win' if av > bv else ''), ('win' if bv > av else '')
+    return (f'<div class="cmp2"><span class="va {ca}">{"–" if a is None else fmt(a)}</span><div class="lab">{E(label)}</div>'
+            f'<span class="vb {cb}">{"–" if b is None else fmt(b)}</span>'
+            f'<div class="split"><i style="width:{wa:.1f}%;background:var(--A)"></i><i style="width:{100-wa:.1f}%;background:var(--B)"></i></div></div>')
+
+
+def _keep_rows(*rows):
+    """R105 : lignes sans aucune donnée (– partout, 0/0) retirées des tableaux : moins de bruit."""
+    empty = lambda v: str(v).strip() in ('–', '', 'None') or str(v).startswith('0/0')
+    _keep_rows.hidden = [r[0] for r in rows if all(empty(v) for v in r[1:])]
+    return [r for r in rows if not all(empty(v) for v in r[1:])]
+
+
+def donut_svg(parts, center='', sub='', size=132):
+    """R105 : anneau (parts = [(libellé, valeur, couleur)])."""
+    import math
+    tot = sum(v for _, v, _ in parts) or 1
+    r, cx = size / 2 - 12, size / 2
+    out = [f'<svg viewBox="0 0 {size} {size}" width="{size}" height="{size}" role="img">',
+           f'<circle cx="{cx}" cy="{cx}" r="{r}" fill="none" stroke="var(--grid)" stroke-width="18"/>']
+    a0 = -math.pi / 2
+    for lab, v, col in parts:
+        if not v:
+            continue
+        a1 = a0 + 2 * math.pi * v / tot - 0.0001
+        large = 1 if a1 - a0 > math.pi else 0
+        x0, y0, x1, y1 = cx + r * math.cos(a0), cx + r * math.sin(a0), cx + r * math.cos(a1), cx + r * math.sin(a1)
+        out.append(f'<path d="M{x0:.2f},{y0:.2f} A{r},{r} 0 {large} 1 {x1:.2f},{y1:.2f}" fill="none" stroke="{col}" stroke-width="18"><title>{E(lab)} : {v} ({100*v/tot:.0f} %)</title></path>')
+        a0 = a1
+    out.append(f'<text x="{cx}" y="{cx+2}" text-anchor="middle" style="font-size:24px;font-weight:800;fill:var(--text)">{E(center)}</text>'
+               f'<text x="{cx}" y="{cx+20}" text-anchor="middle" style="font-size:11px">{E(sub)}</text></svg>')
+    lg = ''.join(f'<div><span class="chip" style="background:{c}"></span>{E(l)} <b>{v}</b></div>' for l, v, c in parts if v)
+    return f'<div class="donuts">{"".join(out)}<div class="lg">{lg}</div></div>'
 
 
 def insights(S, spatial=None):
@@ -322,7 +385,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     ins = insights(S, spatial)
     secs.append(f'<section id="cles"><h2>Points clés</h2><p class="sub">Générés automatiquement à partir des données ; à valider par le staff.</p>'
-                f'<ul class="insights">{"".join(f"<li>{i}</li>" for i in ins) or "<li>Pas assez de données codées.</li>"}</ul></section>')
+                f'<ul class="insights insight-cards">{"".join(f"<li>{i}</li>" for i in ins) or "<li>Pas assez de données codées.</li>"}</ul></section>')
     if coverage:
         badge = {'Mesuré': ('var(--good)', '●'), 'Partiel': ('#d28e05', '◐'), 'Non mesuré': ('var(--text2)', '○')}
         cov_sec = ('<section id="couverture"><h2>Couverture des 12 familles statistiques et justesse</h2>'
@@ -395,6 +458,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return (f'<p class="sub"><b>Choix de tir</b> : {c["buts"]} buts pour {exp:.1f} attendus au taux de réussite du match dans les mêmes zones '
                 f'({"+" if c["buts"] - exp >= 0 else ""}{c["buts"] - exp:.1f}) ; {p0(c["part_tirs_faible_rendement"])} des tirs pris de +8 m ou des ailes à 5-8 m (penalties exclus).</p>')
     LAB = dict(but='buts', arret='arrêtés', hors_cadre='hors cadre', contre='contrés', poteau='poteau')
+    def shot_donut(X):
+        iss = X['issues']
+        return donut_svg([('But', iss.get('but', 0), 'var(--good)'), ('Arrêté', iss.get('arret', 0), '#f2a600'),
+                          ('Contré', iss.get('contre', 0), '#8e6bd8'), ('Hors cadre / poteau', iss.get('hors_cadre', 0) + iss.get('poteau', 0), 'var(--line)')],
+                         p0(X['pct_tir']), f"{X['buts']}/{X['tirs']} tirs")
+
     def issues(X):
         return ' · '.join(f'{v} {LAB.get(k, k)}' for k, v in X['issues'].most_common())
     secs.append('<section id="tirs"><h2>Tirs : où, comment, avec quelle réussite</h2>'
@@ -402,7 +471,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 'Chiffres : buts / tirs par zone (0-2 m, 2-5 m axe ou ailes, 5-8 m axe ou ailes, +8 m ; les deux ailes forment une zone). Tirs de plus de 12 m posés sur le bord bas.</p><div class="grid2">'
                 + ''.join(f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {X["buts"]}/{X["tirs"]} ({p0(X["pct_tir"])})</h3>'
                           f'{half_pool_svg([e for e in shots if e["equipe"]==T], pool, f"var(--{T})")}'
-                          f'<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")}</p>{zone_table(X)}{choice(X)}</div>'
+                          f'{shot_donut(X)}<p class="sub">{E(issues(X))} · distance moyenne {f1(X["distance_tir_moy"]," m")}</p>{zone_table(X)}{choice(X)}</div>'
                           for T, X in (('A', A), ('B', B))) + '</div></section>')
 
     def sit_table(X):
@@ -484,7 +553,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                          f'<td><div style="background:var(--grid);border-radius:3px"><div style="width:{100*tot/n:.0f}%;height:8px;border-radius:3px;background:var(--text2)"></div></div></td></tr>')
             rows_ += [f'<tr><td style="padding-left:18px">{lab.get(k, k)}</td><td>{v}</td><td>{100*v/n:.0f} %</td>'
                       f'<td><div style="width:{100*v/n:.0f}%;height:6px;border-radius:3px;background:var(--{X.get("_T", "A")})"></div></td></tr>' for k, v in items]
-        return ('<table><thead><tr><th>Fin de possession</th><th>Nb</th><th>%</th><th style="width:35%"></th></tr></thead><tbody>'
+        gtot = {g_: sum(v for k, v in fins.items() if grp.get(k, 'Autre') == g_) for g_ in order}
+        don = donut_svg([('Tir (dont but)', gtot['Tir'], f'var(--{X.get("_T", "A")})'), ('Perte', gtot['Perte'], 'var(--bad)'),
+                         ('Faute obtenue', gtot['Faute obtenue'], '#f2a600'), ('Autre', gtot['Autre'], 'var(--line)')],
+                        str(X['possessions']), 'possessions')
+        return (don + '<table><thead><tr><th>Fin de possession</th><th>Nb</th><th>%</th><th style="width:35%"></th></tr></thead><tbody>'
                 + ''.join(rows_) + '</tbody></table>')
     if S.get('types_codes') is not None and 'possession' not in coded:
         secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Aucune ligne « possession » codée : '
@@ -580,7 +653,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
 
     secs.append('<section id="defense"><h2>Défense et gardiennes</h2><table><thead><tr><th>Indicateur</th>'
                 f'<th>{E(A["nom"])}</th><th>{E(B["nom"])}</th></tr></thead><tbody>'
-                + ''.join(f'<tr><td>{l}</td><td>{a}</td><td>{b}</td></tr>' for l, a, b in (
+                + ''.join(f'<tr><td>{l}</td><td>{a}</td><td>{b}</td></tr>' for l, a, b in _keep_rows(
                     ('Arrêts (tirs cadrés adverses)', nc(A['arrets'], 'tir'), nc(B['arrets'], 'tir')), ('% arrêts', p0(A['pct_arrets']), p0(B['pct_arrets'])),
                     ('Contres', nc(A['contres'], 'contre'), nc(B['contres'], 'contre')),
                     ('Interceptions', nc(A['interceptions'], 'interception'), nc(B['interceptions'], 'interception')),
@@ -594,7 +667,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     ('Relances de la gardienne réussies', f"{A['discipline']['relances_reussies']}/{A['discipline']['relances']} ({p0(A['discipline']['pct_relances'])})",
                      f"{B['discipline']['relances_reussies']}/{B['discipline']['relances']} ({p0(B['discipline']['pct_relances'])})"),
                     ('Buts encaissés en contre-attaque', A['transitions']['buts_encaisses_contre_attaque'], B['transitions']['buts_encaisses_contre_attaque'])))
-                + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
+                + '</tbody></table><p class="sub">« – » : type d\'action non codé dans ce match (non mesuré, pas zéro).'
+                + (f' Non mesurés dans ce match : {E(", ".join(_keep_rows.hidden))}.' if getattr(_keep_rows, 'hidden', None) else '') + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link')) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     noms_j = (meta or {}).get('noms_joueuses') or {}   # {'A': {'5': 'NOM Prénom'}} (feuille de match)
@@ -711,8 +785,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         '<p class="sub">Joueuses reconnues par leur numéro dans le suivi vidéo (au moins 1 min suivie). « Suivie » = temps '
                         'pendant lequel la joueuse est identifiée, pas son temps de jeu. Carte : présence dans le bassin, chaque équipe '
                         'attaquant toujours le même but (côtés échangés à la mi-temps). Attention : la justesse des numéros affichés est mesurée dans « Couverture & justesse » ; seules les joueuses confirmées par une réponse sont fiables.</p>'
-                        + ''.join(f'<h3><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])}</h3>'
-                                  f'<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">{"".join(cards[T])}</div>'
+                        + ''.join(f'<details class="more"{" open" if T == "A" else ""}><summary><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])} — {len(cards[T])} fiche(s)</summary>'
+                                  f'<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">{"".join(cards[T])}</div></details>'
                                   for T in 'AB' if cards[T]) + '</section>')
 
     if snaps:
@@ -762,7 +836,18 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<li>Zones de tir mesurées depuis la ligne de but attaquée ; axe = ±3 m (0-5 m) ou ±4 m (5-8 m) autour du centre du but.</li>'
                 '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). Périodes de 8 min.</li></ul></section>')
 
-    banner_html = f'<p class="warn" style="margin:12px 0 0">{E(banner)}</p>' if banner else ''
+    banner_html = (f'<details><summary>Sources et fiabilité des données</summary><p style="margin:6px 0 0">{E(banner)}</p></details>') if banner else ''
+    def _kpi(label, a, b, fmt=lambda v: f'{v:g}'):
+        if a is None and b is None:
+            return ''
+        av, bv = a or 0, b or 0
+        wa = 100 * av / (av + bv) if av + bv else 50
+        return (f'<div class="kpi"><div class="k">{label}</div><div class="vv"><span>{"–" if a is None else fmt(a)}</span><span>{"–" if b is None else fmt(b)}</span></div>'
+                f'<div class="sb"><i style="width:{wa:.0f}%;background:var(--A)"></i><i style="width:{100-wa:.0f}%;background:var(--B)"></i></div></div>')
+    pc = lambda v: f'{v:.0f} %'
+    hero_kpis = (_kpi('Tirs', A['tirs'], B['tirs']) + _kpi('Réussite au tir', A['pct_tir'], B['pct_tir'], pc)
+                 + _kpi('Supériorité', A['sup_pct'], B['sup_pct'], pc) + _kpi('Arrêts gardienne', A['pct_arrets'], B['pct_arrets'], pc)
+                 + _kpi('Contre-attaques', A['contre_attaques'], B['contre_attaques']) + _kpi('Pertes de balle', A['pertes'], B['pertes']))
     so = S.get('tirs_au_but')
     if so:
         win = so['vainqueur']
@@ -771,8 +856,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        f'{so["B"]["buts"]}/{so["B"]["tirs"]}{verdict}. Non comptés dans le score ni dans les statistiques du match.</p>') + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
-<header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
-<div class="score"><span class="team"><span class="chip" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="num">{A['buts']} – {B['buts']}</span>
-<span class="team"><span class="chip" style="background:var(--B)"></span>{E(B['nom'])}</span></div>{banner_html}</header>
+<header class="hero"><div class="meta" style="text-align:center">{E(title)} {E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
+<div class="board"><span class="tm"><span class="dot" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="big">{A['buts']} – {B['buts']}</span>
+<span class="tm b">{E(B['nom'])}<span class="dot" style="background:var(--B)"></span></span></div>
+<div class="qs">{''.join(f'<span class="q">P{p} · {A["buts_periode"].get(p, 0)}–{B["buts_periode"].get(p, 0)}</span>' for p in S['periodes'])}</div>
+<div class="kpis">{hero_kpis}</div>{banner_html}</header>
 <nav>{''.join(f'<a href="#{i}">{l}</a>' for i, l in nav)}{(f'<a href="{E((meta or {})["reconstitution_3d"])}" style="font-weight:700">▶ Reconstitution 3D du match</a>') if (meta or {}).get('reconstitution_3d') else ''}</nav><main>{''.join(secs)}</main>
 <footer>AquaMetric · rapport généré le {date.today():%d/%m/%Y}</footer><script>{SORT_JS}</script></body></html>"""
