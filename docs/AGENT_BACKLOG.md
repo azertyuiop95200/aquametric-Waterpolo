@@ -5705,6 +5705,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
 ### P3 — nettoyage / optimisation
+- [x] **P3-725** (passage 401, même sonde, lien YouTube + fichier de stats à colonne « Temps ») Le refus dit « choisir à
+  l'import le sens de la colonne « Temps » », mais sur « Nouvelle analyse » ce réglage est dans un volet replié dont le
+  titre ne citait que durée, terrain, domicile / bonnet. FAIT : titre du volet `#statsSettings` complété (« sens de la
+  colonne « Temps » »). Test : `test_time_column_setting_is_findable_on_the_new_analysis_form_p3_725`. Piste non faite :
+  pré-contrôle côté navigateur des en-têtes (ouvrir le volet si colonne « Temps » ambiguë) — la normalisation des
+  en-têtes (`app_bridge`) est trop riche pour être recopiée en JS sans faux positifs ; il faudrait un petit point
+  d'API de pré-lecture.
 - [x] **P3-712** (passage 395) Échec ponctuel en CI (passage 394) de `test_youtube_player_stall_p1_296::
   test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie` (`stallPauseCount` 3 au lieu de 1) : analysé — le JS testé et
   le harnais sont entièrement déterministes (horloge et minuteries simulées, aucun `Math.random` / `performance`),

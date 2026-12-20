@@ -148,3 +148,12 @@ def test_ordinary_form_error_page_unchanged_p2_724():
                     headers={"accept": "text/html"}, follow_redirects=False)
     assert r.status_code in (400, 422)
     assert "Impossible de continuer" in r.text and "Revenir au formulaire" in r.text
+
+
+def test_time_column_setting_is_findable_on_the_new_analysis_form_p3_725():
+    """P3-725 : le refus « choisir à l'import le sens de la colonne « Temps » » renvoyait vers un réglage caché dans un
+    volet replié dont le titre ne citait pas la colonne Temps (durée, terrain, domicile / bonnet seulement)."""
+    page = _client().get("/matches/new").text
+    summary = page.split('<details id="statsSettings"><summary>', 1)[1].split("</summary>", 1)[0]
+    assert "colonne « Temps »" in summary
+    assert 'id="statsTimeColumn"' in page.split('<details id="statsSettings">', 1)[1].split("</details>", 1)[0]
