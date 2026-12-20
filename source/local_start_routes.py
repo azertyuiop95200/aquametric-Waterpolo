@@ -710,6 +710,22 @@ def match_verify_hub(match_id: int, request: Request, db: Session = Depends(get_
             link = f"/tracking-3d/actions-verif?job={j.id}&filtre={key}"
             cells += (f"<td>{'<a href=' + chr(34) + link + chr(34) + '>' + str(reste) + ' à vérifier</a>' if reste else '✓ tout vérifié' if sel else '–'}{jus}</td>")
         body += f"<tr><th style='text-align:left'>{_e(lab)}</th>{cells}</tr>"
+    # R83e : numéros proposés par Claude (page « Renforcer les numéros »), à confirmer avant application
+    cells = ""
+    for j in jobs:
+        f = _dir(j) / "renforcer_reponses.jsonl"
+        last, checked = {}, set()
+        if f.exists():
+            for line in f.read_text(encoding="utf-8").splitlines():
+                try:
+                    a = json.loads(line)
+                except ValueError:
+                    continue
+                (checked.add(a.get("cle")) if a.get("source") == "verification" else last.__setitem__(a.get("cle"), a))
+        n = sum(1 for k, a in last.items() if a.get("source") == "claude" and k not in checked)
+        link = f"/tracking-3d/jobs/{j.id}/renforcer/verifier"
+        cells += f"<td>{('<a href=' + chr(34) + link + chr(34) + '>' + str(n) + ' à confirmer</a>') if n else '–'}</td>"
+    body += f"<tr><th style='text-align:left'>Numéros proposés par Claude</th>{cells}</tr>"
     glob = f"{round(100*tot_ok/tot_j)} % des actions vérifiées sont justes ({tot_j} vérifiées)" if tot_j else "aucune action vérifiée"
     html = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vérifications · {_e(m.title or '')}</title><style>body{{font:15px system-ui,sans-serif;margin:24px;max-width:980px}}
