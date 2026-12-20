@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-740** (passage 406, entrées 1/2 « fichier(s) de stats ») Interception / contre d'issue « Ratée », « Manquée »,
+  « Tentée », « Échec », « Failed », « Missed », « Attempted » : une ligne interception (contre) compte un ballon récupéré
+  (tir contré) RÉUSSI -> la tentative ratée était comptée comme réussie, en silence. FAIT : `app_bridge.FAILED_ACTION_WORDS`
+  (issue normalisée ou écrite) -> ligne refusée avec la raison, jamais inversée. « But » / « Non » sur ces lignes : gardés
+  et signalés « issue non utilisée » (colonne décalée possible, décision P3-451 / P2-477). Issue vide, « Réussie », raison
+  (« Steal ») : inchangées. `tests/test_analytics_import_failed_steal_block_p1_740.py` (16 tests).
 - [x] **P1-736** (passage 406, entrées 1/2 « fichier(s) de stats ») Perte de balle au SENS INVERSABLE (« Turnover won »,
   « Turnover drawn », « Turnover forced », « Perte provoquée », perte d'issue « Gagnée », « Obtenue », « Récupérée »…) :
   comptée en silence comme perte de l'équipe de la ligne alors qu'elle peut désigner le ballon RÉCUPÉRÉ par elle (perte de

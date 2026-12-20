@@ -1519,6 +1519,11 @@ PASS_FAILED_WORDS = frozenset({'manquee', 'loupee', 'foiree', 'perdue', 'interce
 PASS_OK_WORDS = frozenset({'bonne', 'reussite', 'validee', 'valide', 'completee', 'completed', 'accurate', 'precise',
                            'good', 'ok'})
 DUEL_WON_WORDS = frozenset({'remporte', 'remportee', 'gagnee'})
+FAILED_ACTION_WORDS = frozenset({'ratee', 'rate', 'manque', 'manquee', 'loupe', 'loupee', 'foire', 'echec', 'echoue',
+                                 'echouee', 'perdu', 'tentee', 'tente', 'tentative', 'attempted', 'attempt', 'non_reussie',
+                                 'non_marque', 'incomplete', 'missed', 'miss'})
+# « but », « non » sur une interception / un contre : possible colonne décalée, gardé et signalé « issue non utilisée »
+# (décision P3-451 / P2-477), pas refusé ici.
 POSSESSION_LOST_WORDS = frozenset({'perdu', 'ballon_perdu', 'balle_perdue'})
 # P2-739 : fin de possession écrite comme sur une feuille de match (« Exclusion provoquée », « Tir arrêté », « Temps
 # écoulé », « Fin de période », « Interception », « Mauvaise passe ») : avant « issue de possession inconnue ». Chaque mot
@@ -1554,6 +1559,14 @@ def _binary_issue_variants(clean):
             clean['issue'] = 'ratee'
         elif issue in PASS_OK_WORDS:
             clean['issue'] = 'reussie'
+    elif (typ in ('interception', 'contre') and not clean.get('_erreur')
+          and (issue in FAILED_ACTION_WORDS
+               or _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_') in FAILED_ACTION_WORDS)):
+        # P1-740 : une ligne interception / contre = ballon récupéré / tir contré (comptée telle quelle) : « Ratée »,
+        # « Manquée », « Tentée », « Échec » la comptaient comme réussie. Refusée avec la raison, jamais inversée.
+        what = 'ballon récupéré' if typ == 'interception' else 'tir contré'
+        clean['_erreur'] = (f"{typ} « {clean.get('_issue_brute') or issue} » : une ligne {typ} compte un {what} réussi "
+                            "— tentative ratée non comptée : supprimer la ligne, ou issue vide si réussie")
     elif typ == 'duel' and issue in DUEL_WON_WORDS:
         clean['issue'] = 'gagne'
     elif typ == 'possession':
