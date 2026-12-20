@@ -519,6 +519,13 @@ _NEGATIVE_ISSUES = ('ratee', 'rate', 'perdu', 'echec')
 
 def outcome_flag_kind(name):
     """'goal' / 'pos' / 'neg' pour un nom de colonne drapeau d'issue (préfixe « is » / « was » retiré), sinon None."""
+    words = str(name).split()
+    if len(words) > 1:
+        # P2-750 : drapeau rangé sous la colonne d'issue (« result: {goal: true} » -> colonne « result goal »).
+        from analytics.app_bridge import _header_map
+        prefix = ' '.join(words[:-1])
+        if _header_map([prefix]).get(prefix) == 'issue':
+            return outcome_flag_kind(words[-1])
     compact = ''.join(ch for ch in str(name).lower() if ch.isalpha())
     for candidate in (compact, compact[2:] if compact.startswith('is') else None,
                       compact[3:] if compact.startswith('was') else None):
