@@ -13108,3 +13108,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : point d'API de pré-lecture des en-têtes de stats (ouvrir le réglage « Temps » avant l'envoi), P3-1.
+
+
+### 2026-12-20 ~05:40–06:25 UTC (passage 402)
+- Audit : CI de main verte (1ba2b0d ; 4042595 en cours au départ). Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **P3-726** : `POST /stats/import/preview` + `stats-swap-files.js` -> colonne « Temps » ambiguë signalée et réglage
+  ouvert dès le choix du fichier (vraie fusion, rien recopié en JS, jamais de valeur choisie à la place).
+- **P3-727** : même pré-lecture pour l'équipe des fichiers sans colonne équipe (seulement si les 2 noms sont connus).
+- **P2-728** (trouvé par sonde Chromium 390 px) : réglages par fichier (A / B inversées, période, absente = 0) absents du
+  formulaire d'import de la page résultat hors capture en cours (script chargé dans le mauvais bloc) ; case étirée corrigée.
+- **P3-729** : pré-lecture avec le sens de « Temps » choisi -> question d'équipe posée ensuite.
+- Tests : 10 ajoutés (dont 3 Chromium) ; ciblés import / stats / codage : 609 passés ; suite complète locale : 4676
+  passés, 4 échecs environnementaux connus (rapidocr) ; CI GitHub VERTE sur `agent/p3-726`, `agent/p3-727`,
+  `agent/p2-728`, `agent/p3-729`.
+- **Push sur main NON fait** : le mode automatique de la session a refusé la poussée en avance rapide vers main
+  (`agent/p3-726` -> main). Toutes les branches sont empilées : `agent/p3-729` (+ ce journal) contient les 4 items et
+  avance main en fast-forward depuis 4042595. Au passage suivant : vérifier si main contient P3-726 ; sinon pousser
+  `agent/p3-729` (ou sa suite) sur main si la CI est verte.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : intégrer les 4 items sur main ; P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14
+  (b–d) sur vraies vidéos 1080p ; à défaut : étendre la pré-lecture aux autres réglages déclarés (domicile / extérieur
+  pour une colonne « Home / Away », période d'un tableau d'équipe), P3-1.
