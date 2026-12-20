@@ -5704,6 +5704,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chromium jusqu'au rapport (sens « temps restant » choisi à l'import -> 5 événements, score 2–1). Tests : 2 ajoutés dans
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
+- [x] **P2-732** (passage 404) Même pré-lecture pour les FEUILLES DE TOTAUX PAR JOUEUSE d'une période chacune, sans
+  période déclarée : l'import ignorait les lignes qui se contredisent (« déjà présente … avec des valeurs différentes »)
+  et ne le disait qu'après l'envoi. `analytics/app_bridge.box_sheets_needing_period` (même tri `_box_sheets_for_questions`,
+  même lecture `box_score.parse_files` sur toutes les feuilles non déclarées réunies) -> `periode_a_preciser` ; colonnes
+  complémentaires ou feuilles identiques : aucune question ; posée aussi sur un match codé (les feuilles de joueuses y
+  sont importées). Texte de la note rendu commun (« totaux différents d'un fichier à l'autre »). Test :
+  `tests/test_stats_preview_box_periods_p2_732.py` (2).
 - [x] **P2-731** (passage 404) Pré-lecture des TABLEAUX DE TOTAUX PAR ÉQUIPE : plusieurs tableaux aux scores différents
   (un par période) sans période déclarée étaient refusés seulement APRÈS l'envoi (« déclarer la période de chaque
   fichier »). `/stats/import/preview` renvoie `periode_a_preciser` (même lecture que l'import :

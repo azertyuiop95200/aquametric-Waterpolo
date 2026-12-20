@@ -3787,6 +3787,33 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
     return out
 
 
+# P2-732 : même joueuse dans deux feuilles de totaux avec des valeurs différentes (`box_score.parse_files`) : la ligne
+# de la 2e feuille est ignorée à l'import — feuilles d'une période chacune, sans période déclarée ?
+BOX_CLASH_MARKER = "avec des valeurs différentes"
+
+
+def box_sheets_needing_period(files, aliases=None, declared=None):
+    """P2-732 : noms des fichiers de feuilles de totaux PAR JOUEUSE, sans période déclarée (``declared`` : {nom: période}),
+    dont les lignes se contredisent d'un fichier à l'autre (même joueuse, même colonne, valeurs différentes) : l'import
+    ignorerait ces lignes. Même tri et même lecture que l'import (``_box_sheets_for_questions``, ``box_score.parse_files``)
+    ; rien n'est additionné ni choisi : seule la question de la période est posée. Moins de 2 fichiers : rien."""
+    declared = declared or {}
+    named = []
+    for name, raw in files or ():
+        label = str(name or 'fichier')
+        if label in declared:
+            continue
+        sheets, _ = _box_sheets_for_questions(label, raw)
+        if sheets:
+            named.append((label, sheets))
+    if len(named) < 2:
+        return []
+    _, errors = _box_rows([sheet for _, sheets in named for sheet in sheets], aliases)
+    if not any(BOX_CLASH_MARKER in err for err in errors):
+        return []
+    return [label for label, _ in named]
+
+
 # P3-451 : types dont l'issue est lue par les statistiques (tir, passe, duel, relance, possession, sprint : contrôlée par
 # load_events). Sur les autres (exclusion, faute, perte, interception, contre…), une issue écrite n'est utilisée nulle
 # part : l'action est comptée, l'issue seulement affichée. Avant, « exclusion,perte » passait sans un mot.

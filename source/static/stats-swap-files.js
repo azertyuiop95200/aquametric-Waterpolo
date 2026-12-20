@@ -140,9 +140,11 @@
             var first = box.querySelector('label');
             box.insertBefore(periodNote, first);
           }
-          periodNote.textContent = '« ' + periodNames.join(' », « ') + ' » : tableaux de totaux par équipe aux scores '
-            + 'différents. Tableaux d’une seule période ? Choisis la période de chacun ci-dessous (additionnés seulement si '
-            + 'P1 à P4 sont toutes là) ; sinon importe un seul tableau du match complet — l’import les refusera tels quels.';
+          // P2-732 : même note pour des feuilles de totaux par joueuse qui se contredisent d'un fichier à l'autre.
+          periodNote.textContent = '« ' + periodNames.join(' », « ') + ' » : totaux différents d’un fichier à l’autre '
+            + '(score ou valeurs d’une même joueuse). Fichiers d’une seule période ? Choisis la période de chacun ci-dessous '
+            + '(additionnés seulement si P1 à P4 sont toutes là) ; sinon importe un seul fichier du match complet — tels '
+            + 'quels, l’import les refusera ou ignorera les lignes qui se contredisent.';
           periodNote.hidden = false;
           var pdetails = box.closest('details');
           if (pdetails) pdetails.open = true;

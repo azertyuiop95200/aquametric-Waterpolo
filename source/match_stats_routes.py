@@ -2017,7 +2017,9 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
 
     P2-731 : ``"periode_a_preciser"`` : tableaux de totaux PAR ÉQUIPE aux scores différents, sans période déclarée
     (``periodes_fichiers``), que l'import refuserait (« déclarer la période de chaque fichier ») ; seulement quand l'import
-    les lirait comme tableaux d'équipes (tous les fichiers en sont, match sans action codée)."""
+    les lirait comme tableaux d'équipes (tous les fichiers en sont, match sans action codée).
+    P2-732 : même clé pour des feuilles de totaux PAR JOUEUSE qui se contredisent d'un fichier à l'autre (lignes que
+    l'import ignorerait : « valeurs différentes »)."""
     from starlette.concurrency import run_in_threadpool
     from analytics.app_bridge import import_questions, team_aliases
     uid = request.session.get("user_id")
@@ -2056,13 +2058,17 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
              else {"temps": [], "equipe": [], "domicile": []})
     # P2-730 : « domicile_a_preciser » : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe ».
     periods = []
-    if len(sources) >= 2 and not coded:
+    if len(sources) >= 2:
         try:
             declared = team_sheet_mod.parse_declared_periods(
                 periodes_fichiers if isinstance(periodes_fichiers, (list, tuple)) else [])
         except ValueError:
             declared = {}
-        periods = await run_in_threadpool(_team_sheets_needing_period, sources, aliases, declared)
+        if not coded:
+            periods = await run_in_threadpool(_team_sheets_needing_period, sources, aliases, declared)
+        if not periods:  # P2-732 : feuilles de totaux par joueuse qui se contredisent (une par période ?)
+            from analytics.app_bridge import box_sheets_needing_period
+            periods = await run_in_threadpool(box_sheets_needing_period, sources, aliases, declared)
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
                          "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods})
 
