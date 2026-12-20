@@ -60,3 +60,20 @@ def test_two_names_in_assist_name_column_p2_768():
     parsed, errors, _ = _csv(['1,7:00,A,7,8,Martin / Leroy,tir,but'], header=header)
     assert not errors and parsed[0]['joueur2'] == '8' and parsed[0]['nom_joueur2'] == ''
     assert 'deux noms' in parsed[0]['note']
+
+
+def test_keeper_name_column_with_cap_p2_770():
+    header = 'periode,chrono,equipe,joueur,gardien,nom_gardien,type,issue'
+    parsed, errors, _ = _csv(['1,7:00,A,7,1,(13) Martin,tir,arret', '1,6:00,A,7,1,(1) Martin,tir,arret',
+                              '1,5:00,A,7,,(1) Martin,tir,arret', '1,4:00,A,7,1,13,tir,arret'], header=header)
+    assert not errors
+    # le nom « Martin » du bonnet 1 vient des lignes suivantes (même gardienne), jamais du bonnet 13 contradictoire
+    assert parsed[0]['gardienne'] == '1' and 'bonnet 1 mais nom' in parsed[0]['note']
+    assert [p['gardienne'] for p in parsed[1:]] == ['1', '1', '1']
+    assert [p['nom_gardienne'] for p in parsed[1:3]] == ['Martin', 'Martin']
+
+
+def test_contradicting_keeper_name_alone_is_dropped_p2_770():
+    header = 'periode,chrono,equipe,joueur,gardien,nom_gardien,type,issue'
+    parsed, errors, _ = _csv(['1,7:00,A,7,1,(13) Martin,tir,arret'], header=header)
+    assert not errors and parsed[0]['gardienne'] == '1' and parsed[0]['nom_gardienne'] == ''

@@ -3177,7 +3177,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['gardienne'], clean['nom_gardienne'] = clean['nom_gardienne'], ''
         if not clean['nom']:
             clean['nom'] = split_cap_name(clean['joueur'])[1]  # P2-230 : « 7 Dupont » -> nom gardé
-        if _cap_label(clean['nom_gardienne']).isdigit():
+        cap_g, name_g = split_cap_name(clean['nom_gardienne'])
+        if cap_g.isdigit() and name_g:
+            # P2-770 : colonne « nom gardienne » écrite « (13) Martin » : avant, lue comme un bonnet seul (nom perdu, et un
+            # bonnet contradictoire avec la colonne gardienne écarté sans mention). Accord / contradiction : voir P2-767.
+            if not clean['gardienne']:
+                clean['gardienne'], clean['nom_gardienne'] = cap_g, name_g
+        elif _cap_label(clean['nom_gardienne']).isdigit():
             # deuxième colonne gardienne qui porte un bonnet, pas un nom : ancien repli (bonnet si absent ailleurs)
             clean['gardienne'] = clean['gardienne'] or clean['nom_gardienne']
             clean['nom_gardienne'] = ''
