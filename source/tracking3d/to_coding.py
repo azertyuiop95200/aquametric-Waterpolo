@@ -435,22 +435,29 @@ def locate_goals(rows, traj, names, events, length=25.0):
         T, t = g["equipe"], _f(g.get("video_s"))
         if t is None or T not in side:
             continue
-        cand = []
-        for k in range(int((t - 2.0) * 2), int((t - 0.5) * 2) + 1):
-            for r in idx.get(k, []):
-                if letter.get(r.get("equipe")) != T or str(r.get("joueuse") or "").startswith("G"):
-                    continue
-                x, y = _f(r.get("x_m")), _f(r.get("y_m"))
-                if x is None or y is None:
-                    continue
-                d = ((x - side[T]) ** 2 + (y - 10.0) ** 2) ** 0.5
-                own = _num(r.get("joueuse")) == g.get("joueur") and g.get("joueur")
-                cand.append((0 if own else 1, d, x, y))
-        cand = [c for c in cand if c[0] == 0 or c[1] <= 8.0]
+        approx = False
+        # R99 : fenêtre stricte (2 s → 0,5 s avant le but), puis élargie (5 s avant → 1,5 s après : l'heure tirée
+        # de la feuille peut décaler de quelques secondes) — la position est alors marquée « approchée »
+        for lo, hi, dmax in ((2.0, 0.5, 8.0), (5.0, -1.5, 9.0)):
+            cand = []
+            for k in range(int((t - lo) * 2), int((t - hi) * 2) + 1):
+                for r in idx.get(k, []):
+                    if letter.get(r.get("equipe")) != T or str(r.get("joueuse") or "").startswith("G"):
+                        continue
+                    x, y = _f(r.get("x_m")), _f(r.get("y_m"))
+                    if x is None or y is None:
+                        continue
+                    d = ((x - side[T]) ** 2 + (y - 10.0) ** 2) ** 0.5
+                    own = _num(r.get("joueuse")) == g.get("joueur") and g.get("joueur")
+                    cand.append((0 if own else 1, d, x, y))
+            cand = [c for c in cand if c[0] == 0 or c[1] <= dmax]
+            if cand:
+                break
+            approx = True
         if cand:
             c = min(cand)
             g["x"], g["y"] = f"{abs(c[2] - side[T]):.2f}", f"{c[3]:.2f}"
-            g["note"] = (g.get("note") or "") + " · position : " + ("buteuse suivie" if c[0] == 0 else "joueuse la plus proche de la cage")
+            g["note"] = (g.get("note") or "") + " · position : " + ("buteuse suivie" if c[0] == 0 else "joueuse la plus proche de la cage") + (" (approchée)" if approx else "")
             n += 1
     return n
 
