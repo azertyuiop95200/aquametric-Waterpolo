@@ -5704,6 +5704,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chromium jusqu'au rapport (sens « temps restant » choisi à l'import -> 5 événements, score 2–1). Tests : 2 ajoutés dans
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
+- [x] **P2-734** (passage 405) Sonde Chromium 390 px de l'import sur la PAGE DE CODAGE (« Importer » -> formulaire
+  complet -> « Ajouter au codage » -> rapport 3 – 2 juste, aucune erreur JS). Défaut trouvé : un import « Ajouter » (ou
+  une feuille de totaux seule) ÉCRASAIT le résumé du dernier import -> la ligne rejetée du 1er fichier (tir « manque »,
+  jamais comptée) disparaissait du rappel du rapport et du README, avec l'avertissement « réussite surestimée » (P1-716)
+  — le rapport disait « 0 ligne rejetée » alors qu'un tir manquait. FAIT : `match_stats_routes._carry_previous_rejections`
+  reprend lignes rejetées (préfixe « import précédent (date) : »), liens « Coder à la main » et tirs rejetés par équipe,
+  SEULEMENT si le codage n'a pas changé depuis cet import (même révision) ; « Remplacer » repart de zéro ; pas de double
+  compte sur ajouts successifs. `tests/test_import_append_keeps_rejections_p2_734.py` (4 tests, 2 échouent sans).
+- [x] **P2-733** (passage 405) Issues de tir accordées au FÉMININ (water-polo féminin : « Ratée », « Manquée », « Bloquée »,
+  « Parée », « Marquée », « Sauvée », « Repoussée », « Cadrée », « Non cadrée », « Non marquée ») et « Loupé », « Foiré »,
+  « Pas de but », « Non réussi » : avant « issue de tir inconnue » (sans la raison, et le tir non marqué rejeté n'était
+  pas compté dans l'avertissement P1-716). FAIT : `app_bridge._masculine_issue` (mot en « -ee » ramené au masculin
+  SEULEMENT si la forme masculine est une issue connue ; « ratee » reste l'issue canonique d'une PASSE ratée, lue « rate »
+  sur un tir via `_qualified_shot_issue`) ; « loupe », « foire », « ratee » ambiguës (arrêté ou hors cadre ?).
+  Sans ambiguïté -> lue (Bloquée = contre, Parée = arret, Non cadrée = hors_cadre) ; ambiguë -> refusée AVEC sa raison.
+  `tests/test_analytics_import_feminine_issues_p2_733.py` (23 tests, 20 échouent sans).
 - [x] **P2-732** (passage 404) Même pré-lecture pour les FEUILLES DE TOTAUX PAR JOUEUSE d'une période chacune, sans
   période déclarée : l'import ignorait les lignes qui se contredisent (« déjà présente … avec des valeurs différentes »)
   et ne le disait qu'après l'envoi. `analytics/app_bridge.box_sheets_needing_period` (même tri `_box_sheets_for_questions`,
@@ -13195,3 +13211,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : P3-1 (aplatissement de la chaîne capture_turbo par étapes), sonde de l'import sur la page de codage.
+
+
+### 2026-12-20 ~08:40–09:30 UTC (passage 405)
+- Audit : CI de main verte (5661749) au départ. Aucun item marqué EN COURS ; aucune branche `agent/*` du passage 404 non
+  fusionnée. P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde Chromium 390 px de l'import depuis la page de codage (suggestion du passage 404) : parcours juste, aucune erreur JS.
+  Note pour la prochaine sonde : `page.click('text=Importer et voir le rapport')` clique le message d'aide (#saveinfo),
+  viser `button:has-text(...)`.
+- **P2-733** : issues de tir au féminin / « loupé » / « pas de but » lues ou refusées avec leur raison.
+- **P2-734** : « Ajouter au codage » garde les lignes rejetées de l'import précédent (rappel + réussite surestimée).
+- Tests : 27 ajoutés ; ciblés import / stats / codage / analytics : 1395 passés, 22 ignorés ; suite complète locale
+  (voir ci-dessous) ; CI GitHub sur `agent/p2-734` avant main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : autres mots d'issue (pertes, fautes) au féminin / variantes, le compteur « N événements retenus » d'un import
+  « Ajouter » (compte le codage existant : dire « N importés, total M »), P3-1.
