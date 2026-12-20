@@ -121,7 +121,7 @@ def half_pool_svg(shots, pool, colour, w=360, depth_max=12.0):
     return ''.join(out)
 
 
-def heatmap_svg(grid, pool, colour, w=520):
+def heatmap_svg(grid, pool, colour, w=520, attack=None):
     ny, nx = grid.shape
     s = w / pool.length
     h = pool.width * s
@@ -135,8 +135,14 @@ def heatmap_svg(grid, pool, colour, w=520):
     lines = ''.join(f'<line x1="{x*s:.1f}" x2="{x*s:.1f}" y1="0" y2="{h:.1f}" stroke="{c}" stroke-dasharray="4 3"/>'
                     for x, c in ((2, '#ec4647'), (5, '#f2a600'), (6, '#0aac23'), (pool.length / 2, 'var(--text2)'),
                                  (pool.length - 6, '#0aac23'), (pool.length - 5, '#f2a600'), (pool.length - 2, '#ec4647')))
+    arrow = ''
+    if attack in ('droite', 'gauche'):   # sens d'attaque de l'équipe (but attaqué)
+        x0, x1 = (w * .38, w * .62) if attack == 'droite' else (w * .62, w * .38)
+        arrow = (f'<line x1="{x0:.0f}" x2="{x1:.0f}" y1="{h-8:.0f}" y2="{h-8:.0f}" stroke="var(--text2)" stroke-width="1.5"/>'
+                 f'<path d="M{x1:.0f},{h-8:.0f}l{-6 if attack=="droite" else 6},-4v8z" fill="var(--text2)"/>'
+                 f'<text x="{w/2:.0f}" y="{h-12:.0f}" text-anchor="middle">attaque</text>')
     return (f'<svg viewBox="0 0 {w} {h:.0f}" width="100%"><rect width="{w}" height="{h:.0f}" fill="var(--water)" rx="4"/>'
-            f'{"".join(cells)}{lines}</svg>')
+            f'{"".join(cells)}{lines}{arrow}</svg>')
 
 
 def score_timeline_svg(S, w=720, h=180):
@@ -297,7 +303,7 @@ def insights(S, spatial=None):
     return out
 
 
-def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None, player_heat=None):
+def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None, player_heat=None, attack=None):
     pool = pool or Pool()
     A, B = S['equipes']['A'], S['equipes']['B']
     meta = meta or {}
@@ -527,7 +533,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                              f'<div class="tile"><div class="k">{E(S["noms"][T])} — sprints ≥1 s (pistes ≥10 s)</div><div class="v">{sum(v["sprints"] for v in tr_)}</div></div>')
         hm = ''
         if heat:
-            hm = '<div class="grid2">' + ''.join(f'<div><h3>Occupation — {E(S["noms"][T])}</h3>{heatmap_svg(heat[T], pool, f"var(--{T})")}</div>' for T in 'AB') + '</div>'
+            hm = '<div class="grid2">' + ''.join(f'<div><h3>Occupation — {E(S["noms"][T])}</h3>{heatmap_svg(heat[T], pool, f"var(--{T})", attack=(attack or {}).get(T))}</div>' for T in 'AB') + '</div>'
         secs.append('<section id="spatial"><h2>Occupation de l\'espace et activité physique</h2>'
                     '<p class="sub">Issu du suivi vidéo (positions converties en mètres). Pistes anonymes : valeurs d\'équipe, pas individuelles. « Distance suivie » = somme des pistes d\'au moins 10 s : sous-estime la distance réelle quand des joueuses sortent du champ ou sont masquées.</p>'
                     + (f'<div class="tiles">{phys}</div>' if phys else '') + hm
@@ -555,7 +561,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             cards[T].append(f'<div class="tile"><div class="k"><b>#{E(n)}</b> {E(nom)}</div>'
                             f'<div style="font-size:12.5px;color:var(--text2)">suivie {a["s"]/60:.1f} min · {a["d"]:.0f} m · '
                             f'{a["d"]/(a["s"]/60):.0f} m/min · v. max {a["vm"]:.1f} m/s · {a["sp"]} sprint(s)</div>'
-                            f'{heatmap_svg(g, pool, f"var(--{T})", w=260)}</div>')
+                            f'{heatmap_svg(g, pool, f"var(--{T})", w=260, attack=(attack or {}).get(T))}</div>')
         if cards['A'] or cards['B']:
             ids_ = [i for i, _ in nav]
             nav.insert(ids_.index('spatial') + 1 if 'spatial' in ids_ else len(nav) - 1, ('fiches', 'Fiches joueuses'))
