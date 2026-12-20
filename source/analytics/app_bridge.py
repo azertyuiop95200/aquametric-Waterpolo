@@ -894,7 +894,11 @@ def _foul_kind_from_issue(clean):
     if issue in COMMITTED_ISSUES or issue in DRAWN_ISSUES:
         return
     kind = _vocab(issue, TYPE_SYNONYMS)
-    if issue in FOUL_ISSUE_EXCLUSION or kind == 'exclusion':
+    if issue in EXCLUSION_PLUS_PENALTY_TYPES:  # P1-743 : faute d'issue « Exclusion + penalty » : les deux fautes
+        clean['type'], clean['issue'], clean['_plus_penalty'] = 'exclusion', '', True
+    elif issue in FOUL_ISSUE_EXCLUSION or kind == 'exclusion':
+        if issue in EXCLUSION_DEFINITIVE_TYPES:  # P1-743 : « faute,Exclusion définitive » (pour le reste du match)
+            _note_head(clean, 'exclusion définitive')
         clean['type'], clean['issue'] = 'exclusion', ''
     elif issue in FOUL_ISSUE_PENALTY or kind == 'penalty_concede':
         clean['type'], clean['issue'] = 'penalty_concede', ''

@@ -84,3 +84,14 @@ def test_actions_after_definitive_exclusion_flagged():
     events, errors = load_events(rows_to_csv(rows))
     flagged = [m for m in checks(events, names={'A': 'Nice', 'B': 'Lille'}) if 'reste du match' in m]
     assert len(flagged) == 1 and 'exclusion définitive' in flagged[0]
+
+
+@pytest.mark.parametrize("issue", ["Exclusion + penalty", "Exclusion et penalty"])
+def test_foul_with_exclusion_plus_penalty_issue_counts_both(issue):
+    rows, errors = _merge("faute", issue)
+    assert errors == [] and sorted(r["type"] for r in rows) == ["exclusion", "penalty_concede"]
+
+
+def test_foul_with_definitive_exclusion_issue_noted():
+    rows, errors = _merge("faute", "Exclusion définitive")
+    assert errors == [] and rows[0]["type"] == "exclusion" and rows[0]["note"].startswith("exclusion définitive")

@@ -218,7 +218,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   offensive. « Avec penalty », « + penalty », type « Exclusion + penalty / et penalty » -> exclusion ET penalty concédé
   (avant : penalty PERDU en silence). « Penalty », « 5m », « Penalty concédé » seuls -> refus expliqué (les deux, ou
   penalty à la place ?). Fichiers : `analytics/app_bridge.py` (`_exclusion_issue_detail`), `events.py`, `consistency.py`,
-  `report.py`. Test : `tests/test_analytics_import_exclusion_detail_p1_743.py`.
+  `report.py`. Test : `tests/test_analytics_import_exclusion_detail_p1_743.py`. Complément : « faute » d'issue
+  « Exclusion + penalty » (les deux) / « Exclusion définitive » (notée) — la 1re version comptait l'exclusion seule.
 - [x] **P1-742** (passage 406, entrées 1/2 « fichier(s) de stats ») Exclusion d'issue « Brutalité » / « Violent action » :
   comptée comme simple exclusion (le penalty de la brutalité perdu) -> type brutalité (exclusion + penalty, comme le type ou
   une faute d'issue « Brutalité »). Exclusion « Double » / « Mutuelle » / « Simultanée » : comptée comme exclusion simple
@@ -13320,7 +13321,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - **P1-743** : voir l'item (définitive / avec remplacement / offensive notés ; exclusion + penalty compté ; « Penalty »
   seul refusé).
 - **P1-744** : penalty concédé d'issue « Brutalité » / « Avec exclusion » (exclusion perdue) ; « Exclusion » seule refusée.
-- Tests : 36 ajoutés ; analytics 1157 passés ; ciblés import / stats / codage (380 fichiers) : 2121 passés, 50 ignorés,
+- Tests : 39 ajoutés ; analytics 1157 passés ; ciblés import / stats / codage (380 fichiers) : 2121 passés, 50 ignorés,
   0 échec (venv Python 3.12 local). CI GitHub sur `agent/p1-743` avant main.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
