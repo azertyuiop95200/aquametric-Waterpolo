@@ -361,12 +361,16 @@ def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=N
             f_ = fins[round(b, 2)]
             iss = {"arrêt": "arret", "contré": "contre", "hors cadre": "hors_cadre"}.get(f_.get("issue"), "arret")
             issue = "tir_rate"
-            # R84d : tireuse = dernière porteuse numérotée de l'équipe dans les 2 s avant le tir (ballon suivi)
+            # R84d : tireuse = porteuse du ballon au moment du tir (si elle a le ballon depuis moins de 8 s)
             tt = f_.get("t_tir", b)
             shooter = ""
+            cur = None          # porteuse au moment du tir (les changements de porteuse sont seuls listés)
             for th, lab in holders:
-                if tt - 2.0 <= th <= tt + 0.2 and (gk_team or {}).get(lab) == T and not str(lab).startswith("G") and _num(lab):
-                    shooter = _num(lab)
+                if th > tt + 0.2:
+                    break
+                cur = (th, lab)
+            if cur and tt - cur[0] <= 8.0 and (gk_team or {}).get(cur[1]) == T and not str(cur[1]).startswith("G"):
+                shooter = _num(cur[1])
             out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(f_.get("t_tir", b))), "equipe": T,
                         "joueur": shooter, "type": "tir", "issue": iss, "situation": "jeu_place",
                         "video_s": f"{f_.get('t_tir', b):.1f}", "x": f_.get("x", ""), "y": f_.get("y", ""),
