@@ -187,6 +187,19 @@ def enrich_quarter(periode, events, rows):
             out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(_t(e))), "equipe": e["equipe"],
                         "joueur": _num(e.get("de")), "type": "passe", "issue": "ratee", "joueur2": "",
                         "video_s": f"{_t(e):.1f}", "note": "vidéo (passe interceptée)"})
+    # R84b : relances de la gardienne = passes (réussies) et pertes sur passe (ratées) dont l'émettrice est la gardienne
+    for e in ev:
+        if not str(e.get("de") or "").startswith("G"):
+            continue
+        if e.get("type") == "passe":
+            iss = "reussie"
+        elif e.get("type") == "perte/interception" and (e.get("vers") or str(e.get("issue") or "") == "interception"):
+            iss = "ratee"
+        else:
+            continue
+        out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(_t(e))), "equipe": e["equipe"],
+                    "joueur": _num(e.get("de")), "type": "relance", "issue": iss, "joueur2": _num(e.get("vers")) if iss == "reussie" else "",
+                    "video_s": f"{_t(e):.1f}", "note": "vidéo (passe de la gardienne)"})
     # passes décisives et position des buts
     shots_v = [e for e in ev if e.get("type") == "tir" and _f(e.get("x_depart_m")) is not None]
     for r in out:
