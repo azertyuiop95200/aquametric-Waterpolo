@@ -43,7 +43,34 @@ def _segments(traj, fps):
     return [idx[a:b] for a, b in zip(cuts[:-1], cuts[1:])]
 
 
-def build_pieces(players, fps, contact_m=CONTACT_M, min_len=2):
+def read_cuts(evidence, w_min=0.9, n_min=2):
+    """R94 : coupes dans une piste là où le numéro lu change franchement (échange de pistes dans une mêlée) :
+    un groupe d'au moins n_min lectures sûres d'un numéro suivi d'un groupe d'au moins n_min lectures sûres d'un
+    autre numéro (une réponse de l'utilisatrice compte comme un groupe) -> coupe au milieu. {pid: [k, ...]}."""
+    by = {}
+    for ev in evidence or []:
+        num, pid, w = ev.get("numero"), ev.get("pid"), float(ev.get("poids", 0.0))
+        if pid is None or not isinstance(num, (int, np.integer)) or w < w_min:
+            continue
+        by.setdefault(pid, []).append((int(ev["k"]), int(num), w))
+    cuts = {}
+    for pid, rs in by.items():
+        rs.sort()
+        groups = []          # [num, k_first, k_last, count, strong]
+        for k, num, w in rs:
+            if groups and groups[-1][0] == num:
+                g = groups[-1]
+                g[2] = k; g[3] += 1; g[4] = g[4] or w >= 2.5
+            else:
+                groups.append([num, k, k, 1, w >= 2.5])
+        solid = [g for g in groups if g[3] >= n_min or g[4]]
+        for g1, g2 in zip(solid[:-1], solid[1:]):
+            if g1[0] != g2[0] and g2[1] > g1[2]:
+                cuts.setdefault(pid, []).append((g1[2] + g2[1]) // 2)
+    return cuts
+
+
+def build_pieces(players, fps, contact_m=CONTACT_M, min_len=2, cuts=None):
     """Morceaux sûrs {id, pid, team, gk, idx (images), xy}."""
     ids = list(players)
     n = len(next(iter(players.values()))["traj"]) if players else 0
@@ -77,7 +104,12 @@ def build_pieces(players, fps, contact_m=CONTACT_M, min_len=2):
                         k = j
                     else:
                         k += 1
-                bounds = [0] + [c for c in cut_at if 0 < c < len(seg)] + [len(seg)]
+                # R94 : coupes demandées (changement franc du numéro lu) tombant dans ce segment
+                for kc in (cuts or {}).get(pid, []):
+                    pos = int(np.searchsorted(seg, kc))
+                    if 0 < pos < len(seg):
+                        cut_at.append(pos)
+                bounds = [0] + sorted({c for c in cut_at if 0 < c < len(seg)}) + [len(seg)]
                 for b0, b1 in zip(bounds[:-1], bounds[1:]):
                     s = seg[b0:b1]
                     if len(s) >= min_len:
@@ -858,7 +890,8 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
        au raccord le moins probable entre les deux lectures, et on recommence. Puis un numéro par joueuse à un
        instant, gardienne 1/13."""
     from scipy.optimize import linear_sum_assignment
-    pieces = build_pieces(players, fps, contact_m)
+    pieces = build_pieces(players, fps, contact_m,
+                          cuts=read_cuts(evidence) if _policy().get("coupe_lectures") else None)
     lp = _link_probs(pieces, fps)
     npc = len(pieces)
     BIG = 1e6
