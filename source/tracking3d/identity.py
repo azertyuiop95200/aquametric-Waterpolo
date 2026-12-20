@@ -865,6 +865,7 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
     C = np.full((2 * npc, 2 * npc), BIG)
     for (a, b), w in lp.items():
         C[a, b] = -np.log(max(w, 1e-6))
+    no_link_p = float(_policy().get("no_link_p", no_link_p))   # R93 : raccords plus exigeants si réglé
     nl = -np.log(no_link_p)
     C[np.arange(npc), npc + np.arange(npc)] = nl          # fin sans suite
     C[npc + np.arange(npc), np.arange(npc)] = nl          # début sans précédent
