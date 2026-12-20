@@ -1132,10 +1132,14 @@ AMBIGUOUS_SHOT_ISSUES = {
     'stoppe': 'arrêté par la gardienne ou contré ?', 'stoppee': 'arrêté par la gardienne ou contré ?',
     # P2-666 : « raté » des feuilles espagnoles / italiennes (« Tiro - Fallado », « Tiro sbagliato »).
     'fallado': 'arrêté ou hors cadre ?', 'sbagliato': 'arrêté ou hors cadre ?',
+    # P2-733 : « loupé » / « foiré » = « raté » (avant : « issue de tir inconnue », sans la raison).
+    'loupe': 'arrêté ou hors cadre ?', 'foire': 'arrêté ou hors cadre ?', 'ratee': 'arrêté ou hors cadre ?',
 }
 # P2-667 : issues ambiguës qui disent seulement « non marqué » (compatibles avec arrêt, hors cadre, contré, poteau).
 _FAILED_SHOT_WORDS = frozenset({'rate', 'manque', 'missed_or_saved', 'echec', 'no_goal', 'non_marque', 'fallado',
-                                'sbagliato'})
+                                'sbagliato', 'loupe', 'foire', 'ratee'})
+# P2-733 : « pas marqué », « pas de but », « non réussi » = « non marqué » (ambigu : arrêté, hors cadre ou contré ?).
+ISSUE_SYNONYMS.update({k: 'non_marque' for k in ('pas_marque', 'pas_de_but', 'non_reussi', 'pas_reussi')})
 PENALTY_KEEPER_ONLY_ISSUES = {'sauve', 'stoppe', 'stoppee', 'repousse'}
 # P2-131 : « 6 on 5 », « 6 vs 5 », « 5 contre 6 », « 4 against 6 » (avant : situation inconnue, ligne rejetée).
 # Même lecture que « 6c5 » / « 6x5 » : plus de joueuses = supériorité, moins = infériorité, autant = égalité (jeu placé).
@@ -1437,6 +1441,8 @@ def _qualified_shot_issue(issue):
     (« Raté » seul reste ambigu et refusé, P2-130)."""
     if issue in ('reussie', 'reussi', 'tir_reussi'):
         return 'but'
+    if issue == 'ratee':  # P2-733 : « Ratée » sur un TIR (« ratee » = passe ratée ailleurs) : « raté », ambigu
+        return 'rate'
     m = re.fullmatch(r'(?:rate|manque|missed|miss|echec|non_marque)_*[(:\-]*_*(.+?)[)_]*', issue or '')
     if m:
         rest = m.group(1).strip('_()-:')
@@ -1449,7 +1455,26 @@ def _qualified_shot_issue(issue):
 def _vocab(value, synonyms):
     # P2-190 : ponctuation finale d'emphase (« Goal! », « Saved. ») ignorée ; « ? » est gardé (doute = rejet).
     key = _norm_name(value).rstrip('!. ').replace(' ', '_')
+    if key not in synonyms and synonyms is ISSUE_SYNONYMS:
+        key = _masculine_issue(key)
     return synonyms.get(key, key)
+
+
+def _known_issue(key):
+    return (key in ISSUE_SYNONYMS or key in SHOT_ISSUES or key in set(ISSUE_SYNONYMS.values()) or key in AMBIGUOUS_SHOT_ISSUES
+            or _qualified_shot_issue(key) != key)
+
+
+def _masculine_issue(key):
+    """P2-733 : issue accordée au féminin (« balle arrêtée » déjà lue ; « Ratée », « Manquée », « Bloquée », « Parée »,
+    « Marquée », « Sauvée », « Non cadrée »… : avant « issue de tir inconnue », sans la raison du refus ni le compte des
+    tirs non marqués rejetés). Chaque mot en « -ee » est ramené au masculin, retenu SEULEMENT si la forme masculine est une
+    issue connue (canonique, synonyme ou ambiguë) : rien n'est inventé, une issue ambiguë reste refusée avec sa raison."""
+    if key in ISSUE_SYNONYMS or 'ee' not in key or key in set(ISSUE_SYNONYMS.values()):
+        return key  # « ratee » est l'issue canonique d'une PASSE ratée : gardée (lue « rate » sur un tir, voir plus bas)
+    tokens = key.split('_')
+    male = '_'.join(t[:-1] if t.endswith('ee') and len(t) > 3 else t for t in tokens)
+    return male if male != key and _known_issue(male) else key
 
 
 def _video_seconds(value):
