@@ -48,6 +48,9 @@ templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templat
 MAX_BODY = 2_000_000
 
 
+# Extensions des fichiers de statistiques lus par l'import (P2-722 : partagé avec POST /matches).
+STATS_FILE_EXTENSIONS = frozenset({".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls", ".ods", ".xml", ".json"})
+
 def _owned_match(match_id: int, request: Request, db: Session) -> tuple[User, Match]:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
@@ -1748,7 +1751,7 @@ async def coding_import(
                                             "Copie le tableau des joueuses dans un tableur (une ligne par joueuse : "
                                             "bonnet, buts/tirs, exclusions…) et enregistre-le en .xlsx ou CSV, "
                                             "ou demande le fichier Excel / CSV à l'organisateur.")
-        if Path(name).suffix.lower() not in {".csv", ".tsv", ".txt", ".xlsx", ".xlsm", ".xls", ".ods", ".xml", ".json"}:
+        if Path(name).suffix.lower() not in STATS_FILE_EXTENSIONS:
             raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx / .xlsm / .xls (Excel), "
                                             ".ods (LibreOffice), .xml "
                                             "(timeline Sportscode / Nacsport) ou .json (liste d'actions) sont acceptés.")

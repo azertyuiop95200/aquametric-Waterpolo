@@ -319,6 +319,13 @@ def premium_create_match(
     # P1-356 : fichiers de statistiques choisis dans le même formulaire que la vidéo (champ « files ») : avant,
     # perdus en silence. Réglages vérifiés AVANT de créer quoi que ce soit (même règle que /stats/import/new).
     stats_files = [f for f in (files or []) if f is not None and (f.filename or "").strip()]
+    # P2-722 : fichier de stats (.csv, .xlsx…) déposé avec les vidéos (glisser-déposer, « Tous les fichiers ») : avant,
+    # refus « Format vidéo non accepté : .csv » et rien n'était créé. Il rejoint désormais les fichiers de stats.
+    from match_stats_routes import STATS_FILE_EXTENSIONS
+    moved = [f for f in (video_file or []) if f is not None and Path(f.filename or "").suffix.lower() in STATS_FILE_EXTENSIONS]
+    if moved:
+        video_file = [f for f in video_file if f not in moved]
+        stats_files += moved
     stats_settings = {}
     if stats_files:
         from analytics.app_bridge import normalize_file_team, normalize_time_column, parse_venue

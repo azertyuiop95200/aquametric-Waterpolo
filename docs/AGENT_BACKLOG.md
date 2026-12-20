@@ -5687,6 +5687,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   anonymes, à vérifier). Rapport portable inchangé (pas de lien vers le site). Test dans
   `tests/test_tracking3d_reuses_match_video_p2_717.py`.
 
+- [x] **P2-722** (passage 400, sonde entrée 2 : vidéo + fichier de stats dans le même champ) Un .csv / .xlsx déposé
+  avec les vidéos du formulaire « Nouvelle analyse » (champ `video_file` : glisser-déposer, « Tous les fichiers ») était
+  refusé (« Format vidéo non accepté : .csv ») et rien n'était créé. FAIT : `premium_create_match` déplace les fichiers
+  aux extensions de stats (`match_stats_routes.STATS_FILE_EXTENSIONS`, partagée avec l'import) vers les fichiers de
+  stats -> match créé, vidéo gardée et analysée, stats importées (`/statistiques?import=1`). Autres formats : refus
+  inchangé. `tests/test_stats_file_among_videos_p2_722.py` (3).
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-712** (passage 395) Échec ponctuel en CI (passage 394) de `test_youtube_player_stall_p1_296::
   test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie` (`stallPauseCount` 3 au lieu de 1) : analysé — le JS testé et
