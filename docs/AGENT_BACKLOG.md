@@ -13843,3 +13843,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : même relecture Chromium d'un import réel pour d'autres combinaisons (fichiers par période q1…q4 + tableau
   d'équipes par période, classeur .xlsx à plusieurs feuilles actions + totaux), P3-1.
+
+
+### 2026-12-20 ~22:40–23:30 UTC (passage 419)
+- Audit : CI de main verte (2d37322). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde suggérée au passage 418 (fichiers par période q1…q4 + tableaux d'équipes par période ; classeur .xlsx à
+  plusieurs feuilles actions + totaux), via TestClient. VRAIS défauts trouvés : tableaux d'équipes de période au même
+  score réunis comme LE tableau du match ; période déclarée refusée (400) dès qu'il y a des actions ; feuille
+  « Équipes » d'un classeur actions + équipes perdue sans un mot ; feuilles d'équipes / par joueuse « Q1…Q4 » d'un
+  classeur impossibles à déclarer (et 4 feuilles par joueuse de période prises pour la feuille du match).
+- **P2-798** périodes déclarées des tableaux d'équipes acceptées avec les actions (somme P1–P4, contrôle par période,
+  heuristique « somme = score codé ») ; **P2-799** feuille d'équipes d'un classeur enregistrée ; **P2-800** /
+  **P2-803** pré-lecture : question de période posée aussi à côté des actions ; **P2-801** feuilles d'équipes Q1…Q4
+  d'un classeur additionnées ; **P2-802** aide périmée de la page résultat ; **P2-804** feuilles par joueuse Q1…Q4.
+- Tests : 13 ajoutés (3 fichiers neufs + 1 cas), 2 assertions de comportement voulu changé mises à jour (P2-731,
+  P2-491, documentées). Ciblés locaux (Python 3.12, 158 à 379 fichiers par lot) : 0 échec. CI GitHub VERTE sur
+  `agent/p2-798`, `agent/p2-800`, `agent/p2-802`, `agent/p2-803`, `agent/p2-804` -> main en avance rapide.
+- NB : une avance de main (b68ec9c) a embarqué P2-799 avant la fin de sa CI (commit fait sur la branche p2-798) ;
+  rattrapé par la CI verte de p2-800 qui le contient. Toujours pousser le SHA exact vérifié.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : relecture Chromium du formulaire « Nouvelle analyse » avec la question de période (P2-800/803) affichée
+  pour des fichiers d'actions + tableaux, feuilles de classeur au nom ambigu (« Equipes P1 ») pour les feuilles par
+  joueuse (aucune consigne dite aujourd'hui), P3-1.
