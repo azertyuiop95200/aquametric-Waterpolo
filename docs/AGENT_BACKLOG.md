@@ -12950,11 +12950,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : P1-716 (b) (tir « non marqué » compté comme tentative, cadrage partiel).
 
 
-### 2026-12-20 ~01:40– UTC (passage 398)
+### 2026-12-20 ~01:40–02:05 UTC (passage 398)
 - Audit : CI de main verte (0700ff0). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
   P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
 - **P1-716 (b)** : réussite au tir marquée surestimée sur place (Comparatif + Points clés) avec la valeur corrigée.
 - **P1-716 (c)** : idem pour la réussite individuelle des tireuses concernées (note au-dessus du tableau des joueuses).
 - Tests : 4 ajoutés, 1 complété (dict de `rejected_shots` avec les bonnets) ; ciblés rapport / import (134 + 8 passés) ;
-  suite complète : CI GitHub sur `agent/p1-716b`.
+  suite complète : CI GitHub sur `agent/p1-716b` VERTE (ef07787) -> main. Local : 604 tests import / stats passés.
+- Vérifié : multi-fichiers sans colonne `equipe` (équipe déclarée) -> tirs rejetés bien attribués à l'équipe (pas « ? »).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : nouvelle sonde de bout en bout (entrée YouTube ou vidéo multi-parties) pour trouver des lacunes, P3-1.
