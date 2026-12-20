@@ -2208,13 +2208,22 @@ for _src, _dst in (({'periyot': 'periode', 'ceyrek': 'periode', 'takim': 'equipe
         _dst.setdefault(_k, _v)
 
 
+# P2-757 : bonnet de la passeuse décisive (« assist: {number: 8} » -> colonne « assist number ») : avant, colonne non
+# lue et la passe décisive perdue ; à côté d'une colonne « assist » (nom), le bonnet l'emporte (même règle que P1-54).
+ASSIST_CAP_HEADERS = ('assist_number', 'assist_num', 'assist_no', 'assist_cap', 'assist_#', 'assist_shirt',
+                      'assist_jersey', 'assist_cap_number', 'assisted_by_number', 'assisted_by_cap',
+                      'assist_player_number', 'assist_player_cap', 'numero_passeuse', 'numero_passeur',
+                      'bonnet_passeuse', 'bonnet_passeur', 'passeuse_numero', 'passeur_numero', 'passeuse_bonnet',
+                      'passeur_bonnet')
+HEADER_SYNONYMS.update({h: 'joueur2' for h in ASSIST_CAP_HEADERS})
 _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
                 'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
                 'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta', 'touca', 'numero_da_touca',
                 'broj', 'broj_kape', 'kapa', 'sapka', 'sapkaszam', 'cislo', 'cislo_hrace', 'cepicka', 'casca',
                 'czepek', 'numer_czepka', 'bone', 'bone_no', 'forma_no',
                 'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number',
-                'jersey', 'jersey_#', 'jersey_number', 'jersey_no', 'shirt_#', 'shirt_no')  # P2-449
+                'jersey', 'jersey_#', 'jersey_number', 'jersey_no', 'shirt_#', 'shirt_no',  # P2-449
+                *ASSIST_CAP_HEADERS)  # P2-757
 
 
 # P2-241 : « Side » (équipe) et « Play type » (action) traités aussi en dernier : jamais à la place d'une vraie colonne
@@ -2906,6 +2915,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     # « oui » / « non » / « true » devenaient une PASSEUSE (passe décisive créditée à « non » dans le tableau des
     # joueuses). Un mot drapeau n'est jamais une joueuse ; « 0 » / « 1 » seulement si toute la colonne est 0 / 1.
     j2_raw = mains.get('joueur2')
+    # P2-757 : « assist: {name, number} » -> le bonnet identifie la passeuse, le nom est gardé comme nom de la passeuse.
+    j2_name_raw = next((raw for raw, key in header.items() if key not in COLS and HEADER_SYNONYMS.get(key) == 'joueur2'
+                        and key not in RECEIVER_HEADERS), None) if (
+        j2_raw and _canon_header(j2_raw) in ASSIST_CAP_HEADERS) else None
     j2_values = [(rec.get(j2_raw) or '').strip() for rec in records] if j2_raw else []
     j2_values = [v for v in j2_values if v]
     j2_digit_flags = bool(j2_values) and all(v in ('0', '1') for v in j2_values) and '0' in j2_values
@@ -2935,7 +2948,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
                        and (raw not in flag_raws or raw in unread_penalty)
                        and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
-                       and raw not in min_sec_raws and key not in SUBTYPE_HEADERS)
+                       and raw not in min_sec_raws and key not in SUBTYPE_HEADERS and raw != j2_name_raw)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -3128,6 +3141,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if not clean['nom_gardienne']:
             clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
         clean['_nom_joueur2'] = split_cap_name(clean['joueur2'])[1]  # P2-237 : passeuse « Durand (4) » -> nom gardé
+        named = ' '.join(str(r.get(j2_name_raw) or '').split()) if j2_name_raw and clean['joueur2'] else ''
+        if named and not clean['_nom_joueur2'] and not named.isdigit() and not _PLACEHOLDER.fullmatch(named):
+            clean['_nom_joueur2'] = named  # P2-757
         for key in ('joueur', 'joueur2', 'gardienne'):
             clean[key] = _cap_label(clean[key])
         if _cap_label(clean['nom']) == clean['joueur'] or clean['nom'] == clean['joueur']:

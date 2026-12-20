@@ -3609,6 +3609,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-757** (passage 409, entrées 1/2, JSON et CSV) Bonnet de la passeuse décisive dans un objet (« assist: {number:
+  8} » -> colonne « assist number ») ou une colonne « Assist number / Numéro passeuse » : avant, colonne non lue et la
+  passe décisive PERDUE. `app_bridge.ASSIST_CAP_HEADERS` (dans `_CAP_HEADERS` : à côté d'une colonne « assist » de noms,
+  le bonnet l'emporte et le nom devient `nom_joueur2`). Objet JSON de 2e niveau (« assist: {player: {number: 8}} ») :
+  avant perdu SANS mention, maintenant listé non lu « assist player [objet] ». `tests/test_json_assist_cap_p2_757.py` (4).
 - [x] **P2-755** (passage 409, JSON) Étiquette seule qui CONTREDIT l'issue écrite (« result: saved, tags: [Goal] »,
   « duel lost, tags: [Won] ») : avant (P2-748), l'arrêt écrit gardé et l'étiquette listée non lue sans que la
   contradiction soit signalée ; maintenant action refusée avec la raison (jamais tranché, l'étiquette ne remplace jamais

@@ -107,7 +107,11 @@ def _flatten(item):
             pairs = [(key, value)]
         for name, val in pairs:
             if isinstance(val, dict):
-                continue  # deuxième niveau : métadonnées, pas lu
+                # deuxième niveau : pas lu. P2-757 : listé non lu (avant, perdu sans le dire : « assist: {player:
+                # {number: 8}} » -> passe décisive perdue, aucune mention).
+                if any(v not in (None, '', [], {}) for v in val.values()):
+                    out[f'{name} [objet]'] = 'non lu'
+                continue
             if isinstance(val, list):
                 simple = [_scalar(v) for v in val if not isinstance(v, (dict, list)) and _scalar(v)]
                 simple = list(dict.fromkeys(simple))
