@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-771** (passage 412, entrées 1/2) « Dupont 7 » (nom PUIS nombre, sans marque) : avant, joueuse « Dupont 7 »
+  comptée à part de « 7 Dupont » sans aucune mention (buts / tirs éclatés). Maintenant reliée au bonnet 7 SEULEMENT si
+  le bonnet 7 de la même équipe porte ce nom ailleurs dans l'import (conflit listé « à vérifier ») ; sinon gardée à
+  part et signalée « bonnet N ? Non deviné ». `app_bridge._join_name_number_players` ;
+  `tests/test_name_then_number_p2_771.py` (6, 4 échouent sans le correctif).
 - [x] **P2-770** (passage 411, entrées 1/2) Colonne « nom gardienne » écrite « (13) Martin » : avant, lue comme un
   bonnet seul (nom perdu ; bonnet 13 contradictoire avec la colonne gardienne 1 écarté sans mention). Maintenant
   « (1) Martin » à côté du bonnet 1 -> nom Martin, gardienne vide -> bonnet 1 + nom, contradiction -> note « à vérifier ».

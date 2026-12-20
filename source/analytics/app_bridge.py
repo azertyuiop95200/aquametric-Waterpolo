@@ -4481,12 +4481,52 @@ def _unify_name_only_spellings(kept, roster, conflicts):
                          "autre ordre ou une autre casse, une seule joueuse, à vérifier")
 
 
+# P2-771 : « Dupont 7 » (nom PUIS nombre, sans marque « # » / parenthèses) : nombre = bonnet ? âge ? rang ? Jamais deviné
+# seul (P1-153). Avant : joueuse « Dupont 7 » comptée à part de « 7 Dupont » sans aucune mention (buts éclatés).
+_NAME_NUMBER = re.compile(r'^(?P<name>[^\W\d_][\w\'’ .-]*?)\s+0*(?P<cap>\d{1,2})$')
+
+
+def _join_name_number_players(kept, roster, conflicts):
+    """P2-771 : « Dupont 7 » relié au bonnet 7 SEULEMENT si le bonnet 7 de la même équipe porte le nom « Dupont »
+    ailleurs dans l'import ; sinon compté à part, signalé « à vérifier » (rien n'est deviné)."""
+    other = {'A': 'B', 'B': 'A'}
+    joined, unread = {}, set()
+    for row in kept:
+        team = str(row.get('equipe', '')).upper()
+        if team not in other:
+            continue
+        mate_team = (team if row.get('type') in ('tir', 'passe')
+                     else other[team] if row.get('type') in ('exclusion', 'penalty_concede') else None)
+        for field, side in (('joueur', team), ('gardienne', other[team]), ('joueur2', mate_team)):
+            player = str(row.get(field) or '').strip()
+            m = _NAME_NUMBER.match(player) if side else None
+            if not m or (side, player) in roster:
+                continue
+            cap = str(int(m.group('cap')))
+            known = roster.get((side, cap))
+            if 1 <= int(cap) <= 15 and known and person_key(known) == person_key(m.group('name')):
+                row[field] = cap
+                joined[(side, player)] = cap
+            else:
+                unread.add((side, player, cap))
+    if conflicts is None:
+        return
+    for (side, player), cap in sorted(joined.items()):
+        conflicts.append(f"« {player[:40]} » (équipe {side}) relié au bonnet {cap}, qui porte ce nom ailleurs dans "
+                         "l'import — une seule joueuse, à vérifier")
+    for side, player, cap in sorted(unread):
+        conflicts.append(f"« {player[:40]} » (équipe {side}) : nom suivi d'un nombre sans marque — bonnet {cap} ? "
+                         "Non deviné, compté comme une joueuse à part, à vérifier (écrire « #" + cap + " » ou "
+                         "« (" + cap + ") » pour le bonnet)")
+
+
 def _join_name_only_players(kept, roster, conflicts):
     """P1-470 : une joueuse désignée par son NOM seul dans un fichier (journal sans bonnet, P1-153 / P2-464) et par bonnet
     + même nom dans un autre : avant, deux lignes dans le tableau des joueuses (« Dupont » 1 but, « #7 Dupont » 1 tir),
     ses statistiques coupées en deux. Le nom est relié au bonnet quand UN SEUL bonnet de l'équipe porte ce nom (sinon
     rien n'est deviné, signalé) ; chaque rapprochement est listé « à vérifier »."""
     _unify_name_only_spellings(kept, roster, conflicts)
+    _join_name_number_players(kept, roster, conflicts)
     by_name = {}
     for (team, cap), name in roster.items():
         if name and any(ch.isdigit() for ch in str(cap)):
