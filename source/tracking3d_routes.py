@@ -1013,7 +1013,7 @@ async def identity_diag(job_id: int, request: Request, db: Session = Depends(get
         if kk is None:
             out.append({"attendu": lab, "affiche": None, "raison": "pas de position"})
             continue
-        want.setdefault(f_start + k * stride, []).append((len(out), float(tr[kk, 0]), float(tr[kk, 1]), lab))
+        want.setdefault(f_start + k * stride, []).append((len(out), float(tr[kk, 0]), float(tr[kk, 1]), lab, str(j)))
         out.append({"attendu": lab, "affiche": None, "raison": "pas de joueuse proche"})
     with open(d / "trajectoires.csv", encoding="utf-8", newline="") as fh:
         rows = {}
@@ -1022,7 +1022,11 @@ async def identity_diag(job_id: int, request: Request, db: Session = Depends(get
             if f_ in want:
                 rows.setdefault(f_, []).append(r_)
     for f_, lst in want.items():
-        for i, x, y, lab in lst:
+        for i, x, y, lab, pid in lst:
+            same = [r_ for r_ in rows.get(f_, []) if str(r_.get("id")) == pid]
+            if same:          # même piste (identifiant conservé par la relecture)
+                out[i] = {"attendu": lab, "affiche": same[0]["joueuse"], "equipe": same[0]["equipe"], "d_m": 0.0, "piste": pid}
+                continue
             cand = [(np.hypot(float(r_["x_m"]) - x, float(r_["y_m"]) - y), r_) for r_ in rows.get(f_, [])]
             if cand:
                 dist, best = min(cand, key=lambda t: t[0])
