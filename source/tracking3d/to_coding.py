@@ -317,14 +317,25 @@ def attack_phases(traj_rows, names, events, length=25.0, margin=2.0, min_s=3.0):
     return merged
 
 
-def possessions_from_phases(periode, phases, events, gt):
+def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=None):
     """Une phase d'attaque = une possession ; son issue vient des événements de la phase (+ 2 s) :
-    but > penalty obtenu > exclusion obtenue > tir raté > perte (dernière phase : fin de période)."""
+    but > penalty obtenu > exclusion obtenue > tir raté > perte (dernière phase : fin de période).
+    R82g : tir non vu. Une attaque d'au moins 10 s qui se termine sans tir vu, et dont le ballon passe ensuite à la
+    gardienne qui défendait (dans les 5 s), s'est terminée par un tir (arrêt ou renvoi de la gardienne) : un tir
+    « déduit » est codé (issue arrêt, gardienne en poste), sans position."""
     out = []
+    holders = holders or []
     for i, (a, b, T) in enumerate(phases):
         o = "B" if T == "A" else "A"
         inside = [e for e in events if a - 1.0 <= _t(e) <= b + 2.0]
         issue = "fin_periode" if i == len(phases) - 1 else "perte"
+        hidden = None
+        if (b - a) >= 10.0 and not any(e.get("type") in ("tir", "exclusion", "penalty (faute)") for e in inside):
+            for t, lab in holders:
+                if b - 2.0 <= t <= b + 5.0 and lab:
+                    if str(lab).startswith("G") and (gk_team or {}).get(lab) == o:
+                        hidden = (t, lab)
+                    break
         if any(e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T for e in inside):
             issue = "but"
         elif any(e.get("type") == "penalty (faute)" and e.get("equipe") == o for e in inside):
@@ -333,6 +344,12 @@ def possessions_from_phases(periode, phases, events, gt):
             issue = "exclusion_obtenue"
         elif any(e.get("type") == "tir" and e.get("equipe") == T for e in inside):
             issue = "tir_rate"
+        elif hidden is not None:
+            issue = "tir_rate"
+            out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(b)), "equipe": T, "joueur": "",
+                        "type": "tir", "issue": "arret", "situation": "jeu_place", "video_s": f"{b:.1f}",
+                        "gardienne": _num(hidden[1]),
+                        "note": "tir déduit (fin d'attaque, la gardienne récupère le ballon)"})
         sit = ""
         if i > 0 and a - phases[i - 1][1] < 7.0 and phases[i - 1][2] == o and (b - a) < 12.0 \
                 and issue in ("but", "tir_rate", "exclusion_obtenue", "penalty_obtenu"):
@@ -457,7 +474,13 @@ def match_coding(quarters, names=None, offsets=None):
             base = [r for r in base if not (r.get("type") in ("perte", "interception") or
                                             (r.get("type") == "passe" and r.get("issue") == "ratee")) or
                     confirmed(r if r.get("type") != "interception" else dict(r, equipe="B" if r["equipe"] == "A" else "A"))]
-            base += possessions_from_phases(per, phases, evs, gt)
+            holders = q[4] if len(q) > 4 else None
+            gk_team = {}
+            letter = {v: k for k, v in (names or {}).items()}
+            for pj in ((resume or {}).get("joueuses") or []):
+                if str(pj.get("joueuse") or "").startswith("G"):
+                    gk_team[pj.get("joueuse")] = letter.get(pj.get("equipe"))
+            base += possessions_from_phases(per, phases, evs, gt, holders, gk_team)
         if traj:
             locate_goals(base, traj, names, evs)
         if offsets and per in offsets:

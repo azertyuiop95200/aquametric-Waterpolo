@@ -480,7 +480,21 @@ def _coding_for_match(db, m):
                     traj = [r for r in _csv.DictReader(fh) if int(float(r.get("frame") or 0)) % 12 == 0]
         except OSError:
             traj = None
-        quarters.append((per, events, resume, traj))
+        holders = []
+        try:      # R82g : porteuse du ballon (fin d'attaque : la gardienne récupère-t-elle le ballon ?)
+            import csv as _csv
+            bf = _dir(job) / "resultats" / "ballon.csv"
+            if bf.exists():
+                with open(bf, encoding="utf-8", newline="") as fh:
+                    last = None
+                    for r in _csv.DictReader(fh):
+                        lab = r.get("porteuse") or ""
+                        if lab and lab != last:
+                            holders.append((float(r.get("t_s") or 0), lab))
+                        last = lab or last
+        except (OSError, ValueError):
+            holders = []
+        quarters.append((per, events, resume, traj, holders))
     quarters.sort(key=lambda t: t[0])
     from tracking3d.to_coding import tracking_for_report
     names = {"A": m.team_a_name, "B": m.team_b_name}
