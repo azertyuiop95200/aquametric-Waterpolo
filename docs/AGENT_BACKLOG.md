@@ -3605,6 +3605,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-755** (passage 409, JSON) Étiquette seule qui CONTREDIT l'issue écrite (« result: saved, tags: [Goal] »,
+  « duel lost, tags: [Won] ») : avant (P2-748), l'arrêt écrit gardé et l'étiquette listée non lue sans que la
+  contradiction soit signalée ; maintenant action refusée avec la raison (jamais tranché, l'étiquette ne remplace jamais
+  l'issue écrite). Étiquette qui répète l'issue écrite (« result: saved, tags: [Saved] ») : plus listée non lue. Étiquette
+  hors issue (« Shot » sur une passe, situation déjà écrite) : comportement antérieur (colonne listée non lue).
+  `json_events._single_tag_against_written` ; `tests/test_json_single_tag_contradiction_p2_755.py` (3) ; le dernier cas de
+  `test_json_single_tag_p2_748.py` attend désormais le refus (plus strict, l'issue écrite n'est toujours jamais remplacée).
 - [x] **P2-754** (passage 409, entrées 1/2, JSON et CSV) Drapeaux d'issue PROPRES AU TIR (« saved / isSaved », « blocked »,
   « hitPost / woodwork », « offTarget / wide », « onTarget / cadré ») : avant, colonne listée non lue — tir « saved: true »
   sans issue rejeté, « result: goal, saved: true » compté BUT sans contradiction signalée. Maintenant

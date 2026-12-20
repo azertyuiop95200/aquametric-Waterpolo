@@ -28,5 +28,7 @@ def test_unknown_single_tag_stays_an_unread_column_never_rejects():
 
 
 def test_single_tag_that_cannot_be_placed_never_overrides_the_written_issue():
+    # P2-755 : la contradiction (arrêt écrit, étiquette « but ») est maintenant refusée, jamais tranchée ; l'issue écrite
+    # n'est toujours jamais remplacée par l'étiquette.
     rows, errors, conflicts = _read(type='shot', result='saved', tags=['Goal'])
-    assert rows == [('tir', 'arret')] and any('« tags »' in c for c in conflicts)
+    assert ('tir', 'but') not in rows and rows == [] and 'contredit' in errors[0]

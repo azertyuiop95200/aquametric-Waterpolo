@@ -197,9 +197,40 @@ def _split_tags(line, names=()):
     (name, tags), = lists.items()
     problem = _place_tags(line, names, name, tags)
     if problem and len(tags) == 1:
+        written = _single_tag_against_written(line, names, tags[0])
+        if written is True:
+            return None  # P2-755 : étiquette qui répète la valeur écrite (« result: saved, tags: [Saved] »)
+        if written:
+            return name, tags, '', written
         line[name] = tags[0]  # P2-748 : étiquette seule non rangeable : colonne simple comme avant (listée non lue)
         return None
     return problem
+
+
+def _single_tag_against_written(line, names, tag):
+    """P2-755 : étiquette seule (« tags: [Goal] ») dont toutes les colonnes possibles sont déjà écrites : True si elle
+    répète une valeur écrite, un message si elle les contredit toutes (« result: saved, tags: [Goal] » : avant, l'arrêt
+    écrit gardé et l'étiquette « but » listée non lue sans que la contradiction soit signalée), None sinon."""
+    from analytics.app_bridge import ISSUE_SYNONYMS, SITUATION_SYNONYMS, TYPE_SYNONYMS, _header_map, _vocab
+    groups = _tag_groups(tag)
+    if 'issue' not in groups:
+        return None  # seule l'ISSUE contredite est refusée (une étiquette « Shot » sur une passe reste non lue)
+    groups = ['issue'] + [g for g in groups if g != 'issue']
+    roles = _header_map([k for k in line if not isinstance(k, tuple)])
+    vocab = {'type': TYPE_SYNONYMS, 'issue': ISSUE_SYNONYMS, 'situation': SITUATION_SYNONYMS}
+    seen = []
+    for group in groups:
+        values = [str(v) for k, v in line.items() if not isinstance(k, tuple) and v and roles.get(k) == group]
+        if not values:
+            if group == 'issue':
+                return None
+            continue
+        if any(_vocab(v, vocab[group]) == _vocab(tag, vocab[group]) for v in values):
+            return True
+        seen.append((group, values[0]))
+    group, value = seen[0]
+    return (f"étiquette « {tag[:20]} » contredit l'issue « {value[:20]} » écrite dans l'action : "
+            f"laquelle est juste ?")
 
 
 def _place_tags(line, names, name, tags):
@@ -475,6 +506,10 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
     sit_col = sit_cols[0] if sit_cols else 'situation'
     for number, item, (line, clash) in flat:
         clash = clash or _split_tags(line, names)
+        if clash and len(clash) > 3:
+            if rejects is not None:
+                rejects.append(f"{number} : {clash[3]} — à corriger dans l'export")
+            continue
         if clash:
             if rejects is not None:
                 why = f" : {clash[2]}" if len(clash) > 2 else ''
