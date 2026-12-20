@@ -317,7 +317,7 @@ def attack_phases(traj_rows, names, events, length=25.0, margin=2.0, min_s=3.0):
     return merged
 
 
-def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=None):
+def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=None, fins=None):
     """Une phase d'attaque = une possession ; son issue vient des événements de la phase (+ 2 s) :
     but > penalty obtenu > exclusion obtenue > tir raté > perte (dernière phase : fin de période).
     R82g : tir non vu. Une attaque d'au moins 10 s qui se termine sans tir vu, et dont le ballon passe ensuite à la
@@ -344,6 +344,14 @@ def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=N
             issue = "exclusion_obtenue"
         elif any(e.get("type") == "tir" and e.get("equipe") == T for e in inside):
             issue = "tir_rate"
+        elif fins and (round(b, 2) in fins) and fins[round(b, 2)].get("tir") and fins[round(b, 2)].get("equipe") == T:
+            f_ = fins[round(b, 2)]
+            iss = {"arrêt": "arret", "contré": "contre", "hors cadre": "hors_cadre"}.get(f_.get("issue"), "arret")
+            issue = "tir_rate"
+            out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(f_.get("t_tir", b))), "equipe": T,
+                        "joueur": "", "type": "tir", "issue": iss, "situation": "jeu_place",
+                        "video_s": f"{f_.get('t_tir', b):.1f}", "x": f_.get("x", ""), "y": f_.get("y", ""),
+                        "note": f"tir retrouvé (ballon relu à pleine cadence : {f_.get('preuve', '')})"})
         elif hidden is not None:
             issue = "tir_rate"
             out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(b)), "equipe": T, "joueur": "",
@@ -480,7 +488,8 @@ def match_coding(quarters, names=None, offsets=None):
             for pj in ((resume or {}).get("joueuses") or []):
                 if str(pj.get("joueuse") or "").startswith("G"):
                     gk_team[pj.get("joueuse")] = letter.get(pj.get("equipe"))
-            base += possessions_from_phases(per, phases, evs, gt, holders, gk_team)
+            fins = q[5] if len(q) > 5 else None
+            base += possessions_from_phases(per, phases, evs, gt, holders, gk_team, fins)
         if traj:
             locate_goals(base, traj, names, evs)
         if offsets and per in offsets:
@@ -538,3 +547,13 @@ def tracking_for_report(quarters, names, length=25.0, width=20.0):
     tracking = {"frames": frames, "tracks": tracks, "attack": attack or {"A": "droite", "B": "gauche"},
                 "mi_temps_s": mid, "quality": {"source": "suivi 3D AquaMetric", "images": len(frames)}}
     return tracking, offsets
+
+
+def unexplained_ends(phases, events, min_len=8.0):
+    """Fins d'attaque (≥ min_len s) sans tir, but, exclusion ni penalty vus : instants (s vidéo) à relire."""
+    out = []
+    for i, (a, b, T) in enumerate(phases[:-1]):
+        inside = [e for e in events if a - 1.0 <= _t(e) <= b + 2.0]
+        if (b - a) >= min_len and not any(e.get("type") in ("tir", "exclusion", "penalty (faute)") for e in inside):
+            out.append((round(b, 2), T))
+    return out

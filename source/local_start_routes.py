@@ -494,7 +494,14 @@ def _coding_for_match(db, m):
                         last = lab or last
         except (OSError, ValueError):
             holders = []
-        quarters.append((per, events, resume, traj, holders))
+        fins = {}
+        try:      # R82h : fins d'attaque relues à pleine cadence (tâche de nuit) : tirs retrouvés
+            ff = _dir(job) / "resultats" / "fins_possession.json"
+            if ff.exists():
+                fins = {round(float(k), 2): v for k, v in json.loads(ff.read_text(encoding="utf-8")).items()}
+        except (OSError, ValueError):
+            fins = {}
+        quarters.append((per, events, resume, traj, holders, fins))
     quarters.sort(key=lambda t: t[0])
     from tracking3d.to_coding import tracking_for_report
     names = {"A": m.team_a_name, "B": m.team_b_name}
@@ -502,6 +509,87 @@ def _coding_for_match(db, m):
     text, rows = match_coding(quarters, names, offsets)
     _coding_for_match.tracking = tracking
     return text, rows
+
+
+_FINS = {}
+
+
+@router.post("/analyser/match/{match_id}/relire-fins-attaque")
+def reread_attack_ends(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """R82h : relit le ballon à 30 i/s autour de chaque fin d'attaque sans tir vu (3 s avant, 2 s après) pour
+    retrouver les tirs cachés et leur issue (trajet fin du ballon + joueuses au ballon). Tâche de fond ;
+    écrit resultats/fins_possession.json par quart-temps. GET .../relire-fins-attaque pour l'état."""
+    import pickle
+    import threading
+    import numpy as np
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    if _FINS.get(match_id, {}).get("etat") == "en cours":
+        return _FINS[match_id]
+    _coding_for_match(db, m)        # vérifie que tout se lit
+    st = _FINS[match_id] = {"etat": "en cours", "fait": 0, "total": 0, "tirs": 0}
+    ids = json.loads(m.job_ids_json or "[]")
+    jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
+    names = {"A": m.team_a_name, "B": m.team_b_name}
+
+    def work():
+        try:
+            from match_report import read_quarter
+            from tracking3d import ball_learn
+            from tracking3d.refine_ball import ground_track, read_action, scan
+            from tracking3d.to_coding import attack_phases, unexplained_ends
+            import csv as _csv
+            plan = []
+            for job in jobs:
+                d = _dir(job)
+                _r, events = read_quarter(d / "resultats")
+                with open(d / "resultats" / "trajectoires.csv", encoding="utf-8", newline="") as fh:
+                    traj = [r for r in _csv.DictReader(fh) if int(float(r.get("frame") or 0)) % 12 == 0]
+                ends = unexplained_ends(attack_phases(traj, names, events), events)
+                plan.append((job, ends))
+                st["total"] += len(ends)
+            for job, ends in plan:
+                d = _dir(job)
+                params = json.loads(job.params_json or "{}")
+                sp = ball_learn.choose_model(d, params.get("ball_color", "jaune"))
+                c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
+                from tracking3d.pipeline import _auto_sides
+                _auto_sides(c["players"], c["cfg"])
+                res = {}
+                for t_end, T in ends:
+                    win = (max(0.0, t_end - 3.0), t_end + 2.0)
+                    try:
+                        dets, fps_v = scan(d, _video_path(job), [win], step=2, sorter_path=sp)
+                        xy = ground_track(dets, fps_v, 2, c["cfg"], c["vcam"],
+                                          start_min=0.8 if len(c["cfg"].ball.ranges) >= 2 else None)
+                        fr = sorted(f for f in xy if win[0] * fps_v <= f <= win[1] * fps_v)
+                        tr_ = [[f / fps_v, float(xy[f][0]), float(xy[f][1])] for f in fr if np.isfinite(xy[f][0])]
+                        lec = read_action(tr_, c["players"], c["cfg"], c["fps"], c["start_s"], fps=fps_v / 2)
+                        if lec.get("tir") and lec.get("equipe") == T:
+                            gx = lec.get("cage_x", 0.0)
+                            p0 = next((p for p in tr_ if abs(p[0] - lec.get("t_tir", p[0])) < 0.1), tr_[0] if tr_ else None)
+                            res[f"{t_end:.2f}"] = {"tir": True, "equipe": T, "issue": lec.get("issue"),
+                                                   "t_tir": lec.get("t_tir", t_end), "preuve": lec.get("preuve", ""),
+                                                   "x": f"{abs(p0[1] - gx):.2f}" if p0 else "",
+                                                   "y": f"{p0[2]:.2f}" if p0 else ""}
+                            st["tirs"] += 1
+                        else:
+                            res[f"{t_end:.2f}"] = {"tir": False, "raison": lec.get("raison") or lec.get("issue")}
+                    except Exception as exc:  # noqa: BLE001
+                        res[f"{t_end:.2f}"] = {"tir": False, "erreur": str(exc)[:120]}
+                    st["fait"] += 1
+                    (d / "resultats" / "fins_possession.json").write_text(json.dumps(res), encoding="utf-8")
+            st["etat"] = "fini"
+        except Exception as exc:  # noqa: BLE001
+            st.update(etat="erreur", erreur=str(exc)[:300])
+    threading.Thread(target=work, daemon=True).start()
+    return st
+
+
+@router.get("/analyser/match/{match_id}/relire-fins-attaque")
+def reread_attack_ends_state(match_id: int, request: Request, db: Session = Depends(get_db)):
+    local_user(request, db)
+    return _FINS.get(match_id, {"etat": "aucun"})
 
 
 @router.get("/analyser/match/{match_id}/codage.csv")
