@@ -3605,6 +3605,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-754** (passage 409, entrées 1/2, JSON et CSV) Drapeaux d'issue PROPRES AU TIR (« saved / isSaved », « blocked »,
+  « hitPost / woodwork », « offTarget / wide », « onTarget / cadré ») : avant, colonne listée non lue — tir « saved: true »
+  sans issue rejeté, « result: goal, saved: true » compté BUT sans contradiction signalée. Maintenant
+  (`json_events.SHOT_ISSUE_FLAGS`, `apply_outcome_flags`) : vrai -> issue du tir si aucune n'est écrite ; issue écrite
+  (ou type « but ») contredite, deux drapeaux vrais différents, ou « faux » sur l'issue écrite -> rejet expliqué ; « faux »
+  ne devine jamais ; « onTarget » ne fait que contrôler (cadré = but / arrêt). Sur un autre type : colonne listée non lue.
+  `tests/test_shot_outcome_flags_p2_754.py` (5).
 
 - [x] **P2-741** (passage 406) Action ET issue dans la case TYPE : « Passe réussie », « Bonne passe », « Duel gagné /
   remporté / perdu », « Relance réussie / manquée / ratée », « Contre réussi », « Interception réussie » : avant « type

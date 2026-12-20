@@ -521,6 +521,16 @@ _OUTCOME_TYPES = {  # type canonique -> (mot si réussi, mot si raté)
     'passe': ('reussie', 'ratee'), 'relance': ('reussie', 'ratee'), 'duel': ('gagne', 'perdu'),
     'perte': ('gagne', ''), 'interception': ('reussie', 'ratee'), 'contre': ('reussie', 'ratee'),
 }
+# P2-754 : drapeaux d'issue PROPRES AU TIR (« saved: true », « blocked », « hitPost », « offTarget », « onTarget »).
+# Avant : colonne listée non lue — tir « saved: true » sans issue rejeté, « result: goal, saved: true » compté but sans
+# contradiction signalée. Vrai = issue du tir (si aucune n'est écrite) ; faux ne devine jamais l'issue ; « onTarget »
+# ne fait que contrôler (cadré = but ou arrêt). Lus seulement sur un tir.
+SHOT_ISSUE_FLAGS = {'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'arret': 'arret', 'stopped': 'arret',
+                    'blocked': 'contre', 'block': 'contre', 'bloque': 'contre',
+                    'hitpost': 'poteau', 'poteau': 'poteau', 'woodwork': 'poteau', 'hitwoodwork': 'poteau',
+                    'offtarget': 'hors_cadre', 'wide': 'hors_cadre', 'horscadre': 'hors_cadre'}
+ON_TARGET_FLAGS = ('ontarget', 'cadre', 'shotontarget')
+_ON_TARGET_ISSUES = ('but', 'arret')
 _POSITIVE_ISSUES = ('reussie', 'gagne')
 _NEGATIVE_ISSUES = ('ratee', 'rate', 'perdu', 'echec')
 
@@ -547,14 +557,21 @@ def outcome_flag_kind(name):
             return 'pos'
         if candidate in NEGATIVE_FLAGS:
             return 'neg'
+        if candidate in SHOT_ISSUE_FLAGS:
+            return 'shot:' + SHOT_ISSUE_FLAGS[candidate]
+        if candidate in ON_TARGET_FLAGS:
+            return 'cadre'
     return None
 
 
 def outcome_flag_reads(type_value, column=None):
     """Vrai si le type de l'action fait lire les drapeaux d'issue (sinon la colonne reste listée non lue)."""
     from analytics.app_bridge import TYPE_SYNONYMS, _vocab
-    if column is not None and outcome_flag_kind(column) == 'own':
+    kind = outcome_flag_kind(column) if column is not None else None
+    if kind == 'own':
         return True  # lu sur toute action (vrai = refus)
+    if kind and (kind == 'cadre' or kind.startswith('shot:')):
+        return _is_shot({'type': type_value or ''})  # P2-754 : drapeaux propres au tir
     return _is_shot({'type': type_value or ''}) or _vocab(type_value or '', TYPE_SYNONYMS) in _OUTCOME_TYPES
 
 
@@ -578,10 +595,29 @@ def apply_outcome_flags(values, type_value, issue_value):
     if _is_shot({'type': type_value or ''}):
         kind_type = _vocab(type_value or '', TYPE_SYNONYMS)
         goals = {v for _n, k, v in flags if k == 'goal'}
-        generic = {v if k == 'pos' else not v for _n, k, v in flags if k != 'goal'}
+        generic = {v if k == 'pos' else not v for _n, k, v in flags if k in ('pos', 'neg')}
         if len(goals) > 1:
             return issue, f'drapeaux d\'issue contradictoires ({shown})'
         is_goal = written == 'but' or (kind_type == 'but' and not written)
+        # P2-754 : issues propres au tir (arrêt / contré / poteau / hors cadre) et contrôle « cadré ».
+        implied = {k[5:] for _n, k, v in flags if k.startswith('shot:') and v} | ({'but'} if True in goals else set())
+        if len(implied) > 1:
+            return issue, f'drapeaux d\'issue contradictoires ({shown})'
+        current = written or ('but' if kind_type == 'but' else '')
+        denied = {k[5:] for _n, k, v in flags if k.startswith('shot:') and not v}
+        on_target = {v for _n, k, v in flags if k == 'cadre'}
+        if len(on_target) > 1:
+            return issue, f'drapeaux d\'issue contradictoires ({shown})'
+        target = implied and next(iter(implied))
+        if implied and current and current != target or current and current in denied:
+            what = f'issue « {issue[:20]} »' if written else 'type « but »'
+            return issue, f'{what} contredite par « {shown} »'
+        final = current or target or ''
+        if on_target and final and (final in _ON_TARGET_ISSUES) != next(iter(on_target)):
+            what = f'issue « {issue[:20]} »' if written else ('type « but »' if current else 'tir')
+            return issue, f'{what} contredite par « {shown} »'
+        if target and target != 'but' and not current:
+            return target, None
         if goals:
             goal = goals.pop()
             if goal and written and written != 'but' or not goal and is_goal:
@@ -596,7 +632,7 @@ def apply_outcome_flags(values, type_value, issue_value):
     words = _OUTCOME_TYPES.get(_vocab(type_value or '', TYPE_SYNONYMS))
     if not words:
         return issue, None
-    success = {v if k == 'pos' else not v for _n, k, v in flags if k != 'goal'}
+    success = {v if k == 'pos' else not v for _n, k, v in flags if k in ('pos', 'neg')}
     if not success:
         return issue, None
     if len(success) > 1:
