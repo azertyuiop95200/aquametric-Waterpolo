@@ -761,6 +761,23 @@ def match_report_page(match_id: int, request: Request, db: Session = Depends(get
     m = _match_or_404(db, user, match_id)
     tracking.resume_interrupted(db, user.id)
     data = match_data(db, m)
+    try:      # R87 : possession = temps d'attaque placée de chaque équipe (même source que le rapport complet)
+        _txt, crow = _coding_for_match(db, m)
+        poss = sorted((float(r.get("video_s") or 0), r["equipe"]) for r in crow if r.get("type") == "possession")
+        dur = {"A": 0.0, "B": 0.0}
+        for (t0, T), (t1, _T) in zip(poss, poss[1:]):
+            if 0 < t1 - t0 <= 40.0:
+                dur[T] += t1 - t0
+        tot = dur["A"] + dur["B"]
+        if tot >= 120:
+            pa, pb = 100 * dur["A"] / tot, 100 * dur["B"] / tot
+            for t in data.get("teams") or []:
+                t["possession_pct"] = round(pa if t.get("nom") == m.team_a_name else pb, 1)
+            data["synthese"] = [(f"Possession (temps d'attaque, placement des équipes) : {m.team_a_name} {pa:.0f} % – "
+                                 f"{m.team_b_name} {pb:.0f} %.") if str(x).startswith("Possession :") else x
+                                for x in data.get("synthese") or []]
+    except Exception:  # noqa: BLE001 - à défaut, la possession du ballon suivi reste affichée
+        pass
     try:
         jobs, quarters = _jobs_quarters(db, m)
         data["export"] = ensure_export(db, m, jobs, quarters, data)
