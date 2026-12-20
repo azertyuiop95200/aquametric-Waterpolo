@@ -302,13 +302,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     A, B = S['equipes']['A'], S['equipes']['B']
     meta = meta or {}
     secs = []
-    nav = [('cles', 'Points clés'), ('couverture', 'Couverture'), ('comparatif', 'Comparatif'), ('score', 'Score'),
+    nav = [('cles', 'Points clés'), ('comparatif', 'Comparatif'), ('score', 'Score'),
            ('periodes', 'Par période'), ('tirs', 'Tirs'), ('situations', 'Supériorité / infériorité'), ('possessions', 'Possessions'),
            ('passes', 'Passes & réseau'), ('defense', 'Défense & gardiennes'), ('joueuses', 'Joueuses')]
     if spatial:
         nav.append(('spatial', 'Occupation & physique'))
     if snaps:
         nav.append(('tir3d', 'Tirs en 3D'))
+    if coverage:
+        nav.append(('couverture', 'Couverture & justesse'))
     nav.append(('qualite', 'Qualité des données'))
 
     ins = insights(S, spatial)
@@ -316,7 +318,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'<ul class="insights">{"".join(f"<li>{i}</li>" for i in ins) or "<li>Pas assez de données codées.</li>"}</ul></section>')
     if coverage:
         badge = {'Mesuré': ('var(--good)', '●'), 'Partiel': ('#d28e05', '◐'), 'Non mesuré': ('var(--text2)', '○')}
-        secs.append('<section id="couverture"><h2>Couverture des 12 familles statistiques</h2>'
+        cov_sec = ('<section id="couverture"><h2>Couverture des 12 familles statistiques et justesse</h2>'
                     '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. « Justesse » : contrôles réellement faits (feuille officielle, actions vérifiées) — '
                     + (f'<a href="{E(meta["verifier"])}">vérifier d\'autres actions</a> pour la mesurer et l\'améliorer.' if meta.get('verifier') else 'à mesurer en vérifiant des actions.') + '</p>'
                     '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Source</th><th style="text-align:left">Justesse</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
@@ -555,6 +557,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     tq = ''
     if tracking_quality:
         tq = ('<h3>Suivi vidéo</h3><table><tbody>' + ''.join(f'<tr><td>{E(str(k))}</td><td>{E(str(v))}</td></tr>' for k, v in tracking_quality.items()) + '</tbody></table>')
+    if coverage:
+        secs.append(cov_sec)
     secs.append('<section id="qualite"><h2>Qualité des données et méthode</h2><table><tbody>'
                 f'<tr><td>Événements codés</td><td>{q["evenements"]}</td></tr><tr><td>Tirs localisés</td><td>{q["tirs_localises"]}/{q["tirs"]}</td></tr>'
                 f'<tr><td>Tirs avec tireuse identifiée</td><td>{q["tirs_avec_tireuse"]}/{q["tirs"]}</td></tr><tr><td>Possessions codées</td><td>{q["possessions_codees"]}</td></tr>'
