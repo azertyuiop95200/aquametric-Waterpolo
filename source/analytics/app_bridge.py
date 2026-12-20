@@ -2709,6 +2709,16 @@ def period_from_name(label):
     return found.pop() if len(found_segments) == 1 else None
 
 
+def period_hint_in_name(label):
+    """P2-805 : période CONTENUE dans un nom de fichier / de feuille sans y être lue (« Joueuses P1 », « match_q2 ») :
+    numéro de la seule période trouvée (même découpage que `_period_name_hint`), None si aucune ou plusieurs. Sert
+    seulement à EXPLIQUER qu'un nom n'est pas lu, jamais à fixer une période (P2-51)."""
+    stem = _file_stem(label.split(' › ')[-1])
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdigit()]
+    found = {_period_number_label(t) for t in tokens if _period_number_label(t)}
+    return found.pop() if len(found) == 1 else None
+
+
 def _period_name_hint(label, generic=True):
     """P2-492 : colonne période absente et nom de fichier / de feuille qui CONTIENT une période non lue faute d'être sans
     ambiguïté (« Q1 Granville.csv », « match_q2.csv », « P3_stats.csv », « Q1-Q2.csv ») : avant, seulement « colonnes

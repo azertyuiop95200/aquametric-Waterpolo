@@ -1946,6 +1946,32 @@ async def coding_import(
 
     def _box_period(n):
         return box_sheet_periods.get(n) or declared_periods.get(n.split(" › ")[0])
+    # P2-805 : feuilles par joueuse qui ressemblent à des feuilles de PÉRIODE mais dont la période n'est pas lue (nom
+    # ambigu « Joueuses P1 », ou Q1–Q3 sans Q4) : avant, réunies sans un mot comme LA feuille du match (écarts faux
+    # avec le codage, sans dire pourquoi). Rien n'est additionné ni deviné : le point à vérifier dit comment faire.
+    box_period_hints: list[str] = []
+    from analytics.app_bridge import period_hint_in_name
+    hinted: dict[str, list] = {}
+    for n, _ in box_files:
+        book = n.split(" › ")[0]
+        if n in box_sheet_periods or book in declared_periods:
+            continue
+        p = period_from_name(n) or period_hint_in_name(n)
+        if p:
+            hinted.setdefault(book if " › " in n else "", []).append((n, int(p)))
+    for book, items in hinted.items():
+        if len(items) < 2:
+            continue
+        shown = ", ".join(f"« {n.split(' › ')[-1][:40]} »" for n, _ in items[:6])
+        found = sorted({p for _, p in items})
+        missing = [f"P{q}" for q in range(1, 5) if q not in found]
+        how = ("nommer chaque feuille du classeur Q1, Q2, Q3, Q4" if book else
+               "déclarer la période de chaque fichier au formulaire d'import")
+        box_period_hints.append(
+            f"Feuilles par joueuse {shown} : période(s) non lue(s), réunies comme une seule feuille du match (une même "
+            "joueuse sur plusieurs feuilles n'est pas additionnée) — s'il s'agit de feuilles de période, " + how
+            + " ; les quatre périodes sont nécessaires"
+            + (f" ({', '.join(missing)} absente(s))" if missing else "") + ".")
 
     if (declared_periods or box_sheet_periods) and box_files:
         period_boxes = [(n, _box_period(n), t) for n, t in box_files if _box_period(n)]
@@ -2011,6 +2037,7 @@ async def coding_import(
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
                                                          names=box_names, file_team=file_team, warnings=box_warnings)
             box_errors = box_period_errors + box_errors
+            box_warnings[:0] = box_period_hints  # P2-805
             if box_period_unread:
                 box_warnings.insert(0, f"{len(box_period_unread)} joueuse(s) : colonnes non additionnées sur les "
                                        "périodes — " + " ; ".join(box_period_unread[:8])
