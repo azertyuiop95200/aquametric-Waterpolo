@@ -13227,8 +13227,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - **P2-733** : issues de tir au féminin / « loupé » / « pas de but » lues ou refusées avec leur raison.
 - **P2-734** : « Ajouter au codage » garde les lignes rejetées de l'import précédent (rappel + réussite surestimée).
 - **P2-735** : bandeau d'un import « Ajouter » : nombre ajouté et total du codage dits séparément.
-- Tests : 29 ajoutés ; ciblés import / stats / codage / analytics : 1395 passés, 22 ignorés ; suite complète locale
-  (voir ci-dessous) ; CI GitHub sur `agent/p2-734` avant main.
+- Tests : 29 ajoutés ; ciblés import / stats / codage / analytics : 1395 passés, 22 ignorés (+ 84 bandeau / rappel) ;
+  suite complète locale abandonnée (Python 3.13 local : > 20 min, interrompue à 25 %) ; CI GitHub VERTE sur
+  `agent/p2-734` (32032ba, ~14 min) -> main en avance rapide.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : autres mots d'issue (pertes, fautes) au féminin / variantes, P3-1.
