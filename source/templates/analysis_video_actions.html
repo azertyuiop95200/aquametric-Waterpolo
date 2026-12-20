@@ -64,6 +64,9 @@
   {% endfor %}</details>{% endif %}
   <details><summary>Mesures physiques et évaluations nécessitant un autre dispositif</summary>
   <table class="metric-table"><tbody>{% for metric in actions.physical %}<tr><th>{{ metric.label }}</th><td>Non mesuré</td><td>{{ metric.reason }}</td></tr>{% endfor %}</tbody></table>
+  {# P2-718 : ces valeurs sont INDIVIDUELLES ; le suivi vidéo calibré du site donne déjà distances et occupation PAR ÉQUIPE
+     (pistes anonymes) -> le dire et y mener, au lieu de laisser croire qu'aucune distance n'est mesurable. #}
+  {% if interactive_report|default(false) and match is defined and match.video_path %}<p class="muted" id="physicalTracking">Par joueuse : non mesuré (identité non suivie en continu). <b>Par équipe</b>, distances, vitesses et cartes d’occupation (pistes anonymes, à vérifier) : <a href="/matches/{{ match.id }}/suivi">Suivi vidéo calibré</a>, résultats dans le rapport statistique.</p>{% endif %}
   </details>
   {% if interactive_report|default(false) and actions.configured and not actions.active and actions.status != 'complete' %}
   <form action="/matches/{{ match.id }}/analysis/actions/start" method="post"><button class="btn" type="submit">{{ 'Reprendre les séquences manquantes' if actions.status in ['partial','failed','interrupted'] else 'Analyser les actions de la vidéo' }}</button></form>

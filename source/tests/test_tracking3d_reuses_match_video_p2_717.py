@@ -119,3 +119,23 @@ def test_tracking3d_from_match_without_video_still_requires_file(tmp_path, monke
     assert 'data-match-video' not in page and 'id="t3dMatchVideo"' not in page
     r = client.post("/tracking-3d/new", data={"mode": "tracking", "match_id": str(match_id)})
     assert r.status_code == 400 and "Joindre le fichier vidéo" in r.text
+
+
+def test_physical_measurements_point_to_team_tracking_p2_718(tmp_path, monkeypatch):
+    """P2-718 : « Mesures physiques » (non mesurées par joueuse) mène au suivi vidéo calibré par équipe."""
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg requis")
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    client = _client()
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                      "video_url": ""},
+                    files=[("video_file", ("match.mp4", _clip(tmp_path / "m.mp4", 2), "video/mp4"))],
+                    follow_redirects=False)
+    match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
+    page = client.get(f"/matches/{match_id}/analysis/result").text
+    assert 'id="physicalTracking"' in page and f'href="/matches/{match_id}/suivi"' in page
+    # rapport portable (hors ligne) : pas de lien vers une page du site
+    assert 'id="physicalTracking"' not in client.get(f"/matches/{match_id}/analysis/report.html").text

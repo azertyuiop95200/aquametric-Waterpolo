@@ -5679,6 +5679,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`data-match-video`, `static/tracking3d.js` v4) + note ; `/suivi` dit ce qui est repris. Match sans vidéo : 400 comme
   avant. `tests/test_tracking3d_reuses_match_video_p2_717.py` (3).
 
+- [x] **P2-718 « Mesures physiques » : distance / vitesse « Non mesuré » sans dire que le suivi calibré les donne par
+  équipe** (passage 399, même sonde). La page résultat listait distance, vitesse de nage, sprints « Non mesuré —
+  calibration du bassin requise » alors que `/suivi` (calibration automatique) mesure distances et occupation par équipe.
+  FAIT : `templates/analysis_video_actions.html` — sur la page interactive d'un match à vidéo importée, note
+  `#physicalTracking` : par joueuse non mesuré (identité non suivie), par équipe -> lien Suivi vidéo calibré (pistes
+  anonymes, à vérifier). Rapport portable inchangé (pas de lien vers le site). Test dans
+  `tests/test_tracking3d_reuses_match_video_p2_717.py`.
+
 ### P3 — nettoyage / optimisation
 - [x] **P3-712** (passage 395) Échec ponctuel en CI (passage 394) de `test_youtube_player_stall_p1_296::
   test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie` (`stallPauseCount` 3 au lieu de 1) : analysé — le JS testé et
