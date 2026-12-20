@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-759** (passage 410, entrées 1/2, CSV et JSON) Colonne RECEVEUSE secondaire (fichier avec passeuse ET
+  receveuse, P2-228) remplie de drapeaux (« Receveuse: oui / non », « x », 0 / 1) : avant, receveuse « oui » / « non »
+  inventée (réseau de passes, passes reçues). Maintenant jamais copiée ; « oui » noté « receveuse signalée (non notée) »
+  et la colonne listée « (oui / non ≠ joueuse) ». Deux bonnets dans cette colonne : déjà couverts par P1-758 (copie dans
+  joueur2 puis contrôle). `app_bridge._file_rows` (`rx_flagged`) ; `tests/test_receiver_flag_column_p1_759.py` (4).
 - [x] **P1-758** (passage 409, entrées 1/2, CSV et JSON) Deux bonnets dans une case joueuse / passeuse / gardienne
   (« 7/8 », « 7, 8 », « 7 & 8 », « 7 et 8 ») : avant, une joueuse « 7/8 » inventée (buteuse du tableau des joueuses,
   passe décisive créditée à « 8, 9 » ; « 7 et 8 » devenait même la joueuse 7). Maintenant l'action est gardée (score
@@ -3615,6 +3620,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-760** (passage 410, toutes entrées, contrôle de cohérence) Bonnet hors 1–14 dans la colonne de la 2e
+  joueuse : message « Bonnet #0 (joueur2) » (nom de colonne interne, équipe inconnue). Maintenant rôle et équipe comme
+  les compte `events.player_stats` : « (passeuse décisive, Nice) », « (receveuse, Lille) », « (exclusion provoquée
+  par, Lille) ». Messages joueuse / gardienne inchangés. `consistency._SECOND_ROLE` ;
+  `tests/test_second_player_cap_message_p2_760.py` (2). NB : « 0 » en colonne passeuse reste lu comme bonnet 0 et
+  SIGNALÉ (jamais retiré en silence : peut être une faute de frappe d'un vrai bonnet).
 - [x] **P2-757** (passage 409, entrées 1/2, JSON et CSV) Bonnet de la passeuse décisive dans un objet (« assist: {number:
   8} » -> colonne « assist number ») ou une colonne « Assist number / Numéro passeuse » : avant, colonne non lue et la
   passe décisive PERDUE. `app_bridge.ASSIST_CAP_HEADERS` (dans `_CAP_HEADERS` : à côté d'une colonne « assist » de noms,

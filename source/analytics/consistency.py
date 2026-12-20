@@ -37,6 +37,19 @@ def _situation_fr(code):
     """P3-68 : libellé français d'une situation codée (« Jeu placé (6c6) » et non « jeu_place »)."""
     return SITUATION_LABEL.get(code or 'jeu_place', str(code or '').replace('_', ' '))
 
+# P2-760 : rôle de la 2e joueuse d'une ligne (colonne joueur2) et son équipe, comme ``events.player_stats`` les compte.
+_SECOND_ROLE = {'tir': 'passeuse décisive', 'passe': 'receveuse', 'exclusion': 'exclusion provoquée par',
+                'penalty_concede': 'penalty provoqué par', 'faute': 'faute provoquée par'}
+
+
+def _second_player_team(e):
+    if e.get('equipe') not in ('A', 'B'):
+        return '?'
+    if e['type'] in ('tir', 'passe'):
+        return e['equipe']
+    return other_team(e['equipe']) if e['type'] in ('exclusion', 'penalty_concede', 'faute') else '?'
+
+
 def _pl(n, sing, plur):
     """Forme accordée au nombre (P3-22 : 0 et 1 au singulier en français) : remplace les « action(s) codée(s) »."""
     return sing if abs(n) < 2 else plur
@@ -293,15 +306,17 @@ def checks(events, pool=None, names=None, shootout=None):
         for key in ('joueur', 'joueur2'):
             cap = e.get(key) or ''
             if cap.isdigit() and int(cap) not in CAPS:
-                bad_caps[(e['equipe'] if key == 'joueur' else '?', cap)] += 1
+                bad_caps[(_second_player_team(e) if key == 'joueur2' else e['equipe'], cap,
+                          _SECOND_ROLE.get(e['type'], '2e joueuse') if key == 'joueur2' else '')] += 1
         # P1-224 : bonnet de la gardienne adverse (colonne « gardienne » d'un tir) hors 1–14 : avant, une gardienne
         # « #99 » apparaissait dans le tableau des gardiennes sans aucun signalement.
         keeper = (e.get('gardienne') or '').strip()
         if keeper.isdigit() and int(keeper) not in CAPS and e['equipe'] in ('A', 'B'):
-            bad_caps[(other_team(e['equipe']), keeper)] += 1
-    for (team, cap), n in sorted(bad_caps.items()):
-        who = names.get(team, 'joueuse')
-        issues.append(f"Bonnet #{cap} ({who if team != '?' else 'joueur2'}) utilisé {n} fois : les bonnets vont de 1 à 14.")
+            bad_caps[(other_team(e['equipe']), keeper, '')] += 1
+    for (team, cap, role), n in sorted(bad_caps.items()):
+        # P2-760 : avant, « Bonnet #0 (joueur2) » (nom de colonne interne, équipe tue) pour une passeuse / receveuse.
+        who = ', '.join(w for w in (role, names.get(team, '')) if w) or 'joueuse'
+        issues.append(f"Bonnet #{cap} ({who}) utilisé {n} fois : les bonnets vont de 1 à 14.")
     # 2b. Même équipe identifiée tantôt par numéro, tantôt par nom (fichiers d'outils différents).
     for team in ('A', 'B'):
         # P1-281 : le « joueur » d'une ligne temps mort (décision de l'entraîneur : « temps_mort », « coach »…) n'est pas
