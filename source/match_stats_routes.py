@@ -1403,7 +1403,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          "joueuses ni chronologie ; cellule vide = indicateur absent, jamais zéro)"
                          + ("" if coding and coding.event_count else
                             " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier")
-                         + (" ; à vérifier : " + " ; ".join(sheet.get("verifier")) if sheet.get("verifier") else "") + ".")
+                         + (" ; à vérifier : " + " ; ".join(sheet.get("verifier")) if sheet.get("verifier") else "")
+                         + _team_sheet_gaps_note(sheet, coding, db, match, {"A": a_, "B": b_}) + ".")
         if box and box.csv_text:
             # P1-618 : noms importés « =… » jamais exécutés (relecture box_score : apostrophe retirée)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + safe_csv_text(box.csv_text))
@@ -1565,6 +1566,20 @@ def _team_sheet(db: Session, match: Match) -> dict | None:
         return team_sheet_mod.from_json(row.sheet_json) if row else None
     except Exception:
         return None
+
+
+def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names: dict) -> str:
+    """P2-795 : écarts tableau d'équipes / actions codées, repris dans le README de l'export (vide sans codage)."""
+    if not (coding and coding.event_count):
+        return ""
+    try:
+        from analytics.events import load_events, split_shootout
+        period_s, overtime_s = _period_settings(db, match.id)
+        events, _ = split_shootout(load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)[0])
+        gaps = team_sheet_mod.coding_gaps(sheet, events, names)
+    except Exception:
+        return ""
+    return (" ; écarts avec les actions codées (à vérifier, rien n'est corrigé) : " + " ; ".join(gaps)) if gaps else ""
 
 
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None) -> str:

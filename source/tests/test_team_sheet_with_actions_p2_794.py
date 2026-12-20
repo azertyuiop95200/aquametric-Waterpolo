@@ -93,3 +93,15 @@ def test_result_page_mentions_the_sheet_next_to_the_coding():
     note = note[:note.index("</p>")]
     assert "score 2 – 1 (tel qu’importé)" in note and "différent du score codé" not in note
     assert f'/matches/{match_id}/statistiques#tableauEquipes' in note
+
+
+def test_export_readme_lists_the_gaps():
+    import io
+    import zipfile
+    client = _client()
+    r = _new(client, [("actions.csv", ACTIONS), ("equipes.csv", SHEET)])
+    match_id = int(r.headers["location"].split("/")[2])
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content))
+    readme = next(z.read(n).decode() for n in z.namelist() if n.endswith("07_statistiques/README.txt"))
+    assert "écarts avec les actions codées" in readme and "Tirs : Nice 4 dans le tableau, 2 codés" in readme
+    assert any(n.endswith("tableau_equipes_importe.csv") for n in z.namelist())
