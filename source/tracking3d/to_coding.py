@@ -343,6 +343,54 @@ def possessions_from_phases(periode, phases, events, gt):
     return out
 
 
+def locate_goals(rows, traj, names, events, length=25.0):
+    """R82e : position d'un but sans tir vidéo voisin : la buteuse (numéro de la feuille) suivie 0,5 à 2 s avant le
+    but ; sinon la joueuse de l'équipe la plus proche de la cage attaquée à cet instant (à moins de 8 m)."""
+    letter = {v: k for k, v in (names or {}).items()}
+    side = {}
+    for T in ("A", "B"):
+        gx = [_f(e.get("cage_x_m")) for e in events if e.get("type") == "tir" and e.get("equipe") == T
+              and _f(e.get("cage_x_m")) is not None]
+        if gx:
+            side[T] = sorted(gx)[len(gx) // 2]
+    if "A" in side and "B" not in side:
+        side["B"] = length - side["A"]
+    if "B" in side and "A" not in side:
+        side["A"] = length - side["B"]
+    if not side:
+        return 0
+    idx = {}
+    for r in traj:
+        t = _f(r.get("t_s"))
+        if t is not None:
+            idx.setdefault(int(t * 2), []).append(r)
+    n = 0
+    for g in rows:
+        if g.get("type") != "tir" or g.get("issue") != "but" or g.get("x") or g.get("situation") == "penalty":
+            continue
+        T, t = g["equipe"], _f(g.get("video_s"))
+        if t is None or T not in side:
+            continue
+        cand = []
+        for k in range(int((t - 2.0) * 2), int((t - 0.5) * 2) + 1):
+            for r in idx.get(k, []):
+                if letter.get(r.get("equipe")) != T or str(r.get("joueuse") or "").startswith("G"):
+                    continue
+                x, y = _f(r.get("x_m")), _f(r.get("y_m"))
+                if x is None or y is None:
+                    continue
+                d = ((x - side[T]) ** 2 + (y - 10.0) ** 2) ** 0.5
+                own = _num(r.get("joueuse")) == g.get("joueur") and g.get("joueur")
+                cand.append((0 if own else 1, d, x, y))
+        cand = [c for c in cand if c[0] == 0 or c[1] <= 8.0]
+        if cand:
+            c = min(cand)
+            g["x"], g["y"] = f"{abs(c[2] - side[T]):.2f}", f"{c[3]:.2f}"
+            g["note"] = (g.get("note") or "") + " · position : " + ("buteuse suivie" if c[0] == 0 else "joueuse la plus proche de la cage")
+            n += 1
+    return n
+
+
 def goalkeeper_rows(periode, resume, events, names):
     """Entrée / sortie des gardiennes (une seule par équipe dans l'eau) -> temps de jeu des gardiennes. Deux
     gardiennes vues dans le quart-temps : partage au prorata du temps vu ; la première est celle qui est créditée
@@ -407,6 +455,8 @@ def match_coding(quarters, names=None, offsets=None):
                                             (r.get("type") == "passe" and r.get("issue") == "ratee")) or
                     confirmed(r if r.get("type") != "interception" else dict(r, equipe="B" if r["equipe"] == "A" else "A"))]
             base += possessions_from_phases(per, phases, evs, gt)
+        if traj:
+            locate_goals(base, traj, names, evs)
         if offsets and per in offsets:
             for r in base:
                 v = _f(r.get("video_s"))
