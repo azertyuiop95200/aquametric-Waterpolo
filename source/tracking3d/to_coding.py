@@ -578,6 +578,7 @@ def match_coding(quarters, names=None, offsets=None):
             # R91 : chaque but (feuille ou vidéo) clôt une possession de l'équipe qui marque : la phase d'attaque de cette
             # équipe dont la fin est la plus proche du but (± 12 s) prend l'issue « but » si elle ne l'a pas déjà.
             pos_rows = [r for r in prow if r.get("type") == "possession"]
+            periode_ = per
             if len(pos_rows) == len(phases):
                 taken = {k for k, r in enumerate(pos_rows) if r["issue"] == "but"}
                 for g in base:
@@ -586,16 +587,21 @@ def match_coding(quarters, names=None, offsets=None):
                     tg = _f(g.get("video_s"))
                     if tg is None:
                         continue
-                    if any(abs(tg - phases[k][1]) <= 3.0 and phases[k][2] == g["equipe"] for k in taken):
-                        continue
+                    if any(phases[k][0] - 1.0 <= tg <= phases[k][1] + 2.0 and phases[k][2] == g["equipe"] for k in taken):
+                        continue          # but déjà compté par la phase qui le contient
                     lag = 35.0 if g.get("situation") == "penalty" else 12.0   # penalty : sifflet, placement, tir
                     cand = [(abs(tg - b), k) for k, (a, b, T) in enumerate(phases)
-                            if T == g["equipe"] and k not in taken and a - 2.0 <= tg <= b + lag]
+                            if T == g["equipe"] and k not in taken and a - 12.0 <= tg <= b + lag]
                     if cand:
                         k = min(cand)[1]
                         pos_rows[k]["issue"] = "but"
                         taken.add(k)
-            issues = [r["issue"] for r in prow if r.get("type") == "possession"]
+                    else:
+                        # attaque non vue par le placement (arrêt de jeu, début de période) : possession déduite du but
+                        prow.append({"periode": periode_, "chrono": g.get("chrono"), "equipe": g["equipe"], "joueur": "",
+                                     "type": "possession", "issue": "but", "situation": "",
+                                     "video_s": f"{max(0.0, tg - 8.0):.1f}", "note": "possession déduite du but"})
+            issues = [r["issue"] for r in prow if r.get("type") == "possession"][:len(phases)]
             keep = set()
             for (a, b, T), iss in zip(phases, issues):
                 if iss != "perte":
