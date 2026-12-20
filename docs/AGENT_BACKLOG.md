@@ -13177,3 +13177,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : pré-lecture des tableaux de totaux PAR ÉQUIPE (période déclarée), P3-1.
+
+
+### 2026-12-20 ~07:40–08:10 UTC (passage 404)
+- Audit : CI de main verte (2d01f81) au départ. Aucun item marqué EN COURS ; aucune branche `agent/*` du passage 403 non
+  fusionnée (P2-730 déjà sur main). P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués
+  côté humain.
+- **P2-731** : pré-lecture des tableaux de totaux par équipe aux scores différents (un par période) -> période à déclarer
+  signalée avant l'envoi (`periode_a_preciser`), déclaration partielle prise en compte.
+- **P2-732** : même question pour des feuilles de totaux par joueuse qui se contredisent d'un fichier à l'autre (lignes
+  que l'import ignorait).
+- Sondes Chromium 390 px (Nouvelle analyse) : 2 tableaux -> note puis retrait après déclaration ; 4 tableaux P1–P4
+  (Lyon 1/2/3/4 – Nice 1×4) déclarés puis envoyés -> rapport « 10 – 4 tableau d'équipes », juste ; aucune erreur JS.
+- Tests : 6 ajoutés (+ 5 réponses attendues complétées d'une clé vide) ; ciblés import / stats / codage : 639 passés,
+  22 ignorés ; suite complète locale : 4685 passés, 4 échecs environnementaux connus (rapidocr) ; CI GitHub VERTE sur
+  `agent/p2-732` (contient P2-731) -> main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : P3-1 (aplatissement de la chaîne capture_turbo par étapes), sonde de l'import sur la page de codage.
