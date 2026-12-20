@@ -521,7 +521,7 @@ def _coding_for_match(db, m):
     if unreliable:
         from tracking3d.to_coding import to_csv as _to_csv
         for r in rows:
-            if r.get("periode") in unreliable and r.get("note") != "feuille" and r.get("type") not in ("entree", "sortie") \
+            if r.get("periode") in unreliable and not str(r.get("note") or "").startswith("feuille") and r.get("type") not in ("entree", "sortie") \
                     and r.get("type") != "relance":
                 r["joueur"] = ""
                 r["joueur2"] = ""
