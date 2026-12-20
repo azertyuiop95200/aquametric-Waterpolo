@@ -6265,6 +6265,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sur aucune donnée ». `tests/test_export_readme_no_data_wording_p3_721.py` (1). Préfixes 07/08 en double : toujours
   non renommés (décision P3-91, chemins lus par des tests / utilisateurs).
 
+- [x] **P3-723** (passage 400, même sonde, sens inverse) Une vidéo choisie parmi les fichiers de stats
+  (`/stats/import/new`, `/matches/{id}/codage/import`) recevait le refus générique « seuls les fichiers .csv, .tsv… ».
+  FAIT : refus qui dit où la choisir (« Vidéo(s) du match » de Nouvelle analyse, avec les stats si besoin, ou
+  « Fichier(s) vidéo de ce match » de la page résultat). Test ajouté à `tests/test_stats_file_among_videos_p2_722.py`.
+
 ## Journal
 
 

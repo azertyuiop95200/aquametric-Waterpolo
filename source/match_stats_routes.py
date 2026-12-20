@@ -1751,6 +1751,13 @@ async def coding_import(
                                             "Copie le tableau des joueuses dans un tableur (une ligne par joueuse : "
                                             "bonnet, buts/tirs, exclusions…) et enregistre-le en .xlsx ou CSV, "
                                             "ou demande le fichier Excel / CSV à l'organisateur.")
+        from services.video_convert import CONVERT_EXTENSIONS
+        if Path(name).suffix.lower() in {".mp4", ".webm", ".mov", ".m4v", ".ogv"} | CONVERT_EXTENSIONS:
+            # P3-723 : vidéo choisie parmi les fichiers de stats -> dire où la mettre au lieu du refus générique
+            raise HTTPException(400, detail=f"{name} : c'est une vidéo, pas un fichier de statistiques. Choisis-la dans "
+                                            "« Vidéo(s) du match » (page Nouvelle analyse, avec les fichiers de stats si "
+                                            "besoin) ou, pour un match existant, dans « Fichier(s) vidéo de ce match » "
+                                            "de sa page résultat.")
         if Path(name).suffix.lower() not in STATS_FILE_EXTENSIONS:
             raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx / .xlsm / .xls (Excel), "
                                             ".ods (LibreOffice), .xml "

@@ -60,3 +60,15 @@ def test_unknown_non_video_file_is_still_refused():
     r = client.post("/matches", data={"team_name": f"E {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
                     files=[("video_file", ("notes.docx", b"PK", "application/octet-stream"))], follow_redirects=False)
     assert r.status_code == 400 and "Format vidéo non accepté" in r.json()["detail"]
+
+
+def test_video_among_stats_files_says_where_it_goes_p3_723():
+    """P3-723 : une vidéo choisie parmi les fichiers de stats : refus qui dit où la choisir (et non la liste des
+    formats de tableur seule)."""
+    client = _client()
+    r = client.post("/stats/import/new", data={"team_name": f"E {uuid.uuid4().hex[:6]}", "opponent": "Adv"},
+                    files=[("files", ("stats.csv", CSV.encode(), "text/csv")),
+                           ("files", ("Q1.mp4", b"fake-mp4", "video/mp4"))], follow_redirects=False)
+    assert r.status_code == 400
+    text = r.text
+    assert "Q1.mp4 : c'est une vidéo, pas un fichier de statistiques" in text and "« Vidéo(s) du match »" in text
