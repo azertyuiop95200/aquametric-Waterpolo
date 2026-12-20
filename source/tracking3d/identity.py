@@ -1152,8 +1152,17 @@ def solve_map(players, fps, evidence, contact_m=CONTACT_M, no_link_p=0.25, min_w
     for ci in range(len(final)):
         if gk_of[ci] and label[ci]:
             gk_read.setdefault(team_of[ci], []).append((span[ci][0], span[ci][1], label[ci]))
+    def near_goal(ch, m=5.0):
+        # R111 : une gardienne reste près de son but ; une chaîne « gardienne » qui joue loin des deux buts est une
+        # joueuse de champ mal classée : elle ne prend pas le numéro de la gardienne par proximité
+        xs = np.concatenate([pc_by[p]["xy"][:, 0] for p in ch])
+        xs = xs[np.isfinite(xs)]
+        if not len(xs):
+            return False
+        xm = float(np.median(xs))
+        return min(xm, 25.0 - xm) <= m
     for ci in range(len(final)):
-        if gk_of[ci] and not label[ci] and gk_read.get(team_of[ci]):
+        if gk_of[ci] and not label[ci] and gk_read.get(team_of[ci]) and near_goal(final[ci]):
             a, b = span[ci]
             label[ci] = min(gk_read[team_of[ci]], key=lambda t: max(t[0] - b, a - t[1], 0))[2]
     n = len(next(iter(players.values()))["traj"]) if players else 0
