@@ -1288,10 +1288,12 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             # rapport « repose sur les événements vérifiés ».
             from services.event_evidence import verified_events
             box_rows = _box_score(db, match.id)
-            source = ("les événements vérifiés" if verified_events(match.events) else
-                      "la feuille de totaux importée seule (sections chronologiques non mesurées)"
-                      if box_rows and box_rows.csv_text else "aucune donnée (toutes les statistiques non mesurées)")
-            notes.append(f"evenements_codes.csv : absent — aucun codage ; le rapport repose sur {source}.")
+            # P3-721 : sans aucune donnée, « le rapport repose sur aucune donnée » était fautif (négation absente).
+            basis = ("repose sur les événements vérifiés" if verified_events(match.events) else
+                     "repose sur la feuille de totaux importée seule (sections chronologiques non mesurées)"
+                     if box_rows and box_rows.csv_text else
+                     "ne repose sur aucune donnée (toutes les statistiques non mesurées)")
+            notes.append(f"evenements_codes.csv : absent — aucun codage ; le rapport {basis}.")
         try:
             from analytics.stats_export import periods_csv, players_csv, teams_csv
             stats = computed_stats(db, match)

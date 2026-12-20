@@ -6252,6 +6252,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fichier vidéo » qui n'existe pas. FAIT : lien direct vers le formulaire `#attachMatchVideo` de la page résultat, avec le
   vrai libellé (« Ou importer le fichier vidéo du même match » si lien, sinon « Fichier(s) vidéo de ce match »).
 
+- [x] **P3-721** (passage 400, sonde export .zip d'un match vidéo en 2 parties, analyse réelle) Contenu juste (parties,
+  décalages, colonnes fichier_partie / instant_fichier_s, bassin 30 × 20 pour Men, aucun None / NaN). Seule faute : le
+  README 07_statistiques d'un match sans aucune donnée disait « le rapport repose sur aucune donnée ». FAIT : « ne repose
+  sur aucune donnée ». `tests/test_export_readme_no_data_wording_p3_721.py` (1). Préfixes 07/08 en double : toujours
+  non renommés (décision P3-91, chemins lus par des tests / utilisateurs).
+
 ## Journal
 
 
