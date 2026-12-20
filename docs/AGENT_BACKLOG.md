@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-742** (passage 406, entrées 1/2 « fichier(s) de stats ») Exclusion d'issue « Brutalité » / « Violent action » :
+  comptée comme simple exclusion (le penalty de la brutalité perdu) -> type brutalité (exclusion + penalty, comme le type ou
+  une faute d'issue « Brutalité »). Exclusion « Double » / « Mutuelle » / « Simultanée » : comptée comme exclusion simple
+  de l'équipe de la ligne (supériorité adverse inventée) -> même refus expliqué que le type « Double exclusion ».
+  `app_bridge._binary_issue_variants` ; `tests/test_analytics_import_exclusion_issue_kind_p1_742.py` (10 tests).
 - [x] **P1-740** (passage 406, entrées 1/2 « fichier(s) de stats ») Interception / contre d'issue « Ratée », « Manquée »,
   « Tentée », « Échec », « Failed », « Missed », « Attempted » : une ligne interception (contre) compte un ballon récupéré
   (tir contré) RÉUSSI -> la tentative ratée était comptée comme réussie, en silence. FAIT : `app_bridge.FAILED_ACTION_WORDS`

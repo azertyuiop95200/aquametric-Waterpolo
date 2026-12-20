@@ -1567,6 +1567,16 @@ def _binary_issue_variants(clean):
         what = 'ballon récupéré' if typ == 'interception' else 'tir contré'
         clean['_erreur'] = (f"{typ} « {clean.get('_issue_brute') or issue} » : une ligne {typ} compte un {what} réussi "
                             "— tentative ratée non comptée : supprimer la ligne, ou issue vide si réussie")
+    elif typ == 'exclusion' and issue in BRUTALITY_TYPES:
+        # P1-742 : exclusion d'issue « Brutalité » / « Violent action » = brutalité (exclusion + penalty, comme le type
+        # « Brutalité » ou une faute d'issue « Brutalité ») ; avant, comptée comme simple exclusion (penalty perdu).
+        clean['type'], clean['issue'] = 'brutalite', ''
+    elif (typ == 'exclusion' and issue in ('double', 'doubles', 'mutuelle', 'mutuelles', 'simultanee', 'simultanees',
+                                           'simultaneous', 'reciproque', 'double_exclusion')
+          and not clean.get('_erreur')):
+        # P1-742 : exclusion « double » / « mutuelle » : une joueuse de chaque équipe, aucune supériorité ; avant, comptée
+        # comme exclusion simple de l'équipe de la ligne (supériorité adverse inventée). Même refus que le type.
+        clean['_erreur'] = UNCOUNTED_TYPES['double_exclusion']
     elif typ == 'duel' and issue in DUEL_WON_WORDS:
         clean['issue'] = 'gagne'
     elif typ == 'possession':
