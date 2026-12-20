@@ -361,8 +361,14 @@ def possessions_from_phases(periode, phases, events, gt, holders=None, gk_team=N
             f_ = fins[round(b, 2)]
             iss = {"arrêt": "arret", "contré": "contre", "hors cadre": "hors_cadre"}.get(f_.get("issue"), "arret")
             issue = "tir_rate"
+            # R84d : tireuse = dernière porteuse numérotée de l'équipe dans les 2 s avant le tir (ballon suivi)
+            tt = f_.get("t_tir", b)
+            shooter = ""
+            for th, lab in holders:
+                if tt - 2.0 <= th <= tt + 0.2 and (gk_team or {}).get(lab) == T and not str(lab).startswith("G") and _num(lab):
+                    shooter = _num(lab)
             out.append({"periode": periode, "chrono": _mmss(PERIOD_S - gt(f_.get("t_tir", b))), "equipe": T,
-                        "joueur": "", "type": "tir", "issue": iss, "situation": "jeu_place",
+                        "joueur": shooter, "type": "tir", "issue": iss, "situation": "jeu_place",
                         "video_s": f"{f_.get('t_tir', b):.1f}", "x": f_.get("x", ""), "y": f_.get("y", ""),
                         "note": f"tir retrouvé (ballon relu à pleine cadence : {f_.get('preuve', '')})"})
         elif hidden is not None:
@@ -507,7 +513,7 @@ def match_coding(quarters, names=None, offsets=None):
             gk_team = {}
             letter = {v: k for k, v in (names or {}).items()}
             for pj in ((resume or {}).get("joueuses") or []):
-                if str(pj.get("joueuse") or "").startswith("G"):
+                if pj.get("joueuse"):          # équipe de chaque étiquette (gardiennes et joueuses de champ)
                     gk_team[pj.get("joueuse")] = letter.get(pj.get("equipe"))
             fins = q[5] if len(q) > 5 else None
             prow = possessions_from_phases(per, phases, evs, gt, holders, gk_team, fins)
