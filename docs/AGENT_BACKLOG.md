@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-763** (passage 410, entrées 1/2, CSV et JSON) Colonne RECEVEUSE placée AVANT la colonne passeuse
+  (« …, Receveuse, Passeuse » ; JSON « receiver » avant « assist ») : avant, la receveuse prenait joueur2 et la passeuse
+  était listée non lue -> passes décisives PERDUES selon l'ordre des colonnes. `_header_map` range maintenant les
+  en-têtes receveuse après les autres (ordre stable sinon) : même résultat dans les deux ordres ; receveuse seule
+  toujours jamais une passeuse décisive. `tests/test_receiver_before_assist_column_p1_763.py` (2).
 - [x] **P1-762** (passage 410, entrée JSON) Liste de DEUX joueuses dans une colonne joueuse / passeuse / gardienne
   (« player: [7, 8] », « assist: [8, 9] », « goalkeeper: ["Martin", "Leroy"] ») : avant, action entière REJETÉE (but
   perdu du score pour une passeuse ambiguë), alors que le CSV « 7/8 » garde l'action depuis P1-758. Maintenant jointe

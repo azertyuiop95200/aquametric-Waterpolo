@@ -2351,7 +2351,11 @@ def _header_map(fieldnames, time_kind=None):
     # P1-54 : « Player » (souvent le nom) ET « Cap » (bonnet) : le bonnet l'emporte, quel que soit l'ordre des colonnes,
     # pour que la joueuse soit la même qu'au codage et que dans la feuille de totaux (sinon « Martin » ≠ « 5 »).
     # P2-106 : « Club » ne devient l'équipe que si aucune autre colonne d'équipe n'existe (traité en dernier).
-    order = sorted(canon.items(), key=lambda kv: (kv[1] not in _CAP_HEADERS, kv[1] in _CLUB_HEADERS))
+    # P1-763 : colonne RECEVEUSE placée avant la colonne passeuse (« Receveuse, Passeuse ») : avant, la receveuse prenait
+    # joueur2 et la passeuse était listée non lue (passes décisives PERDUES selon l'ordre des colonnes). La receveuse
+    # passe après : elle complète les lignes « passe » (P2-228), comme dans l'ordre inverse.
+    order = sorted(canon.items(), key=lambda kv: (kv[1] not in _CAP_HEADERS, kv[1] in _CLUB_HEADERS,
+                                                  kv[1] in RECEIVER_HEADERS))
     for raw, key in order:
         target = HEADER_SYNONYMS.get(key)
         if target and target not in present:
