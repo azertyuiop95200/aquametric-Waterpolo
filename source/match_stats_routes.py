@@ -2003,7 +2003,8 @@ async def coding_import(
 @router.post("/stats/import/preview")
 async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), match_id: str = Form(""),
                                team_name: str = Form(""), opponent: str = Form(""), colonne_temps: str = Form(""),
-                               notre_equipe: str = Form(""), db: Session = Depends(get_db)):
+                               notre_equipe: str = Form(""), periodes_fichiers: list[str] = Form([]),
+                               db: Session = Depends(get_db)):
     """P3-726 : pré-lecture des fichiers de stats choisis, AVANT l'envoi du formulaire d'import.
 
     Renvoie ``{"temps_a_preciser": [noms]}`` : fichiers que l'import refuserait faute de sens déclaré pour leur colonne
@@ -2012,20 +2013,27 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
 
     P3-727 : ``"equipe_a_preciser"`` : fichiers refusés faute d'équipe déclarée (aucune colonne équipe). Seulement si les
     noms des deux équipes sont connus (``match_id`` d'un match de l'utilisateur, ou ``team_name`` + ``opponent`` du
-    formulaire Nouvelle analyse) : un fichier nommé comme une équipe est accepté par l'import, jamais signalé à tort."""
+    formulaire Nouvelle analyse) : un fichier nommé comme une équipe est accepté par l'import, jamais signalé à tort.
+
+    P2-731 : ``"periode_a_preciser"`` : tableaux de totaux PAR ÉQUIPE aux scores différents, sans période déclarée
+    (``periodes_fichiers``), que l'import refuserait (« déclarer la période de chaque fichier ») ; seulement quand l'import
+    les lirait comme tableaux d'équipes (tous les fichiers en sont, match sans action codée)."""
     from starlette.concurrency import run_in_threadpool
     from analytics.app_bridge import import_questions, team_aliases
     uid = request.session.get("user_id")
     if not uid or not db.get(User, uid):
         raise HTTPException(status_code=401, detail="Connexion requise.")
     names = (team_name.strip(), opponent.strip())
+    coded = False
     if match_id.strip():
         from security import sql_id_in_range  # P2-730 : identifiant hors plage = introuvable (P1-584), pas une 500
         mid = int(match_id) if match_id.strip().isdigit() else None
         match = db.get(Match, mid) if mid is not None and sql_id_in_range(mid) else None
         if not match or match.owner_id != uid:
             raise HTTPException(status_code=404)
-        names = _names(match, _coding(db, match.id))
+        coding = _coding(db, match.id)
+        names = _names(match, coding)
+        coded = bool(coding and coding.event_count)  # P2-731 : avec des actions codées, un tableau d'équipes = contrôle
     try:  # P2-730 : « Notre équipe » déjà choisi : même traduction Home / Away que l'import
         venue = parse_venue(notre_equipe)
     except ValueError:
@@ -2047,8 +2055,37 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column) if sources
              else {"temps": [], "equipe": [], "domicile": []})
     # P2-730 : « domicile_a_preciser » : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe ».
+    periods = []
+    if len(sources) >= 2 and not coded:
+        try:
+            declared = team_sheet_mod.parse_declared_periods(
+                periodes_fichiers if isinstance(periodes_fichiers, (list, tuple)) else [])
+        except ValueError:
+            declared = {}
+        periods = await run_in_threadpool(_team_sheets_needing_period, sources, aliases, declared)
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
-                         "domicile_a_preciser": found["domicile"]})
+                         "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods})
+
+
+def _team_sheets_needing_period(sources, aliases, declared):
+    """P2-731 : noms des tableaux de totaux par équipe SANS période déclarée que l'import refuserait (scores différents
+    entre eux : tableaux de périodes ?). Même lecture que l'import (``_read_team_sheet_source`` + ``team_sheet.merge``) ;
+    rien n'est choisi : seule la question est posée."""
+    read = [(name, _read_team_sheet_source(raw, aliases)) for name, raw in sources]
+    if not all(sheet is not None for _, sheet in read):
+        return []  # l'import ne lit les tableaux d'équipes que si TOUS les fichiers en sont
+    undeclared = [(n, s) for n, s in read if n not in declared]
+    if not undeclared:
+        return []  # tout est déclaré : un refus éventuel (période manquante) est dit par l'import lui-même
+    named = [(n, s) for n, s in read if n in declared]
+    if named:  # comme l'import : tableaux déclarés additionnés (P1–P4 exigées), puis réunis avec les autres
+        summed, _ = team_sheet_mod.sum_periods([(n, declared[n], s) for n, s in named])
+        if summed is None:
+            return [n for n, _ in undeclared]  # périodes incomplètes : les fichiers sans période en sont peut-être
+        undeclared = [("tableaux par période", summed)] + undeclared
+    if len(undeclared) < 2 or team_sheet_mod.merge(undeclared)[0] is not None:
+        return []
+    return [n for n, _ in undeclared if n in dict(read)]
 
 
 @router.post("/stats/import/new")

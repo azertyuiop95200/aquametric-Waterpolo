@@ -95,7 +95,12 @@
       var select = form.querySelector('select[name=' + q.field + ']');
       return select ? { q: q, select: select, note: noteFor(select) } : null;
     }).filter(Boolean);
-    if (!asked.length) return;
+    // P2-731 : tableaux de totaux par équipe aux scores différents sans période déclarée : note dans la liste des
+    // fichiers (au-dessus des « Période de … »), jamais de période choisie à la place de l'utilisateur.
+    var box = document.getElementById(input.getAttribute('data-swap-target'));
+    var periodNote = box ? box.querySelector('.period-preview') : null;
+    if (periodNote) { periodNote.hidden = true; periodNote.textContent = ''; }
+    if (!asked.length && !box) return;
     asked.forEach(function (a) { a.note.hidden = true; a.note.textContent = ''; });
     var files = Array.prototype.slice.call(input.files || []);
     if (!files.length) return;
@@ -107,6 +112,11 @@
       var field = form.querySelector('[name=' + n + ']');
       if (field && field.value) data.append(n, field.value);
     });
+    if (box) {
+      box.querySelectorAll('select[name=periodes_fichiers]').forEach(function (sel) {
+        if (sel.value) data.append('periodes_fichiers', sel.value);
+      });
+    }
     var token = (input._previewToken || 0) + 1;
     input._previewToken = token;
     fetch('/stats/import/preview', { method: 'POST', body: data, credentials: 'same-origin' })
@@ -121,6 +131,22 @@
           var details = a.select.closest('details');
           if (details) details.open = true;
         });
+        var periodNames = res.periode_a_preciser || [];
+        if (box && periodNames.length) {
+          if (!periodNote) {
+            periodNote = document.createElement('small');
+            periodNote.className = 'time-column-preview period-preview';
+            periodNote.setAttribute('role', 'status');
+            var first = box.querySelector('label');
+            box.insertBefore(periodNote, first);
+          }
+          periodNote.textContent = '« ' + periodNames.join(' », « ') + ' » : tableaux de totaux par équipe aux scores '
+            + 'différents. Tableaux d’une seule période ? Choisis la période de chacun ci-dessous (additionnés seulement si '
+            + 'P1 à P4 sont toutes là) ; sinon importe un seul tableau du match complet — l’import les refusera tels quels.';
+          periodNote.hidden = false;
+          var pdetails = box.closest('details');
+          if (pdetails) pdetails.open = true;
+        }
       })
       .catch(function () {});
   }
@@ -132,6 +158,11 @@
       ['team_name', 'opponent', 'colonne_temps', 'notre_equipe'].forEach(function (n) {
         var field = input.form && input.form.querySelector('[name=' + n + ']');
         if (field) field.addEventListener('change', function () { preview(input); });
+      });
+      // P2-731 : période d'un fichier choisie : pré-lecture refaite (note retirée quand chaque tableau a sa période).
+      var box = document.getElementById(input.getAttribute('data-swap-target'));
+      if (box) box.addEventListener('change', function (e) {
+        if (e.target && e.target.name === 'periodes_fichiers') preview(input);
       });
       render(input);
     });

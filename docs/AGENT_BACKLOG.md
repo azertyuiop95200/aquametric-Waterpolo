@@ -5704,6 +5704,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Chromium jusqu'au rapport (sens « temps restant » choisi à l'import -> 5 événements, score 2–1). Tests : 2 ajoutés dans
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
+- [x] **P2-731** (passage 404) Pré-lecture des TABLEAUX DE TOTAUX PAR ÉQUIPE : plusieurs tableaux aux scores différents
+  (un par période) sans période déclarée étaient refusés seulement APRÈS l'envoi (« déclarer la période de chaque
+  fichier »). `/stats/import/preview` renvoie `periode_a_preciser` (même lecture que l'import :
+  `_read_team_sheet_source`, `team_sheet.sum_periods` pour les périodes déjà déclarées, puis `team_sheet.merge`) ;
+  seulement si TOUS les fichiers sont des tableaux d'équipes et que le match n'a pas d'action codée (sinon l'import ne
+  les lit pas ainsi). Déclaration partielle (P1 seule) : les fichiers sans période restent signalés. `stats-swap-files.js`
+  : note au-dessus des « Période de … », `periodes_fichiers` choisis envoyés, pré-lecture refaite à chaque choix de
+  période ; aucune période choisie à la place de l'utilisateur. Sonde Chromium 390 px (Nouvelle analyse, 2 tableaux) :
+  note affichée puis retirée après déclaration, aucune erreur JS, pas de débordement. Test :
+  `tests/test_stats_preview_team_periods_p2_731.py` (4) ; `test_stats_time_column_preview_p3_726` : réponses attendues
+  complétées de la clé vide.
 - [x] **P2-730** (passage 403) Pré-lecture P3-726/727 complétée avec les deux questions que l'import pose encore après
   l'envoi : « Notre équipe » (colonne équipe « Home / Away » ou « Blanc / Bleu », refus `venue_hint`, posée même sans
   les noms d'équipe) et les FEUILLES DE TOTAUX par joueuse (avant : envoyées à la fusion d'actions, jamais signalées) —

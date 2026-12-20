@@ -47,9 +47,9 @@ def test_route_needs_login_and_lists_only_ambiguous_files():
     client.post("/register", data={"name": "P", "email": f"p3726-{uuid.uuid4().hex[:10]}@example.com",
                                    "password": "password123"})
     r = client.post("/stats/import/preview", files=files)
-    assert r.status_code == 200 and r.json() == {"temps_a_preciser": ["a.csv"], "equipe_a_preciser": [], "domicile_a_preciser": []}
+    assert r.status_code == 200 and r.json() == {"temps_a_preciser": ["a.csv"], "equipe_a_preciser": [], "domicile_a_preciser": [], "periode_a_preciser": []}
     assert client.post("/stats/import/preview", files=[("files", ("b.csv", EXPLICITE.encode(), "text/csv"))]).json() \
-        == {"temps_a_preciser": [], "equipe_a_preciser": [], "domicile_a_preciser": []}
+        == {"temps_a_preciser": [], "equipe_a_preciser": [], "domicile_a_preciser": [], "periode_a_preciser": []}
 
 
 def test_new_analysis_form_opens_the_time_setting_in_browser():
@@ -130,7 +130,7 @@ def test_route_team_question_uses_owned_match_names():
     files = [("files", ("x.csv", SANS_EQUIPE.encode(), "text/csv")),
              ("files", ("Nice.csv", SANS_EQUIPE.encode(), "text/csv"))]
     r = client.post("/stats/import/preview", files=files, data={"team_name": "Lyon", "opponent": "Nice"})
-    assert r.json() == {"temps_a_preciser": [], "equipe_a_preciser": ["x.csv"], "domicile_a_preciser": []}
+    assert r.json() == {"temps_a_preciser": [], "equipe_a_preciser": ["x.csv"], "domicile_a_preciser": [], "periode_a_preciser": []}
     assert client.post("/stats/import/preview", files=files).json()["equipe_a_preciser"] == []
     r = client.post("/analysis/url/create", data={"team_name": "Lyon", "opponent": "Nice",
                                                   "video_url": "https://www.youtube.com/watch?v=abc"},
@@ -168,9 +168,9 @@ def test_route_reads_declared_time_direction_and_ignores_invalid_value():
     files = [("files", ("x.csv", NI_TEMPS_NI_EQUIPE.encode(), "text/csv"))]
     base = {"team_name": "Lyon", "opponent": "Nice"}
     assert client.post("/stats/import/preview", files=files, data={**base, "colonne_temps": "chrono"}).json() == {
-        "temps_a_preciser": [], "equipe_a_preciser": ["x.csv"], "domicile_a_preciser": []}
+        "temps_a_preciser": [], "equipe_a_preciser": ["x.csv"], "domicile_a_preciser": [], "periode_a_preciser": []}
     assert client.post("/stats/import/preview", files=files, data={**base, "colonne_temps": "nimporte"}).json() == {
-        "temps_a_preciser": ["x.csv"], "equipe_a_preciser": [], "domicile_a_preciser": []}
+        "temps_a_preciser": ["x.csv"], "equipe_a_preciser": [], "domicile_a_preciser": [], "periode_a_preciser": []}
 
 
 def test_coding_page_asks_team_after_time_in_browser():
