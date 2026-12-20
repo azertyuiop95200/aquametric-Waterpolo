@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-766** (passage 411, entrées 1/2, CSV et JSON) Colonne « nom » à DEUX noms (« Dupont / Martin », « Dupont et
+  Martin ») à côté d'une colonne bonnet : avant, le bonnet 7 était nommé « Dupont / Martin » dans le tableau des joueuses
+  (nom inventé, et il nommait aussi les autres lignes du bonnet 7). Maintenant bonnet gardé, nom écarté, note « deux
+  noms … nom de la joueuse non retenu » ; idem nom de la gardienne / de la passeuse. `app_bridge._file_rows` ;
+  `tests/test_name_column_beside_cap_p1_766.py`.
 - [x] **P1-763** (passage 410, entrées 1/2, CSV et JSON) Colonne RECEVEUSE placée AVANT la colonne passeuse
   (« …, Receveuse, Passeuse » ; JSON « receiver » avant « assist ») : avant, la receveuse prenait joueur2 et la passeuse
   était listée non lue -> passes décisives PERDUES selon l'ordre des colonnes. `_header_map` range maintenant les
@@ -3639,6 +3644,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-770** (passage 411, entrées 1/2) Colonne « nom gardienne » écrite « (13) Martin » : avant, lue comme un
+  bonnet seul (nom perdu ; bonnet 13 contradictoire avec la colonne gardienne 1 écarté sans mention). Maintenant
+  « (1) Martin » à côté du bonnet 1 -> nom Martin, gardienne vide -> bonnet 1 + nom, contradiction -> note « à vérifier ».
+  `tests/test_name_column_beside_cap_p1_766.py` (2).
+- [x] **P2-769** (passage 411, entrées 1/2) « Joueuse 7 », « Joueur n°7 », « Player 7 », « Gardienne 1 », « joueuse7 » :
+  avant, joueuse « Joueuse 7 » comptée à part de « 7 » (buts éclatés) et « Player #7 » nommée « Player ». Maintenant
+  le bonnet. « Dupont 7 », « Joueuse » seuls inchangés. `app_bridge._CAP`, `split_cap_name` ;
+  `tests/test_role_word_cap_p2_769.py` (4).
+- [x] **P2-768** (passage 411, entrées 1/2) Colonne « Passeur » (bonnets seulement) + « Nom passeur » : avant « colonne
+  non lue », nom de la passeuse perdu. Maintenant lu comme nom de la passeuse (comme « assist number » P2-757) ; à côté
+  d'une colonne passeuse déjà nommée, toujours « non lue ». `ASSIST_NAME_HEADERS` ; tests dans `..._p1_766.py` (3).
+- [x] **P2-767** (passage 411, entrées 1/2) Colonne « nom » écrite « (7) Dupont » / « Dupont (7) » à côté du bonnet 7 :
+  avant, nom affiché « (7) Dupont ». Maintenant « Dupont » ; bonnet contradictoire (« (9) Dupont » à côté de 7) -> nom
+  écarté, note « bonnet 7 mais nom … à vérifier » (jamais tranché). Tests dans `..._p1_766.py` (2).
 - [x] **P2-765** (passage 410, entrées 1/2, CSV et JSON) Colonne équipe écrite « Équipe A », « Team B », « Eq. A »,
   « team_a » : avant, chaque ligne REJETÉE « ni A / B ni le nom exact » (fichier entier perdu). Maintenant lue A / B
   (inversion déclarée P2-385 appliquée ensuite) ; un nom d'équipe saisi qui s'écrirait ainsi reste prioritaire ;
@@ -13514,3 +13533,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : « (7) Dupont » dans une colonne nom seule, deux noms dans la colonne « nom » à côté d'un bonnet, P3-1.
+
+
+### 2026-12-20 ~14:40–15:25 UTC (passage 411)
+- Audit : CI de main verte (c088a7b), e424b1d en cours au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde de la colonne « nom » à côté d'une colonne bonnet (suite du passage 410) : « Dupont / Martin » nommait le bonnet
+  7 ; « (9) Dupont » à côté du bonnet 7 gardé tel quel ; « Joueuse 7 » joueuse distincte de « 7 » ; « Nom passeur » non
+  lu ; « (13) Martin » en colonne nom gardienne -> nom perdu sans mention.
+- **P1-766** deux noms en colonne nom ; **P2-767** bonnet écrit dans la colonne nom ; **P2-768** nom de la passeuse à
+  côté d'une colonne passeur à bonnets ; **P2-769** « Joueuse 7 » / « Player 7 » ; **P2-770** colonne nom gardienne.
+- Tests : 15 ajoutés ; suite complète locale (Python 3.13, après P1-766) : 4963 passés, 22 ignorés (rapidocr désélectionnés,
+  environnementaux) ; ciblés analytics + tests important app_bridge (`-n 6`) : 2499 passés, 0 échec après P2-769 et P2-770.
+  CI GitHub VERTE sur `agent/p1-766`, `agent/p2-769`, `agent/p2-770` -> main en avance rapide depuis la RÉF DISTANTE.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « Dupont 7 » (nom puis bonnet sans marque) toujours joueuse à part — décider avec la feuille de match
+  (relier seulement si le roster a ce bonnet / ce nom), P3-1.
