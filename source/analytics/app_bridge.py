@@ -2929,9 +2929,16 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     gk_values = [v for v in ((rec.get(gk_raw) or '').strip() for rec in records) if v] if gk_raw else []
     gk_digit_flags = False  # « 1 » est le bonnet habituel de la gardienne : jamais lu comme un drapeau ici
     gk_flagged = any(_assist_flag(v, gk_digit_flags) is not None for v in gk_values)
+    # P1-759 : même défaut pour la colonne receveuse SECONDAIRE (passeuse ET receveuse dans le fichier) : « Receveuse:
+    # oui / non » devenait une receveuse « oui » (réseau de passes, passes reçues). Mot drapeau jamais copié.
+    rx_values = [v for v in ((rec.get(receiver_extra) or '').strip() for rec in records) if v] if receiver_extra else []
+    rx_digit_flags = bool(rx_values) and all(v in ('0', '1') for v in rx_values) and '0' in rx_values
+    rx_flagged = any(_assist_flag(v, rx_digit_flags) is not None for v in rx_values)
     if ignored is not None:
         if j2_flagged:
             ignored.append(f"{j2_raw.strip()[:20]} (oui / non ≠ joueuse)")
+        if rx_flagged:
+            ignored.append(f"{receiver_extra.strip()[:20]} (oui / non ≠ joueuse)")
         if gk_flagged:
             ignored.append(f"{gk_raw.strip()[:20]} (oui / non ≠ gardienne)")
         # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
@@ -3040,6 +3047,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['joueur2'] = ''  # P2-228 : receveuse hors ligne « passe » : jamais prise pour une passeuse décisive
         if receiver_extra and _vocab(clean['type'], TYPE_SYNONYMS) == 'passe':
             extra = (r.get(receiver_extra) or '').strip()
+            flag = _assist_flag(extra, rx_digit_flags) if rx_flagged and extra else None
+            if flag is not None:  # P1-759 : drapeau, jamais une receveuse ; « oui » gardé dans la note, non crédité
+                extra = ''
+                if flag:
+                    clean['note'] = ('receveuse signalée (non notée)' + (' — ' + clean['note'] if clean.get('note')
+                                                                        else ''))[:200]
             if extra and not clean['joueur2']:
                 clean['joueur2'] = extra
             elif extra and _norm_name(extra) != _norm_name(clean['joueur2']):
