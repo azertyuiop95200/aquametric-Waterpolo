@@ -1063,7 +1063,8 @@ def lineup_order(events):
 
 MAX_PERSONAL_FOULS = 3
 # Notes posées par app_bridge sur les exclusions « pour le reste du match » (P2-92 brutalité, P2-131 EWS).
-DEFINITIVE_EXCLUSION_NOTES = ('brutalité', 'exclusion avec remplacement')
+# P1-743 : « exclusion définitive » (type ou issue d'une exclusion) = pour le reste du match, comme l'EWS.
+DEFINITIVE_EXCLUSION_NOTES = ('brutalité', 'exclusion avec remplacement', 'exclusion définitive')
 
 
 def definitive_foul(e, fouls):

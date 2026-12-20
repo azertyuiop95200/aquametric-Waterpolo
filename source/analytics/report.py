@@ -552,7 +552,7 @@ def player_fouls_table(S):
             + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Exclusions + penalties concédés codés avec la fautive ; une faute sans fautive codée n\'est '
             'attribuée à personne ; « – » : aucune faute codée de la joueuse dans la période. Exclusion définitive : '
-            '3e faute personnelle, brutalité ou exclusion avec remplacement (instant écrit).</p>')
+            '3e faute personnelle, brutalité, exclusion avec remplacement ou exclusion définitive codée (instant écrit).</p>')
 
 
 def player_situations_table(S):

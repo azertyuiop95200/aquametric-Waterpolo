@@ -259,7 +259,7 @@ def checks(events, pool=None, names=None, shootout=None):
         flagged.add(k)
         later = [e for e in events if (e['equipe'], e['joueur']) == k and e['t'] > x['t'] and e['type'] != 'sortie']
         if later:
-            why = 'brutalité' if note.startswith('brutalité') else 'exclusion avec remplacement'
+            why = next(w for w in DEFINITIVE_EXCLUSION_NOTES if note.startswith(w))
             issues.append(f"{names[x['equipe']]} {cap_ref(x['joueur'])} : {len(later)} {_pl(len(later), 'action codée', 'actions codées')} après son "
                           f"exclusion pour le reste du match ({why}, {_clock(x)}) — numéro ou équipe à vérifier.")
     # 1b (P1-56). Action d'une joueuse exclue pendant ses 20 s d'exclusion (même période), sans but ni changement de

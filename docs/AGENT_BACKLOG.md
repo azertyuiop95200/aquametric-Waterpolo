@@ -207,6 +207,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-743** (passage 407, entrées 1/2 « fichier(s) de stats ») Nature d'une EXCLUSION écrite en issue / type :
+  « Définitive », « Sans remplacement », type « Exclusion définitive » -> note « exclusion définitive » (ajoutée à
+  `events.DEFINITIVE_EXCLUSION_NOTES` : temps de jeu, +/-, fautes, contrôle « actions après exclusion ») ; avant, issue
+  inutilisée / simple exclusion (joueuse encore en jeu). « Avec remplacement » -> EWS ; « Offensive » -> exclusion
+  offensive. « Avec penalty », « + penalty », type « Exclusion + penalty / et penalty » -> exclusion ET penalty concédé
+  (avant : penalty PERDU en silence). « Penalty », « 5m », « Penalty concédé » seuls -> refus expliqué (les deux, ou
+  penalty à la place ?). Fichiers : `analytics/app_bridge.py` (`_exclusion_issue_detail`), `events.py`, `consistency.py`,
+  `report.py`. Test : `tests/test_analytics_import_exclusion_detail_p1_743.py`.
 - [x] **P1-742** (passage 406, entrées 1/2 « fichier(s) de stats ») Exclusion d'issue « Brutalité » / « Violent action » :
   comptée comme simple exclusion (le penalty de la brutalité perdu) -> type brutalité (exclusion + penalty, comme le type ou
   une faute d'issue « Brutalité »). Exclusion « Double » / « Mutuelle » / « Simultanée » : comptée comme exclusion simple
@@ -13298,3 +13306,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : mêmes sondes de vocabulaire sur l'import JSON / application (`json_events`), issues libres d'exclusion
   (« Définitive », « Penalty ») signalées ou lues, P3-1.
+
+
+### 2026-12-20 ~10:40–11:15 UTC (passage 407)
+- Audit : CI de main en cours (d7335ac, journal 406) au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde du vocabulaire d'issue d'EXCLUSION (suggestion du passage 406) : penalty perdu en silence (« Avec penalty »),
+  exclusion définitive non vue par le temps de jeu.
+- **P1-743** : voir l'item (définitive / avec remplacement / offensive notés ; exclusion + penalty compté ; « Penalty »
+  seul refusé).
+- Tests : 24 ajoutés ; analytics 1157 passés ; ciblés import / stats / codage (380 fichiers) : 2121 passés, 50 ignorés,
+  0 échec (venv Python 3.12 local). CI GitHub sur `agent/p1-743` avant main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : même sonde sur l'import JSON / application (`json_events`) et les issues de penalty concédé
+  (« Obtenu », « Brutalité »…), P3-1.

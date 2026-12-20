@@ -654,6 +654,11 @@ TYPE_SYNONYMS = {
     'perte_de_balle_30_s': 'perte', 'perte_30s': 'perte', 'perte_30_s': 'perte', 'interception_reussie': 'interception',
     'bloc': 'contre', 'blocs': 'contre', 'but_marque': 'but', 'buts_marques': 'but',
     'exclusion_definitive': 'exclusion', 'exclusions_definitives': 'exclusion',
+    'exclusion_definitive_sans_remplacement': 'exclusion',  # P1-743 (note « exclusion définitive » posée à la lecture)
+    **{k: 'exclusion' for k in ('exclusion_+_penalty', 'exclusion_et_penalty', 'exclusion_avec_penalty',
+                                'exclusion_and_penalty', 'exclusion_+penalty', 'exclusion+penalty', 'exclusion_plus_penalty',
+                                'exclusion_with_penalty', 'exclusion_+_5m', 'exclusion_et_5m', 'exclusion_avec_5m',
+                                'exclusion_et_penalite', 'exclusion_+_penalite', 'exclusion_avec_penalite')},
     # P2-189 : terminologie américaine (NFHS / NCAA) : « major foul » = faute d'exclusion, « minor foul » = faute ordinaire.
     'major_foul': 'exclusion', 'major_fouls': 'exclusion', 'minor_foul': 'faute', 'minor_fouls': 'faute',
     # P2-395 : participes / abréviations des feuilles de club françaises (« Exclu », « TM » = temps mort, « Engagement gagné »
@@ -1551,6 +1556,61 @@ POSSESSION_AMBIGUOUS = {'exclusion': "exclusion obtenue par l'équipe en possess
                         'shot': 'tir marqué ou raté ?', 'exclu': "exclusion obtenue ou exclusion offensive ?"}
 
 
+# P1-743 : issue d'une EXCLUSION qui en précise la nature. Avant : « Définitive », « Avec remplacement » gardés comme
+# issue inutilisée (joueuse encore « en jeu » après son exclusion pour le reste du match : temps de jeu, +/- et contrôles
+# faux) ; « Penalty », « Avec penalty », « + penalty » : penalty concédé PERDU en silence (exclusion seule comptée).
+EXCLUSION_DEFINITIVE_WORDS = frozenset({'definitive', 'definitif', 'exclusion_definitive', 'definitivement',
+                                        'pour_le_reste_du_match', 'reste_du_match', 'sans_remplacement',
+                                        'exclusion_definitive_sans_remplacement', 'for_the_rest_of_the_game',
+                                        'rest_of_game', 'rest_of_the_game', 'game_ejection'})
+EXCLUSION_EWS_WORDS = frozenset({'avec_remplacement', 'ews', 'with_substitution', 'exclusion_avec_remplacement',
+                                 'exclusion_definitive_avec_remplacement', 'exclusion_with_substitution', 'avec_substitution'})
+EXCLUSION_OFFENSIVE_WORDS = frozenset({'offensive', 'en_attaque', 'attaque', 'offensif', 'offense'})
+EXCLUSION_PLUS_PENALTY_WORDS = frozenset({'avec_penalty', '+_penalty', '+penalty', 'et_penalty', 'plus_penalty',
+                                          'and_penalty', 'with_penalty', '+_5m', '+5m', 'avec_5m', 'et_5m', '+_5_m',
+                                          'exclusion_+_penalty', 'exclusion_et_penalty', 'exclusion_avec_penalty',
+                                          'exclusion_and_penalty', '+_penalite', 'avec_penalite', 'et_penalite'})
+# Types « Exclusion + penalty » / « Exclusion définitive » (la case type dit tout) : même lecture.
+EXCLUSION_PLUS_PENALTY_TYPES = frozenset({'exclusion_+_penalty', 'exclusion_et_penalty', 'exclusion_avec_penalty',
+                                          'exclusion_and_penalty', 'exclusion_+penalty', 'exclusion+penalty',
+                                          'exclusion_plus_penalty', 'exclusion_with_penalty', 'exclusion_+_5m',
+                                          'exclusion_et_5m', 'exclusion_avec_5m', 'exclusion_et_penalite',
+                                          'exclusion_+_penalite', 'exclusion_avec_penalite'})
+EXCLUSION_DEFINITIVE_TYPES = frozenset({'exclusion_definitive', 'exclusions_definitives',
+                                        'exclusion_definitive_sans_remplacement'})
+
+
+def _note_head(clean, head):
+    note = str(clean.get('note') or '').strip()
+    if not note.lower().startswith(head):
+        clean['note'] = (head + (' — ' + note if note else ''))[:200]
+
+
+def _exclusion_issue_detail(clean):
+    """P1-743 : nature de l'exclusion écrite en issue -> note lue par les statistiques, ou penalty concédé ajouté, ou refus
+    motivé (« Penalty » seul : exclusion ET penalty, ou penalty à la place ?). Rend True si l'issue a été traitée."""
+    key = _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_')
+    issue = clean['issue']
+    words = {issue, key}
+    if words & EXCLUSION_DEFINITIVE_WORDS:
+        _note_head(clean, 'exclusion définitive')
+    elif words & EXCLUSION_EWS_WORDS:
+        _note_head(clean, 'exclusion avec remplacement')
+    elif words & EXCLUSION_OFFENSIVE_WORDS:
+        _note_head(clean, 'exclusion offensive')
+    elif words & EXCLUSION_PLUS_PENALTY_WORDS:
+        clean['_plus_penalty'] = True
+    elif words & FOUL_ISSUE_PENALTY:
+        clean['_erreur'] = (f"exclusion d'issue « {clean.get('_issue_brute') or issue} » : exclusion ET penalty concédé, "
+                            "ou penalty concédé à la place de l'exclusion ? — coder « exclusion + penalty » (ou deux "
+                            "lignes), ou le type penalty_concede seul")
+        return True
+    else:
+        return False
+    clean['issue'] = ''
+    return True
+
+
 def _binary_issue_variants(clean):
     typ, issue = clean['type'], clean['issue']
     if typ in ('passe', 'relance'):
@@ -1577,6 +1637,8 @@ def _binary_issue_variants(clean):
         # P1-742 : exclusion « double » / « mutuelle » : une joueuse de chaque équipe, aucune supériorité ; avant, comptée
         # comme exclusion simple de l'équipe de la ligne (supériorité adverse inventée). Même refus que le type.
         clean['_erreur'] = UNCOUNTED_TYPES['double_exclusion']
+    elif typ == 'exclusion' and not clean.get('_erreur') and _exclusion_issue_detail(clean):
+        pass
     elif typ == 'duel' and issue in DUEL_WON_WORDS:
         clean['issue'] = 'gagne'
     elif typ == 'possession':
@@ -2982,6 +3044,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                                     "récupéré par elle ? — coder « perte » sur l'équipe qui perd le ballon, ou "
                                     "« interception » sur celle qui le récupère")
         _binary_issue_variants(clean)  # P2-737
+        type_key = _norm_name(raw_type).rstrip('!. ').replace(' ', '_')
+        if clean['type'] == 'exclusion' and not clean.get('_erreur'):  # P1-743 : nature dite par la case type
+            if type_key in EXCLUSION_PLUS_PENALTY_TYPES:
+                clean['_plus_penalty'] = True
+            elif type_key in EXCLUSION_DEFINITIVE_TYPES:
+                _note_head(clean, 'exclusion définitive')
         if raw_type and not clean['type'] and not _PLACEHOLDER.fullmatch(raw_type) and not clean.get('_erreur'):
             # P3-405 : type écrit en symbole / émoji (« ⚽ », « ✓ ») : avant « type inconnu '' » (valeur effacée du message).
             clean['_erreur'] = (f"type illisible « {raw_type[:20]} » (symbole : écrire l'action en toutes lettres, "
@@ -3222,6 +3290,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                                 f"« {in_column} » — à corriger")
         if clean.get('_erreur_colonnes'):
             clean['_erreur'] = clean.pop('_erreur_colonnes')  # P2-150 : prime sur les autres motifs (cause première)
+        if clean.pop('_plus_penalty', False) and clean['type'] == 'exclusion' and not clean.get('_erreur'):
+            out.append((n, clean))  # P1-743 : « Exclusion + penalty » : les deux fautes comptées
+            clean = dict(clean, type='penalty_concede')
         if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
             note = ('brutalité' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
             clean['type'], clean['note'] = 'exclusion', note
