@@ -13789,3 +13789,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : relecture d'un import réel multi-fichiers (actions + totaux + feuille d'équipe) dans Chromium pour vérifier
   l'affichage des « points à vérifier » de la feuille, P3-1.
+
+
+### 2026-12-20 ~21:40–22:10 UTC (passage 418)
+- Audit : CI de main verte (72dea8c). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde suggérée au passage 417 : import réel multi-fichiers (actions + tableau d'équipes + feuille par joueuse) par le
+  formulaire « Nouvelle analyse », relu dans Chromium. VRAI défaut trouvé : le tableau de totaux PAR ÉQUIPE importé avec
+  les actions disparaissait sans un mot (gardé seulement s'il était importé AVANT : rapport dépendant de l'ordre).
+- **P2-794** tableau d'équipes enregistré avec les actions ; **P2-795** indicateurs du tableau comparés au codage (section,
+  liste, README de l'export) ; **P2-796** page résultat : lignes / tirs rejetés au dernier import rappelés ; **P2-797** page
+  résultat : tableau d'équipes mentionné à côté du codage.
+- Tests : 9 ajoutés (2 fichiers) ; ciblés locaux (tableaux / feuilles 90 fichiers : 525 passés ; page résultat 55 fichiers :
+  266 passés ; export 40 fichiers : 180 passés), 0 échec. CI GitHub VERTE sur `agent/p2-794`, `agent/p2-796`,
+  `agent/p2-799` (contient tout) -> main en avance rapide (2d37322).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : même relecture Chromium d'un import réel pour d'autres combinaisons (fichiers par période q1…q4 + tableau
+  d'équipes par période, classeur .xlsx à plusieurs feuilles actions + totaux), P3-1.
