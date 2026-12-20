@@ -992,6 +992,23 @@ async def identity_diag(job_id: int, request: Request, db: Session = Depends(get
     job = _job(db, _user(request, db), job_id)
     d = _dir(job) / "resultats"
     body = await request.json()
+    fp = d / "pix_joueuses.npz"
+    if fp.exists():   # joueuses finales de la dernière relecture : rattachement direct, sans passer par le bassin
+        z = np.load(fp)
+        Xf = np.stack([_interp_pix(np.asarray(px, float)[:, :2]) for px in z["pix"]])
+        labs, fs, st = [str(v) for v in z["labels"]], int(z["f_start"]), int(z["stride"])
+        res_ = []
+        for fr, u, v, r, lab in body.get("ancres") or []:
+            k = int(round((float(fr) - fs) / st))
+            if not 0 <= k < Xf.shape[1]:
+                res_.append(None)
+                continue
+            dd = np.hypot(Xf[:, k, 0] - float(u), Xf[:, k, 1] - float(v))
+            if not np.isfinite(dd).any() or np.nanmin(dd) > max(20.0, 1.5 * float(r)):
+                res_.append({"attendu": lab, "affiche": None, "raison": "pas de piste"})
+                continue
+            res_.append({"attendu": lab, "affiche": labs[int(np.nanargmin(dd))], "d_px": round(float(np.nanmin(dd)), 1)})
+        return res_
     c = pickle.loads((d / "etape_ballon.pkl").read_bytes())
     players, f_start, stride = c["players"], c["f_start"], c["stride"]
     ids = [pid for pid, p in players.items() if p.get("pix") is not None]

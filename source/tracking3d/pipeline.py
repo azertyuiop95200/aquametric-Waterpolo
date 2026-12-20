@@ -1090,6 +1090,15 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
                 if p["present"][f] and np.isfinite(xy[0]):
                     wr.writerow([f_start + f * stride, round((f_start + f * stride) / fps_src, 3), pid, p["label"],
                                  p["team_name"], round(xy[0], 3), round(xy[1], 3), cfg.cap_height_m])
+    try:      # R92 : position à l'image de chaque joueuse finale (diagnostic de la justesse des numéros affichés)
+        keep = [pid for pid, p in players.items() if p.get("pix") is not None]
+        if keep:
+            np.savez_compressed(out / "pix_joueuses.npz", ids=np.array([str(k) for k in keep]),
+                                labels=np.array([str(players[k].get("label") or "") for k in keep]),
+                                pix=np.stack([np.asarray(players[k]["pix"], np.float32)[:, :3] for k in keep]),
+                                f_start=f_start, stride=stride)
+    except Exception:  # noqa: BLE001 - diagnostic seulement
+        pass
     res = out / "resume.json"
     summary = json.loads(res.read_text(encoding="utf-8")) if res.exists() else {}
     summary["joueuses"] = rows
