@@ -3644,6 +3644,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-799** (passage 419, entrées 1/2) Classeur Excel « Actions » + « Équipes » / « Bilan » : la feuille de totaux
+  par équipe ne servait qu'au contrôle du score puis disparaissait sans un mot (même tableau en CSV séparé : enregistré
+  depuis P2-794). Maintenant `_workbook_team_sheets` (libellé « fichier.xlsx › feuille », comme la fusion) : enregistrée
+  telle quelle, comparée au codage. `match_stats_routes.py`, `tests/test_workbook_team_sheet_with_actions_p2_799.py` (3).
 - [x] **P2-798** (passage 419, entrée 2) Tableaux d'équipes PAR PÉRIODE importés avec les fichiers d'actions
   (actions_q1…q4 + equipes_q1…q4). Avant : période déclarée -> 400 « seulement sans actions codées » (alors que le
   refus « scores différents » conseillait de la déclarer) ; tableaux de période au MÊME score (1 – 0 chacun) réunis

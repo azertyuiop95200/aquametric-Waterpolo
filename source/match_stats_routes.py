@@ -1549,6 +1549,29 @@ def _read_team_sheet_source(raw, aliases):
         return None
 
 
+def _workbook_team_sheets(name, raw, aliases):
+    """P2-799 : classeur de PLUSIEURS feuilles (actions + « Équipes » / « Bilan ») : ses feuilles qui sont des tableaux
+    de totaux par équipe -> [(« fichier.xlsx › feuille », tableau lu)]. Avant : seule la feuille seule d'un classeur
+    était lue comme tableau d'équipes ; à côté des feuilles d'actions, elle ne servait qu'au contrôle du score puis
+    disparaissait sans un mot (fichier CSV séparé : enregistré depuis P2-794). Libellé identique à celui de la fusion
+    (``workbook_parts``)."""
+    from analytics.xlsx_import import is_workbook, xlsx_sheets
+    try:
+        if raw is None or not is_workbook(raw):
+            return []
+        sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(",", "").strip()]
+        if len(sheets) < 2:
+            return []
+        out = []
+        for sheet_name, text in sheets:
+            sheet = team_sheet_mod.read_team_sheet(text, aliases)
+            if sheet is not None:
+                out.append((f"{name} › {sheet_name}"[:120], sheet))
+        return out
+    except Exception:
+        return []
+
+
 def _save_team_sheet(db: Session, match: Match, user: User, sheet: dict, label: str) -> None:
     row = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
     if not row:
@@ -2024,6 +2047,8 @@ async def coding_import(
         sheet = _read_team_sheet_source(raw, aliases)
         if sheet is not None:
             side_sheets.append((name, sheet))
+        else:
+            side_sheets += _workbook_team_sheets(name, raw, aliases)  # P2-799
     side_sheet = side_sheet_label = side_sheet_why = None
     side_periods = {n: declared_periods[n] for n, _ in side_sheets if n in declared_periods}
     if side_sheets:
