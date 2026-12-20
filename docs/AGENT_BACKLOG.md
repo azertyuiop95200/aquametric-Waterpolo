@@ -3532,6 +3532,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P2 — exhaustivité
 
+- [x] **P2-739** (passage 406) Fins de POSSESSION écrites comme sur une feuille de match : « Exclusion provoquée »,
+  « Penalty provoqué », « Tir manqué / arrêté », « Arrêt », « Hors cadre », « Contrée » (-> tir_rate), « Temps écoulé »,
+  « 30 s » (-> fin_30s), « Fin de période / du quart » (-> fin_periode), « Interception », « Mauvaise passe », « Faute
+  offensive » (-> perte) : avant « issue de possession inconnue ». « Exclusion », « Penalty », « Tir » seuls refusés AVEC
+  leur raison (exclusion offensive ? issue du tir ?). `app_bridge.POSSESSION_ISSUE_VARIANTS` / `POSSESSION_AMBIGUOUS`.
+  `tests/test_analytics_import_possession_issue_variants_p2_739.py` (21 tests).
 - [x] **P2-738** (passage 406) Issues de FAUTE : « Grave » (= faute grave, exclusion, comme le type P2-396), « Sifflée »,
   « Défensive », « Called » (faute ordinaire de la joueuse de la ligne), et issues qui disent le sens ET la nature
   (« Commise (exclusion) », « Exclusion commise », « Obtenue - penalty », « Ordinaire obtenue ») : avant « nature de la

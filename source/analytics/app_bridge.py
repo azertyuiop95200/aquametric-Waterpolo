@@ -1520,6 +1520,30 @@ PASS_OK_WORDS = frozenset({'bonne', 'reussite', 'validee', 'valide', 'completee'
                            'good', 'ok'})
 DUEL_WON_WORDS = frozenset({'remporte', 'remportee', 'gagnee'})
 POSSESSION_LOST_WORDS = frozenset({'perdu', 'ballon_perdu', 'balle_perdue'})
+# P2-739 : fin de possession écrite comme sur une feuille de match (« Exclusion provoquée », « Tir arrêté », « Temps
+# écoulé », « Fin de période », « Interception », « Mauvaise passe ») : avant « issue de possession inconnue ». Chaque mot
+# n'a qu'un sens du point de vue de l'équipe en possession ; « Exclusion », « Penalty », « Tir » seuls restent refusés
+# AVEC leur raison (sens ou issue du tir inconnus).
+POSSESSION_ISSUE_VARIANTS = {
+    **{k: 'exclusion_obtenue' for k in ('exclusion_provoquee', 'exclusion_gagnee', 'exclusion_subie', 'exclusion_recue',
+                                       'exclusion_adverse', 'exclu_adverse')},
+    **{k: 'penalty_obtenu' for k in ('penalty_provoque', 'penalty_gagne', 'penalty_subi', 'penalty_recu',
+                                    'penalite_obtenue', 'penalty_adverse', '5m_obtenu', '5_m_obtenu')},
+    **{k: 'tir_rate' for k in ('tir_manque', 'tir_arrete', 'tir_rate_', 'tir_hors_cadre', 'tir_contre', 'tir_sur_poteau',
+                              'tir_poteau', 'tir_non_cadre', 'tir_bloque', 'tir_sans_but', 'arret', 'hors_cadre',
+                              'contre', 'poteau', 'shot_saved', 'shot_blocked', 'saved_shot', 'blocked_shot')},
+    **{k: 'fin_30s' for k in ('temps_ecoule', '30_s', '30s', '30_sec', '30_secondes', 'fin_des_30_s', 'fin_des_30s',
+                             'shot_clock', 'shot_clock_violation', 'violation_30_s', 'depassement_30_s',
+                             'possession_ecoulee')},
+    **{k: 'fin_periode' for k in ('fin_de_periode', 'fin_du_quart', 'fin_de_quart', 'fin_du_quart_temps',
+                                 'fin_de_quart_temps', 'end_of_period', 'end_of_quarter', 'fin_du_temps', 'mi_temps',
+                                 'buzzer', 'sirene', 'fin_de_match', 'fin_du_match')},
+    **{k: 'perte' for k in ('interception', 'interceptee', 'intercepte', 'mauvaise_passe', 'passe_ratee',
+                           'faute_offensive', 'offensive_foul', 'steal', 'ballon_vole', 'balle_volee')},
+}
+POSSESSION_AMBIGUOUS = {'exclusion': "exclusion obtenue par l'équipe en possession ou exclusion offensive (perte) ?",
+                        'penalty': 'penalty obtenu par l\'équipe en possession ?', 'tir': 'tir marqué ou raté ?',
+                        'shot': 'tir marqué ou raté ?', 'exclu': "exclusion obtenue ou exclusion offensive ?"}
 
 
 def _binary_issue_variants(clean):
@@ -1535,6 +1559,12 @@ def _binary_issue_variants(clean):
     elif typ == 'possession':
         if issue in POSSESSION_LOST_WORDS:
             clean['issue'] = 'perte'
+        elif issue in POSSESSION_ISSUE_VARIANTS:
+            clean['issue'] = POSSESSION_ISSUE_VARIANTS[issue]
+        elif issue in POSSESSION_AMBIGUOUS and not clean.get('_erreur'):
+            clean['_erreur'] = (f"possession « {clean.get('_issue_brute') or issue} » : {POSSESSION_AMBIGUOUS[issue]} — "
+                                "préciser l'issue (but, tir_rate, perte, exclusion_obtenue, penalty_obtenu, fin_30s, "
+                                "fin_periode)")
         elif issue in ('rate', 'ratee', 'manque', 'loupe', 'echec') and not clean.get('_erreur'):
             clean['_erreur'] = (f"possession « {clean.get('_issue_brute') or issue} » : perte de balle ou tir raté ? — "
                                 "préciser l'issue (perte, tir_rate)")
