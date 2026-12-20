@@ -668,6 +668,10 @@ TYPE_SYNONYMS = {
     'nage_gagnee': 'sprint', 'nages_gagnees': 'sprint', 'mauvaise_passe': 'perte', 'mauvaises_passes': 'perte',
     'passe_ratee': 'perte', 'passes_ratees': 'perte', 'bad_pass': 'perte', 'bad_passes': 'perte',
 }
+# P2-737 : autres écritures de la passe ratée codée comme TYPE (même lecture que « Passe ratée » = perte de balle).
+TYPE_SYNONYMS.update({k: 'perte' for k in (
+    'passe_manquee', 'passes_manquees', 'passe_perdue', 'passes_perdues', 'passe_interceptee', 'passes_interceptees',
+    'passe_loupee', 'passes_loupees', 'passe_rate', 'passe_manque')})
 # P2-99 : sprint PERDU codé sur la ligne de la perdante = sprint gagné par l'AUTRE équipe (gagnante inconnue : joueur vide).
 SPRINT_LOST_TYPES = {'sprint_lost', 'sprints_lost', 'swim_off_lost', 'swimoff_lost', 'sprint_perdu', 'sprints_perdus',
                      'nage_perdue', 'nages_perdues', 'engagement_perdu', 'engagements_perdus'}  # P2-396
@@ -1458,6 +1462,44 @@ def _vocab(value, synonyms):
     if key not in synonyms and synonyms is ISSUE_SYNONYMS:
         key = _masculine_issue(key)
     return synonyms.get(key, key)
+
+
+# P1-736 : perte « gagnée », « obtenue », « provoquée », « forcée », « récupérée » (« Turnover won », « Turnover drawn »,
+# « Turnover forced ») : sens inverse possible (perte PROVOQUÉE par l'équipe de la ligne = ballon récupéré, la perte est
+# celle de l'adversaire). Avant : comptée en silence comme perte de l'équipe de la ligne. Refusée avec la raison.
+TURNOVER_DIRECTION_WORDS = frozenset({'gagne', 'gagnee', 'won', 'obtenue', 'obtenu', 'provoquee', 'provoque', 'drawn',
+                                      'earned', 'forced', 'forcee', 'force', 'recuperee', 'recupere', 'caused',
+                                      'causee', 'cause'})
+# P2-737 : issues de passe / relance / duel / possession écrites autrement (féminin, synonymes) : avant « issue de passe :
+# ratee ou reussie » sans lecture, alors que le sens est sûr (une passe « manquée », « perdue », « interceptée » est
+# ratée). « Ratée » d'une POSSESSION reste refusée avec sa raison (perte ou tir raté ?).
+# Participe au MASCULIN (« Raté », « Manqué ») sur une passe : non lu (décision de test_analytics_merge_conflicts : accord
+# d'un tir, possible colonne décalée) ; seuls la forme féminine et les mots sans genre sont lus.
+PASS_FAILED_WORDS = frozenset({'manquee', 'loupee', 'foiree', 'perdue', 'interceptee', 'intercepted', 'mauvaise',
+                               'echec', 'echouee', 'incomplete', 'non_reussie', 'contree', 'pas_reussie', 'imprecise',
+                               'inaccurate', 'missed', 'miss', 'failed', 'lost'})
+PASS_OK_WORDS = frozenset({'bonne', 'reussite', 'validee', 'valide', 'completee', 'completed', 'accurate', 'precise',
+                           'good', 'ok'})
+DUEL_WON_WORDS = frozenset({'remporte', 'remportee', 'gagnee'})
+POSSESSION_LOST_WORDS = frozenset({'perdu', 'ballon_perdu', 'balle_perdue'})
+
+
+def _binary_issue_variants(clean):
+    typ, issue = clean['type'], clean['issue']
+    if typ in ('passe', 'relance'):
+        raw = _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_')
+        if issue != 'ratee' and raw in PASS_FAILED_WORDS:
+            clean['issue'] = 'ratee'
+        elif issue in PASS_OK_WORDS:
+            clean['issue'] = 'reussie'
+    elif typ == 'duel' and issue in DUEL_WON_WORDS:
+        clean['issue'] = 'gagne'
+    elif typ == 'possession':
+        if issue in POSSESSION_LOST_WORDS:
+            clean['issue'] = 'perte'
+        elif issue in ('rate', 'ratee', 'manque', 'loupe', 'echec') and not clean.get('_erreur'):
+            clean['_erreur'] = (f"possession « {clean.get('_issue_brute') or issue} » : perte de balle ou tir raté ? — "
+                                "préciser l'issue (perte, tir_rate)")
 
 
 def _known_issue(key):
@@ -2819,6 +2861,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
         if clean['type'] == 'perte':  # P2-661 : raison « 30 s » d'une perte toujours lue comme fin_30s
             clean['issue'] = _turnover_shot_clock(type_cell, clean['issue'])
+            if clean['issue'] in TURNOVER_DIRECTION_WORDS and not clean.get('_erreur'):  # P1-736
+                clean['_erreur'] = (f"perte « {raw_issue or clean['issue']} » : ballon perdu par l'équipe de la ligne ou "
+                                    "récupéré par elle ? — coder « perte » sur l'équipe qui perd le ballon, ou "
+                                    "« interception » sur celle qui le récupère")
+        _binary_issue_variants(clean)  # P2-737
         if raw_type and not clean['type'] and not _PLACEHOLDER.fullmatch(raw_type) and not clean.get('_erreur'):
             # P3-405 : type écrit en symbole / émoji (« ⚽ », « ✓ ») : avant « type inconnu '' » (valeur effacée du message).
             clean['_erreur'] = (f"type illisible « {raw_type[:20]} » (symbole : écrire l'action en toutes lettres, "
