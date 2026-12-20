@@ -3644,6 +3644,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-777** (passage 414, entrées 1/2) Abréviations de la colonne situation (feuilles anglophones) : « MU » / « MD »
+  (man up / man down), « FB » (fast break), « PEN » rejetées « situation inconnue » -> maintenant lues (aussi dans le type :
+  « Goal MU », « Shot FB »). « PP » (power play ou penalty ?), « X » / « EX » (extra ou exclusion subie ?) toujours refusées,
+  désormais avec la raison. `app_bridge._AMBIGUOUS_SITUATIONS` ; `tests/test_situation_abbreviations_p2_777.py` (3) ;
+  `test_analytics_situation_words_p1_236::test_abbreviation_still_refused` vérifie le refus motivé (toujours refusé).
 - [x] **P2-776** (passage 414, entrées 1/2) Issue de tir écrite en oui / non, 1 / 0, vrai / faux (colonne « marqué ? ») :
   avant « issue de tir inconnue '0' » sans raison, et les « non » / « 0 » rejetés absents de l'alerte « tirs non marqués
   rejetés -> réussite surestimée » (P1-716). Maintenant refus motivé (« 1 » / « oui » = but ou seulement cadré ? ;

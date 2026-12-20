@@ -21,4 +21,5 @@ def test_unambiguous_words_read(value, expected):
 
 def test_abbreviation_still_refused():
     sits, errors = _situation("PP")
-    assert sits == [] and "situation inconnue" in errors[0]
+    # P2-777 : toujours refusé, désormais avec la raison (power play ou penalty ?) au lieu de « situation inconnue ».
+    assert sits == [] and "« PP »" in errors[0] and "jamais devinée" in errors[0]

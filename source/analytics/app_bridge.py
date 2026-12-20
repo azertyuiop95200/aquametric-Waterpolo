@@ -1252,6 +1252,15 @@ SITUATION_SYNONYMS.update({
 # P2-402 : « CA » dans la colonne situation (feuilles de club françaises) = contre-attaque, comme en type (« Tir CA »,
 # « But CA », P2-396) ; avant : « situation inconnue 'ca' ». « Contre » seul (contre-attaque ou tir contré ?) reste refusé.
 SITUATION_SYNONYMS.update({'ca': 'contre_attaque', 'c_a': 'contre_attaque', 'c.a': 'contre_attaque'})
+# P2-777 : abréviations de la colonne situation des feuilles anglophones : « MU » / « MD » (man up / man down), « FB » (fast
+# break), « PEN » (penalty) : avant « situation inconnue 'mu' ». « PP » (power play ou penalty ?) et « X » / « EX » (extra
+# = supériorité, ou exclusion subie = infériorité ?) restent refusés, AVEC la raison (_AMBIGUOUS_SITUATIONS).
+SITUATION_SYNONYMS.update({'mu': 'superiorite', 'md': 'inferiorite', 'fb': 'contre_attaque', 'pen': 'penalty'})
+_AMBIGUOUS_SITUATIONS = {
+    'pp': "« PP » : supériorité (power play) ou penalty ?",
+    'x': "« X » : supériorité (extra) ou exclusion subie (infériorité) ?",
+    'ex': "« EX » : supériorité (extra) ou exclusion subie (infériorité) ?",
+}
 # P2-652 : « Drive » (catégorie World Aquatics, P2-646) écrit APRÈS le tir / but (« Goal - Drive », « Shot - Drive -
 # Saved ») ou dans la colonne situation = jeu placé, comme « Drive Goal ».
 SITUATION_SYNONYMS.update({'drive': 'jeu_place', 'drives': 'jeu_place'})
@@ -3325,6 +3334,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['situation'] in _AMBIGUOUS_SITUATIONS and not clean.get('_erreur'):  # P2-777 : jamais devinée
+            clean['_erreur'] = (f"situation {_AMBIGUOUS_SITUATIONS[clean['situation']]} jamais devinée — écrire la "
+                                "situation en toutes lettres (superiorite, inferiorite, penalty…) puis réimporter")
         if clean['type'] == 'perte':  # P2-661 : raison « 30 s » d'une perte toujours lue comme fin_30s
             clean['issue'] = _turnover_shot_clock(type_cell, clean['issue'])
             if clean['issue'] in TURNOVER_DIRECTION_WORDS and not clean.get('_erreur'):  # P1-736
