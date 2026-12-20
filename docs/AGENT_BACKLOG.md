@@ -13492,3 +13492,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : colonne receveuse secondaire (`receiver_extra`) avec drapeaux / deux bonnets, « 0 » seul en colonne
   passeuse (bonnet inexistant), bonnets hors 1–15 signalés, P3-1.
+
+
+### 2026-12-20 ~13:40–14:30 UTC (passage 410)
+- Audit : CI de main en cours (39f20bb / 7d6d0ce) au départ, verte ensuite. Aucun item marqué EN COURS. P1-530 (Render),
+  PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde des colonnes joueuse / passeuse / receveuse / équipe (suites du passage 409) : receveuse secondaire « oui »
+  inventée ; « Dupont / Martin » joueuse inventée ; JSON « assist: [8, 9] » -> but REJETÉ ; colonne receveuse avant la
+  passeuse -> passes décisives PERDUES ; « (7) » joueuse à part ; « Équipe A » / « Team B » -> lignes rejetées ;
+  message « Bonnet #0 (joueur2) ».
+- **P1-759** receveuse secondaire en drapeaux ; **P2-760** message de bonnet hors 1–14 (rôle + équipe) ; **P1-761** deux
+  noms dans une case ; **P1-762** liste de deux joueuses en JSON (action gardée, 3 tests existants mis à jour : rejet ->
+  action gardée sans joueuse choisie) ; **P1-763** ordre receveuse / passeuse ; **P2-764** bonnet entre parenthèses ;
+  **P2-765** « Équipe A » / « Team B ».
+- Tests : 20 ajoutés ; suite complète locale (Python 3.13, après P1-759) : 4949 passés, 4 échecs ENVIRONNEMENTAUX
+  attendus (rapidocr) ; ciblés purs (≈ 330 fichiers, `-n 8`) : 2118 passés, 22 ignorés, 0 échec après chaque item.
+  CI GitHub VERTE sur `agent/p2-760` (P1-759 + P2-760), `agent/p1-761`, `agent/p1-762`, `agent/p1-763` -> main en avance
+  rapide depuis la RÉF DISTANTE ; `agent/p2-764`, `agent/p2-765` VERTES -> main (journal poussé ensuite, docs seuls).
+- Sondes sans défaut : périodes (« Q1 », « 1er QT », « IV », « OT »…), chronos (« 7'30 », « 7m30 », « 00:07:30 »…) ;
+  « T1 » / « 1/4 » / « 7.30 » / « 7h30 » refusés avec message (ambigus, jamais devinés).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : « (7) Dupont » dans une colonne nom seule, deux noms dans la colonne « nom » à côté d'un bonnet, P3-1.
