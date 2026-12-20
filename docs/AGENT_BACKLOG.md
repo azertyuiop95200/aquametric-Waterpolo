@@ -3639,6 +3639,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-765** (passage 410, entrées 1/2, CSV et JSON) Colonne équipe écrite « Équipe A », « Team B », « Eq. A »,
+  « team_a » : avant, chaque ligne REJETÉE « ni A / B ni le nom exact » (fichier entier perdu). Maintenant lue A / B
+  (inversion déclarée P2-385 appliquée ensuite) ; un nom d'équipe saisi qui s'écrirait ainsi reste prioritaire ;
+  « Équipe C », « Team Alpha » toujours refusées. `app_bridge._TEAM_LETTER` ; `tests/test_team_letter_words_p2_765.py` (2).
 - [x] **P2-764** (passage 410, entrées 1/2, CSV et JSON) Bonnet entre parenthèses / crochets (« (7) », « [#7] »,
   « (7) Dupont », « [7] Dupont ») : avant, joueuse « (7) » comptée à part de « 7 » (statistiques individuelles coupées
   en deux, alerte « numéro et nom »). Maintenant bonnet 7 (+ nom Dupont). « (Dupont) », « (C) », « (7/8) » inchangés.

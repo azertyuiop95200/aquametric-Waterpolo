@@ -2859,6 +2859,7 @@ def _two_names(value):
     return len(parts) == 2 and all(re.search(r'[^\W\d_]{2}', p) for p in parts)
 
 
+_TEAM_LETTER = re.compile(r'\s*(?:[ée]quipe|team|eq\.?|éq\.?)\s*[-_:]?\s*([ab])\s*', re.I)
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
@@ -3203,6 +3204,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if from_board:
             clean['_tableau'] = True
         clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
+        lettered = _TEAM_LETTER.fullmatch(clean['equipe'] or '')
+        # P2-765 : « Équipe A », « Team B », « Eq. A » : avant, ligne rejetée (« ni A / B ni le nom »). Un nom d'équipe
+        # saisi pour le match qui s'écrirait ainsi reste prioritaire (traduit plus bas par ``aliases``).
+        if lettered and _norm_name(clean['equipe']) not in (aliases or {}):
+            clean['equipe'] = lettered.group(1).upper()
         if swapped is not None and not default_team and clean['equipe'].strip().upper() in ('A', 'B'):
             clean['equipe'] = {'A': 'B', 'B': 'A'}[clean['equipe'].strip().upper()]  # P2-385 : inversion déclarée
             pair = _SCORE.match(clean['_score'] or '')
