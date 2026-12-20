@@ -79,6 +79,28 @@ def heatmap(frames, pool, team, cell=1.0):
     return g / g.sum() if g.sum() else g
 
 
+def player_heatmaps(tracks, pool, halftime_s=None, cell=1.0):
+    """Carte de présence de chaque joueuse identifiée (étiquette numérotée, gardiennes exclues), orientée comme les
+    cartes d'équipe (côtés échangés après la mi-temps). Renvoie {(équipe, numéro): (grille normalisée, nb points)}."""
+    nx, ny = int(np.ceil(pool.length / cell)), int(np.ceil(pool.width / cell))
+    out = {}
+    for tr in tracks.values():
+        lab = str(tr.get('label') or '')
+        num = ''.join(ch for ch in lab if ch.isdigit())
+        if not num or '?' in lab or lab.startswith('G'):
+            continue
+        key = (tr['team'], str(int(num)))
+        g, n = out.get(key, (np.zeros((ny, nx)), 0))
+        for t, x, y in tr['points']:
+            if halftime_s is not None and t >= halftime_s:
+                x, y = pool.length - x, pool.width - y
+            if pool.inside(x, y, 0):
+                g[min(ny - 1, int(y / cell)), min(nx - 1, int(x / cell))] += 1
+                n += 1
+        out[key] = (g, n)
+    return {k: (g / g.sum() if g.sum() else g, n) for k, (g, n) in out.items()}
+
+
 def summarize_frames(frames, pool, attack):
     rows = [frame_metrics(f, pool, attack) for f in frames]
     res = {}

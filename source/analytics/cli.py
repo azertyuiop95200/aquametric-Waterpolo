@@ -27,7 +27,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         kw = dict(spatial=spatial.summarize_frames(oriented, pool, tracking['attack']),
                   physics=spatial.track_physics(tracking['tracks']),
                   heat={T: spatial.heatmap(oriented, pool, T) for T in 'AB'},
-                  tracking_quality=tracking.get('quality'))
+                  tracking_quality=tracking.get('quality'),
+                  player_heat=spatial.player_heatmaps(tracking['tracks'], pool, tracking.get('mi_temps_s')))
     from analytics import advanced, shot_context
     snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack']) if tracking else []
     cov = advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps))

@@ -297,7 +297,7 @@ def insights(S, spatial=None):
     return out
 
 
-def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None):
+def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None, player_heat=None):
     pool = pool or Pool()
     A, B = S['equipes']['A'], S['equipes']['B']
     meta = meta or {}
@@ -532,6 +532,40 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     '<p class="sub">Issu du suivi vidéo (positions converties en mètres). Pistes anonymes : valeurs d\'équipe, pas individuelles. « Distance suivie » = somme des pistes d\'au moins 10 s : sous-estime la distance réelle quand des joueuses sortent du champ ou sont masquées.</p>'
                     + (f'<div class="tiles">{phys}</div>' if phys else '') + hm
                     + '<div class="grid2">' + ''.join(f'<div><h3>{E(S["noms"][T])}</h3>{sp(T)}</div>' for T in 'AB') + '</div></section>')
+
+    if player_heat and physics:
+        # R85 : fiche de chaque joueuse identifiée par son numéro (suivi vidéo) : temps suivi, distance, rythme,
+        # vitesse max, sprints et carte de présence (côtés échangés à la mi-temps : toujours en attaque vers la droite
+        # pour l'équipe dont c'est le sens en 1re mi-temps).
+        noms_j = (meta or {}).get('noms_joueuses') or {}
+        agg = {}
+        for v in physics.values():
+            lab = str(v.get('label') or '')
+            num = ''.join(ch for ch in lab if ch.isdigit())
+            if not num or '?' in lab or lab.startswith('G'):
+                continue
+            a = agg.setdefault((v['team'], str(int(num))), dict(d=0.0, s=0.0, vm=0.0, sp=0))
+            a['d'] += v['distance_m']; a['s'] += v['duree_s']; a['vm'] = max(a['vm'], v['vitesse_max']); a['sp'] += v['sprints']
+        cards = {'A': [], 'B': []}
+        for (T, n), a in sorted(agg.items(), key=lambda kv: -kv[1]['s']):
+            if a['s'] < 60 or (T, n) not in player_heat:
+                continue
+            g, _npts = player_heat[(T, n)]
+            nom = noms_j.get(T, {}).get(n, '')
+            cards[T].append(f'<div class="tile"><div class="k"><b>#{E(n)}</b> {E(nom)}</div>'
+                            f'<div style="font-size:12.5px;color:var(--text2)">suivie {a["s"]/60:.1f} min · {a["d"]:.0f} m · '
+                            f'{a["d"]/(a["s"]/60):.0f} m/min · v. max {a["vm"]:.1f} m/s · {a["sp"]} sprint(s)</div>'
+                            f'{heatmap_svg(g, pool, f"var(--{T})", w=260)}</div>')
+        if cards['A'] or cards['B']:
+            ids_ = [i for i, _ in nav]
+            nav.insert(ids_.index('spatial') + 1 if 'spatial' in ids_ else len(nav) - 1, ('fiches', 'Fiches joueuses'))
+            secs.append('<section id="fiches"><h2>Fiches joueuses : déplacements et zones de jeu</h2>'
+                        '<p class="sub">Joueuses reconnues par leur numéro dans le suivi vidéo (au moins 1 min suivie). « Suivie » = temps '
+                        'pendant lequel la joueuse est identifiée, pas son temps de jeu. Carte : présence dans le bassin, chaque équipe '
+                        'attaquant toujours le même but (côtés échangés à la mi-temps).</p>'
+                        + ''.join(f'<h3><span class="chip" style="background:var(--{T})"></span>{E(S["noms"][T])}</h3>'
+                                  f'<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr))">{"".join(cards[T])}</div>'
+                                  for T in 'AB' if cards[T]) + '</section>')
 
     if snaps:
         from analytics.shot_context import iso_svg, summary
