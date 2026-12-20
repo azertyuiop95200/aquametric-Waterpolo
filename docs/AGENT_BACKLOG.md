@@ -13005,7 +13005,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - **P3-719** : aide au codage YouTube cohérente quand les parties sont déjà enregistrées.
 - **P3-720** : `/suivi` sans fichier mène au vrai formulaire d'import (le bouton cité n'existait pas).
 - Tests : 5 ajoutés (+ 1 assertion) ; ciblés Tracking 3D / tactique / suivi / import : 94 + 49 + 38 + 15 passés ; suite
-  complète : CI GitHub VERTE sur `agent/p2-717` et `agent/p2-718` -> main ; `agent/p3-719`, `agent/p3-720` en CI.
+  complète : CI GitHub VERTE sur `agent/p2-717`, `agent/p2-718`, `agent/p3-719`, `agent/p3-720` VERTES -> main.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : sonde Chromium du formulaire Tracking 3D sans fichier (JS `required`), export .zip d'un match multi-parties.
