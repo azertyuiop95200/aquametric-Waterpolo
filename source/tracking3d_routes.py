@@ -956,6 +956,57 @@ def export_ball_state(job_id: int, request: Request, db: Session = Depends(get_d
     return _NUMEXP.get(("ballons", job_id), {"etat": "aucun"})
 
 
+@router.post("/tracking-3d/jobs/{job_id}/diag-identites")
+async def identity_diag(job_id: int, request: Request, db: Session = Depends(get_db)):
+    """R92 (diagnostic) : justesse des numéros affichés. Corps : {"ancres": [[image, u, v, r, numéro attendu], ...]}
+    (bonnets relus à la main). Chaque ancre est rattachée à la piste de l'étape qui passe à cet endroit de l'image,
+    puis à la joueuse des trajectoires actuelles la plus proche dans le bassin à cet instant : renvoie son étiquette."""
+    import csv as _csv
+    import pickle
+    import numpy as np
+    from tracking3d.identity import _interp_pix
+    job = _job(db, _user(request, db), job_id)
+    d = _dir(job) / "resultats"
+    body = await request.json()
+    c = pickle.loads((d / "etape_ballon.pkl").read_bytes())
+    players, f_start, stride = c["players"], c["f_start"], c["stride"]
+    ids = [pid for pid, p in players.items() if p.get("pix") is not None]
+    X = np.stack([_interp_pix(np.asarray(players[i]["pix"], float)[:, :2]) for i in ids])
+    want = {}
+    out = []
+    for fr, u, v, r, lab in body.get("ancres") or []:
+        k = int(round((float(fr) - f_start) / stride))
+        if not 0 <= k < X.shape[1]:
+            out.append(None)
+            continue
+        dd = np.hypot(X[:, k, 0] - float(u), X[:, k, 1] - float(v))
+        if not np.isfinite(dd).any() or np.nanmin(dd) > max(20.0, 1.5 * float(r)):
+            out.append({"attendu": lab, "affiche": None, "raison": "pas de piste"})
+            continue
+        j = ids[int(np.nanargmin(dd))]
+        tr = np.asarray(players[j]["traj"], float)
+        kk = next((k + o for o in (0, 1, -1, 2, -2, 3, -3) if 0 <= k + o < len(tr) and np.isfinite(tr[k + o, 0])), None)
+        if kk is None:
+            out.append({"attendu": lab, "affiche": None, "raison": "pas de position"})
+            continue
+        want.setdefault(f_start + k * stride, []).append((len(out), float(tr[kk, 0]), float(tr[kk, 1]), lab))
+        out.append({"attendu": lab, "affiche": None, "raison": "pas de joueuse proche"})
+    with open(d / "trajectoires.csv", encoding="utf-8", newline="") as fh:
+        rows = {}
+        for r_ in _csv.DictReader(fh):
+            f_ = int(float(r_["frame"]))
+            if f_ in want:
+                rows.setdefault(f_, []).append(r_)
+    for f_, lst in want.items():
+        for i, x, y, lab in lst:
+            cand = [(np.hypot(float(r_["x_m"]) - x, float(r_["y_m"]) - y), r_) for r_ in rows.get(f_, [])]
+            if cand:
+                dist, best = min(cand, key=lambda t: t[0])
+                if dist <= 1.5:
+                    out[i] = {"attendu": lab, "affiche": best["joueuse"], "equipe": best["equipe"], "d_m": round(dist, 2)}
+    return out
+
+
 @router.post("/tracking-3d/jobs/{job_id}/copier-etape")
 def copy_stage(job_id: int, request: Request, db: Session = Depends(get_db)):
     """R52 (diagnostic) : copie l'étape « ballon » de l'analyse (etape_ballon.pkl), le calage caméra et les
