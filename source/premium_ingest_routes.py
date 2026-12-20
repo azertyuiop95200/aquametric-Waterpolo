@@ -135,6 +135,12 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
 
 def _video_uploads(video_file) -> list:
     uploads = [f for f in (video_file or []) if f is not None and (f.filename or "")]
+    from match_stats_routes import STATS_FILE_EXTENSIONS
+    stats = [Path(f.filename).name for f in uploads if Path(f.filename).suffix.lower() in STATS_FILE_EXTENSIONS]
+    if stats:  # P3-723 : fichier de stats choisi comme vidéo d'un match existant -> dire où l'importer
+        raise HTTPException(status_code=400, detail=f"{', '.join(stats[:3])} : fichier de statistiques, pas une vidéo. "
+                                                    "Importe-le avec « Importer un fichier de stats » de la page "
+                                                    "résultat du match.")
     if len(uploads) > MAX_VIDEO_PARTS:
         raise HTTPException(status_code=400, detail=f"Trop de fichiers vidéo (max {MAX_VIDEO_PARTS} parties).")
     return uploads

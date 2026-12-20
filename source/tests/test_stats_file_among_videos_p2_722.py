@@ -72,3 +72,16 @@ def test_video_among_stats_files_says_where_it_goes_p3_723():
     assert r.status_code == 400
     text = r.text
     assert "Q1.mp4 : c'est une vidéo, pas un fichier de statistiques" in text and "« Vidéo(s) du match »" in text
+
+
+def test_stats_file_attached_as_match_video_says_where_it_goes_p3_723():
+    client = _client()
+    created = client.post("/analysis/url/create", data={"team_name": f"E {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                        "video_url": "https://youtu.be/Guo_UU282pI"},
+                          follow_redirects=False)
+    match_id = int(created.headers["location"].split("/matches/")[1].split("/")[0])
+    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("stats.xlsx", b"PK", "application/octet-stream")})
+    assert r.status_code == 400
+    assert "stats.xlsx : fichier de statistiques, pas une vidéo" in r.json()["detail"]
+    with SessionLocal() as db:
+        assert db.get(Match, match_id).video_source == "youtube"
