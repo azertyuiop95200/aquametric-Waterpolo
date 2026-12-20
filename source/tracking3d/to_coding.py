@@ -489,7 +489,26 @@ def match_coding(quarters, names=None, offsets=None):
                 if str(pj.get("joueuse") or "").startswith("G"):
                     gk_team[pj.get("joueuse")] = letter.get(pj.get("equipe"))
             fins = q[5] if len(q) > 5 else None
-            base += possessions_from_phases(per, phases, evs, gt, holders, gk_team, fins)
+            prow = possessions_from_phases(per, phases, evs, gt, holders, gk_team, fins)
+            # R84 : cohérence pertes / possessions. Une perte (ou une interception adverse) ne compte que si elle
+            # termine une possession de l'équipe close par une perte : au plus une par possession, la plus proche
+            # de la fin. Sinon (ballon perdu puis repris, possession finie par un tir ou un but) elle est écartée.
+            issues = [r["issue"] for r in prow if r.get("type") == "possession"]
+            keep = set()
+            for (a, b, T), iss in zip(phases, issues):
+                if iss != "perte":
+                    continue
+                cand = [k for k, r in enumerate(base)
+                        if (r.get("type") == "perte" and r["equipe"] == T or r.get("type") == "interception" and r["equipe"] != T)
+                        and a - 1.0 <= _f(r.get("video_s"), -99.0) <= b + 3.0]
+                by_type = {}
+                for k in cand:
+                    d = abs(_f(base[k].get("video_s"), 0.0) - b)
+                    if base[k]["type"] not in by_type or d < by_type[base[k]["type"]][0]:
+                        by_type[base[k]["type"]] = (d, k)
+                keep |= {k for _, k in by_type.values()}
+            base = [r for k, r in enumerate(base) if r.get("type") not in ("perte", "interception") or k in keep]
+            base += prow
         if traj:
             locate_goals(base, traj, names, evs)
         if offsets and per in offsets:
