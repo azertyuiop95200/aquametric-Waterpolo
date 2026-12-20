@@ -166,6 +166,11 @@ def checks(events, pool=None, names=None):
         if not any(e['equipe'] == team and e['type'] == 'entree' and e['joueur'] for e in events):
             continue
         entries_at = {(e['joueur'], e['t']) for e in events if e['equipe'] == team and e['type'] == 'entree' and e['joueur']}
+        # Codage des gardiennes seulement (toutes les joueuses entrées sont des gardiennes face aux tirs adverses) :
+        # on ne sait pas qui est en jeu parmi les joueuses de champ -> seules les gardiennes sont contrôlées.
+        rotating = {e['joueur'] for e in events if e['equipe'] == team and e['type'] in ('entree', 'sortie') and e['joueur']}
+        keepers = {e.get('gardienne') for e in events if e['type'] == 'tir' and e['equipe'] != team and e.get('gardienne')}
+        gk_only = bool(rotating) and rotating <= keepers
         on, benched = set(), []
         for e in events:
             if e['equipe'] != team or not e['joueur']:
@@ -174,7 +179,7 @@ def checks(events, pool=None, names=None):
                 on.add(e['joueur'])
             elif e['type'] == 'sortie':
                 on.discard(e['joueur'])
-            elif e['type'] != 'temps_mort' and e['joueur'] not in on and (e['joueur'], e['t']) not in entries_at:
+            elif e['type'] != 'temps_mort' and (not gk_only or e['joueur'] in rotating) and e['joueur'] not in on and (e['joueur'], e['t']) not in entries_at:
                 benched.append(e)
         if benched:
             issues.append(f"{names[team]} : {len(benched)} action(s) codée(s) pour une joueuse qui n'est pas en jeu d'après "

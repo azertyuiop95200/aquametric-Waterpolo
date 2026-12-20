@@ -464,6 +464,14 @@ def goalkeeper_rows(periode, resume, events, names):
     return out
 
 
+def _secs(chrono):
+    try:
+        m, sec = str(chrono).split(":")
+        return int(m) * 60 + float(sec)
+    except (ValueError, AttributeError):
+        return None
+
+
 def to_csv(rows):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLS, extrasaction="ignore", lineterminator="\n")
@@ -529,8 +537,24 @@ def match_coding(quarters, names=None, offsets=None):
                 v = _f(r.get("video_s"))
                 if v is not None:
                     r["video_s"] = f"{v + offsets[per]:.1f}"
+        gkr = goalkeeper_rows(per, resume, evs, names)
+        # R84c : gardienne face à chaque tir cadré (but ou arrêt) = gardienne adverse en poste à cet instant
+        spans = {}
+        for r in gkr:
+            spans.setdefault((r["equipe"], r["joueur"]), []).append(_secs(r["chrono"]))
+        for r in base:
+            if r.get("type") != "tir" or r.get("issue") not in ("but", "arret") or r.get("gardienne"):
+                continue
+            o = "B" if r["equipe"] == "A" else "A"
+            c = _secs(r.get("chrono"))
+            if c is None:
+                continue
+            for (T, n), v in spans.items():
+                if T == o and len(v) >= 2 and min(v) - 0.5 <= c <= max(v) + 0.5:
+                    r["gardienne"] = n
+                    break
         rows += base
-        rows += goalkeeper_rows(per, resume, evs, names)
+        rows += gkr
     return to_csv(rows), rows
 
 
