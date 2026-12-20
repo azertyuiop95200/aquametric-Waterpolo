@@ -1582,9 +1582,9 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
             + (f" {escape(per)}." if per else "") + '</p>'
             + team_sheet_mod.comparison_html(sheet, label)
             + ('<p class="sub">À vérifier : ' + escape(" ; ".join(notes)) + '</p>' if notes else '')
-            + ('<p class="sub" id="tableauEquipesEcarts">Écart avec les actions codées, à vérifier (action non codée, '
-               'en trop ou mal attribuée ? lignes rejetées à l\'import non comptées ; rien n\'est corrigé) : '
-               + escape(" ; ".join(gaps)) + '</p>' if gaps else '')
+            + ('<div id="tableauEquipesEcarts"><p class="sub">Écarts avec les actions codées, à vérifier (action non '
+               'codée, en trop ou mal attribuée ? lignes rejetées à l\'import non comptées ; rien n\'est corrigé) :</p><ul>'
+               + "".join(f"<li>{escape(g)}</li>" for g in gaps) + '</ul></div>' if gaps else '')
             + ('<p class="sub">Non lu : ' + escape(" ; ".join(sheet.get("non_lus") or [])) + '</p>'
                if sheet.get("non_lus") else '')
             + '</section>')
