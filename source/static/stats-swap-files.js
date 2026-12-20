@@ -53,9 +53,55 @@
     }
     box.hidden = false;
   }
+  // P3-726 : pré-lecture des fichiers choisis (POST /stats/import/preview, même lecture que l'import) : si l'import
+  // refuserait un fichier faute de sens déclaré pour sa colonne « Temps », le réglage est ouvert et signalé AVANT
+  // l'envoi. Aucune valeur n'est choisie à la place de l'utilisateur ; en cas d'échec réseau, rien ne change.
+  function timeNote(select) {
+    var id = (select.id || 'colonneTemps') + 'Preview';
+    var note = document.getElementById(id);
+    if (!note) {
+      note = document.createElement('small');
+      note.id = id;
+      note.className = 'time-column-preview';
+      note.setAttribute('role', 'status');
+      note.hidden = true;
+      var anchor = select.closest('label') || select;
+      anchor.parentNode.insertBefore(note, anchor.nextSibling);
+      select.addEventListener('change', function () { if (select.value) note.hidden = true; });
+    }
+    return note;
+  }
+  function preview(input) {
+    var form = input.form;
+    var select = form && form.querySelector('select[name=colonne_temps]');
+    if (!select || !window.fetch || !window.FormData) return;
+    var note = timeNote(select);
+    var files = Array.prototype.slice.call(input.files || []);
+    note.hidden = true;
+    note.textContent = '';
+    if (!files.length) return;
+    var data = new FormData();
+    files.forEach(function (f) { data.append('files', f, f.name); });
+    var token = (input._previewToken || 0) + 1;
+    input._previewToken = token;
+    fetch('/stats/import/preview', { method: 'POST', body: data, credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        if (!res || token !== input._previewToken) return;
+        var names = res.temps_a_preciser || [];
+        if (!names.length || select.value) return;
+        note.textContent = '« ' + names.join(' », « ') + ' » : la colonne de temps ne dit pas si c’est le temps '
+          + 'restant au tableau, le temps écoulé dans la période ou le temps de la vidéo. Choisis-le ici, sinon '
+          + (names.length > 1 ? 'ces fichiers seront refusés' : 'ce fichier sera refusé') + ' à l’import.';
+        note.hidden = false;
+        var details = select.closest('details');
+        if (details) details.open = true;
+      })
+      .catch(function () {});
+  }
   function init() {
     document.querySelectorAll('input[type=file][data-swap-target]').forEach(function (input) {
-      input.addEventListener('change', function () { render(input); });
+      input.addEventListener('change', function () { render(input); preview(input); });
       render(input);
     });
   }

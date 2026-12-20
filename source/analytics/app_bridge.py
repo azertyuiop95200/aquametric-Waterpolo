@@ -3699,6 +3699,29 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     return text, parsed, errors, dup[0]
 
 
+# P3-726 : refus de la fusion qui demandent de DÉCLARER le sens d'une colonne de temps (« Temps » / « Time » seule, ou
+# « Min » + « Sec ») ; les mêmes phrases que les refus de `_file_rows`, pour ne signaler que ce que l'import refuserait.
+TIME_QUESTION_MARKERS = ("le sens de la colonne « Temps »", "choisir à l'import le sens du temps")
+
+
+def files_needing_time_column(files):
+    """P3-726 : noms des fichiers que l'import REFUSERAIT faute de sens déclaré pour leur colonne de temps.
+
+    Pré-lecture avant l'envoi du formulaire (pour ouvrir le réglage « Temps » au bon moment) : la fusion réelle
+    (``merge_csv_files``, sans sens déclaré) est exécutée et seuls ses refus « choisir le sens » sont repris ; rien n'est
+    deviné ni enregistré. ``files`` : liste de (nom, contenu bytes|str)."""
+    try:
+        _, _, errors, _ = merge_csv_files(files)
+    except ValueError:
+        return []
+    names = []
+    for name, _ in files or ():
+        label = str(name or 'fichier')[:80]
+        if any(err.startswith((label + ' ', label + ',')) and any(m in err for m in TIME_QUESTION_MARKERS) for err in errors):
+            names.append(str(name or 'fichier'))
+    return names
+
+
 # P3-451 : types dont l'issue est lue par les statistiques (tir, passe, duel, relance, possession, sprint : contrôlée par
 # load_events). Sur les autres (exclusion, faute, perte, interception, contre…), une issue écrite n'est utilisée nulle
 # part : l'action est comptée, l'issue seulement affichée. Avant, « exclusion,perte » passait sans un mot.

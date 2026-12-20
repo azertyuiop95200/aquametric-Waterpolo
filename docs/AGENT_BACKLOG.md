@@ -5705,6 +5705,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_new_match_video_and_stats_files_p1_356.py`.
 
 ### P3 — nettoyage / optimisation
+- [x] **P3-726** (passage 402, piste de P3-725) Colonne « Temps » / « Time » (ou « Min » + « Sec ») sans sens déclaré :
+  le refus n'arrivait qu'APRÈS l'envoi (sur Nouvelle analyse, après création du match -> page P2-724). FAIT :
+  `POST /stats/import/preview` (`match_stats_routes.stats_import_preview`, connexion requise, rien d'enregistré) exécute la
+  vraie fusion sans sens déclaré (`app_bridge.files_needing_time_column`, mêmes phrases de refus que `_file_rows`, aucune
+  règle recopiée en JS) ; `static/stats-swap-files.js` l'appelle au choix des fichiers (3 formulaires : Nouvelle analyse,
+  page résultat, codage), ouvre le volet du réglage et dit quels fichiers seraient refusés ; la valeur n'est JAMAIS
+  choisie à la place de l'utilisateur ; la note disparaît dès qu'un sens est choisi. Test :
+  `tests/test_stats_time_column_preview_p3_726.py` (unitaire, route, Chromium).
 - [x] **P3-725** (passage 401, même sonde, lien YouTube + fichier de stats à colonne « Temps ») Le refus dit « choisir à
   l'import le sens de la colonne « Temps » », mais sur « Nouvelle analyse » ce réglage est dans un volet replié dont le
   titre ne citait que durée, terrain, domicile / bonnet. FAIT : titre du volet `#statsSettings` complété (« sens de la

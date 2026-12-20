@@ -2000,6 +2000,31 @@ async def coding_import(
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 
 
+@router.post("/stats/import/preview")
+async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), db: Session = Depends(get_db)):
+    """P3-726 : pré-lecture des fichiers de stats choisis, AVANT l'envoi du formulaire d'import.
+
+    Renvoie ``{"temps_a_preciser": [noms]}`` : fichiers que l'import refuserait faute de sens déclaré pour leur colonne
+    « Temps » / « Time » (ou « Min » + « Sec »), pour que la page ouvre ce réglage. Rien n'est enregistré ni deviné ;
+    fichiers hors format, trop gros ou trop nombreux : ignorés (l'import les refusera avec son propre message)."""
+    from starlette.concurrency import run_in_threadpool
+    from analytics.app_bridge import files_needing_time_column
+    uid = request.session.get("user_id")
+    if not uid or not db.get(User, uid):
+        raise HTTPException(status_code=401, detail="Connexion requise.")
+    sources = []
+    for upload in [f for f in (files or []) if f is not None and (f.filename or "")][:MAX_IMPORT_FILES]:
+        name = Path(upload.filename or "fichier.csv").name
+        if Path(name).suffix.lower() not in STATS_FILE_EXTENSIONS:
+            continue
+        raw = await upload.read(MAX_IMPORT_BYTES + 1)
+        await upload.close()
+        if raw and len(raw) <= MAX_IMPORT_BYTES:
+            sources.append((name, raw))
+    names = await run_in_threadpool(files_needing_time_column, sources) if sources else []
+    return JSONResponse({"temps_a_preciser": names})
+
+
 @router.post("/stats/import/new")
 async def create_match_from_stats_files(
     request: Request,
