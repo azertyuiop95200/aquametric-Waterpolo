@@ -2910,9 +2910,16 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     j2_values = [v for v in j2_values if v]
     j2_digit_flags = bool(j2_values) and all(v in ('0', '1') for v in j2_values) and '0' in j2_values
     j2_flagged = any(_assist_flag(v, j2_digit_flags) is not None for v in j2_values)
+    # P1-756 : même défaut pour la colonne gardienne (« Gardien: oui » -> arrêt crédité à une gardienne « oui »).
+    gk_raw = mains.get('gardienne')
+    gk_values = [v for v in ((rec.get(gk_raw) or '').strip() for rec in records) if v] if gk_raw else []
+    gk_digit_flags = False  # « 1 » est le bonnet habituel de la gardienne : jamais lu comme un drapeau ici
+    gk_flagged = any(_assist_flag(v, gk_digit_flags) is not None for v in gk_values)
     if ignored is not None:
         if j2_flagged:
             ignored.append(f"{j2_raw.strip()[:20]} (oui / non ≠ joueuse)")
+        if gk_flagged:
+            ignored.append(f"{gk_raw.strip()[:20]} (oui / non ≠ gardienne)")
         # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
         # P3-69 : colonne de technique de tir (« Shot type ») gardée dans la note des tirs (P2-191) : plus listée non lue.
         known = (set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
@@ -3089,6 +3096,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-455 : situation « ? » / « n/a » / « unknown » = non codée (P1-345 : jamais « jeu placé ») ; avant, la
             # ligne était rejetée « situation inconnue » (but perdu du score). « - » reste lu comme une case vide.
             clean['situation'] = NOT_CODED
+        if gk_flagged and clean.get('gardienne') and _assist_flag(clean['gardienne'], gk_digit_flags) is not None:
+            clean['gardienne'] = ''  # P1-756 : drapeau, jamais une gardienne (arrêt non crédité, jamais deviné)
         if j2_flagged and clean.get('joueur2'):
             assisted = _assist_flag(clean['joueur2'], j2_digit_flags)
             if assisted is not None:  # P1-753 : drapeau, jamais une joueuse ; « oui » gardé dans la note, non crédité

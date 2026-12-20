@@ -207,6 +207,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-756** (passage 409, entrées 1/2, CSV et JSON) Colonne GARDIENNE remplie de drapeaux (« Gardien: oui / non »,
+  « true », « x ») : avant, arrêt crédité à une gardienne « oui ». Mot drapeau effacé (jamais deviné), colonne listée
+  « (oui / non ≠ gardienne) » ; « 1 » / « 0 » toujours lus comme bonnets (le 1 est le bonnet habituel de la gardienne).
+  `tests/test_goalkeeper_flag_column_p1_756.py` (2).
 - [x] **P1-753** (passage 409, entrées 1/2, CSV et JSON) Colonne passeuse / receveuse remplie de DRAPEAUX (« Passe
   décisive: oui / non », « assist: true », « x », « ✓ ») : avant, « oui », « non », « true », « false » devenaient une
   PASSEUSE (passe décisive créditée à « non » dans le tableau des joueuses). Un mot drapeau n'est jamais une joueuse
