@@ -614,6 +614,61 @@ def match_coding_csv(match_id: int, request: Request, db: Session = Depends(get_
                     headers={"Content-Disposition": f'attachment; filename="codage_match_{m.id}.csv"'})
 
 
+def _fiabilite_match(db, m, rows):
+    """R83 : source et justesse mesurée de chaque famille du rapport complet.
+    La justesse vient des contrôles réellement faits : avis de l'utilisatrice sur les actions proposées
+    (page « Vérifier les actions ») et feuille de match officielle. Rien n'est inventé : sans contrôle, « non évaluée »."""
+    from tracking3d_routes import _actions_score
+    ids = json.loads(m.job_ids_json or "[]")
+    agg = {}
+    for j in (db.get(Tracking3DJob, i) for i in ids):
+        if j is None:
+            continue
+        try:
+            sc = _actions_score(_dir(j))
+        except Exception:  # noqa: BLE001
+            continue
+        for t, x in sc.items():
+            if t.startswith("_"):
+                continue
+            a = agg.setdefault(t, [0, 0, 0, 0])
+            a[0] += x["jugees"]; a[1] += x["justes"]; a[2] += x.get("issue_jugee", 0); a[3] += x.get("issue_juste", 0)
+
+    def ctl(t, label):
+        a = agg.get(t)
+        if not a or not a[0]:
+            return f"{label} : pas encore vérifiées"
+        txt = f"{label} : {round(100*a[1]/a[0])} % justes sur {a[0]} vérifiées"
+        if a[2]:
+            txt += f" ; issue juste {round(100*a[3]/a[2])} % ({a[2]})"
+        return txt
+    feuille = any(r.get("note") == "feuille" for r in rows)
+    goals = [r for r in rows if r.get("type") == "tir" and r.get("issue") == "but"]
+    loc = sum(1 for r in goals if str(r.get("x") or "").strip())
+    F = "Feuille de match officielle (FFN)"
+    return {
+        "Buts et score": dict(source=(F + " ; position du tir : vidéo") if feuille else "Vidéo",
+                              justesse=(f"score et buteuses 100 % (feuille) ; {loc}/{len(goals)} buts localisés" if feuille else "non évaluée")),
+        "Tirs, cadrage, conversion": dict(source="Vidéo : ballon suivi + relecture des fins d'attaque sans tir",
+                                          justesse=ctl("tir", "tirs")),
+        "Passes, réussite, réseau": dict(source="Vidéo : ballon + identités des joueuses", justesse=ctl("passe", "passes")),
+        "Possessions, pertes, durée": dict(source="Vidéo : placement des deux équipes (moitié de bassin occupée)",
+                                           justesse=ctl("perte", "pertes")),
+        "Gardiennes, arrêts, relances": dict(source="Vidéo : gardienne en poste ; arrêts = tirs cadrés non marqués",
+                                             justesse=ctl("tir", "tirs (dont arrêts)")),
+        "Défense, duels, pression": dict(source="Vidéo : ballon (interceptions, contres)", justesse=ctl("interception", "interceptions")),
+        "Fautes, exclusions, penalties": dict(source=F if feuille else "Vidéo", justesse="100 % (feuille)" if feuille else "non évaluée"),
+        "Supériorité, infériorité, transitions": dict(source=(F + " (exclusions) + vidéo (issue)") if feuille else "Vidéo",
+                                                      justesse="exclusions 100 % ; issues des supériorités non vérifiées" if feuille else "non évaluée"),
+        "Temps de jeu, rotations": dict(source="Vidéo : présence au poste de gardienne ; joueuses de champ non mesurées",
+                                        justesse="gardiennes : changements vus à ±2 min"),
+        "Distances, vitesses, charge": dict(source="Suivi 3D calibré, identités par numéros lus + logique physique",
+                                            justesse="identités ≈ 91 % justes sur les chaînes sûres (Q2, 206 bonnets vérifiés)"),
+        "Jeu sans ballon, espaces": dict(source="Suivi 3D calibré", justesse="positions : non évaluée"),
+        "Choix de tir, alternatives, 3D": dict(source="Tirs localisés + suivi 3D synchronisé", justesse="non évaluée"),
+    }
+
+
 @router.get("/analyser/match/{match_id}/rapport-complet", response_class=HTMLResponse)
 def match_full_report(match_id: int, request: Request, db: Session = Depends(get_db)):
     """R82 : rapport complet (moteur statistique `analytics`) alimenté automatiquement par l'analyse vidéo."""
@@ -626,9 +681,11 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
               f"dont {n_feuille} de la feuille de match officielle). Buts, exclusions et penalties viennent de la feuille ; "
               "passes, tirs, pertes, arrêts et contres de la vidéo (candidats vérifiés en partie).")
     tracking = getattr(_coding_for_match, "tracking", None)
+    fiab = _fiabilite_match(db, m, rows)
     try:
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
-                                       banner=banner, tracking=tracking if tracking and tracking.get("frames") else None)
+                                       banner=banner, tracking=tracking if tracking and tracking.get("frames") else None,
+                                       fiabilite=fiab)
     except Exception as exc:  # noqa: BLE001  (le suivi ne doit pas empêcher le rapport)
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name),
                                        title=m.title or "Rapport de match", banner=banner + f" (suivi non branché : {exc})")

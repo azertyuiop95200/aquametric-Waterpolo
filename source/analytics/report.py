@@ -51,30 +51,74 @@ const rows=[...tb.rows];const dir=th.dataset.d=th.dataset.d==='1'?'-1':'1';rows.
 y=b.cells[i].dataset.v??b.cells[i].innerText;const nx=parseFloat(x),ny=parseFloat(y);return (isNaN(nx)||isNaN(ny)?x.localeCompare(y):nx-ny)*dir});rows.forEach(r=>tb.appendChild(r))});"""
 
 
-def half_pool_svg(shots, pool, colour, w=360):
-    """Demi-bassin vu du but attaqué (but en haut). x = distance au but, y = largeur."""
-    depth = pool.length / 2
+def _zone_of(x, y, pool):
+    lat = abs(y - pool.width / 2)
+    if x <= 2.0:
+        return '0-2 m'
+    if x <= 5.0:
+        return '2-5 m axe' if lat <= 3.0 else '2-5 m aile'
+    if x <= 8.0:
+        return '5-8 m axe' if lat <= 4.0 else '5-8 m aile'
+    return '+8 m'
+
+
+def half_pool_svg(shots, pool, colour, w=360, depth_max=12.0):
+    """Demi-bassin vu du but attaqué (but en haut), limité à 12 m (au-delà : tirs posés sur le bord bas).
+    Zones de tir tracées et chiffrées (buts / tirs) pour lire d'un coup d'œil où l'équipe tire et marque."""
+    depth = min(pool.length / 2, depth_max)
     s = w / pool.width
-    h = depth * s + 30
+    top = 14
+    h = depth * s + top + 18
+    cx0 = pool.width / 2 * s
     out = [f'<svg viewBox="0 0 {w} {h:.0f}" width="100%" role="img" aria-label="Carte des tirs">',
-           f'<rect x="0" y="14" width="{w}" height="{depth*s:.0f}" fill="var(--water)" rx="4"/>']
+           f'<rect x="0" y="{top}" width="{w}" height="{depth*s:.0f}" fill="var(--water)" rx="4"/>']
+    # zones : 0-2 m ; 2-5 m axe (±3 m) / ailes ; 5-8 m axe (±4 m) / ailes ; +8 m
+    Z = lambda d: top + d * s
+    zl = 'stroke="var(--line)" stroke-width="1"'
+    out.append(f'<line x1="0" x2="{w}" y1="{Z(8):.1f}" y2="{Z(8):.1f}" {zl}/>'
+               f'<line x1="{cx0-3*s:.1f}" x2="{cx0-3*s:.1f}" y1="{Z(2):.1f}" y2="{Z(5):.1f}" {zl}/>'
+               f'<line x1="{cx0+3*s:.1f}" x2="{cx0+3*s:.1f}" y1="{Z(2):.1f}" y2="{Z(5):.1f}" {zl}/>'
+               f'<line x1="{cx0-4*s:.1f}" x2="{cx0-4*s:.1f}" y1="{Z(5):.1f}" y2="{Z(8):.1f}" {zl}/>'
+               f'<line x1="{cx0+4*s:.1f}" x2="{cx0+4*s:.1f}" y1="{Z(5):.1f}" y2="{Z(8):.1f}" {zl}/>')
     for d, col, lab in ((2, '#ec4647', '2 m'), (5, '#f2a600', '5 m'), (6, '#0aac23', '6 m')):
-        yy = 14 + d * s
+        yy = Z(d)
         out.append(f'<line x1="0" x2="{w}" y1="{yy:.1f}" y2="{yy:.1f}" stroke="{col}" stroke-width="1.5" stroke-dasharray="5 4"/>'
                    f'<text x="{w-4}" y="{yy-3:.1f}" text-anchor="end">{lab}</text>')
     gx0 = (pool.width / 2 - 1.5) * s
     out.append(f'<rect x="{gx0:.1f}" y="6" width="{3*s:.1f}" height="8" fill="none" stroke="var(--text)" stroke-width="2"/>')
+    # chiffres par zone (buts/tirs), posés dans un coin de chaque zone
+    cnt = {}
     for e in shots:
         if e['x'] is None:
             continue
-        cx, cy = e['y'] * s, 14 + min(e['x'], depth) * s
-        tip = E(f"#{e['joueur'] or '?'} · {e['issue']} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · P{e['periode']} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
+        z = _zone_of(e['x'], e['y'], pool)
+        b, t = cnt.get(z, (0, 0))
+        cnt[z] = (b + (e['issue'] == 'but'), t + 1)
+    pos = {'0-2 m': (cx0, Z(1.25)), '2-5 m axe': (cx0, Z(4.6)), '+8 m': (cx0, Z(min(depth, 11.5) - .2)),
+           '5-8 m axe': (cx0, Z(7.6))}
+    for z, (b, t) in cnt.items():
+        if z.endswith('aile'):
+            d = 4.6 if z.startswith('2-5') else 7.6
+            pts = [(18, Z(d)), (w - 18, Z(d))]
+            # une seule étiquette d'aile : à gauche (les deux ailes sont regroupées dans les zones)
+            px_, py_ = pts[0]
+            out.append(f'<text x="{px_:.0f}" y="{py_:.1f}" style="font-size:12px;font-weight:600;fill:var(--text)">{b}/{t}</text>')
+            continue
+        px_, py_ = pos[z]
+        out.append(f'<text x="{px_+(0 if z=="0-2 m" else 0):.0f}" y="{py_:.1f}" text-anchor="middle" '
+                   f'style="font-size:12px;font-weight:600;fill:var(--text);paint-order:stroke;stroke:var(--water);stroke-width:3">{b}/{t}</text>')
+    for e in shots:
+        if e['x'] is None:
+            continue
+        cx, cy = e['y'] * s, top + min(e['x'], depth - .3) * s
+        tip = E(f"#{e['joueur'] or '?'} · {e['issue']} · {SITUATION_LABEL.get(e['situation'], e['situation'])} · {e['x']:.1f} m · P{e['periode']} {int(e['chrono']//60)}:{int(e['chrono']%60):02d}")
         if e['issue'] == 'but':
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" fill="{colour}" stroke="var(--surface)" stroke-width="2"><title>{tip}</title></circle>')
         elif e['issue'] == 'arret':
             out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" fill="none" stroke="{colour}" stroke-width="2"><title>{tip}</title></circle>')
         else:
             out.append(f'<path d="M{cx-4:.1f},{cy-4:.1f}L{cx+4:.1f},{cy+4:.1f}M{cx+4:.1f},{cy-4:.1f}L{cx-4:.1f},{cy+4:.1f}" stroke="{colour}" stroke-width="2"><title>{tip}</title></path>')
+    out.append(f'<text x="4" y="{h-4:.0f}">Chiffres : buts / tirs par zone (ailes gauche + droite regroupées). Tirs de plus de {depth:.0f} m posés sur le bord bas.</text>')
     out.append('</svg>')
     return ''.join(out)
 
@@ -276,9 +320,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         badge = {'Mesuré': ('var(--good)', '●'), 'Partiel': ('#d28e05', '◐'), 'Non mesuré': ('var(--text2)', '○')}
         secs.append('<section id="couverture"><h2>Couverture des 12 familles statistiques</h2>'
                     '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. Colonne de droite : ce qu\'il faut coder ou mesurer pour la compléter.</p>'
-                    '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
+                    '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Source</th><th style="text-align:left">Justesse</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
                     + ''.join(f'<tr><td>{E(r["famille"])}</td><td style="text-align:left;color:{badge[r["statut"]][0]}">{badge[r["statut"]][1]} {r["statut"]}</td>'
-                              f'<td style="text-align:left">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
+                              f'<td style="text-align:left;white-space:normal">{E(r.get("source") or "–")}</td>'
+                              f'<td style="text-align:left;white-space:normal">{E(r.get("justesse") or "non évaluée")}</td>'
+                              f'<td style="text-align:left;white-space:normal">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
 
     rows = [('Buts', A['buts'], B['buts'], None), ('Tirs', A['tirs'], B['tirs'], None),
             ('Réussite au tir %', A['pct_tir'], B['pct_tir'], lambda v: f'{v:.0f} %'),

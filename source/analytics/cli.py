@@ -14,7 +14,7 @@ from analytics.pool import Pool
 
 
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
-                    tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None):
+                    tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None, fiabilite=None):
     """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs)."""
     pool = Pool.for_category(categorie)
     rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
@@ -31,6 +31,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     from analytics import advanced, shot_context
     snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack']) if tracking else []
     cov = advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps))
+    for r in cov:  # source et justesse mesurée de chaque famille, fournies par l'appelant (contrôles faits)
+        r.update((fiabilite or {}).get(r['famille'], {}))
     html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps, **kw)
     return html, errors
 
