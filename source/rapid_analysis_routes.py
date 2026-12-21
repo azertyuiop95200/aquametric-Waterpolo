@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, Request, Depends, HTTPException, Form
+from fastapi import APIRouter, BackgroundTasks, Request, Depends, HTTPException, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select, func
@@ -17,7 +17,6 @@ from models import (
     AutonomousEventCandidate, MatchLibraryItem, LibraryPlayerMatchStat,
 )
 from services.match_statistics import build_match_statistics, reference_player_stat_payload
-from services.rapid_match_analysis import run_rapid_analysis, RapidAnalysisError
 from services.tactical_engine import analyze_match_tactics
 from services.ratings import calculate_player_rating
 from services.scoreboard_ocr import ocr_available
@@ -121,6 +120,7 @@ def _coded_notice(db, match):
 def rapid_run(
     match_id: int,
     request: Request,
+    background_tasks: BackgroundTasks,
     include_audio: str = Form(""),
     db: Session = Depends(get_db),
 ):
@@ -133,12 +133,8 @@ def rapid_run(
             400,
             detail="L'analyse rapide complète nécessite une vidéo détenue et téléversée. Les URL tierces restent des références horodatées.",
         )
-    source_path = UPLOAD_DIR / Path(match.video_path).name
-    try:
-        run_rapid_analysis(
-            db, match, source_path, EVIDENCE_DIR,
-            include_audio=include_audio.lower() in {"1", "true", "on", "yes"},
-        )
-    except RapidAnalysisError as exc:
-        raise HTTPException(422, detail=str(exc)) from exc
-    return RedirectResponse(f"/match-analysis/{match_id}", status_code=303)
+    # P1-875 : même analyse que la page résultat, en file d'attente (avant : 48 lectures, dans la requête, qui remplaçaient
+    # l'analyse complète du rapport).
+    from analysis_product_routes import start_real_analysis
+    audio = "1" if include_audio.lower() in {"1", "true", "on", "yes"} else ""
+    return start_real_analysis(match_id, request, background_tasks, audio, db)

@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, Request, Depends, Form, UploadFile, File, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Request, Depends, Form, UploadFile, File, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -39,10 +39,8 @@ from services.tactical_engine import analyze_match_tactics
 from services.official_data import seed_official_sources, refresh_due_sources, recurring_refresh_loop
 from services.benchmark_matches import BENCHMARK_MATCHES
 from services.vision_baseline import scan_local_video, VisionBaselineError
-from services.scoreboard_ocr import known_team_names, match_team_names, sample_scoreboard_observations, ocr_available
-from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
+from services.scoreboard_ocr import ocr_available
 from services.reporting import build_match_report
-from services.audio_whistle import detect_whistle_candidates, ffmpeg_available as audio_ffmpeg_available
 from services.club_data import ensure_granville_team, seed_library
 from services.scouting_data import seed_scouting
 from services.transfer_watch import seed_transfer_watch
@@ -1253,55 +1251,19 @@ def match_tactics(match_id: int, request: Request, db: Session = Depends(get_db)
 
 
 @app.post("/matches/{match_id}/autonomy/run")
-def run_autonomous_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
+def run_autonomous_analysis(match_id: int, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = require_user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if match.video_source != "upload" or not match.video_path:
         raise HTTPException(400, detail="L’analyse image par image demande une vidéo importée (fichier), pas un simple lien.")
-    vision = db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc()))
-    if not vision:
-        raise HTTPException(400, detail="Lancer d’abord l’analyse visuelle de base.")
-    source_path = UPLOAD_DIR / Path(match.video_path).name
-    if not source_path.exists():
+    if not (UPLOAD_DIR / Path(match.video_path).name).exists():
         raise HTTPException(404, detail="Fichier vidéo importé absent : importer à nouveau la vidéo.")
-    try:
-        rois = json.loads(vision.scoreboard_candidates_json or "[]")
-        moments = json.loads(vision.interesting_moments_json or "[]")
-    except Exception:
-        rois, moments = [], []
-    with known_team_names(*match_team_names(match)):  # P1-576
-        observations = [o.to_dict() for o in sample_scoreboard_observations(source_path, rois, vision.duration_seconds)]
-    periods = infer_periods(observations, vision.duration_seconds)
-    candidates = infer_candidates(observations, moments)
-    whistles = detect_whistle_candidates(source_path) if audio_ffmpeg_available() else []
-    for w in whistles:
-        from services.autonomous_engine import AutoCandidate, confidence_label
-        conf = min(0.78, max(0.35, w.score * 0.82))
-        candidates.append(AutoCandidate(w.second, "whistle_candidate", conf, confidence_label(conf),
-            f"Son bref à bande étroite proche d'un coup de sifflet d'arbitre (≈ {w.peak_hz:.0f} Hz), à vérifier.",
-            {"signal": "audio_spectrum", "peak_hz": w.peak_hz, "audio_score": w.score, "duration_hint": w.duration_hint}))
-    candidates.sort(key=lambda c: c.second)
-    summary = build_auto_summary(observations, periods, candidates)
-    summary["whistle_candidates"] = len(whistles)
-    summary["audio_scan"] = "ready" if audio_ffmpeg_available() else "ffmpeg unavailable"
-    limitations = [
-        "Cette analyse automatique n'identifie pas encore les joueuses ni le ballon.",
-        "Les changements de score sont des candidats issus de la lecture du tableau d'affichage : ils restent séparés des faits officiels tant qu'ils ne sont pas recoupés.",
-        "Classer passes, tirs, fautes, exclusions et dispositifs tactiques nécessite des modèles dédiés (joueuses, ballon, son).",
-    ]
-    analysis = AutonomousAnalysis(match_id=match.id, status="complete", engine_version="autonomy-v0.1",
-        ocr_available=ocr_available(), observations_json=json.dumps(observations), periods_json=json.dumps(periods),
-        summary_json=json.dumps(summary), limitations_json=json.dumps(limitations))
-    db.add(analysis); db.flush()
-    for c in candidates:
-        db.add(AutonomousEventCandidate(analysis_id=analysis.id, match_id=match.id, second=c.second,
-            event_type=c.event_type, confidence_score=c.confidence, confidence_label=c.confidence_label,
-            summary=c.summary, evidence_json=json.dumps(c.evidence), source="autonomy-v0.1"))
-    match.status = "autonomy_scanned"
-    db.commit()
-    return RedirectResponse(f"/matches/{match_id}/autonomy", status_code=303)
+    # P1-875 : même analyse que la page résultat (file d'attente, progression, relectures autour de chaque but). Avant : une
+    # lecture à part, 48 images sans relecture, qui devenait la dernière analyse et REMPLAÇAIT la bonne dans le rapport.
+    from analysis_product_routes import start_real_analysis
+    return start_real_analysis(match_id, request, background_tasks, "1", db)
 
 
 _AUTONOMY_LEVEL_CODE = re.compile(r"^\s*L\d+(?:\.\d+)?\s*[—–-]\s*")

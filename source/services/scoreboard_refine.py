@@ -17,7 +17,7 @@ from services.broadcast_status import BREAK_RE, REPLAY_RE, fold, is_final_status
 
 DEFAULT_BUDGET = 32
 MIN_GAP_SECONDS = 4.0
-PERIOD_BUDGET = 18  # 3 changements de période × ~4 lectures (50 s -> 4 s), plus quelques images sans lecture
+PERIOD_BUDGET = 30  # 3 changements de période + 4 engagements × ~4 lectures (50 s -> 4 s), plus quelques images sans lecture
 
 
 def _blocked(row: dict) -> bool:
@@ -225,12 +225,32 @@ def period_gaps(observations: list[dict], min_gap: float = MIN_GAP_SECONDS) -> l
     ``min_gap``. Une période lue une seule fois et contredite des deux côtés (P1-811) n'ouvre pas d'écart, ni un ralenti,
     ni un retour en arrière (parties dans le désordre)."""
     from services.autonomous_engine import without_period_spikes
-    rows = [r for r in without_period_spikes(observations) if r.get("period") in (1, 2, 3, 4) and not _replay(r)]
+    ordered = without_period_spikes(observations)
+    rows = [r for r in ordered if r.get("period") in (1, 2, 3, 4) and not _replay(r)]
+    breaks = [float(r.get("second", 0) or 0) for r in ordered if _blocked(r) and not _replay(r) and r.get("period") not in (1, 2, 3, 4)]
     gaps = []
     for prev, row in zip(rows, rows[1:]):
         start, end = float(prev.get("second", 0) or 0), float(row.get("second", 0) or 0)
+        # P1-874 : écran de pause lu entre les deux : la période suivante commence après lui.
+        start = max([start, *(b for b in breaks if start < b < end)])
         if int(row["period"]) > int(prev["period"]) and end - start > min_gap:
             gaps.append((start, end))
+    return gaps
+
+
+def _kick_off_gaps(observations: list[dict], min_gap: float) -> list[tuple[float, float]]:
+    """P1-874 : écarts entre la dernière lecture du chrono plein (« Q2 8:00 » affiché pendant la pause) et la première du
+    chrono en marche : l'engagement est entre les deux."""
+    from services.autonomous_engine import without_period_spikes
+    rows = [r for r in without_period_spikes(observations)
+            if r.get("period") in (1, 2, 3, 4) and r.get("clock_seconds") is not None and not _blocked(r)]
+    gaps = []
+    for prev, row in zip(rows, rows[1:]):
+        full, clock = int(prev["clock_seconds"]), int(row["clock_seconds"])
+        start, end = float(prev.get("second", 0) or 0), float(row.get("second", 0) or 0)
+        if prev["period"] == row["period"] and full >= 240 and full % 60 == 0 and full - 90 <= clock < full and end - start > min_gap:
+            if not any(r["period"] == prev["period"] and int(r["clock_seconds"]) > full for r in rows):
+                gaps.append((start, end))
     return gaps
 
 
@@ -249,7 +269,7 @@ def refine_period_changes(
     failed: set[tuple[float, float]] = set()
     spent = 0
     while spent < max(0, int(budget)):
-        gaps = [g for g in period_gaps(rows, min_gap) if g not in failed]
+        gaps = [g for g in period_gaps(rows, min_gap) + _kick_off_gaps(rows, min_gap) if g not in failed]
         if not gaps:
             break
         start, end = max(gaps, key=lambda g: g[1] - g[0])
@@ -262,7 +282,7 @@ def refine_period_changes(
             if not obs:
                 continue
             rows.append({**obs, "refined": True})
-            if obs.get("period") in (1, 2, 3, 4) and not _replay(obs):
+            if not _replay(obs) and (obs.get("period") in (1, 2, 3, 4) or _blocked(obs)):
                 found = True
                 break
         if not found or (start, end) in period_gaps(rows, min_gap):

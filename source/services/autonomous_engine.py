@@ -482,6 +482,36 @@ def without_period_spikes(observations: list[dict]) -> list[dict]:
     return rows
 
 
+def _play_bounds(rows: list[dict]) -> tuple[float, float]:
+    """P1-874 : (début, fin) du JEU d'une période d'après son chrono lu : la pause affichée avec le chrono figé (« Q2 8:00 »
+    avant l'engagement, « Q1 0:00 » après la sirène) n'en fait pas partie.
+
+    Avant, 2 à 3 minutes de pause étaient comptées dans la période : bornes affichées fausses, chrono réparti dans la
+    fenêtre décalé de plusieurs minutes, et pause envoyée au moteur vidéo payant. Le début n'avance que si le chrono plein
+    (minutes rondes, 4:00 au moins) est relu puis descend ; la fin ne recule que si « 0:00 » est relu jusqu'au bout sans que
+    le score change (sinon : but à la sirène, séance de tirs au but)."""
+    start, end = float(rows[0]["second"]), float(rows[-1]["second"])
+    read = [r for r in rows if _clock(r) is not None and not _status_blocked(r)]
+    if len(read) < 3 or not float(read[0]["second"]) <= start + 30:
+        return start, end
+    full = _clock(read[0])
+    if full >= 240 and full % 60 == 0:
+        same = next((i for i, r in enumerate(read) if _clock(r) != full), len(read))
+        if 2 <= same < len(read) and _clock(read[same]) < full:
+            start = float(read[same - 1]["second"])
+    tail = len(read)
+    while tail and _clock(read[tail - 1]) == 0:
+        tail -= 1
+    zeros = read[tail:]
+    if tail and len(zeros) >= 2:
+        k = 0
+        for i in range(1, len(zeros)):
+            if any(zeros[i].get(key) != zeros[i - 1].get(key) for key in ("home_score", "away_score")):
+                k = i
+        end = float(zeros[k]["second"])
+    return (start, end) if end > start else (float(rows[0]["second"]), float(rows[-1]["second"]))
+
+
 def infer_periods(observations: list[dict], duration: float) -> list[dict]:
     by_period: dict[int, list[dict]] = {}
     for row in without_period_spikes(observations):
@@ -493,8 +523,7 @@ def infer_periods(observations: list[dict], duration: float) -> list[dict]:
     periods = []
     for q in sorted(by_period):
         rows = sorted(by_period[q], key=lambda x: float(x.get("second", 0)))
-        start = float(rows[0]["second"])
-        end = float(rows[-1]["second"])
+        start, end = _play_bounds(rows)
         periods.append({
             "period": q, "start_second": round(start, 2), "end_second": round(end, 2),
             "confidence": confidence_label(min(0.95, 0.55 + 0.08 * len(rows))),

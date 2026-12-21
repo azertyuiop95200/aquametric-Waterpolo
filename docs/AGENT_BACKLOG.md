@@ -222,6 +222,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   fenêtres contenant le but, fichier 51 % → 99,7 % (sans chrono 42 → 99 %, chiffres mal lus 5 % : 53 → 99 %), capture YouTube 77 → 99 %
   (sans chrono 62 → 95 %). Vraie vidéo encodée 720p de 30 min + RapidOCR, 14 buts : 8 → 14 sur 14, +35 s de calcul. Budget : 7 lectures par but au plus, 150 au total.
   `tests/test_hidden_replay_stopped_clock_p0_871.py` (10). RESTE : images SYNTHÉTIQUES, à confirmer sur une vraie diffusion.
+- [x] **P1-874** (passage 430, entrées 1/2/3) LA PAUSE ÉTAIT COMPTÉE DANS LA PÉRIODE : tableau figé sur « Q2 8:00 » avant l'engagement ou « Q1 0:00 » après la
+  sirène = 2 à 3 minutes de trop dans les bornes affichées, chrono réparti faux pour les actions sans lecture du tableau, pause envoyée au moteur vidéo payant.
+  `autonomous_engine._play_bounds` (jamais si le score change à 0:00 : but à la sirène, tirs au but) ; `scoreboard_refine._kick_off_gaps` relit autour de
+  l'engagement, et un écran « END OF Q1 » borne le début de la période suivante. 80 périodes simulées : débuts faux de plus de 15 s 40 → 0 (tableau sur la
+  période suivante), 10 → 0 (écran de pause), fins fausses de plus de 60 s 60 → 0. Budget des périodes 18 → 30 lectures. RESTE : tableau SANS chrono, ou
+  masqué pendant la pause (début jusqu'à ~40 s trop tard). `tests/test_period_bounds_without_break_p1_874.py` (9).
+- [x] **P1-875** (passage 430, entrées 1/2) « RELANCER » REMPLAÇAIT LA BONNE ANALYSE PAR UNE MAUVAISE : les boutons de `/matches/{id}/autonomy` et de
+  `/match-analysis/{id}` faisaient une lecture à part (48 images, sans relecture, dans la requête) qui devenait la dernière analyse, donc celle du rapport. Ils lancent
+  maintenant l'analyse complète en file d'attente (`start_real_analysis`), une seule à la fois. `tests/test_rerun_uses_full_analysis_p1_875.py` (3).
 - [x] **P1-872** (passage 430, entrées 1/2/3) Un seul chrono lu trop bas (« 1:08, 0:00, 1:08 ») faisait passer tout le jeu suivant pour un ralenti
   pendant 45 s. `_forget_impossible_low_clocks` : descente plus rapide que la vidéo, démentie par la lecture suivante = chrono oublié, score gardé.
 - [x] **P1-873** (passage 430, entrées 1/2/3) Score trop haut lu plusieurs fois mais SÉPARÉ par des lectures justes (« 5, 6, 5, 5, 6, 6, 5… ») : P0-867 ne le voyait
