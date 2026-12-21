@@ -2051,6 +2051,16 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         quarter = period_from_name(n) or (quarter if side else None)
         if quarter:
             by_book.setdefault(n.split(" › ")[0], {}).setdefault(side, []).append((n, int(quarter)))
+    # P1-1001 : fichiers SÉPARÉS par joueuse nommés exactement « Q1 » … « Q4 » (comme les onglets P2-804 et les tableaux
+    # d'équipes P0-944) : additionnés s'ils couvrent P1–P4 sans doublon et qu'aucune période n'est déclarée. Avant : réunis
+    # comme UNE feuille du match (buts d'un seul quart par joueuse). « p1.csv » … ou « 1.csv » : période toujours à déclarer (P2-516).
+    if not declared_periods:
+        import re
+        from analytics.app_bridge import _file_stem
+        plain = [(n, int(m.group(1))) for n, _ in box_files if " › " not in n
+                 for m in [re.fullmatch(r"q\s*([1-4])", _file_stem(n).strip(), re.I)] if m]
+        if plain:
+            by_book.setdefault("", {}).setdefault(None, []).extend(plain)
     for sides in by_book.values():
         found = [[p for _, p in items] for items in sides.values()]
         if all(len(f) == len(set(f)) and {1, 2, 3, 4} <= set(f) for f in found):
