@@ -4,6 +4,7 @@ Usage : cd source && python scripts/bench_scoreboard_styles.py [mid two right bo
 shot shotbox logos frper small light]
 Moteur : AQUAMETRIC_OCR_BACKEND=rapidocr (celui du site : `uv pip install --no-deps rapidocr-onnxruntime==1.4.4`, Python
 ≤ 3.12) ou tesseract (défaut). BENCH_NOMS=1 : noms des deux équipes connus, comme dans une vraie analyse.
+BENCH_LARGEUR=1280 ou 1920 : image agrandie (les défauts P1-826 n'apparaissaient qu'en 1080p).
 Imprime, sur 10 images par cas, les lectures justes (q période, c chrono, s score) et les lectures FAUSSES."""
 import sys,cv2,numpy as np; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1]))
 import services.vision_baseline as vb, services.scoreboard_ocr as so
@@ -35,6 +36,8 @@ def frame(i,style,bg,f=0):
     if style=='small': d.rectangle((20,15,300,42),fill=K); put(d,28,19,f"ROU {a} - {b} NIC  Q{q} {ck}",16,W,f)
     if style=='light': d.rectangle((250,15,710,60),fill=(240,240,240)); put(d,262,22,f"ROUEN  {a}",26,K,f); put(d,420,22,f"Q{q} {ck}",26,(180,0,0),f); put(d,580,22,f"{b}  NICE",26,K,f)
     return np.array(im)[:,:,::-1].copy()
+def big(im):
+    w=int(os.environ.get('BENCH_LARGEUR','960')); return im if w==960 else cv2.resize(im,(w,w*9//16),interpolation=cv2.INTER_CUBIC)
 class Cap:
     def __init__(s,f): s.f=f
     def set(s,*a): pass
@@ -46,7 +49,7 @@ names.__enter__()
 for style in sys.argv[1:] or ['mid','two','right','bottom','noplate','stack','wide','shot','shotbox','logos','frper','small','light']:
   for bg in('water','crowd'):
     for f in range(len(FN)):
-      F=[cv2.imdecode(cv2.imencode('.jpg',frame(i,style,bg,f),[1,80])[1],1) for i in range(30)]
+      F=[cv2.imdecode(cv2.imencode('.jpg',big(frame(i,style,bg,f)),[1,80])[1],1) for i in range(30)]
       cand=[c.__dict__ if hasattr(c,'__dict__') else c._asdict() for c in vb._scoreboard_candidates(F)]
       ok=dict(q=0,c=0,s=0); bad=dict(q=0,c=0,s=0); ex=[]
       for i in range(0,30,3):

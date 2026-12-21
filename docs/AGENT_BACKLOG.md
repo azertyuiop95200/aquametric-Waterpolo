@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-826** (passage 422, entrées 1/2/3, lecture du tableau par le moteur du site en 720p / 1080p) Le moteur rend ses textes
+  dans un ordre approximatif : « ROUEN 2 | Q2 6:33 | 1 NICE » sortait « … 1 NICE 2 » → score INVERSÉ (1–2) ; deux boîtes qui se
+  chevauchent relisaient un bout de lettre (« ROUEN 11 » → 11–0, « ROU 10 » → 10–0) ; chrono coupé « Q1 7:5 » → 7–5.
+  `scoreboard_ocr._reading_order_text` (lignes puis gauche → droite, chiffre lu deux fois retiré), chrono coupé jamais un score.
+  Banc RapidOCR (520 lectures, noms connus) : 1080p 11 scores faux → 0, 720p 6 → 0, 540p 0. RESTE : 720p, un 0 isolé parfois
+  non lu (0–0 : 6 cas à 7/10). `tests/test_ocr_reading_order_p1_826.py` (7). Banc : `BENCH_LARGEUR=1920`.
 - [x] **P1-825** (passage 422, entrées 1/2/3, lecture du tableau) Petit bandeau (texte de ~10–16 px sur une image de 540, cas
   courant) : le cadre s'arrêtait avant la fin du chrono (« Q17: ») : la tolérance de ± 1 px du plan fixe recouvrait les chiffres
   qui changent (reste de P1-810). `vision_baseline._extend_to_changing_text` : contours exactement fixes sous 20 px.
@@ -13994,14 +14000,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   avec le moteur DU SITE (RapidOCR, jamais fait) : défauts importants (P1-824, P1-825).
 - Contrôle d'accès : 198 routes appelées par le propriétaire, un autre compte et un anonyme : aucune fuite, aucune erreur 500.
 - **P1-821** cases « nan » / « NA » / « #N/A » ; **P1-822** bonnet en exposant (rapport en erreur 500) ; **P1-823** emoji coupé
-  (codage non sauvegardé) ; **P2-820** durée de prolongation et temps de jeu ; **P1-824 / P1-825** textes collés, petit bandeau.
+  (codage non sauvegardé) ; **P2-820** durée de prolongation et temps de jeu ; **P1-824 / P1-825** textes collés, petit bandeau ;
+  **P1-826** ordre de lecture en 1080p (score inversé, 11–0 inventé).
 - Parcours réel (vidéo synthétique de 2 min, petit bandeau, RapidOCR, formulaire → page résultat) : 4 buts sur 4 trouvés dans la
   bonne fenêtre, passage Q1 → Q2 exact, aucun faux (toujours « à vérifier »).
-- Tests : 41 ajoutés (3 fichiers neufs + 2 cas) ; ciblés locaux : 1 723 (statistiques, import), 656 (tableau, vision, capture)
+- Tests : 48 ajoutés (4 fichiers neufs + 2 cas) ; ciblés locaux : 1 723 (statistiques, import), 656 (tableau, vision, capture)
   passés, seuls les 4 échecs d'environnement connus sous Python 3.13 (verts sous 3.12 avec RapidOCR installé).
 - Méthode : deux moitiés de la suite en parallèle avec chacune sa base (`DATABASE_URL`, `UPLOAD_DIR`, `EVIDENCE_DIR`) = 2 fois
   plus vite. Pour tester la lecture du tableau, TOUJOURS utiliser RapidOCR (voir P1-824), Tesseract n'est pas le moteur du site.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
-  à défaut : banc RapidOCR en 1280×720 / 1920×1080 et bandeau semi-transparent, noms de clubs longs ou à chiffres, texte sans
+  à défaut : banc RapidOCR avec bandeau semi-transparent, 0 isolé non lu en 720p, noms de clubs longs ou à chiffres, texte sans
   plaque sur un public (chrono 0/20), même parcours réel pour la capture YouTube.

@@ -76,6 +76,43 @@ def _bounded_onnx_input(img: np.ndarray) -> np.ndarray:
     return img
 
 
+def _reading_order_text(rows) -> str:
+    """P1-826 : textes d'une image remis dans l'ordre de lecture (ligne par ligne, puis de gauche à droite).
+
+    Le moteur trie les textes par hauteur à 10 pixels près : en 1080p, « ROUEN 2 | Q2 6:33 | 1 NICE » sortait « ROUEN Q2 6:33
+    1 NICE 2 », donc un score INVERSÉ (1–2 pour 2–1). Et deux textes qui se chevauchent nettement ont lu deux fois le même
+    morceau d'image (« ROUEN » + « 11 » pour « ROUEN 1 » : le montant du N ; « ROUEN 2 » + « 2Q2 6:33 ») : 11–0 fabriqué."""
+    boxes = []
+    for row in rows:
+        try:
+            xs, ys = [float(p[0]) for p in row[0]], [float(p[1]) for p in row[0]]
+            boxes.append([min(xs), max(xs), min(ys), max(ys), str(row[1])])
+        except (TypeError, ValueError, IndexError):  # forme inattendue : ordre du moteur gardé
+            return " ".join(str(r[1]) for r in rows)
+    lines: list[list] = []
+    for box in sorted(boxes, key=lambda b: b[2] + b[3]):
+        height, middle = box[3] - box[2], (box[2] + box[3]) / 2
+        ref = lines[-1][0] if lines else None
+        if ref is not None and abs(middle - (ref[2] + ref[3]) / 2) < 0.5 * min(height, ref[3] - ref[2]):
+            lines[-1].append(box)
+        else:
+            lines.append([box])
+    words = []
+    for line in lines:
+        previous = None
+        for box in sorted(line, key=lambda b: b[0]):
+            text = box[4]
+            if previous is not None and previous[1] - box[0] >= 0.4 * min(box[3] - box[2], previous[3] - previous[2]):
+                before = previous[4].rstrip()[-1:]
+                if (before.isalpha() and re.match(r"\d{2}(?!\d|\s*[:.])", text)) or (
+                        before.isdecimal() and re.match(re.escape(before) + r"(?:Q|\s|$)", text)):
+                    text = text[1:].lstrip()
+            if text:
+                words.append(text)
+            previous = box
+    return " ".join(words)
+
+
 def _onnx_image(img: np.ndarray) -> tuple[str, float]:
     if img is None or img.size == 0:
         return "", 0.0
@@ -87,8 +124,7 @@ def _onnx_image(img: np.ndarray) -> tuple[str, float]:
             rows, _ = engine(_bounded_onnx_input(img), use_cls=False)
         if not rows:
             return "", 0.0
-        # Preserve the detector's reading order, including spaces between scores.
-        return " ".join(str(row[1]) for row in rows), min(float(row[2]) for row in rows)
+        return _reading_order_text(rows), min(float(row[2]) for row in rows)
     except Exception:
         log.exception("scoreboard_ocr_inference_failed backend=rapidocr")
         return "", 0.0
@@ -542,6 +578,10 @@ def _extract_numbers(text: str) -> list[int]:
 
 def _score_clean_text(text: str) -> str:
     cleaned = _canonical_numeric_tokens(text)
+    # P1-826 : chrono coupé en fin de zone juste après la période (« NICE Q1 7:5 », « Q1 6:0! ») : lu 7–5 / 6–0. Jamais un
+    # score, sauf si un chrono entier est lu ailleurs (« 3:2 » est alors un score écrit à l'allemande).
+    if not re.search(r"\d\s*:\s*\d{2}(?!\d)", cleaned):
+        cleaned = re.sub(r"(\bQ\s*[1-4]\s+)\d{1,2}\s*:\s*\d?\W*$", r"\1", cleaned)
     # Chrono « m:ss » éventuellement suivi des dixièmes (« 0:45.3 »), puis
     # chrono de dernière minute « 45.3 » : jamais lus comme des scores.
     cleaned = re.sub(r"\d{1,2}\s*[:.]\s*\d{2}(?:[.,]\d)?", " ", cleaned)
@@ -752,6 +792,10 @@ def _unglue_known_zero(text: str) -> str:
     out = []
     for token in text.split():
         word = _ascii_fold(token)
+        half = re.fullmatch(r"([A-Z]{3,}?)O([-–—]+)", word)
+        if half and known(half.group(1)):  # « ROUO- ONIC » : le tiret resté avec l'équipe de gauche
+            out += [half.group(1), "0-"]
+            continue
         pair = re.fullmatch(r"([A-Z]{3,}?)([O\d]\d?)([-–—]+)([O\d]\d?)", word)
         if pair and known(pair.group(1)):  # « ROUENO-O NICE » : une seule des deux équipes collée au score
             out += [pair.group(1), f"{pair.group(2)}-{pair.group(4)}".replace("O", "0")]
