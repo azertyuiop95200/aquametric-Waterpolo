@@ -225,6 +225,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `agent/fusion-match-complet`, jamais poussée sur `main` ni sur `match-complet` sans décision humaine (suite de P0-886).
 
 ### P1 — justesse / sécurité
+- [ ] **P1-888 RÈGLES 2025-2026 ABSENTES DU RAPPORT** — EN COURS 2026-12-21 13:00 UTC (passage 433). Exclusion 18 s (pas 20), possession 28 s (pas 30),
+  terrain 25 m aussi pour les hommes : le rapport statistique et les contrôles appliquent encore les règles d'avant juillet 2025.
 - [x] **P1-884** (passage 431, entrée 3 surtout) Fenêtre d'un but quand les images sont trop espacées pour écarter un ralenti (4 vues ×2 : une image toutes les 6 s) :
   le doute est maintenant ÉCRIT (« regarder les 25 secondes qui la précèdent »), la fenêtre n'est pas changée. `scoreboard_refine.replay_doubts` : rien n'est
   dit si le chrono prouve le direct. Simulation 224 buts : avec chrono 1 doute = la seule fenêtre fausse ; sans chrono presque tous les buts (indécidable).
