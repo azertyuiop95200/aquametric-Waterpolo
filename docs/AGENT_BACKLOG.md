@@ -207,6 +207,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-845** (passage 426, entrées 1/2, serveur) AUCUNE LIMITE au nombre d'analyses vidéo simultanées : deux matchs importés à peu de
+  temps d'écart (même compte ou non) tournaient ensemble ; sur 512 Mo, serveur tué et toutes les analyses perdues. `services/analysis_slots.py` :
+  file d'attente premier arrivé, premier servi, commune à l'analyse d'un fichier, à l'assemblage, au suivi vidéo et au Tracking 3D (1 à la fois sur un
+  petit serveur, sinon moitié des cœurs, au moins 2 ; `AQUAMETRIC_MAX_ANALYSES` force). La page dit « En attente : 1 autre analyse passe avant
+  celle-ci » ; elle n'affiche plus « Le traitement ne répond plus » après 20 min quand le serveur confirme que l'analyse tourne. Serveur réel, 2
+  vidéos 1080p de 1 min : 282 → 230 Mo au plus (images synthétiques), 36 → 58 s. RESTE : fin de capture YouTube et découpe
+  d'extraits à l'export hors de la file ; une analyse en attente occupe un des 40 fils du serveur. `tests/test_analysis_slots_p1_845.py` (6).
+- [x] **P1-844** (passage 426, entrées 1/2) Disque plein pendant le traitement, vidéo ACCUSÉE À TORT : « Assemblage incomplet : 0,0 s obtenues pour
+  156,0 s attendues », « fichier endommagé ou codec non pris en charge » ; extraits manquants sans un mot. La cause est lue dans la sortie de ffmpeg
+  (`upload_guard.ffmpeg_disk_full`), fichiers partiels effacés, note `#diskFullNote` sur le rapport si des séquences n'ont ni extrait ni image ET que
+  le disque est plein. Vérifié sur un vrai disque de 30 Mo. `tests/test_disk_full_messages_p1_844.py` (5).
+- [x] **P2-843** (passage 426, entrées 1/2) Vidéo au-dessus de la limite par fichier refusée seulement APRÈS l'envoi complet : `static/upload-size-check.js`
+  le dit dès le choix (nom, taille, quoi faire) et bloque l'envoi, sur les 5 formulaires vidéo (`data-max-mb`). Vérifié dans Chromium.
+- [x] **P1-842** (passage 426, entrées 1/2) Disque presque plein découvert à la fin d'un envoi de plusieurs Go (erreur 500, ou « error parsing the
+  body ») : espace vérifié AVANT de recevoir (réception + copie = 2 fois la taille), refus 507 en français, « rien n'a été enregistré ».
+- [x] **P1-841** (passage 426, sécurité) Mot de passe d'un compte essayable SANS LIMITE : la limite par adresse lit `X-Forwarded-For`, que le
+  visiteur écrit (30 essais sur 30 acceptés). `services/login_throttle.py` : 20 échecs par compte et par 5 min (`AUTH_ACCOUNT_MAX_FAILURES`), mémoire
+  bornée. Contrepartie connue : un tiers peut bloquer un compte 5 min.
+- [x] **P1-840** (passage 426, sécurité) Un visiteur NON connecté pouvait remplir le disque : le corps du formulaire était écrit en entier avant la
+  vérification de connexion (600 Mo reçus et écrits). `services/upload_guard.py` (sous la session) : > 1 Mo sans session = page de connexion
+  sans rien lire (0 octet) ; taille non annoncée = arrêt à 1 Mo. `tests/test_upload_guard_p1_840.py` (14, avec P1-841 à P2-843).
 - [x] **P1-839** (passage 425, entrées 1/2/3) Garde-fou permanent de la lecture du TEXTE du bandeau : 14 écritures de la période × 5
   dispositions × 8 paires de clubs, espaces supprimés au hasard (comme RapidOCR), vérité connue. 60 000 tirages : 5 290 valeurs FAUSSES et
   25 085 perdues avant ce passage → 5 fausses (toutes « 10:00 » : période 1 à 0:00 ou 10 min, indécidable) et 13 perdues. Corrigé en
@@ -14135,3 +14156,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : banc
   RapidOCR à deux lignes avec « PÉRIODE » en dessous, noms de clubs à chiffres, mémoire de la capture YouTube sous 512 Mo.
+
+
+### 2026-12-21 ~05:40–06:20 UTC (passage 426)
+- Audit : passage 425 encore en cours au départ (branches `agent/p1-839`, tableau de score) : autre domaine choisi. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Angle : ce qui arrive à un envoi AVANT et PENDANT le traitement (visiteur non connecté, disque plein, deux analyses à la fois).
+- **P1-840**, **P1-841**, **P1-842**, **P2-843**, **P1-844**, **P1-845** : voir les items. Chaque défaut reproduit d'abord sur un vrai
+  serveur (uvicorn) ou un vrai disque plein (`mount -t tmpfs -o size=30M` : root disponible dans la session).
+- Tests : 25 ajoutés (3 fichiers). TESTS_FINAUX
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : fin de capture
+  YouTube dans la file de P1-845 (et sa mémoire sous 512 Mo), envoi vidéo interrompu (réseau mobile) sans reprise, quota de disque par compte.

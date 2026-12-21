@@ -204,7 +204,7 @@
            data-enrichment="{{capture_progress.enrichment_status}}" data-clips="{{capture_progress.media_clips}}"
            data-actions-revision="{{capture_progress.actions.revision if capture_progress.actions is defined else ''}}">
     <h2>Le rapport se complète</h2>
-    <p data-progress-label>Consolidation des lectures et préparation des extraits vidéo… {{ capture_progress.media_clips }} {{ 'extrait disponible' if (capture_progress.media_clips or 0) < 2 else 'extraits disponibles' }}.</p>
+    <p data-progress-label>{% if capture_progress.workflow_message %}{{ capture_progress.workflow_message }}{% else %}Consolidation des lectures et préparation des extraits vidéo… {{ capture_progress.media_clips }} {{ 'extrait disponible' if (capture_progress.media_clips or 0) < 2 else 'extraits disponibles' }}.{% endif %}</p>
     <p class="evidence-note">Les nouvelles données apparaissent automatiquement. Une vidéo en cours de lecture ne sera pas interrompue.</p>
   </section>
   <script src="/static/report-progress.js" defer></script>

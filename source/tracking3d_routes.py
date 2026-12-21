@@ -1096,9 +1096,23 @@ def resume_interrupted(db, owner_id: int) -> list[int]:
     return out
 
 
-def _run_job(job_id: int):
+def _show_wait(job_id: int, ahead: int) -> None:
+    from services.analysis_slots import waiting_message
+    db = SESSION_FACTORY()
     try:
-        _run_job_inner(job_id)
+        job = db.get(Tracking3DJob, job_id)
+        if job and job.status == "queued":  # arrêtée pendant l'attente : son message est gardé
+            job.message = waiting_message(ahead)
+            db.commit()
+    finally:
+        db.close()
+
+
+def _run_job(job_id: int):
+    from services.analysis_slots import analysis_slot
+    try:
+        with analysis_slot(lambda ahead: _show_wait(job_id, ahead)):  # P1-845
+            _run_job_inner(job_id)
     finally:
         _ACTIVE.discard(job_id)
 

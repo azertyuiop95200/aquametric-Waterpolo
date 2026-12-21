@@ -232,10 +232,21 @@ def run_tracking(match_id: int) -> None:
             return
         _RUNNING.add(int(match_id))
     try:
-        _run_tracking(match_id)
+        from services.analysis_slots import analysis_slot
+        with analysis_slot(lambda ahead: _show_wait(match_id, ahead)):  # P1-845
+            _run_tracking(match_id)
     finally:
         with _RUNNING_LOCK:
             _RUNNING.discard(int(match_id))
+
+
+def _show_wait(match_id: int, ahead: int) -> None:
+    from services.analysis_slots import waiting_message
+    with SessionLocal() as db:
+        row = _row(db, match_id)
+        if row and row.status == "queued":
+            row.message, row.updated_at = waiting_message(ahead), datetime.now(timezone.utc)
+            db.commit()
 
 
 def _run_tracking(match_id: int) -> None:

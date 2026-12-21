@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from db import SessionLocal, get_db
 from models import AnalysisJob, Match, MediaArtifact, VideoActionAnalysis
+from services.analysis_slots import analysis_slot
 from services.video_action_provider import provider_configuration
 from services.video_action_report import action_report, run_progress
 from services.video_action_runner import play_windows, run_video_actions
@@ -79,6 +80,18 @@ def _release_run(match_id) -> None:
             _RUNNING_OWNERS[mid] = (owner[0], owner[1] - 1)
 
 
+def _show_wait(job_id):
+    """P1-845 : la page résultat dit combien d'analyses passent avant (état « en attente » gardé)."""
+    def show(ahead):
+        from services.analysis_slots import waiting_message
+        with SessionLocal() as db:
+            job = db.get(AnalysisJob, job_id)
+            if job is not None and job.status == "queued":
+                job.message = waiting_message(ahead)
+                db.commit()
+    return show
+
+
 def _drop_duplicate_run(match_id, job_id, part_names=()) -> None:
     """Demande arrivée pendant une analyse du même match : son job est retiré (la page résultat continue de suivre
     l'analyse en cours) et ses fichiers de parties, jamais assemblés, supprimés. Rien n'est inventé ni écrasé."""
@@ -121,7 +134,8 @@ def upload_analysis_background(match_id, job_id, include_audio):
         _drop_duplicate_run(match_id, job_id)
         return
     try:
-        _upload_analysis(match_id, job_id, include_audio)
+        with analysis_slot(_show_wait(job_id)):
+            _upload_analysis(match_id, job_id, include_audio)
     finally:
         _release_run(match_id)
 
@@ -244,7 +258,8 @@ def upload_parts_background(match_id, job_id, part_names, original_names, includ
         _drop_duplicate_run(match_id, job_id, part_names)
         return
     try:
-        _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio)
+        with analysis_slot(_show_wait(job_id)):
+            _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio)
     finally:
         _release_run(match_id)
 
@@ -287,7 +302,8 @@ def append_parts_background(match_id, job_id, part_names, original_names, includ
         _drop_duplicate_run(match_id, job_id, part_names)
         return
     try:
-        _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position)
+        with analysis_slot(_show_wait(job_id)):
+            _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position)
     finally:
         _release_run(match_id)
 
