@@ -207,6 +207,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-810** (passage 421, entrées 1/2/3 « fichier vidéo » et capture) DÉFAUT : bandeau en ligne avec le chrono au bout
+  (« ROUEN 1 - 0 NICE  Q2 7:50 ») : le recadrage de la zone sur les contours FIXES (P2-548) s'arrêtait au dernier texte fixe
+  + 3 % de marge ; le chrono, qui change à chaque image, tombait hors du cadre -> aucun chrono lu de toute la vidéo et
+  période lue sur un bout coupé (« Q2 7 » → « Q3% ») : période 3 inventée, « Période Q2 absente », Q3 → Q2. Trouvé par une
+  sonde nouvelle (vidéo de 2 min, un fichier contre 3 parties). `vision_baseline._extend_to_changing_text` prolonge le
+  cadre jusqu'au texte voisin qui change (contours sur ≥ 80 % des images, fond calme au-dessus / au-dessous, fin nette ;
+  22 % de l'image au plus ; public qui défile jamais rapporté). Sonde rejouée : 16 lectures sur 16 avec chrono, périodes 1
+  et 2 exactes, 3 buts sur 3 trouvés (« à vérifier »). `tests/test_overlay_crop_keeps_clock_p1_810.py` (6, échouent sans).
 - [x] **P1-809** (passage 421, entrée 1) Vidéo ET fichiers de stats choisis dans « Nouvelle analyse », puis bouton « Créer le
   match depuis les statistiques » : la vidéo était envoyée en entier puis PERDUE sans un mot (match « sans vidéo »).
   `/stats/import/new` lit maintenant `video_file` et passe par le même chemin que « Importer et analyser » (vidéo gardée et

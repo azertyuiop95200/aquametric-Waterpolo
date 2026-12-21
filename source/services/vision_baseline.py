@@ -247,6 +247,60 @@ def _overlay_continues_outside(frames: list[np.ndarray], zone_px: tuple[int, int
     return False
 
 
+# P1-810 : texte de l'incrustation qui CHANGE (chrono, période) à côté du texte fixe (noms, tirets).
+_CHANGING_TEXT_SHARE = 0.8        # colonne de texte : contours présents sur ≥ 80 % des images, où qu'ils soient
+_CHANGING_TEXT_MAX_SHARE = 0.22   # prolongement maximal de chaque côté (part de la largeur de l'image)
+_CHANGING_TEXT_MAX_NOISE = 0.02   # au-dessus / au-dessous du texte : fond calme (un public texturé ne l'est pas)
+
+
+def _extend_to_changing_text(edge_maps: list[np.ndarray], fixed: np.ndarray, box: tuple[int, int, int, int],
+                             frame_width: int) -> tuple[int, int]:
+    """P1-810 : (gauche, droite) du cadre, prolongé jusqu'au texte voisin qui CHANGE d'une image à l'autre.
+
+    Le recadrage P2-548 ne garde que les contours FIXES : sur « ROUEN 1 - 0 NICE  Q2 7:50 », le chrono (chiffres
+    différents à chaque image) dépassait la marge et tombait hors du cadre : chrono jamais lu et période devinée sur un
+    bout de texte coupé (« Q2 7 » lu « Q3% »). Une colonne de texte qui change a des contours sur presque toutes les
+    images, mais jamais aux mêmes endroits, et rien au-dessus ni au-dessous ; un public ou une tribune en a partout.
+    Prolongement retenu seulement si le texte trouvé se termine par un blanc ou par le bord de la zone."""
+    bx1, by1, bx2, by2 = box
+    stack = np.stack(edge_maps)
+    _, zone_h, zone_w = stack.shape
+    text_h = by2 - by1
+    if text_h < 6:
+        return bx1, bx2
+    moving = stack & ~fixed  # cadre et filets fixes : ni du texte qui change, ni du bruit
+    grow = max(3, text_h // 6)
+    column = moving[:, by1:by2, :].any(axis=1).astype(np.uint8)
+    share = cv2.dilate(column, np.ones((1, 2 * grow + 1), np.uint8)).mean(axis=0) >= _CHANGING_TEXT_SHARE
+    still = fixed[by1:by2, :].any(axis=0)  # texte fixe à la suite (chiffre du score qui n'a pas encore changé)
+    max_gap = max(12, int(1.5 * text_h))
+    limit = int(_CHANGING_TEXT_MAX_SHARE * frame_width)
+    margin = max(4, text_h // 3)
+
+    def quiet_around(a: int, b: int) -> bool:
+        around = [moving[:, max(0, by1 - margin):max(0, by1 - 1), a:b], moving[:, by2 + 1:min(zone_h, by2 + margin), a:b]]
+        around = [z for z in around if z.size]
+        return bool(around) and all(float(z.mean()) <= _CHANGING_TEXT_MAX_NOISE for z in around)
+
+    def reach(start: int, step: int) -> int:
+        last, pos, changing = start, start, False
+        while 0 <= pos < zone_w and abs(pos - last) <= max_gap:
+            if abs(pos - start) > limit:
+                return start  # texture continue (décor), pas un mot
+            if share[pos] or still[pos]:
+                last, changing = pos, changing or bool(share[pos])
+            pos += step
+        return last if changing else start
+
+    right = reach(min(bx2, zone_w - 1), 1) + 1
+    if right > bx2 and quiet_around(bx2, right):
+        bx2 = right
+    left = reach(max(bx1 - 1, 0), -1)
+    if left < bx1 and quiet_around(left, bx1):
+        bx1 = left
+    return bx1, bx2
+
+
 def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float, float, float]
                               ) -> tuple[tuple[float, float, float, float], bool]:
     """Comme ``_refine_overlay_rect`` ; renvoie aussi ``cut`` = l'incrustation fixe touche un bord intérieur de la
@@ -260,6 +314,7 @@ def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float
     counts = None
     counts_tol = None
     grays = []
+    edge_maps = []
     used = 0
     for frame in frames:
         if frame.shape[:2] != (h, w):
@@ -270,6 +325,7 @@ def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float
         gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
         edges = cv2.Canny(gray, 80, 180) > 0
         counts = edges.astype(np.uint16) if counts is None else counts + edges
+        edge_maps.append(edges)
         near = cv2.dilate(edges.astype(np.uint8), _TOL_KERNEL) > 0
         counts_tol = near.astype(np.uint16) if counts_tol is None else counts_tol + near
         grays.append(gray)
@@ -297,6 +353,8 @@ def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float
     if xs.size == 0:
         return rect, False
     bx1, by1, bx2, by2 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    bx1, bx2 = _extend_to_changing_text(edge_maps, counts_tol >= max(3, int(math.ceil(used * _REFINE_EDGE_SHARE))),
+                                        (bx1, by1, bx2, by2), w)
     cut = _overlay_continues_outside(frames, (x1, y1, x2, y2), (bx1, by1, bx2, by2), (w, h), used)
     pad_x = max(24, int(round(w * 0.03)))
     pad_y = max(12, int(round(h * 0.02)))
