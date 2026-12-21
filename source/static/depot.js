@@ -1,9 +1,6 @@
 /* R116 : dépôt des vidéos (glisser-déposer), liens vidéo (YouTube…) et feuille de match / stats minute par minute.
-   Les PDF sont lus dans la page (pdf.js), les fichiers Excel convertis en tableau (SheetJS), puis le logiciel
-   comprend la feuille et en montre le résumé avant de l'utiliser. */
+   Le fichier de la feuille (PDF, Excel, CSV, page web…) est lu par le logiciel, qui en montre le résumé avant de l'utiliser. */
 (function () {
-  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/';
-  const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmtMo = (n) => n > 1e9 ? (n / 1e9).toFixed(1) + ' Go' : Math.round(n / 1e6) + ' Mo';
@@ -58,42 +55,6 @@
   }
 
   /* ---------------- feuille de match ---------------- */
-  function loadScript(src) {
-    return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('bibliothèque injoignable (internet ?)')); document.head.appendChild(s); });
-  }
-  async function pdfText(file) {
-    const pdfjs = await import(PDFJS + 'pdf.min.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
-    const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
-    const lines = [], links = [];
-    for (let p = 1; p <= doc.numPages; p++) {
-      const page = await doc.getPage(p);
-      const tc = await page.getTextContent();
-      const rows = {};
-      tc.items.forEach((it) => { if (!it.str) return; const y = Math.round(it.transform[5] / 3); (rows[y] = rows[y] || []).push(it); });
-      Object.keys(rows).map(Number).sort((a, b) => b - a).forEach((y) => {
-        const its = rows[y].sort((a, b) => a.transform[4] - b.transform[4]);
-        let s = '', end = null;
-        its.forEach((it) => { const x = it.transform[4]; if (end !== null) s += (x - end > 12 ? '    ' : (x - end > 1.5 ? ' ' : '')); s += it.str; end = x + (it.width || 0); });
-        lines.push(s);
-      });
-      try { (await page.getAnnotations()).forEach((a) => { if (a.url) links.push(a.url); }); } catch (e) { /* */ }
-    }
-    return { text: lines.join('\n'), links };
-  }
-  async function readSheetFile(file) {
-    const n = file.name.toLowerCase();
-    if (n.endsWith('.pdf')) { const r = await pdfText(file); return { contenu: r.text, type: 'text', liens: r.links }; }
-    if (/\.(xlsx|xls|ods)$/.test(n)) {
-      if (!window.XLSX) await loadScript(XLSX_URL);
-      const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      let best = '';
-      wb.SheetNames.forEach((sn) => { const c = window.XLSX.utils.sheet_to_csv(wb.Sheets[sn], { FS: ';' }); if (c.length > best.length) best = c; });
-      return { contenu: best, type: 'csv' };
-    }
-    const t = await file.text();
-    return { contenu: t, type: n.endsWith('.json') ? 'json' : (n.endsWith('.csv') || n.endsWith('.tsv')) ? 'csv' : /\.html?$/.test(n) ? 'html' : '' };
-  }
   function showSheet(j, target) {
     const box = $('feuille-resume');
     if (!j.ok) { box.innerHTML = '<div class="err">' + esc(j.erreur) + '</div>'; return; }
@@ -118,15 +79,19 @@
     showSheet(j, target);
     return j;
   }
-  let lastPayload = null;
   async function sheetFile(file, target) {
     try {
       $('feuille-resume').innerHTML = '<span class="small-note">Lecture de ' + esc(file.name) + '…</span>';
-      const f = await readSheetFile(file);
-      const yt = (f.liens || []).filter((u) => /youtu\.?be/i.test(u));
-      if (yt.length && $('liens-videos') && !$('liens-videos').value.includes(yt[0])) { $('liens-videos').value = ($('liens-videos').value + '\n' + yt[0]).trim(); renderLinks(); }
-      lastPayload = { contenu: f.contenu, type: f.type };
-      await sendSheet(Object.assign({}, lastPayload), target);
+      const q = '?nom=' + encodeURIComponent(file.name) + '&equipe_a=' + encodeURIComponent(($('equipe-a') || {}).value || '') + '&equipe_b=' + encodeURIComponent(($('equipe-b') || {}).value || '');
+      const r = await fetch('/analyser/depot/feuille-fichier' + q, { method: 'POST', body: file });
+      const j = r.ok ? await r.json() : { ok: false, erreur: 'erreur ' + r.status };
+      const yt = (j.liens || []).filter((u) => /youtu\.?be/i.test(u));
+      if (yt.length && $('liens-videos') && !$('liens-videos').value.includes(yt[0])) {
+        $('liens-videos').value = ($('liens-videos').value + '\n' + yt[0]).trim(); renderLinks();
+        const d = $('liens-videos').closest('details'); if (d) d.open = true;
+      }
+      showSheet(j, target);
+      if (yt.length && $('feuille-resume') && $('liens-videos')) $('feuille-resume').insertAdjacentHTML('beforeend', '<div class="small-note">Lien de la vidéo trouvé dans la feuille : ajouté à « Vidéo sur YouTube ».</div>');
     } catch (e) { $('feuille-resume').innerHTML = '<div class="err">Lecture impossible : ' + esc(e.message) + '</div>'; }
   }
 
@@ -166,8 +131,7 @@
       if ($('choix-feuille')) $('choix-feuille').onchange = (e) => e.target.files[0] && sheetFile(e.target.files[0], target);
       if ($('lire-lien-feuille')) $('lire-lien-feuille').onclick = () => {
         const u = $('lien-feuille').value.trim(), t = ($('texte-feuille') || {}).value || '';
-        lastPayload = u ? { lien: u } : { contenu: t, type: '' };
-        sendSheet(Object.assign({}, lastPayload), target);
+        sendSheet(u ? { lien: u } : { contenu: t, type: '' }, target);
       };
       if ($('liens-videos')) { $('liens-videos').addEventListener('input', renderLinks); renderLinks(); }
       ['nom-match', 'equipe-a', 'equipe-b'].forEach((id) => $(id) && $(id).addEventListener('input', renderLinks));

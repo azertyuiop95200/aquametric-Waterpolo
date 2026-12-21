@@ -35,7 +35,7 @@ def test_codage_aquametric():
 
 def test_resume_wps_et_orientation():
     txt = "                  Elite         CERCLE DES NAGEURS DE MARSEILLE\n\n                   6      -                            20\n" \
-          "Quarter Breakdown\n Q1: 0-4       Q2: 3-4\nwater-polo-stats.com\n3     Capucine Pillais     3     3      3\n"
+          "Quarter Breakdown\n Q1: 0-4       Q2: 3-4\nwater-polo-stats.com\n#    Player    Pts    Goal\n3     Capucine Pillais     3     3      3\n"
     s, w = fi.parse(txt, "text")
     assert s["score_final"] == {"A": 6, "B": 20} and s["score_quarts"][1] == {"periode": 2, "A": 3, "B": 4}
     assert s["effectifs"]["A"]["joueuses"]["3"] == "Capucine Pillais" and w

@@ -115,6 +115,51 @@ async def depot_feuille(request: Request, db: Session = Depends(get_db)):
     return {"ok": True, "feuille": sheet, "resume": fi.summary(sheet), "avertissements": warn}
 
 
+@router.post("/analyser/depot/feuille-fichier")
+async def depot_feuille_fichier(request: Request, nom: str, equipe_a: str = "", equipe_b: str = "", db: Session = Depends(get_db)):
+    """Le fichier de la feuille arrive tel quel : PDF et Excel sont lus ici (sans bibliothèque à installer)."""
+    from tracking3d import feuille_import as fi
+    from tracking3d.pdf_texte import pdf_text, xlsx_rows
+    _user(request, db)
+    data = await request.body()
+    if len(data) > 60 * 1024 * 1024:
+        return JSONResponse({"ok": False, "erreur": "Fichier trop gros pour une feuille de match (plus de 60 Mo)."})
+    names = {"A": equipe_a.strip(), "B": equipe_b.strip()}
+    names = {k: v for k, v in names.items() if v and v not in ("Équipe A", "Équipe B")}
+    ext = Path(nom).suffix.lower()
+    links = []
+    try:
+        if data[:5] == b"%PDF-":
+            content, links = pdf_text(data)
+            kind = "text"
+            if len(content.strip()) < 20:
+                return JSONResponse({"ok": False, "erreur": "Ce PDF ne contient pas de texte lisible (feuille scannée ?) : "
+                                     "déposez plutôt la page web enregistrée, un fichier Excel/CSV, ou collez le texte."})
+        elif data[:2] == b"PK" and ext in (".xlsx", ".xlsm", ""):
+            import csv as _csv
+            import io as _io
+            buf = _io.StringIO()
+            _csv.writer(buf, delimiter=";").writerows(xlsx_rows(data))
+            content, kind = buf.getvalue(), "csv"
+        elif ext in (".xls", ".ods", ".numbers"):
+            return JSONResponse({"ok": False, "erreur": "Format de tableur non lu : enregistrez le fichier en .xlsx ou en .csv puis déposez-le."})
+        else:
+            try:
+                content = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                content = data.decode("cp1252", "replace")
+            kind = {".json": "json", ".csv": "csv", ".tsv": "csv", ".html": "html", ".htm": "html"}.get(ext, "")
+        sheet, warn = fi.parse(content, kind, names, nom)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"ok": False, "erreur": f"Lecture impossible : {e}"})
+    if not sheet:
+        return JSONResponse({"ok": False, "erreur": " ; ".join(warn) or "feuille non comprise", "liens": links})
+    if names.get("A") and names.get("B"):
+        sheet = fi.orient(sheet, names["A"], names["B"])
+    sheet["source"] = nom
+    return {"ok": True, "feuille": sheet, "resume": fi.summary(sheet), "avertissements": warn, "liens": links}
+
+
 def _periode(job, i):
     m = re.search(r"(?:\bQ|p[ée]riode\s*|quart\s*)(\d)", job.title or job.video_name or "", re.I)
     return int(m.group(1)) if m else i + 1

@@ -861,6 +861,18 @@ def _full_report_html(db, m, offline=False) -> str:
                 noms[T][str(p["numero"])] = p["nom"]
     except Exception:  # noqa: BLE001
         pass
+    try:      # R116 : noms de la feuille déposée (effectifs) pour les numéros encore sans nom
+        ids = json.loads(m.job_ids_json or "[]")
+        for j in (db.get(Tracking3DJob, i) for i in ids):
+            f = _dir(j) / "feuille_match.json" if j is not None else None
+            if f is not None and f.exists():
+                eff = json.loads(f.read_text(encoding="utf-8")).get("effectifs") or {}
+                for T in ("A", "B"):
+                    for num, nom in ((eff.get(T) or {}).get("joueuses") or {}).items():
+                        noms[T].setdefault(str(num), nom)
+                break
+    except (OSError, ValueError):
+        pass
     meta = {"noms_joueuses": noms}
     if not offline:
         meta.update(verifier=f"/analyser/match/{m.id}/verifier", reconstitution_3d=f"/analyser/match/{m.id}/reconstitution-3d",

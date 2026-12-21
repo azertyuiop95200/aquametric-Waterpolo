@@ -220,13 +220,16 @@ def from_text(text, names=None):
     return _sheet(evs, names, "texte importé"), warn
 
 
-def from_wps_summary(text, names=None):
+def from_wps_summary(text, names=None, fichier=""):
     """Résumé « Water Polo Stats » : score par quart-temps et effectif (pas de chronologie)."""
     lines = [l.rstrip() for l in text.splitlines() if l.strip()]
     nm = dict(names or {})
-    if not nm.get("A") and lines:
+    mf = re.search(r"game-summary_(.+?)\.?vs[._](.+?)_\d{4}-\d{2}-\d{2}", fichier or "", re.I)
+    if mf:                                           # « game-summary_Elite_.vs_CERCLE-DES-NAGEURS…_2026-11-19.pdf »
+        nm = {"A": " ".join(re.split(r"[-_]+", mf.group(1))).strip(), "B": " ".join(re.split(r"[-_]+", mf.group(2))).strip()}
+    elif not nm.get("A") and lines:
         parts = [p.strip() for p in re.split(r"\s{3,}", lines[0].strip()) if p.strip()]
-        if len(parts) >= 2:
+        if len(parts) >= 2 and not re.search(r"watch|youtube", lines[0], re.I):
             nm = {"A": parts[0], "B": parts[-1]}
     score = {}
     for l in lines[:6]:
@@ -235,10 +238,17 @@ def from_wps_summary(text, names=None):
             score = {"A": int(m.group(1)), "B": int(m.group(2))}
             break
     quarts = [{"periode": int(a), "A": int(b), "B": int(c)} for a, b, c in re.findall(r"Q([1-4]):\s*(\d+)-(\d+)", text)]
-    roster = {}
+    if quarts and not score:
+        score = {"A": sum(q["A"] for q in quarts), "B": sum(q["B"] for q in quarts)}
+    roster, table = {}, False
     for l in lines:
-        m = re.match(r"\s*(\d{1,2})\s{2,}([^\d]+?)\s{2,}\d", l)
-        if m:
+        if re.match(r"\s*#\s+Player\b", l):
+            table = True
+            continue
+        if re.search(r"Defensive Statistics|Goalkeeper", l):
+            table = False
+        m = re.match(r"\s*(\d{1,2})\s+([A-Za-zÀ-ÿ][^\d→]*?)\s+\d", l) if table else None
+        if m and len(m.group(2).split()) >= 2:
             roster.setdefault(m.group(1), " ".join(m.group(2).split()))
     sheet = _sheet([], nm, "résumé Water Polo Stats")
     sheet["score_final"] = score or sheet["score_final"]
@@ -261,8 +271,10 @@ def _sheet(evs, names, source):
             "chrono": "temps restant dans la période (8 min de jeu effectif)", "evenements": evs, "effectifs": eff}
 
 
-def parse(content: str, kind: str, names=None):
+def parse(content: str, kind: str, names=None, fichier=""):
     """kind : json | csv | text. Renvoie (feuille ou None, avertissements)."""
+    if "water-polo-stats" in content.lower() or "water polo stats" in content.lower():
+        return from_wps_summary(content, names, fichier)
     kind = (kind or "").lower()
     s = content.lstrip("\ufeff")
     if kind == "json" or s.lstrip().startswith("{"):
