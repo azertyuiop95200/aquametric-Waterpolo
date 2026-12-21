@@ -207,6 +207,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-825** (passage 422, entrées 1/2/3, lecture du tableau) Petit bandeau (texte de ~10–16 px sur une image de 540, cas
+  courant) : le cadre s'arrêtait avant la fin du chrono (« Q17: ») : la tolérance de ± 1 px du plan fixe recouvrait les chiffres
+  qui changent (reste de P1-810). `vision_baseline._extend_to_changing_text` : contours exactement fixes sous 20 px.
+- [x] **P1-824** (passage 422, entrées 1/2/3, lecture du tableau PAR LE MOTEUR DU SITE) Le banc P1-812 n'avait jamais été joué avec
+  RapidOCR (moteur de l'hébergement) : il COLLE les textes voisins. « ROU1-0NICQ14:11 » → chrono 14:11 (faux) et période
+  inconnue, « 2eQT6:33 » → période inconnue, « ROUENO … ONICE » (0–0 initial) → jamais de score, donc premier but perdu.
+  `scoreboard_ocr._unglue_period` et `_unglue_known_zero` (seulement avec les noms des équipes du match). Banc passé à 13
+  présentations (chrono des tirs, logos, « 1er QT », petit, clair), 520 lectures, noms connus — RapidOCR : période 409 → 516,
+  chrono 431 + 12 FAUX → 500 + 0 faux, score 407 → 514 ; Tesseract : 403/389/355 → 417/399/379 (score faux 6 → 5). RESTE :
+  texte sans plaque sur un public qui défile (chrono 0/20). `tests/test_glued_ocr_text_p1_824.py` (18, avec P1-825).
+  Rejouer : `uv venv -p /usr/bin/python3.12`, exigences + `rapidocr-onnxruntime==1.4.4 --no-deps`, puis
+  `BENCH_NOMS=1 AQUAMETRIC_OCR_BACKEND=rapidocr python scripts/bench_scoreboard_styles.py`.
+- [x] **P1-823** (passage 422, entrées 1/2, fuzz du codage et du JSON) Note ou valeur coupée au milieu d'un emoji (moitié
+  « \ud83e » écrite telle quelle par JavaScript) : enregistrement du codage et import JSON en ERREUR 500, travail non sauvegardé.
+  `csv_safe.load_json` (moitié seule → « � », JSON imbriqué à l'infini → 400) pour le codage, l'import JSON et la station.
+  `tests/test_half_emoji_json_p1_823.py` (9).
 - [x] **P1-822** (passage 422, entrées 1/2, fuzz d'import : 240 fichiers aléatoires, pages relues) Bonnet écrit avec un exposant
   ou un chiffre cerclé (« ² », « 7² », « ① ») : import accepté puis rapport, exports et page résultat en ERREUR 500 pour toujours
   (`"²".isdigit()` vrai, `int("²")` refusé). `isdecimal()` partout dans `analytics/`, `match_stats_routes.py`,

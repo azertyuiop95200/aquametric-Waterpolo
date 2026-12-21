@@ -717,10 +717,60 @@ _UPCOMING_COUNTDOWN_RE = re.compile(
 _BREAK_ORDINAL_RE = re.compile(r"(?<![\dA-Z])[1-4]\s*(?:ST|ND|RD|TH|EME|ERE|ER|RE|E)(?=\s+(?:QU|PER|Q\b)|\s*$)", re.I)
 
 
+# P1-824 : le moteur du site (RapidOCR) supprime souvent les espaces entre deux textes voisins. Sonde réelle (13 bandeaux,
+# 2 polices) : « ROUEN1Q14:11 0 NICE » / « ROU1-0NICQ14:11 » étaient lus chrono 14:11 (impossible : 8 min au plus) et
+# période inconnue ; « 2eQT6:33 » période inconnue. Libellé « Q » + période + chrono séparé de ce qui le précède ; « 1Q10:00 »
+# (1er quart écrit « 1Q », 10 min affichées) n'est pas touché.
+_GLUED_BEFORE_PERIOD_RE = re.compile(
+    r"(?<=[A-Za-z0-9])(?<!(?<![A-Za-z0-9])[1-4](?=Q10[:.]))Q([1-4])(?:([0-9])\s*([:.])\s*([0-5]\d)(?!\d)"
+    r"|(?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d)))")
+_GLUED_ORDINAL_QUARTER_RE = re.compile(
+    r"(?<![A-Za-z0-9.,:])(?:([1-4])\s*(?:ERE|ER|EME|ND|RD|ST|TH|E)|[LI|]\s*(?:ERE|ER|ST))\s*(?:QTR|QT|QUART(?:ER)?)\.?"
+    r"(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))", re.I)
+
+
+def _unglue_period(text: str) -> str:
+    text = _GLUED_ORDINAL_QUARTER_RE.sub(lambda m: f" Q{m.group(1) or 1} ", text)
+
+    def split(m):
+        clock = f" {m.group(2)}:{m.group(4)}" if m.group(2) else ""
+        return f" Q{m.group(1)}{clock} "
+    return " ".join(_GLUED_BEFORE_PERIOD_RE.sub(split, text).split())
+
+
+def _unglue_known_zero(text: str) -> str:
+    """P1-824 : score 0 lu « O » et collé au nom d'une équipe DU MATCH (« ROUENO Q17:59 ONICE », « ROUO … NICO ») : le 0–0
+    initial n'était jamais lu, donc le premier but non plus. Seulement si le reste du mot est le nom connu (ou son début,
+    3 lettres au moins) et si le mot entier n'est ni un nom connu ni son début (« NICO » pour « Nicosie » inchangé)."""
+    teams = _KNOWN_TEAMS.get()
+    if teams is None:
+        return text
+    aliases = teams[0] | teams[1]
+
+    def known(word):
+        return word in aliases or (len(word) >= 3 and any(a.startswith(word) for a in aliases))
+    out = []
+    for token in text.split():
+        word = _ascii_fold(token)
+        pair = re.fullmatch(r"([A-Z]{3,}?)([O\d]\d?)([-–—]+)([O\d]\d?)", word)
+        if pair and known(pair.group(1)):  # « ROUENO-O NICE » : une seule des deux équipes collée au score
+            out += [pair.group(1), f"{pair.group(2)}-{pair.group(4)}".replace("O", "0")]
+            continue
+        if re.fullmatch(r"[A-Z]{3,}", word) and not known(word):
+            if word.endswith("O") and known(word[:-1]):
+                out += [token[:-1], "0"]
+                continue
+            if word.startswith("O") and known(word[1:]):
+                out += ["0", token[1:]]
+                continue
+        out.append(token)
+    return " ".join(out)
+
+
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(
-        _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", normalized))))
+        _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", _unglue_known_zero(_unglue_period(normalized))))))
     if _PAREN_PAIR_RE.search(canonical):
         # P1-567 : paire entre parenthèses sans libellé (cumul aller-retour, score d'une autre rencontre) : retirée
         # seulement si deux autres nombres restent pour le score du match ; sinon rien changé.

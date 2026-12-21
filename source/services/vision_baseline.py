@@ -250,6 +250,7 @@ def _overlay_continues_outside(frames: list[np.ndarray], zone_px: tuple[int, int
 # P1-810 : texte de l'incrustation qui CHANGE (chrono, période) à côté du texte fixe (noms, tirets).
 _CHANGING_TEXT_SHARE = 0.8        # colonne de texte : contours présents sur ≥ 80 % des images, où qu'ils soient
 _CHANGING_TEXT_MAX_SHARE = 0.22   # prolongement maximal de chaque côté (part de la largeur de l'image)
+_SMALL_TEXT_H = 20
 _CHANGING_TEXT_MAX_NOISE = 0.02   # au-dessus / au-dessous du texte : fond calme (un public texturé ne l'est pas)
 
 
@@ -271,6 +272,11 @@ def _extend_to_changing_text(edge_maps: list[np.ndarray], fixed: np.ndarray, box
     moving = stack & ~fixed  # cadre et filets fixes : ni du texte qui change, ni du bruit
     grow = max(3, text_h // 6)
     column = moving[:, by1:by2, :].any(axis=1).astype(np.uint8)
+    if text_h < _SMALL_TEXT_H:
+        # P1-825 : petit bandeau (texte de 16 px sur une image de 540) : la tolérance de ± 1 px du plan fixe recouvre les
+        # traits des chiffres qui changent ; ceux-ci sont cherchés sur les contours exactement fixes.
+        exact = stack.mean(axis=0) >= _REFINE_EDGE_SHARE
+        column = (stack[:, by1:by2, :] & ~exact[by1:by2, :]).any(axis=1).astype(np.uint8)
     share = cv2.dilate(column, np.ones((1, 2 * grow + 1), np.uint8)).mean(axis=0) >= _CHANGING_TEXT_SHARE
     still = fixed[by1:by2, :].any(axis=0)  # texte fixe à la suite (chiffre du score qui n'a pas encore changé)
     max_gap = max(12, int(1.5 * text_h))

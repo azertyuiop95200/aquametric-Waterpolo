@@ -1,7 +1,10 @@
-"""Banc du bandeau de score (P1-812) : 7 présentations × 2 fonds (eau, public qui défile) × 2 polices, vérité connue.
+"""Banc du bandeau de score (P1-812, P1-824) : 13 présentations × 2 fonds (eau, public qui défile) × 2 polices, vérité connue.
 
-Usage : cd source && python scripts/bench_scoreboard_styles.py [mid two right bottom noplate stack wide]
-Imprime, sur 10 images par cas, les lectures justes (q période, c chrono, s score) et les lectures FAUSSES (Tesseract)."""
+Usage : cd source && python scripts/bench_scoreboard_styles.py [mid two right bottom noplate stack wide
+shot shotbox logos frper small light]
+Moteur : AQUAMETRIC_OCR_BACKEND=rapidocr (celui du site : `uv pip install --no-deps rapidocr-onnxruntime==1.4.4`, Python
+≤ 3.12) ou tesseract (défaut). BENCH_NOMS=1 : noms des deux équipes connus, comme dans une vraie analyse.
+Imprime, sur 10 images par cas, les lectures justes (q période, c chrono, s score) et les lectures FAUSSES."""
 import sys,cv2,numpy as np; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1]))
 import services.vision_baseline as vb, services.scoreboard_ocr as so
 from PIL import Image,ImageDraw,ImageFont
@@ -24,14 +27,23 @@ def frame(i,style,bg,f=0):
     if style=='noplate': put(d,30,20,f"ROUEN {a} - {b} NICE   Q{q} {ck}",28,W,f)
     if style=='stack': d.rectangle((20,15,330,95),fill=K); put(d,30,20,f"ROUEN {a} - {b} NICE",26,W,f); put(d,110,56,f"Q{q}  {ck}",26,Y,f)
     if style=='wide': d.rectangle((0,0,960,40),fill=K); put(d,20,5,f"ROUEN",26,W,f); put(d,200,5,f"{a} - {b}",26,W,f); put(d,340,5,"NICE",26,W,f); put(d,820,5,f"Q{q} {ck}",26,Y,f)
+    sh=str(29-i%28)
+    if style=='shot': d.rectangle((20,15,560,55),fill=K); put(d,30,20,f"ROU {a} - {b} NIC",26,W,f); put(d,300,20,f"Q{q} {ck}",26,Y,f); put(d,500,20,sh,26,(255,80,80),f)
+    if style=='shotbox': d.rectangle((20,15,450,55),fill=K); d.rectangle((455,15,510,55),fill=(200,30,30)); put(d,30,20,f"ROU {a} - {b} NIC",26,W,f); put(d,300,20,f"Q{q} {ck}",26,Y,f); put(d,465,20,sh,26,W,f)
+    if style=='logos': d.rectangle((20,15,560,65),fill=K); d.ellipse((25,20,65,60),fill=(200,30,40)); d.ellipse((515,20,555,60),fill=(30,160,60)); put(d,75,25,f"ROU {a}",26,W,f); put(d,410,25,f"{b} NIC",26,W,f); put(d,225,25,f"Q{q} {ck}",26,Y,f)
+    if style=='frper': d.rectangle((20,15,620,55),fill=K); put(d,30,20,f"ROUEN {a} - {b} NICE",26,W,f); put(d,370,20,f"{q}{'er' if q==1 else 'e'} QT  {ck}",26,Y,f)
+    if style=='small': d.rectangle((20,15,300,42),fill=K); put(d,28,19,f"ROU {a} - {b} NIC  Q{q} {ck}",16,W,f)
+    if style=='light': d.rectangle((250,15,710,60),fill=(240,240,240)); put(d,262,22,f"ROUEN  {a}",26,K,f); put(d,420,22,f"Q{q} {ck}",26,(180,0,0),f); put(d,580,22,f"{b}  NICE",26,K,f)
     return np.array(im)[:,:,::-1].copy()
 class Cap:
     def __init__(s,f): s.f=f
     def set(s,*a): pass
     def read(s): return True,s.f
 import os
-os.environ['AQUAMETRIC_OCR_BACKEND']='tesseract'
-for style in sys.argv[1:] or ['mid','two','right','bottom','noplate','stack','wide']:
+os.environ.setdefault('AQUAMETRIC_OCR_BACKEND','tesseract')
+names=so.known_team_names('Rouen','Nice') if os.environ.get('BENCH_NOMS') else so.known_team_names('','')
+names.__enter__()
+for style in sys.argv[1:] or ['mid','two','right','bottom','noplate','stack','wide','shot','shotbox','logos','frper','small','light']:
   for bg in('water','crowd'):
     for f in range(len(FN)):
       F=[cv2.imdecode(cv2.imencode('.jpg',frame(i,style,bg,f),[1,80])[1],1) for i in range(30)]
