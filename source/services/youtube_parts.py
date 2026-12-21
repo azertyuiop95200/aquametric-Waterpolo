@@ -326,7 +326,7 @@ def _drop_spikes_across_parts(observations: list[dict], candidates: list[dict]) 
     """P1-990 : lecture isolée plus haute vue près de la fin d'une vidéo : le démenti (lectures suivantes) tombe dans la
     vidéo suivante, que chaque analyse de partie ne voit pas. Même règle que pour une vidéo unique
     (``autonomous_engine.disproved_spike_pairs``) sur la chronologie du match reconstituée."""
-    from services.autonomous_engine import disproved_spike_pairs, spike_note
+    from services.autonomous_engine import apply_spike_pairs, disproved_spike_pairs
 
     rows = []
     for r in observations:
@@ -339,15 +339,12 @@ def _drop_spikes_across_parts(observations: list[dict], candidates: list[dict]) 
              if isinstance(c, dict)]
     if len(items) != len(candidates):
         return candidates
-    pairs = disproved_spike_pairs(rows, items)
-    for _i, j, second, count in pairs:
-        kept = dict(candidates[j])
-        kept["evidence"] = dict(kept.get("evidence") or {}, earlier_disproved_reading={"second": round(second, 2),
-                                                                                         "disproved_by": count})
-        kept["summary"] = str(kept.get("summary") or "") + spike_note(second, count)
-        candidates[j] = kept
-    drop = {i for i, *_ in pairs}
-    return [c for i, c in enumerate(candidates) if i not in drop]
+
+    def put(cands, n, evidence, summary):
+        cands[n] = dict(cands[n], evidence=evidence, summary=summary)
+
+    return apply_spike_pairs(list(candidates), disproved_spike_pairs(rows, items),
+                             get=lambda c: (c.get("evidence") or {}, str(c.get("summary") or "")), put=put)
 
 
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
