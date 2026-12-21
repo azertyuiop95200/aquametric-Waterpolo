@@ -176,8 +176,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-889** (passage 433, entrées 1/2) Attaque prolongée par une exclusion ou un penalty concédé adverse (possession remise à 18 s) : tir à plus de 35 s « non rattaché » et
   possession de plus de 40 s hors de la durée moyenne, alors que les deux sont réguliers. `advanced.possession_limit`. L'héritage de la situation (6c5) n'est PAS étendu : à ce
   moment le surnombre est fini. Rebond offensif : non codé comme tel, donc indécidable, rien n'est prolongé. `tests/test_possession_reset_p1_889.py`.
-- [ ] **P3-890** EN COURS 2026-12-21 13:46 UTC — Gardienne remplaçante : le règlement 2025 lui donne un bonnet ROUGE de 2 à 14 (pas forcément 13), et 15 est réservé à une 3e gardienne dans certains tournois.
-  Message « bonnet 1 ou 13 indiscernable » et alerte « Bonnet #15 » (`consistency.py`) à nuancer ; sans effet sur les chiffres.
+- [x] **P1-891 EXCLUSIONS SIMULTANÉES = SUPÉRIORITÉS INVENTÉES** (passage 434, entrées 1/2) Une joueuse de chaque équipe exclue au même instant : égalité
+  numérique (World Aquatics, art. 10.9.1 et 10.9.3). Codées comme le message d'import le conseillait (une ligne par joueuse), elles donnaient une occasion de
+  supériorité à CHAQUE équipe, une « infériorité défendue », un « but adverse ≤ 18 s » et 18 s de possession en plus. `advanced.simultaneous_exclusions` /
+  `man_down_exclusions` : fautes toujours comptées, rien d'autre ; dit dans le rapport (`#exclusionsSimultanees`). Même période et même chrono exigés, une seule
+  paire à 2 contre 1, brutalité (4 min) appariée à une brutalité seulement. `tests/test_simultaneous_exclusions_p1_891.py`.
+- [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
+  aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
+  « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».
 - [x] **P1-884** (passage 431, entrée 3 surtout) Fenêtre d'un but quand les images sont trop espacées pour écarter un ralenti (4 vues ×2 : une image toutes les 6 s) :
   le doute est maintenant ÉCRIT (« regarder les 25 secondes qui la précèdent »), la fenêtre n'est pas changée. `scoreboard_refine.replay_doubts` : rien n'est
   dit si le chrono prouve le direct. Simulation 224 buts : avec chrono 1 doute = la seule fenêtre fausse ; sans chrono presque tous les buts (indécidable).

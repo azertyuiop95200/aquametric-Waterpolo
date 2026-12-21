@@ -1067,7 +1067,8 @@ UNCOUNTED_TYPES = {
 # deux exclusions : chacune ouvrirait une occasion de supériorité qui n'a pas existé.
 UNCOUNTED_TYPES.update({k: (
     "double exclusion (une joueuse de chaque équipe, pas de supériorité) : non comptée automatiquement — si les fautes "
-    "personnelles doivent être suivies, coder une ligne « exclusion » par joueuse et relire les occasions de supériorité"
+    "personnelles doivent être suivies, coder une ligne « exclusion » par joueuse, une par équipe, au même chrono : elles sont "
+    "alors comptées sans occasion de supériorité"
 ) for k in ('double_exclusion', 'double_exclusions', 'exclusion_double', 'exclusions_doubles', 'double_ejection',
             'double_ejections', 'double_kick_out', 'double_exclusion_20_s')})
 # P2-775 : abréviations d'une ou deux lettres des feuilles de match, AMBIGUËS d'une feuille à l'autre : avant « type inconnu

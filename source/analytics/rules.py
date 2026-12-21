@@ -2,6 +2,8 @@
 
 Sources : World Aquatics, Water Polo Rules, version du 25 juin 2025 (WP 1.2 terrain de 25 m hommes et femmes, WP 8.12
 possession 28 s puis 18 s, WP 9.3 exclusion 18 s) ; FFN, Réglementation water-polo 2025-2026 (art. 1.2, 4.1.1, 9.3).
+Inchangé en 2026-2027 (vérifié le 21/12/2026 : World Aquatics, Competition Regulations du 18/02/2026, art. 9, 10.5.2, 10.8,
+20.2.2 ; FFN, Règlement sportif 2026-2027, art. 8.3.3, 21.1) : la phrase du rapport ne nomme donc plus une seule saison.
 Avant : possession 30 s puis 20 s, exclusion 20 s, 30 m (hommes) / 25 m (femmes).
 """
 import re
@@ -25,7 +27,7 @@ class Rules:
         return self.men_length_m if category == 'hommes' else self.women_length_m
 
 
-RULES_2025 = Rules(18, 28, 18, 25.0, label='règles 2025-2026')
+RULES_2025 = Rules(18, 28, 18, 25.0, label='règles en vigueur depuis juillet 2025')
 RULES_BEFORE_2025 = Rules(20, 30, 20, 30.0, label="règles d'avant juillet 2025")
 # Entrée en vigueur le 25 juin 2025 (World Aquatics) et au début de la saison 2025-2026 (FFN).
 CHANGE_DATE = date(2025, 7, 1)

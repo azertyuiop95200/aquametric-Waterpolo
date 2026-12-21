@@ -337,6 +337,17 @@ def after_exclusions_html(S):
             'période ; ne prouve pas que le surnombre durait encore) — ' + txt + '.</p>')
 
 
+def simultaneous_note(S):
+    """P1-891 : exclusions simultanées, dites à côté des supériorités (sinon « exclusions obtenues » ≠ occasions sans raison)."""
+    n = S.get('exclusions_simultanees') or 0
+    if not n:
+        return ''
+    return (f'<p class="sub" id="exclusionsSimultanees">{nb(n, "exclusion simultanée", "exclusions simultanées")} (une joueuse de '
+            'chaque équipe au même instant de jeu) : égalité numérique, comptée'
+            f'{"s" if n > 1 else ""} dans les fautes personnelles et les exclusions, mais pas comme occasion de supériorité '
+            '(règle World Aquatics 10.9). Si les deux fautes ont eu lieu à des moments différents, corriger leur chrono.</p>')
+
+
 def shot_timing_html(S):
     """Moment du tir dans la possession (P2-36) ; rien si aucune équipe n'a de possession codée."""
     if S.get('types_codes') is not None and 'tir' not in S['types_codes']:
@@ -481,6 +492,8 @@ def fouls_table(S, video_link=None, video_parts=None):
         if f.get('definitive'):
             parts.append('exclue pour le reste du match (3e faute personnelle)' if f.get('fautes_perso', 0) >= 3
                          else 'exclue pour le reste du match')
+        if f.get('simultanee'):
+            parts.append('exclusion simultanée des deux équipes (pas de supériorité)')  # P1-891
         if f.get('note'):
             parts.append(f['note'])
         return ' — '.join(parts)
@@ -494,7 +507,7 @@ def fouls_table(S, video_link=None, video_parts=None):
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{(_hash(f["joueur"]) + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{(_hash(f["provoquee_par"]) + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
-                    f'<td>{"–" if no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < exclusion_s(S) else "non")}</td>'
+                    f'<td>{"–" if f.get("simultanee") or no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < exclusion_s(S) else "non")}</td>'
                     + (f'<td>{E(precision(f)) or "–"}</td>' if show_precision else '')
                     + f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
@@ -505,7 +518,9 @@ def fouls_table(S, video_link=None, video_parts=None):
             'et les buts sur penalty sont exclus : ils suivent une autre faute ; pour un penalty concédé, tout but adverse '
             'de la fenêtre compte, à commencer par le penalty converti) ; '
             f'« non (fin de période) » : faute à moins de {exclusion_s(S)} s de la fin de la période, fenêtre incomplète ; '
-            '« – » = non codé.</p>')
+            '« – » = non codé'
+            + (', ou exclusion simultanée des deux équipes (égalité numérique)' if any(f.get('simultanee') for f in rows_in) else '')
+            + '.</p>')
 
 
 def annotated_actions(S, events, video_link=None, video_parts=None):
@@ -1322,6 +1337,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'<div class="tile"><div class="k">{E(X["nom"])} — infériorité défendue</div><div class="v">{sup_cell((B if X is A else A).get("sup_buts_inconnus"), X["inf_occasions"] - X["inf_buts_encaisses"], X["inf_occasions"], X["inf_pct_defendu"], "buts encaissés non codés", floor=X.get("inf_occasions_plancher"), brutality=X.get("inf_occasions_plancher_brutalite"))}</div></div>'
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div>'
+                + simultaneous_note(S)
                 + ''.join(f'<p class="sub supFinPeriode">{E(X["nom"])} : dont {nb(X["sup_occasions_fin_periode"], "occasion")} de '
                           f'supériorité sur exclusion à moins de {exclusion_s(S)} s de la fin d\'une période (surnombre écourté par la fin de '
                           'période, compté comme occasion selon la convention des feuilles officielles).</p>'

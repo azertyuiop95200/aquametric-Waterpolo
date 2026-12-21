@@ -304,6 +304,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"de possession codé entre les deux (1re : {names[x['equipe']]} {cap_ref(x['joueur'])}, exclue à {_clock(x)}, "
                       f"{e['type']} à {_clock(e)}) — numéro, équipe ou instant à vérifier.")
     # 2. Bonnets hors 1–14.
+    rules_2025 = bool(rules) and rules.exclusion_s == 18
     bad_caps = Counter()
     for e in events:
         for key in ('joueur', 'joueur2'):
@@ -319,7 +320,9 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     for (team, cap, role), n in sorted(bad_caps.items()):
         # P2-760 : avant, « Bonnet #0 (joueur2) » (nom de colonne interne, équipe tue) pour une passeuse / receveuse.
         who = ', '.join(w for w in (role, names.get(team, '')) if w) or 'joueuse'
-        issues.append(f"Bonnet #{cap} ({who}) utilisé {n} fois : les bonnets vont de 1 à 14.")
+        # P3-890 : 15 = 3e gardienne des tournois à 15 joueuses (World Aquatics 2026, art. 21.4.6.4 ; FFN, art. 12.1).
+        tail = (" ; le 15 n'existe que pour une 3e gardienne, dans certains tournois" if rules_2025 and int(cap) == 15 else '')
+        issues.append(f"Bonnet #{cap} ({who}) utilisé {n} fois : les bonnets vont de 1 à 14{tail}.")
     # 2b. Même équipe identifiée tantôt par numéro, tantôt par nom (fichiers d'outils différents).
     for team in ('A', 'B'):
         # P1-281 : le « joueur » d'une ligne temps mort (décision de l'entraîneur : « temps_mort », « coach »…) n'est pas
@@ -333,7 +336,9 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                           if _norm_label(i) in KEEPER_LABELS})
         if keepers:
             issues.append(f"{names[team]} : joueuse codée « {', '.join(keepers)} » (gardienne probable) — comptée à part de "
-                          f"ses lignes numérotées ; bonnet 1 ou 13 indiscernable : remplacer par son numéro pour réunir ses "
+                          f"ses lignes numérotées ; bonnet 1 ou 13 indiscernable"
+                          f"{' (depuis 2025, une remplaçante peut aussi porter un bonnet rouge de 2 à 14)' if rules_2025 else ''}"
+                          f" : remplacer par son numéro pour réunir ses "
                           f"statistiques (arrêts, relances, fautes).")
             named = [i for i in named if i not in keepers]
         if caps and named:
@@ -396,6 +401,9 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         issues.append(f"{_pl(n, f'{n} tir codé', f'{n} tirs codés')} dans les {EARLY_SHOT_S} premières secondes d'une "
                       f"période (1er : {_clock(early[0])}, {names[early[0]['equipe']]}) alors que chaque période commence "
                       f"par le sprint — chrono mal saisi (temps écoulé et temps restant inversés ?), à vérifier.")
+    # P1-891 : exclusions simultanées des deux équipes = égalité numérique : elles ne justifient aucune situation 6c5 / 5c6.
+    from analytics.advanced import man_down_exclusions, simultaneous_exclusions
+    even_excl = simultaneous_exclusions(events)
     # 4b. Buts en supériorité plus nombreux que les supériorités codées (exclusions adverses / possessions 6c5).
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
@@ -405,7 +413,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         for e in events:
             k = (1 if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but' and e['situation'] == 'superiorite'
                  else 2 if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite'
-                 else 3 if e['type'] == 'exclusion' and e['equipe'] == opp else 0)
+                 else 3 if e['type'] == 'exclusion' and e['equipe'] == opp and id(e) not in even_excl else 0)
             if k:
                 by.setdefault(e['periode'], [0, 0, 0, 0])[k] += 1
         # P1-161 : le message nomme les périodes en défaut ; avant, « 2 buts pour 6 supériorités » (totaux du match)
@@ -427,7 +435,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         if short:
             from analytics.advanced import floor_from_brutality
             mu_poss = [e for e in events if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite']
-            opp_excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == opp]
+            opp_excl = man_down_exclusions(events, opp)
             short = [s for s in short if not floor_from_brutality(mu_poss, opp_excl, [
                 e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but'
                 and e['situation'] == 'superiorite' and e['periode'] == s[0]], [e for e in attempts if e['periode'] == s[0]],
@@ -450,7 +458,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #      l'équipe adverse a des exclusions codées (sinon le contrôle 4b suffit) : situation ou exclusion à vérifier.
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
-        excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == opp]
+        excl = man_down_exclusions(events, opp)
         if not excl:
             continue
         lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'superiorite'
@@ -471,7 +479,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     # 4b3 (P1-42). Symétrique : tir « en infériorité » sans exclusion de l'équipe qui tire codée dans les 20 s de jeu
     #      précédentes (même période), quand cette équipe a des exclusions codées.
     for team in ('A', 'B'):
-        own = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == team]
+        own = man_down_exclusions(events, team)
         if not own:
             continue
         lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'inferiorite'
@@ -492,7 +500,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #      % de supériorité faussés). Signalé seulement : l'exclusion a pu finir plus tôt (ballon récupéré non codé).
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
-        excl = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == opp]
+        excl = man_down_exclusions(events, opp)
         if not excl:
             continue
 
