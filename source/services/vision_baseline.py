@@ -275,30 +275,34 @@ def _extend_to_changing_text(edge_maps: list[np.ndarray], fixed: np.ndarray, box
     still = fixed[by1:by2, :].any(axis=0)  # texte fixe à la suite (chiffre du score qui n'a pas encore changé)
     max_gap = max(12, int(1.5 * text_h))
     limit = int(_CHANGING_TEXT_MAX_SHARE * frame_width)
-    margin = max(4, text_h // 3)
+    # Une colonne de texte a un fond calme au-dessus et au-dessous d'elle : hors du cadre (bandeau d'une ligne sur
+    # l'eau, sur une plaque) ou juste à l'intérieur (chrono centré à côté d'un score sur deux lignes, plaque entourée
+    # d'un public qui défile). Une colonne de public a des contours sur toute sa hauteur : jamais du texte.
+    outer, inner = max(4, text_h // 3), max(2, text_h // 10)
 
-    def quiet_around(a: int, b: int) -> bool:
-        around = [moving[:, max(0, by1 - margin):max(0, by1 - 1), a:b], moving[:, by2 + 1:min(zone_h, by2 + margin), a:b]]
-        around = [z for z in around if z.size]
-        return bool(around) and all(float(z.mean()) <= _CHANGING_TEXT_MAX_NOISE for z in around)
+    def quiet(*bands) -> np.ndarray:
+        result = np.zeros(zone_w, bool)
+        zones = [moving[:, a:b, :] for a, b in bands if b - a >= 2]
+        if len(zones) == len(bands):
+            noise = [cv2.blur(z.mean(axis=(0, 1)).astype(np.float32).reshape(1, -1), (5, 1))[0] for z in zones]
+            result = np.logical_and.reduce([n <= _CHANGING_TEXT_MAX_NOISE for n in noise])
+        return result
+
+    calm = (quiet((max(0, by1 - outer), max(0, by1 - 1)), (min(zone_h, by2 + 1), min(zone_h, by2 + outer)))
+            | quiet((by1 + 1, by1 + 1 + inner), (by2 - 1 - inner, by2 - 1)))
+    share, still = share & calm, still & calm
 
     def reach(start: int, step: int) -> int:
         last, pos, changing = start, start, False
         while 0 <= pos < zone_w and abs(pos - last) <= max_gap:
-            if abs(pos - start) > limit:
-                return start  # texture continue (décor), pas un mot
             if share[pos] or still[pos]:
+                if abs(pos - start) > limit:
+                    return start  # texture continue (décor), pas un mot
                 last, changing = pos, changing or bool(share[pos])
             pos += step
         return last if changing else start
 
-    right = reach(min(bx2, zone_w - 1), 1) + 1
-    if right > bx2 and quiet_around(bx2, right):
-        bx2 = right
-    left = reach(max(bx1 - 1, 0), -1)
-    if left < bx1 and quiet_around(left, bx1):
-        bx1 = left
-    return bx1, bx2
+    return (min(bx1, reach(max(bx1 - 1, 0), -1)), max(bx2, reach(min(bx2, zone_w - 1), 1) + 1))
 
 
 def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float, float, float]

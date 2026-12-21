@@ -207,6 +207,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-812** (passage 421, suite de P1-810, lecture du tableau) Banc nouveau `scripts/bench_scoreboard_styles.py` : 7
+  présentations de bandeau × 2 fonds (eau, public qui défile) × 2 polices, 280 lectures à vérité connue. Avant P1-810 :
+  période 226 justes, chrono 141 justes + 12 FAUX, score 197 justes + 18 FAUX. Score sur deux lignes avec chrono à droite
+  dans un public qui défile : le fond calme est cherché aussi À L'INTÉRIEUR de la plaque, colonne par colonne. Après :
+  période 277, chrono 259 + 0 faux, score 263 + 3 faux (lectures isolées, jamais retenues seules). RESTE : texte sans
+  plaque posé sur un public (chrono 0/20, cas rare) ; mesurer sur une vraie vidéo. Test ajouté à
+  `tests/test_overlay_crop_keeps_clock_p1_810.py` (7 au total).
 - [x] **P1-811** (passage 421, entrées 1/2/3, lecture du tableau) Période lue UNE seule fois et contredite avant et après
   (Q1, Q1, Q3, Q2, Q2) : créait « Q1 → Q3 (période Q2 absente de la vidéo) » puis « Q3 → Q2 » et des bornes de périodes qui se
   chevauchent. `autonomous_engine.without_period_spikes` : période de cette lecture inconnue (`period_rejected`), jamais
@@ -13927,3 +13934,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : relecture Chromium du formulaire « Nouvelle analyse » avec la question de période (P2-800/803) pour des
   fichiers d'actions + tableaux, même sonde de nom ambigu pour les feuilles d'ACTIONS par période d'un classeur
   (« Actions P1 »… : message P2-492 visible ?), P3-1.
+
+
+### 2026-12-21 ~00:40–01:50 UTC (passage 421)
+- Audit : CI de main verte (63bef26). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Angle changé (la sonde « formats de cases » s'épuise) : (1) même match écrit de 11 façons + compte direct indépendant :
+  0 écart, gardé comme test permanent ; (2) champs envoyés par chaque bouton des formulaires comparés aux paramètres lus par
+  sa route : 2 VRAIS défauts (P1-806, P1-809) ; (3) même vidéo en un fichier ou en 3 parties : même résultat, mais 1 VRAI
+  défaut important de lecture du tableau (chrono coupé, période inventée : P1-810, P1-811, P1-812).
+- **P1-806** période déclarée perdue avec une vidéo ; **P2-807** archive .zip de stats ; **P2-808** test de justesse
+  permanent ; **P1-809** vidéo perdue avec le bouton des statistiques ; **P1-810 / P1-812** chrono du bandeau coupé au
+  recadrage ; **P1-811** période lue une seule fois et contredite.
+- Tests : 38 ajoutés (6 fichiers) ; ciblés locaux : 659 (import), 996 (tableau / candidats), 770 (vision) passés, seuls les 4
+  échecs d'environnement connus (rapidocr absent en local). CI GitHub VERTE sur chaque branche avant l'avance de main.
+- Constat : l'horloge de la session peut sauter de plusieurs minutes pendant un banc long ; CI ~10–18 min par branche.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : enrichir le banc P1-812 (dixièmes « 0:45.3 », chrono des tirs à côté, logos, transparence, 1 seule police
+  fine), le rejouer avec RapidOCR (moteur du site), même comparaison un fichier / parties pour la capture YouTube.

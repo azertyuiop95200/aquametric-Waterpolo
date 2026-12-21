@@ -49,3 +49,19 @@ def test_clock_period_and_score_read_inside_the_crop(monkeypatch):
         parsed = ocr.parse_scoreboard_text(ocr.ocr_image(ocr._roi(frames[i], (best.x, best.y, best.w, best.h)))[0])
         assert (parsed["period"], parsed["clock_seconds"], parsed["home_score"], parsed["away_score"]) == (
             1 + i // 10, (7 - i % 7) * 60 + (50 - 7 * i) % 60, i // 6, i // 9)
+
+
+def test_clock_beside_a_two_line_score_inside_a_moving_crowd():
+    """P1-812 : score sur deux lignes à gauche, chrono centré à droite, plaque entourée d'un public qui défile : la
+    hauteur du cadre est celle de la plaque, le fond calme est À L'INTÉRIEUR de la plaque et non autour."""
+    frames = []
+    for i in range(20):
+        img = _frame(i, plate=False, crowd=True)[0]
+        img[:110] = _CROWD[:, (i * 137) % 2900:(i * 137) % 2900 + 960]
+        cv2.rectangle(img, (20, 12), (300, 96), (20, 20, 20), -1)
+        cv2.putText(img, f"ROU {i // 6}", (30, 46), _FONT, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
+        cv2.putText(img, f"NIC {i // 9}", (30, 86), _FONT, 1.0, (255, 255, 255), 2, cv2.LINE_AA)
+        cv2.putText(img, f"Q{1 + i // 10} {7 - i % 7}:{(50 - 7 * i) % 60:02d}", (165, 64), _FONT, .9, (0, 220, 255), 2, cv2.LINE_AA)
+        frames.append(img)
+    best = _scoreboard_candidates(frames)[0]
+    assert best.x * 960 <= 32 and 284 <= (best.x + best.w) * 960 <= 330, best
