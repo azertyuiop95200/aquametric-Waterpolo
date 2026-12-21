@@ -22,7 +22,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -2369,7 +2369,9 @@ def _team_sheets_needing_period(sources, aliases, declared):
 @router.post("/stats/import/new")
 async def create_match_from_stats_files(
     request: Request,
+    background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(None),
+    video_file: list[UploadFile] = File(None),
     team_id: int | None = Form(None),
     team_name: str = Form(""),
     category: str = Form(""),
@@ -2406,6 +2408,19 @@ async def create_match_from_stats_files(
         raise HTTPException(400, detail="Adversaire requis.")
     if not [f for f in (files or []) if f is not None and (f.filename or "")]:
         raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques (CSV, Excel, XML ou JSON, ou une archive .zip).")
+    if [f for f in (video_file or []) if f is not None and (f.filename or "").strip()]:
+        # P1-809 : vidéo(s) choisie(s) dans le même formulaire puis « Créer le match depuis les statistiques » : la vidéo
+        # était envoyée en entier puis perdue sans un mot (match « sans vidéo »). Même chemin que « Importer et
+        # analyser » : vidéo gardée et analysée, fichiers de stats importés dans le même match.
+        from premium_ingest_routes import premium_create_match
+        from starlette.concurrency import run_in_threadpool
+        return await run_in_threadpool(
+            premium_create_match, request=request, background_tasks=background_tasks, team_id=team_id,
+            team_name=team_name, category=category, opponent=opponent, competition=competition, match_date=match_date,
+            video_url="", video_file=video_file, files=files, duree_periode=duree_periode,
+            longueur_terrain=longueur_terrain, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers,
+            colonne_temps=colonne_temps, fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
+            periodes_absentes_zero=periodes_absentes_zero, db=db)
     from analytics.events import parse_period_length
     from analytics.pool import parse_pool_length
     try:   # réglages vérifiés avant de créer quoi que ce soit

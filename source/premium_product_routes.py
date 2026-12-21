@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
@@ -18,7 +20,7 @@ from services.video import youtube_embed
 from services.rating_labels import install_rating_labels
 
 router = APIRouter()
-TEMPLATES = Jinja2Templates(directory="templates")
+TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
 install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-37)
 
 FILM_ROOM = [

@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-809** (passage 421, entrée 1) Vidéo ET fichiers de stats choisis dans « Nouvelle analyse », puis bouton « Créer le
+  match depuis les statistiques » : la vidéo était envoyée en entier puis PERDUE sans un mot (match « sans vidéo »).
+  `/stats/import/new` lit maintenant `video_file` et passe par le même chemin que « Importer et analyser » (vidéo gardée et
+  analysée + stats dans le même match) ; champ vidéo affiché mais vide = comme avant. Trouvé en comparant, bouton par bouton,
+  les champs envoyés par chaque formulaire et les paramètres lus par sa route (sonde refaite sur les pages d'un match :
+  aucun autre champ ignoré). `tests/test_stats_button_keeps_video_p1_809.py` (3).
 - [x] **P1-806** (passage 421, entrées 1/2) Vidéo + fichiers de stats PAR PÉRIODE dans le même formulaire (« Importer et
   analyser », `POST /matches`) : la page envoie la période déclarée de chaque fichier (`periodes_fichiers`) et la case
   « joueuse absente = 0 », la route les ignorait (seuls `/stats/import/new` et `/codage/import` les lisaient) : 4 feuilles de
