@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-806** (passage 421, entrées 1/2) Vidéo + fichiers de stats PAR PÉRIODE dans le même formulaire (« Importer et
+  analyser », `POST /matches`) : la page envoie la période déclarée de chaque fichier (`periodes_fichiers`) et la case
+  « joueuse absente = 0 », la route les ignorait (seuls `/stats/import/new` et `/codage/import` les lisaient) : 4 feuilles de
+  période réunies comme la feuille du match, sans dire que le choix n'était pas pris. Lus, vérifiés avant toute création
+  et transmis à l'import. `premium_ingest_routes.py` ; `tests/test_video_and_period_files_p1_806.py` (3, échouent sans).
 - [x] **P1-766** (passage 411, entrées 1/2, CSV et JSON) Colonne « nom » à DEUX noms (« Dupont / Martin », « Dupont et
   Martin ») à côté d'une colonne bonnet : avant, le bonnet 7 était nommé « Dupont / Martin » dans le tableau des joueuses
   (nom inventé, et il nommait aussi les autres lignes du bonnet 7). Maintenant bonnet gardé, nom écarté, note « deux
