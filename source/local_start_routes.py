@@ -468,10 +468,17 @@ def _coding_for_match(db, m):
     jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
     unreliable = set()
     quarters = []
+    corrected = 0
     for i, job in enumerate(jobs):
         lab = _quarter_label(job, i)
         per = int(lab[1]) if lab.startswith("Q") else i + 1
         resume, events = read_quarter(_dir(job) / "resultats")
+        try:      # R115 : corrections de la page « Vérifier les actions » intégrées au rapport
+            from tracking3d import verdicts as _verd
+            events, _nc = _verd.apply(events, _verd.read(_dir(job)))
+            corrected += _nc
+        except Exception:  # noqa: BLE001
+            pass
         traj = None
         try:      # R82c : positions des joueuses (possessions par le placement), lues une fois par fichier
             import csv as _csv
@@ -527,6 +534,7 @@ def _coding_for_match(db, m):
                 r["joueur2"] = ""
         text = _to_csv(rows)
     _coding_for_match.non_fiables = sorted(unreliable)
+    _coding_for_match.corrections = corrected
     _coding_for_match.offsets = offsets
     _coding_for_match.tracking = tracking
     return text, rows
@@ -776,6 +784,22 @@ def match_verify_hub(match_id: int, request: Request, db: Session = Depends(get_
         link = f"/tracking-3d/jobs/{j.id}/renforcer/verifier"
         cells += f"<td>{('<a href=' + chr(34) + link + chr(34) + '>' + str(n) + ' à confirmer</a>') if n else '–'}</td>"
     body += f"<tr><th style='text-align:left'>Numéros proposés par Claude</th>{cells}</tr>"
+    # R115 : numéros corrigés à la main : ils entrent dans le rapport après la relecture du quart-temps
+    cells = ""
+    for j in jobs:
+        nf, ev = _dir(j) / "numeros_joueuses.jsonl", _dir(j) / "resultats" / "evenements.csv"
+        new = 0
+        if nf.exists() and ev.exists():
+            t_ev = ev.stat().st_mtime
+            stamp = __import__("time").strftime("%Y-%m-%d %H:%M:%S", __import__("time").localtime(t_ev))
+            for line in nf.read_text(encoding="utf-8").splitlines():
+                try:
+                    new += json.loads(line).get("quand", "") > stamp
+                except ValueError:
+                    pass
+        cells += (f"<td><a href='#' onclick=\"return appl(this,{j.id})\">Appliquer {new} correction{'s' if new > 1 else ''}</a></td>"
+                  if new else "<td>✓ à jour</td>")
+    body += f"<tr><th style='text-align:left'>Numéros corrigés à intégrer au rapport</th>{cells}</tr>"
     glob = f"{round(100*tot_ok/tot_j)} % des actions vérifiées sont justes ({tot_j} vérifiées)" if tot_j else "aucune action vérifiée"
     html = f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vérifications · {_e(m.title or '')}</title><style>body{{font:15px system-ui,sans-serif;margin:24px;max-width:980px}}
@@ -784,7 +808,12 @@ table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #ddd;
 <h1>Vérifier les stats du match</h1><p class="sub">Chaque vérification mesure la justesse du rapport complet (colonne « Justesse »)
 et sert à entraîner la détection. Commencer par les tirs arrêtés, puis les pertes et les passes.</p>
 <p><b>{_e(glob)}</b> · <a href="/analyser/match/{m.id}/rapport-complet">Rapport complet</a> · <a href="/analyser/match/{m.id}">Rapport du match</a></p>
-<table><thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table></body></html>"""
+<table><thead><tr><th></th>{head}</tr></thead><tbody>{body}</tbody></table>
+<p class="sub">Les actions corrigées (type, issue, équipe, gardienne) sont intégrées au rapport complet dès qu'il est rouvert.
+Les numéros corrigés demandent de relire le quart-temps (bouton « Appliquer », quelques minutes).</p>
+<script>async function appl(a,id){{if(a.dataset.busy)return false;a.dataset.busy=1;a.textContent='Relecture du quart-temps en cours… (quelques minutes)';
+try{{const r=await fetch('/tracking-3d/jobs/'+id+'/rejouer-ballon?numeros=0&effectif=1&relire=0',{{method:'POST'}});
+a.textContent=r.ok?'✓ appliqué : rapport complet à jour':'Échec ('+r.status+')';}}catch(e){{a.textContent='Échec : '+e;}}return false;}}</script></body></html>"""
     return HTMLResponse(html)
 
 
@@ -802,6 +831,9 @@ def _full_report_html(db, m, offline=False) -> str:
     if nf:
         banner += (" Numéros des joueuses mesurés peu fiables en " + ", ".join(f"P{p}" for p in nf)
                    + " (bonnets tirés au hasard) : les actions vidéo de ces périodes comptent pour l'équipe, pas pour une joueuse.")
+    nc = getattr(_coding_for_match, "corrections", 0)
+    if nc:
+        banner += f" {nc} action{'s' if nc > 1 else ''} corrigée{'s' if nc > 1 else ''} à la main (page « Vérifier les stats ») : correction{'s' if nc > 1 else ''} intégrée{'s' if nc > 1 else ''}."
     fiab = _fiabilite_match(db, m, rows)
     noms = {"A": {}, "B": {}}
     try:      # R83c : nom officiel de chaque joueuse (feuille de match) à côté de son numéro
