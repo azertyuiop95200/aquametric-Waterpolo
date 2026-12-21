@@ -221,8 +221,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `calibration_auto.log` prévu ; (c) détection : la plage rouge gardienne capte la peau, régler les plages bonnets sur
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
-- [~] **P0-887 FUSION DE `match-complet` (version active sur le PC, PR #121) AVEC `main`** — EN COURS 2026-12-21 11:55 UTC (passage 432). Branche
-  `agent/fusion-match-complet`, jamais poussée sur `main` ni sur `match-complet` sans décision humaine (suite de P0-886).
+- [~] **P0-887 FUSION DE `match-complet` (version active sur le PC, PR #121) AVEC `main` — PRÊTE, À VALIDER PAR L'UTILISATRICE** (passage 432)
+  Branche **`agent/fusion-match-complet`** : contient tout `match-complet` (287 commits) ET tout `main` (1 577 commits) ; 20 fichiers en conflit résolus. Se
+  fusionne sans conflit dans l'une comme dans l'autre. NON poussée sur `main` ni `match-complet` (décision humaine, P0-886). CI : voir le journal.
+  Choix faits (rien de supprimé) :
+  (1) rapport : deux rendus, `analytics/report.py` (match codé / importé) et `analytics/report_video.py` (rapport complet du logiciel local), choix par
+  `generate_report(..., rendu=)` ; (2) Tracking 3D : `Config.profil` = « site » (réglages de `main`, mesurés sur le banc synthétique) ou « local »
+  (R33–R80, réglés sur le match GWP–CNM ; mis tout seul si `AQUAMETRIC_LOCAL=1`) : écume / bonnets blancs, possession, vols refusés, classement des actions,
+  cadence 15 i/s ; (3) `replay_ball` garde maintenant les caméras (P2-311) et la mi-temps.
+  Défauts trouvés en fusionnant, corrigés dans la branche : pages du logiciel local en erreur si une partie du match a été supprimée ;
+  ballon JAUNE toujours pris pour un ballon tricolore (déjà vrai sur `match-complet`, dont 4 tests échouent en local).
+  **À VÉRIFIER SUR LE VRAI MATCH AVANT USAGE** : (a) couleur du ballon choisie au lancement automatique : le jaune passe avant le tricolore s'il est vu dans
+  la moitié des images (les plots jaunes de GWP–CNM peuvent tromper ; avertissement affiché) ; (b) mêmes actions et numéros qu'avant sur Q1–Q4.
+  RESTE : fusionner les deux profils après mesure sur une vraie vidéo annotée ; `report_video` n'a pas les « non mesuré » de `report` ;
+  `feature/elite-performance-2026` (site en ligne) : 109 fichiers en conflit, non commencé. Tant que rien n'est décidé, refaire la fusion de `main` dans
+  cette branche de temps en temps (sans conflit au 21/12).
 
 ### P1 — justesse / sécurité
 - [ ] **P1-888 RÈGLES 2025-2026 ABSENTES DU RAPPORT** — EN COURS 2026-12-21 13:00 UTC (passage 433). Exclusion 18 s (pas 20), possession 28 s (pas 30),
@@ -14401,3 +14414,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES, aucune vraie diffusion mesurée ; en ligne : bloqué
   par P1-530).
 - Découverte en fin de passage : **P0-886** (branche déployée ≠ `main`), utilisatrice prévenue par notification.
+
+
+### 2026-12-21 ~11:40–13:05 UTC (passage 432)
+- Audit : CI de main verte (22143ae). P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain. Aucun code changé sur `main`.
+- Angle : P0-886 dit que le travail de `main` n'arrive pas à l'utilisatrice. Plutôt que d'ajouter un correctif de plus à `main`, préparation de la fusion
+  avec la version active sur son PC : **P0-887**.
+- LEÇON : quand deux branches ont réglé la même chose sur des preuves différentes (banc synthétique / vrai match), garder les deux réglages derrière un
+  choix explicite ; prendre un seul côté faisait échouer 10 mesures du banc.
+- Méthode : `git checkout --conflict=diff3`, puis comparer base→main et base→autre pour chaque conflit ; suite complète en 4 lots (2 cœurs : ~19 min).
+- Tests (branche de fusion) : CI GitHub sur aa4fce9 : 5 573 passés, 64 ignorés, 1 échec (décimale avec un point dans un gabarit), corrigé
+  dans 7916f47 ; CI de 7916f47 lancée, résultat à lire (`v12-ci.yml`, branche `agent/fusion-match-complet`).
+- Avancement estimé (dépôt, inchangé) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : décision P0-886 / P0-887 ; P1-530 ; à défaut, étudier la fusion de `feature/elite-performance-2026` dans la branche de fusion.
