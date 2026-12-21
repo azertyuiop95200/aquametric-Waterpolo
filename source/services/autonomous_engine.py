@@ -188,9 +188,97 @@ def _mark_clock_rewind_replays(rows: list[dict]) -> None:
         ref = row
 
 
+def _mark_old_score_replays(rows: list[dict]) -> None:
+    """P1-868 : même ralenti que ``_mark_clock_rewind_replays`` quand le chrono n'est PAS lisible (tableau sans chrono).
+
+    « 3-2, 4-2, 3-2, 3-2, 4-2 » : l'ancien score rediffusé juste après le but démentait le nouveau (but gardé comme simple
+    fenêtre), puis le but était proposé une seconde fois avec une fenêtre fausse, APRÈS le ralenti. Lecture marquée ralenti
+    seulement si elle montre exactement le score d'avant une montée de +1, et si la montée est relue dans les 45 s.
+    Un chrono lu qui continue de descendre prouve du jeu en direct (montée = pic d'OCR) : rien n'est marqué."""
+    live = [r for r in rows if not _status_blocked(r)]
+
+    def score(row):
+        return int(row["home_score"]), int(row["away_score"])
+
+    k = 1
+    while k < len(live):
+        base, high = score(live[k - 1]), score(live[k])
+        if (high[0] - base[0], high[1] - base[1]) not in {(1, 0), (0, 1)}:
+            k += 1
+            continue
+        first = k
+        while k + 1 < len(live) and score(live[k + 1]) == high:
+            k += 1
+        dip = k + 1
+        while dip < len(live) and score(live[dip]) == base:
+            dip += 1
+        old = live[k + 1:dip]
+        risen, limit = _clock(live[k]), float(live[first].get("second", 0) or 0) + REWIND_WINDOW_S
+        if (old and dip < len(live) and score(live[dip]) == high and float(live[dip].get("second", 0) or 0) <= limit
+                and all(_same_period(live[k], r) for r in old)
+                and not any(_clock(r) is not None and risen is not None and _clock(r) <= risen for r in old)):
+            for row in old:
+                row["is_replay"], row["replay_reason"] = True, "old_score_between_new_score_readings"
+            k = dip
+            continue
+        k += 1
+
+
+DISPROVED_MIN_READINGS = 4
+DISPROVED_MIN_SECONDS = 60.0
+
+
+def _drop_disproved_highs(rows: list[dict]) -> list[dict]:
+    """P0-867 : score trop haut lu plusieurs fois d'affilée (« 3 » pris pour « 8 » pendant quelques images), puis démenti
+    longuement par la suite du match.
+
+    Un score ne redescend jamais : trois lectures fausses identiques devenaient la référence, toutes les vraies lectures
+    suivantes, plus basses, étaient écartées et plus AUCUN but n'était repéré jusqu'à la fin ; à +1, un faux but était
+    compté. Une montée est écartée seulement si, juste après, les lectures en jeu restent au-dessous d'elle (sans passer
+    sous le score d'avant la montée) au moins deux fois plus souvent qu'elle n'a été lue, au moins quatre fois et pendant
+    au moins 60 s : un ralenti qui montre l'ancien score est bien plus court. Sinon rien ne change."""
+    rows = list(rows)
+    live = [i for i, r in enumerate(rows) if not _status_blocked(r)]
+
+    def score(i):
+        return int(rows[i]["home_score"]), int(rows[i]["away_score"])
+
+    def reaches(i, target):
+        s = score(i)
+        return s[0] >= target[0] and s[1] >= target[1]
+
+    dropped: set[int] = set()
+    base, k = (0, 0), 0
+    while k < len(live):
+        high = score(live[k])
+        if high == base or not reaches(live[k], base):
+            k += 1
+            continue
+        end = k
+        while end < len(live) and reaches(live[end], high):
+            end += 1
+        low, last = [], end
+        while last < len(live):
+            if reaches(live[last], high):
+                if last + 1 >= len(live) or reaches(live[last + 1], high):
+                    break
+            elif reaches(live[last], base):
+                low.append(live[last])
+            last += 1
+        span = float(rows[low[-1]].get("second", 0) or 0) - float(rows[low[0]].get("second", 0) or 0) if low else 0.0
+        if len(low) >= max(DISPROVED_MIN_READINGS, 2 * (end - k)) and span >= DISPROVED_MIN_SECONDS:
+            dropped.update(live[k:end])
+            k = end
+            continue
+        base, k = high, k + 1
+    return [r for i, r in enumerate(rows) if i not in dropped]
+
+
 def _stable_score(obs: list[dict]) -> list[dict]:
     rows = _valid_score_rows(obs)
     _mark_clock_rewind_replays(rows)
+    _mark_old_score_replays(rows)
+    rows = _drop_disproved_highs(rows)
     result: list[dict] = []
     last: tuple[int, int] | None = None
     for idx, row in enumerate(rows):

@@ -213,6 +213,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P0-867** (passage 429, entrées 1/2/3) UNE ERREUR DE LECTURE DE QUELQUES SECONDES FAISAIT PERDRE TOUS LES BUTS SUIVANTS : « 3 » lu « 8 » trois
+  fois de suite (fréquent : la relecture serrée relit la même image toutes les 4 s) devenait la référence ; toutes les vraies lectures, plus basses,
+  étaient écartées jusqu'à la fin de la vidéo. À +1, un faux but était compté. `autonomous_engine._drop_disproved_highs` : montée démentie ensuite au
+  moins 2 fois plus souvent qu'elle n'a été lue, au moins 4 fois et 60 s = écartée. 400 matchs tirés au sort, 3 parasites de 5 à 120 s
+  chacun : buts repérés 76 % → 98 %, faux buts 101 → 64 sur 6 723 (lectures simulées, pas de vraies images). Sans parasite : inchangé.
+  Limite : erreur aussi longue que ce qui la dément (vidéo courte, fin de match) = indécidable, comportement d'avant.
+- [x] **P1-868** (passage 429, entrées 1/2/3) Ralenti montrant l'ancien score, tableau SANS chrono lisible : le même but proposé deux fois, la seconde fenêtre
+  étant après le ralenti. `_mark_old_score_replays` (4-2, 3-2, 4-2 en 45 s au plus = ralenti ; chrono qui continue de descendre = erreur de lecture).
+  Même simulation avec un ralenti après chaque but : buts mal placés 3 796 → 2 638 sur 6 902 ; RESTE ceux dont le ralenti précède la première
+  lecture du nouveau score (rien ne le prouve sans chrono). `tests/test_false_high_score_p0_867.py`.
 - [x] **P1-865** (passage 429, entrée 3, plusieurs liens YouTube) BUT À LA JONCTION DE DEUX VIDÉOS PERDU SANS TRACE : chaque partie est analysée
   seule, une vidéo finie à 3–2 et la suivante commencée à 4–2 ne donnaient aucun candidat. Avec une vidéo par période, aucun changement de période
   ni but à la sirène n'était signalé. `services/youtube_parts.junction_candidates` : les mêmes règles que pour une vidéo unique, appliquées aux
