@@ -71,7 +71,8 @@ def _im2col(x, k=3):
 class Reader:
     """conv3×3(16)-ReLU-max2-conv3×3(32)-ReLU-max2-fc128-ReLU-fc(K), poids appris hors ligne."""
 
-    def __init__(self, p, classes, conf, lam=0.25, thr=0.7, margin=2.0):
+    def __init__(self, p, classes, conf, lam=0.25, thr=0.7, margin=2.0, tta=None):
+        self.tta = [float(a) for a in (tta or [])]     # R112 : lecture moyennée sur plusieurs angles (ex. 0, -12, 12°)
         self.p = {k: np.asarray(v, np.float32) for k, v in p.items()}
         self.classes = list(classes)
         self.C = np.asarray(conf, float)          # C[vrai, réponse], lignes normalisées
@@ -83,11 +84,21 @@ class Reader:
         z = np.load(path, allow_pickle=False)
         meta = json.loads(str(z["meta"]))
         p = {k: z[k] for k in ("W1", "b1", "W2", "b2", "W3", "b3", "W4", "b4")}
-        return cls(p, meta["classes"], z["C"], meta.get("lam", 0.25), meta.get("seuil", 0.7), meta.get("marge", 2.0))
+        return cls(p, meta["classes"], z["C"], meta.get("lam", 0.25), meta.get("seuil", 0.7), meta.get("marge", 2.0),
+                   meta.get("tta"))
 
     def proba(self, crops):
         if not len(crops):
             return np.zeros((0, len(self.classes)))
+        if self.tta:
+            def rot(im, a):
+                S = im.shape[0]
+                A = cv2.getRotationMatrix2D((S / 2, S / 2), a, 1.0)
+                return cv2.warpAffine(im, A, (S, S), borderMode=cv2.BORDER_REFLECT)
+            return np.mean([self._proba([c if a == 0 else rot(c, a) for c in crops]) for a in self.tta], axis=0)
+        return self._proba(crops)
+
+    def _proba(self, crops):
         x = np.array([prep(c) for c in crops], np.float32)[:, None]
         p, N, S = self.p, x.shape[0], INPUT
         a1 = np.maximum(_im2col(x) @ p["W1"] + p["b1"], 0).reshape(N, S, S, -1).transpose(0, 3, 1, 2)

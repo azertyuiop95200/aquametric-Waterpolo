@@ -357,7 +357,7 @@ def reread(job_dir, players, f_start, stride, per_track=24, rmin=10.0, gap_k=6, 
     if video is None:
         return []
     _c, _track, k1 = _context(d)
-    reader = num_cnn.Reader.load()
+    reader = job_reader(d)
     wants = {}
     for pid, p in players.items():
         px = p.get("pix")
@@ -656,8 +656,7 @@ def roster_3d(players, cfg, fps, n, reads, job_dir=None, results_dir=None, f_sta
     if not ev:
         return None, None
     try:   # R72 : décision bayésienne avec la matrice de confusion mesurée du lecteur
-        from .num_cnn import Reader
-        _C = Reader.load().C
+        _C = job_reader(job_dir).C
     except Exception:  # noqa: BLE001
         _C = None
     _JOB_POLICY.clear()
@@ -878,6 +877,24 @@ def solve_prob(players, fps, evidence, contact_m=CONTACT_M, iters=40, damp=0.5, 
 
 
 _JOB_POLICY = {}
+
+
+def job_reader(job_dir=None):
+    """R112 : lecteur de numéros propre au quart-temps si sa politique le demande ({"lecteur": "lecteur_numeros_v12.npz"},
+    fichier dans tracking3d/data), sinon le lecteur général. Sert à la relecture ET à la matrice de confusion."""
+    from pathlib import Path as _P
+    from . import num_cnn
+    name = None
+    try:
+        if job_dir is not None:
+            name = json.loads((_P(job_dir) / "politique_identites.json").read_text(encoding="utf-8")).get("lecteur")
+    except (OSError, ValueError):
+        name = None
+    if name:
+        f = num_cnn.DATA / _P(str(name)).name
+        if f.exists():
+            return num_cnn.Reader.load(f)
+    return num_cnn.Reader.load()
 
 
 BRIDGE_OUT_S = 60.0    # s : absence maximale d'une joueuse sortie du champ de la caméra
