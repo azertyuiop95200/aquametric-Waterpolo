@@ -13,7 +13,7 @@ import re
 from html import escape as E
 
 from analytics.app_bridge import person_key, sniff_delimiter
-from analytics.csv_safe import unsafe_cell
+from analytics.csv_safe import is_missing_cell, unsafe_cell
 from analytics.events import cap_ref
 from analytics.rounding import half_up
 
@@ -248,8 +248,9 @@ NOT_NOTED_WORDS = {'none', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'non
 
 def _empty_cell(value):
     """Case sans valeur écrite (tiret, « DNP », « ? », « n.c. »…) : non renseignée, jamais 0."""
+    # P1-821 : « NaN », « <NA> », « #N/D »… ; « nan » minuscule dans une statistique reste refusé et signalé (P1-286).
     text = str(value or '').strip()
-    return bool(_PLACEHOLDER_CELL.fullmatch(text)) or _norm(text) in EMPTY_CELLS or _norm(text) in NOT_NOTED_WORDS
+    return bool(_PLACEHOLDER_CELL.fullmatch(text)) or (is_missing_cell(text) and text != 'nan') or _norm(text) in EMPTY_CELLS or _norm(text) in NOT_NOTED_WORDS
 
 
 def _norm(value):
@@ -404,7 +405,7 @@ def _label_team(value, aliases):
 def _cells_team(cells, aliases):
     """Ligne de titre de bloc : une seule cellule non vide qui nomme une équipe (« Équipe A », « Granville »)."""
     cells = [c.strip() for c in cells if c and c.strip()]
-    if len(cells) != 1 or cells[0].lstrip('#').strip().isdigit():
+    if len(cells) != 1 or cells[0].lstrip('#').strip().isdecimal():
         return None
     return _label_team(cells[0], aliases)
 
@@ -626,9 +627,9 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             player, cell_name = split_cap_name(raw.get('joueur', '').lstrip('#').strip())
             if cell_name and not raw.get('nom'):
                 raw['nom'] = cell_name  # P1-153 : « 7 Dupont » = bonnet 7, nom Dupont
-            if _empty_cell(raw.get('nom')):
+            if _empty_cell(raw.get('nom')) or is_missing_cell(raw.get('nom')):
                 raw['nom'] = ''
-            elif raw.get('nom') and not cell_name and player.isdigit():
+            elif raw.get('nom') and not cell_name and player.isdecimal():
                 # P2-792 : colonnes bonnet + nom SÉPARÉES, nom « Dupont #7 » / « 7 Dupont » / « Dupont (C) » / « GK » : avant,
                 # joueuse nommée ainsi (autre nom que « Dupont » de la feuille d'actions) ; « Dupont (9) » à côté du
                 # bonnet 7 nommait le bonnet 7 sans mention. Même règle que l'import d'actions (P2-767).
@@ -637,7 +638,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 raw['nom'] = kept
                 if mention and warnings is not None:
                     warnings.append(f'{label}, ligne {n} : {mention}.')
-            if player and not raw['nom'] and _NAME_NOT_CAP.search(player) and not any(c.isdigit() for c in player):
+            if player and not raw['nom'] and _NAME_NOT_CAP.search(player) and not any(c.isdecimal() for c in player):
                 # P2-466 : colonne « Player » / « Joueuse » / « Spieler » SANS colonne bonnet, remplie de noms : avant, le
                 # nom était pris pour un BONNET (« bonnet Dupont », nom vide) — jamais relié à la même joueuse écrite
                 # avec bonnet + nom dans un autre fichier (comptée deux fois). C'est un nom : traité comme P2-463.
@@ -649,7 +650,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 # deux joueuses au bonnet « - » confondues, la 2e rejetée « déjà présente » et ses buts perdus).
                 player = raw['nom'].strip()
                 name_only.append((team, player))
-            elif player and raw.get('nom') and player.strip() == raw['nom'].strip() and not any(c.isdigit() for c in player):
+            elif player and raw.get('nom') and player.strip() == raw['nom'].strip() and not any(c.isdecimal() for c in player):
                 # P1-469 : ligne « joueur = nom » (feuille DÉJÀ IMPORTÉE relue par « Ajouter » : une joueuse sans bonnet y
                 # est enregistrée joueur = nom) : avant, jamais reliée à la même joueuse au bonnet + nom du nouveau
                 # fichier — buts comptés deux fois. Même traitement que P2-463.
@@ -688,11 +689,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 continue
             parts = [h for h in raw if h.startswith(_WA_EXCLUSION_PREFIX)]
             if parts:  # types d'exclusion World Aquatics -> exclusions commises (somme), cases vides non lues
-                if any(not _empty_cell(raw[h]) and not raw[h].isdigit() for h in parts):
-                    bad = next(raw[h] for h in parts if not _empty_cell(raw[h]) and not raw[h].isdigit())
+                if any(not _empty_cell(raw[h]) and not raw[h].isdecimal() for h in parts):
+                    bad = next(raw[h] for h in parts if not _empty_cell(raw[h]) and not raw[h].isdecimal())
                     errors.append(f"{label}, ligne {n} : type d'exclusion « {bad[:20]} » : doit être un entier ≥ 0.")
                     continue
-                filled = [int(raw[h]) for h in parts if raw[h].isdigit()]
+                filled = [int(raw[h]) for h in parts if raw[h].isdecimal()]
                 if filled:
                     raw['exclusions'] = str(sum(filled))
             try:
@@ -714,7 +715,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                     cell = raw.get(stat, '').strip()
                     if _empty_cell(cell):
                         continue
-                    if not cell.isdigit() or len(cell) > 3:
+                    if not cell.isdecimal() or len(cell) > 3:
                         raise ValueError(stat, cell)
                     row[stat] = int(cell)
                 for stat in SIGNED:  # P2-504 : +/- signé, propre à la joueuse
@@ -756,7 +757,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 continue
             file_read.setdefault(team, []).append(dict(row))
             key = (team, row['joueur'])
-            if row['nom'] and row['joueur'] == row['nom'] and not any(c.isdigit() for c in row['joueur']):
+            if row['nom'] and row['joueur'] == row['nom'] and not any(c.isdecimal() for c in row['joueur']):
                 # P2-471 : joueuse sans bonnet désignée « Marie Dupont » dans un fichier, « DUPONT Marie » dans un autre :
                 # une seule joueuse (ordre des mots et casse ignorés), plus deux lignes comptées deux fois.
                 key = (team, '\x00nom:' + person_key(row['nom']))
@@ -892,7 +893,7 @@ def _note_total_row(raw, context, aliases, file_totals):
         values['buts'], values['tirs'] = int(combined.group(1)), int(combined.group(2))
     for stat in STATS:
         cell = (raw.get(stat) or '').strip()
-        if stat != 'minutes' and cell.isdigit():
+        if stat != 'minutes' and cell.isdecimal():
             values[stat] = int(cell)
     if values:
         file_totals[team] = values
@@ -1239,7 +1240,7 @@ def compare_with_coding(rows, events, names=None):
 
 
 def _is_cap(player):
-    return any(ch.isdigit() for ch in str(player or ''))
+    return any(ch.isdecimal() for ch in str(player or ''))
 
 
 def _coded_keys_by_name(events, coded):

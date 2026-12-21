@@ -57,6 +57,16 @@ def unsafe_cell(value):
     return value
 
 
+# P1-821 : « donnée absente » écrite par les outils qui exportent un tableau : Python / pandas (« nan », « NaN », « <NA> »,
+# « NaT »), R (« NA ») et recherches Excel sans résultat (« #N/A », « #N/D » en français, « #DIV/0! » d'un pourcentage).
+# Écriture exacte (« Na », « Nan » restent des noms) ; les erreurs de formule « #REF! », « #VALEUR! » ne sont pas effacées.
+MISSING_CELLS = frozenset({'nan', 'NaN', 'NAN', '<NA>', '<na>', 'NaT', 'NA', '#N/A', '#n/a', '#N/D', '#n/d', '#DIV/0!'})
+
+
+def is_missing_cell(value):
+    return isinstance(value, str) and value.strip() in MISSING_CELLS
+
+
 def excel_fr_csv_text(text, delimiter=';', out_delimiter=None):
     """P3-619 : variante « Excel français » d'un CSV brut à « ; » (point décimal) : formules neutralisées comme
     ``safe_csv_text`` ET nombres décimaux écrits avec une virgule (Excel FR lit « 6.4 » comme une date ou du texte).

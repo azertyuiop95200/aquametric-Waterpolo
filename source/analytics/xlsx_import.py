@@ -328,7 +328,7 @@ def _sheet_to_csv(sheet, shared, time_styles, time_kind=None) -> str:
             text = v.text if v is not None and v.text is not None else ""
             is_time = hours_minutes = False
             if kind == "s":
-                text = shared[int(text)] if text.isdigit() and int(text) < len(shared) else ""
+                text = shared[int(text)] if text.isdecimal() and int(text) < len(shared) else ""
             elif kind == "inlineStr":
                 text = "".join(t.text or "" for t in c.iterfind(".//m:t", NS))
             elif kind == "b":

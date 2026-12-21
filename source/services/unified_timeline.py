@@ -173,7 +173,7 @@ def review_candidates(timeline: dict | None, team_a: str = "", team_b: str = "",
     out = []
     for r in rows[:max_rows]:
         who = str(r.get("who") or "").strip().lstrip("#").strip()
-        cap = who if who.isdigit() and 1 <= int(who) <= 99 else ""
+        cap = who if who.isdecimal() and 1 <= int(who) <= 99 else ""
         out.append(dict(second=r["second"], video_time=r.get("video_time") or "", action=r.get("action") or "",
                         action_label=r.get("action_label") or r.get("action") or "",
                         team=r.get("team") or "", who=r.get("who") or "", detail=r.get("detail") or "",

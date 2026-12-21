@@ -116,7 +116,7 @@ def _period_starts(markers):
     if not markers or any(b - a > MAX_CLIP_S for a, b, _ in markers):
         return None
     ordered = sorted((a, p) for a, _, p in markers)
-    if not all(p.isdigit() for _, p in ordered):
+    if not all(p.isdecimal() for _, p in ordered):
         return None
     numbers = [int(p) for _, p in ordered]
     if any(x >= y for x, y in zip(numbers, numbers[1:])):
@@ -234,7 +234,7 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
                 # Libellé « Period » de l'action : il fait foi, mais s'il contredit le segment de période qui
                 # l'englobe, l'un des deux est faux — dit, jamais tranché ici.
                 said = _period_label(labelled[0]) if len(labelled) == 1 else None
-                if len(inside) == 1 and said and said.isdigit() and said != next(iter(inside)):
+                if len(inside) == 1 and said and said.isdecimal() and said != next(iter(inside)):
                     contradictions.append((start, said, next(iter(inside))))
                 continue
             if len(inside) == 1:

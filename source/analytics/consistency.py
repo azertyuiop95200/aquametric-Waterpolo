@@ -305,13 +305,13 @@ def checks(events, pool=None, names=None, shootout=None):
     for e in events:
         for key in ('joueur', 'joueur2'):
             cap = e.get(key) or ''
-            if cap.isdigit() and int(cap) not in CAPS:
+            if cap.isdecimal() and int(cap) not in CAPS:
                 bad_caps[(_second_player_team(e) if key == 'joueur2' else e['equipe'], cap,
                           _SECOND_ROLE.get(e['type'], '2e joueuse') if key == 'joueur2' else '')] += 1
         # P1-224 : bonnet de la gardienne adverse (colonne « gardienne » d'un tir) hors 1–14 : avant, une gardienne
         # « #99 » apparaissait dans le tableau des gardiennes sans aucun signalement.
         keeper = (e.get('gardienne') or '').strip()
-        if keeper.isdigit() and int(keeper) not in CAPS and e['equipe'] in ('A', 'B'):
+        if keeper.isdecimal() and int(keeper) not in CAPS and e['equipe'] in ('A', 'B'):
             bad_caps[(other_team(e['equipe']), keeper, '')] += 1
     for (team, cap, role), n in sorted(bad_caps.items()):
         # P2-760 : avant, « Bonnet #0 (joueur2) » (nom de colonne interne, équipe tue) pour une passeuse / receveuse.
@@ -322,8 +322,8 @@ def checks(events, pool=None, names=None, shootout=None):
         # P1-281 : le « joueur » d'une ligne temps mort (décision de l'entraîneur : « temps_mort », « coach »…) n'est pas
         # une joueuse ; avant, il déclenchait à tort l'alerte « identifiées à la fois par numéro et par nom ».
         ids = {e['joueur'] for e in events if e['equipe'] == team and e['joueur'] and e['type'] != 'temps_mort'}
-        caps = sorted(i for i in ids if i.isdigit())
-        named = sorted(i for i in ids if not i.isdigit())
+        caps = sorted(i for i in ids if i.isdecimal())
+        named = sorted(i for i in ids if not i.isdecimal())
         # Lacune passage 73 : « GB » / « GK » (gardienne) importé tel quel, compté comme une joueuse à part, sans dire
         # qu'il s'agit probablement de la gardienne (bonnet 1 ou 13 : indiscernable, jamais deviné).
         keepers = sorted({i for i in ids | {e.get('gardienne') or '' for e in events if e['equipe'] == other_team(team)}

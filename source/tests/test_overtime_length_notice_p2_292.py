@@ -42,3 +42,19 @@ def test_overtime_length_set_no_notice():
         db.commit()
     html = client.get(f"/matches/{mid}/statistiques").text
     assert NOTICE not in html and "prolongations de 3 min" in html
+
+
+def test_playing_time_and_probable_length_are_told_p2_820():
+    """P2-820 : 2 x 3 min codées et comptées 8 min = temps de jeu gonflé de 10 min, sans que la page le dise."""
+    body = (b"1,8:00,A,4,entree,\n5,3:00,A,4,sprint,gagne\n5,2:30,A,4,tir,but\n5,1:00,B,5,tir,arret\n"
+            b"6,3:00,B,5,sprint,gagne\n6,1:10,A,4,tir,arret\n")
+    client, mid = _match(body)
+    html = client.get(f"/matches/{mid}/statistiques").text
+    assert "temps en t\u00eate, temps de jeu des joueuses et p\u00e9riodes sans marquer" in html
+    assert "3:00 restant : prolongations de 3 min ?" in html
+
+
+def test_few_overtime_actions_propose_no_length_p2_820():
+    client, mid = _match(b"5,2:30,A,4,tir,but\n")
+    html = client.get(f"/matches/{mid}/statistiques").text
+    assert NOTICE in html and "prolongations de 3 min ?" not in html and "temps de jeu des joueuses et" not in html

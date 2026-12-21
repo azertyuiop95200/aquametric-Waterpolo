@@ -735,11 +735,19 @@ def build_stats_report(db: Session, match: Match) -> str:
         # — temps en tête, disettes et totaux de temps en dépendent ; avant, rien ne le disait hors « Définitions ».
         from analytics import events as ev
         ot_rows, _ = ev.load_events(text, period_s=period_s)
-        if any(int(e["periode"]) >= 5 and e.get("situation") != ev.SHOOTOUT for e in ot_rows):
+        extra = [e for e in ot_rows if int(e["periode"]) >= 5 and e.get("situation") != ev.SHOOTOUT]
+        if extra:
             from analytics.report import _duree_min
+            # P2-820 : temps de jeu et +/- des joueuses comptés sur cette durée aussi (entrées / sorties codées) ; durée
+            # probable proposée quand aucune action de prolongation n'est codée plus tôt (jamais appliquée d'office).
+            lineup = ", temps de jeu des joueuses" if any(e["type"] == "entree" for e in ot_rows) else ""
+            top = max((e["chrono"] for e in extra if e.get("chrono") is not None), default=None)
+            guess = int(-(-top // 60)) if top else 0
+            hint = (f" Aucune action de prolongation n'est codée au-delà de {int(top // 60)}:{int(top % 60):02d} restant : "
+                    f"prolongations de {guess} min ?" if len(extra) >= 5 and guess and guess * 60 < period_s else "")
             banner += (f" Prolongations comptées comme des périodes de {_duree_min(period_s)} : leur durée n'est pas "
-                       "réglée pour ce match (temps en tête et périodes sans marquer en dépendent) ; la régler dans "
-                       "« Coder le match ».")
+                       f"réglée pour ce match (temps en tête{lineup} et périodes sans marquer en dépendent) ; la régler "
+                       f"dans « Coder le match ».{hint}")
     if tracking and tracking.get("longueur_m") and abs(float(tracking["longueur_m"]) - pool.length) > 0.01:
         banner += (f" Attention : le suivi vidéo a été calculé sur un terrain de {float(tracking['longueur_m']):g} m ; "
                    "relancez le suivi pour l'aligner sur la longueur actuelle.")
@@ -1392,7 +1400,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                 archive.writestr(f"{root}/07_statistiques/effectif_lu.csv", "\ufeff" + _csv(
                     [["equipe", "bonnet", "nom", "source"]]
                     + [[stats["noms"][t], cap, name, "fichier de stats importé"]
-                       for (t, cap), name in sorted(roster.items(), key=lambda kv: (kv[0][0], int(kv[0][1]) if kv[0][1].isdigit() else 999, kv[0][1]))]))
+                       for (t, cap), name in sorted(roster.items(), key=lambda kv: (kv[0][0], int(kv[0][1]) if kv[0][1].isdecimal() else 999, kv[0][1]))]))
                 notes.append(f"effectif_lu.csv : {nb(len(roster), 'joueuse nommée', 'joueuses nommées')} dans les fichiers "
                              "importés (bonnet + nom, tels qu'écrits ; non vérifiés contre un effectif officiel).")
         except Exception as exc:  # écrit, pas masqué
@@ -2279,7 +2287,7 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     coded = False
     if match_id.strip():
         from security import sql_id_in_range  # P2-730 : identifiant hors plage = introuvable (P1-584), pas une 500
-        mid = int(match_id) if match_id.strip().isdigit() else None
+        mid = int(match_id) if match_id.strip().isdecimal() else None
         match = db.get(Match, mid) if mid is not None and sql_id_in_range(mid) else None
         if not match or match.owner_id != uid:
             raise HTTPException(status_code=404)

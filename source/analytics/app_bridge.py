@@ -573,7 +573,7 @@ def short_team_name(value, aliases):
     complet d'UNE SEULE des deux équipes, dont au moins un mot distinctif (≥ 4 lettres, pas « Natation », « Club »…).
     « Natation » (commun aux deux), « Lyon » si les deux noms le contiennent, un sigle (« LNM ») : None, jamais deviné."""
     words = _norm_name(value).split()
-    if not words or not any(len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdigit() for w in words):
+    if not words or not any(len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal() for w in words):
         return None
     venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
     sides = set()
@@ -1374,7 +1374,7 @@ def _period_label(value):
     m = _DEGREE_ORDINAL.match(raw)  # P2-446 : « 4° » (le signe degré disparaît de la clé normalisée)
     if m:
         return m.group(1)
-    if not key or key.isdigit():
+    if not key or key.isdecimal():
         return raw
     # P1-149 : « 1.0 » / « 2,0 » (colonne numérique exportée par pandas, LibreOffice…) = période 1 / 2 ; avant, ligne
     # rejetée avec « invalid literal for int() ». « 1.5 » reste rejeté (jamais arrondi).
@@ -1548,7 +1548,7 @@ def _note_cap_clash(clean, cap, other, role):
     """P2-773 : colonne « nom » qui porte un AUTRE bonnet (« 9 » à côté du bonnet 7) : avant, la joueuse 7 s'appelait « 9 »
     (nom de la passeuse / gardienne : écarté sans mention). Rien n'est tranché : le bonnet de la colonne bonnet reste,
     la contradiction est notée « à vérifier ». Renvoie True si contradiction."""
-    if not (cap.isdigit() and other.isdigit()) or int(cap) == int(other):
+    if not (cap.isdecimal() and other.isdecimal()) or int(cap) == int(other):
         return False
     mention = f"bonnet {cap} mais colonne nom « {other} » (autre bonnet) : {role} à vérifier"
     clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
@@ -1618,12 +1618,12 @@ def check_cap_name(cap, name, role='joueuse'):
     if _two_names(name):
         return '', f"deux noms « {name[:24]} » pour le bonnet {cap} : nom de la {role} non retenu"
     split_cap, rest = split_cap_name(name)
-    bare = None if rest or _cap_label(name).isdigit() else _NAME_NUMBER.match(name)  # « Joueuse 7 » : P2-769
+    bare = None if rest or _cap_label(name).isdecimal() else _NAME_NUMBER.match(name)  # « Joueuse 7 » : P2-769
     if bare:
         # P2-772 : colonne nom « Dupont 7 » (nom puis nombre sans marque) à côté du bonnet 7 : avant, la joueuse
         # s'appelait « Dupont 7 » ; à côté du bonnet 9, nom « Dupont 7 » donné au bonnet 9 sans mention.
         split_cap, rest = str(int(bare.group('cap'))), bare.group('name').strip()
-    if rest and split_cap.isdigit() and str(cap).isdigit():
+    if rest and split_cap.isdecimal() and str(cap).isdecimal():
         if split_cap != str(cap):
             # P2-767 : bonnet 7 mais nom « (9) Dupont » : contradiction jamais tranchée, le nom est écarté.
             return '', (f"bonnet {cap} mais nom « {name[:24]} » ({'nombre' if bare else 'bonnet'} {split_cap}) : "
@@ -1640,17 +1640,17 @@ def _cap_label(value):
     bare = _strip_role_mark(raw)
     if bare != raw:
         label = _cap_label(bare)
-        if label.isdigit() or _LETTER_CAP.fullmatch(label):  # P2-786 : « 1B (GK) » = « 1B »
+        if label.isdecimal() or _LETTER_CAP.fullmatch(label):  # P2-786 : « 1B (GK) » = « 1B »
             return label
     inner = re.fullmatch(r'[(\[]\s*([^()\[\]]+?)\s*[)\]]', raw)
     if inner:  # P2-764 : bonnet entre parenthèses « (7) », « [#7] » : avant, une joueuse « (7) » à part de « 7 »
         label = _cap_label(inner.group(1))
-        if label.isdigit():
+        if label.isdecimal():
             return label
     for pattern in (_CAP, _CAP_NAME, _NAME_CAP, _CAP_BRACKET_NAME):
         m = pattern.match(raw)
         if m:
-            return str(int(next(g for g in m.groups() if g and g.isdigit())))
+            return str(int(next(g for g in m.groups() if g and g.isdecimal())))
     named = _lettered_cap_name(raw)
     if named:  # P2-786 : « 1A Dupont » = bonnet « 1A »
         return named[0]
@@ -2704,8 +2704,8 @@ def period_from_name(label):
     segments = [seg.strip() for seg in re.split(r'\s+[-–—]\s+', name) if seg.strip()]
     if len(segments) < 2:
         return None
-    found = {n for n in (_period_number_label(seg) for seg in segments if not seg.isdigit()) if n}
-    found_segments = [seg for seg in segments if not seg.isdigit() and _period_number_label(seg)]
+    found = {n for n in (_period_number_label(seg) for seg in segments if not seg.isdecimal()) if n}
+    found_segments = [seg for seg in segments if not seg.isdecimal() and _period_number_label(seg)]
     return found.pop() if len(found_segments) == 1 else None
 
 
@@ -2714,7 +2714,7 @@ def period_hint_in_name(label):
     numéro de la seule période trouvée (même découpage que `_period_name_hint`), None si aucune ou plusieurs. Sert
     seulement à EXPLIQUER qu'un nom n'est pas lu, jamais à fixer une période (P2-51)."""
     stem = _file_stem(label.split(' › ')[-1])
-    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdigit()]
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdecimal()]
     found = {_period_number_label(t) for t in tokens if _period_number_label(t)}
     return found.pop() if len(found) == 1 else None
 
@@ -2725,7 +2725,7 @@ def _period_name_hint(label, generic=True):
     obligatoires absentes : periode », sans dire que le nom n'est pas lu ni comment le renommer. La période n'est
     jamais déduite ici (P2-51) : le refus est seulement expliqué. Sinon : rappel des deux façons de la donner."""
     stem = _file_stem(label.split(' › ')[-1])
-    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdigit()]
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdecimal()]
     found = sorted({t for t in tokens if _period_number_label(t)}, key=tokens.index)
     what = 'la feuille' if ' › ' in label else 'le fichier'
     if len(found) > 1:
@@ -2743,7 +2743,7 @@ def _period_name_hint(label, generic=True):
 
 def _period_number_label(name):
     number = _period_label(name)
-    if number == name or not number.isdigit() or int(number) < 1:
+    if number == name or not number.isdecimal() or int(number) < 1:
         return None
     return number
 
@@ -2882,7 +2882,7 @@ def team_goal_sheet(text, aliases=None):
     g_col = next((i for i, h in enumerate(head) if h in _TEAM_SHEET_GOALS), None)
     # Colonnes de période (« Q1 », « P2 », « 3e quart », « Prol. ») : score par période, contrôlé lui aussi.
     p_cols = {i: period_from_name(h) for i, h in enumerate(table[0]) if i not in (t_col, g_col)}
-    p_cols = {i: int(p) for i, p in p_cols.items() if p and str(p).isdigit()}
+    p_cols = {i: int(p) for i, p in p_cols.items() if p and str(p).isdecimal()}
     if len(set(p_cols.values())) != len(p_cols):
         p_cols = {}
     if t_col is None or (g_col is None and not p_cols):
@@ -2942,7 +2942,7 @@ def _transposed_team_sheet(table, aliases=None):
             if goals is not None or not all(re.fullmatch(r'\d{1,2}', c) for c in cells):
                 return None
             goals = {sides[0]: int(cells[0]), sides[1]: int(cells[1])}
-        elif period and str(period).isdigit() and all(re.fullmatch(r'\d{1,2}', c) for c in cells):
+        elif period and str(period).isdecimal() and all(re.fullmatch(r'\d{1,2}', c) for c in cells):
             if int(period) in periods:
                 return None
             periods[int(period)] = {sides[0]: int(cells[0]), sides[1]: int(cells[1])}
@@ -2981,8 +2981,8 @@ def _period_team_sheet(table, aliases=None):
         team, raw_p, goals = cell(t_col), cell(p_col), cell(g_col)
         side = team.upper() if team.upper() in ('A', 'B') else (
             (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {}))
-        p = raw_p if raw_p.isdigit() else period_from_name(raw_p)
-        if (side not in ('A', 'B') or not p or not str(p).isdigit() or not re.fullmatch(r'\d{1,2}', goals)
+        p = raw_p if raw_p.isdecimal() else period_from_name(raw_p)
+        if (side not in ('A', 'B') or not p or not str(p).isdecimal() or not re.fullmatch(r'\d{1,2}', goals)
                 or side in periods.get(int(p), {})):
             return None
         periods.setdefault(int(p), {})[side] = int(goals)
@@ -3048,7 +3048,7 @@ def _assist_flag(value, digits=False):
     text = (value or '').strip().lower()
     if not text:
         return None
-    if text.isdigit():
+    if text.isdecimal():
         return (text == '1') if digits and text in ('0', '1') else None
     if text in _ASSIST_TRUE_MARKS:
         return True
@@ -3097,8 +3097,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         fieldnames = [f for f in fieldnames if f != keeper_first_last[0]]
         header = _header_map(fieldnames, time_kind)
     records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
-    from analytics.csv_safe import unsafe_cell  # P1-617 : CSV exporté (formules neutralisées) réimporté à l'identique
+    from analytics.csv_safe import is_missing_cell, unsafe_cell  # P1-617 : CSV exporté (formules neutralisées) réimporté à l'identique
     records = [{k: unsafe_cell(v) for k, v in rec.items()} if isinstance(rec, dict) else rec for rec in records]
+    # P1-821 : cases « donnée absente » d'un export pandas / R / Excel (« nan », « NA », « #N/A »…) : avant, joueuse « nan »
+    # comptée (but, passe décisive, gardienne) et ligne entière rejetée pour « x illisible ». Une équipe peut s'écrire « NA ».
+    team_raws = {raw for raw, key in header.items() if key == 'equipe'}
+    records = [{k: '' if is_missing_cell(v) and not (k in team_raws and v.strip() == 'NA') else v for k, v in rec.items()}
+               for rec in records]
     if first_last:
         records = [{**rec, JOINED_NAME_COLUMN: join_first_last(rec.get(first_last[0]), rec.get(first_last[1]))}
                    for rec in records]
@@ -3148,7 +3153,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     j2_values = [v for v in j2_values if v]
     # P2-757 : « assist: {name, number} » -> le bonnet identifie la passeuse, le nom est gardé comme nom de la passeuse.
     # P2-768 : idem pour « Passeur » (bonnets seulement) + « Nom passeur » : avant, « colonne non lue », nom perdu.
-    j2_caps_only = bool(j2_values) and all(_cap_label(v).isdigit() or _PLACEHOLDER.fullmatch(v) for v in j2_values)
+    j2_caps_only = bool(j2_values) and all(_cap_label(v).isdecimal() or _PLACEHOLDER.fullmatch(v) for v in j2_values)
     j2_name_raw = next((raw for raw, key in header.items() if key not in COLS and HEADER_SYNONYMS.get(key) == 'joueur2'
                         and key not in RECEIVER_HEADERS and (
                             _canon_header(j2_raw) in ASSIST_CAP_HEADERS or (j2_caps_only and key in ASSIST_NAME_HEADERS))),
@@ -3375,17 +3380,17 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         # dans un fichier sans colonne bonnet (avant : le nom était effacé — buteuse perdue, but compté sans joueuse).
         if not clean['joueur'] and clean['nom']:
             clean['joueur'], clean['nom'] = clean['nom'], ''
-        if not clean['gardienne'] and clean['nom_gardienne'] and not _cap_label(clean['nom_gardienne']).isdigit():
+        if not clean['gardienne'] and clean['nom_gardienne'] and not _cap_label(clean['nom_gardienne']).isdecimal():
             clean['gardienne'], clean['nom_gardienne'] = clean['nom_gardienne'], ''
         if not clean['nom']:
             clean['nom'] = split_cap_name(clean['joueur'])[1]  # P2-230 : « 7 Dupont » -> nom gardé
         cap_g, name_g = split_cap_name(clean['nom_gardienne'])
-        if cap_g.isdigit() and name_g:
+        if cap_g.isdecimal() and name_g:
             # P2-770 : colonne « nom gardienne » écrite « (13) Martin » : avant, lue comme un bonnet seul (nom perdu, et un
             # bonnet contradictoire avec la colonne gardienne écarté sans mention). Accord / contradiction : voir P2-767.
             if not clean['gardienne']:
                 clean['gardienne'], clean['nom_gardienne'] = cap_g, name_g
-        elif _cap_label(clean['nom_gardienne']).isdigit():
+        elif _cap_label(clean['nom_gardienne']).isdecimal():
             # deuxième colonne gardienne qui porte un bonnet, pas un nom : ancien repli (bonnet si absent ailleurs)
             _note_cap_clash(clean, _cap_label(clean['gardienne']), _cap_label(clean['nom_gardienne']), 'gardienne')
             clean['gardienne'] = clean['gardienne'] or clean['nom_gardienne']
@@ -3394,12 +3399,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
         clean['_nom_joueur2'] = split_cap_name(clean['joueur2'])[1]  # P2-237 : passeuse « Durand (4) » -> nom gardé
         named = ' '.join(str(r.get(j2_name_raw) or '').split()) if j2_name_raw and clean['joueur2'] else ''
-        if named and not clean['_nom_joueur2'] and not named.isdigit() and not _PLACEHOLDER.fullmatch(named):
+        if named and not clean['_nom_joueur2'] and not named.isdecimal() and not _PLACEHOLDER.fullmatch(named):
             clean['_nom_joueur2'] = named  # P2-757
-        elif named and _cap_label(named).isdigit() and not split_cap_name(named)[1]:
+        elif named and _cap_label(named).isdecimal() and not split_cap_name(named)[1]:
             _note_cap_clash(clean, _cap_label(clean['joueur2']), _cap_label(named), 'passeuse')
-        if (not _two_names(clean['nom']) and _cap_label(clean['nom']).isdigit() and not split_cap_name(clean['nom'])[1]
-                and _cap_label(clean['joueur']).isdigit()):
+        if (not _two_names(clean['nom']) and _cap_label(clean['nom']).isdecimal() and not split_cap_name(clean['nom'])[1]
+                and _cap_label(clean['joueur']).isdecimal()):
             if _note_cap_clash(clean, _cap_label(clean['joueur']), _cap_label(clean['nom']), 'joueuse'):
                 clean['nom'] = ''
         for key in ('joueur', 'joueur2', 'gardienne'):
@@ -4683,7 +4688,7 @@ def _unify_name_only_spellings(kept, roster, conflicts):
     for row in kept:
         for field, side in _name_only_fields(row):
             player = str(row.get(field) or '').strip()
-            if not side or not player or any(ch.isdigit() for ch in player) or (side, player) in roster:
+            if not side or not player or any(ch.isdecimal() for ch in player) or (side, player) in roster:
                 continue
             key = (side, person_key(player))
             if not key[1]:
@@ -4749,7 +4754,7 @@ def _join_name_only_players(kept, roster, conflicts):
     _join_name_number_players(kept, roster, conflicts)
     by_name = {}
     for (team, cap), name in roster.items():
-        if name and any(ch.isdigit() for ch in str(cap)):
+        if name and any(ch.isdecimal() for ch in str(cap)):
             by_name.setdefault((team, person_key(name)), set()).add(cap)
     if not by_name:
         return
@@ -4763,7 +4768,7 @@ def _join_name_only_players(kept, roster, conflicts):
                      else other[team] if row.get('type') in ('exclusion', 'penalty_concede') else None)
         for field, side in (('joueur', team), ('gardienne', other[team]), ('joueur2', mate_team)):
             player = str(row.get(field) or '').strip()
-            if not side or not player or any(ch.isdigit() for ch in player) or (side, player) in roster:
+            if not side or not player or any(ch.isdecimal() for ch in player) or (side, player) in roster:
                 continue
             caps = by_name.get((side, person_key(player)))
             if not caps:

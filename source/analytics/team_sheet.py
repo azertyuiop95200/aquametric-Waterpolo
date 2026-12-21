@@ -278,7 +278,7 @@ def parse_declared_periods(values):
         name, p = name.strip(), p.strip()
         if not name or not p:
             continue
-        if not p.isdigit() or int(p) not in PERIOD_LABELS:
+        if not p.isdecimal() or int(p) not in PERIOD_LABELS:
             raise ValueError(f"période déclarée « {p[:10]} » pour {name[:80]} : P1 à P4 ou prolongation 1 / 2 attendues.")
         if name in out and out[name] != int(p):
             raise ValueError(f"{name[:80]} : deux périodes déclarées pour le même fichier.")

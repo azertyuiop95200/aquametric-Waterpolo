@@ -291,7 +291,7 @@ def team_coded_roster(db, team, owner_id):
                 rec["names"][nm] = rec["names"].get(nm, 0) + 1
     out = []
     for label, rec in found.items():
-        is_cap = label.isdigit()
+        is_cap = label.isdecimal()
         name = max(rec["names"].items(), key=lambda kv: (kv[1], kv[0]))[0] if rec["names"] else ("" if is_cap else label)
         if (is_cap and label in roster_caps) or (name and _norm(name) in roster_names):
             continue

@@ -55,7 +55,7 @@ def is_json_events(raw) -> bool:
 
 
 def _scalar(value):
-    if value is None:
+    if value is None or value != value:  # P1-821 : NaN écrit par Python (json.dumps, pandas) = donnée absente
         return ''
     if isinstance(value, bool):
         return 'oui' if value else 'non'

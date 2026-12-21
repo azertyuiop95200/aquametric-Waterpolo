@@ -30,7 +30,7 @@ def tracks_csv(tracking: dict) -> str:
                 "sprints_1s", "points_rejetes"])
     def key(item):
         tid = item[0]
-        return (item[1]["team"], int(tid) if str(tid).isdigit() else 10**9, str(tid))
+        return (item[1]["team"], int(tid) if str(tid).isdecimal() else 10**9, str(tid))
     for tid, p in sorted(physics.items(), key=key):
         w.writerow([tid, p["team"], _fmt(p["duree_s"], 1), _fmt(p["distance_m"], 1), _fmt(p["vitesse_moy"]),
                     _fmt(p["vitesse_max"]), p["sprints"], p["rejets"]])
