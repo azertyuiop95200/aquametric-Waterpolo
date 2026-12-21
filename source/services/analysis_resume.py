@@ -29,9 +29,11 @@ def _folder(upload_dir: Path) -> Path:
     return Path(upload_dir) / ".travaux"
 
 
-def _sheet(upload_dir: Path, job_id: int, kind: str = "") -> Path:
-    # Suivi vidéo (P2-850) : une ligne par match, sans AnalysisJob ; ``job_id`` = identifiant du match.
-    return _folder(upload_dir) / f"{'suivi' if kind == 'tracking' else 'job'}_{int(job_id)}.json"
+def _sheet(upload_dir: Path, job_id: int, kind: str = "", root: str = "") -> Path:
+    # Suivi vidéo (P2-850) et capture YouTube (P1-851) : sans AnalysisJob ; ``job_id`` = identifiant du match.
+    prefix = {"tracking": "suivi", "capture": "capture"}.get(kind, "job")
+    session = f"_{Path(root).name}" if kind == "capture" else ""  # plusieurs liens d'un match : une fiche par capture
+    return _folder(upload_dir) / f"{prefix}_{int(job_id)}{session}.json"
 
 
 def _load(path: Path) -> dict:
@@ -56,7 +58,7 @@ def _save(path: Path, data: dict) -> None:
 def tracked(upload_dir: Path, job_id: int, match_id: int, kind: str, **details):
     """Fiche de l'analyse pendant tout le bloc. Imbriqué (assemblage puis analyse) : la fiche passe à l'étape suivante.
     Sans disque pour l'écrire, l'analyse se fait quand même (elle ne serait simplement pas reprise)."""
-    path = _sheet(upload_dir, job_id, kind)
+    path = _sheet(upload_dir, job_id, kind, str(details.get("root") or ""))
     try:
         _save(path, {"process": PROCESS, "job_id": int(job_id), "match_id": int(match_id), "kind": kind,
                      "resumes": int(_load(path).get("resumes") or 0), **details})
@@ -131,6 +133,37 @@ def _resume_tracking(path: Path, sheet: dict):
     return tracking_routes.run_tracking, (match_id,)
 
 
+def _resume_capture(path: Path, sheet: dict):
+    """P1-851 : le rapport de la capture est déjà publié ; restent la vérification des images et les extraits."""
+    import capture_turbo_routes_v16 as v16
+    from db import SessionLocal
+    from models import Match
+    from services import match_activity
+    from services.capture_state_io import write_state_atomic
+    root = Path(str(sheet.get("root") or ""))
+    with SessionLocal() as db:
+        match = db.get(Match, int(sheet.get("match_id") or 0))
+        match_id = match.id if match is not None else None
+    state = _load(root / "progress.json") if str(sheet.get("root") or "") else {}
+    resumes = int(sheet.get("resumes") or 0) + (0 if state.get("wait_message") else 1)
+    if match_id is None or not state or resumes > MAX_RESUMES:
+        if match_id is not None and state:  # la page propose alors de relancer les extraits
+            state.update(enrichment_status="failed", media_status="failed", media_updated_at=time.time())
+            state.pop("wait_message", None)
+            write_state_atomic(root, state)
+            marker = v16._read_report_marker(root)
+            if marker and marker.get("enrichment_status") in {"queued", "running"}:
+                v16._write_report_marker(root, {**state, **marker, "enrichment_status": "failed"})
+        path.unlink(missing_ok=True)
+        return None
+    state["media_updated_at"] = time.time()
+    write_state_atomic(root, state)
+    _save(path, {**sheet, "process": PROCESS, "resumes": resumes})
+    return (match_activity.tracked(match_id, v16.complete_published_capture),
+            (match_id, str(root), float(sheet.get("start") or 0), float(sheet.get("total_duration") or 0),
+             float(sheet.get("rate") or 1), int(sheet.get("segments") or 1)))
+
+
 def _resume(upload_dir: Path, path: Path):
     """Fonction à lancer pour reprendre cette fiche, ou None (terminé, match supprimé, trop de reprises…)."""
     import video_action_routes as routes
@@ -139,6 +172,8 @@ def _resume(upload_dir: Path, path: Path):
     sheet = _load(path)
     if sheet.get("kind") == "tracking":
         return _resume_tracking(path, sheet)
+    if sheet.get("kind") == "capture":
+        return _resume_capture(path, sheet)
     names = [str(n) for n in sheet.get("parts") or []]
 
     def drop():

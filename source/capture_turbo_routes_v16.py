@@ -1046,21 +1046,26 @@ def _finish_capture_locked(
         )
 
     _record_part_analyses_safely(match_id, root)
-    from services.capture_report_progress import in_analysis_slot
     from services.match_activity import tracked
-    background_tasks.add_task(
-        tracked(match_id, in_analysis_slot(root, _verify_after_publish)),
-        match_id,
-        str(root),
-        start,
-        total_duration,
-        rate,
-        segments,
-    )
-    from video_action_routes import run_capture_actions
-    background_tasks.add_task(tracked(match_id, run_capture_actions), match_id, str(root))
-    background_tasks.add_task(tracked(match_id, in_analysis_slot(root, v14._enrich_after_report)), match_id, str(root))
+    background_tasks.add_task(tracked(match_id, complete_published_capture), match_id, str(root), start, total_duration,
+                              rate, segments)
     return JSONResponse(_finish_payload(match_id, session_id, published))
+
+
+def complete_published_capture(match_id: int, root_value: str, start: float, total_duration: float, rate: float,
+                               segments: int) -> None:
+    """Après la publication du rapport : vérification des images, actions IA, extraits. P1-851 : fiche sur le disque
+    pendant tout le travail, repris si le serveur redémarre avant la fin (avant : lecture vérifiée du score perdue)."""
+    from analysis_product_routes import UPLOAD_DIR
+    from services.analysis_resume import tracked as sheet
+    from services.capture_report_progress import in_analysis_slot
+    from video_action_routes import run_capture_actions
+    with sheet(UPLOAD_DIR, match_id, match_id, "capture", root=root_value, start=start, total_duration=total_duration,
+               rate=rate, segments=segments):
+        if _read_report_marker(Path(root_value)).get("enrichment_status", "queued") in {"queued", "running"}:  # pas déjà faite
+            in_analysis_slot(root_value, _verify_after_publish)(match_id, root_value, start, total_duration, rate, segments)
+        run_capture_actions(match_id, root_value)
+        in_analysis_slot(root_value, v14._enrich_after_report)(match_id, root_value)
 
 
 def turbo_capture_status(match_id: int, request: Request, session_id: str, db: Session = Depends(get_db)):

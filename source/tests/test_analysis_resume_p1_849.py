@@ -210,3 +210,57 @@ def test_tracking_sheet_lives_only_during_the_run(uploads, monkeypatch):
     monkeypatch.setattr(tracking_routes, "_run_tracking", lambda m: seen.append([p.name for p in (uploads / ".travaux").iterdir()]))
     tracking_routes.run_tracking(77)
     assert seen == [["suivi_77.json"]] and not list((uploads / ".travaux").iterdir())
+
+
+def _capture(uploads, monkeypatch, enrichment="running"):
+    import capture_turbo_routes_v14 as v14
+    import capture_turbo_routes_v16 as v16
+    calls = []
+    monkeypatch.setattr(v16, "_verify_after_publish", lambda *a: calls.append(("vérification", a)))
+    monkeypatch.setattr(v14, "_enrich_after_report", lambda *a: calls.append(("extraits", a)))
+    monkeypatch.setattr(routes, "run_capture_actions", lambda *a: calls.append(("actions", a)))
+    match, _ = _job(status="complete")
+    root = uploads / f"u1_m{match}_{uuid.uuid4().hex}"
+    root.mkdir()
+    state = {"status": "partial", "enrichment_status": enrichment, "media_status": "queued", "v16_report_published_at": 1.0}
+    (root / "progress.json").write_text(json.dumps(state), encoding="utf-8")
+    v16._write_report_marker(root, state)
+    path = _dead_server(uploads, match, match, "capture", root=str(root), start=5, total_duration=600, rate=2, segments=4)
+    path = path.rename(path.with_name(f"capture_{match}_{root.name}.json"))
+    os.utime(path, (1, 1))
+    return match, root, path, calls
+
+
+def _wait(check):
+    end = time.monotonic() + 10
+    while not check() and time.monotonic() < end:
+        time.sleep(0.02)
+    assert check()
+
+
+def test_interrupted_capture_check_is_resumed(uploads, monkeypatch):
+    """P1-851 : capture YouTube terminée, serveur arrêté pendant la vérification des images."""
+    match, root, path, calls = _capture(uploads, monkeypatch)
+    assert _resume(uploads) == 1
+    _wait(lambda: len(calls) == 3 and not path.exists())
+    assert calls[0] == ("vérification", (match, str(root), 5.0, 600.0, 2.0, 4))
+    assert [name for name, _ in calls] == ["vérification", "actions", "extraits"]
+
+
+def test_capture_already_checked_only_makes_its_clips(uploads, monkeypatch):
+    _match, _root, path, calls = _capture(uploads, monkeypatch, enrichment="complete")
+    _resume(uploads)
+    _wait(lambda: len(calls) == 2 and not path.exists())
+    assert [name for name, _ in calls] == ["actions", "extraits"]
+
+
+def test_capture_that_kills_the_server_ends_with_a_retry_button(uploads, monkeypatch):
+    from types import SimpleNamespace
+    from services.capture_report_progress import report_progress
+    match, root, path, calls = _capture(uploads, monkeypatch)
+    (root / "capture.webm").write_bytes(b"v")
+    path.write_text(json.dumps({**json.loads(path.read_text()), "resumes": 2}))
+    os.utime(path, (1, 1))
+    assert _resume(uploads) == 0 and not calls and not path.exists()
+    progress = report_progress(SimpleNamespace(id=match, owner_id=1), root=root)
+    assert not progress["active"] and not progress["stale"] and progress["retry_available"]

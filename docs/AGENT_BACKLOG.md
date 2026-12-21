@@ -207,6 +207,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-849** (passage 427, entrées 1/2) ANALYSE PERDUE SI LE SERVEUR REDÉMARRE (ou si le logiciel local est fermé) : job « en cours » jamais fini, et
+  les fichiers d'un match en plusieurs parties, pas encore assemblés, restaient sur le disque sans lien avec le match (tout à renvoyer).
+  `services/analysis_resume.py` : fiche `UPLOAD_DIR/.travaux/job_<id>.json` pendant chaque analyse (quoi refaire, fichiers, position d'insertion), reprise
+  au démarrage dans l'ordre d'arrivée (`main.lifespan`). Fiche touchée toutes les 15 s : jamais reprise tant qu'un autre serveur y travaille (45 s de
+  silence exigées). Analyse qui arrête le serveur à chaque fois : 2 reprises au plus, puis échec expliqué. Vérifié : serveur tué (`kill -9`) pendant la
+  conversion de la partie 2/2, relancé : assemblage et analyse terminés seuls. Limite : sur l'hébergement gratuit, disque et base sont effacés
+  avec le serveur (P1-530), rien à reprendre.
+  `tests/test_analysis_resume_p1_849.py` (14, avec P2-850 et P1-851).
+- [x] **P1-851** (passage 427, entrée 3) Capture YouTube terminée, serveur arrêté pendant la vérification des images : lecture vérifiée du score et
+  extraits jamais faits (« Traitement interrompu » après 10 min, seul le découpage des extraits pouvait être relancé). Les trois tâches d'après
+  publication forment un seul travail (`capture_turbo_routes_v16.complete_published_capture`) avec sa fiche (`capture_<match>_<session>.json`),
+  repris au démarrage ; une vérification déjà faite n'est pas refaite. 3 tests dans `tests/test_analysis_resume_p1_849.py`.
+- [x] **P2-850** (passage 427) Suivi vidéo (P0-10) coupé par un redémarrage : affiché « en cours » pendant 3 h, relance et suppression du match
+  refusées. Même reprise que P1-849 (fiche `suivi_<match>.json`).
+- [x] **P2-848** (passage 427) Formulaire Tracking 3D : envoi par morceaux et reprise après coupure (P1-846), pour tous ses fichiers.
 - [x] **P1-847** (passage 427, entrée 3) Fin de capture YouTube (vérification des images, découpe des extraits) hors de la file de P1-845 : elle
   pouvait tourner en même temps qu'une analyse de fichier sur 512 Mo. `services/capture_report_progress.in_analysis_slot` : même file, un tour par
   tâche ; l'attente est écrite dans l'état de la capture, la page dit « En attente : … » et une attente de plus de 10 min ne passe plus pour un
@@ -218,7 +233,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `services/resumable_upload.py`), pourcentage et temps restant, reprise automatique à l'octet près, aussi après rechargement de la page, session
   expirée ou redémarrage du serveur (24 h, même disque). Le formulaire envoie ensuite `video_envois` à la place des fichiers ; le fichier est DÉPLACÉ
   (une seule copie sur le disque au lieu de deux). Import refusé (partie en double) : fichiers gardés, pas à renvoyer. Sans JavaScript et sous 20 Mo :
-  inchangé. RESTE : le formulaire Tracking 3D envoie encore en une requête. `tests/test_resumable_upload_p1_846.py` (14, dont un vrai navigateur).
+  inchangé. Formulaire Tracking 3D : P2-848. `tests/test_resumable_upload_p1_846.py` (14, dont un vrai navigateur).
   Trouvé au passage : le contrôle de taille de P2-843 n'était chargé sur la page résultat QUE pendant une analyse, quand ses formulaires sont cachés ; corrigé.
 - [x] **P1-845** (passage 426, entrées 1/2, serveur) AUCUNE LIMITE au nombre d'analyses vidéo simultanées : deux matchs importés à peu de
   temps d'écart (même compte ou non) tournaient ensemble ; sur 512 Mo, serveur tué et toutes les analyses perdues. `services/analysis_slots.py` :
@@ -14183,3 +14198,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : fin de capture
   YouTube dans la file de P1-845 (et sa mémoire sous 512 Mo), envoi vidéo interrompu (réseau mobile) sans reprise, quota de disque par compte.
+
+
+### 2026-12-21 ~06:40–07:25 UTC (passage 427)
+- Audit : CI de main verte (9bcee49). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d)
+  toujours bloqués côté humain.
+- Angle : ce qui est PERDU quand quelque chose s'interrompt (réseau pendant l'envoi, serveur pendant l'analyse).
+- **P1-846**, **P1-847**, **P2-848**, **P1-849**, **P2-850**, **P1-851** : voir les items. Trouvé au passage : contrôle de taille P2-843 absent de la page
+  résultat (script chargé seulement pendant une analyse), corrigé.
+- Vérifications réelles : Chromium + uvicorn, 2 vidéos de 34 Mo, coupures réseau et serveur tué à 61 % puis relancé : fichiers exacts, rien renvoyé
+  deux fois ; session expirée puis reprise ; formulaire de la page résultat ; formulaire Tracking 3D ; serveur tué en pleine conversion.
+- Méthode : `route.fulfill` de Playwright se bloque après ~16 Mo de corps interceptés : pour tester un envoi, vrai serveur uvicorn dans un fil et
+  `route.abort()` / `continue_()` seulement.
+- Tests : 32 ajoutés (3 fichiers). CI GitHub VERTE sur `agent/p1-846` puis sur la branche finale avant chaque avance de main. En local (conteneur de ce
+  passage), 4 tests de lecture d'image échouent AUSSI sur main sans mes changements (`test_competition_stage_labels_p1_561`, `test_overlay_crop_keeps_clock_p1_810`,
+  `test_inline_band_no_dash_p1_551` ×2) : environnement (Tesseract / polices), verts en CI.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de la capture sous 512 Mo, quota de disque par compte.
