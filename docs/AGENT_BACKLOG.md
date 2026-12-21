@@ -591,6 +591,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-982 « ✓✓ » LU COMME UNE CASE VIDE** (passage 441, entrées 1/2) Coches et croix (« ✓ », « ✔ ✔ », « × ») effacées par la translittération de `_norm` : case
   « non renseignée », buts perdus sans un mot. Feuille de totaux : refusées avec la raison, comme « x » (P1-908) ; colonnes par quart : bâtons, comme « x » (P0-969).
   `box_score._empty_cell`. `tests/test_check_marks_p1_982.py`.
+- [ ] **P1-990 SONDE DIFFÉRENTIELLE « PLUSIEURS VIDÉOS D'UN MATCH »** EN COURS 2026-12-21 21:45 UTC (passage 442) Matchs tirés au hasard, coupés en 2 à 4 vidéos (YouTube ou fichiers), lectures du tableau bruitées : buts agrégés (`services/youtube_parts.aggregate_captures`) comparés à la vérité. Angle choisi pour ne pas croiser le passage 441 (feuilles par quart), encore en cours au départ.
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
