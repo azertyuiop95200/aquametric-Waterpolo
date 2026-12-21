@@ -207,6 +207,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-822** (passage 422, entrées 1/2, fuzz d'import : 240 fichiers aléatoires, pages relues) Bonnet écrit avec un exposant
+  ou un chiffre cerclé (« ² », « 7² », « ① ») : import accepté puis rapport, exports et page résultat en ERREUR 500 pour toujours
+  (`"²".isdigit()` vrai, `int("²")` refusé). `isdecimal()` partout dans `analytics/`, `match_stats_routes.py`,
+  `player_coded_stats.py`, `unified_timeline.py` (match déjà enregistré ainsi : de nouveau consultable).
+- [x] **P1-821** (passage 422, entrées 1/2) Cases « donnée absente » des outils de données : pandas (« nan », « NaN », « <NA> »),
+  R (« NA »), Excel (« #N/A », « #N/D », « #DIV/0! »), `NaN` d'un JSON écrit par Python. Avant : joueuse « nan » comptée (buts,
+  passes décisives, gardienne) et LIGNE ENTIÈRE rejetée (« x illisible « nan » ») : presque tout le fichier perdu. Maintenant
+  case vide (`csv_safe.MISSING_CELLS`, écriture exacte : une joueuse « Na » / « Nan » et une équipe « NA » gardées ; « #REF! »
+  non effacé). Feuille de totaux : « nan » minuscule dans une statistique reste refusé et signalé (P1-286, test inchangé).
+  `tests/test_missing_cells_pandas_r_excel_p1_821.py` (12, avec P1-822).
 - [x] **P1-812** (passage 421, suite de P1-810, lecture du tableau) Banc nouveau `scripts/bench_scoreboard_styles.py` : 7
   présentations de bandeau × 2 fonds (eau, public qui défile) × 2 polices, 280 lectures à vérité connue. Avant P1-810 :
   période 226 justes, chrono 141 justes + 12 FAUX, score 197 justes + 18 FAUX. Score sur deux lignes avec chrono à droite
@@ -3675,6 +3685,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-820** (passage 422, entrées 1/2/3) Prolongation codée sans durée réglée (comptée 8 min) : la page ne disait pas que le
+  TEMPS DE JEU des joueuses en dépend aussi (2 × 3 min : jusqu'à 10 min de trop, 47 min affichées pour 38 jouées). Dit si des
+  entrées sont codées ; durée probable proposée (« prolongations de 3 min ? ») si ≥ 5 actions et aucune au-delà. Jamais appliquée
+  d'office. `tests/test_overtime_length_notice_p2_292.py` (+2).
 - [x] **P2-808** (passage 421, entrées 1/2) Garde-fou de justesse permanent : un même match tiré au sort, écrit de 11 façons
   (lignes mélangées, un fichier par période / par équipe, archive .zip, JSON, CSV Excel français, intitulés anglais, classeur
   à une ou quatre feuilles, fichier en double, export réimporté), donne exactement les mêmes 4 exports ; et équipes /
