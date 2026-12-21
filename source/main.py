@@ -84,13 +84,14 @@ async def lifespan(app: FastAPI):
     from analysis_product_routes import UPLOAD_DIR as videos
     from services.analysis_resume import resume_in_background
     resume_in_background(videos)  # P1-849 : analyses coupées par l'arrêt du serveur
-    task = None
+    from services.resumable_upload import purge_loop
+    tasks = [asyncio.create_task(purge_loop(videos))]  # P2-853
     if AUTO_REFRESH_OFFICIAL_DATA:
-        task = asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES))
+        tasks.append(asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES)))
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
 
 app = FastAPI(title=APP_NAME, lifespan=lifespan)

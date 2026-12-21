@@ -99,6 +99,28 @@ def _sheet(job_id, match_id, kind, **details):
     return tracked(UPLOAD_DIR, job_id, match_id, kind, **details)
 
 
+def _assembly_target(job_id, match, suffix) -> Path:
+    """P1-852 : fichier assemblé sous un nom neuf, noté dans la fiche AVANT d'être écrit : après un arrêt du serveur, la
+    reprise sait si l'assemblage était fini (c'est la vidéo du match) ou à jeter (fichier partiel de plusieurs Go)."""
+    import uuid
+    from analysis_product_routes import UPLOAD_DIR
+    from services.analysis_resume import note
+    target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts_{uuid.uuid4().hex[:8]}{suffix}"
+    note(UPLOAD_DIR, job_id, target=target.stem, previous=Path(match.video_path or "").name)
+    return target
+
+
+def _assembly_error(exc, what) -> str:
+    """Raison lisible ; une panne imprévue (disque plein…) laissait avant l'analyse « en cours » pour toujours."""
+    from services.upload_guard import DISK_FULL_MESSAGE, is_disk_full
+    from services.video_convert import VideoConvertError
+    from services.video_parts import VideoPartsError
+    if isinstance(exc, (VideoPartsError, VideoConvertError)):
+        return str(exc)
+    print(f"[upload-analysis] {what} : {type(exc).__name__}: {exc}")
+    return DISK_FULL_MESSAGE if is_disk_full(exc) else "le traitement s’est interrompu. Importe de nouveau ces fichiers."
+
+
 def _drop_duplicate_run(match_id, job_id, part_names=()) -> None:
     """Demande arrivée pendant une analyse du même match : son job est retiré (la page résultat continue de suivre
     l'analyse en cours) et ses fichiers de parties, jamais assemblés, supprimés. Rien n'est inventé ni écrasé."""
@@ -159,9 +181,9 @@ def _upload_analysis(match_id, job_id, include_audio):
         job.status, job.message = "running", "Lecture vidéo, score et reconnaissance des actions en cours."
         match.status = "analysis_running"
         db.commit()
-        if not _convert_stored_video(db, match, job, UPLOAD_DIR):
-            return
-        try:
+        try:  # conversion comprise : une panne imprévue y laissait l'analyse « en cours » (P1-852)
+            if not _convert_stored_video(db, match, job, UPLOAD_DIR):
+                return
             run_complete_analysis(db, match, UPLOAD_DIR, EVIDENCE_DIR, include_audio=include_audio)
             job.progress, job.message = 90, "Statistiques enregistrées, préparation des extraits."
             db.commit()
@@ -274,7 +296,8 @@ def upload_parts_background(match_id, job_id, part_names, original_names, includ
 
 def _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio):
     from analysis_product_routes import UPLOAD_DIR
-    from services.video_parts import VideoPartsError, concat_parts
+    from services.analysis_resume import drop_assembly, remove_quietly
+    from services.video_parts import concat_parts
     parts = [UPLOAD_DIR / Path(name).name for name in part_names]
     with SessionLocal() as db:
         match, job = db.get(Match, match_id), db.get(AnalysisJob, job_id)
@@ -284,22 +307,25 @@ def _assemble_then_analyse(match_id, job_id, part_names, original_names, include
         job.message = f"Assemblage des {len(parts)} parties vidéo dans l’ordre importé."
         match.status = "analysis_running"
         db.commit()
-        from services.video_convert import VideoConvertError
+        target = None
         try:
             parts = _convert_parts(parts, db, job)
             suffixes = {p.suffix.lower() for p in parts}
-            target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts{suffixes.pop() if len(suffixes) == 1 else '.mp4'}"
+            target = _assembly_target(job_id, match, suffixes.pop() if len(suffixes) == 1 else ".mp4")
             manifest = concat_parts(parts, target, names=list(original_names))
-        except (VideoPartsError, VideoConvertError) as exc:
-            job.status, job.message = "failed", f"Assemblage impossible : {exc}"[:500]
+            match.video_path = manifest["file"]
+            db.commit()  # AVANT d'effacer les parties : un arrêt entre les deux perdait la vidéo (P1-852)
+        except Exception as exc:
+            db.rollback()
+            job.status, job.message = "failed", f"Assemblage impossible : {_assembly_error(exc, 'assemblage')}"[:500]
             match.status = "analysis_failed"
             db.commit()
+            if target is not None:
+                drop_assembly(UPLOAD_DIR, target.stem)
             return
         finally:
             for part in parts:
-                part.unlink(missing_ok=True)
-        match.video_path = manifest["file"]
-        db.commit()
+                remove_quietly(part)
     upload_analysis_background(match_id, job_id, include_audio)
 
 
@@ -318,15 +344,15 @@ def append_parts_background(match_id, job_id, part_names, original_names, includ
 
 
 def _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position=None):
-    import uuid
     from analysis_product_routes import UPLOAD_DIR
+    from services.analysis_resume import drop_assembly, remove_quietly
     from services.video_parts import VideoPartsError, append_parts, insert_parts, manifest_path
     parts = [UPLOAD_DIR / Path(name).name for name in part_names]
     with SessionLocal() as db:
         match, job = db.get(Match, match_id), db.get(AnalysisJob, job_id)
         if not match or not job:
             for part in parts:
-                part.unlink(missing_ok=True)
+                remove_quietly(part)
             return
         existing = UPLOAD_DIR / Path(match.video_path or "").name
         job.status, job.progress = "running", 2
@@ -336,8 +362,7 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
                        f"Insertion de {n_parts} avant la partie {int(position) + 1} de la vidéo importée.")
         match.status = "analysis_running"
         db.commit()
-        target = UPLOAD_DIR / f"u{match.owner_id}_t{match.team_id}_m{match.id}_parts_{uuid.uuid4().hex[:8]}.mp4"
-        from services.video_convert import VideoConvertError
+        target = _assembly_target(job_id, match, ".mp4")
         try:
             if not match.video_path or not existing.is_file():
                 raise VideoPartsError("la vidéo déjà importée est introuvable.")
@@ -346,31 +371,36 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
                 manifest = append_parts(existing, parts, target, names=list(original_names))
             else:
                 manifest = insert_parts(existing, parts, target, names=list(original_names), position=int(position))
-        except (VideoPartsError, VideoConvertError) as exc:
+            match.video_path = manifest["file"]
+            shifted = _shift_after_insertion(db, match, manifest) if position is not None else ""
+            # Un suivi vidéo déjà calculé ne couvre que l'ancienne vidéo : il n'est plus présenté comme celui du match
+            # entier (distances partielles), il faut le relancer.
+            from match_stats_models import MatchTracking
+            tracking = db.scalar(select(MatchTracking).where(MatchTracking.match_id == match.id))
+            if tracking and tracking.status in {"done", "failed"}:
+                tracking.status, tracking.progress = "calibrated", 0
+                tracking.message = "Vidéo complétée par de nouvelles parties : relancer le suivi pour couvrir le match entier."
+            if shifted:
+                job.message = shifted[:500]
+            # P1-852 : vidéo du match, instants décalés et suivi enregistrés ensemble, AVANT d'effacer l'ancienne vidéo et
+            # les nouvelles parties. Avant, un arrêt entre les deux perdait la vidéo entière du match.
+            db.commit()
+        except Exception as exc:
+            db.rollback()
             job.status = "failed"
-            job.message = f"Ajout impossible : {exc} La vidéo déjà importée est conservée telle quelle."[:500]
+            job.message = (f"Ajout impossible : {_assembly_error(exc, 'ajout de parties')} "
+                           "La vidéo déjà importée est conservée telle quelle.")[:500]
             match.status = "analysis_failed"
             db.commit()
+            drop_assembly(UPLOAD_DIR, target.stem)
             return
         finally:
             for part in parts:
-                part.unlink(missing_ok=True)
+                remove_quietly(part)
         written = UPLOAD_DIR / manifest["file"]
         if written.resolve() != existing.resolve():
-            existing.unlink(missing_ok=True)
-            manifest_path(existing).unlink(missing_ok=True)
-        match.video_path = manifest["file"]
-        shifted = _shift_after_insertion(db, match, manifest) if position is not None else ""
-        # Un suivi vidéo déjà calculé ne couvre que l'ancienne vidéo : il n'est plus présenté comme celui du match
-        # entier (distances partielles), il faut le relancer.
-        from match_stats_models import MatchTracking
-        tracking = db.scalar(select(MatchTracking).where(MatchTracking.match_id == match.id))
-        if tracking and tracking.status in {"done", "failed"}:
-            tracking.status, tracking.progress = "calibrated", 0
-            tracking.message = "Vidéo complétée par de nouvelles parties : relancer le suivi pour couvrir le match entier."
-        if shifted:
-            job.message = shifted[:500]
-        db.commit()
+            remove_quietly(existing)
+            remove_quietly(manifest_path(existing))
     upload_analysis_background(match_id, job_id, include_audio)
 
 

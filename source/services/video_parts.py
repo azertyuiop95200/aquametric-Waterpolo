@@ -207,7 +207,7 @@ def _reencode_one_by_one(inputs: list[str], video_chains: list[str], audio_chain
     parties. Son intermédiaire non compressé : aucun silence d'amorce AAC ajouté à chaque jonction."""
     ffmpeg = _ffmpeg()
     light = ["-filter_complex_threads", "1", "-threads", "1"]  # avant -i : fils du décodeur
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=f"{target.stem}_tmp") as tmp:
         lines = []
         for k, chain in enumerate(video_chains):
             index = int(re.match(r"\[(\d+):", chain).group(1))
@@ -411,7 +411,7 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
     ffmpeg = _ffmpeg()
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=f"{target.stem}_tmp") as tmp:
         listing = Path(tmp) / "parts.txt"
         listing.write_text("".join("file '" + str(p.resolve()).replace("'", "'\\''") + "'\n" for p in parts),
                            encoding="utf-8")

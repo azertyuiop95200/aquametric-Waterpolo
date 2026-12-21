@@ -7,12 +7,16 @@ effacée à la fin. Au démarrage, les fiches laissées par un autre processus s
 
 - La fiche est « touchée » toutes les 15 s par le processus qui travaille : une fiche récente n'est jamais reprise (deux
   serveurs sur le même disque pendant un déploiement).
+- P1-852 : ``target`` / ``previous`` = fichier assemblé en cours d'écriture et vidéo qu'il remplace, notés avant
+  l'assemblage : fini, rien n'est assemblé une seconde fois ; coupé, le fichier partiel est effacé.
 - Analyse qui tuait le serveur à chaque fois : reprise 2 fois au plus, puis échec expliqué.
 """
 from __future__ import annotations
 
+import glob
 import json
 import os
+import shutil
 import threading
 import time
 import uuid
@@ -80,6 +84,35 @@ def tracked(upload_dir: Path, job_id: int, match_id: int, kind: str, **details):
         path.unlink(missing_ok=True)
 
 
+def note(upload_dir: Path, job_id: int, **details) -> None:
+    """Complète la fiche d'une analyse en cours (sans fiche, rien : l'analyse n'est alors simplement pas reprise)."""
+    path = _sheet(upload_dir, job_id)
+    data = _load(path)
+    if data:
+        try:
+            _save(path, {**data, **details})
+        except OSError as exc:
+            print(f"[analysis-resume] fiche du job {job_id} non complétée : {type(exc).__name__}: {exc}")
+
+
+def remove_quietly(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:  # Windows : encore ouvert par un ffmpeg qui a survécu au logiciel
+        pass
+
+
+def drop_assembly(upload_dir: Path, target: str) -> None:
+    """Efface un assemblage jamais terminé : fichier, manifeste et dossier de segments, tous préfixés par ce nom unique."""
+    if "_parts_" not in (target or "") or Path(target).name != target:
+        return
+    for path in Path(upload_dir).glob(f"{glob.escape(target)}*"):
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            remove_quietly(path)
+
+
 def left_behind(upload_dir: Path) -> list[Path]:
     """Fiches écrites par un autre processus, de la plus ancienne analyse à la plus récente."""
     rows = [(data.get("job_id"), path) for path in _folder(upload_dir).glob("*_*.json")
@@ -96,7 +129,7 @@ def surviving(upload_dir: Path, name: str) -> str:
     if path.is_file():
         for partial in converted:  # conversion coupée au milieu : recommencée depuis l'original
             if partial != path:
-                partial.unlink(missing_ok=True)
+                remove_quietly(partial)
         return path.name
     return next((c.name for c in converted if c.is_file()), "")
 
@@ -175,16 +208,23 @@ def _resume(upload_dir: Path, path: Path):
     if sheet.get("kind") == "capture":
         return _resume_capture(path, sheet)
     names = [str(n) for n in sheet.get("parts") or []]
+    target = str(sheet.get("target") or "")
 
-    def drop():
+    def drop(assembled=False):
         for name in names:
-            (Path(upload_dir) / Path(name).name).unlink(missing_ok=True)
+            while left := surviving(upload_dir, name):  # l'original, ou sa conversion terminée
+                remove_quietly(Path(upload_dir) / left)
+                if (Path(upload_dir) / left).exists():
+                    break
+        if not assembled:
+            drop_assembly(upload_dir, target)
         path.unlink(missing_ok=True)
     with SessionLocal() as db:
         job = db.get(AnalysisJob, sheet.get("job_id") or 0)
         match = db.get(Match, sheet.get("match_id") or 0)
+        assembled = bool(target) and match is not None and Path(match.video_path or "").stem == target
         if job is None or match is None or job.match_id != match.id or job.status not in {"queued", "running"}:
-            drop()
+            drop(assembled)
             return None
         started = job.status == "running"
         resumes = int(sheet.get("resumes") or 0) + (1 if started else 0)  # en attente : pas elle qui a arrêté le serveur
@@ -192,10 +232,20 @@ def _resume(upload_dir: Path, path: Path):
             _fail(db, job, match, "Le serveur s’est arrêté plusieurs fois pendant cette analyse (mémoire insuffisante pour cette "
                                   "vidéo ?). Les données déjà enregistrées restent disponibles. Exporte la vidéo en 720p ou "
                                   "importe-la en plusieurs parties, puis relance l’analyse.")
-            drop()
+            drop(assembled)
             return None
         kind, audio = sheet.get("kind"), bool(sheet.get("audio", True))
         args = (match.id, job.id)
+        if assembled and kind in {"parts", "append"}:  # arrêté entre l'enregistrement de la vidéo et le ménage
+            previous = Path(str(sheet.get("previous") or "")).name
+            if previous and previous != match.video_path:
+                from services.video_parts import manifest_path
+                remove_quietly(Path(upload_dir) / previous)
+                remove_quietly(manifest_path(Path(upload_dir) / previous))
+            drop(assembled)
+            kind = "analysis"
+        elif target:
+            drop_assembly(upload_dir, target)
         if kind in {"parts", "append"}:
             present = [surviving(upload_dir, name) for name in names]
             if names and all(present):
@@ -215,7 +265,7 @@ def _resume(upload_dir: Path, path: Path):
             current = surviving(upload_dir, match.video_path or "")
             if not current:
                 _fail(db, job, match, "Le serveur a redémarré et le fichier vidéo n’y est plus : importe-le de nouveau.")
-                drop()
+                drop(assembled)
                 return None
             match.video_path = current
             work = (routes.upload_analysis_background, (*args, audio))

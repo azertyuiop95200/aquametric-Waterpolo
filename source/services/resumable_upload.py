@@ -72,6 +72,18 @@ def purge(upload_dir: Path, now: float | None = None) -> int:
     return removed
 
 
+async def purge_loop(upload_dir: Path, every_s: float = 3600) -> None:
+    """P2-853 : ménage au démarrage puis chaque heure. Avant, un envoi abandonné (jusqu'à 24 fichiers de 1 Go) restait
+    sur le disque tant que personne ne commençait un AUTRE envoi par morceaux."""
+    import asyncio
+    while True:
+        try:
+            await asyncio.to_thread(purge, upload_dir)
+        except Exception as exc:
+            print(f"[envois] ménage impossible : {type(exc).__name__}: {exc}")
+        await asyncio.sleep(every_s)
+
+
 def _pending(upload_dir: Path, user_id: int) -> list[tuple[float, Path, int]]:
     """(dernière activité, fichier, octets encore attendus) des envois du compte, du plus ancien au plus récent."""
     rows = []
