@@ -2506,7 +2506,9 @@ _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_
 
 # P2-241 : « Side » (équipe) et « Play type » (action) traités aussi en dernier : jamais à la place d'une vraie colonne
 # « Team » / « Action » du même fichier (un « Side » gauche/droite reste alors « colonne non lue »).
-_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club', 'side', 'team_side', 'play_type')
+_COLOUR_HEADERS = ('couleur', 'couleurs', 'couleur_bonnet', 'couleur_du_bonnet', 'couleur_de_bonnet', 'couleur_des_bonnets', 'bonnet_couleur', 'cap_color', 'cap_colour')
+_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club', 'side', 'team_side', 'play_type') + _COLOUR_HEADERS  # P2-951 : « Blanc / Bleu »
+HEADER_SYNONYMS.update({h: 'equipe' for h in _COLOUR_HEADERS})
 
 
 _CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
@@ -3421,7 +3423,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         text = journal_layout.normalize(journal_layout.split_period_clock(text), bool(default_period), time_kind)
         if default_type:
             text = journal_layout.named_action(text, default_type, time_kind)
-        text = journal_layout.counted(text, time_kind, said)
+        text = journal_layout.score_pair(journal_layout.counted(text, time_kind, said), time_kind, aliases)
         text = text if default_period else journal_layout.match_elapsed(text, time_kind, period_s, said)
         if label:  # P1-925 : « 5 Ana.csv »
             from analytics import player_file
@@ -3600,6 +3602,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             hint = (" (totaux par période et par équipe (buts, tirs…) : ce n'est pas un fichier action par action ; "
                     "l'application importe les actions datées (période, chrono, équipe, type) ou une feuille de totaux "
                     "par joueuse (une ligne par joueuse : équipe, bonnet, buts, tirs…))")
+        if 'periode' in missing and not hint and {'mi_temps', 'mi-temps', 'mitemps', 'mt', 'half'} & set(keys):  # P2-949
+            hint = (" (la mi-temps ne dit pas le quart : ajouter une colonne « quart » de 1 à 4 ; ou retirer la colonne de temps pour que les actions soient "
+                    "comptées sans être datées)")
         if missing == ['equipe'] and not hint:
             # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
             hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "

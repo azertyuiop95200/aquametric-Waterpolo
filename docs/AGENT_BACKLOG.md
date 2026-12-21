@@ -266,9 +266,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P0-945 CLASSEUR « JOUEUSES » + « BILAN » OU « INFOS » : REFUSÉ EN ENTIER** (passage 438, entrée 1) dès qu'aucun onglet ne portait d'actions datées. Chaque onglet lisible
   est lu à sa façon, les autres sont nommés. Notes tapées dans une seule colonne Excel : lues (P2-936). `bundle.unpack`.
 - [x] **P1-947** Deux fichiers sans temps notant les mêmes actions : comptées deux fois sans un mot. Dit (rien n'est retiré).
-- [ ] **P2-948** Classeur ou fichiers de feuilles par joueuse de DEUX matchs (« Match Cherbourg », « Match Lille ») : seul le 1er est gardé, les lignes de l'autre sont listées
-  comme contradictoires. Refuser avec la raison, comme P0-932.
-- [ ] **P2-949** Journal avec une colonne « Mi-temps » (1 / 2) au lieu du quart : refusé (« periode absente »). Au moins dire que la mi-temps ne suffit pas, ou compter sans dater.
+- [x] **P2-948** Feuilles par joueuse de DEUX matchs (fichiers ou onglets) : seule la 1re était gardée, l'autre listée ligne à ligne. Refusées avec la raison dès 4 joueuses
+  contradictoires et la moitié des lignes ; une simple faute de saisie reste listée comme avant.
+- [x] **P2-949** Journal avec « Mi-temps » au lieu du quart : le refus dit maintenant pourquoi et quoi faire (la mi-temps ne donne pas le quart).
+- [x] **P2-950** Score courant en deux colonnes (« Score A ; Score B ») : contrôlé contre les buts codés (un but manquant est signalé). `journal_layout.score_pair`.
+- [x] **P2-951** Colonne « Couleur » (« Blanc / Bleu ») sans colonne équipe : lue comme l'équipe, avec la couleur de bonnet déclarée.
 - [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
   Cherbourg » : titre non reconnu, donc ses joueuses et ses buts allaient à la PREMIÈRE équipe, sans un mot. Ces titres sont lus ; un titre vraiment inconnu fait refuser son bloc avec
   la raison. `box_score._title_words_team`. Tests P0-918 à P1-921 : `tests/test_teams_and_files_p0_918.py`.

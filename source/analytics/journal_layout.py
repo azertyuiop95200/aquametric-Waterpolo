@@ -386,3 +386,36 @@ def match_elapsed(text, time_kind=None, period_s=None, said=None):
         said.append(f"temps écoulé depuis le début du match (jusqu'à {max(times) // 60}:{max(times) % 60:02d}) : ramené à chaque quart de {length // 60}:{length % 60:02d}"
                     + ('' if col is not None else ', quart déduit de ce temps — à vérifier'))
     return _csv(table, delimiter)
+
+
+def score_pair(text, time_kind=None, aliases=None):
+    """P2-950 : score courant en DEUX colonnes (« Score A ; Score B », « Score Granville ; Score Cherbourg ») -> une colonne « score », contrôlée contre les
+    buts codés. Avant : « colonnes non lues », un but manquant n'était pas signalé."""
+    from analytics.app_bridge import SCORE_COLUMNS, _canon_header, _norm_name
+    from analytics.team_layout import side
+    table, delimiter = _table(text)
+    head, kinds = _header(table, time_kind) if table else (None, {})
+    if head is None or {_canon_header(c) for c in table[head]} & set(SCORE_COLUMNS):
+        return text
+    found = {}
+    for j, name in enumerate(table[head]):
+        words = re.split(r'[\s_\-]+', _norm_name(name))
+        if kinds.get(j) in ('periode', 'chrono', 'equipe', 'type', 'joueur') or not {'score', 'marque'} & set(words):
+            continue
+        rest = ' '.join(w for w in words if w not in ('score', 'marque', 'equipe', 'team', 'de', 'du', 'courant'))
+        order = side(rest, aliases) or {'home': 'A', 'domicile': 'A', 'local': 'A', 'away': 'B', 'exterieur': 'B', 'visiteur': 'B', '1': 'A', '2': 'B'}.get(rest)
+        if not order or order in found:
+            return text
+        found[order] = j
+    if set(found) != {'A', 'B'}:
+        return text
+    a, b = found['A'], found['B']
+    body = [r for r in table[head + 1:] if r != table[head] and max(a, b) < len(r)]
+    if not body or not all(re.fullmatch(r'\d{1,2}|', r[j].strip()) for r in body for j in (a, b)):
+        return text
+    title = list(table[head])
+    for i, r in enumerate(table):
+        if i >= head and max(a, b) < len(r):
+            r[a] = 'score' if r == title or i == head else f'{r[a].strip()}-{r[b].strip()}' if r[a].strip() and r[b].strip() else ''
+            r[b] = ''
+    return _csv(table, delimiter)

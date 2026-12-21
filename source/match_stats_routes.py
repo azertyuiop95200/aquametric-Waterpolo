@@ -1973,6 +1973,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     from analytics.structured import flatten_unread
     sources = flatten_unread(sources, aliases)  # P1-927 : JSON / XML rangés (équipes > joueuses, quarts > actions…)
     from analytics import bundle
+    from analytics.app_bridge import BOX_CLASH_MARKER
     bundle_notes: list[str] = []
     if not declared_periods and not any((n or "").strip() for n in (fichiers_inverses if isinstance(fichiers_inverses, (list, tuple)) else [])):
         sources = bundle.prepare(sources, aliases, bundle_notes, time_column)  # P0-944 / P1-945 : mi-temps, onglets d'un classeur
@@ -2150,6 +2151,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         try:
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
                                                          names=box_names, file_team=file_team, warnings=box_warnings)
+            clashes = [e for e in box_errors if BOX_CLASH_MARKER in e]
+            if not existing_box and len(box_files) > 1 and len(clashes) >= 4 and 2 * len(clashes) >= len(box_rows):
+                # P2-948 : deux matchs (ou deux périodes) : garder la 1re feuille en ignorant l'autre donnerait un faux match
+                raise HTTPException(400, detail=(f"Feuilles par joueuse contradictoires ({', '.join(n for n, _ in box_files)[:200]}) : {len(clashes)} joueuses y ont des valeurs "
+                                                 "différentes — plusieurs matchs, ou une feuille par période ? Rien n'est additionné ni choisi : importer un match à la fois, "
+                                                 "ou les quatre quarts / les deux mi-temps (noms Q1 à Q4, MT1 et MT2). " + " · ".join(clashes[:2]))[:1500])
             box_errors = box_period_errors + box_errors
             if untimed:
                 box_ignored = untimed["colonnes"] + box_ignored

@@ -159,3 +159,21 @@ def test_staff_line_is_not_a_player():
     text = 'Équipe;Bonnet;Nom;Buts;Tirs\nGranville;5;Ana;3;5\nGranville;;Coach Paul;0;0\nGranville;;Entraîneur : Marie;;\nGranville;;Kinesa Trainerova;0;1\nCherbourg;4;Eva;1;2\n'
     rows, errors = box_score.parse_files([('s.csv', text)], ALIASES)
     assert not errors and [r['nom'] for r in rows] == ['Ana', 'Kinesa Trainerova', 'Eva']
+
+
+@pytest.mark.parametrize('a, b', [('Score A', 'Score B'), ('Score Granville', 'Score Cherbourg'), ('score_home', 'score_away')])
+def test_running_score_in_two_columns_is_checked(a, b):
+    head = f'Quart;Chrono;Équipe;Bonnet;Action;{a};{b}\n1;7:00;Granville;5;But;1;0\n1;6:00;Cherbourg;4;But;1;1\n'
+    assert not _merge(head)[2]
+    rows, errors, said = _merge(head + '1;5:00;Granville;5;But;3;1\n')
+    assert len(rows) == 3 and not errors and any(s.startswith('colonne score') for s in said)
+
+
+def test_cap_colour_as_team_and_half_instead_of_quarter():
+    colour = 'Quart;Chrono;Couleur;Bonnet;Action\n1;7:00;Blanc;5;But\n1;6:00;Bleu;4;But\n'
+    rows, errors, _d = merge_csv_files([('j.csv', colour)], aliases=team_aliases('Granville', 'Cherbourg', 'blanc'))[1:]
+    assert not errors and sorted(e['equipe'] for e in rows) == ['A', 'B']
+    assert not _merge(colour)[0] and 'Notre équipe' in _merge(colour)[1][0]  # couleur portée : à déclarer
+    both = _merge('Quart;Chrono;Équipe;Couleur;Bonnet;Action\n1;7:00;Granville;Blanc;5;But\n')
+    assert len(both[0]) == 1 and not both[1]
+    assert 'mi-temps ne dit pas le quart' in _merge('Mi-temps;Chrono;Équipe;Bonnet;Action\n1;7:00;Granville;5;But\n')[1][0]

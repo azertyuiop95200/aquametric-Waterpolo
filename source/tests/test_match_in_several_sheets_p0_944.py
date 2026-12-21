@@ -120,3 +120,13 @@ def test_same_match_noted_twice_without_time():
     bare = 'Équipe;Bonnet;Action\nGranville;5;But\nCherbourg;4;But\n'
     for files in ([('a.csv', text), ('b.csv', other)], [('Q1.csv', bare), ('Q2.csv', bare)]):
         assert not any('deux fois' in n for n in untimed_journal.read(files, ALIASES)['notes'])
+
+
+def test_player_sheets_of_two_matches_are_refused(client):
+    def sheet(shift):
+        return 'Équipe;Bonnet;Buts;Tirs\n' + ''.join(f'Granville;{c};{(c + shift) % 4};9\n' for c in range(2, 9)) + 'Cherbourg;4;1;2\n'
+    for files in ([('a.csv', sheet(0)), ('b.csv', sheet(1))], [('s.xlsx', _book(**{'Match Cherbourg': sheet(0), 'Match Lille': sheet(1)}))]):
+        found, why = _import(client, files)
+        assert found is None and 'plusieurs matchs' in why
+    one_slip = sheet(0).replace('Granville;2;2;9', 'Granville;2;3;9')
+    assert _players(_import(client, [('a.csv', sheet(0)), ('b.csv', one_slip)])[0])['A', '2'] == ('2', '9')
