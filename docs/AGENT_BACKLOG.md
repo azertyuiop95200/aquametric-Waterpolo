@@ -259,6 +259,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-940 / P1-941 « MINUTE » ENTIÈRE, OU TEMPS VIDÉO SEUL (export Sportscode / Nacsport compris)** : fichier refusé, buts compris. Actions COMPTÉES comme un journal sans temps
   (P0-926), jamais datées, avec la marche à suivre ; si le tableau a été lu dans la vidéo, elles restent datées comme avant. `untimed_journal.read(loose=…)`.
 - [x] **P1-943** « Coach Paul ; 0 ; 0 » dans une feuille de totaux : comptée comme une joueuse. Ignorée si elle ne porte aucune statistique.
+- [x] **P0-944 UN MATCH EN DEUX MI-TEMPS OU QUATRE QUARTS, UN FICHIER (OU ONGLET) CHACUN** (passage 438, entrée 2) « MT1 » + « MT2 » : feuilles par joueuse = 1re mi-temps prise
+  pour le match ; tableaux d'équipes refusés ; journaux dont la 2e mi-temps recompte ses quarts à 1 : buts jetés comme doublons. « Q1.csv » … « Q4.csv » de totaux : le 1er
+  quart pris pour le match (équipes au même score : sans un mot). Additionnés ; quart manquant : refusé pour les équipes. `analytics/bundle.py`,
+  `box_score.sum_halves`, `tests/test_match_in_several_sheets_p0_944.py`.
+- [x] **P0-945 CLASSEUR « JOUEUSES » + « BILAN » OU « INFOS » : REFUSÉ EN ENTIER** (passage 438, entrée 1) dès qu'aucun onglet ne portait d'actions datées. Chaque onglet lisible
+  est lu à sa façon, les autres sont nommés. Notes tapées dans une seule colonne Excel : lues (P2-936). `bundle.unpack`.
+- [x] **P1-947** Deux fichiers sans temps notant les mêmes actions : comptées deux fois sans un mot. Dit (rien n'est retiré).
+- [ ] **P2-948** Classeur ou fichiers de feuilles par joueuse de DEUX matchs (« Match Cherbourg », « Match Lille ») : seul le 1er est gardé, les lignes de l'autre sont listées
+  comme contradictoires. Refuser avec la raison, comme P0-932.
+- [ ] **P2-949** Journal avec une colonne « Mi-temps » (1 / 2) au lieu du quart : refusé (« periode absente »). Au moins dire que la mi-temps ne suffit pas, ou compter sans dater.
 - [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
   Cherbourg » : titre non reconnu, donc ses joueuses et ses buts allaient à la PREMIÈRE équipe, sans un mot. Ces titres sont lus ; un titre vraiment inconnu fait refuser son bloc avec
   la raison. `box_score._title_words_team`. Tests P0-918 à P1-921 : `tests/test_teams_and_files_p0_918.py`.

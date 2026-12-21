@@ -1656,7 +1656,19 @@ def _total_row_gaps(label, file_totals, file_read, names=None):
 _PERIOD_NAMES = {1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4', 5: 'Prolongation 1', 6: 'Prolongation 2'}
 
 
-def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_zero=False):
+def sum_halves(declared, aliases=None, names=None, file_team=None, absent_is_zero=False):
+    """P0-944 : feuilles par joueuse des DEUX mi-temps -> somme, mêmes règles que ``sum_periods`` (rien n'est compté 0 sans le dire)."""
+    rows, errors, unread = sum_periods(declared, aliases, names, file_team, absent_is_zero, need=(1, 2))
+
+    def said(line):
+        return re.sub(r'\bP([12])\b', lambda m: '1re mi-temps' if m.group(1) == '1' else '2e mi-temps', line)
+    for r in rows or ():
+        for s in FOUL_PERIODS:
+            r.pop(s, None)
+    return rows, [said(e) for e in errors], [said(u) for u in unread]
+
+
+def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_zero=False, need=(1, 2, 3, 4)):
     """P2-516 : feuilles de totaux PAR JOUEUSE d'une seule période DÉCLARÉE (un fichier par période) -> (lignes du match,
     erreurs, non additionnés) ou (None, [raison], []).
 
@@ -1674,7 +1686,7 @@ def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_ze
     by_period = {}
     for name, p, text in declared:
         by_period.setdefault(p, []).append((name, text))
-    missing = [_PERIOD_NAMES[p] for p in (1, 2, 3, 4) if p not in by_period]
+    missing = [_PERIOD_NAMES[p] for p in need if p not in by_period]
     if 6 in by_period and 5 not in by_period:
         missing.append(_PERIOD_NAMES[5])
     if missing:

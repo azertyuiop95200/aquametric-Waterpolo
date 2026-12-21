@@ -4901,11 +4901,13 @@ def box_sheets_needing_period(files, aliases=None, declared=None):
     dont les lignes se contredisent d'un fichier à l'autre (même joueuse, même colonne, valeurs différentes) : l'import
     ignorerait ces lignes. Même tri et même lecture que l'import (``_box_sheets_for_questions``, ``box_score.parse_files``)
     ; rien n'est additionné ni choisi : seule la question de la période est posée. Moins de 2 fichiers : rien."""
+    from analytics.bundle import half_pairs
     declared = declared or {}
     named = []
+    halves = half_pairs([str(name or 'fichier') for name, _ in files or ()]) if not declared else {}
     for name, raw in files or ():
         label = str(name or 'fichier')
-        if label in declared:
+        if label in declared or label in halves:
             continue
         sheets, _ = _box_sheets_for_questions(label, raw, aliases)
         if sheets:

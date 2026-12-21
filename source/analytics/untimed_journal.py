@@ -226,6 +226,27 @@ def _join_mirrors(rows):
                  "peut-être une action déjà écrite ailleurs dans la liste : comptée à part, à vérifier"] if doubt else []
 
 
+def _same_actions(sources, aliases, file_team):
+    """P1-947 : deux fichiers sans temps qui notent en grande partie les mêmes actions (deux observatrices) : comptées deux fois, dit. Un fichier par quart, par
+    mi-temps ou par équipe n'est pas concerné."""
+    from collections import Counter
+    from analytics.app_bridge import merge_csv_files, period_from_name
+    from analytics.bundle import half_of
+    seen, out = [], []
+    for label, text in sources:
+        if period_from_name(label) or half_of(label)[0]:
+            continue
+        rows = merge_csv_files([(label, text)], aliases=aliases, file_team=file_team, period_s=_MAX_ROWS)[1]
+        keys = Counter((e['periode'], e['equipe'], e.get('joueur') or e.get('nom') or '', e['type'], e.get('issue') or '') for e in rows)
+        for other, found in seen:
+            common = sum((keys & found).values())
+            if common >= 2 and 2 * common >= min(sum(keys.values()), sum(found.values())):
+                out.append(f"« {other[:40]} » et « {label[:40]} » notent {common} actions identiques (quart, équipe, joueuse, action) : comptées deux fois — si c'est le "
+                           "même match noté par deux personnes, n'importer qu'un des deux fichiers")
+        seen.append((label, keys))
+    return out
+
+
 def read(files, aliases=None, file_team=None, loose=()):
     """-> None (pas un journal sans temps) ou {'joueuses': feuille CSV ou '', 'equipes': tableau d'équipes ou None, 'actions': n,
     'erreurs': [...], 'notes': [...]}. Mêmes refus de ligne que l'import habituel."""
@@ -281,7 +302,7 @@ def read(files, aliases=None, file_team=None, loose=()):
     elif 'minute' in left_out:
         why, how = "colonne « Minute » en minutes entières, trop peu précise pour placer une action", "ajouter"
     out['notes'].append(f"{why} : {n} action{'s' if n > 1 else ''} comptée{'s' if n > 1 else ''} par joueuse et par équipe, aucune datée — {how} une colonne « chrono » (temps restant au tableau) pour la chronologie, les supériorités et les séquences")
-    out['notes'] += doubts
+    out['notes'] += (_same_actions(sources, aliases, file_team) if 1 < len(sources) <= 12 else []) + doubts
     unnamed = sum(not e.get('joueur') and not e.get('nom') for e in goals)
     if unnamed:
         out['notes'].append(f"{unnamed} but{'s' if unnamed > 1 else ''} sans joueuse : dans le score de l'équipe, dans aucune ligne de joueuse")
