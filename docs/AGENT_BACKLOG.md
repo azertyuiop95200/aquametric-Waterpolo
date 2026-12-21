@@ -207,6 +207,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-837** (passage 425, entrées 1/2/3, moteur du site en 720p) « 0 » isolé entre deux textes jamais détecté (« ROUEN 0 Q1 7:59
+  NICE ») : ni 0–0 ni 1–0 lus au début, donc premier but perdu ou fenêtre trop large. `_onnx_with_rescale` relit l'image à une autre
+  échelle si les deux équipes et un chrono / une période sont lus avec moins de deux nombres ; retenu seulement avec même période,
+  même chrono et nombre déjà lu présent. Aussi : « OUENO » (nom coupé + 0), « O-ONICE », « NICEQ3 » sans chrono. Banc 1280 :
+  mid / two / light / alpha / cntr 100 % des scores, 0 faux. RESTE : texte sans plaque sur un public (chrono 0/20) ; « Q2 » lu « 02 »
+  sans chrono (non deviné). `tests/test_isolated_zero_rescale_p1_837.py` (15).
 - [x] **P1-836** (passage 425, entrées 1/2/3, lecture du tableau) Bandeau d'une ligne plus long que chaque zone candidate (« ROUEN 1 - 0
   NICE   2ND QUARTER 4:11 », « … 1ÈRE PÉRIODE 4:11 ») : score dans une zone, chrono dans l'autre → AUCUN score de toute la vidéo
   (donc aucun but proposé). `scoreboard_ocr._joined_band` relit les deux zones d'un seul tenant ; retenu seulement si la lecture
@@ -3755,6 +3761,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-838** (passage 425, entrées 1/2/3) Chronologie unifiée : colonne « Temps de jeu » vide pour les buts candidats alors que le
+  tableau était lu. `analysis_result_clean_v2._add_board_clock` : « P1 0:50 (tableau) » avec les règles strictes de l'import
+  (`scoreboard_clock.clock_at`), sinon vide ; lectures d'une ancienne vidéo ignorées. Parcours réel : 3 buts sur 3 au chrono exact.
+  `tests/test_candidate_board_clock_p2_838.py` (4).
 - [x] **P2-830** (passage 423, entrées 1/2 « fichier vidéo ») Début de période : première lecture du tableau qui la montrait, donc
   jusqu'à ~50 s trop tard sur un match entier (seuls les changements de SCORE étaient affinés, P2-541) : une action du début de
   Q3 était rangée en Q2. `scoreboard_refine.refine_period_changes` : même dichotomie (18 lectures réelles au plus). Vidéo de
@@ -14097,3 +14107,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de
   la capture YouTube sous 512 Mo ; « NICEQ2 » en fin de bandeau sans chrono (non lu) ; tableau semi-transparent, 0 isolé en 720p.
+
+
+### 2026-12-21 ~04:40–05:50 UTC (passage 425)
+- Audit : CI de main verte (d056c94). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Angle : banc du tableau élargi de 13 à 25 présentations (période en toutes lettres, chrono absent, dixièmes, fond semi-transparent,
+  noms longs…) avec RapidOCR, moteur du site. Semi-transparent, dixièmes, noms longs : déjà bons. Défauts IMPORTANTS trouvés :
+  **P1-835** « PÉRIODE 1 » / « QUART-TEMPS » (écriture française la plus courante), **P1-836** bandeau long, **P1-837** 0 isolé.
+- **P2-838** temps de jeu des candidats, trouvé en relisant la page résultat du parcours réel.
+- Parcours réel (vidéo synthétique 720p de 3 min, « 1ÈRE PÉRIODE m:ss », RapidOCR, formulaire → page résultat) : 3 buts sur 3, aucun
+  faux, fenêtres de 3 s (22 s pour le premier but avant ce passage), Q1 → Q2 exact (toujours « à vérifier »).
+- Tests : 48 ajoutés (3 fichiers). CI GitHub VERTE sur `agent/p1-835` puis sur la branche finale avant l'avance de main.
+- Méthode : une suite complète locale en parallèle ralentit tout (2 cœurs) : préférer la CI de branche.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : banc
+  RapidOCR à deux lignes avec « PÉRIODE » en dessous, noms de clubs à chiffres, mémoire de la capture YouTube sous 512 Mo.

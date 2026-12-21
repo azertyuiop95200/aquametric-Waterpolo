@@ -336,6 +336,26 @@ def _linked_auto_actions(db: Session | None, match) -> list[dict]:
         return []
 
 
+def _add_board_clock(timeline: dict, automatic: dict) -> None:
+    """P2-838 : temps de jeu des lignes repérées sur la vidéo (candidats, événements vérifiés), lu au tableau à cet instant.
+
+    La colonne restait vide alors que le tableau était lu juste avant et juste après. Mêmes règles strictes que l'import
+    (`analytics.scoreboard_clock.clock_at`) : lectures cohérentes de part et d'autre, sinon la case reste vide. La provenance
+    est écrite ; une ligne codée garde le temps de la personne qui a codé. Lectures d'une ancienne vidéo jamais utilisées."""
+    if automatic.get("stale_source"):
+        return
+    from analytics.scoreboard_clock import clock_at, clock_label, usable_readings
+    readings = usable_readings(automatic.get("observations"))
+    if not readings:
+        return
+    for row in timeline["rows"]:
+        if row.get("match_time") or row.get("second") is None:
+            continue
+        period, clock, _reason = clock_at(row["second"], readings)
+        if period is not None:
+            row["match_time"] = f"P{period} {clock_label(clock)} (tableau)"
+
+
 def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | None = None, match=None) -> dict:
     """Chronologie unique (codé / vérifié / candidat à vérifier), triée par instant vidéo."""
     from services.unified_timeline import unified_timeline
@@ -348,6 +368,7 @@ def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | 
         video_actions=(snapshot.get("video_actions") or {}).get("events"),
         names=stats_summary.get("names"),
     )
+    _add_board_clock(timeline, snapshot.get("automatic") or {})
     # P2-246 : vidéo assemblée depuis plusieurs fichiers — chaque ligne placée indique aussi le fichier d'origine et
     # l'instant dans ce fichier (comme les candidats et extraits, P2-224). Une ligne sans instant reste sans partie.
     parts = _timeline_parts(db, match)
