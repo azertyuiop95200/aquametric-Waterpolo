@@ -33,6 +33,7 @@ from collections import Counter, defaultdict
 from analytics import advanced
 from analytics.csv_safe import unsafe_cell as _unsafe_cell
 from analytics.pool import Pool, SHOT_ZONES
+from analytics.rules import RULES_BEFORE_2025
 
 SUPERIORITY_SITUATIONS = {'superiorite', 'inferiorite'}
 # P1-245 : actions minimales d'une équipe pour conclure que l'autre, sans aucune action, n'a pas été codée.
@@ -91,7 +92,7 @@ TYPE_LABEL = {'possession': 'Possession', 'tir': 'Tir', 'passe': 'Passe', 'duel'
 ISSUE_LABEL = {'but': 'But', 'arret': 'Arrêt', 'hors_cadre': 'Hors cadre', 'contre': 'Contré', 'poteau': 'Poteau',
                'reussie': 'Réussie', 'ratee': 'Ratée', 'gagne': 'Gagné', 'perdu': 'Perdu', 'tir_rate': 'Tir raté',
                'perte': 'Perte de balle', 'exclusion_obtenue': 'Exclusion obtenue', 'penalty_obtenu': 'Penalty obtenu',
-               'fin_30s': 'Fin des 30 s', 'fin_periode': 'Fin de période'}
+               'fin_30s': 'Temps de possession écoulé', 'fin_periode': 'Fin de période'}
 
 
 def coded_label(value, table) -> str:
@@ -514,7 +515,11 @@ def drop_outside_positions(events, pool):
     return out
 
 
-def compute(events, pool=None, team_names=None):
+def compute(events, pool=None, team_names=None, rules=None):
+    """``rules`` (``analytics.rules.rules_for(date du match)``) : durées d'exclusion et de possession de la saison ; absent =
+    règles d'avant juillet 2025 (20 s / 30 s)."""
+    rules = rules or RULES_BEFORE_2025
+    excl_window = rules.exclusion_s
     pool = pool or Pool()
     events, shootout = split_shootout(events)
     coded = events  # positions telles que saisies, pour les contrôles de cohérence
@@ -524,7 +529,7 @@ def compute(events, pool=None, team_names=None):
     goals = [e for e in shots if e['issue'] == 'but']
     periods = sorted({e['periode'] for e in events}) or [1]
     S = dict(noms=names, periodes=periods, equipes={}, joueuses={}, timeline=[], qualite={},
-             tirs_au_but=shootout_summary(shootout))
+             tirs_au_but=shootout_summary(shootout), regles=rules.as_dict())
     # Bornes réelles de chaque période (durée paramétrable) : début, fin en temps écoulé.
     bounds = {}
     for e in events:
@@ -578,7 +583,8 @@ def compute(events, pool=None, team_names=None):
                 continue
             nxt = next((f for f in allposs[i + 1:] if f['periode'] == e['periode']), None)
             end = nxt['t'] if nxt else period_end(e)
-            if 0 < end - e['t'] <= 40:
+            # P1-889 : une exclusion adverse remet le temps de possession à 18 s : attaque de plus de 40 s possible.
+            if 0 < end - e['t'] and end <= advanced.possession_limit(e, events, 40):
                 durs.append(end - e['t'])
         excl_against_opp = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O]
         excl_committed = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == T]
@@ -608,14 +614,14 @@ def compute(events, pool=None, team_names=None):
         # les périodes où les occasions viennent des exclusions (pas de possession 6c5 codée dans la période).
         mu_coded_periods = {e['periode'] for e in mu_poss}
         mu_late = sum(1 for x in excl_against_opp
-                      if x['periode'] not in mu_coded_periods and period_end(x) - x['t'] < EXCLUSION_WINDOW_S)
+                      if x['periode'] not in mu_coded_periods and period_end(x) - x['t'] < excl_window)
         # P1-242 : aucun tir ni possession codé en supériorité / infériorité (colonne situation inutilisée pour les
         # surnombres) mais un but de l'équipe tombe dans les 20 s qui suivent une exclusion adverse : ce but a pu être
         # marqué à 6 contre 5, « 0 but en supériorité » serait affirmé sans preuve -> buts en supériorité inconnus.
         # Sans but dans ces fenêtres, 0 reste exact (pas de but, donc pas de but en surnombre).
         # P1-244 : aucun tir codé du tout (feuille de fautes seule) : buts, donc buts en surnombre, inconnus.
         sup_goals_unknown = (not sup_column_used and not shots) or (not sup_column_used and any(
-            g['situation'] != 'penalty' and any(x['periode'] == g['periode'] and 0 < g['t'] - x['t'] <= EXCLUSION_WINDOW_S
+            g['situation'] != 'penalty' and any(x['periode'] == g['periode'] and 0 < g['t'] - x['t'] <= excl_window
                                                 for x in excl_against_opp) for g in tg))
         # P1-335 : exclusions adverses non codées (une seule équipe en a) et colonne situation inutilisée pour les
         # surnombres : les buts marqués à 6 contre 5 ne peuvent pas être repérés -> inconnus, pas « 0 ».
@@ -623,7 +629,7 @@ def compute(events, pool=None, team_names=None):
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
         md_coded_periods = {e['periode'] for e in md_poss}
         md_late = sum(1 for x in excl_committed
-                      if x['periode'] not in md_coded_periods and period_end(x) - x['t'] < EXCLUSION_WINDOW_S)
+                      if x['periode'] not in md_coded_periods and period_end(x) - x['t'] < excl_window)
         md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                  [e for e in md_poss if e['issue'] == 'but'], cap=opp_goals_by_period)
         md_args = (md_poss, excl_committed,
@@ -855,7 +861,7 @@ def compute(events, pool=None, team_names=None):
     S['meilleure_serie'] = best
     S['deroule_score'] = score_flow(S['timeline'], S.get('bornes_periodes') or {})
     S['apres_temps_mort'] = after_timeouts(events)
-    S['apres_exclusion'] = after_exclusions(events)
+    S['apres_exclusion'] = after_exclusions(events, excl_window)
     S['tirs_joueuse_situation'] = shots_by_player_situation(shots)
     S['tirs_joueuse_zone'] = shots_by_player_zone(shots, pool)
     S['fautes_joueuse_periode'] = fouls_by_player_period(events)
@@ -871,13 +877,13 @@ def compute(events, pool=None, team_names=None):
         # — même règle que « Exclusions adverses suivies d'un but (hors penalty) » ; avant, les deux sections se
         # contredisaient. Pour un penalty concédé, tout but adverse compte (le penalty converti en premier).
         after = [g for g in goals if g['equipe'] == other(e['equipe']) and g['periode'] == e['periode']
-                 and 0 <= g['t'] - e['t'] <= 20 and (e['type'] == 'penalty_concede' or g['situation'] != 'penalty')]
+                 and 0 <= g['t'] - e['t'] <= excl_window and (e['type'] == 'penalty_concede' or g['situation'] != 'penalty')]
         if e['type'] == 'exclusion':
             # P1-215 : un but met fin à l'exclusion (retour de l'exclue) — seul le PREMIER but de la fenêtre compte,
             # comme dans « Exclusions adverses suivies d'un but » (after_exclusions). Avant, un but de l'équipe en
             # infériorité suivi d'un but adverse dans les 20 s donnait « oui » ici et « suivie d'un but encaissé » là.
             first = next((g for g in sorted(goals, key=lambda g: g['t'])
-                          if g['periode'] == e['periode'] and 0 <= g['t'] - e['t'] <= 20 and g['situation'] != 'penalty'),
+                          if g['periode'] == e['periode'] and 0 <= g['t'] - e['t'] <= excl_window and g['situation'] != 'penalty'),
                          None)
             after = [first] if first is not None and first['equipe'] == other(e['equipe']) else []
         S['fautes_graves'].append(dict(t=e['t'], periode=e['periode'], chrono=e['chrono'], equipe=e['equipe'],
@@ -889,7 +895,7 @@ def compute(events, pool=None, team_names=None):
     for k, rec in consistency.personal_fouls(events).items():
         if k in S['joueuses']:
             S['joueuses'][k]['fautes_perso'] = rec['fautes']
-    S['coherence'] = consistency.checks(coded, pool, names, shootout=shootout)
+    S['coherence'] = consistency.checks(coded, pool, names, shootout=shootout, rules=rules)
     # Types d'événements effectivement codés : un type jamais codé est « non codé », pas zéro (rapport, comparatif).
     S['types_codes'] = sorted({e['type'] for e in events})
     # P1-245 : équipe sans AUCUNE action codée alors que l'autre en a (codage de sa seule équipe) : ses buts, tirs et
@@ -1221,8 +1227,8 @@ def after_timeouts(events):
 EXCLUSION_WINDOW_S = 20
 
 
-def after_exclusions(events):
-    """Suite de chaque exclusion temporaire (P2-43) : but marqué / encaissé dans les 20 s de jeu suivantes de la même
+def after_exclusions(events, window_s=EXCLUSION_WINDOW_S):
+    """Suite de chaque exclusion temporaire (P2-43) : but marqué / encaissé dans les 20 s (18 s depuis 2025) de jeu suivantes de la même
     période (durée réglementaire d'une exclusion). Fait chronologique, indépendant de la colonne « situation » : il ne
     prouve pas que le surnombre durait encore (retour anticipé après changement de possession). Par équipe qui
     BÉNÉFICIE de l'exclusion (= adversaire de l'équipe codée) : exclusions, suivies d'un but, suivies d'un but encaissé.
@@ -1239,8 +1245,8 @@ def after_exclusions(events):
         rec['exclusions'] += 1
         # P2-127 : exclusion à moins de 20 s de la fin de la période -> fenêtre d'observation tronquée (la période
         # s'arrête avant) : comptée, mais signalée pour ne pas lire « non suivie d'un but » comme un échec du surnombre.
-        rec['fenetre_incomplete'] += period_end(x) - x['t'] < EXCLUSION_WINDOW_S
-        first = next((g for g in goals if g['periode'] == x['periode'] and 0 <= g['t'] - x['t'] <= EXCLUSION_WINDOW_S), None)
+        rec['fenetre_incomplete'] += period_end(x) - x['t'] < window_s
+        first = next((g for g in goals if g['periode'] == x['periode'] and 0 <= g['t'] - x['t'] <= window_s), None)
         if first is not None:
             rec['suivies_but'] += first['equipe'] == T
             rec['suivies_but_encaisse'] += first['equipe'] != T

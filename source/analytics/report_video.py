@@ -6,6 +6,7 @@ import numpy as np
 
 from analytics.events import SITUATION_LABEL
 from analytics.pool import SHOT_ZONES, Pool
+from analytics.rules import exclusion_s
 
 E = html.escape
 
@@ -330,9 +331,9 @@ def fouls_table(S, video_link=None):
                     f'<td>{("#" + E(f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
                     f'<td>{"oui" if f["but_adverse_20s"] else "non"}</td><td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
-            '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th><th>Vidéo</th>'
+            f'<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ {exclusion_s(S)} s</th><th>Vidéo</th>'
             '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
-            '<p class="sub">« But adverse ≤ 20 s » : but codé de l\'équipe adverse dans les 20 s suivantes de la même période '
+            f'<p class="sub">« But adverse ≤ {exclusion_s(S)} s » : but codé de l\'équipe adverse dans les {exclusion_s(S)} s suivantes de la même période '
             '(durée d\'une exclusion) ; « – » = non codé.</p>')
 
 
@@ -424,7 +425,7 @@ def insights(S, spatial=None):
     diff = (A['exclusions_obtenues'] - B['exclusions_obtenues'])
     if diff:
         lead = A if diff > 0 else B
-        out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre 20 s de jeu à 6 contre 5, principale situation spéciale du jeu.")
+        out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> (+{abs(diff)}) : chaque exclusion offre jusqu'à {exclusion_s(S)} s de jeu à 6 contre 5, principale situation spéciale du jeu.")
     for T in 'AB':
         X = S['equipes'][T]
         if X['buts_periode']:
@@ -585,14 +586,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         import re as _re
         sym = dict(but=('●', 'But'), tir_arrete=('◐', 'Tir arrêté'), tir_hors_cadre=('○', 'Tir hors cadre'),
                    tir_contre=('◑', 'Tir contré'), tir_rate=('○', 'Tir sans but'), passe_interceptee=('✕', 'Passe interceptée'),
-                   mauvaise_passe=('✕', 'Mauvaise passe'), ballon_perdu=('✕', 'Ballon perdu'), temps_30s=('⌛', '30 s'),
+                   mauvaise_passe=('✕', 'Mauvaise passe'), ballon_perdu=('✕', 'Ballon perdu'), temps_30s=('⌛', 'Temps écoulé'),
                    perte=('✕', 'Perte'), exclusion_obtenue=('!', 'Exclusion obtenue'), penalty_obtenu=('P', 'Penalty obtenu'),
                    fin_periode=('|', 'Fin de période'))
         W, lh = 760, 34
         pers = sorted({e['periode'] for e in ev})
         out = [f'<h3>Chronologie des possessions</h3><p class="sub">Chaque bande = une possession (couleur de l\'équipe), '
                'de son début au changement de possession ; hachures = contre-attaque. Symbole de fin : ● but, ◐ arrêt, ◑ contré, '
-               '○ hors cadre / sans but, ✕ perte, ⌛ 30 s, ! exclusion obtenue, P penalty obtenu. Survoler pour le détail.</p>'
+               '○ hors cadre / sans but, ✕ perte, ⌛ temps de possession écoulé, ! exclusion obtenue, P penalty obtenu. Survoler pour le détail.</p>'
                f'<svg viewBox="0 0 {W} {len(pers)*lh+24}" width="100%"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#fff" stroke-width="2" opacity=".7"/></pattern></defs>']
         x0 = 34
         sc = (W - x0 - 6) / 480.0

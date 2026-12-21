@@ -1102,6 +1102,7 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
     """R82 : rapport complet (moteur statistique `analytics`) alimenté automatiquement par l'analyse vidéo."""
     from analytics.cli import generate_report
     user = local_user(request, db)
+    from analytics.rules import rules_for   # P1-888 : date non enregistrée ici, règles actuelles (18 s / 28 s)
     m = _match_or_404(db, user, match_id)
     text, rows = _coding_for_match(db, m)
     n_feuille = sum(1 for r in rows if r.get("note") == "feuille")
@@ -1123,12 +1124,12 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
     except Exception:  # noqa: BLE001
         pass
     try:
-        html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
+        html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), rules=rules_for(None), title=m.title or "Rapport de match",
                                        banner=banner, tracking=tracking if tracking and tracking.get("frames") else None,
                                        fiabilite=fiab, meta={"verifier": f"/analyser/match/{m.id}/verifier", "noms_joueuses": noms,
                                              "reconstitution_3d": f"/analyser/match/{m.id}/reconstitution-3d"})
     except Exception as exc:  # noqa: BLE001  (le suivi ne doit pas empêcher le rapport)
-        html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name),
+        html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), rules=rules_for(None),
                                        title=m.title or "Rapport de match", banner=banner + f" (suivi non branché : {exc})")
     if errors:
         html = html.replace("</body>", "<!-- lignes refusées : " + str(len(errors)) + " -->" + "</body>")

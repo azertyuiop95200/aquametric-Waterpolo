@@ -74,7 +74,7 @@ def _names(match: Match, coding: MatchStatCoding | None) -> tuple[str, str]:
 
 
 def _default_category(match: Match, coding: MatchStatCoding | None) -> str:
-    """Bassin du rapport : celui du codage, sinon celui de la catégorie de l'équipe (30 m hommes, 25 m femmes)."""
+    """Bassin du rapport : celui du codage, sinon celui de la catégorie de l'équipe (``analytics.rules``)."""
     if coding and coding.category in ("femmes", "hommes"):
         return coding.category
     return "hommes" if (getattr(match.team, "category", "") or "").strip().lower() == "men" else "femmes"
@@ -137,6 +137,7 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
+    from analytics.rules import rules_for
     return templates.TemplateResponse(request, "match_coding.html", {
         "match": match, "team_a": a, "team_b": b,
         "events": _rows(coding.csv_text) if coding else [],
@@ -145,6 +146,7 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "period_s": _period_settings(db, match.id)[0],
         "overtime_s": _period_settings(db, match.id)[1] or 0,
         "pool_length": pool_length(db, match.id),
+        "men_length": rules_for(match.match_date).men_length_m,  # P1-888
         "video_src": f"/matches/{match.id}/video" if match.video_path else "",
         "youtube_id": _coding_youtube_id(match, db),
         "youtube_parts": [] if match.video_path else _youtube_parts(db, match.id),
@@ -222,9 +224,11 @@ def pool_length(db: Session, match_id: int) -> float | None:
 def match_pool(db: Session, match: Match, category: str | None = None):
     """Bassin du match : catégorie (codage, sinon équipe) + longueur réglée pour le match si elle existe."""
     from analytics.pool import Pool
+    from analytics.rules import rules_for
     if category is None:
         category = _default_category(match, _coding(db, match.id))
-    return Pool.for_category(category, pool_length(db, match.id))
+    # P1-888 : 25 m pour les hommes aussi depuis la saison 2025-2026.
+    return Pool.for_category(category, pool_length(db, match.id) or rules_for(match.match_date).pool_length(category))
 
 
 def _save_pool_length(db: Session, match: Match, owner_id: int, payload: dict) -> None:
@@ -672,19 +676,20 @@ def computed_stats(db: Session, match: Match) -> dict:
     ou d'un réglage change la clé. Copie profonde rendue.
     """
     from analytics import events as ev
-    from analytics.pool import Pool
+    from analytics.rules import rules_for
+    rules = rules_for(match.match_date)
     text, category, _banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
     length = pool_length(db, match.id)
     key = (hashlib.sha256((text or "").encode("utf-8", "surrogatepass")).hexdigest(), category, repr(length),
-           repr(period_s), repr(overtime_s), a, b)
+           repr(period_s), repr(overtime_s), repr(rules), a, b)
     with _COMPUTED_LOCK:
         hit = _COMPUTED_CACHE.get(key)
         if hit is not None:
             _COMPUTED_CACHE.move_to_end(key)
             return copy.deepcopy(hit)
     rows, _errors = ev.load_events(text or "", period_s=period_s, overtime_s=overtime_s)
-    stats = ev.compute(rows, Pool.for_category(category, length), {"A": a, "B": b})
+    stats = ev.compute(rows, match_pool(db, match, category), {"A": a, "B": b}, rules=rules)
     with _COMPUTED_LOCK:
         _COMPUTED_CACHE[key] = copy.deepcopy(stats)
         while len(_COMPUTED_CACHE) > _COMPUTED_CACHE_SIZE:
@@ -717,6 +722,7 @@ def _tracking_state_note(db: Session, match: Match) -> str:
 
 def build_stats_report(db: Session, match: Match) -> str:
     """Rapport statistique complet (HTML autonome) : codage s'il existe, sinon événements vérifiés ; + feuille de totaux."""
+    from analytics.rules import rules_for, rules_note
     coding = _coding(db, match.id)
     text, category, banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
@@ -770,8 +776,9 @@ def build_stats_report(db: Session, match: Match) -> str:
         if split:
             banner = f"{banner} {split}"
     html, errors = generate_report(text, team_names=(a, b), categorie=category, period_s=period_s, overtime_s=overtime_s,
-                                   tracking=tracking, pool_length=length,
+                                   tracking=tracking, pool_length=length, rules=rules_for(match.match_date),
                                    meta={"competition": match.competition or "", "date": match.match_date or "",
+                                         "regles_note": rules_note(match.match_date),
                                          "video_link": video_link_prefix(db, match),
                                          "video_parts": _assembled_video_parts(db, match),
                                          "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)
@@ -827,6 +834,7 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     Rien n'est affiché si le tableau n'a pas été relu de façon répétée ou s'il n'y a ni codage ni feuille.
     """
     from analytics.app_bridge import coding_summary, score_check
+    from analytics.rules import rules_for
     from services.analysis_diagnostics import coded_team_side
     try:
         from services import analysis_product
@@ -840,7 +848,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     if coding and coding.event_count:
         period_s, overtime_s = _period_settings(db, match.id)
         summary = coding_summary(coding.csv_text, names={"A": names[0], "B": names[1]},
-                                 period_s=period_s, overtime_s=overtime_s, pool=match_pool(db, match))
+                                 period_s=period_s, overtime_s=overtime_s, pool=match_pool(db, match),
+                                 rules=rules_for(match.match_date))
         if summary:
             check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                 a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr))  # P2-577

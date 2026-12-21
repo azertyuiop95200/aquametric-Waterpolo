@@ -12,6 +12,7 @@ from analytics.events import GOALS_ONLY_TEAM_MIN, SITUATION_LABEL, SITUATIONS, o
 SHOT_ISSUE_LABEL = {'but': 'but', 'arret': 'arrêt', 'hors_cadre': 'hors cadre', 'contre': 'contré', 'poteau': 'poteau'}
 from analytics.pool import SHOT_ZONES, Pool
 from analytics.rounding import half_up
+from analytics.rules import exclusion_s, possession_s
 
 E = html.escape
 
@@ -327,12 +328,12 @@ def after_exclusions_html(S):
     if S.get('types_codes') is not None and 'tir' not in S['types_codes']:
         return ''  # P1-244 : aucun tir codé, tirs / buts qui suivent inconnus
     n = S['noms']
-    txt = ' · '.join(f"{E(n[T])} : {nb(r['exclusions'], 'exclusion adverse', 'exclusions adverses')}, suivie{'s' if r['exclusions'] > 1 else ''} d'un but marqué dans les 20 s : "
+    txt = ' · '.join(f"{E(n[T])} : {nb(r['exclusions'], 'exclusion adverse', 'exclusions adverses')}, suivie{'s' if r['exclusions'] > 1 else ''} d'un but marqué dans les {exclusion_s(S)} s : "
                      f"{r['suivies_but']} ({p0(100 * r['suivies_but'] / r['exclusions'])}), d'un but encaissé : "
                      f"{r['suivies_but_encaisse']}"
-                     + (f" (dont {r['fenetre_incomplete']} à moins de 20 s de la fin d'une période : fenêtre incomplète)"
+                     + (f" (dont {r['fenetre_incomplete']} à moins de {exclusion_s(S)} s de la fin d'une période : fenêtre incomplète)"
                         if r.get('fenetre_incomplete') else '') for T, r in d.items() if r['exclusions'])
-    return ('<p class="sub" id="apresExclusion">Après exclusion (premier but hors penalty dans les 20 s de jeu, même '
+    return (f'<p class="sub" id="apresExclusion">Après exclusion (premier but hors penalty dans les {exclusion_s(S)} s de jeu, même '
             'période ; ne prouve pas que le surnombre durait encore) — ' + txt + '.</p>')
 
 
@@ -359,7 +360,7 @@ def shot_timing_html(S):
     return ('<h3 id="momentTir">Moment du tir dans la possession</h3><div style="overflow-x:auto"><table><thead><tr>'
             f'<th>Équipe</th>{head}<th>Non rattachés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs selon le temps écoulé depuis le début de la possession codée (même équipe, même '
-            'période ; penalties exclus). « Non rattachés » : pas de possession codée dans les 35 s précédentes '
+            'période ; penalties exclus). « Non rattachés » : pas de possession codée dans les 35 s précédentes (plus si une exclusion adverse a relancé le temps de possession) '
             '(possession probablement non codée) — jamais placés dans une tranche.'
             + ('' if all(shots_measured(S, T) for T in ('A', 'B')) else
                ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
@@ -493,17 +494,17 @@ def fouls_table(S, video_link=None, video_parts=None):
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{(_hash(f["joueur"]) + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{(_hash(f["provoquee_par"]) + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
-                    f'<td>{"–" if no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < 20 else "non")}</td>'
+                    f'<td>{"–" if no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < exclusion_s(S) else "non")}</td>'
                     + (f'<td>{E(precision(f)) or "–"}</td>' if show_precision else '')
                     + f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
-            '<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ 20 s</th>'
+            f'<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ {exclusion_s(S)} s</th>'
             + ('<th>Précision codée</th>' if show_precision else '') + '<th>Vidéo</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
-            '<p class="sub">« But adverse ≤ 20 s » : but codé de l\'équipe adverse dans les 20 s suivantes de la même période '
+            f'<p class="sub">« But adverse ≤ {exclusion_s(S)} s » : but codé de l\'équipe adverse dans les {exclusion_s(S)} s suivantes de la même période '
             '(durée maximale d\'une exclusion ; après une exclusion, seul le premier but compte — un but met fin à l\'exclusion — '
             'et les buts sur penalty sont exclus : ils suivent une autre faute ; pour un penalty concédé, tout but adverse '
             'de la fenêtre compte, à commencer par le penalty converti) ; '
-            '« non (fin de période) » : faute à moins de 20 s de la fin de la période, fenêtre incomplète ; '
+            f'« non (fin de période) » : faute à moins de {exclusion_s(S)} s de la fin de la période, fenêtre incomplète ; '
             '« – » = non codé.</p>')
 
 
@@ -746,7 +747,7 @@ def insights(S, spatial=None):
             f30 = X.get('fins_30s') or 0
             out.append(f"{E(n)} perd le ballon sur {p0(X['pct_pertes'])} de ses possessions codées ({nb(lost, 'perte')} sur "
                        f"{X['possessions']} possession{'s' if X['possessions'] > 1 else ''}"
-                       + (f", hors {nb(f30, 'fin des 30 s', 'fins des 30 s')} comptée{'s' if f30 > 1 else ''} à part" if f30 else '')
+                       + (f", hors {nb(f30, f'fin des {possession_s(S)} s', f'fins des {possession_s(S)} s')} comptée{'s' if f30 > 1 else ''} à part" if f30 else '')
                        # P2-212 : pertes codées dans des périodes sans possession codée, exclues du % (sinon « 0 perte »
                        # à côté de « Pertes de balle 1 » au comparatif, sans explication).
                        + (f" ; {nb(X['pertes'] - lost, 'autre perte codée', 'autres pertes codées')} dans des périodes "
@@ -793,14 +794,14 @@ def insights(S, spatial=None):
                        f"{de(lead['nom'])} probablement non toutes codées) — à vérifier.")
         else:
             gap = f"au moins +{abs(diff)}" if missing_excl(lead) else f"+{abs(diff)}"
-            out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> ({gap}) : chaque exclusion offre jusqu'à 20 s de jeu à 6 contre 5 (fin anticipée sur but ou récupération du "
+            out.append(f"Bilan des exclusions favorable à <b>{E(lead['nom'])}</b> ({gap}) : chaque exclusion offre jusqu'à {exclusion_s(S)} s de jeu à 6 contre 5 (fin anticipée sur but ou récupération du "
                            "ballon par l'équipe en infériorité), principale situation spéciale du jeu.")
     ax = S.get('apres_exclusion') or {}
     parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}"
              + (f" (dont {r['fenetre_incomplete']} en fin de période, fenêtre incomplète)" if r.get('fenetre_incomplete') else '')
              for T, r in ax.items() if r['exclusions']]
     if parts and (S.get('types_codes') is None or 'tir' in S['types_codes']) and not S.get('equipes_non_codees'):  # P1-244 : buts inconnus sans tir codé
-        out.append("Exclusions adverses suivies d'un but dans les 20 s (hors penalty) : " + ' · '.join(parts) + '.')
+        out.append(f"Exclusions adverses suivies d'un but dans les {exclusion_s(S)} s (hors penalty) : " + ' · '.join(parts) + '.')
     # P1-132 : période non codée AVANT la dernière codée (buts de cette période inconnus) -> « chaque période codée »
     # et séries signalées partielles. Codage arrêté en cours de match : bandeau « périodes non codées » (P1-58).
     gap = bool((S.get('deroule_score') or {}).get('periodes_manquantes'))
@@ -1001,12 +1002,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if A.get('fins_30s') or B.get('fins_30s'):
         # P2-209 : fins des 30 s comptées à part (non incluses dans « Pertes de balle »), affichées pour ne pas les perdre.
         i = next(k for k, r in enumerate(rows) if r[0] == 'Pertes de balle') + 1
-        rows.insert(i, ('Fins des 30 s (hors pertes)', A.get('fins_30s', 0), B.get('fins_30s', 0), None))
+        rows.insert(i, (f'Fins des {possession_s(S)} s (hors pertes)', A.get('fins_30s', 0), B.get('fins_30s', 0), None))
     if A.get('pertes_30s') or B.get('pertes_30s'):
         # P2-661 : part des pertes codées comme dépassement des 30 s (lignes « perte » de raison fin_30s), déjà comprise
         # dans « Pertes de balle » ; « – » pour une équipe sans aucune ligne « perte » (rien de mesuré).
         i = next(k for k, r in enumerate(rows) if r[0] == 'Pertes de balle') + 1
-        rows.insert(i, ('dont dépassements des 30 s', A.get('pertes_30s', 0) if A.get('pertes_lignes') else None,
+        rows.insert(i, (f'dont dépassements des {possession_s(S)} s', A.get('pertes_30s', 0) if A.get('pertes_lignes') else None,
                         B.get('pertes_30s', 0) if B.get('pertes_lignes') else None, None))
     # Une ligne dont le type d'événement n'est jamais codé dans le match affiche « – (non codé) », jamais 0 – 0.
     coded = set(S.get('types_codes') or [])
@@ -1129,7 +1130,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if poss_unknown:  # P1-298 : possessions d'une seule équipe codées -> « – » chez l'autre, jamais 0
         # Pertes aussi quand l'équipe n'a aucune ligne « perte » : ses pertes ne pouvaient venir que des possessions.
         loss_rows = set(S.get('pertes_inconnues') or [])
-        unknown_rows = lambda T, l: T in poss_unknown and (l.split(' (')[0] in ('Possessions', 'Buts / possession', 'Fins des 30 s')
+        unknown_rows = lambda T, l: T in poss_unknown and (l.split(' (')[0] in ('Possessions', 'Buts / possession', f'Fins des {possession_s(S)} s')
                                                          or (T in loss_rows and l.split(' (')[0] == 'Pertes de balle'))
         rows = [(l, None if unknown_rows('A', l) else a, None if unknown_rows('B', l) else b, f) for l, a, b, f in rows]
     excl_unknown = set(S.get('exclusions_un_seul_cote') or {})
@@ -1165,7 +1166,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f'<p class="sub bppIncoherent">Buts / possession non affiché pour {E(X["nom"])} : '
                           f'{nb(X["buts_par_possession_incoherent"][0], "but")} dans les périodes à possessions codées pour '
                           f'{nb(X["buts_par_possession_incoherent"][1], "possession")} pouvant finir par un but (les autres '
-                          'finissent par une perte, un tir raté, les 30 s ou la fin de période) : possessions incomplètement codées.</p>'
+                          'finissent par une perte, un tir raté, le temps de possession écoulé ou la fin de période) : possessions incomplètement codées.</p>'
                           for X in (A, B) if X.get('buts_par_possession_incoherent'))
                 + '</section>')
 
@@ -1313,7 +1314,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                    'surnombre sont non mesurés (« – », pas zéro). Coder les tirs et leur situation pour les obtenir.</p>')  # P1-311
                 + ('' if not any(sup_unknown.values()) or not goals_known else '<p class="sub" id="butsSurnombreNonCodes">Exclusions codées, '
                    'mais aucun tir ni possession codé « superiorite » / « inferiorite », alors qu\'au moins un but suit une '
-                   'exclusion adverse de moins de 20 s : les occasions sont comptées, les buts marqués / encaissés en '
+                   f'exclusion adverse de moins de {exclusion_s(S)} s : les occasions sont comptées, les buts marqués / encaissés en '
                    'surnombre sont non mesurés (« – », pas zéro) et ces tirs apparaissent en « jeu placé ». Coder la '
                    'situation des tirs (colonne « situation ») pour les obtenir.</p>')
                 + '<div class="tiles">' + ''.join(
@@ -1322,11 +1323,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     f'<div class="tile"><div class="k">{E(X["nom"])} — penalties obtenus</div><div class="v">{nc(X["penalties_obtenus"], "penalty_concede")}</div></div>'
                     for X in (A, B)) + '</div>'
                 + ''.join(f'<p class="sub supFinPeriode">{E(X["nom"])} : dont {nb(X["sup_occasions_fin_periode"], "occasion")} de '
-                          'supériorité sur exclusion à moins de 20 s de la fin d\'une période (surnombre écourté par la fin de '
+                          f'supériorité sur exclusion à moins de {exclusion_s(S)} s de la fin d\'une période (surnombre écourté par la fin de '
                           'période, compté comme occasion selon la convention des feuilles officielles).</p>'
                           for X in (A, B) if X.get('sup_occasions_fin_periode'))
                 + ''.join(f'<p class="sub infFinPeriode">{E(X["nom"])} : dont {nb(X["inf_occasions_fin_periode"], "infériorité")} '
-                          'sur exclusion à moins de 20 s de la fin d\'une période : sans but encaissé, '
+                          f'sur exclusion à moins de {exclusion_s(S)} s de la fin d\'une période : sans but encaissé, '
                           + ('elle compte comme défendue' if X["inf_occasions_fin_periode"] < 2 else 'elles comptent comme défendues')
                           + ' alors que la fin de période a écourté le surnombre adverse.</p>'
                           for X in (A, B) if X.get('inf_occasions_fin_periode'))
@@ -1352,7 +1353,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     'possessions, durées, transitions et contre-attaques sont non mesurées (pas zéro). Coder une ligne '
                     '« possession » par attaque pour les obtenir.</p></section>')
     else:
-        secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
+        secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne, sauf si une exclusion adverse a relancé le temps de possession : possession suivante probablement non codée).</p><div class="tiles">'
                 + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"] if T not in poss_unknown else "– (non codées)"}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2) if goals_known else "– (tirs non codés)"}</div></div>'
@@ -1457,8 +1458,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         """P2-677 : pertes de la joueuse, avec la part de dépassements des 30 s quand il y en a (« 2 (30 s : 1) »)."""
         if v is None or not n30:
             return cell(v)
-        tip = f'dont {n30} dépassement{"s" if n30 > 1 else ""} des 30 s'
-        return f'<td data-v="{v}" title="{tip}">{g(v)} <small>(30 s : {n30})</small></td>'
+        tip = f'dont {n30} dépassement{"s" if n30 > 1 else ""} des {possession_s(S)} s'
+        return f'<td data-v="{v}" title="{tip}">{g(v)} <small>({possession_s(S)} s : {n30})</small></td>'
 
     def row(t, j, c):
         shots_ok = player_stat_measured(S, t, ('tir',))
@@ -1577,6 +1578,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '</tbody></table>' + tq + coh +
                 '<h3>Définitions</h3><ul class="sub"><li>Réussite au tir = buts / tirs (penalties inclus).</li>'
                 '<li>Supériorité % = buts marqués en 6c5 / occasions de supériorité (possessions codées en supériorité — valeur « superiorite » du fichier —, sinon exclusions adverses).</li>'
+                + (f'<li id="reglesMatch">{E(meta["regles_note"])}</li>' if meta.get('regles_note') else '') +
                 '<li>% arrêts = arrêts / (arrêts + buts encaissés), tirs hors cadre et contrés exclus.</li>'
                 '<li>Zones de tir mesurées depuis la ligne de but attaquée ; axe = ±3 m (0-5 m) ou ±4 m (5-8 m) autour du centre du but.</li>'
                 '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). '

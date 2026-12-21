@@ -8,6 +8,7 @@ import io
 
 from analytics.csv_safe import safe_row
 from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_measured, shots_measured
+from analytics.rules import possession_s
 
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
 PLAYER_COLUMNS = [
@@ -225,7 +226,8 @@ def teams_csv(S):
     rows = [['indicateur', S['noms']['A'], S['noms']['B']]]
     for label, key, types in TEAM_ROWS:
         ok = _measured(S, types)
-        rows.append([label] + [_cell(S['equipes'][T], key) if ok and not _surplus_unknown(S, T, key, types)
+        # P1-888 : possession de 30 s ou 28 s selon la saison du match.
+        rows.append([label.replace('des 30 s', f'des {possession_s(S)} s')] + [_cell(S['equipes'][T], key) if ok and not _surplus_unknown(S, T, key, types)
                                and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types)
                                and not _assists_unknown(S, T, key) else ''
                                for T in ('A', 'B')])
