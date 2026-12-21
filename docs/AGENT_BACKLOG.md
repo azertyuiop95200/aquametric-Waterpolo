@@ -567,6 +567,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-973** En-têtes « Q1 Buts », « Buts 1er quart », « Q1 B ; Q1 T », quarts sur une ligne au-dessus, « Buts MT1 », « Buts/Tirs Q1 », « Arrêts/Tirs », « Passes réussies/tentées », « dont pen. » :
   refusés ou non lus (`quarter_columns.tidy`). **P1-974** « J1 ; J2 ; J3 ; Total » : total de saison pris pour le match ; refusé avec la raison.
 - [x] **P1-975** Compte rendu « Granville 4 - 2 Cherbourg / Buteuses Granville : Ana (3), Léa » lu (`free_text._scorers`) ; « Ana 3 » sans le mot « buteuse » ni résultat concordant : non lu.
+- [x] **P1-976 TEMPS DE JEU PAR QUART** (passage 441, entrées 1/2) « Temps de jeu Q1 … Q4 », « Minutes Q1 », « Q1 Temps de jeu », en minutes ou min:s : colonnes « non lues »,
+  temps de jeu absent du rapport. Additionné si les quatre quarts y sont (prolongations comprises), écrit en min:s si un quart l'était ; « Temps de jeu » écrit à côté : gardé,
+  écart dit (« min 28 au total, mais 29 ») ; une case illisible ou un quart absent : colonnes laissées non lues, la ligne et ses buts gardés. `box_score._period_sums/_minutes_sum`,
+  `quarter_columns.tidy`. `tests/test_quarter_playing_time_p1_976.py`.
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.

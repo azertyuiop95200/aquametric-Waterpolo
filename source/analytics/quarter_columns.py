@@ -119,8 +119,8 @@ def tidy(text):
         new = list(row)
         for j, (when, rest) in enumerate(parsed):
             stat = _column(letters.get(rest, rest)) if when and rest else ''
-            if when and (not rest or stat in {*STATS, GOALS_SHOTS} - {'minutes'}):
-                new[j] = f"{'Buts/Tirs' if stat == GOALS_SHOTS else LABELS[stat] if stat in ('buts', 'tirs') else stat} {when}" if rest else when
+            if when and (not rest or stat in {*STATS, GOALS_SHOTS}):  # P1-976 : « Q1 Temps de jeu » aussi
+                new[j] = f"{'Buts/Tirs' if stat == GOALS_SHOTS else LABELS[stat] if stat in ('buts', 'tirs') else 'Temps de jeu' if stat == 'minutes' else stat} {when}" if rest else when
             elif _SAVES.fullmatch(_plain(row[j])):
                 new[j] = 'Arrêts'
         if len({c for c in new if c}) < len([c for c in new if c]):
