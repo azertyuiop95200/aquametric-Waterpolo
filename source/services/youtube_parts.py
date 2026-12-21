@@ -283,6 +283,45 @@ def _label(items, part: int) -> list:
     return rows
 
 
+def junction_candidates(before: list[dict], after: list[dict], start_after: float, parts: tuple[int, int],
+                        known: list[dict]) -> list[dict]:
+    """P1-865 : buts et changements de période vus DE PART ET D'AUTRE de la jonction de deux vidéos qui se suivent.
+
+    Chaque partie est analysée seule : une vidéo finie à 3–2 et la suivante commencée à 4–2 ne donnaient aucun candidat,
+    le but disparaissait sans trace (une vidéo par période : tous les changements de période et les buts à la sirène).
+    Mêmes règles que pour une vidéo unique (``infer_candidates``), instants déjà recalés sur le match ; seuls les
+    candidats à cheval sur la jonction sont gardés, et jamais un but déjà proposé dans une partie (``known``)."""
+    if not before or not after:
+        return []
+    from services.autonomous_engine import infer_candidates
+
+    def key(event_type, evidence):
+        if event_type == "period_change_candidate":
+            return "period", str(evidence.get("before_period")), str(evidence.get("after_period"))
+        return str(event_type).rsplit("_", 1)[-1], str(evidence.get("before")), str(evidence.get("after"))
+
+    seen = {key(c.get("event_type"), c.get("evidence") or {}) for c in known}
+    out = []
+    for cand in infer_candidates(list(before) + list(after), []):
+        ev = cand.evidence
+        start, end = ev.get("bracket_start_second"), ev.get("bracket_end_second")
+        if start is None or end is None or not float(start) < start_after:
+            continue
+        # Fin de fenêtre dans la 1re vidéo : seulement l'écran de pause qui montrait déjà le nouveau score.
+        if float(end) < start_after and ev.get("bracket_end_source", "live_scoreboard") == "live_scoreboard":
+            continue
+        if key(cand.event_type, ev) in seen:
+            continue
+        out.append({
+            "id": None, "second": round(float(cand.second), 3), "event_type": cand.event_type,
+            "confidence": float(cand.confidence), "confidence_label": cand.confidence_label,
+            "summary": f"{cand.summary} Vu entre la fin de la vidéo {parts[0]} et le début de la vidéo {parts[1]}.",
+            "evidence": dict(ev, across_parts=list(parts)), "source": "youtube-parts-junction",
+            "partie": parts[1] if float(cand.second) >= start_after else parts[0],
+        })
+    return out
+
+
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 
@@ -339,6 +378,7 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
         "candidates": [],
     }
     reasons = []
+    readings: dict[int, tuple[float, list[dict]]] = {}
     for c in auto_parts:
         a, part, offset = c["automatic"], int(c["part"]), float(c.get("offset_s") or 0)
         periods = _shift(a.get("periods") or [], offset, part)
@@ -347,12 +387,17 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
                 name = p.get("label") or p.get("period") or p.get("name")
                 p["label"] = f"Partie {part} · {name}" if name not in (None, "") else f"Partie {part}"
         automatic["periods"] += periods
-        automatic["observations"] += _shift(a.get("observations") or [], offset, part)
+        readings[part] = (offset, _shift(a.get("observations") or [], offset, part))
+        automatic["observations"] += readings[part][1]
         automatic["candidates"] += _shift(a.get("candidates") or [], offset, part)
         automatic["limitations"] += _label(a.get("limitations"), part)
         reason = (a.get("summary") or {}).get("ocr_reason")
         if reason:
             reasons.append(reason)
+    for part, (offset, rows) in readings.items():  # P1-865
+        if part - 1 in readings:
+            automatic["candidates"] += junction_candidates(readings[part - 1][1], rows, offset, (part - 1, part),
+                                                           automatic["candidates"])
     for key in ("periods", "observations", "candidates"):
         automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
     automatic["summary"] = {

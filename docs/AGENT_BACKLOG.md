@@ -213,6 +213,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-865** (passage 429, entrée 3, plusieurs liens YouTube) BUT À LA JONCTION DE DEUX VIDÉOS PERDU SANS TRACE : chaque partie est analysée
+  seule, une vidéo finie à 3–2 et la suivante commencée à 4–2 ne donnaient aucun candidat. Avec une vidéo par période, aucun changement de période
+  ni but à la sirène n'était signalé. `services/youtube_parts.junction_candidates` : les mêmes règles que pour une vidéo unique, appliquées aux
+  lectures des deux parties qui se suivent ; seuls les candidats à cheval sont gardés, jamais en double, jamais par-dessus une partie non capturée.
+- [x] **P1-866** (passage 429, entrées 1/2/3) Rien ne disait si TOUS les buts du score étaient repérés : saut de plus de 2 buts (tableau masqué), vidéo
+  commencée en cours de match, partie absente = buts passés sous silence. `analysis_diagnostics.goals_reconciliation` compare chaque but du dernier score
+  relu aux candidats : « 5 sur 6 ont une fenêtre vidéo à vérifier », puis l'intervalle où chercher chaque but manquant (lien « revoir »), page
+  résultat et rapport téléchargé. Rien n'est compté ni deviné. `tests/test_goals_across_video_parts_p1_865.py` (9, avec P1-865).
 - [x] **P1-855** (passage 428, entrée 3) CAPTURE DE PLUS DE 12 MIN DE LECTURE : plus aucune image gardée après la 240e (une toutes les 3 s). En
   lecture x1 (seul mode possible en partageant un onglet YouTube externe) ou x2 à une vue, tout le match après 12 / 24 min était absent
   du rapport, présenté pourtant comme vérifié. `capture_turbo_routes_v7.thin_live_frames` : 720 images au plus ; pleine, une sur deux est effacée et

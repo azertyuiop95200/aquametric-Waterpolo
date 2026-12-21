@@ -1,7 +1,7 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
 import re
 
-from services.autonomous_engine import _valid_score_rows, _status_kind, unfilmed_gaps
+from services.autonomous_engine import _stable_score, _valid_score_rows, _status_kind, unfilmed_gaps
 
 
 def scoreboard_sides(observations: list, team_names=None, *, min_readings: int = 3) -> dict | None:
@@ -171,7 +171,49 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "later_uncertain_score": later_uncertain,
         "shootout_read": shootout,
         "scoreboard_sides": sides,
+        "goals_reconciliation": goals_reconciliation(observations, candidates, latest, sides),
     }
+
+
+def goals_reconciliation(observations: list, candidates: list, latest: dict | None, sides: dict | None = None) -> dict | None:
+    """P1-866 : chaque but du dernier score relu a-t-il une fenêtre à revoir ? Un match part de 0–0 : le n-ième but d'un côté
+    du bandeau est « repéré » si un candidat fait passer ce côté de moins de n à n ou plus. Les autres (tableau masqué
+    longtemps, saut de plus de deux buts, vidéo commencée en cours de match, partie absente) étaient passés sous silence.
+    Pour eux : intervalle entre la dernière lecture qui ne les montre pas et la première qui les montre. Rien n'est compté."""
+    if not latest:
+        return None
+    rows = [r for r in _stable_score([dict(o) for o in observations or []])
+            if _status_kind(r) not in {"replay", "break"} and float(r.get("second") or 0) <= float(latest["second"])]
+    total, ranges = int(latest["left"]) + int(latest["right"]), []
+    for index, (side, key, suffix) in enumerate((("left", "home_score", "_home"), ("right", "away_score", "_away"))):
+        covered: set[int] = set()
+        for c in candidates or []:
+            kind, ev = str(c.get("event_type") or ""), c.get("evidence") or {}
+            before, after = ev.get("before"), ev.get("after")
+            if (kind.startswith(SIDED_CANDIDATE_PREFIXES) and kind.endswith(suffix)
+                    and isinstance(before, (list, tuple)) and isinstance(after, (list, tuple)) and len(before) == len(after) == 2):
+                covered.update(range(int(before[index]) + 1, int(after[index]) + 1))
+        for goal in range(1, int(latest[side]) + 1):
+            if goal in covered:
+                continue
+            shown = next((i for i, r in enumerate(rows) if int(r[key]) >= goal and r.get("score_state_confirmed")), None)
+            end = float(rows[shown]["second"]) if shown is not None else float(latest["second"])
+            start = max((float(r["second"]) for r in rows[:shown] if int(r[key]) < goal), default=None)
+            last = ranges[-1] if ranges else None
+            if last and last["side"] == side and last["last_goal"] == goal - 1 and last["end_second"] == end:
+                last["last_goal"], last["count"] = goal, last["count"] + 1
+            else:
+                ranges.append({"side": side, "team": (sides or {}).get(side) or "", "first_goal": goal, "last_goal": goal,
+                               "count": 1, "start_second": start, "end_second": end})
+    missing = sum(r["count"] for r in ranges)
+    for r in ranges:
+        who = r["team"] or ("gauche du bandeau" if r["side"] == "left" else "droite du bandeau")
+        which = (f"but n° {r['first_goal']}" if r["count"] == 1 else f"buts n° {r['first_goal']} à {r['last_goal']}")
+        when = (f"avant la première lecture du tableau ({_sec_fr(r['end_second'])})" if r["start_second"] is None
+                else f"entre {_sec_fr(r['start_second'])} et {_sec_fr(r['end_second'])}")
+        r["label"] = f"{who} : {which}, {when}"
+    return {"total": total, "located": total - missing, "missing": missing,
+            "ranges": sorted(ranges, key=lambda r: (r["end_second"], r["side"]))}
 
 
 def _mmss(seconds) -> str:
