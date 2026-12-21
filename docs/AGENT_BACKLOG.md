@@ -595,6 +595,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ligne à ligne (« doit être un entier »), journal entier refusé (« periode illisible « ="1" » »). Ramenées à leur valeur avant toute lecture (CSV seulement).
   `bundle.excel_text_cells`. `tests/test_excel_text_cells_p1_983.py`.
 - [ ] **P1-990 SONDE DIFFÉRENTIELLE « PLUSIEURS VIDÉOS D'UN MATCH »** EN COURS 2026-12-21 21:45 UTC (passage 442) Matchs tirés au hasard, coupés en 2 à 4 vidéos (YouTube ou fichiers), lectures du tableau bruitées : buts agrégés (`services/youtube_parts.aggregate_captures`) comparés à la vérité. Angle choisi pour ne pas croiser le passage 441 (feuilles par quart), encore en cours au départ.
+- [ ] **P1-1000 SONDE DES CHRONOS DE JOURNAL** EN COURS 2026-12-21 22:45 UTC (passage 443) Formats de cases de chrono d'un journal importé (« 7'15 », « 7 min 15 », « 0:07:15 », « 7h15 », Excel heure…) : lus ou refusés avec la vraie raison. Numéros 1000+ pour ne pas croiser le passage 442 (P1-990/991).
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
