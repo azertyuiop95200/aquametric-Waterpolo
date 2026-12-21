@@ -227,8 +227,9 @@ async def station_import(request: Request, db: Session = Depends(get_db)):
     body = await request.body()
     if len(body) > MAX_IMPORT_BYTES:
         raise HTTPException(status_code=413, detail="Résultats trop volumineux (la vidéo ne doit pas être envoyée).")
+    from analytics.csv_safe import load_json
     try:
-        data = validate_payload(json.loads(body or b"{}"))
+        data = validate_payload(load_json(body or b"{}"))
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     from match_stats_models import MatchStatCoding, MatchTracking

@@ -6,6 +6,9 @@ Un nom de joueuse, d'équipe ou une note venant d'un fichier importé (ou d'un t
 apostrophe en tête (recommandation OWASP) ; les nombres (« -3 », « +1.5 ») restent intacts pour rester calculables.
 """
 
+import json
+import re
+
 _TRIGGERS = ('=', '+', '-', '@', '\t', '\r')
 
 
@@ -55,6 +58,30 @@ def unsafe_cell(value):
     if isinstance(value, str) and len(value) > 1 and value[0] == "'" and value[1] in _TRIGGERS:
         return value[1:]
     return value
+
+
+_HALF_CHAR = re.compile('[\ud800-\udfff]')
+
+
+def _whole_chars(value):
+    if isinstance(value, str):
+        # Deux moitiés qui se suivent redeviennent un caractère ; une moitié seule devient « \ufffd ».
+        return value.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace') if _HALF_CHAR.search(value) else value
+    if isinstance(value, list):
+        return [_whole_chars(v) for v in value]
+    if isinstance(value, dict):
+        return {_whole_chars(k): _whole_chars(v) for k, v in value.items()}
+    return value
+
+
+def load_json(raw):
+    """P1-823 : ``json.loads`` pour un JSON reçu d'une page ou d'un fichier. Une note coupée au milieu d'un emoji (moitié
+    « \\ud83e » seule, écrite telle quelle par JavaScript) ne pouvait pas être enregistrée (UnicodeEncodeError, erreur 500,
+    codage non sauvegardé) ; JSON imbriqué à l'infini = ValueError comme tout JSON illisible."""
+    try:
+        return _whole_chars(json.loads(raw))
+    except RecursionError:
+        raise ValueError('JSON trop imbriqué') from None
 
 
 # P1-821 : « donnée absente » écrite par les outils qui exportent un tableau : Python / pandas (« nan », « NaN », « <NA> »,

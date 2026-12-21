@@ -32,7 +32,7 @@ from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT
                                   parse_venue, team_aliases,
                                   rows_to_csv, validate_payload)
 from html import escape
-from analytics.csv_safe import safe_csv_text
+from analytics.csv_safe import load_json, safe_csv_text
 from analytics import box_score
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
@@ -538,8 +538,7 @@ async def youtube_part_duration(match_id: int, number: int, request: Request, db
     if not 1 <= number <= len(parts):
         raise HTTPException(404, detail="Partie inconnue.")
     try:
-        import json
-        payload = json.loads((await request.body())[:1000] or b"{}")
+        payload = load_json((await request.body())[:1000] or b"{}")
     except ValueError:
         raise HTTPException(400, detail="JSON invalide.")
     duration = youtube_parts.valid_duration(payload.get("duration_s") if isinstance(payload, dict) else None)
@@ -576,8 +575,7 @@ async def coding_save(match_id: int, request: Request, db: Session = Depends(get
     if len(raw) > MAX_BODY:
         raise HTTPException(413, detail="Codage trop volumineux.")
     try:
-        import json
-        payload = json.loads(raw or b"{}")
+        payload = load_json(raw or b"{}")
         text, parsed, errors, names = validate_payload(payload, *_period_settings(db, match.id))
         _save_period_settings(db, match, user.id, payload)
         _save_pool_length(db, match, user.id, payload)

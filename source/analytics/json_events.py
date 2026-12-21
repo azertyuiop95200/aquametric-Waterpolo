@@ -24,6 +24,8 @@ import csv
 import io
 import json
 
+from analytics.csv_safe import load_json
+
 MAX_EVENTS = 5000
 _NAME_KEYS = ('name', 'nom', 'label', 'value', 'valeur')
 # Drapeaux booléens -> situation du codage (forme compacte : minuscules, lettres seules, préfixe « is » retiré).
@@ -493,7 +495,7 @@ def json_to_csv(raw, rejects=None, refs=None) -> str:
     else:
         text = str(raw).lstrip('﻿')
     try:
-        doc = json.loads(text)
+        doc = load_json(text)
     except (ValueError, RecursionError) as exc:
         raise ValueError(f'JSON illisible ({str(exc)[:80]})') from None
     items = _find_list(doc)
@@ -745,7 +747,7 @@ def json_timeline_xml(raw):
     else:
         text = str(raw).lstrip('\ufeff')
     try:
-        items = _find_list(json.loads(text))
+        items = _find_list(load_json(text))
     except (ValueError, RecursionError):
         return None
     items = [x for x in items if isinstance(x, dict)]
