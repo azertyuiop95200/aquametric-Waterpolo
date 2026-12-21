@@ -84,8 +84,8 @@ async def lifespan(app: FastAPI):
     from analysis_product_routes import UPLOAD_DIR as videos
     from services.analysis_resume import resume_in_background
     resume_in_background(videos)  # P1-849 : analyses coupées par l'arrêt du serveur
-    from services.resumable_upload import purge_loop
-    tasks = [asyncio.create_task(purge_loop(videos))]  # P2-853
+    from services.disk_cleanup import clean_loop
+    tasks = [asyncio.create_task(clean_loop(videos))]  # P2-853, P2-854
     if AUTO_REFRESH_OFFICIAL_DATA:
         tasks.append(asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES)))
     try:

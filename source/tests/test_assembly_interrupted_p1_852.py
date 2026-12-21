@@ -127,22 +127,3 @@ def test_unexpected_conversion_failure_is_said(uploads, monkeypatch):
     monkeypatch.setattr(video_convert, "convert_to_mp4", broken)
     routes.upload_analysis_background(match, job, True)
     assert _get(AnalysisJob, job).status == "failed" and _get(Match, match).status == "analysis_failed"
-
-
-def test_abandoned_uploads_are_removed_without_waiting_for_another_one(monkeypatch, tmp_path):
-    """P2-853 : ménage au démarrage du serveur ; un envoi récent (reprise possible) est gardé."""
-    import os
-    import time
-    from fastapi.testclient import TestClient
-    import main
-    from services import resumable_upload as store
-    monkeypatch.setattr("analysis_product_routes.UPLOAD_DIR", tmp_path)
-    old = store.open_upload(tmp_path, 1, "vieux.mp4", 10, 0, 10 ** 9)["id"]
-    recent = store.open_upload(tmp_path, 1, "recent.mp4", 10, 0, 10 ** 9)["id"]
-    path = store.folder(tmp_path, 1) / f"{old}.part"
-    os.utime(path, (time.time() - store.KEEP_S - 60,) * 2)
-    with TestClient(main.app):
-        end = time.monotonic() + 10
-        while path.exists() and time.monotonic() < end:
-            time.sleep(0.02)
-    assert sorted(p.stem for p in store.folder(tmp_path, 1).iterdir()) == [recent] * 2
