@@ -73,3 +73,10 @@ def test_score_by_quarter_in_lines(text):
     'Tirs par quart\nQuart;Granville;Cherbourg\n1;2;1\n2;3;1\n3;1;2\n4;4;2\n', 'Quart;Granville;Cherbourg\n1;2;1\n2;3;1\n3;1;2\n'])
 def test_doubt_is_not_read(text):
     assert _read(text) is None
+
+
+def test_shootout_line_is_not_in_the_score():
+    text = 'Quart;Granville;Cherbourg\n1;2;1\n2;3;1\n3;1;2\n4;0;2\nTAB;4;3\n'
+    for t in (text, text + 'Total;10;9\n'):
+        sheet = read_team_sheet(t, ALIASES)
+        assert (sheet['A']['buts'], sheet['B']['buts']) == (6, 6) and any('tirs au but (4 – 3)' in n for n in sheet['non_lus'])

@@ -1966,6 +1966,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     coding = _coding(db, match.id)
     default_a, default_b = _names(match, coding)
     aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
+    from analytics.structured import flatten_unread
+    sources = flatten_unread(sources, aliases)  # P1-927 : JSON / XML rangés (équipes > joueuses, quarts > actions…)
     # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
     sources, box_files = _split_box_scores(sources, aliases)
     # P2-385 : fichiers DÉCLARÉS codés avec A / B inversées (staff adverse : « A » = son équipe) ; jamais deviné.
@@ -2378,6 +2380,8 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         await upload.close()
         if raw and len(raw) <= MAX_IMPORT_BYTES:
             sources.append((name, raw))
+    from analytics.structured import flatten_unread
+    sources = await run_in_threadpool(flatten_unread, sources, aliases)
     found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column) if sources
              else {"temps": [], "equipe": [], "domicile": []})
     # P2-730 : « domicile_a_preciser » : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe ».

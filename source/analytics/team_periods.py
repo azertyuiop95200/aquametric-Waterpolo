@@ -10,6 +10,7 @@ import re
 _PERIOD_HEADS = {'periode', 'periodes', 'period', 'quart', 'quarts', 'quarter', 'quart_temps', 'quarts_temps', 'periodo', 'tempo', 'cuarto'}
 _NEUTRAL_HEADS = _PERIOD_HEADS | {'', 'equipe', 'equipes', 'team', 'teams', 'club', 'statistique', 'statistiques', 'indicateur', 'indicateurs', 'stat', 'stats'}
 _TOTAL = re.compile(r'(?:total|totaux|match|final|score final|total match|match entier|match complet)\s*:?', re.I)
+_SHOOTOUT = re.compile(r"tab|t a b|tirs? au buts?|tirs au but|seance de tirs au but|penaltys?|penalties|shoot ?-?out|shootout|so")
 _OTHER_STAT = re.compile(r'\b(?:tirs?|arrets?|exclusions?|fautes?|passes?|pertes?|penalt\w*|interceptions?|occasions?|duels?|engagements?)\b')
 
 
@@ -142,8 +143,11 @@ def _score_by_quarter(table, aliases):
         if _OTHER_STAT.search(titles):
             return None
         bare = _canon_header(row[0]) in _PERIOD_HEADS
-        cells = {}
+        cells, shootout = {}, None
         for r in table[i + 1:]:
+            if _SHOOTOUT.fullmatch(_norm_name(r[0])) and all(re.fullmatch(r'\d{1,2}', r[j]) for j in cols.values()):
+                shootout = {T: int(r[j]) for T, j in cols.items()}
+                continue
             p = _period(r[0], bare)
             if not p or p in cells:
                 return None
@@ -154,15 +158,19 @@ def _score_by_quarter(table, aliases):
         lines = [{T: int(cells[p][T]) for T in 'AB'} for p in order]
         total = {T: int(v) for T, v in cells['total'].items()} if 'total' in cells else None
         summed = {T: sum(x[T] for x in lines) for T in 'AB'}
+        if shootout and total and total == {T: summed[T] + shootout[T] for T in 'AB'}:
+            total = None  # total écrit tirs au but compris
         falls = any(b[T] < a[T] for a, b in zip(lines, lines[1:]) for T in 'AB')
-        note = []
+        note = [f"tirs au but ({shootout['A']} – {shootout['B']}) : jamais comptés dans le score du match"] if shootout else []
+        cumulated = False
         if not falls and total != summed:
             if not (total == lines[-1] or 'cumul' in titles):
                 return None
             lines = [lines[0]] + [{T: b[T] - a[T] for T in 'AB'} for a, b in zip(lines, lines[1:])]
-            note = ['score par quart écrit en cumulé (1-0, 3-2…) : ramené à chaque quart']
+            note.append('score par quart écrit en cumulé (1-0, 3-2…) : ramené à chaque quart')
+            cumulated = True
         stats = {'buts': {(T, p): str(x[T]) for p, x in zip(order, lines) for T in 'AB'}}
-        if total and not note:
+        if total and not cumulated:
             stats['buts'].update({(T, 'total'): str(total[T]) for T in 'AB'})
         return _sheet(stats, note)
     return None
