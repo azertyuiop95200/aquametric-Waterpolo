@@ -1,6 +1,6 @@
 import numpy as np
 
-from tracking3d.ball3d import Flight, classify_flights
+from tracking3d.ball3d import Flight, classify_flights_context
 from tracking3d.config import Config
 
 
@@ -27,7 +27,7 @@ def test_shot_outcomes():
     block = _flight([16, W / 2, 1.0], [14, 0, 0.5], 1, f0=0)               # stoppé à 2,7 m par une défenseuse…
     block.f_start, block.f_end = 30, 32
     rebound = _flight([18.7, W / 2, 0.5], [-8, 1, 0.5], 37, f0=33, frm=2)  # … qui le renvoie (rebond)
-    ev = classify_flights([goal, saved, wide, block, rebound], pl, cfg, fps)
+    ev = classify_flights_context([goal, saved, wide, block, rebound], pl, cfg, fps)
     assert len(ev) == 4                                                    # le rebond n'est pas une action à part
     issues = [e["issue"] for e in ev]
     assert issues[1] == "arrêt"

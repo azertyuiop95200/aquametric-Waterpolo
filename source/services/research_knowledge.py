@@ -165,34 +165,35 @@ RESEARCH_REFERENCES = [
 ]
 
 TACTICAL_LIBRARY = {
+    # Libellés français (P2-159) ; les clés de phase et de rubrique restent stables.
     "even_attack": {
-        "principles": ["width and depth", "centre-entry threat", "weak-side movement", "shoot/pass double threat", "turnover protection"],
-        "patterns": ["3-3/umbrella-like perimeter", "drives", "picks/screens", "post-up/centre entry", "overload vs zone"],
-        "requires_tracking_for": ["formation label", "spacing", "driving lane quality", "centre fronting relation"],
+        "principles": ["largeur et profondeur", "menace d'entrée au centre", "mouvements côté faible", "double menace tir / passe", "protection contre la perte"],
+        "patterns": ["périphérie 3-3 / en parapluie", "démarquages (drives)", "écrans / blocs", "jeu dos au but / entrée au centre", "surcharge contre une zone"],
+        "requires_tracking_for": ["nom du dispositif", "écartement", "qualité des couloirs de démarquage", "relation de marquage devant la pointe"],
     },
     "even_defence": {
-        "principles": ["protect central high-value space", "ball pressure", "passing-lane denial", "help/recover", "counterattack readiness"],
-        "patterns": ["press/man-to-man", "2-4 drop", "M-zone/drop", "hybrid/help defence"],
-        "requires_tracking_for": ["press/drop classification", "help distance", "goal-side position", "rotation quality"],
+        "principles": ["protéger l'espace central à forte valeur", "pression sur le porteur", "fermeture des lignes de passe", "aide / reprise", "préparation à la contre-attaque"],
+        "patterns": ["pressing / individuelle", "retrait 2-4", "zone en M / retrait", "défense hybride / d'aide"],
+        "requires_tracking_for": ["classement pressing / retrait", "distance d'aide", "position côté but", "qualité des rotations"],
     },
     "power_play": {
-        "principles": ["arrive/set quickly", "move defence with ball and players", "create cross-cage/inside threat", "avoid static circulation", "shot quality before exclusion ends"],
-        "patterns": ["4-2", "3-3", "post rotations", "cross-pass/catch-and-shoot", "low-post action"],
-        "requires_tracking_for": ["4-2 vs 3-3", "post occupancy", "defensive shift", "goalkeeper displacement", "lane openness"],
+        "principles": ["se placer vite", "faire bouger la défense avec le ballon et les joueuses", "créer une menace intérieure / de l'autre côté du but", "éviter une circulation statique", "tir de qualité avant la fin de l'exclusion"],
+        "patterns": ["4-2", "3-3", "rotations des poteaux", "passe transversale / tir en reprise", "action au poteau bas"],
+        "requires_tracking_for": ["4-2 ou 3-3", "occupation des poteaux", "glissement défensif", "déplacement de la gardienne", "ouverture des couloirs"],
     },
     "penalty_kill": {
-        "principles": ["protect high-value lanes", "coordinated rotation", "block lanes without screening goalkeeper", "track re-entry", "force lower-quality shots"],
-        "patterns": ["compact rotating 5", "goal-line/three-goalie variant", "match-up rotations"],
-        "requires_tracking_for": ["rotation speed", "block geometry", "goalkeeper sightline", "re-entry responsibility"],
+        "principles": ["protéger les couloirs à forte valeur", "rotation coordonnée", "contrer les couloirs sans masquer la gardienne", "suivre la rentrée de l'exclue", "pousser à des tirs de moindre qualité"],
+        "patterns": ["bloc compact de 5 en rotation", "variante ligne de but / trois gardiennes", "rotations de marquage"],
+        "requires_tracking_for": ["vitesse de rotation", "géométrie du contre", "ligne de vision de la gardienne", "responsabilité à la rentrée"],
     },
     "counterattack": {
-        "principles": ["first reaction after possession change", "lane occupation", "head-up ball advancement", "numerical advantage recognition", "early high-quality shot vs forced shot"],
-        "patterns": ["wing release", "centre lane", "trailer", "goalkeeper outlet"],
-        "requires_tracking_for": ["lane assignment", "swim speed", "numerical advantage", "pass choice quality"],
+        "principles": ["première réaction au changement de possession", "occupation des couloirs", "progression du ballon tête haute", "repérage de la supériorité numérique", "tir précoce de qualité plutôt que tir forcé"],
+        "patterns": ["départ de l'ailière", "couloir central", "joueuse en soutien (trailer)", "relance de la gardienne"],
+        "requires_tracking_for": ["attribution des couloirs", "vitesse de nage", "supériorité numérique", "qualité du choix de passe"],
     },
     "defensive_recovery": {
-        "principles": ["immediate transition", "protect centre first", "identify most dangerous attacker", "communicate matchups", "avoid ball-watching"],
-        "patterns": ["sprint-back", "funnel/recovery", "mid-pool pickup"],
-        "requires_tracking_for": ["recovery time", "goal-side recovery", "danger-space protection", "matchup restoration"],
+        "principles": ["transition immédiate", "protéger d'abord le centre", "repérer l'attaquante la plus dangereuse", "annoncer les prises de marquage", "ne pas regarder seulement le ballon"],
+        "patterns": ["retour en sprint", "entonnoir / repli", "prise en milieu de bassin"],
+        "requires_tracking_for": ["temps de repli", "repli côté but", "protection de l'espace dangereux", "rétablissement des marquages"],
     },
 }

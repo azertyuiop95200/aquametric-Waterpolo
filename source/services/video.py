@@ -1,5 +1,5 @@
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 
 def is_http_url(url: str) -> bool:
@@ -12,6 +12,99 @@ def is_http_url(url: str) -> bool:
         return False
 
 
+# « ; », « | » et « … » ne font jamais partie d'un lien YouTube : séparateurs de liens collés sur une ligne (P2-407).
+_YT_LINK = re.compile(r"(?<![\w./-])(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/[^\s<>\"'«»;|…]+",
+                      re.I)
+
+
+# P2-406 : liens « enveloppés » copiés tels quels depuis un résultat Google, un message Facebook / Messenger, la page de
+# consentement aux cookies de YouTube (fréquente en Europe), un ancien lien de partage « attribution_link » ou YouTube
+# Studio (club qui a mis le match en ligne). Avant, la vidéo n'était pas reconnue (« v%3D… » encodé, hôte inconnu) :
+# lien refusé (400) alors qu'il désigne une vidéo précise. Seule la cible YouTube est extraite, jamais l'enveloppe.
+_ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+_ANY_URL = re.compile(r"(?:https?://)?[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[^\s<>\"'«»]*", re.I)
+
+
+def _unwrap_link(token: str, depth: int = 0) -> str:
+    """Cible YouTube d'un lien enveloppé (redirection Google / Facebook, consentement, attribution, Studio), sinon ''."""
+    if depth > 3:
+        return ""
+    link = token if re.match(r"^https?://", token, re.I) else "https://" + token
+    try:
+        parsed = urlparse(link)
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").lower()
+    path = parsed.path or ""
+    if host == "studio.youtube.com":
+        found = re.match(r"^/video/([A-Za-z0-9_-]{11})(?:/|$)", path)
+        return f"https://www.youtube.com/watch?v={found.group(1)}" if found else ""
+    is_wrapper = (
+        (re.match(r"^(?:www\.)?google\.[a-z.]{2,6}$", host) and path == "/url")
+        or (host in {"l.facebook.com", "lm.facebook.com", "l.messenger.com", "l.instagram.com"} and path == "/l.php")
+        or host == "consent.youtube.com"
+        or (host in {"youtube.com", "www.youtube.com", "m.youtube.com"} and path == "/attribution_link")
+        or (host in {"youtube.com", "www.youtube.com", "m.youtube.com"} and path == "/redirect")
+    )
+    if not is_wrapper:
+        return ""
+    params = parse_qs(parsed.query)
+    for key in ("q", "url", "u", "continue", "next"):
+        for value in params.get(key, []):
+            target = unquote(value).strip() if "%" in value else value.strip()
+            if target.startswith("/") and host.endswith("youtube.com"):
+                target = "https://www.youtube.com" + target  # attribution_link?u=/watch%3Fv%3D…
+            inner = _unwrap_link(target, depth + 1) or target
+            if re.match(r"^https?://(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/", inner, re.I):
+                return inner
+    return ""
+
+
+def _unwrap_text(text: str) -> str:
+    """Texte collé avec ses liens enveloppés remplacés par la vidéo YouTube qu'ils désignent (P2-406)."""
+    text = _ZERO_WIDTH.sub("", text or "").replace("&amp;", "&")
+    # P2-407 : deux liens collés sans espace (« …youtu.be/AAAAAAAAAAAhttps://youtu.be/BBBBBBBBBBB ») : avant, un seul
+    # lien d'identifiant faux (« AAAAAAAAAAAhttps ») et la 2e vidéo perdue sans le dire. Séparés, sauf derrière « = » ou
+    # « / » (paramètre d'une redirection, chemin d'un autre site : inchangés).
+    text = re.sub(r"(?<=[^\s=/(\[<\"'«:])(?=https?://)", " ", text)
+    if not re.search(r"google\.|facebook\.com|messenger\.com|instagram\.com|consent\.youtube|attribution_link|"
+                     r"studio\.youtube|youtube\.com/redirect", text, re.I):
+        return text
+    return _ANY_URL.sub(lambda m: _unwrap_link(m.group(0)) or m.group(0), text)
+
+
+def normalize_video_url(url: str) -> str:
+    """Lien collé tel quel → lien http(s) utilisable (P2-56).
+
+    « www.youtube.com/watch?v=… » / « youtu.be/… » sans https:// (copié d'une barre d'adresse ou d'un message)
+    reçoit https:// ; « music.youtube.com » devient www.youtube.com (même vidéo) ; un lien YouTube entouré de texte
+    (« Match Q1 : https://youtu.be/… ») est extrait. Tout autre texte est rendu inchangé (la validation le refuse)."""
+    raw = _unwrap_text((url or "").strip()).strip()
+    found = _YT_LINK.search(raw)
+    if not found:
+        return raw
+    link = found.group(0).rstrip(".,;)…")
+    if not re.match(r"^https?://", link, re.I):
+        link = "https://" + link
+    # Schéma et nom d'hôte insensibles à la casse : « Youtube.com/watch?v=… » (majuscule ajoutée par le clavier d'un
+    # téléphone) ou « HTTPS://WWW.YOUTUBE.COM/… » désignent la même vidéo. Le chemin et la requête (identifiant de la
+    # vidéo, sensible à la casse) restent intacts (P2-332).
+    link = re.sub(r"^(https?://[^/?#]+)", lambda m: m.group(1).lower(), link, count=1, flags=re.I)
+    return re.sub(r"^(https?://)music\.youtube\.com/", r"\1www.youtube.com/", link, flags=re.I)
+
+
+def youtube_links(text: str) -> list[str]:
+    """Tous les liens YouTube d'un texte (plusieurs par ligne possibles), normalisés, dans l'ordre."""
+    return [normalize_video_url(m.group(0)) for m in _YT_LINK.finditer(_unwrap_text(text or ""))]
+
+
+# P2-398 : chemins du lecteur intégré qui ressemblent à un identifiant de 11 caractères mais désignent le DIRECT d'une
+# chaîne (« /embed/live_stream?channel=UC… », code d'intégration du site d'un club) ou une liste de lecture
+# (« /embed/videoseries?list=… »). Avant, « live_stream » était pris pour l'identifiant d'une vidéo : lecteur du rapport
+# vide (paramètre channel perdu), liens horodatés « watch?v=live_stream&t=… » morts. Traités comme une liste de lecture.
+_EMBED_PSEUDO_IDS = {"live_stream", "videoseries"}
+
+
 def youtube_embed(url: str) -> str | None:
     if not url or not is_http_url(url):
         return None
@@ -21,15 +114,23 @@ def youtube_embed(url: str) -> str | None:
         r"(?:www\.)?youtube\.com/embed/([A-Za-z0-9_-]{6,})",
         r"(?:www\.)?youtube\.com/shorts/([A-Za-z0-9_-]{6,})",
         r"(?:www\.)?youtube\.com/live/([A-Za-z0-9_-]{6,})",
+        # Anciens formats encore partagés : /v/ID (ancien lecteur Flash) et /watch/ID (liens d'applications).
+        r"(?:www\.)?youtube\.com/v/([A-Za-z0-9_-]{6,})",
+        r"(?:www\.)?youtube\.com/watch/([A-Za-z0-9_-]{6,})",
         r"(?:www\.)?youtube-nocookie\.com/embed/([A-Za-z0-9_-]{6,})",
     ]
-    host = (urlparse(url).hostname or "").lower()
-    if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be",
+    parsed = urlparse(url.strip())
+    host = (parsed.hostname or "").lower()
+    if host not in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
                     "youtube-nocookie.com", "www.youtube-nocookie.com"}:
         return None
+    # Hôte comparé en minuscules (« www.YouTube.com/watch?v=… ») ; l'identifiant garde sa casse (P2-332).
+    target = urlunparse(parsed._replace(netloc=parsed.netloc.lower()))
     for pattern in patterns:
-        match = re.search(pattern, url)
+        match = re.search(pattern, target)
         if match:
+            if match.group(1).lower() in _EMBED_PSEUDO_IDS:
+                return None  # P2-398 : direct d'une chaîne / liste de lecture, pas une vidéo précise
             return f"https://www.youtube.com/embed/{match.group(1)}?enablejsapi=1&playsinline=1"
     return None
 
@@ -50,13 +151,28 @@ def timestamped_video_url(url: str, second: float) -> str:
     """
     if not is_http_url(url):
         return ""
-    seconds = max(0, int(float(second)))
-    parsed = urlparse(url.strip())
+    try:
+        seconds = max(0, int(float(second)))
+    except (TypeError, ValueError, OverflowError):  # NaN / inf / vide : début de la vidéo
+        seconds = 0
+    url = url.strip()
+    parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
-    if host in {"youtube.com", "www.youtube.com", "m.youtube.com"}:
-        separator = "&" if parsed.query else "?"
-        return f"{url}{separator}t={seconds}s"
-    if host == "youtu.be":
-        separator = "&" if parsed.query else "?"
-        return f"{url}{separator}t={seconds}s"
+    video_id = youtube_video_id(url)
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com",
+                "www.youtube-nocookie.com"} and video_id and parsed.path.rstrip("/") != "/watch":
+        # Lecteur intégré (/embed/…, ignore « t ») ou /shorts/, /live/, /v/, /watch/ID : lien de lecture standard
+        # (P1-120, P2-85).
+        return f"https://www.youtube.com/watch?v={video_id}&t={seconds}s"
+    if host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}:
+        # Un lien partagé « à l'instant » (…&t=465s, ?start=…, #t=…) garde sinon son propre instant : le « t »
+        # ajouté en double était ignoré et chaque « revoir à t » ouvrait le même moment (P1-120).
+        kept = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+                if k not in {"t", "start", "time_continue"}]
+        if video_id:
+            # « v=ID%26t=3 » (lien mal encodé) : le paramètre v garde seulement l'identifiant reconnu, sinon le lien
+            # « revoir à t » ouvrait une vidéo introuvable (P2-332).
+            kept = [(k, video_id if k == "v" else v) for k, v in kept]
+        kept.append(("t", f"{seconds}s"))
+        return urlunparse(parsed._replace(query=urlencode(kept, safe=":/"), fragment=""))
     return url

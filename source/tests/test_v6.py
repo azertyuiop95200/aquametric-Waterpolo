@@ -15,9 +15,9 @@ def test_my_team_hub_and_granville_data():
     r=client.get('/my-team')
     assert r.status_code==200
     assert 'Granville Water Polo' in r.text
-    assert 'Vice-champion' in r.text
-    assert 'Elite women weekly plan' in r.text
-    assert '18 match regular season' in r.text
+    assert 'Vice-championne' in r.text
+    assert 'Planning hebdomadaire Élite féminine' in r.text
+    assert 'saison régulière de 18 matchs' in r.text
 
 def test_analysis_library_and_match_tabs():
     login_user('libv6@example.com')

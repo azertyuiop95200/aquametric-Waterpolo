@@ -81,7 +81,36 @@ def _smooth_segments(t, ok, w):
     return out
 
 
-def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
+SPRINT_SPEED_MS = 2.0     # seuil de vitesse d'un sprint
+SPRINT_MIN_S = 1.0        # durée minimale au-dessus du seuil
+SPRINT_BRIDGE_S = 0.4     # creux plus courts (bruit de suivi, image non suivie) = même sprint
+
+
+def count_sprints(v, fps, thr=SPRINT_SPEED_MS, min_s=SPRINT_MIN_S, bridge_s=SPRINT_BRIDGE_S):
+    """Nombre de sprints : efforts au-dessus de ``thr`` m/s tenus au moins ``min_s`` s ; un creux sous le seuil (ou
+    une image sans vitesse) de moins de ``bridge_s`` s ne coupe pas l'effort (P1-216 : avant, chaque passage au-dessus
+    de 2 m/s comptait, même une seule image — une vitesse oscillant autour du seuil donnait des dizaines de sprints)."""
+    above = np.asarray(np.nan_to_num(v, nan=0.0) > thr)
+    runs, start = [], None
+    for f, a in enumerate(above):
+        if a and start is None:
+            start = f
+        elif not a and start is not None:
+            runs.append([start, f - 1])
+            start = None
+    if start is not None:
+        runs.append([start, len(above) - 1])
+    merged = []
+    for s, e in runs:
+        if merged and s - merged[-1][1] - 1 < bridge_s * fps:
+            merged[-1][1] = e
+        else:
+            merged.append([s, e])
+    return sum(1 for s, e in merged if (e - s + 1) >= min_s * fps)
+
+
+def player_stats(pid, info, cfg, fps, holder, attack_right_of_team, swapped=None):
+    """``swapped`` (tableau booléen par image, facultatif) : côtés inversés après la mi-temps (P1-97)."""
     traj = info["traj"]
     iv = presence_intervals(traj, fps, cfg.stitch_max_gap_s)
     t = fill_gaps(traj, iv)
@@ -104,13 +133,13 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
     zones = {}
     half_att = 0
     for f in np.where(ok)[0]:
-        prof, lat = zone_of(t[f, 0], t[f, 1], att_r, cfg)
+        side = att_r != bool(swapped[f]) if swapped is not None and f < len(swapped) else att_r
+        prof, lat = zone_of(t[f, 0], t[f, 1], side, cfg)
         zones[prof] = zones.get(prof, 0) + 1
-        xa = t[f, 0] if att_r else cfg.pool.length - t[f, 0]
+        xa = t[f, 0] if side else cfg.pool.length - t[f, 0]
         half_att += xa > cfg.pool.length / 2
     n_ok = max(ok.sum(), 1)
-    sprint = v > 2.0
-    n_sprints = int(np.sum(np.diff(sprint.astype(int)) == 1))
+    n_sprints = count_sprints(v, fps)
     poss = int(np.sum(holder == pid))
     return {
         "joueuse": info["label"], "equipe": info["team_name"], "numero": info.get("number"),
@@ -130,20 +159,32 @@ def player_stats(pid, info, cfg, fps, holder, attack_right_of_team):
     }, t, present
 
 
-def heatmap(traj, present, cfg, cell=1.0):
+def heatmap(traj, present, cfg, cell=1.0, swapped=None):
+    """``swapped`` (booléen par image, facultatif) : après la mi-temps, positions tournées de 180° pour que la carte
+    reste dans l'orientation de la 1re mi-temps (P2-180 ; sinon une joueuse « occupait » les deux buts)."""
     L, W = cfg.pool.length, cfg.pool.width
     H = np.zeros((int(np.ceil(W / cell)), int(np.ceil(L / cell))))
     ok = present & np.isfinite(traj[:, 0])
-    for x, y in traj[ok]:
+    pts = traj.copy()
+    if swapped is not None:
+        sw = np.zeros(len(pts), bool)
+        sw[:min(len(pts), len(swapped))] = np.asarray(swapped, bool)[:len(pts)]
+        pts[sw, 0] = L - pts[sw, 0]
+        pts[sw, 1] = W - pts[sw, 1]
+    for x, y in pts[ok]:
         i, j = int(np.clip(y / cell, 0, H.shape[0] - 1)), int(np.clip(x / cell, 0, H.shape[1] - 1))
         H[i, j] += 1
     return H
 
 
 def team_possession(holder, players, fps):
+    """Possession par équipe. ``pct`` = part du temps où une porteuse est identifiée (pas du temps analysé) ;
+    ``base_pct`` = part du temps analysé où la porteuse est identifiée, à afficher avec ``pct`` (P1-98 : un 60/40
+    calculé sur 5 % du match était présenté comme la possession du match)."""
     out = {}
     for pid in holder[holder != -1]:
         tn = players[int(pid)]["team_name"]
         out[tn] = out.get(tn, 0) + 1
     tot = sum(out.values()) or 1
-    return {k: {"temps_s": round(v / fps, 1), "pct": round(100 * v / tot, 1)} for k, v in out.items()}
+    base = round(100 * sum(out.values()) / len(holder), 1) if len(holder) else 0.0
+    return {k: {"temps_s": round(v / fps, 1), "pct": round(100 * v / tot, 1), "base_pct": base} for k, v in out.items()}

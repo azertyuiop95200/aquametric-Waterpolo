@@ -82,13 +82,13 @@ def test_vision_lab_route_scans_uploaded_video(tmp_path):
     assert r.status_code == 303
     match_id = int(r.headers['location'].split('/')[-1])
     page = client.get(f'/matches/{match_id}/vision')
-    assert page.status_code == 200 and 'VISION LAB' in page.text
+    assert page.status_code == 200 and 'LABORATOIRE VISION' in page.text
     scan = client.post(f'/matches/{match_id}/vision/scan', follow_redirects=False)
     assert scan.status_code == 303
     page = client.get(f'/matches/{match_id}/vision')
     assert page.status_code == 200
-    assert 'What the scanner actually saw' in page.text
-    assert 'Scoreboard ROI candidates' in page.text
+    assert 'Ce que l’analyse a réellement vu' in page.text
+    assert 'ZONES CANDIDATES DU TABLEAU D’AFFICHAGE' in page.text
     contact = client.get(f'/matches/{match_id}/vision/contact-sheet')
     assert contact.status_code == 200 and contact.headers['content-type'].startswith('image/jpeg')
     db = SessionLocal()

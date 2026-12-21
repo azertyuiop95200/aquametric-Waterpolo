@@ -6,17 +6,62 @@ is allowed only when the user explicitly chooses manual scope.
 """
 from __future__ import annotations
 
+import math
 from urllib.parse import urlencode
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from db import get_db
-from models import Match
+from models import Club, Match, Team
 from analysis_product_routes import _user
-from analysis_input_routes_v2 import _free_team
-from services.video import is_http_url, youtube_embed
+from services.video import is_http_url, normalize_video_url, youtube_embed, youtube_links
+
+
+# Équipes libres (ex-`analysis_input_routes_v2`, fusionné ici, P3-99) : deux noms quelconques + une catégorie.
+def _category(value: str) -> str:
+    token = (value or "").strip().lower()
+    if token in {"women", "woman", "female", "f", "feminin", "féminin", "feminine", "féminine"}:
+        return "Women"
+    if token in {"men", "man", "male", "m", "masculin", "masculine"}:
+        return "Men"
+    return "Mixed/Other"
+
+
+def _free_team(db: Session, user, name: str, competition: str, category: str) -> Team:
+    clean = (name or "").strip()[:160]
+    if not clean:
+        raise HTTPException(status_code=400, detail="Le nom de l'équipe est obligatoire.")
+    cat = _category(category)
+    # P1-334 : même nom mais autre catégorie = autre équipe (bassin 30 m hommes / 25 m femmes).
+    from premium_ingest_routes import _same_name_team
+    team = _same_name_team(db, user, clean, cat)
+    if team:
+        if not (team.category or "").strip():
+            team.category = cat
+        return team
+    club = db.scalar(
+        select(Club).where(
+            Club.owner_id == user.id,
+            func.lower(Club.name) == clean.lower(),
+        )
+    )
+    if not club:
+        club = Club(
+            name=clean,
+            country="Analysis",
+            division=(competition or "Video analysis")[:120],
+            category=cat,
+            owner_id=user.id,
+        )
+        db.add(club)
+        db.flush()
+    team = Team(name=clean, club_id=club.id, owner_id=user.id, category=cat)
+    db.add(team)
+    db.flush()
+    return team
 
 
 def _scope_query(scope_mode: str, scope_start_second: float, scope_end_second: float) -> str:
@@ -25,8 +70,11 @@ def _scope_query(scope_mode: str, scope_start_second: float, scope_end_second: f
         mode = "auto"
 
     if mode == "manual":
-        start = max(0.0, float(scope_start_second or 0.0))
-        end = max(0.0, float(scope_end_second or 0.0))
+        # P1-289 : « inf » / « nan » (accepté par le champ float) → 0 (vidéo entière), jamais « scope_start=inf ».
+        start = float(scope_start_second or 0.0)
+        end = float(scope_end_second or 0.0)
+        start = max(0.0, start) if math.isfinite(start) else 0.0
+        end = max(0.0, end) if math.isfinite(end) else 0.0
         if end and end <= start:
             end = 0.0
     else:
@@ -49,7 +97,10 @@ def _youtube_parts_from_form(url: str, extra: str) -> list[dict]:
     if len(extra) > 20_000:
         raise HTTPException(status_code=413, detail="Liste de liens trop longue.")
     from services.youtube_parts import parse_links
-    parts, errors = parse_links(url + "\n" + extra.replace(",", "\n").replace(" ", "\n"))
+    # Plusieurs liens par ligne déjà reconnus par parse_links : seules les virgules collées (« lien1,lien2 ») sont
+    # séparées. Avant, chaque espace coupait la ligne : « https://youtu.be/… (partie 2) » (exemple du formulaire) ou
+    # « Q2 : https://… » donnait des morceaux « (partie », « 2) », « Q2 » refusés -> 400 (P1-121).
+    parts, errors = parse_links(url + "\n" + extra.replace(",", " "))
     if errors:
         raise HTTPException(status_code=400, detail="Liens refusés : " + " ; ".join(errors))
     return parts if len(parts) > 1 else []
@@ -71,7 +122,7 @@ def create_flexible_url_analysis(
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
-    url = (video_url or "").strip()
+    url = normalize_video_url(video_url)  # « youtu.be/… » sans https://, lien entouré de texte (P2-56)
     if not url or not is_http_url(url):
         raise HTTPException(status_code=400, detail="Un lien vidéo http/https valide est obligatoire.")
     opponent = (opponent or "").strip()[:160]
@@ -80,6 +131,12 @@ def create_flexible_url_analysis(
 
     if input_device not in {"desktop", "phone"}:
         raise HTTPException(status_code=400, detail="Mode d’appareil invalide.")
+    # P2-407 : tous les liens collés dans le champ PRINCIPAL (« Q1 lien ; Q2 lien », un par ligne…) : avant, seul le 1er
+    # était gardé et les autres parties du match perdues sans le dire. Les suivants passent avant les liens « autres
+    # parties » (même ordre que dans le texte ; doublon = 400 comme ailleurs).
+    main_links = youtube_links(video_url)
+    if len(main_links) > 1:
+        extra_video_urls = "\n".join(main_links[1:]) + "\n" + (extra_video_urls or "")
     parts = _youtube_parts_from_form(url, extra_video_urls)
 
     team = _free_team(db, user, team_name, competition, category)

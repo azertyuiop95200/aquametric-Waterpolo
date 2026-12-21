@@ -71,3 +71,39 @@ def test_summary_uses_match_period_length_and_keeps_late_clock_rows():
     # Périodes de 10 min : le but à 9:30 restant compte dans le score (avant : écarté, score 0–1).
     assert coding_summary(csv_text, period_s=600)['score'] == {'A': 1, 'B': 1}
     assert coding_summary(csv_text)['score'] == {'A': 0, 'B': 1}  # défaut 8 min inchangé
+
+
+def test_missing_regular_periods_are_reported_not_filled():
+    """P1-58 : codage arrêté à la mi-temps / fichier d'une période → périodes manquantes signalées."""
+    from analytics.app_bridge import coding_summary
+    head = 'periode,chrono,equipe,joueur,type,issue,situation\n'
+    half = coding_summary(head + '1,7:00,A,5,tir,but,\n2,6:00,B,4,tir,arret,\n')
+    assert half['missing_periods'] == [3, 4]
+    full = coding_summary(head + ''.join(f'{p},5:00,A,5,tir,but,\n' for p in (1, 2, 3, 4)))
+    assert full['missing_periods'] == []
+    # La séance de tirs au but ne compte pas comme une période codée.
+    only_so = coding_summary(head + '1,7:00,A,5,tir,but,\n5,0:00,A,3,tir,but,tirs_au_but\n')
+    assert only_so['missing_periods'] == [2, 3, 4]
+
+
+def test_stats_report_quality_lists_uncoded_periods():
+    from analytics import events as ev, report
+    rows, _ = ev.load_events('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n2,6:00,B,4,tir,arret\n')
+    S = ev.compute(rows)
+    assert S['qualite']['periodes_non_codees'] == [3, 4]
+    assert ev.compute(ev.load_events('periode,chrono,equipe,joueur,type,issue\n'
+                                     + ''.join(f'{p},5:00,A,5,tir,but\n' for p in (1, 2, 3, 4)))[0])['qualite']['periodes_non_codees'] == []
+    from analytics.cli import generate_report
+    html, _ = generate_report('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n2,6:00,B,4,tir,arret\n')
+    assert 'id="periodesNonCodees"' in html and '3, 4 — score et statistiques partiels' in html
+    assert 'id="scorePartiel"' in html  # bandeau sous le score de l'en-tête
+
+
+def test_score_check_explains_gap_by_uncoded_periods():
+    """P1-60 : tableau au-dessus du score codé + périodes non codées : écart à vérifier, cause probable nommée."""
+    from analytics.app_bridge import score_check
+    res = score_check({"A": 3, "B": 2}, {"left": 6, "right": 7, "second": 3000}, None, [3, 4])
+    assert res["status"] == "ecart" and "périodes 3, 4 sans événement codé" in res["message"]
+    assert "codage incomplet" not in score_check({"A": 3, "B": 2}, {"left": 6, "right": 7}, None, [])["message"]
+    incompatible = score_check({"A": 3, "B": 2}, {"left": 1, "right": 7}, None, [4])
+    assert incompatible["status"] == "ecart" and "codage incomplet" not in incompatible["message"]

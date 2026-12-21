@@ -155,7 +155,7 @@
               <div class="metric-card"><span class="recruitment-score-label">Lecture de jeu</span><strong>${score(gr.score)}</strong><p>${esc(gr.label||'Non évaluée')}</p></div>
               <div class="metric-card"><span class="recruitment-score-label">Confiance</span><strong>${conf}%</strong><p>${esc(p.confidence_label||'—')} · ${p.evidence_count||0} preuves</p></div>
             </div>
-            <small>${p.video_analyzed_matches||0} match(s) vidéo réellement analysé(s)/taggé(s) · ${p.covered_dimensions||0}/8 dimensions couvertes</small>
+            <small>${p.video_analyzed_matches||0} ${(p.video_analyzed_matches||0)>1?'matchs vidéo réellement analysés/tagués':'match vidéo réellement analysé/tagué'} · ${p.covered_dimensions||0}/8 dimensions couvertes</small>
           </div>
         </a>`;
       }).join('');

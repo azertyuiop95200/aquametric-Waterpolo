@@ -18,7 +18,7 @@ from models import (
 from intelligence_models import PlayerMatchEvaluation, CoachIntelligenceProfile
 from services.ratings import calculate_player_rating
 from services.tactical_engine import analyze_match_tactics
-from services.video import timestamped_video_url
+from services.video_moment import moment_url
 from services.coach_data import seed_coaches
 from services.advanced_metrics import shot_map_summary
 from services.player_biography import player_biography_context
@@ -40,6 +40,9 @@ from url_analysis_routes import (
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import confidence_label_fr, install_rating_labels  # noqa: E402
+from services.accords import nb  # noqa: E402
+install_rating_labels(TEMPLATES.env)
 router = APIRouter()
 
 
@@ -47,7 +50,7 @@ def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -104,7 +107,7 @@ def _sequence_cards(match: Match, report: dict, artifacts: list[MediaArtifact]):
             elif closest.file_path:
                 open_url = f"/matches/{match.id}/evidence/{closest.id}"
         elif match.video_url:
-            open_url = timestamped_video_url(match.video_url, seq["start"])
+            open_url = moment_url(match, seq["start"])
         cards.append({**seq, "artifact": closest, "open_url": open_url})
     return cards
 
@@ -116,6 +119,7 @@ def match_intelligence_page(match_id: int, request: Request, db: Session = Depen
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
 
+    from services.coded_stats_notice import coded_stats_notice
     report = analyze_match_tactics(match)
     artifacts = sorted(match.media_artifacts, key=lambda a: float(a.second or 0))
     evaluations = []
@@ -138,6 +142,7 @@ def match_intelligence_page(match_id: int, request: Request, db: Session = Depen
         request, "match_intelligence.html", user=user, app_name="AquaMetric",
         match=match, report=report, evaluations=evaluations, top_performers=top_performers,
         sequences=sequence_cards, phase_focus=phase_focus, artifacts=artifacts,
+        coded_notice=coded_stats_notice(db, match),
     )
 
 
@@ -204,6 +209,11 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
     ).all()
     rows = []
     total_runs = 0
+    # P2-262 : un match codé ou importé depuis des fichiers de stats affichait « 0 événement codé » (seuls les événements
+    # tagués dans l'appli étaient comptés) et aucun lien vers son rapport statistique.
+    from main import _coded_counts, _coded_scores
+    coded, boxes = _coded_counts(db, [m.id for m in matches])
+    scores = _coded_scores(db, matches, coded, boxes)
     for match in matches:
         jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match.id).order_by(AnalysisJob.created_at.desc())).all()
         visions = db.scalars(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.created_at.desc())).all()
@@ -214,12 +224,14 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
         for item in jobs:
             runs.append({"kind": "analysis", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.stage, "detail": item.message})
         for item in visions:
-            runs.append({"kind": "vision", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": f"{item.sample_count} samples · {item.confidence} confidence"})
+            runs.append({"kind": "vision", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": f"{nb(item.sample_count, 'image analysée', 'images analysées')} · {confidence_label_fr(item.confidence).lower()}"})
         for item in autos:
-            runs.append({"kind": "auto", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": "OCR / periods / event candidates"})
+            runs.append({"kind": "auto", "id": item.id, "created_at": item.created_at, "status": item.status, "engine": item.engine_version, "detail": "OCR / périodes / candidats d'événements (à vérifier)"})
         runs.sort(key=lambda r: r["created_at"], reverse=True)
         total_runs += len(runs)
-        rows.append({"match": match, "runs": runs, "events_count": events_count, "media_count": media_count})
+        rows.append({"match": match, "runs": runs, "events_count": events_count, "media_count": media_count,
+                     "coded_count": coded.get(match.id, 0), "box_players": boxes.get(match.id, 0),
+                     "score": scores.get(match.id)})
     return _render(
         request, "analysis_history.html", user=user, app_name="AquaMetric",
         rows=rows, total_runs=total_runs,
@@ -240,10 +252,10 @@ def coach_profile_page(coach_id: int, request: Request, db: Session = Depends(ge
     if not coach:
         raise HTTPException(404)
     dimensions = [
-        ("Tactical identity", coach.tactical_score),
-        ("Game management", coach.game_management_score),
-        ("Special teams", coach.special_teams_score),
-        ("Player development", coach.development_score),
+        ("Identité tactique", coach.tactical_score),
+        ("Gestion du match", coach.game_management_score),
+        ("Supériorités / infériorités", coach.special_teams_score),
+        ("Développement des joueuses", coach.development_score),
     ]
     return _render(request, "coach_intelligence_detail.html", user=user, app_name="AquaMetric", coach=coach, dimensions=dimensions)
 

@@ -4,9 +4,10 @@
 <style>
 :root{--bg:#f6f7f9;--s:#fff;--t:#191919;--t2:#5c6370;--g:#e3e6ea;--A:#257de0;--B:#f47230;--w:#e8f3f7;--acc:#0b5cad}
 @media (prefers-color-scheme:dark){:root{--bg:#121417;--s:#1b1e22;--t:#efefef;--t2:#9ca3ad;--g:#2c3036;--A:#338ced;--B:#e76624;--w:#16252b;--acc:#5aa2f0}}
-*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
+a{color:var(--acc)} /* P2-630 : lien lisible en thème sombre */
+*{box-sizing:border-box}select,input{max-width:100%}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
 .wrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:14px;padding:14px;max-width:1500px;margin:auto}
-@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+@media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--s);border:1px solid var(--g);border-radius:10px;padding:12px}
 video{width:100%;background:#000;border-radius:8px;max-height:58vh}
 h1{font-size:17px;margin:0 0 8px}h2{font-size:14px;margin:10px 0 6px;color:var(--t2)}
@@ -17,7 +18,7 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}button.on{outline:2px
 kbd{font-size:11px;border:1px solid var(--g);border-radius:3px;padding:0 4px;color:var(--t2);margin-left:3px}
 .caps button{width:38px;padding:6px 0}
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid var(--g);padding:4px 5px;text-align:left}
-.log{max-height:36vh;overflow:auto}.muted{color:var(--t2);font-size:12.5px}
+.log{max-height:36vh;overflow:auto}@media(max-width:420px){.log td,.log th{padding:4px 2px}}.muted{color:var(--t2);font-size:12.5px}
 #ytWrap iframe{width:100%;aspect-ratio:16/9;height:auto;border:0}svg text{fill:var(--t2);font-size:10px}#pool{cursor:crosshair;max-width:340px}
 .msg{padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--acc) 12%,transparent);margin:6px 0;min-height:20px}
 </style></head><body>
@@ -25,15 +26,19 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
  <div>
   <div class="card">
    <div class="row" style="justify-content:space-between"><h1>Codage · {{ team_a }} – {{ team_b }}</h1><span><a href="/matches/{{ match.id }}/analysis/result">← Rapport du match</a> · <a href="/matches/{{ match.id }}/statistiques">Rapport statistique</a></span></div>
-   <div class="row"><input type="file" id="file" accept="video/*"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}Vidéo YouTube du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
+   <div class="row"><input type="file" id="file" accept="video/*" aria-label="Choisir la vidéo du match sur cet appareil"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}<span id="ytStatus">Lecteur YouTube du match en cours de chargement…</span> ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
+   {% if timebase_notice %}<p class="muted" id="youtubeTimebaseNotice" role="note" style="color:#b45309">⚠ {{ timebase_notice }}</p>{% endif %}
    <video id="v" controls preload="metadata"{% if video_src %} src="{{ video_src }}"{% endif %}></video>
    {% if youtube_id %}<div id="ytWrap"><div id="yt" data-youtube-id="{{ youtube_id }}"></div></div>
    <p class="muted" id="ytNote">Codage sur le lecteur YouTube du lien du match : l'instant vidéo (video_s) de chaque événement est repris du lecteur. Rien n'est téléchargé.</p>{% endif %}
    {% if youtube_parts|length > 1 %}<div class="row" id="ytParts"><span class="muted">Vidéos du match :</span>{% for p in youtube_parts %}<button type="button" data-part="{{ loop.index0 }}">Partie {{ loop.index }}</button>{% endfor %}<span class="muted" id="ytPartInfo"></span></div>
    <p class="muted">Chronologie unique : video_s = durée des parties précédentes + instant dans la partie. La durée d'une partie est relevée par le lecteur YouTube quand elle est ouverte ; tant qu'une partie précédente n'a jamais été ouverte, l'instant vidéo n'est pas enregistré (rien n'est deviné).</p>{% endif %}
+   {% if video_src and video_parts|length > 1 %}<div class="row" id="fileParts"><span class="muted">Fichiers du match :</span>{% for p in video_parts %}<button type="button" data-file-offset="{{ p.offset }}" title="{{ p.name }}">Fichier {{ loop.index }}</button>{% endfor %}<span class="muted" id="filePartInfo"></span></div>
+   <p class="muted">Vidéo assemblée à partir de {{ video_parts|length }} fichiers : video_s est l'instant de la vidéo assemblée ; le fichier d'origine et l'instant dans ce fichier sont affichés ci-dessus.</p>{% endif %}
    {% if not video_src %}<details id="ytPartsForm"><summary>Match en plusieurs vidéos YouTube (une par période) ?</summary>
-    <form method="post" action="/matches/{{ match.id }}/youtube/parts"><textarea name="links" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
-{% endfor %}</textarea><button type="submit">Enregistrer les liens</button></form></details>{% endif %}
+    <form method="post" action="/matches/{{ match.id }}/youtube/parts"><textarea name="links" aria-label="Liens YouTube des parties du match, un par ligne" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
+{% endfor %}</textarea><label class="muted"><input type="checkbox" name="force" value="1"> Retirer une vidéo déjà codée : vider les instants vidéo de ses événements (sinon refus)</label> <button type="submit">Enregistrer les liens</button></form>
+    <p class="muted">Liste modifiée après codage : chaque événement déjà codé reste sur la même action (même vidéo, même instant), recalé sur la nouvelle place de sa vidéo.</p></details>{% endif %}
    <div class="row">
     <button data-seek="-5">−5 s <kbd>←</kbd></button><button data-seek="5">+5 s <kbd>→</kbd></button>
     <button id="slow">Vitesse ×1</button>
@@ -42,8 +47,8 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Chrono du tableau</b>
-    Période <select id="per"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="9">TAB</option></select>
-    Restant <input id="clock" value="{{ "%d:%02d"|format(period_s // 60, period_s % 60) }}" size="5">
+    Période <select id="per" aria-label="Période"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="9">TAB</option></select>
+    Restant <input id="clock" aria-label="Temps restant dans la période (mm:ss)" value="{{ "%d:%02d"|format(period_s // 60, period_s % 60) }}" size="5">
     <button id="sync" title="Associe le chrono saisi à l'instant vidéo courant">Synchroniser ici</button>
     <span class="muted" id="syncinfo">non synchronisé : le chrono suit la vidéo une fois synchronisé</span>
    </div>
@@ -51,9 +56,10 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
  </div>
  <div>
   <div class="card">
-   <div class="row"><input id="nA" value="{{ team_a }}" size="14"><input id="nB" value="{{ team_b }}" size="14"><select id="cat"><option value="femmes"{% if category=="femmes" %} selected{% endif %}>Femmes 25 m</option><option value="hommes"{% if category=="hommes" %} selected{% endif %}>Hommes 30 m</option></select></div>
-   <div class="row muted">Durée d'une période <select id="perLen" aria-label="Durée d'une période">{% for m in (8, 7, 6, 5) %}<option value="{{ m }}"{% if period_s == m * 60 %} selected{% endif %}>{{ m }} min{% if m == 8 %} (seniors){% endif %}</option>{% endfor %}</select>
-    prolongation <select id="otLen" aria-label="Durée d'une prolongation"><option value=""{% if not overtime_s %} selected{% endif %}>= période</option>{% for m in (3, 4, 5) %}<option value="{{ m }}"{% if overtime_s == m * 60 %} selected{% endif %}>{{ m }} min</option>{% endfor %}</select></div>
+   <div class="row"><input id="nA" value="{{ team_a }}" size="14" aria-label="Nom de l'équipe A"><input id="nB" value="{{ team_b }}" size="14" aria-label="Nom de l'équipe B"><select id="cat" aria-label="Catégorie et longueur du bassin"><option value="femmes"{% if category=="femmes" %} selected{% endif %}>Femmes 25 m</option><option value="hommes"{% if category=="hommes" %} selected{% endif %}>Hommes 30 m</option></select></div>
+   <div class="row muted">Durée d'une période <select id="perLen" aria-label="Durée d'une période">{% for m in (8, 7, 6, 5) %}<option value="{{ m }}"{% if period_s == m * 60 %} selected{% endif %}>{{ m }} min{% if m == 8 %} (seniors){% endif %}</option>{% endfor %}{# P1-591 : durée réglée hors liste (import, station : 7 min 30, 10 min…) gardée et sélectionnée — avant, la liste retombait sur 8 min et l'enregistrement suivant écrasait la vraie durée. #}{% if period_s and period_s not in (480, 420, 360, 300) %}<option value="{{ period_s / 60 }}" selected>{{ period_s // 60 }} min{% if period_s % 60 %} {{ '%02d' % (period_s % 60) }}{% endif %} (réglée)</option>{% endif %}</select>
+    prolongation <select id="otLen" aria-label="Durée d'une prolongation"><option value=""{% if not overtime_s %} selected{% endif %}>= période</option>{% for m in (3, 4, 5) %}<option value="{{ m }}"{% if overtime_s == m * 60 %} selected{% endif %}>{{ m }} min</option>{% endfor %}{% if overtime_s and overtime_s not in (180, 240, 300) %}<option value="{{ overtime_s / 60 }}" selected>{{ overtime_s // 60 }} min{% if overtime_s % 60 %} {{ '%02d' % (overtime_s % 60) }}{% endif %} (réglée)</option>{% endif %}</select></div>
+   <div class="row muted" id="poolLenRow"><label>Longueur du terrain <input id="poolLen" type="number" min="20" max="30" step="0.1" inputmode="decimal" size="4" value="{{ '%g'|format(pool_length) if pool_length else '' }}" placeholder="défaut" aria-label="Longueur du terrain en mètres"> m</label> <span>(vide = défaut de la catégorie ; World Aquatics : 25 m pour tous depuis 2025)</span></div>
    <div class="row muted">Gardienne en jeu (facultatif, pour les arrêts par gardienne) : A # <input id="gkA" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de A"> B # <input id="gkB" size="3" inputmode="numeric" aria-label="Bonnet de la gardienne de B"></div>
    <div class="row"><button class="teamA on" id="tA">A <kbd>Q</kbd></button><button class="teamB" id="tB">B <kbd>W</kbd></button>
     <span class="muted">Bonnet :</span><span class="muted" id="capsel">–</span></div>
@@ -61,47 +67,62 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <h2>Situation</h2><div class="row" id="sits"></div>
    <h2>Événement</h2><div class="row" id="evs"></div>
    <div class="msg" id="msg">Choisir équipe, bonnet puis événement. Pour un tir : cliquer la position sur le demi-bassin puis l'issue.</div>
-   <svg id="pool" viewBox="0 0 340 190" width="100%"></svg>
+   <svg id="pool" viewBox="0 0 340 190" width="100%" role="img" aria-label="Bassin : cliquer pour placer l'action"></svg>
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Journal</b><span class="muted" id="count"></span>
     <button id="undo">Annuler <kbd>Ctrl+Z</kbd></button><button id="csv">Exporter CSV</button>
-    <label class="muted"><input type="file" id="imp" accept=".csv" hidden><u style="cursor:pointer">Importer</u></label>
+    <input type="file" id="imp" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel,.zip" multiple hidden aria-label="Importer des fichiers de codage"><button type="button" id="impBtn" title="Importer un ou plusieurs fichiers de codage (CSV, Excel…)">Importer</button>
     <span class="muted" id="saveinfo"></span><a href="/matches/{{ match.id }}/statistiques"><b>Voir le rapport</b></a></div>
    <div class="log"><table><thead><tr><th>P</th><th>Chrono</th><th>Éq.</th><th>#</th><th>Type</th><th>Issue</th><th>Sit.</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
+  {% if review.rows %}<details class="card" style="margin-top:14px" id="reviewCandidates"><summary><b>Candidats à vérifier ({{ review.total }})</b> <span class="muted">détections automatiques placées sur la vidéo</span></summary>
+   <p class="muted">Rien n'est ajouté au codage automatiquement. « Revoir » place la vidéo 3 s avant et présélectionne l'équipe et le bonnet quand ils sont sûrs : si l'action se confirme à l'image, codez-la avec les boutons ci-dessus.{% if review.truncated %} Les {{ review.rows|length }} premiers sont affichés ; la liste complète est dans le rapport du match.{% endif %}</p>
+   <div class="log"><table><thead><tr><th>Vidéo</th><th>Action</th><th>Équipe</th><th>#</th><th>Détail</th><th></th></tr></thead><tbody>
+   {% for c in review.rows %}<tr><td>{{ c.video_time }}</td><td>{{ c.action_label or c.action }}</td><td>{{ c.team }}</td><td>{{ c.who }}</td><td class="muted">{{ c.detail }}</td>
+    <td><button type="button" class="rv" data-t="{{ c.second }}" data-side="{{ c.side }}" data-cap="{{ c.cap }}" data-label="{{ c.action_label or c.action }}">Revoir</button></td></tr>{% endfor %}
+   </tbody></table></div></details>{% endif %}
   <div class="card" style="margin-top:14px" id="serverImport">
    <b>Importer des fichiers de stats</b>
-   <p class="muted">Un ou plusieurs CSV (séparateur « , » ou « ; ») ou classeurs Excel .xlsx (première feuille lue), ex. un fichier par période ou par partie de vidéo,
-   colonnes : periode, chrono, equipe (A/B ou nom exact d'une des deux équipes), joueur, type, issue, situation, x, y, joueur2, video_s, note (+ facultatif : gardienne = bonnet de la gardienne adverse sur un tir cadré).
-   En-têtes anglais acceptés (Quarter/Period, Clock, Team, Cap/Player, Action/Event, Result, Assist) ; « time » seul est refusé car il ne dit pas si le temps est écoulé ou restant (chrono = temps restant au tableau).
+   <p class="muted" id="importShort">Un ou plusieurs fichiers : CSV, Excel .xlsx / .xls, LibreOffice .ods, XML Sportscode / Nacsport, JSON, ou une archive .zip de ces fichiers. Lignes invalides rejetées et listées, rien n'est inventé.</p>
+   <details id="importFormats"><summary class="muted">Formats et colonnes acceptés</summary>
+   <p class="muted">Un ou plusieurs CSV (séparateur « , », « ; » ou tabulation, ex. copier-coller ou « Texte Unicode » d'Excel) ou classeurs Excel .xlsx / LibreOffice .ods (toutes les feuilles lues) ou timelines XML Sportscode / Nacsport (groupes de libellés « Period », « Clock », « Team », « Player », « Result »… ; le temps vidéo de chaque action est repris ; sans « Clock », période et chrono sont lus au tableau par l'analyse vidéo du match, jamais calculés) ; un CSV avec video_s sans chrono est lu de la même façon, ex. un fichier ou une feuille par période ou par partie de vidéo ; sans colonne periode, un fichier ou une feuille nommé Q1, 2nd, Période 3… prend cette période ; sans colonne equipe, un fichier ou une feuille nommé exactement comme une équipe (ou A / B) prend cette équipe ; lignes de titre au-dessus de l'en-tête ignorées ;
+   colonnes : periode, chrono, equipe (A/B ou nom exact d'une des deux équipes), joueur, type, issue, situation, x, y, joueur2, video_s, note (+ facultatif : gardienne = bonnet de la gardienne adverse sur un tir cadré ; nom = nom de la joueuse du bonnet ; zone = zone de tir telle que notée).
+   En-têtes anglais acceptés (Quarter/Period, Clock, Team, Cap/Player, Action/Event, Result, Assist) ; « time » seul est refusé car il ne dit pas si le temps est écoulé ou restant (chrono = temps restant au tableau). Une colonne de temps écoulé (Elapsed, Temps écoulé) est convertie en chrono restant avec la durée de période réglée.
    Colonne facultative <code>partie</code> (1, 2, 3…) : video_s est alors compté depuis le début de cette partie de vidéo et recalé sur la vidéo assemblée.
    Séance de tirs au but : periode = TAB (hors score du match).
-   Feuille de totaux par joueuse (colonnes equipe, bonnet/joueur, buts, tirs, exclusions… ou Team, Cap, Goals, Shots, EF…) : reconnue automatiquement, enregistrée à part sans inventer de chronologie et comparée au codage.
-   Les lignes invalides sont rejetées et listées ; les doublons exacts entre fichiers ne sont comptés qu'une fois.</p>
+   Feuille de totaux par joueuse (colonnes equipe, bonnet/joueur, buts, tirs, exclusions… ou Team, Cap, Goals, Shots, EF… ; une colonne combinée « G/Sh » ou « Buts/Tirs » au format 2/5 est aussi lue ; sans colonne equipe, l'équipe est lue sur un titre de bloc qui la nomme exactement — feuille officielle en un bloc par équipe — ou sur le nom du fichier, ex. A.csv, sinon sur l'équipe choisie à l'import) : reconnue automatiquement, enregistrée à part sans inventer de chronologie et comparée au codage ; une même joueuse dans plusieurs fichiers (ex. buts dans l'un, exclusions dans l'autre) est réunie sur une ligne, « Ajouter » complète la feuille déjà importée, et une valeur différente pour la même colonne est refusée et listée.
+   Les lignes invalides sont rejetées et listées ; les doublons exacts entre fichiers ne sont comptés qu'une fois.</p></details>
    <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row">
-    <input type="file" name="files" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required>
-    <select name="mode"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
+    <input type="file" name="files" aria-label="Fichier(s) de statistiques à importer" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel,.zip" multiple required data-swap-target="codingSwapFiles">
+    <div id="codingSwapFiles" class="swap-files" hidden></div>
+    <select name="mode" aria-label="Remplacer ou compléter le codage existant"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
+    <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
+    <select name="equipe_fichiers" id="fileTeam" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : équipe non précisée</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
+    <select name="colonne_temps" id="timeColumn" aria-label="Sens de la colonne Temps des fichiers"><option value="">Colonne « Temps » / « Time » (ou « Min » + « Sec ») : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé dans la période</option><option value="video_s">C’est le temps de la vidéo</option></select>
     <button type="submit">Importer et voir le rapport</button>
    </form>
   </div>
  </div>
 </div>
+<script src="/static/stats-swap-files.js" defer></script>
 <script>
 const $=s=>document.querySelector(s);const vid=$('#v');
 // Lecteur unique : <video> (fichier) ou lecteur YouTube (lien du match), même interface pour le codage.
-const YT_ID={{ (youtube_id or '')|tojson }};let yt=null,useYT=!!YT_ID;
+const YT_ID={{ (youtube_id or '')|tojson }};let yt=null,useYT=!!YT_ID,ytOk=false,ytFailed=false;
 // Plusieurs liens YouTube : chronologie concaténée, décalage = somme des durées relevées des parties précédentes.
 const PARTS={{ (youtube_parts or [])|tojson }};let cur=0;const multi=PARTS.length>1;
 function partOffset(i){let t=0;for(let k=0;k<i;k++){const d=PARTS[k].duration_s;if(!(d>0))return NaN;t+=d}return t}
 function locate(t){for(let i=PARTS.length-1;i>=0;i--){const o=partOffset(i);if(isFinite(o)&&t>=o)return[i,t-o]}return[cur,t]}
 function showPart(){if(!multi)return;document.querySelectorAll('[data-part]').forEach(b=>b.classList.toggle('on',+b.dataset.part===cur));
  const o=partOffset(cur);const el=document.getElementById('ytPartInfo');if(el)el.textContent=isFinite(o)?'partie '+(cur+1)+' : début à '+fmt(o)+' de la chronologie':'partie '+(cur+1)+' : ouvrir d\'abord les parties précédentes pour caler la chronologie'}
-function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
-function notePartDuration(){if(!multi||!yt||!yt.getDuration)return;const d=yt.getDuration(),p=PARTS[cur];if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
+function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;ytRestore();cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
+function notePartDuration(){if(!yt||!yt.getDuration)return;if(!PARTS.length&&YT_ID)PARTS.push({video_id:YT_ID,duration_s:null});if(!multi&&cur!==0)return;const d=yt.getDuration(),p=PARTS[cur];if(!p)return;if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
  p.duration_s=Math.round(d*1000)/1000;showPart();fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({duration_s:p.duration_s})}).catch(()=>{})}
 const v={get currentTime(){if(!useYT)return vid.currentTime;const t=yt&&yt.getCurrentTime?yt.getCurrentTime():0;return multi?partOffset(cur)+t:t},
  set currentTime(t){if(!isFinite(t))return;if(useYT){if(!(yt&&yt.seekTo))return;if(multi){const[i,l]=locate(Math.max(0,t));if(i!==cur)loadPart(i,l);else yt.seekTo(Math.max(0,l),true)}else yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},
+ // Saut relatif : dans une partie non calée (instant de chronologie inconnu), on se déplace DANS la partie au lieu de ne rien faire.
+ seekBy(d){if(useYT&&multi&&!isFinite(partOffset(cur))){if(yt&&yt.seekTo&&yt.getCurrentTime)yt.seekTo(Math.max(0,yt.getCurrentTime()+d),true);return}this.currentTime=this.currentTime+d},
  get paused(){return useYT?!(yt&&yt.getPlayerState&&yt.getPlayerState()===1):vid.paused},
  play(){if(useYT){if(yt&&yt.playVideo)yt.playVideo()}else vid.play()},
  pause(){if(useYT){if(yt&&yt.pauseVideo)yt.pauseVideo()}else vid.pause()},
@@ -112,29 +133,74 @@ vid.ontimeupdate=()=>{if(!useYT&&v.ontimeupdate)v.ontimeupdate()};
 if(useYT){vid.style.display='none';setInterval(()=>{if(useYT&&yt){notePartDuration();if(v.ontimeupdate)v.ontimeupdate()}},250);
  document.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>loadPart(+b.dataset.part,0));
  window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:'100%',videoId:YT_ID,playerVars:{playsinline:1,rel:0},
-  events:{onReady:showPart,onStateChange:e=>{if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
- const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
-const MID={{ match.id }};const KEY='aquametric_codage_'+MID;
-let st={team:'A',cap:'',sit:'jeu_place',shot:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;if(s.dirty&&s.ev&&s.ev.length>st.ev.length&&confirm('Un codage non enregistré plus récent existe sur cet appareil. Le restaurer ?'))st.ev=s.ev}}catch(e){}
+  events:{onReady:()=>{ytOk=true;const s=$('#ytStatus');if(s)s.textContent='Vidéo YouTube du match chargée';ytRestore();showPart()},
+   onError:e=>{const c=e.data;ytProblem(c===101||c===150?"le propriétaire de la vidéo n'autorise pas sa lecture sur un autre site":c===100?'vidéo introuvable, privée ou supprimée':c===2?'lien YouTube invalide':c===5?'lecture impossible dans ce navigateur':'erreur YouTube '+c)},
+   onStateChange:e=>{if(e.data===1)ytRestore();if(multi&&e.data===0&&cur+1<PARTS.length)loadPart(cur+1,0)}}})};
+ // P2-680 : lecteur bloqué (réseau, bloqueur de publicité, pare-feu de club / d'école) ou vidéo non intégrable (cas
+ // fréquent des diffusions de match) : la page affichait « Vidéo YouTube du match chargée » sans aucun lecteur visible.
+ // On le dit, avec la raison, le lien à ouvrir sur YouTube et ce qui reste possible ; video_s n'est jamais inventé.
+ const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';tag.onerror=()=>ytProblem('lecteur YouTube non chargé : réseau, bloqueur de publicité ou pare-feu');document.head.appendChild(tag);
+ setTimeout(()=>{if(!ytOk&&!ytFailed)ytProblem('lecteur YouTube toujours pas prêt après 15 s : réseau, bloqueur de publicité ou pare-feu')},15000)}
+// Lecteur prêt après l'alerte des 15 s (réseau lent) : l'alerte est retirée, la note d'origine revient.
+// P2-683 : l'alerte d'une partie (ex. partie 2 non intégrable) est aussi retirée en changeant de partie ou dès que la
+// lecture démarre ; si la partie ouverte échoue à son tour, onError la réaffiche avec son numéro.
+const YT_NOTE=($('#ytNote')||{}).textContent||'';
+function ytRestore(){if(!ytFailed)return;ytFailed=false;const s=$('#ytStatus');if(s&&ytOk)s.textContent='Vidéo YouTube du match chargée';const n=$('#ytNote');if(!n)return;n.textContent=YT_NOTE;n.removeAttribute('role');n.style.color=''}
+function ytProblem(why){if(!useYT)return;ytFailed=true;const s=$('#ytStatus');if(s)s.textContent='Lecteur YouTube indisponible';const n=$('#ytNote');if(!n)return;
+ const id=(PARTS[cur]&&PARTS[cur].video_id)||YT_ID;n.textContent='⚠ Lecture YouTube impossible ici'+(multi?' (partie '+(cur+1)+')':'')+' : '+why+'. Tant que le lecteur ne fonctionne pas, l\'instant vidéo (video_s) n\'est pas enregistré (rien n\'est deviné) ; le codage au chrono du tableau reste possible en regardant la vidéo ';
+ const a=document.createElement('a');a.href='https://www.youtube.com/watch?v='+encodeURIComponent(id);a.target='_blank';a.rel='noopener';a.textContent='sur YouTube';n.append(a,', ou choisir le fichier vidéo du match sur cet appareil (champ ci-dessus).');
+ n.setAttribute('role','alert');n.style.color='#b45309'}
+const BOARD={{ board|tojson }};const MID={{ match.id }};const KEY='aquametric_codage_'+MID;const PARTS_SIG={{ (youtube_parts|map(attribute='video_id')|join(','))|tojson }};
+let st={team:'A',cap:'',sit:'jeu_place',shot:null,repos:null,sync:null,ev:{{ events|tojson }},rev:{{ revision }}};
+// P2-523 : un codage modifié hors ligne (action corrigée ou supprimée : même nombre d'actions, voire moins) était
+// ignoré au retour — seul un codage PLUS LONG était proposé. Base de révision mémorisée : si le serveur n'a reçu aucun
+// enregistrement depuis (même révision), toute modification non enregistrée est proposée.
+// P3-524 : copie gardée pendant un import « Remplacer » (replacing) : révision changée = codage remplacé, copie oubliée ;
+// révision inchangée = import refusé ou feuille de totaux seule (codage intact) → actions non enregistrées proposées.
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;const replaced=s.replacing&&s.rev!==st.rev;
+ if(replaced)localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}));
+ else if(s.dirty&&Array.isArray(s.ev)&&(s.parts||'')===PARTS_SIG&&(s.ev.length>st.ev.length||(s.rev===st.rev&&JSON.stringify(s.ev)!==JSON.stringify(st.ev)))&&confirm('Un codage non enregistré existe sur cet appareil ('+s.ev.length+(s.ev.length>1?' actions':' action')+', contre '+st.ev.length+' enregistrée'+(st.ev.length>1?'s':'')+(s.replacing?' ; l\'import « Remplacer » n\'a pas modifié le codage':s.ev.length<=st.ev.length?' ; actions corrigées ou supprimées':'')+'). Le restaurer ?')){st.ev=s.ev;setTimeout(()=>save(),0)}}}catch(e){}
 let timer=null,dirty=false;
-function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:true}))}catch(e){}
+function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:true,rev:st.rev}))}catch(e){}
  $('#saveinfo').textContent='modifications non enregistrées…';clearTimeout(timer);timer=setTimeout(push,1500)}
-async function push(){try{const r=await fetch('/api/matches/'+MID+'/codage',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
- body:JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,revision:st.rev})});const j=await r.json();
+// P3-522 : au départ de la page (beforeunload), un fetch ordinaire est annulé avec le document → keepalive (limité à
+// 64 Ko par les navigateurs : au-delà, le codage reste conservé sur l'appareil et proposé au retour).
+async function push(unload){try{const body=JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,longueur_terrain:$('#poolLen').value,revision:st.rev});
+ const r=await fetch('/api/matches/'+MID+'/codage',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',keepalive:!!unload&&body.length<60000,body});const j=await r.json();
  if(r.status===409){$('#saveinfo').textContent=j.detail;return}if(!r.ok)throw new Error(j.detail||r.status);
- st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
- $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+' ligne(s) à corriger : '+j.erreurs[0]:'')}
+ st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
+ $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes':' ligne')+' à corriger : '+j.erreurs[0]:'')}
  catch(err){$('#saveinfo').textContent='échec de l\'enregistrement ('+err.message+') : conservé sur cet appareil'}}
-window.addEventListener('beforeunload',e=>{if(dirty){push();e.preventDefault()}});
-$('#file').onchange=e=>{const f=e.target.files[0];if(f)v.src=URL.createObjectURL(f)};
-document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.currentTime+=+b.dataset.seek);
+window.addEventListener('beforeunload',e=>{if(dirty){push(true);e.preventDefault()}});
+$('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
+document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.seekBy(+b.dataset.seek));
 let rates=[1,.5,.25,2],ri=0;$('#slow').onclick=()=>{ri=(ri+1)%rates.length;v.playbackRate=rates[ri];$('#slow').textContent='Vitesse ×'+rates[ri]};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+// P2-249 : vidéo assemblée depuis plusieurs fichiers — fichier d'origine et instant dans ce fichier pendant le codage.
+const FILE_PARTS={{ (video_parts or [])|tojson }};const FILE_SRC={{ (video_src or '')|tojson }};
+function fileAt(t){for(let i=FILE_PARTS.length-1;i>=0;i--){if(t>=FILE_PARTS[i].offset)return[i,t-FILE_PARTS[i].offset]}return null}
+function showFilePart(){const el=document.getElementById('filePartInfo');if(!el||FILE_PARTS.length<2)return;
+ const own=!useYT&&FILE_SRC&&vid.currentSrc&&vid.currentSrc.endsWith(FILE_SRC);const r=own?fileAt(vid.currentTime):null;
+ el.textContent=r?'fichier '+(r[0]+1)+(FILE_PARTS[r[0]].name?' ('+FILE_PARTS[r[0]].name+')':'')+' · '+fmt(r[1]):(own?'':'autre vidéo chargée : fichiers du match non applicables');
+ document.querySelectorAll('[data-file-offset]').forEach((b,i)=>b.classList.toggle('on',!!r&&r[0]===i))}
+vid.addEventListener('timeupdate',showFilePart);vid.addEventListener('loadedmetadata',showFilePart);
+document.querySelectorAll('[data-file-offset]').forEach(b=>b.onclick=()=>{if(!useYT&&vid.currentSrc.endsWith(FILE_SRC))vid.currentTime=+b.dataset.fileOffset+0.01});
 const parse=s=>{const[m,x]=String(s).split(':');return x===undefined?+m:(+m)*60+(+x)};
 $('#sync').onclick=()=>{if(!isFinite(v.currentTime)){alert('Instant vidéo inconnu : ouvrir d\'abord les parties précédentes.');return}st.sync={video:v.currentTime,per:+$('#per').value,clock:parse($('#clock').value)};$('#syncinfo').textContent='synchronisé à '+fmt(v.currentTime)+' vidéo';save()};
 // Le chrono s'arrête souvent en match : on recalcule à partir de la synchro, ajustable à la main.
-v.ontimeupdate=()=>{if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
+// P2-67 : période et chrono LUS au tableau par l'analyse vidéo quand des lectures fiables encadrent l'instant (≤ 8 s,
+// même période, chrono arrêté ou qui tourne au rythme de la vidéo) ; sinon la synchronisation manuelle ci-dessous.
+function boardAt(s){if(!BOARD.length||!isFinite(s))return null;let lo=0,hi=BOARD.length;while(lo<hi){const m=(lo+hi)>>1;if(BOARD[m][0]<=s)lo=m+1;else hi=m}
+ const p=BOARD[lo-1],n=BOARD[lo];let r=null;
+ if(p&&s-p[0]<=.5&&(!n||n[0]-s>.5||(n[1]===p[1]&&n[2]===p[2])))r={per:p[1],clock:p[2]};
+ else if(n&&n[0]-s<=.5&&(!p||s-p[0]>.5))r={per:n[1],clock:n[2]};
+ else if(p&&n&&s-p[0]<=8&&n[0]-s<=8&&p[1]===n[1]){const dt=n[0]-p[0],dc=p[2]-n[2];
+  if(dc>=0&&dc<=1.5)r={per:p[1],clock:p[2]-Math.min(dc,s-p[0])};else if(Math.abs(dc-dt)<=1.5)r={per:p[1],clock:Math.max(0,p[2]-(s-p[0]))}}
+ return r&&r.per>=1&&r.per<=5?r:null}
+v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':focus')||$('#per').value==='9')?null:boardAt(v.currentTime);
+ if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
+ if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';
+ if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
 function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
 for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);
@@ -154,39 +220,150 @@ const S=17,P=$('#pool');
 P.innerHTML=`<rect x="0" y="10" width="340" height="${10*S}" fill="var(--w)" rx="4"/>`+[[2,'#ec4647'],[5,'#f2a600'],[6,'#0aac23']].map(([d,c])=>`<line x1="0" x2="340" y1="${10+d*S}" y2="${10+d*S}" stroke="${c}" stroke-dasharray="5 4"/><text x="336" y="${8+d*S}" text-anchor="end">${d} m</text>`).join('')+
  `<rect x="${8.5*S}" y="3" width="${3*S}" height="7" fill="none" stroke="var(--t)" stroke-width="2"/><circle id="mk" r="6" fill="none" stroke="var(--acc)" stroke-width="2" visibility="hidden"/>`;
 P.onclick=e=>{const r=P.getBoundingClientRect(),sx=(e.clientX-r.left)*340/r.width,sy=(e.clientY-r.top)*190/r.height;
+ // P2-486 : position d'un tir déjà codé corrigée par un clic sur le demi-bassin (bouton ⌖ de la ligne) ; le tir en
+ // cours de saisie (st.shot, repère) n'est pas touché ; clic hors de l'eau refusé ; zone notée gardée telle quelle.
+ if(st.repos){const t=st.repos;if(!st.ev.includes(t)){st.repos=null;msg('Action supprimée entre-temps : position non corrigée.');return}
+  if(sy<10||sy>10+10*S||sx<0||sx>340){msg('Cliquer dans l\'eau du demi-bassin (Échap pour annuler).');return}
+  const nx=+((sy-10)/S).toFixed(1),ny=+(sx/S).toFixed(1);st.repos=null;t.x=nx;t.y=ny;render();save();
+  msg('Position du tir corrigée : '+nx+' m du but, '+ny+' m en largeur'+(t.zone?' (zone notée « '+t.zone+' » gardée telle quelle : à vérifier)':'')+'.');return}
  st.shot={x:+((sy-10)/S).toFixed(1),y:+(sx/S).toFixed(1)};const m=$('#mk');m.setAttribute('cx',sx);m.setAttribute('cy',sy);m.setAttribute('visibility','visible');
  msg(`Position du tir : ${st.shot.x} m du but, ${st.shot.y} m en largeur. Choisir l'issue du tir.`)};
 function msg(t){$('#msg').textContent=t}
 function selectCap(c){st.cap=c;document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'}
 // Passe : bonnet de la passeuse, bouton « Passe réussie », puis bonnet de la receveuse (qui devient la passeuse suivante).
 function finishPass(rec){const e=st.pendingPass;st.pendingPass=null;e.joueur2=rec;st.ev.push(e);render();save();selectCap(rec);msg('Passe #'+e.joueur+' → #'+rec+' ajoutée. #'+rec+' est sélectionnée.')}
+const CAP_REQUIRED=['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'];
 function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
  if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null)return;issue=r.trim()}
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
- if(['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'].includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
+ if(CAP_REQUIRED.includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
  const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.');return}
  const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:isFinite(v.currentTime)&&v.currentTime?v.currentTime.toFixed(1):'',note:''};
  if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
- if(type==='tir'&&issue==='but'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
+ if(type==='tir'&&issue==='but'&&e.situation!=='penalty'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
  st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();msg('Ajouté : '+type+' '+issue)}
+// P2-251 : journal en français (codes internes gardés dans les données et l'export CSV) ; nom importé à côté du bonnet.
+const TYPE_FR={tir:'Tir',possession:'Possession',passe:'Passe',duel:'Duel',relance:'Relance gardienne',faute:'Faute ordinaire',exclusion:'Exclusion (fautive)',penalty_concede:'Penalty concédé',perte:'Perte de balle',interception:'Interception',contre:'Contre (défense)',sprint:'Sprint gagné',temps_mort:'Temps mort',entree:'Entrée',sortie:'Sortie'};
+const ISSUE_FR={but:'but',arret:'arrêt',hors_cadre:'hors cadre',contre:'contré',poteau:'poteau',tir_rate:'tir sans but',perte:'perte',exclusion_obtenue:'exclusion obtenue',penalty_obtenu:'penalty obtenu',fin_30s:'temps écoulé',fin_periode:'fin de période',reussie:'réussie',ratee:'ratée',gagne:'gagné',perdu:'perdu'};
+const ISSUES_OF={tir:['but','arret','hors_cadre','contre','poteau'],possession:PISS.concat(['fin_periode']),passe:['reussie','ratee'],duel:['gagne','perdu'],relance:['reussie','ratee']};
+const FOUL_TYPES=['faute','exclusion','penalty_concede'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lab=(m,k)=>k?`<span title="${esc(k)}">${esc(m[k]||k)}</span>`:'';
 function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forEach((e,ri)=>{const i=st.ev.length-1-ri;const tr=document.createElement('tr');
- tr.innerHTML=`<td>${e.periode==9?'TAB':e.periode}</td><td>${e.chrono}</td><td style="color:var(--${e.equipe})">${e.equipe}</td><td>${e.joueur}</td><td>${e.type}</td><td>${e.issue}</td><td>${e.situation}</td><td><button title="Revoir">▶</button><button title="Supprimer">✕</button></td>`;
- const[bp,bd]=tr.querySelectorAll('button');bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};bd.onclick=()=>{st.ev.splice(i,1);render();save()};tb.appendChild(tr)});
+ tr.innerHTML=`<td>${e.periode==9?'TAB':esc(e.periode)}</td><td class="evClock"${e.periode==9?'':' title="Cliquer pour corriger la période et le chrono" style="cursor:pointer"'}>${esc(e.chrono)}</td><td class="evTeam" title="Cliquer pour changer d'équipe" style="cursor:pointer;color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td class="evCap" title="Cliquer pour corriger le bonnet" style="cursor:pointer">${esc(e.joueur)||'<span class="muted">–</span>'}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td class="evType"${FOUL_TYPES.includes(e.type)?' title="Cliquer pour corriger le type de faute" style="cursor:pointer"':''}>${lab(TYPE_FR,e.type)}${e.type==='tir'?` <button class="evPos" title="${e.x!==''&&e.x!=null&&e.y!==''&&e.y!=null?'Position codée : '+esc(e.x)+' m du but, '+esc(e.y)+' m en largeur — ':'Aucune position codée — '}cliquer puis cliquer la position sur le demi-bassin">⌖</button>`:''}</td><td class="evIssue"${ISSUES_OF[e.type]?' title="Cliquer pour corriger l\'issue" style="cursor:pointer"':''}>${lab(ISSUE_FR,e.issue)}${e.note?' <small class="evNote" title="Note codée">'+esc(e.note)+'</small>':''}</td><td class="evSit"${['tir','possession'].includes(e.type)&&e.periode!=9?' title="Cliquer pour corriger la situation de jeu" style="cursor:pointer"':''}>${lab({...SIT,non_codee:'Non codée'},e.situation)}</td><td><button title="Revoir">▶</button><button title="Note (ajouter, modifier, retirer)" class="evNoteBtn">✎</button><button title="Supprimer">✕</button></td>`;
+ const[bp,bn,bd]=tr.lastElementChild.querySelectorAll('button');
+ // P2-486 : bouton ⌖ des tirs → le prochain clic sur le demi-bassin corrige la position (re-clic ou Échap = annuler).
+ const bpos=tr.querySelector('.evPos');if(bpos)bpos.onclick=()=>{if(st.repos===e){st.repos=null;msg('Correction de la position annulée.');return}
+  st.repos=e;msg('Cliquer la nouvelle position de ce tir ('+e.periode+' '+e.chrono+(e.joueur?' #'+e.joueur:'')+') sur le demi-bassin (Échap pour annuler).')};bp.onclick=()=>{if(e.video_s)v.currentTime=Math.max(0,+e.video_s-3)};
+ // P2-488 : situation de jeu (jeu placé, supériorité…) corrigée sur place pour les tirs / possessions hors TAB ; code
+ // ou libellé accepté ; « tirs au but » exclu (période TAB) ; tir passé en penalty = passeuse décisive retirée (jamais
+ // de passe décisive sur penalty, P1-130).
+ tr.querySelector('.evSit').onclick=()=>{if(!['tir','possession'].includes(e.type)||e.periode==9)return;
+  const opts=Object.keys(SIT).filter(k=>k!=='tirs_au_but').concat(['non_codee']);const L={...SIT,non_codee:'Non codée'};
+  const r=prompt('Situation de jeu : '+opts.map(k=>L[k]).join(' / '),L[e.situation]||e.situation||'');if(r===null)return;
+  const t=r.trim().toLowerCase();const n=opts.find(k=>k===t.replace(/[\s-]+/g,'_')||L[k].toLowerCase()===t);
+  if(!n){msg('Situation refusée : '+opts.map(k=>L[k]).join(' / ')+'.');return}if(n===(e.situation||''))return;
+  e.situation=n;const extra=[];if(e.type==='tir'&&n==='penalty'&&e.joueur2){extra.push('retrait de la passeuse décisive #'+e.joueur2+' : pas de passe décisive sur penalty');e.joueur2='';delete e.nom_joueur2}
+  render();save();msg('Situation corrigée : '+L[n]+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
+ // P2-489 : faute mal typée (faute ordinaire / exclusion / penalty concédé) corrigée sur place : mêmes champs (bonnet
+ // obligatoire) ; vers « faute ordinaire » la joueuse qui a provoqué est retirée (lue seulement pour exclusion / penalty) ;
+ // note de faute grave (brutalité…) gardée mais signalée à revoir. Autres types : pas de clic (champs différents).
+ tr.querySelector('.evType').onclick=ev=>{if(!FOUL_TYPES.includes(e.type)||ev.target.closest('button'))return;
+  const L=t=>TYPE_FR[t];const r=prompt('Type de faute : '+FOUL_TYPES.map(L).join(' / '),L(e.type));if(r===null)return;
+  const t=r.trim().toLowerCase();const n=FOUL_TYPES.find(k=>k===t.replace(/[\s-]+/g,'_')||L(k).toLowerCase()===t||(k==='faute'&&t==='faute')||(k==='exclusion'&&t==='exclusion')||(k==='penalty_concede'&&t==='penalty'));
+  if(!n){msg('Type refusé : '+FOUL_TYPES.map(L).join(' / ')+'.');return}if(n===e.type)return;
+  e.type=n;const extra=[];if(n==='faute'&&e.joueur2){extra.push('retrait de la joueuse #'+e.joueur2+' qui a provoqué');e.joueur2='';delete e.nom_joueur2}
+  if(e.note&&/brutalit|remplacement/i.test(e.note))extra.push('note « '+e.note.slice(0,40)+' » à revoir');
+  render();save();msg('Type corrigé : '+L(n)+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
+ // P2-481 : note facultative (raison d'une perte, précision…) saisie ou modifiée ici ; écrite dans la colonne note du CSV.
+ bn.onclick=()=>{const r=prompt('Note de cette action (200 caractères max., vide = retirer) :',e.note||'');if(r===null)return;const n=r.replace(/[\r\n]+/g,' ').trim().slice(0,200);if(n===(e.note||''))return;if(n)e.note=n;else delete e.note;render();save();msg(n?'Note enregistrée.':'Note retirée.')};
+ // P2-482 : bonnet mal saisi corrigé sur place (instant vidéo, position, issue gardés) au lieu de supprimer et recoder.
+ tr.querySelector('.evCap').onclick=()=>{const r=prompt('Bonnet de la joueuse pour cette action (vide = aucun) :',e.joueur||'');if(r===null)return;const n=r.trim().replace(/^#/,'');
+  if(!/^[0-9A-Za-z]{0,4}$/.test(n)){msg('Bonnet refusé : 1 à 4 chiffres ou lettres.');return}
+  if(!n&&CAP_REQUIRED.includes(e.type)){msg('Ce type d\'action exige un bonnet : bonnet inchangé.');return}
+  if(n===(e.joueur||''))return;e.joueur=n;delete e.nom;render();save();msg('Bonnet corrigé : '+(n?'#'+n:'aucun')+'.')};
+ // P2-483 : issue corrigée sur place parmi les issues valides du type ; passeuse décisive retirée si ce n'est plus un
+ // but, gardienne retirée si ce n'est plus un tir cadré (jamais remplie d'office : inconnue = vide).
+ tr.querySelector('.evIssue').onclick=()=>{const ok=ISSUES_OF[e.type];if(!ok)return;
+  const r=prompt('Issue de cette action ('+lab(TYPE_FR,e.type).replace(/<[^>]+>/g,'')+') : '+ok.join(' / '),e.issue||'');if(r===null)return;
+  const n=r.trim().toLowerCase().replace(/\s+/g,'_');if(n===(e.issue||''))return;
+  if(!ok.includes(n)){msg('Issue refusée : '+ok.join(' / ')+'.');return}
+  const was=e.issue;e.issue=n;const extra=[];
+  if(e.type==='tir'&&was==='but'&&n!=='but'&&e.joueur2){extra.push('retrait de la passeuse décisive #'+e.joueur2);e.joueur2='';delete e.nom_joueur2}
+  if(e.type==='tir'&&!['but','arret'].includes(n)&&e.gardienne){extra.push('retrait de la gardienne');e.gardienne='';delete e.nom_gardienne}
+  // P2-487 : tir devenu but / cadré → passeuse décisive et gardienne adverse DEMANDÉES (comme à la saisie), jamais
+  // remplies d'office : Annuler ou vide = inconnue ; bonnet invalide ignoré (dit dans le message).
+  const askCap=q=>{const a=prompt(q,'');if(a===null)return'';const c=a.trim().replace(/^#/,'');if(!c)return'';if(/^[0-9A-Za-z]{1,4}$/.test(c))return c;extra.push('bonnet « '+a.trim().slice(0,10)+' » ignoré');return''};
+  if(e.type==='tir'&&n==='but'&&was!=='but'&&!e.joueur2&&e.situation!=='penalty'&&+e.periode!==9){const c=askCap('Passeuse décisive (n° bonnet, vide si aucune ou inconnue) ?');if(c){e.joueur2=c;delete e.nom_joueur2;extra.push('passeuse #'+c)}}
+  if(e.type==='tir'&&['but','arret'].includes(n)&&!e.gardienne){const c=askCap('Bonnet de la gardienne adverse (vide si inconnue) ?');if(c){e.gardienne=c;delete e.nom_gardienne;extra.push('gardienne #'+c)}}
+  render();save();msg('Issue corrigée : '+(ISSUE_FR[n]||n)+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
+ // P2-484 : période / chrono restant corrigés sur place (instant vidéo gardé) ; chrono ≤ durée de la période
+ // (prolongation 5+ = durée de prolongation), tirs au but (TAB) exclus dans les deux sens.
+ tr.querySelector('.evClock').onclick=()=>{if(e.periode==9)return;
+  const r=prompt('Période (1 à 5) et chrono restant (m:ss), ex. « 2 5:30 » :',e.periode+' '+e.chrono);if(r===null)return;
+  const m=r.trim().match(/^([1-5])\s+(\d{1,2}):([0-5]\d)$/);if(!m){msg('Correction refusée : période 1 à 5 puis chrono m:ss, ex. « 2 5:30 ».');return}
+  const per=+m[1],sec=+m[2]*60+ +m[3],len=(per>=5&&+$('#otLen').value?+$('#otLen').value:+$('#perLen').value)*60;
+  if(sec>len){msg('Chrono refusé : '+m[2]+':'+m[3]+' dépasse la durée de la période ('+len/60+' min).');return}
+  const ck=m[2].replace(/^0(\d)$/,'$1')+':'+m[3];if(per===+e.periode&&ck===e.chrono)return;
+  e.periode=per;e.chrono=ck;render();save();msg('Période '+per+', chrono '+ck+' : corrigé (l\'ordre du jeu suit le chrono dans le rapport).')};
+ // P2-485 : action attribuée à la mauvaise équipe → passée à l'autre (bonnets gardés, à revoir ; noms importés et
+ // gardienne adverse retirés car ils désignaient des joueuses de l'autre équipe).
+ tr.querySelector('.evTeam').onclick=()=>{const to=e.equipe==='B'?'A':'B';
+  if(!confirm('Passer cette action ('+lab(TYPE_FR,e.type).replace(/<[^>]+>/g,'')+(e.joueur?' #'+e.joueur:'')+') à l\'équipe '+to+' ('+$(to==='A'?'#nA':'#nB').value+') ?'))return;
+  e.equipe=to;delete e.nom;delete e.nom_joueur2;const extra=[];if(e.gardienne){extra.push('retrait de la gardienne');e.gardienne='';delete e.nom_gardienne}
+  render();save();msg('Action passée à l\'équipe '+to+(e.joueur||e.joueur2?' : vérifier le(s) bonnet(s)':'')+(extra.length?' ('+extra.join(', ')+')':'')+'.')};
+ bd.onclick=()=>{st.ev.splice(i,1);render();save()};tb.appendChild(tr)});
  $('#count').textContent=st.ev.length+' événements'}
-const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne'];
+const COLS=['periode','chrono','equipe','joueur','type','issue','situation','x','y','joueur2','video_s','note','gardienne','nom','zone','nom_gardienne','nom_joueur2'];
 function toCSV(){return COLS.join(',')+'\n'+st.ev.map(e=>COLS.map(c=>{const s=String(e[c]??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n')+'\n'}
 $('#csv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+toCSV()],{type:'text/csv'}));a.download='match_'+MID+'_evenements.csv';a.click()};
-$('#imp').onchange=async e=>{const t=(await e.target.files[0].text()).replace(/^﻿/,'');const[h,...ls]=t.trim().split(/\r?\n/);const sep=h.includes(';')?';':',';const k=h.split(sep);
- st.ev=ls.map(l=>{const v=l.split(sep);return Object.fromEntries(k.map((c,i)=>[c.trim(),(v[i]||'').trim()]))});render();save()};
+// « Importer » passe par l'import serveur (synonymes, Excel, validation, lignes rejetées listées) : plus de lecture
+// naïve côté navigateur qui remplaçait le codage sans contrôle ni gestion des guillemets (P1-52).
+$('#impBtn').onclick=()=>$('#imp').click();
+// P3-520 : les fichiers choisis par « Importer » passent dans le formulaire d'import complet (options par fichier :
+// A / B inversées, période déclarée, « joueuse absente = 0 ») ; l'envoi direct ne reste qu'en secours (navigateur ancien).
+const SF=document.querySelector('#serverImport form'),SFF=SF&&SF.querySelector('input[type=file][name=files]');
+function handOff(fs){if(!SF||!SFF||typeof DataTransfer!=='function')return false;try{const dt=new DataTransfer();fs.forEach(f=>dt.items.add(f));SFF.files=dt.files}catch(_){return false}
+ if(!SFF.files||SFF.files.length!==fs.length)return false;SFF.dispatchEvent(new Event('change',{bubbles:true}));
+ [['equipe_a','#nA'],['equipe_b','#nB'],['categorie','#cat']].forEach(([n,q])=>{let h=SF.querySelector('input[type=hidden][name='+n+']');if(!h){h=document.createElement('input');h.type='hidden';h.name=n;SF.appendChild(h)}h.value=$(q).value});
+ $('#serverImport').scrollIntoView({block:'start'});const b=SF.querySelector('button[type=submit]');if(b)b.focus();
+ $('#saveinfo').textContent=fs.length+(fs.length>1?' fichiers prêts':' fichier prêt')+' : vérifier les options ci-dessous puis « Importer et voir le rapport »';return true}
+if(SF)SF.addEventListener('submit',async e=>{const m=SF.querySelector('select[name=mode]'),rep=!m||m.value==='remplacer';
+ if(rep){if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par les fichiers importés ? (Une feuille de totaux par joueuse est enregistrée à part, sans toucher au codage.)')){e.preventDefault();return}
+  clearTimeout(timer);const was=dirty;dirty=false;try{localStorage.setItem(KEY,JSON.stringify(was?{parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:true,rev:st.rev,replacing:true}:{parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}))}catch(_){}return}
+ // « Ajouter » : le codage non encore enregistré est d'abord enregistré, sinon il serait perdu.
+ if(dirty){e.preventDefault();clearTimeout(timer);await push();if(!dirty)SF.submit()}});
+$('#imp').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+ if(handOff(fs))return;
+ if(st.ev.length&&!confirm('Remplacer les '+st.ev.length+' événements du codage par « '+fs.map(f=>f.name).join(', ')+' » ? (Une feuille de totaux par joueuse est enregistrée à part, sans toucher au codage.)'))return;
+ const was=dirty;clearTimeout(timer);dirty=false;$('#saveinfo').textContent='import en cours…';
+ const fd=new FormData();fs.forEach(f=>fd.append('files',f));fd.append('mode','remplacer');if($('#fileTeam'))fd.append('equipe_fichiers',$('#fileTeam').value);if($('#timeColumn'))fd.append('colonne_temps',$('#timeColumn').value);fd.append('equipe_a',$('#nA').value);fd.append('equipe_b',$('#nB').value);fd.append('categorie',$('#cat').value);if($('#venue'))fd.append('notre_equipe',$('#venue').value);
+ try{const r=await fetch('/matches/'+MID+'/codage/import',{method:'POST',body:fd,headers:{accept:'application/json'},credentials:'same-origin'});const j=await r.json();
+  if(!r.ok)throw new Error(j.detail||r.status);
+  try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}))}catch(_){}
+  alert((j.feuille_joueuses&&!j.evenements?'Feuille de totaux : '+j.feuille_joueuses+(j.feuille_joueuses>1?' joueuses enregistrées':' joueuse enregistrée')+' (codage action par action inchangé)':j.evenements+(j.evenements>1?' événements importés':' événement importé')+(j.feuille_joueuses?' · feuille de totaux : '+j.feuille_joueuses+(j.feuille_joueuses>1?' joueuses':' joueuse'):''))+(j.erreurs&&j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes rejetées':' ligne rejetée')+', ex. : '+j.erreurs[0]:'')+(j.instants_video_retires&&j.instants_video_retires.length?' · à vérifier : '+j.instants_video_retires[0]:''));location.reload()}
+ catch(err){if(was)save();$('#saveinfo').textContent='import refusé : '+err.message}};
 $('#undo').onclick=()=>{st.ev.pop();render();save()};
 $('#nA').onchange=$('#nB').onchange=$('#cat').onchange=save;
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
  if(e.key==='Escape'&&st.pendingPass){st.pendingPass=null;msg('Passe annulée.');return}
+ if(e.key==='Escape'&&st.repos){st.repos=null;msg('Correction de la position annulée.');return}
  if(e.ctrlKey&&e.key==='z'){$('#undo').click();e.preventDefault();return}
  if(e.key===' '){v.paused?v.play():v.pause();e.preventDefault();return}
- if(e.key==='ArrowLeft'){v.currentTime-=5;return}if(e.key==='ArrowRight'){v.currentTime+=5;return}
+ if(e.key==='ArrowLeft'){v.seekBy(-5);return}if(e.key==='ArrowRight'){v.seekBy(5);return}
  if(e.key.toLowerCase()==='q')return setTeam('A');if(e.key.toLowerCase()==='w')return setTeam('B');
  const b=document.querySelector(`#evs button[data-key="${e.key.toUpperCase()}"]`);if(b)b.click()});
+document.querySelectorAll('#reviewCandidates .rv').forEach(b=>b.onclick=()=>{v.currentTime=Math.max(0,+b.dataset.t-3);
+ if(b.dataset.side)setTeam(b.dataset.side);if(b.dataset.cap)selectCap(b.dataset.cap);
+ msg('Candidat à vérifier : '+b.dataset.label+'. Si l\'action se confirme à l\'image, codez-la (rien n\'est ajouté automatiquement).')});
 render();if(st.sync)$('#syncinfo').textContent='synchronisé';
+// P2-689 : arrivée depuis « Coder à la main » d'une ligne rejetée à l'import : période, chrono, équipe et bonnet repris
+// du fichier (valeurs sûres seulement), l'action reste à choisir — rien n'est ajouté automatiquement.
+(()=>{const q=new URLSearchParams(location.search),l=q.get('ligne');if(!l)return;
+ if(/^[1-5]$/.test(q.get('periode')||''))$('#per').value=q.get('periode');
+ if(/^\d{1,2}:[0-5]\d$/.test(q.get('chrono')||''))$('#clock').value=q.get('chrono');
+ if(['A','B'].includes(q.get('equipe')))setTeam(q.get('equipe'));
+ if(/^\d{1,2}$/.test(q.get('bonnet')||''))selectCap(q.get('bonnet'));
+ msg('Ligne rejetée à l\'import, à coder à la main : '+l.slice(0,260)+'. Période, chrono, équipe et bonnet repris du fichier quand ils étaient lisibles — choisir l\'action (rien n\'est ajouté automatiquement).')})();
 </script></body></html>

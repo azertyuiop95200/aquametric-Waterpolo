@@ -39,11 +39,44 @@
   const mobileLike = window.matchMedia('(max-width: 700px)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   selectMode(mobileLike ? 'phone' : 'desktop');
   $('analysisForm').addEventListener('submit', event => {
+    // P2-337 : un seul envoi par chargement de page (double clic = deux matchs identiques et deux analyses).
+    if ($('analysisForm').dataset.sending === '1') { event.preventDefault(); return; }
     // Enter in a URL field must follow the active source, not the outer upload action.
+    // P2-219 : fichiers de stats choisis + bouton du lien (formulaire url-encodé) = fichiers jamais envoyés, en
+    // silence. Le bouton des statistiques enregistre aussi le lien YouTube : on lui confie l'envoi.
+    const statsFiles = $('statsFilesInput');
+    const linkButtons = ['desktopAnalyzeSubmit', 'phoneLinkSubmit'];
+    if (event.submitter && linkButtons.includes(event.submitter.id) && statsFiles && statsFiles.files && statsFiles.files.length) {
+      event.preventDefault();
+      const submitter = event.submitter;
+      const keepFiles = window.confirm('Des fichiers de statistiques sont choisis : créer le match depuis ces fichiers en gardant le lien YouTube ? (Annuler : enregistrer le lien seul, sans les fichiers.)');
+      if (!keepFiles) { statsFiles.value = ''; statsFiles.dispatchEvent(new Event('change')); }  // P2-385 : cases d'inversion retirées
+      // Hors de l'événement en cours : un requestSubmit pendant « submit » est ignoré par le navigateur.
+      setTimeout(() => $('analysisForm').requestSubmit(keepFiles ? $('statsFilesSubmit') : submitter), 0);
+      return;
+    }
     if (!event.submitter) {
       event.preventDefault();
       const desktopTarget = $('desktopSource') && $('desktopSource').value === 'file' ? 'desktopFileSubmit' : 'desktopAnalyzeSubmit';
       $('analysisForm').requestSubmit($(mode === 'desktop' ? desktopTarget : $('phoneSource').value === 'link' ? 'phoneLinkSubmit' : 'phoneAnalyzeSubmit'));
+      return;
     }
+    if (event.defaultPrevented) return;
+    $('analysisForm').dataset.sending = '1';
+    const button = event.submitter;
+    if (button) {
+      button.setAttribute('aria-busy', 'true');
+      button.dataset.idleLabel = button.textContent;
+      // Après la construction des données envoyées : le bouton reste celui qui a déclenché l'envoi.
+      setTimeout(() => { button.textContent = 'Envoi en cours…'; }, 0);
+    }
+  });
+  // Retour arrière (page restaurée depuis le cache du navigateur) : le formulaire redevient utilisable.
+  window.addEventListener('pageshow', () => {
+    delete $('analysisForm').dataset.sending;
+    document.querySelectorAll('#analysisForm [aria-busy="true"]').forEach(button => {
+      button.removeAttribute('aria-busy');
+      if (button.dataset.idleLabel) button.textContent = button.dataset.idleLabel;
+    });
   });
 })();

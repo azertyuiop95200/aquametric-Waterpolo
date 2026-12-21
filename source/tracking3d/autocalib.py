@@ -23,7 +23,6 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 from scipy.optimize import least_squares
-from scipy.sparse import lil_matrix
 from scipy.spatial.transform import Rotation as Rot
 from scipy.spatial.transform import Slerp
 
@@ -34,15 +33,16 @@ WORK_W = 640                # largeur de travail pour le recalage
 
 
 # ----------------------------------------------------------------------------- masques
-def water_mask(bgr):
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+def water_mask(bgr, hsv=None):
+    if hsv is None:
+        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
     m = cv2.inRange(hsv, (70, 60, 60), (100, 255, 255))
     return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
 
 
-def background_mask(bgr):
-    """Tout ce qui est au-dessus du plan d'eau (décor fixe)."""
-    m = water_mask(bgr)
+def background_mask(bgr, wm=None):
+    """Tout ce qui est au-dessus du plan d'eau (décor fixe). `wm` : masque d'eau déjà calculé (évite de le refaire)."""
+    m = water_mask(bgr) if wm is None else wm
     h, _ = m.shape
     has = (m > 0).any(0)
     top = np.where(has, np.argmax(m > 0, axis=0), h)
@@ -96,8 +96,89 @@ def _rotation_from_matches(pa, pb, K):
     return Rr
 
 
-def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
-    """obs : [(i, j, pts_i, pts_j)] ; anchors : {i: (R, f)} valeurs imposées (raccord des blocs)."""
+def _skew(v):
+    """Matrices antisymétriques [v]x (m, 3, 3) de vecteurs (m, 3)."""
+    S = np.zeros(v.shape[:-1] + (3, 3))
+    S[..., 0, 1], S[..., 0, 2], S[..., 1, 2] = -v[..., 2], v[..., 1], -v[..., 0]
+    S[..., 1, 0], S[..., 2, 0], S[..., 2, 1] = v[..., 2], -v[..., 1], v[..., 0]
+    return S
+
+
+def _rotvec_derivatives(V, R):
+    """dR/dv_k (m, 3, 3, 3) des matrices R = exp([v]x) (m, 3, 3) — formule de Gallego et Yezzi (2015) :
+    dR/dv_k = (v_k [v]x + [v x (I - R) e_k]x) R / |v|², et [e_k]x quand v ≈ 0."""
+    V = np.asarray(V, float)
+    th2 = (V ** 2).sum(1)
+    E = np.eye(3)
+    out = np.empty((len(V), 3, 3, 3))
+    Sv = _skew(V)
+    small = th2 < 1e-16
+    for k in range(3):
+        w = np.cross(V, (E[None] - R)[:, :, k])
+        num = V[:, k, None, None] * Sv + _skew(w)
+        d = num @ R / np.where(small, 1.0, th2)[:, None, None]
+        d[small] = _skew(E[k])[None]
+        out[:, k] = d
+    return out
+
+
+def _reprojection_jacobian(x, n, I, J, PA, c, extra_rows):
+    """Jacobienne ANALYTIQUE (creuse) des résidus de reprojection de ``_bundle`` / ``_bundle_refine`` (P2-708).
+
+    Remplace les différences finies groupées de scipy (~la moitié du temps d'ajustement). Paramètres par image :
+    vecteur-rotation (3) puis log de la focale. ``extra_rows`` : [(ligne, colonne, valeur)] des résidus de contrainte
+    (linéaires) ajoutés après les 2·N résidus de reprojection."""
+    from scipy.sparse import csr_matrix
+    X = x.reshape(n, 4)
+    Rs = _rotvec_matrices(X[:, :3])
+    fs = np.exp(X[:, 3])
+    dR = _rotvec_derivatives(X[:, :3], Rs)
+    N = len(PA)
+    fI = fs[I][:, None]
+    fJ = fs[J][:, None]
+    u = (PA - c) / fI
+    da = np.column_stack([u, np.ones(N)])
+    RI, RJ = Rs[I], Rs[J]
+    d = np.einsum('nji,nj->ni', RI, da)                  # R_I^T da
+    q = np.einsum('nij,nj->ni', RJ, d)                   # R_J d
+    iz = 1.0 / q[:, 2]
+    # dp/dq (N, 2, 3)
+    A = np.zeros((N, 2, 3))
+    A[:, 0, 0] = A[:, 1, 1] = fJ[:, 0] * iz
+    A[:, 0, 2] = -fJ[:, 0] * q[:, 0] * iz ** 2
+    A[:, 1, 2] = -fJ[:, 0] * q[:, 1] * iz ** 2
+    cols = np.empty((N, 8), int)
+    vals = np.empty((N, 2, 8))
+    for k in range(3):
+        dd = np.einsum('nji,nj->ni', dR[I, k], da)
+        vals[:, :, k] = np.einsum('nab,nb->na', A, np.einsum('nij,nj->ni', RJ, dd))
+        vals[:, :, 4 + k] = np.einsum('nab,nb->na', A, np.einsum('nij,nj->ni', dR[J, k], d))
+        cols[:, k], cols[:, 4 + k] = 4 * I + k, 4 * J + k
+    dda = np.column_stack([-u, np.zeros(N)])
+    vals[:, :, 3] = np.einsum('nab,nb->na', A, np.einsum('nij,nj->ni', RJ, np.einsum('nji,nj->ni', RI, dda)))
+    vals[:, :, 7] = fJ * q[:, :2] * iz[:, None]
+    cols[:, 3], cols[:, 7] = 4 * I + 3, 4 * J + 3
+    rows = np.repeat(np.arange(2 * N).reshape(N, 2)[:, :, None], 8, axis=2)
+    r = [rows.ravel()]; cl = [np.broadcast_to(cols[:, None, :], (N, 2, 8)).ravel()]; v = [vals.ravel()]
+    if extra_rows:
+        e = np.asarray(extra_rows, float)
+        r.append(2 * N + e[:, 0].astype(int)); cl.append(e[:, 1].astype(int)); v.append(e[:, 2])
+    m = 2 * N + (int(max(e[0] for e in extra_rows)) + 1 if extra_rows else 0)
+    return csr_matrix((np.concatenate(v), (np.concatenate(r), np.concatenate(cl))), shape=(m, 4 * n))
+
+
+# P2-709 : l'ajustement INITIAL (premier bloc, départs focale ×0,8 et ×1,25) s'arrêtait toujours à ``max_nfev`` (150)
+# avec la tolérance par défaut (1e-8) : la fin n'améliorait le coût que de ~0,01 % (957,7 -> 957,3), alors que
+# l'ajustement global ``_bundle_refine`` qui suit repart de cette solution et converge seul (~23 itérations).
+# Arrêt dès que le coût baisse de moins de 1e-5 en relatif : 150 -> ~40–70 évaluations, ~3 s de moins par plage de
+# 30 s, précision bassin mesurée sur vérité terrain inchangée aux variations d'échantillonnage près (journal, P2-709).
+BUNDLE_INIT_FTOL = 1e-5
+
+
+def _bundle(n, obs, size, f0, anchors=None, max_nfev=200, ftol=1e-8):
+    """obs : [(i, j, pts_i, pts_j)] ; anchors : {i: (R, f)} valeurs imposées (raccord des blocs).
+
+    ``ftol`` : tolérance relative d'arrêt sur le coût (même sens que dans ``least_squares``), voir ``BUNDLE_INIT_FTOL``."""
     w, h = size
     c = np.array([w / 2, h / 2])
     K = np.array([[f0, 0, c[0]], [0, f0, c[1]], [0, 0, 1.0]])
@@ -131,24 +212,77 @@ def _bundle(n, obs, size, f0, anchors=None, max_nfev=200):
         anc = np.concatenate([x[4 * i:4 * i + 3] for i in anc_idx]) - anc_val
         return np.concatenate([(p - PB).ravel(), 200 * anc])
 
-    m = len(PA) * 2 + 3 * len(anc_idx)
-    S = lil_matrix((m, n * 4), dtype=int)
-    rows = np.arange(len(PA))
-    for k in range(4):
-        for a in (I, J):
-            S[2 * rows, a * 4 + k] = 1
-            S[2 * rows + 1, a * 4 + k] = 1
-    for q, i in enumerate(anc_idx):
-        for k in range(3):
-            S[len(PA) * 2 + 3 * q + k, 4 * i + k] = 1
+    # P2-708 : jacobienne analytique (avant : différences finies groupées sur ``jac_sparsity``)
+    extra = [(3 * q + k, 4 * i + k, 200.0) for q, i in enumerate(anc_idx) for k in range(3)]
+
+    def jac(x):
+        return _reprojection_jacobian(x, n, I, J, PA, c, extra)
+
     lb = np.full(n * 4, -np.inf); ub = np.full(n * 4, np.inf)
     lb[3::4] = np.log(0.3 * w); ub[3::4] = np.log(8 * w)
     x0[3::4] = np.clip(x0[3::4], lb[3::4] + 1e-3, ub[3::4] - 1e-3)
-    sol = least_squares(res, x0, jac_sparsity=S, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
-                        x_scale='jac', max_nfev=max_nfev)
-    Rs, fs = unpack(sol.x)
-    err = np.linalg.norm(res(sol.x)[:len(PA) * 2].reshape(-1, 2), axis=1)
+    # P2-711 : pas résolus exactement (équations normales) au lieu de ``least_squares`` trf + lsmr
+    xs, _ = _robust_lm(res, jac, x0, lb, ub, 1.5, max_nfev, ftol)
+    Rs, fs = unpack(xs)
+    err = np.linalg.norm(res(xs)[:len(PA) * 2].reshape(-1, 2), axis=1)
     return Rs, fs, err
+
+
+def _robust_lm(res, jac, x0, lb, ub, f_scale=1.5, max_nfev=200, ftol=1e-8, xtol=1e-8):
+    """Levenberg-Marquardt robuste (perte « soft_l1 ») pour les ajustements de la calibration (P2-711).
+
+    ``least_squares`` (trf) résout chaque pas par ``lsmr`` (méthode itérative : ~230 produits matrice-vecteur par
+    pas) alors qu'il n'y a que 4 paramètres par image (~300) : ici le pas est résolu EXACTEMENT sur les équations
+    normales JᵀWJ (petite matrice dense, résolution directe), pondérées comme la perte soft_l1 (W = ρ'(z), z = (r/f_scale)²).
+    Bornes : paramètres actifs fixés, pas projeté sur [lb, ub]. Arrêt comme ``least_squares`` (``ftol`` relatif sur
+    le coût, ``xtol`` sur le pas). Renvoie (x, nfev)."""
+    x = np.clip(np.asarray(x0, float), lb, ub)
+    s2 = f_scale ** 2
+
+    def cost_of(r):
+        z = (r / f_scale) ** 2
+        return s2 * np.sum(np.sqrt(1.0 + z) - 1.0), 1.0 / np.sqrt(1.0 + z)
+
+    r = res(x); nfev = 1
+    cost, wgt = cost_of(r)
+    lam = 1e-3
+    while nfev < max_nfev:
+        Jm = jac(x)
+        Jw = Jm.multiply(wgt[:, None]).tocsr() if hasattr(Jm, "multiply") else Jm * wgt[:, None]
+        A = np.asarray((Jm.T @ Jw).todense() if hasattr(Jw, "todense") else Jm.T @ Jw)
+        g = np.asarray(Jw.T @ r).ravel()
+        D = np.maximum(np.diag(A), 1e-12)
+        # paramètres bloqués sur une borne que la descente pousserait à franchir : fixés pour ce pas
+        free = ~(((x <= lb) & (g > 0)) | ((x >= ub) & (g < 0)))
+        Af, gf, Df = A[np.ix_(free, free)], g[free], D[free]
+        improved = False
+        while nfev < max_nfev:
+            step = np.zeros_like(x)
+            try:
+                step[free] = -np.linalg.solve(Af + np.diag(lam * Df), gf)
+            except np.linalg.LinAlgError:
+                lam *= 4.0
+                if lam > 1e12:
+                    break
+                continue
+            xn = np.clip(x + step, lb, ub)
+            rn = res(xn); nfev += 1
+            cn, wn = cost_of(rn)
+            if np.isfinite(cn) and cn < cost:
+                dx = np.abs(xn - x).max(); dF = cost - cn
+                x, r, wgt = xn, rn, wn
+                prev, cost = cost, cn
+                lam = max(lam / 3.0, 1e-12)
+                improved = True
+                break
+            lam *= 4.0
+            if lam > 1e12:
+                break
+        if not improved:
+            break
+        if dF <= ftol * prev or dx <= xtol * (xtol + np.abs(x).max()):
+            break
+    return x, nfev
 
 
 # ----------------------------------------------------------------------------- repères
@@ -158,11 +292,18 @@ def _rays(uv, R, f, c):
     return d / np.linalg.norm(d, axis=1, keepdims=True)
 
 
-def _vertical_segments(bgr, min_len):
-    m = background_mask(bgr)
-    g = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-    L = cv2.createLineSegmentDetector().detect(g)[0]
+def _vertical_segments(bgr, min_len, bg=None):
+    """Segments presque verticaux du décor (au-dessus de l'eau). P2-710 : le détecteur ne parcourt que les lignes
+    d'image qui contiennent du décor (+ une marge de 16 px) : l'eau, en bas de l'image, ne peut rien apporter (milieu du
+    segment exigé dans le décor) et coûtait jusqu'aux 2/3 du temps de détection."""
+    m = background_mask(bgr) if bg is None else bg
+    rows = np.flatnonzero(m.any(1))
     out = []
+    if len(rows) == 0:
+        return out
+    y_end = min(bgr.shape[0], int(rows[-1]) + 1 + 16)
+    g = cv2.cvtColor(bgr[:y_end], cv2.COLOR_BGR2GRAY)
+    L = cv2.createLineSegmentDetector().detect(g)[0]
     if L is None:
         return out
     for x1, y1, x2, y2 in L.reshape(-1, 4):
@@ -172,29 +313,67 @@ def _vertical_segments(bgr, min_len):
     return out
 
 
-def _rope_pixels(bgr):
+def _rope_pixels(bgr, hsv=None, wm=None):
     """Ligne d'eau du bord opposé : premier pixel rouge/jaune saturé en remontant depuis le haut
-    du plan d'eau (la goulotte entre l'eau et la ligne n'est pas « eau » pour le masque)."""
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    wm = water_mask(bgr)
+    du plan d'eau (la goulotte entre l'eau et la ligne n'est pas « eau » pour le masque).
+
+    P2-710 : même parcours (de y0 + 2 jusqu'à y0 - up, premier pixel qui convient) calculé pour toutes les colonnes
+    d'un coup au lieu d'une boucle Python par pixel ; `hsv` / `wm` déjà calculés sont réutilisés."""
+    if hsv is None:
+        hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
+    if wm is None:
+        wm = water_mask(bgr, hsv)
     h, w = wm.shape
     has = (wm > 0).any(0)
     top = np.argmax(wm > 0, axis=0)
     step = max(1, w // 640)
     up = max(8, h // 24)
+    xs = np.arange(0, w, step)
+    xs = xs[has[xs]]
+    if len(xs) == 0:
+        return []
+    y0 = top[xs].astype(np.int64)
+    start = np.minimum(h - 1, y0 + 2)
+    stop = np.maximum(0, y0 - up)                     # dernière ligne examinée (incluse)
+    ys = start[:, None] - np.arange(up + 3)[None, :]  # up + 3 = longueur maximale du parcours
+    valid = ys >= stop[:, None]
+    px = hsv[np.clip(ys, 0, h - 1), xs[:, None]].astype(np.int16)
+    H, S, V = px[..., 0], px[..., 1], px[..., 2]
+    sat = (S >= 90) & (V >= 70)
+    red = sat & ((H <= 8) | (H >= 170))
+    yellow = sat & (H >= 18) & (H <= 35)
+    hit = valid & (red | yellow)
+    first = np.argmax(hit, axis=1)
+    out = []
+    for c in np.flatnonzero(hit.any(1)):
+        j = first[c]
+        out.append((int(xs[c]), int(ys[c, j]), 'red' if red[c, j] else 'yellow'))
+    return out
+
+
+def _near_edge_pixels(bgr, wm=None):
+    """Bord PROCHE du plan d'eau (côté caméra, y = 0) : dernier pixel d'eau de chaque colonne, seulement quand du
+    non-eau le suit sur une bande franche et que ce n'est pas le bas de l'image (bord proche hors champ : rien).
+
+    P2-309 : la ligne d'eau du bord opposé est une droite ; la pose ne la contraint pas en rotation autour d'elle-même
+    (tangage), laissée à la verticale du décor (~0,4° d'erreur avec zoom -> côté caméra ~0,4 m). Le bord proche,
+    droite parallèle connue (y = 0, z = 0), fixe ce tangage quand il est visible."""
+    wm = (water_mask(bgr) if wm is None else wm) > 0
+    h, w = wm.shape
+    step = max(1, w // 640)
+    band = max(6, h // 48)
+    margin = max(4, h // 60)
     out = []
     for x in range(0, w, step):
-        if not has[x]:
+        col = wm[:, x]
+        if not col.any():
             continue
-        y0 = int(top[x])
-        for y in range(min(h - 1, y0 + 2), max(0, y0 - up) - 1, -1):
-            H, S, V = hsv[y, x]
-            if S < 90 or V < 70:
-                continue
-            if H <= 8 or H >= 170:
-                out.append((x, y, 'red')); break
-            if 18 <= H <= 35:
-                out.append((x, y, 'yellow')); break
+        yb = h - 1 - int(np.argmax(col[::-1]))
+        if yb >= h - margin or yb + 1 + band > h:
+            continue
+        if col[yb + 1:yb + 1 + band].any() or col[max(0, yb - band):yb].mean() < 0.9:
+            continue
+        out.append((x, yb + 0.5))
     return out
 
 
@@ -212,6 +391,37 @@ def _ransac_plane_normal(vecs, thr, rng, iters=3000):
     n, inl = best
     _, _, Vt = np.linalg.svd(vecs[inl], full_matrices=False)
     return Vt[-1], inl
+
+
+def _vertical_up(normals, lengths, thr, rng, iters=3000):
+    """Verticale du monde depuis les normales des segments verticaux, pondérées par le CARRÉ de leur longueur.
+
+    P1-343 (banc P2-305) : sur un décor chargé, des milliers de segments courts et un peu obliques (coins de motifs
+    fusionnés par le détecteur) sont compatibles avec une verticale penchée de ~0,2–0,35° : le RANSAC par comptage
+    (``_ransac_plane_normal``) la préférait à la vraie (plus de « verticaux » à tous les seuils). Or, la ligne d'eau
+    étant une droite, la pose de la caméra s'appuie sur cette verticale : 0,3° de roulis devenaient ~0,7 m en x.
+    Un long segment est à la fois plus précis et presque jamais fortuit : score et ajustement pondérés par
+    longueur² (score MSAC tronqué au seuil), puis ajustement resserré à seuil/2. Mesuré : ~0,1° au lieu de 0,19–0,35°.
+    ``lengths`` : longueur ANGULAIRE (px / focale de l'image), pour qu'une image zoomée ne pèse pas plus (P2-306)."""
+    w = np.asarray(lengths, float) ** 2
+    p = w / w.sum()
+    best = None
+    for _ in range(iters):
+        i, j = rng.choice(len(normals), 2, replace=False, p=p)
+        n = np.cross(normals[i], normals[j])
+        nn = np.linalg.norm(n)
+        if nn < 1e-6:
+            continue
+        n /= nn
+        score = (w * np.clip(1 - (np.abs(normals @ n) / thr) ** 2, 0, None)).sum()
+        if best is None or score > best[0]:
+            best = (score, n)
+    n = best[1]
+    for t in (thr, thr / 2):
+        inl = np.abs(normals @ n) < t
+        _, _, Vt = np.linalg.svd(normals[inl] * np.sqrt(w[inl])[:, None], full_matrices=False)
+        n = Vt[-1]
+    return n, np.abs(normals @ n) < thr
 
 
 def _world_pose(up, rays, P, up_weight=1.0):
@@ -305,26 +515,21 @@ def _bundle_refine(n, obs, size, Rs, fs, max_nfev=60, zoom_w=30.0):
         # le zoom varie progressivement : continuité entre échantillons successifs
         return np.concatenate([(p - PB).ravel(), 200 * (x[:3] - a0), zoom_w * np.diff(lf)])
 
-    m = len(PA) * 2 + 3 + (n - 1)
-    S = lil_matrix((m, n * 4), dtype=int)
-    rows = np.arange(len(PA))
-    for k in range(4):
-        for a in (I, J):
-            S[2 * rows, a * 4 + k] = 1
-            S[2 * rows + 1, a * 4 + k] = 1
-    for k in range(3):
-        S[len(PA) * 2 + k, k] = 1
-    base = len(PA) * 2 + 3
+    # P2-708 : jacobienne analytique (avant : différences finies groupées sur ``jac_sparsity``)
+    extra = [(k, k, 200.0) for k in range(3)]
     for i in range(n - 1):
-        S[base + i, 4 * i + 3] = 1
-        S[base + i, 4 * (i + 1) + 3] = 1
+        extra += [(3 + i, 4 * i + 3, -zoom_w), (3 + i, 4 * (i + 1) + 3, zoom_w)]
+
+    def jac(x):
+        return _reprojection_jacobian(x, n, I, J, PA, c, extra)
+
     lb = np.full(n * 4, -np.inf); ub = np.full(n * 4, np.inf)
     lb[3::4] = np.log(0.3 * w); ub[3::4] = np.log(8 * w)
     x0[3::4] = np.clip(x0[3::4], lb[3::4] + 1e-3, ub[3::4] - 1e-3)
-    sol = least_squares(res, x0, jac_sparsity=S, bounds=(lb, ub), loss='soft_l1', f_scale=1.5,
-                        x_scale='jac', max_nfev=max_nfev)
-    R_, f_ = unpack(sol.x)
-    err = np.linalg.norm(res(sol.x)[:len(PA) * 2].reshape(-1, 2), axis=1)
+    # P2-711 : pas résolus exactement (équations normales) au lieu de ``least_squares`` trf + lsmr
+    xs, _ = _robust_lm(res, jac, x0, lb, ub, 1.5, max_nfev)
+    R_, f_ = unpack(xs)
+    err = np.linalg.norm(res(xs)[:len(PA) * 2].reshape(-1, 2), axis=1)
     return R_, f_, err
 
 
@@ -341,24 +546,175 @@ def _dense_run(v, bin_deg=0.25):
             if m > best[0]:
                 best = (m, ed[s], ed[i])
             s = None
+    # Bornes au pixel près (pas au bord de case de 0,25°) : sur le banc P2-305, l'arrondi aux cases décalait les
+    # extrémités rouge / jaune de ~0,15° et, la ligne d'eau étant une droite, la caméra de ~1° et ~0,8 m.
+    inside = v[(v >= best[1]) & (v <= best[2])]
+    if len(inside):
+        return float(inside.min()), float(inside.max()), best[0]
     return best[1], best[2], best[0]
 
 
-def _pose_from_rope(rays, P, up, w_up=3.0):
-    """Rotation monde -> caméra de référence (M) et centre C : rayons de la ligne d'eau + verticale."""
+def _near_plane_normal(M, C):
+    """Normale (repère caméra de référence) du plan passant par C et le bord proche (droite y = 0, z = 0)."""
+    n = np.cross([1.0, 0.0, 0.0], -np.asarray(C, float))
+    return M @ (n / max(np.linalg.norm(n), 1e-9))
+
+
+def _rotvec_matrices(V):
+    """Matrices de rotation (m, 3, 3) de vecteurs-rotation (m, 3) — formule de Rodrigues, vectorisée (P2-699).
+
+    Identique à ``Rot.from_rotvec(v).as_matrix()`` aux arrondis près (~1e-16), sans le coût d'objet de scipy appelé
+    ~290 000 fois par calibration automatique."""
+    V = np.asarray(V, float)
+    th = np.linalg.norm(V, axis=1)
+    small = th < 1e-8
+    ths = np.where(small, 1.0, th)
+    a = np.where(small, 1.0, np.sin(th) / ths)          # sin(t)/t
+    b = np.where(small, 0.5, (1.0 - np.cos(th)) / ths ** 2)   # (1-cos t)/t²
+    Kx = np.zeros((len(V), 3, 3))
+    x, y, z = V[:, 0], V[:, 1], V[:, 2]
+    Kx[:, 0, 1], Kx[:, 0, 2], Kx[:, 1, 0] = -z, y, z
+    Kx[:, 1, 2], Kx[:, 2, 0], Kx[:, 2, 1] = -x, -y, x
+    return np.eye(3)[None] + a[:, None, None] * Kx + b[:, None, None] * (Kx @ Kx)
+
+
+def _rope_residuals(X, rays, P, up, w_up, near, w_near):
+    """Résidus de ``_pose_from_rope`` pour m jeux de paramètres (m, 6) à la fois -> (m, nres)."""
+    # P2-713 : produits groupés par ``matmul`` (BLAS) au lieu d'``einsum`` non optimisé — mêmes résidus aux
+    # arrondis près (~1e-16), ~2× moins de temps dans la recherche de pose.
+    M = _rotvec_matrices(X[:, :3]); C = X[:, 3:]
+    d = (P[None] - C[:, None]) @ M.transpose(0, 2, 1)
+    d = d / np.sqrt((d * d).sum(axis=2, keepdims=True))
+    r = [(d - rays[None]).reshape(len(X), -1), w_up * (M[:, :, 2] - up[None])]
+    if near is not None:
+        n = np.zeros((len(X), 3))
+        n[:, 1], n[:, 2] = C[:, 2], -C[:, 1]
+        n = n / np.maximum(np.sqrt((n * n).sum(axis=1, keepdims=True)), 1e-9)
+        r.append(w_near * ((M @ n[:, :, None])[:, :, 0] @ near.T))
+    return np.concatenate(r, axis=1)
+
+
+# P2-702 : nombre de minima du Levenberg-Marquardt groupé repris par ``least_squares`` (le meilleur suffit en
+# pratique ; les suivants couvrent une caméra sous l'eau rejetée ou deux minima de coût très proche).
+POSE_POLISH_CANDIDATES = 6
+# P2-714 : distance caméra -> bassin au-delà de laquelle un départ de la recherche de pose est abandonné.
+POSE_MAX_CAMERA_DIST_M = 1000.0
+
+
+def _batched_lm(X0, fun, max_iter=200, tol=1e-12, out_of_range=None):
+    """Levenberg-Marquardt pour m départs à la fois : ``fun`` (m, p) -> résidus (m, n). Jacobienne par différences
+    finies au même pas que le « 2-point » de scipy, calculée en un appel groupé. Renvoie (X, coût = ½‖r‖²).
+
+    ``out_of_range`` (P2-714) : fonction (k, p) -> booléens ; un départ dont l'itéré sort du domaine physique est
+    abandonné (coût infini, jamais retenu) au lieu de dériver jusqu'à ``max_iter``."""
+    X = np.array(X0, float)
+    m, p = X.shape
+    eps_h = np.finfo(float).eps ** 0.5
+    F = fun(X)
+    cost = 0.5 * np.einsum('mn,mn->m', F, F)
+    lam = np.full(m, 1e-3)
+    active = np.isfinite(cost)
+    eye = np.eye(p)
+    for _ in range(max_iter):
+        idx = np.flatnonzero(active)
+        if not len(idx):
+            break
+        Xa, Fa = X[idx], F[idx]
+        h = eps_h * np.where(Xa >= 0, 1.0, -1.0) * np.maximum(1.0, np.abs(Xa))
+        Xp = (Xa[:, None, :] + h[:, :, None] * eye[None]).reshape(-1, p)
+        dx = ((Xa[:, None, :] + h[:, :, None] * eye[None]) - Xa[:, None, :])[:, range(p), range(p)]
+        J = (fun(Xp).reshape(len(idx), p, -1) - Fa[:, None, :]) / dx[:, :, None]   # (k, p, n) = Jᵀ
+        A = J @ J.transpose(0, 2, 1)
+        g = (J @ Fa[:, :, None])[:, :, 0]
+        D = np.maximum(A[:, range(p), range(p)], 1e-12)
+        with np.errstate(all="ignore"):
+            step = -np.linalg.solve(A + (lam[idx, None] * D)[:, :, None] * eye[None], g[:, :, None])[:, :, 0]
+            Xn = Xa + step
+            Fn = fun(Xn)
+            cn = 0.5 * (Fn * Fn).sum(axis=1)
+        ok = np.isfinite(cn) & (cn < cost[idx])
+        gain = np.where(ok, cost[idx] - cn, 0.0)
+        good = idx[ok]
+        X[good], F[good] = Xn[ok], Fn[ok]
+        lam[good] = np.maximum(lam[good] / 3.0, 1e-12)
+        lam[idx[~ok]] *= 4.0
+        conv = (ok & (gain <= tol * np.maximum(cost[idx], 1e-30))) | (lam[idx] > 1e12) \
+            | (np.abs(step).max(1) <= tol * (1.0 + np.abs(Xa).max(1)))
+        cost[good] = cn[ok]
+        active[idx[conv]] = False
+        if out_of_range is not None and len(good):
+            gone = good[out_of_range(X[good])]
+            cost[gone] = np.inf
+            active[gone] = False
+    return X, cost
+
+
+# P2-715 : deux minima du LM groupé sont la même pose si leurs rotations diffèrent de moins de 0,5° et leurs centres de
+# moins de 5 cm (la plupart des bons départs convergent vers le même minimum).
+POSE_SAME_MIN_DEG = 0.5
+POSE_SAME_MIN_M = 0.05
+
+
+def _distinct_minima(X, order, n):
+    """Les ``n`` premiers indices de ``order`` (triés par coût) qui sont des poses distinctes : la reprise par
+    ``least_squares`` couvre ainsi ``n`` minima différents au lieu de ``n`` copies du meilleur."""
+    kept, mats = [], []
+    for k in order:
+        M = Rot.from_rotvec(X[k, :3]).as_matrix()
+        same = False
+        for j, Mj in zip(kept, mats):
+            if np.linalg.norm(X[k, 3:] - X[j, 3:]) < POSE_SAME_MIN_M:
+                c = np.clip((np.trace(M @ Mj.T) - 1.0) / 2.0, -1.0, 1.0)
+                if np.degrees(np.arccos(c)) < POSE_SAME_MIN_DEG:
+                    same = True
+                    break
+        if not same:
+            kept.append(k); mats.append(M)
+            if len(kept) >= n:
+                break
+    return kept
+
+
+def _pose_from_rope(rays, P, up, w_up=3.0, near=None, w_near=1.0):
+    """Rotation monde -> caméra de référence (M) et centre C : rayons de la ligne d'eau + verticale.
+
+    ``near`` (P2-309) : rayons du bord proche (y = 0, z = 0) ; chacun doit être dans le plan (C, bord proche).
+
+    P2-699 : résidus vectorisés et jacobienne par différences finies calculée en UN appel groupé (même pas que la
+    jacobienne « 2-point » de scipy) : même ajustement, ~5× plus rapide (c'était le poste le plus lent du suivi)."""
+    rays = np.asarray(rays, float); P = np.asarray(P, float); up = np.asarray(up, float)
+    near = None if near is None else np.asarray(near, float)
+    eps_h = np.finfo(float).eps ** 0.5
+
     def res(p):
-        M = Rot.from_rotvec(p[:3]).as_matrix(); C = p[3:]
-        d = (P - C) @ M.T
-        d /= np.linalg.norm(d, axis=1, keepdims=True)
-        return np.concatenate([(d - rays).ravel(), w_up * (M[:, 2] - up)])
+        return _rope_residuals(p[None], rays, P, up, w_up, near, w_near)[0]
+
+    def jac(p):
+        h = eps_h * np.where(p >= 0, 1.0, -1.0) * np.maximum(1.0, np.abs(p))
+        X = np.vstack([p, p + np.diag(h)])
+        dx = (X[1:] - p).diagonal()
+        F = _rope_residuals(X, rays, P, up, w_up, near, w_near)
+        return ((F[1:] - F[0]) / dx[:, None]).T
+    # P2-702 : les 120 départs sont ajustés ENSEMBLE (Levenberg-Marquardt groupé, un seul appel de résidus par
+    # itération pour tous les départs) au lieu de 120 ``least_squares`` successifs ; seuls les meilleurs minima
+    # sont ensuite repris par ``least_squares`` (mêmes critères d'arrêt qu'avant) -> même solution, ~10× plus vite.
+    X0 = np.array([np.r_[rv, C0] for rv in Rot.random(60, random_state=1).as_rotvec()
+                   for C0 in ([P[:, 0].mean(), -10, 6], [P[:, 0].mean(), -5, 4])])
+    # P2-714 : ~15 % des départs partent vers une caméra « à l'infini » (centre à 10⁵–10⁹ m, coût bien au-dessus du
+    # vrai minimum) et tournaient jusqu'à ``max_iter`` ; ils sont abandonnés dès que la caméra est à plus de
+    # ``POSE_MAX_CAMERA_DIST_M`` du bassin (aucune caméra de match n'en est là).
+    centre = P.mean(axis=0)
+    X, cost = _batched_lm(X0, lambda X_: _rope_residuals(X_, rays, P, up, w_up, near, w_near),
+                          out_of_range=lambda X_: np.linalg.norm(X_[:, 3:] - centre, axis=1) > POSE_MAX_CAMERA_DIST_M)
     best = None
-    for rv in Rot.random(60, random_state=1).as_rotvec():
-        for C0 in ([P[:, 0].mean(), -10, 6], [P[:, 0].mean(), -5, 4]):
-            s = least_squares(res, np.r_[rv, C0])
-            if s.x[5] <= 0.5:
-                continue
-            if best is None or s.cost < best.cost:
-                best = s
+    order = np.argsort(cost)
+    above = [k for k in order if np.isfinite(cost[k]) and X[k, 5] > 0.5]     # caméra au-dessus de l'eau
+    for k in _distinct_minima(X, above, POSE_POLISH_CANDIDATES):
+        s = least_squares(res, X[k], jac=jac)
+        if s.x[5] <= 0.5:
+            continue
+        if best is None or s.cost < best.cost:
+            best = s
     if best is None:
         return None
     M = Rot.from_rotvec(best.x[:3]).as_matrix(); C = best.x[3:]
@@ -367,7 +723,42 @@ def _pose_from_rope(rays, P, up, w_up=3.0):
     return M, C, np.degrees(np.arccos(np.clip((d * rays).sum(1), -1, 1)))
 
 
+# P1-635 : longueurs de terrain essayées pour contrôler celle qui est réglée (longueurs usuelles parmi les 20–30 m
+# réglables dans « Coder le match », ``analytics.pool.parse_pool_length``). Une longueur fausse (catégorie par défaut 30 m dans un bassin de 25 m) donne une caméra déplacée
+# de plusieurs mètres et des distances, cartes et zones fausses, avec un écart de calibration qui reste petit.
+LENGTH_CANDIDATES_M = (20.0, 25.0, 30.0)
+# Mesuré sur le banc synthétique (bassin de 25 m) : 0,04° avec 25 m, 0,24° avec 30 m, 0,71° avec 20 m.
+LENGTH_SUSPECT_MIN_GAIN_DEG = 0.08
+LENGTH_SUSPECT_RATIO = 0.5
+
+
+def _length_check(solve, best, length):
+    """Compare l'ajustement de la ligne d'eau (sans bord proche, même base pour toutes) avec la longueur réglée et
+    les longueurs usuelles. Renvoie {"longueur_controle": {...}} et, si une autre longueur s'ajuste nettement mieux,
+    "longueur_suspecte_m" (jamais appliquée automatiquement : signalée à vérifier). {} si rien n'est mesurable."""
+    if best is None:
+        return {}
+    err_cfg = float(best[3].mean())
+    tried = {round(float(length), 1): round(err_cfg, 3)}
+    for cand in LENGTH_CANDIDATES_M:
+        if abs(cand - length) < 1.0:
+            continue
+        try:
+            alt = solve(None, length=cand)
+        except Exception:   # contrôle seulement : ne fait jamais échouer la calibration
+            alt = None
+        if alt is not None:
+            tried[cand] = round(float(alt[3].mean()), 3)
+    best_len = min(tried, key=tried.get)
+    out = {"longueur_controle": {"reglee_m": round(float(length), 1), "erreur_deg_par_longueur": tried}}
+    if (best_len != round(float(length), 1) and tried[best_len] <= LENGTH_SUSPECT_RATIO * err_cfg
+            and err_cfg - tried[best_len] >= LENGTH_SUSPECT_MIN_GAIN_DEG):
+        out["longueur_suspecte_m"] = best_len
+    return out
+
+
 REVISIT_MAX_DEG = 30.0     # au-delà, deux images clés ne voient pas la même partie du décor
+REVISIT_ALL_KEYS = 20      # jusqu'à 20 images clés (40 s), toutes les paires sont testées
 REVISIT_PER_KEY = 8        # au plus 8 revisites testées par image clé (les plus proches en direction)
 
 
@@ -413,7 +804,10 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     if not cap.isOpened():
         raise AutoCalibError("Vidéo illisible.")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+    from .videoinfo import frame_count
+    total = frame_count(cap, fps)
+    if total is None:  # P2-201 : nombre d'images inconnu → lecture jusqu'à la fin réelle (ou end_s)
+        total = int(end_s * fps) if end_s else 10 ** 9
     W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); Hh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     f0, f1 = int(start_s * fps), total if end_s is None else min(total, int(end_s * fps))
     stride = max(1, int(round(step_s * fps)))
@@ -438,9 +832,13 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
             if idx % key_every == 0:
                 big = fr if W <= 1920 else cv2.resize(fr, (1920, int(Hh * 1920 / W)))
                 sc = big.shape[1] / WORK_W
-                segs = [(np.array(a) / sc, np.array(b) / sc) for a, b in _vertical_segments(big, 12 * big.shape[1] / 1280)]
-                rope = [((x / sc, y / sc), lab) for x, y, lab in _rope_pixels(big)]
-                keys.append((idx, segs, rope))
+                hsv_b = cv2.cvtColor(big, cv2.COLOR_BGR2HSV)       # P2-710 : HSV et masques calculés une fois
+                wm_b = water_mask(big, hsv_b)
+                segs = [(np.array(a) / sc, np.array(b) / sc)
+                        for a, b in _vertical_segments(big, 12 * big.shape[1] / 1280, background_mask(big, wm_b))]
+                rope = [((x / sc, y / sc), lab) for x, y, lab in _rope_pixels(big, hsv_b, wm_b)]
+                near_px = [(x / sc, y / sc) for x, y in _near_edge_pixels(big, wm_b)]
+                keys.append((idx, segs, rope, near_px))
             if idx % 25 == 0:
                 prog(1 + 9 * idx / n_expected, f"Calibration auto : lecture {idx}/{n_expected}")
         k += 1
@@ -464,11 +862,12 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     #    sans dépendre de l'estimation (évite que la dérive empêche de retrouver les revisites)
     kf_step = max(1, int(round(kf_every_s / step_s)))
     K_idx = list(range(0, n, kf_step))
-    cand = _revisit_candidates(K_idx, obs, small_size)
+    # peu d'images clés (extrait court) : toutes les paires, coût négligeable et calibration plus juste
+    cand = _revisit_candidates(K_idx, obs, small_size) if len(K_idx) > REVISIT_ALL_KEYS else None
     n_loop = 0
     for qi, a in enumerate(K_idx):
         for b in K_idx[qi + 2:]:
-            if (a, b) not in cand:
+            if cand is not None and (a, b) not in cand:
                 continue
             m = feats.match(F[a], F[b], rng, 15, min_inliers=40)
             if m is not None:
@@ -480,7 +879,8 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     nb0 = min(n, block)
     best = None
     for fi in (0.8, 1.25):
-        r = _bundle(nb0, [o for o in seq if o[1] < nb0], small_size, fi * WORK_W, None, max_nfev=150)
+        r = _bundle(nb0, [o for o in seq if o[1] < nb0], small_size, fi * WORK_W, None, max_nfev=150,
+                    ftol=BUNDLE_INIT_FTOL)
         if best is None or np.median(r[2]) < np.median(best[2]):
             best = r
     Rs = list(best[0]); fs = list(best[1])
@@ -524,22 +924,22 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
     # 3) verticale (bords verticaux du décor)
     prog(66, "Calibration auto : verticale et ligne d'eau")
     c = np.array([small_size[0] / 2, small_size[1] / 2])
-    normals = []
-    for idx, segs, _ in keys:
+    normals, seg_len = [], []
+    for idx, segs, _, _ in keys:
         for a, b in segs:
             r = _rays([a, b], Rs[idx], fs[idx], c)
             nv = np.cross(r[0], r[1]); nn = np.linalg.norm(nv)
             if nn > 1e-6:
-                normals.append(nv / nn)
+                normals.append(nv / nn); seg_len.append(float(np.hypot(*(np.asarray(b) - np.asarray(a)))) / fs[idx])
     if len(normals) < 50:
         raise AutoCalibError("Pas assez de lignes verticales dans le décor pour trouver la verticale.", partial)
-    up, inl_up = _ransac_plane_normal(np.array(normals), 0.004, rng)
+    up, inl_up = _vertical_up(np.array(normals), np.array(seg_len), 0.004, rng)
     if up[1] > 0:
         up = -up
 
     # 4) ligne d'eau du bord opposé : repères 0 / 2 / 5-6 m de chaque côté
     D, L = [], []
-    for idx, _, rope in keys:
+    for idx, _, rope, _ in keys:
         for (x, y), lab in rope:
             D.append(_rays([[x, y]], Rs[idx], fs[idx], c)[0]); L.append(lab)
     D = np.array(D); L = np.array(L)
@@ -560,21 +960,65 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         raise AutoCalibError("Les deux extrémités du bassin n'ont pas été vues : analyser un segment plus long.", partial)
     ext = {k: _dense_run(v) for k, v in parts.items()}
     ray = lambda a: np.cos(np.radians(a)) * e1 + np.sin(np.radians(a)) * e2
-    best = None
-    for zone in (5.0, 6.0):
-        o = [(ext["rl"][0], 0.0), (ext["rl"][1], 2.0), (ext["yl"][0], 2.0), (ext["yl"][1], zone),
-             (ext["yr"][0], length - zone), (ext["yr"][1], length - 2), (ext["rr"][0], length - 2), (ext["rr"][1], length)]
-        for sgn in (1, -1):
-            P = np.array([[x if sgn > 0 else length - x, width, 0.0] for _, x in o])
-            R_ = np.array([ray(a) for a, _ in o])
-            r = _pose_from_rope(R_, P, up)
-            if r is None:
-                continue
-            M, C, e = r
-            if not (C[1] < width / 2 and 1.0 < C[2] < 40):     # caméra du côté proche (pas de miroir)
-                continue
-            if best is None or e.mean() < best[3].mean():
-                best = (M, C, zone, e, R_, P)
+    # 5) bord proche (P2-309) : utilisé seulement s'il forme une droite nette, parallèle à la ligne d'eau, et étendue
+    near = None
+    Dn = np.array([_rays([p], Rs[idx], fs[idx], c)[0] for idx, _, _, near_px in keys for p in near_px]).reshape(-1, 3)
+    if len(Dn) >= 100:
+        nn_, _ = _ransac_plane_normal(Dn, 0.003, rng)
+        on_n = np.abs(Dn @ nn_) < 0.003
+        # deux droites parallèles (bord opposé, bord proche) : leurs plans contiennent tous deux leur direction
+        dir_far = np.cross(nedge, nn_)
+        span = 0.0
+        if on_n.sum() >= 100 and np.linalg.norm(dir_far) > 1e-6:
+            dir_far /= np.linalg.norm(dir_far)
+            f1 = np.cross(nn_, dir_far)
+            if Dn[on_n].mean(0) @ f1 < 0:
+                f1 = -f1
+            ang = np.degrees(np.arctan2(Dn[on_n] @ dir_far, Dn[on_n] @ f1))
+            span = float(np.percentile(ang, 95) - np.percentile(ang, 5))
+        if span >= 20.0 and on_n.mean() >= 0.5:
+            sel = np.flatnonzero(on_n)
+            near = Dn[sel[np.linspace(0, len(sel) - 1, min(60, len(sel))).astype(int)]]
+        log(f"bord proche : {int(on_n.sum())}/{len(Dn)} pixels alignés, étendue {span:.0f}°"
+            + ("" if near is not None else " -> non utilisé"))
+    def _solve(near_rays, length=length):
+        best = None
+        for zone in (5.0, 6.0):
+            o = [(ext["rl"][0], 0.0), (ext["rl"][1], 2.0), (ext["yl"][0], 2.0), (ext["yl"][1], zone),
+                 (ext["yr"][0], length - zone), (ext["yr"][1], length - 2), (ext["rr"][0], length - 2),
+                 (ext["rr"][1], length)]
+            for sgn in (1, -1):
+                P = np.array([[x if sgn > 0 else length - x, width, 0.0] for _, x in o])
+                R_ = np.array([ray(a) for a, _ in o])
+                # avec le bord proche, la verticale ne fixe plus seule le tangage : poids réduit (banc P2-306 :
+                # 3,0 -> 1,0 ramène le côté caméra de 0,42 à 0,10 m avec zoom ×1,5)
+                r = _pose_from_rope(R_, P, up, near=near_rays, w_up=3.0 if near_rays is None else 1.0)
+                if r is None:
+                    continue
+                M, C, e = r
+                if not (C[1] < width / 2 and 1.0 < C[2] < 40):     # caméra du côté proche (pas de miroir)
+                    continue
+                if best is None or e.mean() < best[3].mean():
+                    best = (M, C, zone, e, R_, P)
+        return best
+
+    best = _solve(None)
+    length_check = _length_check(_solve, best, length)
+    near_used = False
+    if near is not None and best is not None:
+        with_near = _solve(near)
+        if with_near is not None:
+            near_res = np.degrees(np.abs(near @ _near_plane_normal(with_near[0], with_near[1])))
+            # garde-fou : le bord proche doit être cohérent avec la ligne d'eau (droite parallèle à 20 m), sinon
+            # (bandeau incrusté, objet au premier plan pris pour le bord) il est ignoré
+            # (l'écart de la ligne d'eau seul ne départage pas : sur le banc avec zoom, la pose fausse de 0,4 m côté
+            # caméra l'ajuste à 0,02°, la juste à 0,10° — les deux bien en dessous du seuil de 0,25° (~0,1 m à 25 m))
+            e_plain = float(best[3].mean())
+            if float(np.median(near_res)) < 0.12 and float(with_near[3].mean()) < max(0.25, 1.5 * e_plain):
+                best, near_used = with_near, True
+            log(f"bord proche : écart médian {float(np.median(near_res)):.3f}°, "
+                f"ligne d'eau {with_near[3].mean():.3f}° (sans : {e_plain:.3f}°) -> "
+                + ("utilisé" if near_used else "ignoré"))
     if best is None:
         raise AutoCalibError("Position de la caméra incohérente.", partial)
     M, C, zone, e, rope_rays, rope_pts = best
@@ -588,10 +1032,13 @@ def auto_calibrate(video, start_s=0.0, end_s=None, length=25.0, width=20.0, step
         "lignes_verticales": int(inl_up.sum()),
         "camera_m": [round(float(v), 1) for v in C],
         "zone_jaune_m": zone,
-        "methode": "automatique (décor + ligne d'eau du bord opposé)",
+        "bord_proche": "utilisé" if near_used else "non visible ou incohérent",
+        "methode": "automatique (décor + ligne d'eau du bord opposé" + (" + bord proche)" if near_used else ")"),
     }
+    if length_check:
+        quality.update(length_check)
     log(json.dumps(quality, ensure_ascii=False))
-    prog(70, f"Calibration auto terminée (précision ~{quality['erreur_m_approx']} m)")
+    prog(70, f"Calibration auto terminée (écart ~{quality['erreur_m_approx']} m sur le bord opposé)")
     tr = CameraTrack(np.array(times), rot, fs * (W / WORK_W), C, (W, Hh), quality)
     tr._partial, tr._M = partial, M
     tr._rope = (rope_rays, rope_pts, up)
@@ -691,6 +1138,13 @@ class PiecewiseTrack:
                         "erreur_deg": worst("erreur_deg"),
                         "camera_m": [round(float(v), 1) for v in self.center],
                         "detail": [p.quality for p in self.pieces]}
+        # P1-635 : longueur suspecte seulement si la majorité des fenêtres contrôlées désigne la même
+        checked = [p.quality for p in self.pieces if p.quality.get("longueur_controle")]
+        sus = [q.get("longueur_suspecte_m") for q in checked]
+        if checked:
+            top = max(set(sus), key=sus.count)
+            if top is not None and sus.count(top) * 2 > len(checked):
+                self.quality["longueur_suspecte_m"] = top
         self._mid = np.array([(p.times[0] + p.times[-1]) / 2 for p in self.pieces])
 
     def piece_at(self, t):
@@ -804,9 +1258,12 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
                         overlap_s=8.0, progress=None, log=lambda *a: None, **kw):
     cap = open_video(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    dur = (cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) / fps
+    from .videoinfo import duration_s
+    dur = duration_s(cap, fps)  # P2-201 : None si le nombre d'images est illisible (jamais négatif)
     cap.release()
-    end_s = dur if end_s is None else min(end_s, dur)
+    end_s = dur if end_s is None else (min(end_s, dur) if dur else end_s)
+    if not end_s:
+        raise AutoCalibError("Durée de la vidéo illisible : préciser la fin de la plage à analyser.")
     total = max(1e-6, end_s - start_s)
     # fenêtres : la dernière absorbe un reste trop court
     bounds, t = [], start_s
@@ -821,8 +1278,9 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
     import os
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or min(3, max(1, (os.cpu_count() or 2) // 2))
-    proc_workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or \
+    from services.media import small_server
+    workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or (1 if small_server() else 0) or min(3, max(1, (os.cpu_count() or 2) // 2))
+    proc_workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or (1 if small_server() else 0) or \
         max(1, min(len(bounds), (os.cpu_count() or 2) - 1, 2))     # R45 : 2 processus au plus (mémoire vive)
     done = {i: 0.0 for i in range(len(bounds))}
     lock = threading.Lock()

@@ -95,7 +95,7 @@ def shot_legend(shots: list) -> list:
 
 def _new_player(tn, num):
     return {"equipe": tn, "numero": int(num), "nom": "", "quarts": [], "presence_s": 0.0, "distance_m": 0.0,
-            "vitesse_max_ms": 0.0, "sprints": 0, "possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0,
+            "vitesse_max_ms": None, "sprints": 0, "possession_s": 0.0, "passes": 0, "tirs": 0, "pertes": 0,
             "buts": 0, "exclusions": 0, "fautes_penalty": 0, "coups_francs": 0, "contre_attaques_ballon": 0,
             "arrets": 0, "contres": 0, "jeu_vu_s": 0.0}
 
@@ -290,10 +290,13 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
             agg = players.setdefault(key, _new_player(tn, int(num)))
             if p.get("nom"):
                 agg["nom"] = p.get("nom")
-            agg["quarts"].append(q["label"])
+            if q["label"] not in agg["quarts"]:      # P3-51 : deux pistes du même numéro -> partie citée une fois
+                agg["quarts"].append(q["label"])
             agg["presence_s"] += _f(p.get("temps_presence_s"))
             agg["distance_m"] += _f(p.get("distance_m"))
-            agg["vitesse_max_ms"] = max(agg["vitesse_max_ms"], _f(p.get("vitesse_max_ms")))
+            vmax = _f(p.get("vitesse_max_ms"), None)   # None = non mesurée (P1-99), jamais 0,0 m/s
+            if vmax is not None:
+                agg["vitesse_max_ms"] = max(agg["vitesse_max_ms"] or 0.0, vmax)
             agg["sprints"] += int(_f(p.get("nb_sprints_>2ms")))
             agg["possession_s"] += _f(p.get("temps_possession_s"))
             agg["jeu_vu_s"] += _f(p.get("temps_de_jeu_s"))
@@ -339,8 +342,8 @@ def consolidate(quarters: list[dict], team_names: dict) -> dict:
                                        if not p.get("temps_jeu_s") and p.get("jeu_vu_s") else None)
         p["distance_m"] = round(p["distance_m"])
         p["distance_par_min"] = round(p["distance_m"] / (p["presence_s"] / 60), 1) if p["presence_s"] > 30 else None
-        p["suivi_incertain"] = p["vitesse_max_ms"] > MAX_SWIM_MS
-        p["vitesse_max_ms"] = round(p["vitesse_max_ms"], 2)
+        p["suivi_incertain"] = p["vitesse_max_ms"] is not None and p["vitesse_max_ms"] > MAX_SWIM_MS
+        p["vitesse_max_ms"] = round(p["vitesse_max_ms"], 2) if p["vitesse_max_ms"] is not None else None
         p["possession_s"] = round(p["possession_s"], 1)
     pending = [q["label"] for q in quarters if q.get("status") in ("queued", "running", "uploaded", "calibrated")]
     for row in rows:

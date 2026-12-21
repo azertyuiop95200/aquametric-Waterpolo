@@ -112,7 +112,7 @@ def test_completed_vision_report_survives_sequence_enrichment_failure(monkeypatc
     )
     monkeypatch.setattr(capture_turbo_routes_v7, "run_rapid_analysis", fake_rapid)
     monkeypatch.setattr(
-        v14.v13,
+        v14,
         "materialize_deep_sequence_pack",
         lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("sequence pack test failure")),
     )

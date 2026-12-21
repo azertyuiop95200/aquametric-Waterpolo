@@ -1,6 +1,7 @@
 """Orchestration : vidéo -> détections -> pistes -> identités -> ballon 3D -> statistiques."""
 from __future__ import annotations
 
+import math
 import csv
 import json
 import os
@@ -15,7 +16,7 @@ import cv2
 import numpy as np
 
 from .video import open_video
-from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights, ball_moves, ball_ground_xy, derive_events, link_sequences
+from .ball3d import track_ball_2d, compute_possession, reconstruct_ball, classify_flights, classify_flights_context, ball_moves, ball_ground_xy, derive_events, link_sequences
 from .camera import Camera
 from .config import Config
 from .detect import Detector
@@ -24,6 +25,31 @@ from .render import draw_overlay, save_heatmaps, export_scene3d
 from .stats import player_stats, heatmap, team_possession, presence_intervals, fill_gaps
 from .track import (MultiTracker, stitch_tracks, merge_by_number, group_trajectory, _number_of,
                     split_on_number_change, assign_numbers, dedupe_groups)
+
+
+# Un segment plus long qu'une mi-temps de jeu effectif (2 × 8 min) avec arrêts peut contenir la mi-temps.
+HALFTIME_RISK_S = 20 * 60
+
+
+def halftime_swap(cfg, f_start, stride, fps_src, n, start_s):
+    """(tableau booléen « côtés inversés » par image analysée ou None, phrase pour le résumé) — P1-97.
+
+    Les équipes changent de but à la mi-temps : sans cet instant, les zones et la moitié offensive de la 2ᵉ mi-temps
+    étaient calculées à l'envers. Instant inconnu = côté du début gardé, et dit si le segment est long."""
+    ht = getattr(cfg, "halftime_s", None)
+    duration = n * stride / fps_src if fps_src else 0.0
+    if ht is None:
+        if duration >= HALFTIME_RISK_S:
+            return None, ("supposé constant (instant de mi-temps non renseigné) : si le segment contient la mi-temps, "
+                          "zones et moitié offensive de la 2e mi-temps sont inversées")
+        return None, "constant (segment court, sans changement de côté renseigné)"
+    times = (f_start + np.arange(n) * stride) / fps_src
+    swapped = times >= float(ht)
+    if not swapped.any():
+        return None, f"constant (mi-temps à {float(ht):.0f} s, après le segment)"
+    if swapped.all():
+        return swapped, f"inversé sur tout le segment (mi-temps à {float(ht):.0f} s, avant le début à {start_s:.0f} s)"
+    return swapped, f"inversé à la mi-temps ({float(ht):.0f} s de vidéo)"
 
 
 def _vote_numbers(groups, shots, num_reader, num_cnn, log, out, f_start, stride):
@@ -126,7 +152,14 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     if not cap.isOpened():
         raise FileNotFoundError(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    total = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+    if not math.isfinite(total) or total <= 0:
+        # P2-200 : enregistrement sans durée ni index (WebM de navigateur, flux écrit « en direct ») : OpenCV renvoie
+        # un nombre d'images négatif → 0 image lue et une analyse VIDE présentée comme terminée. Refus explicite.
+        cap.release()
+        raise ValueError("Nombre d'images de la vidéo illisible (enregistrement sans durée, ex. WebM de navigateur) : "
+                         "réenregistrer la vidéo en .mp4, ou l'importer sur le site qui la répare automatiquement.")
+    total = int(total)
     f_start = int(start_s * fps)
     f_end = total if end_s is None else min(total, int(end_s * fps))
     cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
@@ -151,14 +184,20 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     # caméra mobile : le ballon est suivi dans une caméra « virtuelle » fixe (même centre optique),
     # où ses positions d'une image à l'autre restent comparables.
     vcam = _virtual_camera(track, start_s, (f_end - 1) / fps_src) if track is not None else cam
-    samples = []
-    for f in np.linspace(f_start, f_end - 1, max(4, int(getattr(cfg, "warmup_samples", 40)))).astype(int):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
-        ok, fr = cap.read()
-        if ok:
-            samples.append(undistort_image(fr, k1))
-    n_static = det.warmup(samples)
-    del samples
+    sample_cams = []
+    if track is not None:
+        det.use_static_reference(vcam)    # P2-310 : objets jaunes fixes repérés malgré le panoramique / zoom
+
+    def samples():
+        # P1-833 : une image à la fois (40 images 1080p gardées ensemble = 250 Mo)
+        for f in np.linspace(f_start, f_end - 1, max(4, int(getattr(cfg, "warmup_samples", 40)))).astype(int):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
+            ok, fr = cap.read()
+            if ok:
+                sample_cams.append(track.camera_at(f / fps_src) if track is not None else None)
+                yield undistort_image(fr, k1)
+
+    n_static = det.warmup(samples(), sample_cams if track is not None else None)
     cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
     log(f"      {n_static} zones jaunes fixes ignorées pour le ballon")
     trk = MultiTracker(cfg, fps)
@@ -166,6 +205,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ball_world = _BallWorldFilter(cfg.pool.length, cfg.pool.width)
     t0 = time.time()
     n_ocr = 0
+    contexte = getattr(cfg, "profil", "site") == "local"      # P0-887 : voir ``Config.profil``
     full_every = max(1, int(getattr(cfg, "full_every", 1)))
     caps_every = max(1, int(getattr(cfg, "caps_every", 1)))      # R52 : bonnets 1 image sur n, ballon à chaque image
     shots = num_reader = None
@@ -176,10 +216,13 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             shots = num_cnn.BestShots(k=16, rmin=11.0, gap=max(1, int(round(0.5 * fps))))
     except Exception as exc:  # noqa: BLE001
         log(f"      (lecteur de numéros R51 indisponible : {exc})")
-    cpu = os.cpu_count() or 2
+    from services.media import small_server
+    # P1-833 : chaque fil garde ses images en attente ; un conteneur de 512 Mo voit les cœurs de toute la machine hôte.
+    # Le nombre de fils ne change pas le résultat.
+    cpu = 1 if small_server() else os.cpu_count() or 2
     # R45 : 3 fils au plus — avec 7 fils, le PC de l'utilisateur a manqué de mémoire vive (« Could not allocate
     # memory », navigateur bloqué) pendant l'analyse de Q2
-    workers = int(getattr(cfg, "detect_workers", 0) or min(3, max(1, cpu - 1)))
+    workers = int(getattr(cfg, "detect_workers", 0) or min(3 if contexte else 8, max(1, cpu - 1)))
     if det.yolo is not None:
         workers = 1                      # modèle réseau : un seul fil (non partagé entre fils)
     ocr_workers = int(getattr(cfg, "ocr_workers", 0) or min(2, max(1, cpu // 2)))
@@ -192,7 +235,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         f"sur {fps_src:.2f}, {workers} fil(s) de détection, {ocr_workers} fil(s) OCR)")
 
     # Lecture dans un fil séparé (le décodage chevauche la détection), une image sur `stride`.
-    frames_q: queue.Queue = queue.Queue(maxsize=max(4, 2 * workers))
+    frames_q: queue.Queue = queue.Queue(maxsize=2 if cpu == 1 else max(4, (2 if contexte else 3) * workers))
     stop = threading.Event()
 
     def reader():
@@ -313,7 +356,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
             dets = caps + balls
             trk.step(k, dets, caps_measured=not (caps_every > 1 and k % caps_every))
             if track is not None:
-                balls = [_to_virtual(d, cam_k, vcam) for d in balls]
+                balls = [b for b in (_to_virtual(d, cam_k, vcam) for d in balls) if b is not None]
             ball_dets.append(balls)
             k_last = k
             if shots is not None:
@@ -354,7 +397,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     ocr_pending.append((t, k, ocr_pool.submit(read_number, frame, u, v, r, t.cls, cfg.roster_numbers)))
                     n_ocr += 1
                 harvest()
-                if len(ocr_pending) > 8 * ocr_workers:
+                if len(ocr_pending) > (2 if cpu == 1 else 8 * ocr_workers):
                     t_, k_, fut_ = ocr_pending.popleft()   # l'OCR ne doit pas accumuler des images en mémoire
                     res_ = fut_.result()
                     if res_:
@@ -394,7 +437,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         groups = _vote_numbers(groups, shots, num_reader, num_cnn, log, out, f_start, stride)
         shots = None
     groups = merge_by_number(groups)
-    players = _build_players(groups, cfg, fps, n, identities)
+    swapped, side_note = halftime_swap(cfg, f_start, stride, fps_src, n, start_s)
+    players = _build_players(groups, cfg, fps, n, identities, swapped)
     log(f"      {len(tracks)} fragments -> {len(players)} joueuses identifiées "
         f"({sum(p['number'] is not None for p in players.values())} avec numéro lu ; {n_ocr} lectures OCR)")
 
@@ -407,7 +451,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         (out / "etape_ballon.pkl").write_bytes(_pickle.dumps({
             "ball_dets": ball_dets, "players": _copy.deepcopy(players), "vcam": vcam, "cfg": _copy.deepcopy(cfg),
             "fps": fps, "fps_src": fps_src, "f_start": f_start, "stride": stride, "start_s": start_s, "n": n,
-            "lectures": getattr(_vote_numbers, "reads", None)}))
+            "lectures": getattr(_vote_numbers, "reads", None), "swapped": swapped,
+            "cams": None if track is None else [track.camera_at((f_start + k * stride) / fps_src) for k in range(n)]}))
     except Exception as exc:  # noqa: BLE001
         log(f"      (étape ballon non sauvegardée : {exc})")
     try:
@@ -440,36 +485,46 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         log(f"      (effectif non consolidé : {exc})")
     prog(84, "Ballon : possession et reconstruction 3D")
     log("[3/4] Ballon : suivi, possession, reconstruction 3D")
-    ball2d = track_ball_2d(ball_dets, fps, start_min=0.8 if (sorter is not None and len(cfg.ball.ranges) >= 2) else None)
-    holder = compute_possession(vcam, cfg, ball2d, players, fps)
+    ball2d = track_ball_2d(ball_dets, fps, start_min=0.8 if (contexte and sorter is not None and len(cfg.ball.ranges) >= 2) else None)
+    # P2-311 : caméra mobile — le ballon est suivi dans la caméra virtuelle, les positions à l'image des joueuses
+    # (``pix``) restent celles de l'image courante (incrustation vidéo) : la possession les compare dans la MÊME
+    # caméra (banc P2-305 en panoramique : possession reconnue sur 3 % des images tenues seulement, 95 % ainsi).
+    poss_players = players if track is None else _players_in_virtual(
+        players, [track.camera_at((f_start + k * stride) / fps_src) for k in range(n)], vcam)
+    holder = compute_possession(vcam, cfg, ball2d, poss_players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
-    _auto_sides(players, cfg, log)
-    flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
-    _bxy = ball_ground_xy(vcam, cfg, ball2d)
-    try:
-        np.save(out / "ballon_sol.npy", _bxy.astype(np.float32))      # R55 : calage du chrono officiel
-    except Exception:  # noqa: BLE001
-        pass
-    events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
-    events = derive_events(events, _bxy, cfg, fps)
-    events = link_sequences(events, players, _bxy, cfg, fps)
-    try:
-        events = _audio_goals(Path(video), Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
-    except Exception as exc:  # noqa: BLE001
-        log(f"      (buts au son non lus : {exc})")
-    try:
-        from tracking3d.identity import merge_same_numbers
-        _nm = merge_same_numbers(players, events, holder)
-        if _nm:
-            log(f"      joueuses réunies par numéro (feuille + raisonnement 3D) : {_nm}")
-    except Exception as exc:  # noqa: BLE001
-        log(f"      (réunion par numéro impossible : {exc})")
-    try:
-        from tracking3d.identity import credit_saves, fill_actors
-        log(f"      actions attribuées à la joueuse la plus proche du ballon (R80) : {fill_actors(events, players, fps, ball_xy=_bxy)}")
-        log(f"      arrêts crédités à la gardienne en poste (R80) : {credit_saves(events, players, cfg, fps)}")
-    except Exception as exc:  # noqa: BLE001
-        log(f"      (actions non attribuées : {exc})")
+    if swapped is not None or not contexte:
+        # Mi-temps renseignée dans CE fichier : les équipes changent de but en cours de route. La lecture par le contexte
+        # (R53 et suivants) suppose un seul sens de jeu par fichier : classement image par image, qui connaît le changement.
+        events = classify_flights(flights, players, cfg, fps, swapped)
+    else:
+        _auto_sides(players, cfg, log)
+        flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
+        _bxy = ball_ground_xy(vcam, cfg, ball2d)
+        try:
+            np.save(out / "ballon_sol.npy", _bxy.astype(np.float32))      # R55 : calage du chrono officiel
+        except Exception:  # noqa: BLE001
+            pass
+        events = classify_flights_context(flights, players, cfg, fps, ball_xy=_bxy)
+        events = derive_events(events, _bxy, cfg, fps)
+        events = link_sequences(events, players, _bxy, cfg, fps)
+        try:
+            events = _audio_goals(Path(video), Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (buts au son non lus : {exc})")
+        try:
+            from tracking3d.identity import merge_same_numbers
+            _nm = merge_same_numbers(players, events, holder)
+            if _nm:
+                log(f"      joueuses réunies par numéro (feuille + raisonnement 3D) : {_nm}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (réunion par numéro impossible : {exc})")
+        try:
+            from tracking3d.identity import credit_saves, fill_actors
+            log(f"      actions attribuées à la joueuse la plus proche du ballon (R80) : {fill_actors(events, players, fps, ball_xy=_bxy)}")
+            log(f"      arrêts crédités à la gardienne en poste (R80) : {credit_saves(events, players, cfg, fps)}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (actions non attribuées : {exc})")
     for e in events:
         k3 = int(round(e.get("t_debut_s", 0) * fps))
         for role in ("de", "vers"):
@@ -495,10 +550,10 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     attack_right = {"A": cfg.team_a.defends_left_goal, "B": cfg.team_b.defends_left_goal}
     rows, heat = [], {}
     for pid, p in players.items():
-        st, tf, present = player_stats(pid, p, cfg, fps, holder, attack_right)
+        st, tf, present = player_stats(pid, p, cfg, fps, holder, attack_right, swapped)
         p["traj_filled"], p["present"] = tf, present
         rows.append({"id": pid, **st})
-        heat[p["label"]] = heatmap(tf, present, cfg)
+        heat[p["label"]] = heatmap(tf, present, cfg, swapped=swapped)
     rows.sort(key=lambda r: (r["equipe"], r["numero"] if r["numero"] is not None else 99))
     _write_csv(out / "joueuses.csv", rows)
     _write_csv(out / "evenements.csv", events)
@@ -527,6 +582,10 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         "calibration": track.quality if track is not None else {"methode": "manuelle"},
         "terrain_m": [float(cfg.pool.length), float(cfg.pool.width)],
         "images_non_mesurables_pct": round(100 * n_skipped / max(n, 1), 1),
+        "cote_attaque": side_note,
+        "mi_temps_s": getattr(cfg, "halftime_s", None),       # utilisé aussi par la section tactique (P1-195)
+        "cartes_chaleur": ("orientées comme la 1re mi-temps (positions de la 2e mi-temps retournées)"
+                           if swapped is not None and swapped.any() and not swapped.all() else None),
         "lecture_numeros": _ocr_state(ocr),
         "possession_equipes": team_possession(holder, players, fps),
         "ballon_detecte_pct": round(100 * float(np.isfinite(ball2d[:, 0]).mean()), 1),
@@ -580,7 +639,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 b2 = ball2d.copy()
                 for kk in range(max(0, f - 8), f + 1):
                     if np.isfinite(b2[kk, 0]):
-                        b2[kk, :2] = _reproject(vcam, cam_f, b2[kk, :2])
+                        uv = _reproject(vcam, cam_f, b2[kk, :2])
+                        b2[kk, :2] = uv if uv is not None else np.nan   # hors du champ de cette image
                 vw.write(draw_overlay(frame, f, players, b2, ball3d, state, cam_f, cfg, fps))
         vw.release()
         cap.release()
@@ -619,7 +679,30 @@ def _reproject(src: Camera, dst: Camera, uv):
     uv = np.asarray(uv, float)
     p = np.array([uv[0], uv[1], 1.0])
     d = dst.K @ dst.R @ src.R.T @ np.linalg.inv(src.K) @ p
+    if d[2] <= 1e-9:
+        # direction derrière la caméra de référence (panoramique de plus de 90° depuis son orientation) :
+        # la diviser donnerait un pixel en miroir, donc un faux ballon (P1-191)
+        return None
     return d[:2] / d[2]
+
+
+def _players_in_virtual(players: dict, cams: list, vcam: Camera) -> dict:
+    """Copie de ``players`` dont les positions à l'image (``pix`` : u, v, rayon) sont ramenées de la caméra de
+    chaque image (``cams[k]``, même centre optique) à la caméra virtuelle fixe ``vcam`` (P2-311)."""
+    out = {}
+    for pid, p in players.items():
+        pix = np.asarray(p["pix"], float).copy()
+        for k in range(min(len(pix), len(cams))):
+            if not np.isfinite(pix[k, 0]):
+                continue
+            uv = _reproject(cams[k], vcam, pix[k, :2])
+            if uv is None:
+                pix[k] = np.nan
+                continue
+            pix[k, :2] = uv
+            pix[k, 2] = pix[k, 2] * vcam.K[0, 0] / cams[k].K[0, 0]
+        out[pid] = {**p, "pix": pix}
+    return out
 
 
 def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=print):
@@ -888,11 +971,17 @@ class _BallWorldFilter:
 
 def _to_virtual(d, cam_k: Camera, vcam: Camera):
     from dataclasses import replace
-    u, v = _reproject(cam_k, vcam, [d.u, d.v])
+    uv = _reproject(cam_k, vcam, [d.u, d.v])
+    if uv is None:
+        return None
+    u, v = uv
     return replace(d, u=float(u), v=float(v), r_px=float(d.r_px * vcam.K[0, 0] / cam_k.K[0, 0]))
 
 
-def _build_players(groups, cfg, fps, n, identities):
+def _build_players(groups, cfg, fps, n, identities, swapped=None):
+    """swapped : booléen par image analysée « côtés inversés » (mi-temps, P1-97) ou None. Les deux gardiennes
+    portent la même couleur : leur équipe se déduit du but gardé, donc du côté RAMENÉ à la 1re mi-temps (P1-196 ;
+    sans cela, après la mi-temps, chaque gardienne était attribuée à l'équipe adverse)."""
     L = cfg.pool.length
     players = {}
     unk = {"A": 0, "B": 0}
@@ -903,7 +992,10 @@ def _build_players(groups, cfg, fps, n, identities):
         cls = g[0].cls
         traj, pix = group_trajectory(g, fps, n)
         if cls == "GK":
-            mx = np.nanmedian(traj[:, 0])
+            xs = traj[:, 0]
+            if swapped is not None:
+                xs = np.where(np.asarray(swapped, bool)[:len(xs)], L - xs, xs)
+            mx = np.nanmedian(xs)
             left = mx < L / 2
             team = "A" if cfg.team_a.defends_left_goal == left else "B"
         else:
@@ -1013,37 +1105,42 @@ def replay_ball(out_dir, log=print, min_score=None, start_min=0.8, numbers=None,
         dets = [[b for b in fr if b.score >= min_score] for fr in dets]
     multi = len(cfg.ball.ranges) >= 2
     ball2d = track_ball_2d(dets, fps, start_min=start_min if multi else None)
-    holder = compute_possession(vcam, cfg, ball2d, players, fps)
+    # P2-311 : même caméra pour le ballon et les joueuses (étape enregistrée avant la fusion : caméras absentes)
+    poss_players = _players_in_virtual(players, c["cams"], vcam) if c.get("cams") else players
+    holder = compute_possession(vcam, cfg, ball2d, poss_players, fps)
     ball3d, state, flights = reconstruct_ball(vcam, cfg, ball2d, holder, players, fps)
-    _auto_sides(players, cfg, log)
-    flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
-    _bxy = ball_ground_xy(vcam, cfg, ball2d)
-    try:
-        np.save(out / "ballon_sol.npy", _bxy.astype(np.float32))      # R55 : calage du chrono officiel
-    except Exception:  # noqa: BLE001
-        pass
-    events = classify_flights(flights, players, cfg, fps, ball_xy=_bxy)
-    events = derive_events(events, _bxy, cfg, fps)
-    events = link_sequences(events, players, _bxy, cfg, fps)
-    try:
-        _vid = next(Path(out).parent.glob("video.*"), None)
-        if _vid is not None:
-            events = _audio_goals(_vid, Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
-    except Exception as exc:  # noqa: BLE001
-        log(f"      (buts au son non lus : {exc})")
-    try:
-        from tracking3d.identity import merge_same_numbers
-        _nm = merge_same_numbers(players, events, holder)
-        if _nm:
-            log(f"      joueuses réunies par numéro (feuille + raisonnement 3D) : {_nm}")
-    except Exception as exc:  # noqa: BLE001
-        log(f"      (réunion par numéro impossible : {exc})")
-    try:
-        from tracking3d.identity import credit_saves, fill_actors
-        log(f"      actions attribuées à la joueuse la plus proche du ballon (R80) : {fill_actors(events, players, fps, ball_xy=_bxy)}")
-        log(f"      arrêts crédités à la gardienne en poste (R80) : {credit_saves(events, players, cfg, fps)}")
-    except Exception as exc:  # noqa: BLE001
-        log(f"      (actions non attribuées : {exc})")
+    if c.get("swapped") is not None or getattr(cfg, "profil", "local") != "local":      # mi-temps dans ce fichier : même classement que l'analyse (voir ``run``)
+        events = classify_flights(flights, players, cfg, fps, c["swapped"])
+    else:
+        _auto_sides(players, cfg, log)
+        flights = list(flights) + ball_moves(vcam, cfg, ball2d, players, fps, flights)
+        _bxy = ball_ground_xy(vcam, cfg, ball2d)
+        try:
+            np.save(out / "ballon_sol.npy", _bxy.astype(np.float32))      # R55 : calage du chrono officiel
+        except Exception:  # noqa: BLE001
+            pass
+        events = classify_flights_context(flights, players, cfg, fps, ball_xy=_bxy)
+        events = derive_events(events, _bxy, cfg, fps)
+        events = link_sequences(events, players, _bxy, cfg, fps)
+        try:
+            _vid = next(Path(out).parent.glob("video.*"), None)
+            if _vid is not None:
+                events = _audio_goals(_vid, Path(out), events, _bxy, players, cfg, fps, float(start_s), log)
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (buts au son non lus : {exc})")
+        try:
+            from tracking3d.identity import merge_same_numbers
+            _nm = merge_same_numbers(players, events, holder)
+            if _nm:
+                log(f"      joueuses réunies par numéro (feuille + raisonnement 3D) : {_nm}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (réunion par numéro impossible : {exc})")
+        try:
+            from tracking3d.identity import credit_saves, fill_actors
+            log(f"      actions attribuées à la joueuse la plus proche du ballon (R80) : {fill_actors(events, players, fps, ball_xy=_bxy)}")
+            log(f"      arrêts crédités à la gardienne en poste (R80) : {credit_saves(events, players, cfg, fps)}")
+        except Exception as exc:  # noqa: BLE001
+            log(f"      (actions non attribuées : {exc})")
     for e in events:
         k3 = int(round(e.get("t_debut_s", 0) * fps))
         for role in ("de", "vers"):

@@ -1,10 +1,10 @@
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, Request, Depends, Form, UploadFile, File, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Request, Depends, HTTPException
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, or_
 from sqlalchemy.orm import Session
 
 from db import get_db
@@ -12,15 +12,11 @@ from models import (
     User,
     Club,
     Team,
-    Player,
-    Match,
     ScoutingTeam,
-    ScoutingPlayer,
     OfficialFixture,
     OfficialStanding,
     MatchLibraryItem,
 )
-from services.video import youtube_embed, is_http_url
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
@@ -31,7 +27,7 @@ def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -145,92 +141,6 @@ def analysis_team_catalog(db: Session, user_id: int) -> list[dict]:
     return entries
 
 
-def _canonical_catalog_name(catalog: list[dict], name: str) -> str:
-    wanted = _key(name)
-    for entry in catalog:
-        if _key(entry["name"]) == wanted:
-            return entry["name"]
-    return _clean(name)
-
-
-def _find_catalog_meta(catalog: list[dict], name: str) -> dict:
-    wanted = _key(name)
-    for entry in catalog:
-        if _key(entry["name"]) == wanted:
-            return entry
-    return _catalog_entry(name, source="manual")
-
-
-def _ensure_workspace_team(db: Session, user_id: int, requested_name: str, catalog: list[dict]) -> Team:
-    name = _canonical_catalog_name(catalog, requested_name)
-    if not name:
-        raise HTTPException(400, detail="Team is required.")
-
-    existing = db.scalar(
-        select(Team).where(
-            Team.owner_id == user_id,
-            func.lower(Team.name) == name.lower(),
-        )
-    )
-    if existing:
-        return existing
-
-    meta = _find_catalog_meta(catalog, name)
-    scouting = db.scalar(
-        select(ScoutingTeam).where(func.lower(ScoutingTeam.name) == name.lower()).order_by(ScoutingTeam.id)
-    )
-    category = _clean((scouting.category if scouting else meta.get("category")) or "Mixed/Other", 30)
-    country = _clean((scouting.country if scouting else meta.get("country")) or "International", 80)
-    competition = _clean((scouting.competition if scouting else meta.get("competition")) or "", 120)
-
-    club = db.scalar(
-        select(Club)
-        .where(
-            func.lower(Club.name) == name.lower(),
-            or_(Club.owner_id.is_(None), Club.owner_id == user_id),
-        )
-        .order_by(Club.owner_id.is_(None).desc(), Club.id)
-    )
-    if not club:
-        club = Club(
-            name=name,
-            country=country,
-            division=competition,
-            category=category,
-            owner_id=user_id,
-        )
-        db.add(club)
-        db.flush()
-
-    team = Team(
-        name=name,
-        club_id=club.id,
-        owner_id=user_id,
-        category=category,
-    )
-    db.add(team)
-    db.flush()
-
-    # When the selected catalogue team has a sourced roster, make it available
-    # immediately to the normal match-analysis/player pipeline.
-    if scouting:
-        scout_players = db.scalars(
-            select(ScoutingPlayer)
-            .where(ScoutingPlayer.scouting_team_id == scouting.id)
-            .order_by(ScoutingPlayer.cap_number, ScoutingPlayer.name)
-        ).all()
-        for player in scout_players:
-            db.add(Player(
-                team_id=team.id,
-                name=player.name,
-                cap_number=player.cap_number,
-                primary_role=_clean(player.role or "AI to infer", 80),
-            ))
-        db.flush()
-
-    return team
-
-
 def _default_team_name(catalog: list[dict], local_teams: list[Team]) -> str:
     for team in local_teams:
         if "granville" in _key(team.name):
@@ -268,58 +178,3 @@ def universal_new_match_page(request: Request, db: Session = Depends(get_db)):
             "local_app": os.getenv("AQUAMETRIC_LOCAL", "0") == "1",
         },
     )
-
-
-@router.post("/matches")
-def universal_create_match(
-    request: Request,
-    team_name: str = Form(""),
-    team_id: str = Form(""),
-    opponent: str = Form(...),
-    competition: str = Form(""),
-    match_date: str = Form(""),
-    video_url: str = Form(""),
-    video_file: UploadFile | None = File(None),
-    db: Session = Depends(get_db),
-):
-    user = _user(request, db)
-    catalog = analysis_team_catalog(db, user.id)
-
-    team = None
-    if team_id.strip().isdigit():
-        candidate = db.get(Team, int(team_id.strip()))
-        if candidate and candidate.owner_id == user.id:
-            team = candidate
-    if team is None:
-        team = _ensure_workspace_team(db, user.id, team_name, catalog)
-
-    opponent = _canonical_catalog_name(catalog, _clean(opponent))
-    if not opponent:
-        raise HTTPException(400, detail="Opponent is required.")
-
-    video_url = video_url.strip()
-    if video_url and not is_http_url(video_url):
-        raise HTTPException(400, detail="Only http/https video links are supported.")
-
-    import main as core
-    video_source, video_path = "none", ""
-    if video_file and video_file.filename:
-        video_path = core.save_video_upload(video_file, user.id, team.id)
-        video_source = "upload"
-    elif video_url:
-        video_source = "youtube" if youtube_embed(video_url) else "url"
-
-    match = Match(
-        owner_id=user.id,
-        team_id=team.id,
-        opponent=opponent,
-        competition=_clean(competition, 160),
-        match_date=_clean(match_date, 32),
-        video_source=video_source,
-        video_url=video_url,
-        video_path=video_path,
-    )
-    db.add(match)
-    db.commit()
-    db.refresh(match)
-    return RedirectResponse(f"/matches/{match.id}", status_code=303)

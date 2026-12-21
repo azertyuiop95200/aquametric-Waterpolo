@@ -6,6 +6,7 @@ Event rows feed counters and derived rates. Metrics that require richer tracking
 visible in the UI as unavailable until evidence exists.
 """
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 from collections import Counter, defaultdict
 from typing import Any
@@ -24,7 +25,7 @@ METRIC_CATALOG = (
     ("possession", "Possession & décision", (
         ("possessions", "Possessions"), ("passes_attempted", "Passes tentées"),
         ("passes_complete", "Passes réussies"), ("pass_completion_rate", "% passes réussies"),
-        ("bad_passes", "Mauvaises passes"), ("turnovers", "Pertes de balle"),
+        ("bad_passes", "Mauvaises passes"), ("turnovers", "Pertes de balle (dont passes ratées)"),
         ("turnovers_under_pressure", "Pertes sous pression"), ("touches", "Ballons touchés"),
         ("centre_entries", "Entrées de balle en pointe"), ("centre_touches", "Ballons touchés en pointe"),
         ("decision_errors", "Erreurs de décision"),
@@ -86,6 +87,7 @@ EVENT_TO_METRIC = {
     "help_rotation": "help_rotations", "save": "saves", "goal_against": "goals_against",
     "foul": "fouls", "decision_error": "decision_errors",
     "exclusion_earned": "exclusions_earned", "exclusion_committed": "exclusions_committed",
+    "exclusion": "exclusions_committed",   # P1-201 : l'événement générique « exclusion » est une exclusion commise
     "penalty_earned": "penalties_earned", "penalty_committed": "penalties_committed",
     "penalty_scored": "penalties_scored", "power_play_start": "power_play_starts",
     "power_play_shot": "power_play_shots", "power_play_goal": "power_play_goals",
@@ -100,7 +102,7 @@ EVENT_TO_METRIC = {
 
 def _event_context(event) -> tuple[str, str]:
     ctx = getattr(event, "context_meta", None)
-    perspective = (getattr(ctx, "perspective", "") or "for").strip().lower()
+    perspective = event_perspective(event)
     phase = (getattr(ctx, "phase_tag", "") or "auto").strip().lower()
     return perspective, phase
 
@@ -121,11 +123,24 @@ def _derive(counter: Counter, evidence_events: int) -> dict[str, Any]:
     out["shot_on_target_rate"] = _ratio(out["shots_on_target"], out["shots"])
 
     attempted = counter.get("passes_attempted", 0)
-    complete = counter.get("passes_complete", 0)
-    if attempted or complete:
-        # Some legacy tagging records only completed/bad passes. Use an explicit
-        # attempted count when it exists; otherwise do not invent the denominator.
-        out["pass_completion_rate"] = _ratio(complete, attempted) if attempted else None
+    # P2-183 : passe réussie = passe complète + passe décisive + passe clé (même définition que la fiche joueuse, le
+    # tableau équipe et ultimate_analytics). Avant : seules les « passes complètes », et un % calculé uniquement avec
+    # l'événement « pass_attempt » qu'aucun formulaire ne propose → « % passes réussies » toujours vide.
+    complete = counter.get("passes_complete", 0) + counter.get("assists", 0) + counter.get("key_passes", 0)
+    bad = counter.get("bad_passes", 0)
+    if complete:
+        out["passes_complete"] = complete
+    if attempted:
+        out["pass_completion_rate"] = _ratio(complete, max(attempted, complete))
+    elif bad:
+        # Tentatives codées = réussies + ratées. Sans aucune passe ratée codée, on n'affiche pas un « 100 % » qui
+        # signifierait seulement que les ratées n'ont pas été saisies.
+        out["pass_completion_rate"] = _ratio(complete, complete + bad)
+
+    # P2-184 : « Pertes de balle » = pertes + passes ratées, comme le tableau équipe, la fiche joueuse et
+    # ultimate_analytics (avant : pertes seules ici → deux totaux différents pour le même match).
+    if bad:
+        out["turnovers"] = counter.get("turnovers", 0) + bad
 
     duels = counter.get("duels_won", 0) + counter.get("duels_lost", 0)
     if duels:
@@ -155,6 +170,52 @@ def _derive(counter: Counter, evidence_events: int) -> dict[str, Any]:
     return out
 
 
+PHASE_WINDOW_S = 35.0   # même fenêtre de séquence que tactical_engine.build_phase_sequences
+
+
+def _windows(side_events, start_type: str):
+    starts = sorted(float(getattr(e, "second", 0) or 0) for e in side_events if getattr(e, "event_type", "") == start_type)
+    return [(start, min(start + PHASE_WINDOW_S, starts[i + 1] if i + 1 < len(starts) else start + PHASE_WINDOW_S))
+            for i, start in enumerate(starts)]
+
+
+def _any_in(window, events, kinds) -> bool:
+    start, end = window
+    return any(getattr(e, "event_type", "") in kinds and start <= float(getattr(e, "second", 0) or 0) < end for e in events)
+
+
+def _derive_phase_outcomes(counter: Counter, side_events, opponent_events) -> None:
+    """P1-204 : sans événements explicites « power_play_goal / power_play_shot / penalty_kill_stop » (absents des
+    formulaires), « % supériorité » et « % stops 5v6 » valaient toujours 0 %. Ils sont déduits des démarrages codés :
+    démarrage suivi d'un tir / but de l'équipe (supériorité) ou SANS but adverse (infériorité) dans la fenêtre de 35 s,
+    avant le démarrage suivant. Les comptages explicites, quand ils existent, priment."""
+    pp = _windows(side_events, "power_play_start")
+    if pp and not counter.get("power_play_goals"):
+        counter["power_play_goals"] = sum(_any_in(w, side_events, {"goal"}) for w in pp)
+    if pp and not counter.get("power_play_shots"):
+        counter["power_play_shots"] = sum(_any_in(w, side_events, SHOT_EVENTS) for w in pp)
+    pk = _windows(side_events, "penalty_kill_start")
+    if pk and not counter.get("penalty_kill_stops"):
+        counter["penalty_kill_stops"] = sum(not _any_in(w, opponent_events, {"goal"}) for w in pk)
+
+
+def _cross_goalkeeping(values: dict, counter: Counter, opponent_goals: int) -> None:
+    """P1-203 : buts encaissés = buts codés de l'adversaire (« goal » côté adverse), pas seulement l'événement
+    « goal_against ». Avant : 5 arrêts + 10 buts adverses codés = « 100 % d'arrêts ». Le plus grand des deux comptages
+    (les deux décrivent les mêmes buts : pas de double compte). % d'arrêts seulement si des arrêts ou des buts encaissés
+    sont codés côté équipe (sinon on ne sait pas si les arrêts ont été suivis)."""
+    if not values:
+        return
+    explicit = counter.get("goals_against", 0)
+    conceded = max(explicit, opponent_goals or 0)
+    if conceded:
+        values["goals_against"] = conceded
+    saves = counter.get("saves", 0)
+    if saves or explicit:
+        values["shots_on_goal_received"] = saves + conceded
+        values["save_efficiency"] = _ratio(saves, saves + conceded)
+
+
 def _counter_for(events) -> Counter:
     counter = Counter()
     for event in events:
@@ -171,13 +232,15 @@ def _counter_for(events) -> Counter:
 
 def build_match_statistics(match) -> dict[str, Any]:
     """Return a complete evidence-aware match statistics payload."""
+    from services.event_evidence import verified_events
+
     events = list(getattr(match, "events", []) or [])
-    confirmed = [
-        event for event in events
-        if (getattr(event, "confidence", "") or "").upper() in {"CONFIRMED", "HIGH", "VERIFIED", "OFFICIAL"}
-        or (getattr(event, "source", "") or "").lower() == "manual"
-    ]
-    trusted = confirmed or events
+    # Même porte de preuve que le rapport principal (measurement_report), la
+    # tactique et les notes : seuls les événements CONFIRMED/VERIFIED comptent.
+    # Les candidats automatiques non confirmés ne deviennent jamais des chiffres,
+    # même quand aucun événement n'est encore confirmé.
+    confirmed = verified_events(events)
+    trusted = confirmed
 
     perspectives: dict[str, list] = defaultdict(list)
     phases = Counter()
@@ -190,8 +253,13 @@ def build_match_statistics(match) -> dict[str, Any]:
 
     own_events = perspectives.get("for", [])
     against_events = perspectives.get("against", [])
-    own_values = _derive(_counter_for(own_events), len(own_events))
-    against_values = _derive(_counter_for(against_events), len(against_events))
+    own_counter, against_counter = _counter_for(own_events), _counter_for(against_events)
+    _derive_phase_outcomes(own_counter, own_events, against_events)
+    _derive_phase_outcomes(against_counter, against_events, own_events)
+    own_values = _derive(own_counter, len(own_events))
+    against_values = _derive(against_counter, len(against_events))
+    _cross_goalkeeping(own_values, own_counter, against_counter.get("goals", 0))
+    _cross_goalkeeping(against_values, against_counter, own_counter.get("goals", 0))
 
     player_rows = []
     for player in list(getattr(getattr(match, "team", None), "players", []) or []):
@@ -213,13 +281,15 @@ def build_match_statistics(match) -> dict[str, Any]:
         "event_rows": len(events),
         "trusted_event_rows": len(trusted),
         "confirmed_rows": len(confirmed),
+        "excluded_unverified_events": len(events) - len(confirmed),
         "automatic_rows": len(automatic),
         "player_rows_with_evidence": sum(bool(row["events"]) for row in player_rows),
         "player_rows_total": len(player_rows),
         "level": "complete_tagging" if events and len(confirmed) == len(events) else ("partial_tagging" if events else "no_event_evidence"),
         "note": (
             "Les statistiques chiffrées proviennent uniquement des événements enregistrés/validés. "
-            "Une case vide signifie que la donnée n'est pas encore prouvée, pas qu'elle vaut zéro."
+            "Une case vide signifie que la donnée n'est pas encore prouvée, pas qu'elle vaut zéro. "
+            "Les candidats automatiques non confirmés sont exclus des calculs."
         ),
     }
 

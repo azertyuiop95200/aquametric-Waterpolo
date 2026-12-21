@@ -14,12 +14,21 @@ from analytics.pool import Pool
 
 
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
-                    tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None, fiabilite=None):
-    """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs)."""
-    pool = Pool.for_category(categorie)
+                    tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
+                    pool_length=None, box_rows=None, fiabilite=None, rendu=None):
+    """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs).
+
+    ``pool_length`` : longueur du terrain réglée pour le match (20–30 m) ; absente = défaut de la catégorie.
+    ``box_rows`` : lignes de la feuille de totaux par joueuse importée (couverture des familles, P1-348).
+    ``rendu`` : ``'codage'`` (``report``, match codé ou importé) ou ``'video'`` (``report_video``, match du logiciel local
+    tiré de l'analyse vidéo) ; absent = ``'video'`` quand la justesse mesurée de chaque famille (``fiabilite``) est fournie.
+    """
+    rendu = rendu or ('video' if fiabilite is not None else 'codage')
+    pool = Pool.for_category(categorie, pool_length)
     rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]})
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
+    rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:
         # Bloc d'équipe, 6 m et cartes : orientés sur le but attaqué en 1re mi-temps (changement de côté).
@@ -31,11 +40,25 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                   attack=tracking.get('attack'),
                   player_heat=spatial.player_heatmaps(tracking['tracks'], pool, tracking.get('mi_temps_s')))
     from analytics import advanced, shot_context
-    snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack'], limit=120) if tracking else []
-    cov = advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps))
-    for r in cov:  # source et justesse mesurée de chaque famille, fournies par l'appelant (contrôles faits)
-        r.update((fiabilite or {}).get(r['famille'], {}))
-    html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps, **kw)
+    video = rendu == 'video'
+    snaps = (shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack'], **({'limit': 120} if video else {}))
+             if tracking else [])
+    cov = advanced.with_box_sheet(advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps)), box_rows)
+    if video:
+        from analytics import report_video
+        for r in cov:  # source et justesse mesurée de chaque famille, fournies par l'appelant (contrôles faits)
+            r.update((fiabilite or {}).get(r['famille'], {}))
+        html = report_video.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov,
+                                  snaps=snaps, **kw)
+    else:
+        kw.pop('attack', None)
+        kw.pop('player_heat', None)
+        html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps,
+                            period_s=period_s, overtime_s=overtime_s, **kw)
+    if categorie == 'hommes':  # P2-213 : rapport rédigé au féminin → accordé au masculin pour un match masculin
+        from analytics.wording import masculinize_html, masculinize_text
+        html = masculinize_html(html)
+        errors = [masculinize_text(e) if isinstance(e, str) else e for e in errors]
     return html, errors
 
 
@@ -63,7 +86,7 @@ def main(argv=None):
     Path(a.sortie).write_text(html, encoding='utf-8')
     for e in errors:
         print('⚠', e, file=sys.stderr)
-    print(f'Rapport écrit : {a.sortie} ({len(errors)} ligne(s) ignorée(s))')
+    print(f'Rapport écrit : {a.sortie} ({len(errors)} {"ligne ignorée" if len(errors) < 2 else "lignes ignorées"})')
 
 
 if __name__ == '__main__':

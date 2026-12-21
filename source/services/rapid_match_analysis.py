@@ -10,13 +10,18 @@ from dataclasses import asdict
 from pathlib import Path
 import copy
 import json
+import os
 
 from models import (
     AnalysisJob, VisionAnalysis, VisionSample,
     AutonomousAnalysis, AutonomousEventCandidate,
 )
+from services.candidate_text import whistle_summary
 from services.vision_baseline import scan_local_video, VisionBaselineError
-from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
+from services.scoreboard_ocr import known_team_names, match_team_names, sample_scoreboard_observations, ocr_available
+from services.scoreboard_refine import refine_video_observations
+from services.rating_labels import dec
+from services.accords import nb
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary, AutoCandidate, confidence_label
 from services.audio_whistle import detect_whistle_candidates, ffmpeg_available as audio_ffmpeg_available
 
@@ -52,6 +57,40 @@ def _map_times(value, offset: float, scale: float = 1.0):
     return value
 
 
+REFINE_PER_CHANGE = 5  # 56 s -> 4 s en 4 lectures, plus une image sans lecture
+
+
+def _score_changes(observations: list[dict]) -> int:
+    """Buts à situer : écarts où le score change, comptés double au plus si le total monte davantage (deux buts dans un
+    même écart, P1-883)."""
+    from services.scoreboard_refine import score_gaps
+    gaps = len(score_gaps(list(observations)))
+    totals = [int(r["home_score"]) + int(r["away_score"]) for r in observations
+              if r.get("home_score") is not None and r.get("away_score") is not None]
+    return max(gaps, min(2 * gaps, max(totals) - min(totals))) if totals else gaps
+
+
+def _refine_budget(observations: list[dict] = ()) -> int:
+    """P2-860 : 32 images au moins, 5 par changement de score, 120 au plus. Fixe (32), un match entier à 22 buts n'avait
+    qu'une ou deux relectures par but : fenêtres de 14 à 28 s. ``AQUAMETRIC_OCR_REFINE_BUDGET`` force le nombre."""
+    forced = os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "").strip()
+    if forced.isdigit():
+        return min(120, int(forced))
+    from services.scoreboard_refine import DEFAULT_BUDGET
+    return max(DEFAULT_BUDGET, min(120, REFINE_PER_CHANGE * _score_changes(observations)))
+
+
+REPLAY_CHECKS_PER_CHANGE = 7
+
+
+def _replay_check_budget(observations: list[dict] = ()) -> int:
+    """P0-871 : lectures de plus pour vérifier que la dernière lecture d'avant chaque but n'est pas la fin d'un ralenti.
+    Souvent une seule par but (le chrono prouve le direct), sept au plus. Jamais plus que le nombre forcé pour l'affinage."""
+    forced = os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "").strip()
+    wanted = min(150, REPLAY_CHECKS_PER_CHANGE * _score_changes(observations))
+    return min(wanted, int(forced)) if forced.isdigit() else wanted
+
+
 def run_rapid_analysis(
     db,
     match,
@@ -67,7 +106,7 @@ def run_rapid_analysis(
 ):
     source_path = Path(source_path)
     if not source_path.exists():
-        raise RapidAnalysisError("Video source file is missing.")
+        raise RapidAnalysisError("Fichier vidéo source introuvable.")
     try:
         encoded_offset = max(0.0, float(time_offset_seconds or 0.0))
     except (TypeError, ValueError):
@@ -88,7 +127,7 @@ def run_rapid_analysis(
         stage="rapid_long_video",
         progress=5,
         status="running",
-        message="Fast sparse scan started: visual sampling → scoreboard OCR → evidence candidates.",
+        message="Analyse rapide lancée : échantillonnage visuel → lecture du tableau de score → moments candidats à vérifier.",
     )
     db.add(job)
     db.commit()
@@ -98,7 +137,8 @@ def run_rapid_analysis(
         result = scan_local_video(source_path, Path(evidence_dir), target_samples=max(48, min(360, int(visual_samples))))
     except VisionBaselineError as exc:
         job.status = "failed"
-        job.message = str(exc)
+        from services.analysis_failure import unreadable_video_message
+        job.message = unreadable_video_message(exc) or str(exc)  # P1-344
         match.status = "rapid_analysis_failed"
         db.commit()
         raise RapidAnalysisError(str(exc)) from exc
@@ -146,21 +186,38 @@ def run_rapid_analysis(
         ))
 
     job.progress = 58
-    job.message = f"Visual sparse scan complete: {len(result.samples)} samples over {source_duration_seconds/60:.1f} source min."
+    job.message = (f"Passage visuel terminé : {len(result.samples)} images échantillonnées sur "
+                   f"{dec(source_duration_seconds / 60)} min de vidéo ; lecture du tableau de score en cours.")
     db.commit()
 
+    from services.media import release_memory
+    release_memory()  # P1-831 : ~50 images échantillonnées (80 Mo) rendues avant l'OCR et le découpage des extraits
     rois = [asdict(c) for c in result.scoreboard_candidates]
-    observations = [
-        obs.to_dict()
-        for obs in sample_scoreboard_observations(
-            source_path,
-            rois,
-            result.duration_seconds,
-            max_samples=max(12, min(96, int(ocr_samples))),
-        )
-    ]
-    periods = infer_periods(observations, result.duration_seconds)
-    candidates = infer_candidates(observations, result.interesting_moments)
+    # P1-576 : noms des équipes du match pour lever les ambiguïtés de lecture du bandeau (libellé intercalé).
+    with known_team_names(*match_team_names(match)):
+        observations = [
+            obs.to_dict()
+            for obs in sample_scoreboard_observations(
+                source_path,
+                rois,
+                result.duration_seconds,
+                max_samples=max(12, min(96, int(ocr_samples))),
+            )
+        ]
+        first_pass_count = len(observations)
+        # P1-882 : capture lue en ×2 : tout le calcul du score se fait en secondes de MATCH. Avant, le chrono semblait
+        # avancer deux fois trop vite (ralentis reconnus à tort, lectures de contrôle au mauvais instant) et le texte des
+        # buts citait des secondes de capture.
+        observations = _map_times(observations, time_offset, time_scale)
+        # P2-541 : relecture dense (dichotomie) du bandeau dans les écarts où le score change : fenêtres de but de
+        # quelques secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
+        observations = refine_video_observations(
+            source_path, rois, observations, budget=_refine_budget(observations), replay_budget=_replay_check_budget(observations),
+            time_offset=time_offset, time_scale=time_scale)
+    refined_count = len(observations) - first_pass_count
+    release_memory()
+    periods = infer_periods(observations, result.duration_seconds * time_scale + time_offset)
+    candidates = infer_candidates(observations, interesting_moments)
 
     whistle_rows = []
     audio_state = "skipped_fast_mode"
@@ -171,11 +228,11 @@ def run_rapid_analysis(
             for whistle in whistle_rows:
                 conf = min(0.78, max(0.35, whistle.score * 0.82))
                 candidates.append(AutoCandidate(
-                    whistle.second,
+                    whistle.second * time_scale + time_offset,
                     "whistle_candidate",
                     conf,
                     confidence_label(conf),
-                    f"Referee-whistle-like audio burst near {whistle.peak_hz:.0f} Hz.",
+                    whistle_summary(whistle.peak_hz),
                     {
                         "signal": "audio_spectrum",
                         "peak_hz": whistle.peak_hz,
@@ -186,21 +243,6 @@ def run_rapid_analysis(
         else:
             audio_state = "ffmpeg_unavailable"
     candidates.sort(key=lambda item: item.second)
-
-    if time_offset or time_scale != 1.0:
-        observations = _map_times(observations, time_offset, time_scale)
-        periods = _map_times(periods, time_offset, time_scale)
-        mapped_candidates = []
-        for candidate in candidates:
-            mapped_candidates.append(AutoCandidate(
-                float(candidate.second) * time_scale + time_offset,
-                candidate.event_type,
-                candidate.confidence,
-                candidate.confidence_label,
-                candidate.summary,
-                _map_times(copy.deepcopy(candidate.evidence), time_offset, time_scale),
-            ))
-        candidates = mapped_candidates
 
     summary = build_auto_summary(observations, periods, candidates)
     summary.update({
@@ -213,6 +255,7 @@ def run_rapid_analysis(
         "visual_samples": len(result.samples),
         "ocr_samples_cap": max(12, min(96, int(ocr_samples))),
         "scoreboard_observations": len(observations),
+        "scoreboard_refined_observations": refined_count,
         "whistle_candidates": len(whistle_rows),
         "audio_scan": audio_state,
         "speed_strategy": "2x browser ingest + source-timeline remap" if time_scale != 1.0 else "sparse visual sampling + bounded scoreboard OCR; no frame-by-frame full decode",
@@ -256,8 +299,9 @@ def run_rapid_analysis(
     job.progress = 100
     job.status = "rapid_analysis_complete"
     job.message = (
-        f"Analyse rapide terminée: {len(result.samples)} échantillons visuels, "
-        f"{len(observations)} observations scoreboard, {len(candidates)} moments candidats. "
+        f"Analyse rapide terminée : {nb(len(result.samples), 'échantillon visuel', 'échantillons visuels')}, "
+        f"{nb(len(observations), 'lecture', 'lectures')} du tableau de score, "
+        f"{nb(len(candidates), 'moment candidat', 'moments candidats')} à vérifier. "
         "Les statistiques joueuses restent alimentées uniquement par des événements prouvés/validés."
     )
     match.status = "rapid_analysis_complete"

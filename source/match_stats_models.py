@@ -39,6 +39,21 @@ class MatchBoxScore(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class MatchTeamSheet(Base):
+    """P2-507 : tableau de totaux PAR ÉQUIPE importé (score, score par période, tirs, exclusions… par équipe), sans
+    joueuses ni chronologie ; JSON de ``analytics.team_sheet.to_json``. Jamais converti en actions. Table nouvelle
+    (create_all)."""
+
+    __tablename__ = "match_team_sheets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    sheet_json: Mapped[str] = mapped_column(Text, default="")
+    source_name: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 class MatchYoutubeParts(Base):
     """Liens YouTube d'un match découpé en plusieurs vidéos (JSON ordonné, durées relevées par le lecteur).
 
@@ -67,6 +82,47 @@ class MatchStatSettings(Base):
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     period_s: Mapped[int] = mapped_column(Integer, default=480)
     overtime_s: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchPoolSettings(Base):
+    """Longueur du terrain de jeu d'un match (P1-28), en mètres, 20 à 30.
+
+    Table nouvelle (create_all), aucune colonne ajoutée à une table existante. Absente = défaut de la catégorie
+    (``analytics.pool.Pool.for_category``). World Aquatics fixe 25 m pour les deux sexes depuis 2025 ; les bassins
+    réels varient : zones, distances, suivi vidéo et cartes dépendent de cette longueur.
+    """
+
+    __tablename__ = "match_pool_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    length_m: Mapped[float] = mapped_column(Float, default=25.0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchTacticsLink(Base):
+    """Analyse Tracking 3D (``tracking3d_jobs.id``) rattachée à un match (P2-25) : son analyse tactique est résumée
+    dans le rapport statistique et jointe à l'export. Table nouvelle (create_all) ; pas de clé étrangère vers
+    ``tracking3d_jobs`` (module chargé à part) : le propriétaire de la tâche est revérifié à chaque lecture.
+    """
+
+    __tablename__ = "match_tactics_links"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    job_id: Mapped[int] = mapped_column(Integer, index=True)
+    # P2-27 : instant vidéo du match = instant de la tâche (temps YouTube si connu) + offset_s ; None = non saisi.
+    # Colonne ajoutée après coup : ``tracking_routes._ensure_tactics_offset_column`` l'ajoute aux bases existantes.
+    offset_s: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    # P2-28 : à quelle équipe du match correspond la 1re équipe de l'analyse (``team_a_name``, « Blancs » par défaut) :
+    # "A" = notre équipe (équipe A du codage), "B" = l'adversaire, None = non précisé (noms Tracking 3D conservés).
+    team_a_is: Mapped[str | None] = mapped_column(String(10), nullable=True, default=None)
+    # P2-32 : logiciel local, match importé en plusieurs fichiers (``local_matches.id``) : résultats du match ENTIER
+    # (chaîne des fichiers, temps cumulé) au lieu de la seule tâche ``job_id`` (= 1er fichier). None = tâche seule.
+    local_match_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
@@ -108,4 +164,22 @@ class MatchTracking(Base):
     progress: Mapped[int] = mapped_column(Integer, default=0)
     message: Mapped[str] = mapped_column(Text, default="")
     result_path: Mapped[str] = mapped_column(String(500), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchCodingTimebase(Base):
+    """P1-318 : instants vidéo du codage relevés sur le(s) lien(s) YouTube AVANT l'import d'un fichier vidéo.
+
+    Clés des actions codées avec video_s au moment de l'import (JSON) et durée totale des liens si elle était relevée.
+    Tant que ces actions restent dans le codage, leurs instants sont présentés « à vérifier » sur la vidéo importée
+    (jamais recalés ni devinés). Table nouvelle (create_all).
+    """
+
+    __tablename__ = "match_coding_timebases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    keys_json: Mapped[str] = mapped_column(Text, default="[]")
+    link_duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))

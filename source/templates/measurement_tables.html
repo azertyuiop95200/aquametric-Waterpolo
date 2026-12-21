@@ -7,9 +7,12 @@
 <details><summary>Voir le détail ({{ item|length }})</summary>{{ render(item, labels) }}</details>
 {% elif item is none %}<span class="unmeasured">— · non mesuré</span>
 {% elif item is sameas true %}Oui{% elif item is sameas false %}Non
+{% elif item is number and item is not integer %}{% set r = item|round(3) %}{{ (r|int) if r == r|int else (r|string)|replace('.', ',') }}
+{% elif item is string %}{{ labels.get('valeur:' ~ key ~ ':' ~ item) or labels.get('valeur:' ~ item) or (labels.get(item, item) if key == 'key' else item) }}
 {% else %}{{ item }}{% endif %}
 </td></tr>{% endfor %}</tbody></table>
 {% elif value is sequence and value is not string %}
 {% for item in value %}{{ render(item, labels) }}{% else %}<p>Aucune donnée enregistrée.</p>{% endfor %}
+{% elif value is number and value is not integer and value is not sameas true and value is not sameas false %}{% set r = value|round(3) %}{{ (r|int) if r == r|int else (r|string)|replace('.', ',') }}
 {% else %}{{ value if value is not none else '— · non mesuré' }}{% endif %}
 {%- endmacro %}

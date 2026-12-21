@@ -52,7 +52,7 @@ def test_duplicate_timestamps_cannot_confirm_a_score():
 
 def test_native_ocr_runs_during_capture_and_is_throttled(tmp_path, monkeypatch):
     import capture_turbo_routes as capture
-    import capture_turbo_routes_v5 as banners
+    import capture_turbo_routes_v7 as banners  # ex-V5 fusionnée dans V7 (P3-1)
 
     monkeypatch.setattr(ocr, "tesseract_available", lambda: False)
     capture._write_state(tmp_path, {"status": "running", "parallel_segments": 1,

@@ -8,6 +8,7 @@ from sqlalchemy import select
 from models import AutonomousEventCandidate, VisionSample
 from services.analysis_product import build_exact_evidence_pack
 from services.autonomous_engine import confidence_label
+from services.rating_labels import dec
 from services.rapid_match_analysis import RapidAnalysisError, run_rapid_analysis
 
 
@@ -58,8 +59,10 @@ def _refine_score_change_focus(db, vision, autonomy) -> int:
         })
         candidate.evidence_json = json.dumps(evidence, ensure_ascii=False)
         candidate.summary = (
-            candidate.summary.split(" Dense vision refinement:")[0]
-            + f" Dense vision refinement: focus={float(best.second or 0):.1f}s from {len(inside)} sampled frames inside the OCR bracket."
+            (candidate.summary or "").split(" Dense vision refinement:")[0].split(" Instant affiné par la vision :")[0]
+            + f" Instant affiné par la vision : {dec(best.second or 0)} s"
+            + f" ({len(inside)} {'image échantillonnée' if len(inside) < 2 else 'images échantillonnées'}"
+            + " entre les deux lectures du score), à vérifier."
         )
         refined += 1
     if refined:
@@ -102,12 +105,10 @@ def run_complete_analysis(db, match, upload_dir: Path, evidence_dir: Path, *, in
     from services.video_action_runner import play_windows, run_video_actions
     # Moteur vidéo payant seulement sur les périodes de jeu repérées par la lecture locale du tableau ci-dessus.
     result["video_actions"] = run_video_actions(db, match, source_path, play_windows=play_windows(db, match))
-    build_exact_evidence_pack(
-        db,
-        match,
-        Path(upload_dir),
-        Path(evidence_dir),
-        max_verified_events=32,
-        max_candidates=28,
-    )
+    # P3-92 : les extraits « preuve exacte » (build_exact_evidence_pack avec EXACT_EVIDENCE) sont découpés APRÈS la
+    # galerie profonde par le flux d'import (video_action_routes._upload_analysis), pour ne combler que ses trous au
+    # lieu de redécouper les mêmes instants.
     return result
+
+
+EXACT_EVIDENCE = dict(max_verified_events=32, max_candidates=28)

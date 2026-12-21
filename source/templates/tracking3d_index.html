@@ -22,20 +22,22 @@
 <section class="panel">
   <div class="section-head"><div><span class="eyebrow">NOUVELLE ANALYSE</span><h2>Choisir le chemin</h2></div></div>
   {% if not gemini_ready %}<p class="t3d-msg t3d-warn">Gemini n'est pas activé sur ce serveur : les chemins 1 et 3 sont indisponibles. {{ gemini_message }}</p>{% endif %}
-  <form class="t3d-new" method="post" action="/tracking-3d/new" enctype="multipart/form-data" id="t3d-new">
+  {% if for_match %}<p class="t3d-msg" id="t3dForMatch">Analyse rattachée au match <a href="/matches/{{ for_match.id }}/analysis/result">{{ for_match.label }}</a> : dès qu'elle sera terminée, ses actions détectées (candidats à vérifier) et son analyse tactique apparaîtront dans le rapport de ce match.{% if for_match.replaces %} <b id="t3dForMatchReplaces">Elle remplacera l'analyse n° <a href="/tracking-3d/jobs/{{ for_match.replaces.job_id }}">{{ for_match.replaces.job_id }}</a>{% if for_match.replaces.title %} (« {{ for_match.replaces.title }} »){% endif %} rattachée aujourd'hui à ce match{% if for_match.replaces.offset %}, et son décalage vidéo réglé sera effacé{% endif %}</b> (elle restera dans la liste ci-dessous).{% endif %}</p>{% endif %}
+  <form class="t3d-new" method="post" action="/tracking-3d/new" enctype="multipart/form-data" id="t3d-new"{% if for_match and for_match.has_video %} data-match-video="1"{% endif %}>
+    {% if for_match %}<input type="hidden" name="match_id" value="{{ for_match.id }}">{% endif %}
     <fieldset class="t3d-modes">
       <legend>Source</legend>
-      <label class="t3d-mode"><input type="radio" name="mode" value="youtube" {% if not gemini_ready %}disabled{% endif %}><span><b>Lien YouTube</b><small>Gemini · actions</small></span></label>
-      <label class="t3d-mode"><input type="radio" name="mode" value="tracking" checked><span><b>Fichier vidéo</b><small>Tracking 3D · mesures</small></span></label>
+      <label class="t3d-mode"><input type="radio" name="mode" value="youtube" {% if not gemini_ready %}disabled{% elif for_match and for_match.youtube_url %}checked{% endif %}><span><b>Lien YouTube</b><small>Gemini · actions</small></span></label>
+      <label class="t3d-mode"><input type="radio" name="mode" value="tracking"{% if not (for_match and for_match.youtube_url and gemini_ready) %} checked{% endif %}><span><b>Fichier vidéo</b><small>Tracking 3D · mesures</small></span></label>
       <label class="t3d-mode"><input type="radio" name="mode" value="both" {% if not gemini_ready %}disabled{% endif %}><span><b>Les deux</b><small>fusion sans doublon</small></span></label>
     </fieldset>
-    <label>Titre <input name="title" maxlength="200" placeholder="Granville – Lille, 1er quart-temps"></label>
+    <label>Titre <input name="title" maxlength="200" placeholder="Granville – Lille, 1er quart-temps"{% if for_match %} value="{{ for_match.label }}"{% endif %}></label>
     <div class="t3d-row">
-      <label>Équipe A (suivie) <input name="team_a_name" maxlength="40" value="Blancs" required></label>
-      <label>Équipe B (adversaire) <input name="team_b_name" maxlength="40" value="Bleus" required></label>
+      <label>Équipe A (suivie) <input name="team_a_name" maxlength="40" value="{{ for_match.team_a if for_match else 'Blancs' }}" required></label>
+      <label>Équipe B (adversaire) <input name="team_b_name" maxlength="40" value="{{ for_match.team_b if for_match else 'Bleus' }}" required></label>
     </div>
     <div class="t3d-yt" data-for="youtube both">
-      <label>Lien YouTube (vidéo publique) <input name="youtube_url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"></label>
+      <label>Lien YouTube (vidéo publique) <input name="youtube_url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"{% if for_match and for_match.youtube_url %} value="{{ for_match.youtube_url }}"{% endif %}></label>
       <div class="t3d-row">
         <label>Début de l'analyse <input name="yt_start" placeholder="0:00" pattern="[0-9:.,]*"></label>
         <label>Fin de l'analyse <input name="yt_end" placeholder="1:05:00" pattern="[0-9:.,]*"></label>
@@ -44,12 +46,13 @@
     </div>
     <div class="t3d-file" data-for="tracking both">
       {% if local_app %}
-      <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo par fichier <input name="video" type="file" accept="video/*" multiple></label>
+      <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo par fichier <input name="video" data-max-mb="{{ max_mb }}" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi" multiple></label>
       {% if ocr and not ocr[0] %}<p class="t3d-note" style="color:#b3261e">Lecture des numéros de bonnet indisponible sur ce PC ({{ ocr[1] }}) : les joueuses ne seront pas nommées. Installer <b>Tesseract-OCR</b> (UB Mannheim, <a href="https://github.com/UB-Mannheim/tesseract/wiki">page officielle</a>) puis relancer AquaMetric.</p>{% endif %}
       <p class="muted t3d-note">Chemin « Fichier » : l'analyse démarre seule (couleurs reconnues sur la vidéo, calibration automatique), les fichiers passent l'un après l'autre et donnent <b>un seul rapport du match</b>. Plus rapide pour de gros fichiers : <a href="/analyser">choisir les vidéos directement sur ce PC</a> (aucune copie).</p>
       {% else %}
-      <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi · max {{ max_mb }} Mo) <input name="video" type="file" accept="video/*"></label>
+      <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo){% if for_match and for_match.has_video %} <small>(facultatif)</small>{% endif %} <input name="video" data-max-mb="{{ max_mb }}" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi"></label>
       {% endif %}
+      {% if for_match and for_match.has_video %}<p class="muted t3d-note" id="t3dMatchVideo">Sans fichier choisi, <b>la vidéo déjà importée pour ce match est reprise</b> (aucun nouvel envoi) : ses instants sont ceux du rapport du match, sans décalage à régler.</p>{% endif %}
     </div>
     <div class="t3d-off" data-for="both">
       <label>Le fichier commence à quel moment de la vidéo YouTube ? <small>(facultatif)</small> <input name="offset" placeholder="ex. 12:30 — vide = alignement automatique" pattern="-?[0-9:.,]*"></label>
@@ -71,7 +74,7 @@
         <td>{{ modes.get(j.mode or 'tracking') }}</td>
         <td>{% if j.mode == 'youtube' %}—{% else %}<span class="t3d-status t3d-{{ j.status }}">{{ {'uploaded':'à lancer','calibrated':'à lancer','queued':'en attente','running':'en cours','done':'terminée','error':'erreur'}.get(j.status, j.status) }}</span>{% if j.status in ['queued','running'] %} {{ j.progress }} %{% endif %}{% endif %}</td>
         <td class="num">{% if j.mode == 'youtube' %}—{% else %}{{ '%.0f'|format(j.duration_s) }} s{% endif %}</td>
-        <td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') if j.created_at else '' }}</td>
+        <td>{{ heure_fr(j.created_at) }}</td>
         <td><a class="mini-link" href="/tracking-3d/jobs/{{ j.id }}{% if j.mode != 'youtube' and j.status in ['uploaded','calibrated'] %}/calibrate{% endif %}">Ouvrir →</a></td>
       </tr>
     {% endfor %}
@@ -85,5 +88,7 @@
 {% else %}
 <section class="panel"><p>Connecte-toi pour lancer une analyse. <a class="btn small" href="/login">Connexion</a></p></section>
 {% endif %}
-<script defer src="/static/tracking3d.js?v=2"></script>
+<script defer src="/static/upload-size-check.js"></script>
+<script defer src="/static/resumable-upload.js"></script>
+<script defer src="/static/tracking3d.js?v=5"></script>
 {% endblock %}

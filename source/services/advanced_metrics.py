@@ -1,6 +1,7 @@
 from collections import Counter
 from sqlalchemy import select
 from models import PlayerShotObservation
+from analytics.rounding import half_up
 
 METRIC_GROUPS = {
     "Creation": ["action_created","assists","key_passes","passes_complete","touches","centre_touches","exclusions_earned"],
@@ -48,7 +49,7 @@ def _target_preference(goal_bins):
     return {
         "available":value > 0,
         "label":TARGET_ZONE_LABELS[row_idx][col_idx] if value > 0 else None,
-        "share":round(value/located*100) if located else None,
+        "share":half_up(value/located*100) if located else None,
         "located":located,
     }
 
@@ -59,7 +60,7 @@ def _side_preference(side):
     if total < 3 or not known:
         return {"available":False,"label":None,"share":None,"located":total}
     label,value=max(known.items(),key=lambda item:item[1])
-    return {"available":True,"label":label.replace('_',' '),"share":round(value/total*100),"located":total}
+    return {"available":True,"label":label.replace('_',' '),"share":half_up(value/total*100),"located":total}
 
 
 def shot_map_summary(db, profile_id):

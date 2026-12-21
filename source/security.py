@@ -8,6 +8,33 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import PlainTextResponse
 
 
+# P1-584 : plus grand identifiant qu'une base SQL (SQLite INTEGER, BIGINT) peut contenir. Au-delà, ``db.get`` levait
+# OverflowError (« Python int too large to convert to SQLite INTEGER ») -> erreur 500 sur ~40 routes au lieu d'un 404.
+MAX_SQL_ID = 2 ** 63 - 1
+
+
+def oversized_numeric_segment(path: str) -> bool:
+    """Vrai si un segment de chemin est un entier (signe facultatif) hors de la plage d'un identifiant SQL.
+
+    Un tel segment ne peut désigner aucune ligne : la ressource n'existe pas (404), jamais une erreur serveur.
+    Les fichiers statiques ne sont pas concernés (noms libres)."""
+    if path.startswith("/static/"):
+        return False
+    for seg in path.split("/"):
+        digits = seg[1:] if seg[:1] in "+-" else seg
+        if len(digits) >= 19 and digits.isascii() and digits.isdigit() and int(digits) > MAX_SQL_ID:
+            return True
+    return False
+
+
+def sql_id_in_range(value) -> bool:
+    """P1-584 : identifiant reçu d'un formulaire utilisable dans une requête SQL (sinon : « introuvable »)."""
+    try:
+        return -MAX_SQL_ID <= int(value) <= MAX_SQL_ID
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
     """Dependency-light hardening for AquaMetric web deployments.
 
@@ -38,11 +65,18 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
             q.popleft()
         return q
 
+    def _forget_if_empty(self, key: str):
+        """P1-841 : une entrée vide par adresse (écrite par le visiteur) n'est pas gardée en mémoire."""
+        if not self.failures.get(key):
+            self.failures.pop(key, None)
+
     def _failure_limited(self, request: Request) -> bool:
         if request.url.path not in self.AUTH_PATHS:
             return False
-        q = self._prune(self._client_key(request), time.monotonic())
-        return len(q) >= self.max_failures
+        key = self._client_key(request)
+        limited = len(self._prune(key, time.monotonic())) >= self.max_failures
+        self._forget_if_empty(key)
+        return limited
 
     def _record_auth_result(self, request: Request, status_code: int):
         if request.url.path not in self.AUTH_PATHS:
@@ -53,6 +87,7 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
             q.append(time.monotonic())
         elif status_code < 400:
             q.clear()
+        self._forget_if_empty(key)
 
     @staticmethod
     def _origin_is_valid(request: Request):
@@ -71,11 +106,14 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         if self._failure_limited(request):
-            return PlainTextResponse("Too many failed authentication attempts. Try again later.", status_code=429)
+            return PlainTextResponse("Trop de tentatives de connexion échouées. Réessaie dans quelques minutes.", status_code=429)
         if not self._origin_is_valid(request):
-            return PlainTextResponse("Cross-site request blocked.", status_code=403)
+            return PlainTextResponse("Envoi refusé : la demande vient d’un autre site.", status_code=403)
 
-        response = await call_next(request)
+        if oversized_numeric_segment(request.url.path):
+            response = PlainTextResponse("Introuvable.", status_code=404)
+        else:
+            response = await call_next(request)
         self._record_auth_result(request, response.status_code)
 
         csp = (
@@ -109,6 +147,9 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
 
 
 def install_security(app):
+    # P1-840 : ajouté AVANT (donc exécuté sous) les en-têtes de sécurité et la session.
+    from services.upload_guard import UploadGuardMiddleware
+    app.add_middleware(UploadGuardMiddleware)
     app.add_middleware(AquaMetricSecurityMiddleware)
 
     # V12.2 product routes are deliberately registered before rapid/legacy
@@ -118,6 +159,7 @@ def install_security(app):
     from scorer_routes import router as scorer_router
     from premium_ingest_routes import router as premium_ingest_router
     from premium_status_routes import router as premium_status_router
+    from resumable_upload_routes import router as resumable_upload_router  # P1-846
     from premium_product_routes import router as premium_product_router, premium_match_brief
     from premium_national_routes import router as premium_national_router
     from player_metrics_routes import router as player_metrics_router
@@ -130,6 +172,7 @@ def install_security(app):
     app.include_router(player_metrics_router)
     app.include_router(video_session_router)
     app.include_router(premium_ingest_router)
+    app.include_router(resumable_upload_router)
     app.include_router(premium_status_router)
     app.include_router(premium_national_router)
     app.include_router(rapid_analysis_router)

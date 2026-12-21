@@ -1,14 +1,94 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
-from services.autonomous_engine import _valid_score_rows, _status_kind
+import re
+
+from services.autonomous_engine import _stable_score, _valid_score_rows, _status_kind, unfilmed_gaps
 
 
-def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
+def scoreboard_sides(observations: list, team_names=None, *, min_readings: int = 3) -> dict | None:
+    """P2-577 : côté du bandeau de chaque équipe, PROUVÉ par les noms lus sur le bandeau.
+
+    ``team_names`` = ((noms de l'équipe suivie…), (noms de l'adversaire…)) ; le premier nom de chaque côté sert de
+    libellé. Retenu seulement si, sur les lectures où un score a été reconnu en jeu (confiance ≥ 65 %), les deux équipes
+    sont reconnues par leur nom au moins ``min_readings`` fois, TOUJOURS dans le même ordre (une seule lecture dans
+    l'ordre inverse → rien n'est dit). Sinon None : l'ordre gauche/droite reste « équipes à confirmer »."""
+    if not team_names or len(team_names) != 2:
+        return None
+    from services.scoreboard_ocr import _matches_team, _side_aliases
+    own_names, opp_names = ([n for n in ([s] if isinstance(s, str) else (s or [])) if (n or "").strip()]
+                            for s in team_names)
+    if not own_names or not opp_names:
+        return None
+    own, opp = _side_aliases(own_names), _side_aliases(opp_names)
+    if not own or not opp or own & opp:
+        return None
+    orders: list = []
+    example = None
+    for row in _valid_score_rows(observations or []):
+        if _status_kind(row) in {"replay", "break"} or float(row.get("ocr_confidence") or 0) < .65:
+            continue
+        text = str(row.get("raw_text") or row.get("normalized_text") or "")
+        tokens = [t for t in re.split(r"[^\w]+", text) if t]
+        own_hits = [i for i, t in enumerate(tokens) if _matches_team(t, own)]
+        opp_hits = [i for i, t in enumerate(tokens) if _matches_team(t, opp)]
+        if not own_hits or not opp_hits or set(own_hits) & set(opp_hits):
+            continue
+        if max(own_hits) < min(opp_hits):
+            orders.append("own_left")
+        elif max(opp_hits) < min(own_hits):
+            orders.append("own_right")
+        else:
+            orders.append("mixed")
+        example = example or text.strip()
+    if len(orders) < min_readings or len(set(orders)) != 1 or orders[0] == "mixed":
+        return None
+    own_label, opp_label = own_names[0].strip(), opp_names[0].strip()
+    left, right = (own_label, opp_label) if orders[0] == "own_left" else (opp_label, own_label)
+    return {"left": left, "right": right, "own_side": "left" if orders[0] == "own_left" else "right",
+            "readings": len(orders), "example": example}
+
+
+def coded_team_side(names: dict | None, ocr: dict | None) -> str | None:
+    """P2-577 : côté du bandeau (« left » / « right ») de l'équipe A du codage, quand le dernier score relu porte les
+    équipes lues sur le bandeau (``left_team`` / ``right_team``) et que les noms A / B s'y reconnaissent sans ambiguïté."""
+    if not names or not ocr or not ocr.get("left_team") or not ocr.get("right_team"):
+        return None
+    from services.scoreboard_ocr import _side_aliases
+    a, b = _side_aliases(str(names.get("A") or "")), _side_aliases(str(names.get("B") or ""))
+    left, right = _side_aliases(str(ocr["left_team"])), _side_aliases(str(ocr["right_team"]))
+    if (a & left) and (b & right) and not (a & right) and not (b & left):
+        return "left"
+    if (a & right) and (b & left) and not (a & left) and not (b & right):
+        return "right"
+    return None
+
+
+SIDED_CANDIDATE_PREFIXES = ("goal_candidate_", "score_change_window_", "shootout_goal_candidate_")
+
+
+def label_candidate_sides(candidates: list, sides: dict | None) -> list:
+    """P2-578 : candidats lus au tableau (« … — gauche / droite du bandeau ») complétés par le NOM de l'équipe de ce
+    côté (``side_team``), seulement quand ``scoreboard_sides`` a prouvé les côtés par les noms lus. Le candidat reste
+    « à vérifier » : seul le côté du bandeau est relié à une équipe. Nouvelles copies, la liste source n'est pas modifiée."""
+    if not sides or not sides.get("left") or not sides.get("right"):
+        return list(candidates or [])
+    out = []
+    for c in candidates or []:
+        kind = str((c or {}).get("event_type") or "") if isinstance(c, dict) else ""
+        if kind.startswith(SIDED_CANDIDATE_PREFIXES) and kind.endswith(("_home", "_away")):
+            c = dict(c, side_team=sides["left"] if kind.endswith("_home") else sides["right"])
+        out.append(c)
+    return out
+
+
+def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
     # Do not equate a DB row, playback completion or a visual peak with a
     # measured sporting event. Historical 'complete' reports need this too.
     scores = _valid_score_rows(observations)
+    # P1-309 : lectures OCR du bandeau où un score a réellement été reconnu (les autres : texte illisible, chrono…).
+    score_readings = len(scores)
     scores = [r for r in scores if _status_kind(r) not in {"replay", "break"}
               and float(r.get("ocr_confidence") or 0) >= .65]
     latest = None
@@ -18,6 +98,27 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
                and float(old["second"]) < float(row["second"])
                for old in scores[:index]):
             latest = {"left": pair[0], "right": pair[1], "second": row["second"]}
+    # P2-544 : lectures en jeu PLUS RÉCENTES que le dernier score retenu, sous le seuil de 65 %, mais relues au moins deux
+    # fois à l'identique (bandeau 3–2 relu 4 fois à 54–64 % → seul « 2–2 » était affiché, sans mention). Jamais retenues
+    # comme score : signalées « moins sûres, à vérifier ».
+    later_uncertain = None
+    sides = scoreboard_sides(observations, team_names)
+    if latest and sides:
+        latest["left_team"], latest["right_team"] = sides["left"], sides["right"]  # P2-577
+    after = float(latest["second"]) if latest else -1.0
+    weak = [r for r in _valid_score_rows(observations)
+            if _status_kind(r) not in {"replay", "break"} and float(r.get("second") or 0) > after
+            and float(r.get("ocr_confidence") or 0) < .65]
+    pairs: dict = {}
+    for row in weak:
+        pair = (int(row["home_score"]), int(row["away_score"]))
+        info = pairs.setdefault(pair, {"left": pair[0], "right": pair[1], "count": 0, "second": 0.0})
+        info["count"] += 1
+        info["second"] = max(info["second"], float(row["second"]))
+    repeated = [v for k, v in pairs.items() if v["count"] >= 2 and (not latest or k != (latest["left"], latest["right"]))]
+    if repeated:
+        later_uncertain = max(repeated, key=lambda v: v["second"])
+    shootout = _shootout_read(candidates)
     reason = summary.get("ocr_reason") or ("scoreboard_unreadable" if not observations else "")
     messages = {
         "ocr_unavailable": "Le moteur de lecture du score est indisponible sur le serveur.",
@@ -25,13 +126,157 @@ def analysis_diagnostics(automatic: dict, verified_events: list) -> dict:
         "no_frames": "Aucune image de capture exploitable n’est disponible.",
         "scoreboard_unreadable": "Aucune lecture exploitable du score n’a été enregistrée.",
     }
+    missing = missing_periods(candidates)
+    message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
+    unread = [q for q in missing if q in unread_periods(candidates)]
+    if unread:
+        # P1-834 : la vidéo continue pendant ce passage : « absente de la vidéo » serait affirmé sans preuve.
+        message += (f" {'Période' if len(unread) < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in unread)} jamais "
+                    f"lue{'s' if len(unread) > 1 else ''} au tableau de score, alors que la vidéo continue (tableau illisible ou "
+                    f"masqué, ou période non filmée) : aucune action de {'cette période' if len(unread) < 2 else 'ces périodes'} "
+                    "n’est comptée, passage à vérifier.")
+    absent, all_missing = [q for q in missing if q not in unread], missing
+    missing = absent
+    if missing:
+        # Passage 188 : une période jamais filmée (fichiers Q1 + Q3, vidéo commencée en Q3…) se voit en tête du
+        # rapport, pas seulement dans le candidat de changement de période.
+        message += (f" {'Période' if len(missing) < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in missing)} "
+                    f"absente{'s' if len(missing) > 1 else ''} de la vidéo : aucune action de "
+                    f"{'cette période' if len(missing) < 2 else 'ces périodes'} n’est comptée.")
+    # P2-569 : morceaux du match absents DANS une période filmée (fichiers / parties qui ne se suivent pas, coupure de
+    # diffusion ou de capture), même sans changement de score.
+    gaps = unfilmed_gaps(observations)
+    for g in gaps:
+        g["label"] = (f"Q{g['period']} : chrono {_mmss(g['clock_before'])} → {_mmss(g['clock_after'])} entre "
+                      f"{_sec_fr(g['second_before'])} et {_sec_fr(g['second_after'])} de la vidéo, environ "
+                      f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+    if gaps:
+        total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
+        message += (f" {len(gaps)} morceau{'x' if len(gaps) > 1 else ''} de jeu absent{'s' if len(gaps) > 1 else ''} "
+                    f"de la vidéo à l’intérieur des périodes filmées (environ {total} s de jeu au chrono) : "
+                    "aucune action de ces moments n’est vue.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
-        "message": messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie."),
+        "message": message,
+        "missing_periods": all_missing,
+        "unread_periods": unread,
+        "unfilmed_gaps": gaps,
         "ocr_reason": reason,
         "observations": len(observations),
+        "score_readings": score_readings,
         "verified_events": len(verified_events),
         "goal_candidates": sum(str(c.get("event_type", "")).startswith("goal_candidate_") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
+        "later_uncertain_score": later_uncertain,
+        "shootout_read": shootout,
+        "scoreboard_sides": sides,
+        "goals_reconciliation": goals_reconciliation(observations, candidates, latest, sides),
     }
+
+
+def goals_reconciliation(observations: list, candidates: list, latest: dict | None, sides: dict | None = None) -> dict | None:
+    """P1-866 : chaque but du dernier score relu a-t-il une fenêtre à revoir ? Un match part de 0–0 : le n-ième but d'un côté
+    du bandeau est « repéré » si un candidat fait passer ce côté de moins de n à n ou plus. Les autres (tableau masqué
+    longtemps, saut de plus de deux buts, vidéo commencée en cours de match, partie absente) étaient passés sous silence.
+    Pour eux : intervalle entre la dernière lecture qui ne les montre pas et la première qui les montre. Rien n'est compté."""
+    if not latest:
+        return None
+    rows = [r for r in _stable_score([dict(o) for o in observations or []])
+            if _status_kind(r) not in {"replay", "break"} and float(r.get("second") or 0) <= float(latest["second"])]
+    total, ranges = int(latest["left"]) + int(latest["right"]), []
+    for index, (side, key, suffix) in enumerate((("left", "home_score", "_home"), ("right", "away_score", "_away"))):
+        covered: set[int] = set()
+        for c in candidates or []:
+            kind, ev = str(c.get("event_type") or ""), c.get("evidence") or {}
+            before, after = ev.get("before"), ev.get("after")
+            if (kind.startswith(SIDED_CANDIDATE_PREFIXES) and kind.endswith(suffix)
+                    and isinstance(before, (list, tuple)) and isinstance(after, (list, tuple)) and len(before) == len(after) == 2):
+                covered.update(range(int(before[index]) + 1, int(after[index]) + 1))
+        for goal in range(1, int(latest[side]) + 1):
+            if goal in covered:
+                continue
+            shown = next((i for i, r in enumerate(rows) if int(r[key]) >= goal and r.get("score_state_confirmed")), None)
+            end = float(rows[shown]["second"]) if shown is not None else float(latest["second"])
+            start = max((float(r["second"]) for r in rows[:shown] if int(r[key]) < goal), default=None)
+            last = ranges[-1] if ranges else None
+            if last and last["side"] == side and last["last_goal"] == goal - 1 and last["end_second"] == end:
+                last["last_goal"], last["count"] = goal, last["count"] + 1
+            else:
+                ranges.append({"side": side, "team": (sides or {}).get(side) or "", "first_goal": goal, "last_goal": goal,
+                               "count": 1, "start_second": start, "end_second": end})
+    missing = sum(r["count"] for r in ranges)
+    for r in ranges:
+        who = r["team"] or ("gauche du bandeau" if r["side"] == "left" else "droite du bandeau")
+        which = (f"but n° {r['first_goal']}" if r["count"] == 1 else f"buts n° {r['first_goal']} à {r['last_goal']}")
+        when = (f"déjà au score à la première lecture du tableau ({_sec_fr(r['end_second'])})" if r["start_second"] is None
+                else f"entre {_sec_fr(r['start_second'])} et {_sec_fr(r['end_second'])}")
+        r["label"] = f"{who} : {which}, {when}"
+    return {"total": total, "located": total - missing, "missing": missing,
+            "ranges": sorted(ranges, key=lambda r: (r["end_second"], r["side"]))}
+
+
+def _mmss(seconds) -> str:
+    seconds = int(seconds)
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _sec_fr(second) -> str:
+    return f"{float(second):.1f}".replace(".", ",") + " s"
+
+
+def _shootout_read(candidates: list) -> dict | None:
+    """P2-565 : séance de tirs au but lue au bandeau (P1-564) : score du match avant la séance et tirs au but réussis
+    par côté du bandeau. Le « dernier score relu » inclut alors la séance : la page le dit au lieu de le laisser passer
+    pour le score du match."""
+    shots = [c for c in candidates or [] if str(c.get("event_type", "")).startswith("shootout_goal_candidate_")]
+    if not shots:
+        return None
+    start = None
+    left = right = 0
+    for c in sorted(shots, key=lambda c: float(c.get("second") or 0)):
+        ev = c.get("evidence") or {}
+        if start is None and len(ev.get("shootout_start_score") or []) == 2:
+            start = [int(v) for v in ev["shootout_start_score"]]
+        delta = int(ev.get("delta") or 1)
+        if str(c.get("event_type")).endswith("_home"):
+            left += delta
+        else:
+            right += delta
+    if start is None:
+        return None
+    return {"match_left": start[0], "match_right": start[1], "shootout_left": left, "shootout_right": right,
+            "count": len(shots), "second": float(shots[0].get("second") or 0)}
+
+
+def unread_periods(candidates: list) -> set[int]:
+    """P1-834 : périodes sautées au tableau pendant un long passage de vidéo sans lecture (pas forcément absentes)."""
+    out: set[int] = set()
+    for c in candidates or []:
+        ev = c.get("evidence") or {}
+        if c.get("event_type") == "period_change_candidate" and ev.get("unread_between"):
+            out |= {int(q) for q in ev.get("skipped_periods") or [] if str(q).isdigit()}
+    return out
+
+
+def missing_periods(candidates: list) -> list[int]:
+    """Périodes absentes de la vidéo d'après les changements de période lus au tableau (lectures stables) :
+    périodes sautées entre deux lectures, et périodes avant la première période lue (vidéo commencée en Q3)."""
+    changes = []
+    for c in candidates or []:
+        if c.get("event_type") != "period_change_candidate":
+            continue
+        ev = c.get("evidence") or {}
+        try:
+            changes.append((float(c.get("second") or 0), int(ev.get("before_period")),
+                            [int(q) for q in ev.get("skipped_periods") or []]))
+        except (TypeError, ValueError):
+            continue
+    if not changes:
+        return []
+    changes.sort(key=lambda row: row[0])
+    first = changes[0][1]
+    missing = set(range(1, first)) if 1 < first <= 8 else set()
+    for _second, _before, skipped in changes:
+        missing.update(q for q in skipped if 1 <= q <= 8)
+    return sorted(missing)

@@ -112,12 +112,12 @@ def test_player_dossier_renders_public_match_evaluation_with_precision_labels():
     assert response.status_code == 200
     soup = BeautifulSoup(response.text, "html.parser")
     text = soup.get_text(" ", strip=True)
-    assert "Match-by-match evidence and evaluation" in text
+    assert "Preuves et évaluation match par match" in text
     assert len(soup.select(".public-match-card")) >= 12
-    assert "7 goals" in text
-    assert "dimension coverage" in text
-    assert "Not rated from this source" in text
-    assert "Published scorer list is incomplete" in text
+    assert "7 buts" in text
+    assert "couverture des dimensions" in text
+    assert "Non noté depuis cette source" in text
+    assert "La liste publiée des buteuses est incomplète" in text
 
 
 def test_granville_dossier_shows_presence_only_precision_message():
@@ -133,6 +133,6 @@ def test_granville_dossier_shows_presence_only_precision_message():
     response = client.get(f"/profiles/players/{profile_id}")
     assert response.status_code == 200
     text = BeautifulSoup(response.text, "html.parser").get_text(" ", strip=True)
-    assert "11 official matches documented" in text
-    assert "No individual rating from this match sheet" in text
-    assert "Presence verified; goals, assists, shots, saves, exclusions and tactical actions remain unknown" in text
+    assert "11 matchs officiels documentés" in text
+    assert "Aucune note individuelle tirée de cette feuille de match" in text
+    assert "Présence vérifiée ; buts, passes décisives, tirs, arrêts, exclusions et actions tactiques restent inconnus" in text

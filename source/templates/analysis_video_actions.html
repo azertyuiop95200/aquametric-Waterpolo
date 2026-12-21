@@ -8,10 +8,11 @@
   <p>Les tirs, passes, duels et actions individuelles ne peuvent pas être reconnus tant que ce moteur n’est pas connecté. Les lectures du tableau de score et les extraits déjà obtenus restent disponibles.</p>
   {% endif %}
   {% if actions.duration_seconds %}
-  <p>{{ actions.completed }}/{{ actions.total }} séquences traitées · {{ actions.processed_seconds|round(1) }} s sur {{ actions.duration_seconds|round(1) }} s · {{ actions.coverage_percent }} % de durée traitée.{% if actions.out_of_play_seconds %} <span id="outOfPlay">{{ (actions.out_of_play_seconds // 60)|int }} min hors des périodes de jeu détectées au tableau (échauffement, pauses) non envoyées au moteur vidéo : non mesurées, pas zéro.</span>{% endif %}</p>
+  <p>{{ actions.completed }}/{{ actions.total }} séquences traitées · {{ ('%.1f'|format(actions.processed_seconds))|replace('.', ',') }} s sur {{ ('%.1f'|format(actions.duration_seconds))|replace('.', ',') }} s · {{ (actions.coverage_percent|string)|replace('.', ',') }} % de durée traitée.{% if actions.out_of_play_seconds %} <span id="outOfPlay">{{ (actions.out_of_play_seconds // 60)|int }} min hors des périodes de jeu détectées au tableau (échauffement, pauses) non envoyées au moteur vidéo : non mesurées, pas zéro.</span>{% endif %}</p>
   {% endif %}
+  {% if actions.stale_source %}<p class="warn" id="staleVideoActions" role="status">{{ actions.stale_source }}</p>{% endif %}
   {% if actions.events %}
-  <p>{{ actions.event_count }} détection(s) retenue(s) · {{ actions.excluded_count }} observation(s) écartée(s) des calculs pour incertitude ou contradiction.</p>
+  <p>{{ actions.event_count }} {{ 'détection retenue' if (actions.event_count or 0) < 2 else 'détections retenues' }} · {{ actions.excluded_count }} {{ 'observation écartée' if (actions.excluded_count or 0) < 2 else 'observations écartées' }} des calculs pour incertitude ou contradiction.</p>
   <p>{{ actions.note }}</p>
   <div style="overflow-x:auto"><table class="metric-table"><thead><tr><th>Mesure automatique</th><th>{{ match.team.name }}</th><th>{{ match.opponent }}</th><th>Équipe indéterminée</th></tr></thead><tbody>
   {% for key,value in actions.team.basic.items() %}<tr><td>{{ actions.labels.get(key,key) }}</td>
@@ -52,15 +53,20 @@
   </article>{% endfor %}</details>
   {% endif %}
   {% if actions.segments %}<details><summary>Compte rendu de chaque séquence et interruptions</summary>
-  {% for segment in actions.segments %}<p><b>{{ segment.start|round(1) }}–{{ segment.end|round(1) }} s</b> · {{ {'complete':'traitée','pending':'en attente','running':'en cours','failed':'à reprendre','hors_jeu':'hors jeu, non analysée'}.get(segment.status,segment.status) }} : {{ segment.summary or segment.error or 'Aucune observation disponible pour cette séquence.' }}</p>{% endfor %}
+  {% for segment in actions.segments %}<p><b>{{ ('%.1f'|format(segment.start))|replace('.', ',') }}–{{ ('%.1f'|format(segment.end))|replace('.', ',') }} s</b> · {{ {'complete':'traitée','pending':'en attente','running':'en cours','failed':'à reprendre','hors_jeu':'hors jeu, non analysée'}.get(segment.status,segment.status) }} : {{ segment.summary or segment.error or 'Aucune observation disponible pour cette séquence.' }}</p>{% endfor %}
   </details>{% endif %}
-  {% if actions.families %}<details><summary>Visibilité de chaque famille de mesures</summary>
+  {# P3-67 : moteur jamais passé (non configuré, aucune séquence) : une phrase au lieu de 10 lignes identiques. #}
+  {% if actions.families and not (actions.families|selectattr('observations')|list) %}<p class="evidence-note" id="familiesNotEvaluated">Aucune des {{ actions.families|length }} familles de mesures (tirs, passes, duels, arrêts…) n’a encore été évaluée par le moteur vidéo : non mesurées, pas zéro.</p>
+  {% elif actions.families %}<details><summary>Visibilité de chaque famille de mesures</summary>
   {% for family in actions.families %}<h4>{{ family.label }}</h4>
-    {% for observation in family.observations %}<p>{{ observation.start|round(1) }}–{{ observation.end|round(1) }} s · {{ {'visible':'visible','limited':'visibilité partielle','not_visible':'non visible'}.get(observation.status,observation.status) }} : {{ observation.reason }}</p>
+    {% for observation in family.observations %}<p>{{ ('%.1f'|format(observation.start))|replace('.', ',') }}–{{ ('%.1f'|format(observation.end))|replace('.', ',') }} s · {{ {'visible':'visible','limited':'visibilité partielle','not_visible':'non visible'}.get(observation.status,observation.status) }} : {{ observation.reason }}</p>
     {% else %}<p>Cette famille n’a pas été évaluée par le moteur.</p>{% endfor %}
   {% endfor %}</details>{% endif %}
   <details><summary>Mesures physiques et évaluations nécessitant un autre dispositif</summary>
   <table class="metric-table"><tbody>{% for metric in actions.physical %}<tr><th>{{ metric.label }}</th><td>Non mesuré</td><td>{{ metric.reason }}</td></tr>{% endfor %}</tbody></table>
+  {# P2-718 : ces valeurs sont INDIVIDUELLES ; le suivi vidéo calibré du site donne déjà distances et occupation PAR ÉQUIPE
+     (pistes anonymes) -> le dire et y mener, au lieu de laisser croire qu'aucune distance n'est mesurable. #}
+  {% if interactive_report|default(false) and match is defined and match.video_path %}<p class="muted" id="physicalTracking">Par joueuse : non mesuré (identité non suivie en continu). <b>Par équipe</b>, distances, vitesses et cartes d’occupation (pistes anonymes, à vérifier) : <a href="/matches/{{ match.id }}/suivi">Suivi vidéo calibré</a>, résultats dans le rapport statistique.</p>{% endif %}
   </details>
   {% if interactive_report|default(false) and actions.configured and not actions.active and actions.status != 'complete' %}
   <form action="/matches/{{ match.id }}/analysis/actions/start" method="post"><button class="btn" type="submit">{{ 'Reprendre les séquences manquantes' if actions.status in ['partial','failed','interrupted'] else 'Analyser les actions de la vidéo' }}</button></form>

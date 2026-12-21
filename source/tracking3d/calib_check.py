@@ -27,6 +27,7 @@ from scipy.spatial.transform import Rotation as Rot
 
 from .video import open_video
 from .camera import Camera
+from .detect import _QUAD_EDGES, _fill_convex, _front_points
 
 WORK_W = 640
 IOU_OK = 0.80          # au-dessus : calibration fiable à cet instant
@@ -112,16 +113,12 @@ def _residuals(cam: Camera, fr: _Frame, pts, scale, cap=25.0):
 
 
 def iou(cam: Camera, fr: _Frame, L, W, scale, m=(0.0, 0.0, 0.0, 0.0)):
+    """Recouvrement du bassin projeté et de l'eau vue. P1-190 : une partie du bassin derrière la caméra
+    (panoramique vers un but) est découpée par le plan proche au lieu d'être projetée en miroir (IoU faux,
+    instant juste jugé douteux) ; plus de mise à zéro arbitraire quand la moitié du contour est hors champ."""
     poly = np.array([[-m[0], -m[2], 0], [L + m[1], -m[2], 0], [L + m[1], W + m[3], 0], [-m[0], W + m[3], 0]], float)
-    P = _outline(L, W, 0.5, m)
-    Xc = P @ cam.R.T + cam.t
-    if (Xc[:, 2] <= 0.5).mean() > 0.5:
-        return 0.0
-    hull = cam.project(poly) * scale
-    if not np.all(np.isfinite(hull)) or np.abs(hull).max() > 1e5:
-        return 0.0
     pm = np.zeros_like(fr.mask)
-    cv2.fillPoly(pm, [hull.astype(np.int32)], 255)
+    _fill_convex(pm, _front_points(cam, poly, _QUAD_EDGES) * scale)
     inter = cv2.countNonZero(cv2.bitwise_and(pm, fr.mask))
     union = cv2.countNonZero(cv2.bitwise_or(pm, fr.mask))
     return inter / union if union else 0.0
@@ -278,8 +275,9 @@ def correct_track(track, video, L=25.0, W=20.0, start_s=0.0, end_s=None, step_s=
     """Contrôle et corrige `track` sur la vidéo ; retourne la trajectoire corrigée et sa qualité."""
     cap = open_video(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    end = min(end_s or n / fps, n / fps)
+    from .videoinfo import duration_s
+    dur = duration_s(cap, fps)  # P2-201 : nombre d'images négatif (WebM de navigateur) = durée inconnue
+    end = min(end_s, dur) if (end_s and dur) else (end_s or dur or 0.0)
     w, h = track.image_size
     scale = WORK_W / float(w)
     times = np.arange(start_s + 0.5, end - 0.25, step_s)

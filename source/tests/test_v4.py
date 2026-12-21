@@ -80,9 +80,9 @@ def test_calendar_competitions_and_tactical_report_render():
     client.post(f'/matches/{match_id}/events', data={'event_type':'goal','second':'18','perspective':'for','phase_tag':'power_play','note':'Goal'})
     page=client.get(f'/matches/{match_id}/tactics')
     assert page.status_code==200
-    assert 'TACTICAL INTELLIGENCE' in page.text
-    assert 'Power Play' in page.text
-    assert '1 tagged sequences' in page.text
+    assert 'ANALYSE TACTIQUE' in page.text
+    assert 'Supériorité (6c5)' in page.text
+    assert '1 séquence taguée' in page.text
     assert client.get('/calendar').status_code==200
     assert client.get('/competitions').status_code==200
 
@@ -91,7 +91,7 @@ def test_knowledge_page_contains_visual_tactical_synthesis_without_source_regist
     client=TestClient(app)
     page=client.get('/knowledge')
     assert page.status_code==200
-    assert "Understand tactics like on a coach's tablet" in page.text
+    assert "Comprendre la tactique comme sur la tablette du coach" in page.text
     assert 'Tactique &amp; Connaissance' in page.text or 'Tactique & Connaissance' in page.text
     assert 'Séance vidéo coach' in page.text
     assert 'M-zone · 8 images de rotation' in page.text

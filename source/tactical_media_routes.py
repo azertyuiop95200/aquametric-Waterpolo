@@ -11,8 +11,7 @@ from db import get_db
 from models import Match, MediaArtifact, User
 from services.media import MediaGenerationError, create_clip, create_screenshot
 from services.tactical_engine import analyze_match_tactics
-from services.video import timestamped_video_url
-from services.analysis_product import youtube_segment_embed
+from services.video_moment import moment_url, remote_links
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))
@@ -72,7 +71,7 @@ def _user(request: Request, db: Session) -> User:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -148,7 +147,7 @@ def enrich_sequence_cards(match: Match, report: dict, artifacts: list[MediaArtif
         screenshot_url = f"/matches/{match.id}/evidence/{screenshot.id}" if screenshot and screenshot.file_path else ""
         open_url = clip_url or (bookmark.external_url if bookmark else "")
         if not open_url and match.video_url:
-            open_url = timestamped_video_url(match.video_url, timing["start"])
+            open_url = moment_url(match, timing["start"])
         cards.append({
             **seq,
             "review": sequence_review(seq),
@@ -160,7 +159,8 @@ def enrich_sequence_cards(match: Match, report: dict, artifacts: list[MediaArtif
             "focus_second": focus,
             "review_start": timing["start"],
             "review_end": timing["review_end"],
-            "segment_embed": youtube_segment_embed(match.video_url, timing["start"], timing["review_end"]) if match.video_url else "",
+            # P1-349 : bonne partie YouTube à l'instant local (match en plusieurs liens), vide si non plaçable.
+            "segment_embed": remote_links(match, timing["start"], timing["review_end"])[1] if match.video_url else "",
         })
     return cards
 
@@ -192,7 +192,7 @@ def build_tactical_study_pack(match_id: int, request: Request, db: Session = Dep
     if match.video_source == "upload" and match.video_path:
         source_path = UPLOAD_DIR / Path(match.video_path).name
         if not source_path.exists():
-            raise HTTPException(404, detail="Uploaded source video is missing.")
+            raise HTTPException(404, detail="Vidéo source importée introuvable.")
         for seq in sequences:
             timing = sequence_timing(seq)
             focus_second = timing["focus"]
@@ -246,11 +246,11 @@ def build_tactical_study_pack(match_id: int, request: Request, db: Session = Dep
                     f"{review['tempo']}. {review['outcome']}."
                 )[:1000],
                 second=focus_second, start_second=timing["start"], end_second=timing["review_end"],
-                external_url=timestamped_video_url(match.video_url, timing["start"]),
+                external_url=moment_url(match, timing["start"]),
                 is_downloadable=False, source="tactical_study_pack_exact_url",
             ))
     else:
-        raise HTTPException(400, detail="This match has no video source.")
+        raise HTTPException(400, detail="Ce match n'a pas de source vidéo.")
 
     db.commit()
     return RedirectResponse(f"/matches/{match_id}/intelligence#video-review", status_code=303)

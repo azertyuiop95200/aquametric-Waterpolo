@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import re
 import secrets
@@ -33,7 +34,6 @@ from services.reference_match_rosters import roster_payload
 from services.team_scoring_patterns import build_team_scoring_patterns, append_scoring_patterns_to_zip
 from services.rapid_match_analysis import RapidAnalysisError, run_rapid_analysis
 from services.video import is_http_url, youtube_embed
-from analysis_library_product_routes import router as analysis_library_product_router
 
 BASE_DIR = Path(__file__).resolve().parent
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads"))
@@ -42,15 +42,16 @@ MAX_BROWSER_CAPTURE_MB = int(os.getenv("MAX_BROWSER_CAPTURE_MB", "1200"))
 MAX_BROWSER_CAPTURE_BYTES = MAX_BROWSER_CAPTURE_MB * 1024 * 1024
 CAPTURE_SESSION_ROOT = UPLOAD_DIR / ".browser_capture_sessions"
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402  (libellés français, P2-162)
+install_rating_labels(TEMPLATES.env)
 router = APIRouter()
-router.include_router(analysis_library_product_router)
 
 
 def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -58,14 +59,14 @@ def _owned_match(match_id: int, request: Request, db: Session):
     user = _user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Match not found")
+        raise HTTPException(status_code=404, detail="Match introuvable.")
     return user, match
 
 
 def _url_team(db: Session, user: User, team_name: str, competition: str) -> Team:
     name = (team_name or "").strip()[:160]
     if not name:
-        raise HTTPException(status_code=400, detail="Team is required.")
+        raise HTTPException(status_code=400, detail="Choisir l’équipe analysée.")
     team = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
     if team:
         return team
@@ -91,9 +92,7 @@ def _template_side(report: dict) -> dict:
 
 
 def _zip_root(match: Match) -> str:
-    def slug(value: str) -> str:
-        value = re.sub(r"[^A-Za-z0-9._-]+", "_", value or "").strip("_")
-        return value[:80] or "match"
+    from services.analysis_product import _slug as slug
     return f"AquaMetric_{slug(match.team.name)}_vs_{slug(match.opponent)}_{match.id}"
 
 
@@ -123,9 +122,16 @@ def _parse_time_token(value: str | None) -> float:
     if not raw:
         return 0.0
     try:
-        return max(0.0, float(raw.rstrip("s")))
+        number = float(raw.rstrip("s"))
+        # « inf » / « nan » collés dans un lien : début de la vidéo, jamais un instant infini.
+        return max(0.0, number) if math.isfinite(number) else 0.0
     except ValueError:
         pass
+    clock = re.fullmatch(r"(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)", raw)
+    if clock:
+        # Chrono « 1:02:03 » / « 12:34 » copié à la main dans « t= » (P3-61).
+        hours, minutes, seconds = clock.groups()
+        return int(hours or 0) * 3600.0 + int(minutes) * 60.0 + float(seconds)
     total = 0.0
     matched = False
     for number, unit in re.findall(r"(\d+(?:\.\d+)?)(h|m|s)", raw):
@@ -139,12 +145,12 @@ def _source_start_second(url: str | None) -> float:
     try:
         parsed = urlparse((url or "").strip())
         query = parse_qs(parsed.query)
-        for key in ("t", "start"):
+        for key in ("t", "start", "time_continue"):
             values = query.get(key) or []
             if values:
                 return _parse_time_token(values[0])
         fragment = parse_qs(parsed.fragment)
-        for key in ("t", "start"):
+        for key in ("t", "start", "time_continue"):
             values = fragment.get(key) or []
             if values:
                 return _parse_time_token(values[0])
@@ -156,7 +162,7 @@ def _source_start_second(url: str | None) -> float:
 def _safe_session_id(value: str) -> str:
     token = (value or "").strip().lower()
     if not re.fullmatch(r"[0-9a-f]{32}", token):
-        raise HTTPException(status_code=400, detail="Invalid capture session.")
+        raise HTTPException(status_code=400, detail="Session de capture invalide : relancer la capture depuis la page du match.")
     return token
 
 
@@ -167,7 +173,7 @@ def _capture_session_dir(user: User, match: Match, session_id: str) -> Path:
 
 def _write_capture_chunk(upload: UploadFile, target: Path, *, current_size: int) -> int:
     if upload.content_type and not upload.content_type.startswith(("video/", "application/octet-stream")):
-        raise HTTPException(status_code=400, detail="The shared-tab capture is not recognized as video data.")
+        raise HTTPException(status_code=400, detail="Le flux de l’onglet partagé n’est pas reconnu comme de la vidéo.")
     written = 0
     with target.open("ab") as out:
         while True:
@@ -178,7 +184,7 @@ def _write_capture_chunk(upload: UploadFile, target: Path, *, current_size: int)
             if current_size + written > MAX_BROWSER_CAPTURE_BYTES:
                 raise HTTPException(
                     status_code=413,
-                    detail=f"Browser capture exceeds the configured {MAX_BROWSER_CAPTURE_MB} MB limit.",
+                    detail=f"La capture du navigateur dépasse la limite configurée de {MAX_BROWSER_CAPTURE_MB} Mo.",
                 )
             out.write(chunk)
     return written
@@ -197,10 +203,10 @@ def create_real_url_analysis(
     user = _user(request, db)
     video_url = (video_url or "").strip()
     if not video_url or not is_http_url(video_url):
-        raise HTTPException(status_code=400, detail="A valid http/https video URL is required.")
+        raise HTTPException(status_code=400, detail="Indiquer un lien vidéo valide (http ou https).")
     opponent = (opponent or "").strip()[:160]
     if not opponent:
-        raise HTTPException(status_code=400, detail="Opponent is required.")
+        raise HTTPException(status_code=400, detail="Indiquer l’adversaire.")
     team = _url_team(db, user, team_name, competition)
     match = Match(
         owner_id=user.id,
@@ -230,12 +236,16 @@ def start_real_analysis(
     _, match = _owned_match(match_id, request, db)
     if _is_owned_upload(match):
         from models import AnalysisJob
-        from video_action_routes import upload_analysis_background, workflow_active
-        if not workflow_active(db, match.id):
-            job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
-                              message="Analyse en attente : lecture du fichier vidéo.")
-            db.add(job)
-            db.commit()
+        from video_action_routes import upload_analysis_background, workflow_start_guard
+        try:  # P1-351 : vérification + création du job d'un seul tenant (clics rapprochés = une seule analyse)
+            with workflow_start_guard(db, match.id):
+                job = AnalysisJob(match_id=match.id, stage="video_workflow", status="queued", progress=0,
+                                  message="Analyse en attente : lecture du fichier vidéo.")
+                db.add(job)
+                db.commit()
+        except HTTPException:
+            job = None  # analyse déjà en cours : la page résultat la suit (comportement historique)
+        if job is not None:
             background_tasks.add_task(upload_analysis_background, match.id, job.id,
                                       include_audio.lower() in {"1", "true", "on", "yes"})
         return RedirectResponse(f"/matches/{match_id}/analysis/result", status_code=303)
@@ -250,7 +260,7 @@ def start_real_analysis(
 def start_real_url_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This analysis mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode d’analyse demande un lien vidéo (YouTube ou http/https).")
     match.status = "url_capture_required"
     db.commit()
     return RedirectResponse(f"/matches/{match_id}/analysis/browser-capture", status_code=303)
@@ -260,7 +270,7 @@ def start_real_url_analysis(match_id: int, request: Request, db: Session = Depen
 def browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     return TEMPLATES.TemplateResponse(
         request,
         "browser_capture.html",
@@ -279,7 +289,7 @@ def browser_capture_page(match_id: int, request: Request, db: Session = Depends(
 def create_browser_capture_session(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     if not match.video_url:
-        raise HTTPException(status_code=400, detail="This capture mode requires a video URL.")
+        raise HTTPException(status_code=400, detail="Ce mode de capture demande un lien vidéo (YouTube ou http/https).")
     session_id = secrets.token_hex(16)
     root = _capture_session_dir(user, match, session_id)
     root.mkdir(parents=True, exist_ok=False)
@@ -317,12 +327,12 @@ def finish_browser_capture(
     root = _capture_session_dir(user, match, session_id)
     source_path = root / "capture.webm"
     if not root.is_dir() or not source_path.exists():
-        raise HTTPException(status_code=404, detail="Capture session expired or not found.")
+        raise HTTPException(status_code=404, detail="Session de capture expirée ou introuvable : relancer la capture depuis la page du match.")
     if source_path.stat().st_size < 64 * 1024:
         shutil.rmtree(root, ignore_errors=True)
         match.status = "browser_capture_failed"
         db.commit()
-        raise HTTPException(status_code=422, detail="Capture too short: no usable video frames were received.")
+        raise HTTPException(status_code=422, detail="Capture trop courte : aucune image vidéo exploitable reçue (vérifier que l’onglet de la vidéo est bien partagé et que la lecture a démarré).")
 
     derived_dir = root / "derived"
     derived_dir.mkdir(parents=True, exist_ok=True)
@@ -407,22 +417,32 @@ def analysis_result(match_id: int, request: Request, db: Session = Depends(get_d
     )
 
 
+EVIDENCE_PACK_EXACT = dict(max_verified_events=32, max_candidates=24)
+EVIDENCE_PACK_DEEP = dict(max_targets=72, max_clips=48, max_image_targets=72, triple_frames=48)
+
+
+def _materialize_evidence_pack(db, match) -> None:
+    # Galerie d'abord : les preuves exactes ne comblent que les instants qu'elle ne couvre pas (P3-92).
+    materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_DEEP)
+    build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_EXACT)
+
+
 @router.post("/matches/{match_id}/analysis/evidence-pack")
 def regenerate_exact_evidence(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
-    build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, max_verified_events=32, max_candidates=24)
     if _is_owned_upload(match):
-        materialize_deep_sequence_pack(
-            db,
-            match,
-            UPLOAD_DIR,
-            EVIDENCE_DIR,
-            max_targets=72,
-            max_clips=48,
-            max_image_targets=72,
-            triple_frames=48,
-        )
+        # P2-298 : « Max séquences » découpait jusqu'à ~230 extraits / images dans la requête (plusieurs minutes,
+        # coupure du proxy). Au-delà de quelques-uns : tâche de fond, la page résultat dit « en préparation ».
+        from services.analysis_product import pending_exact_evidence
+        from services.deep_analysis_sequences import pending_local_media
+        pending = pending_exact_evidence(db, match, UPLOAD_DIR, **EVIDENCE_PACK_EXACT)
+        pending += pending_local_media(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_DEEP)
+        if pending > EXPORT_INLINE_MEDIA:
+            _start_media_job(match.id, _materialize_evidence_pack)
+            return RedirectResponse(f"/matches/{match_id}/analysis/result#sequences", status_code=303)
+        _materialize_evidence_pack(db, match)
     else:
+        build_exact_evidence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EVIDENCE_PACK_EXACT)
         materialize_deep_sequence_pack(
             db,
             match,
@@ -438,15 +458,17 @@ def regenerate_exact_evidence(match_id: int, request: Request, db: Session = Dep
 @router.get("/matches/{match_id}/analysis/export.zip")
 def export_complete_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
+    pending = 0
     if _is_owned_upload(match):
-        materialize_deep_sequence_pack(
-            db,
-            match,
-            UPLOAD_DIR,
-            EVIDENCE_DIR,
-            max_targets=72, max_clips=72,
-            max_image_targets=72, triple_frames=48,
-        )
+        from services.deep_analysis_sequences import pending_local_media
+        pending = pending_local_media(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
+        if pending > EXPORT_INLINE_MEDIA:
+            # P2-297 : trop d'extraits à découper pour le faire pendant le téléchargement : préparés en tâche de fond,
+            # le .zip part tout de suite avec ceux qui existent et le dit (05_evidence/EXTRAITS_EN_PREPARATION.txt).
+            _start_export_media(match.id)
+        else:
+            materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
+            pending = 0
     else:
         materialize_deep_sequence_pack(
             db,
@@ -465,9 +487,79 @@ def export_complete_analysis(match_id: int, request: Request, db: Session = Depe
     append_scoring_patterns_to_zip(archive, build_team_scoring_patterns(db, match), root)
     from match_stats_routes import append_statistics_to_zip
     append_statistics_to_zip(archive, db, match, root)
+    if pending:
+        import zipfile
+        with zipfile.ZipFile(archive, "a", zipfile.ZIP_DEFLATED) as extra:
+            extra.writestr(
+                f"{root}/05_evidence/EXTRAITS_EN_PREPARATION.txt",
+                f"{pending} extraits vidéo / images de ce match n'étaient pas encore découpés au moment du "
+                "téléchargement (par exemple des événements vérifiés ajoutés après l'analyse).\n"
+                "Ils sont en préparation sur le serveur : retélécharger le dossier .zip dans quelques minutes pour les "
+                "obtenir. Les statistiques, le rapport et les données de ce dossier sont complets.\n",
+            )
     filename = f"AquaMetric_match_{match.id}_analysis.zip"
+    size = archive.seek(0, 2)
     return StreamingResponse(
-        archive,
+        zip_chunks(archive),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Content-Length": str(size)},
     )
+
+
+ZIP_CHUNK = 1 << 20
+EXPORT_MEDIA = dict(max_targets=72, max_clips=72, max_image_targets=72, triple_frames=48)
+EXPORT_INLINE_MEDIA = 6  # au-delà, découpe en tâche de fond (P2-297)
+_EXPORT_MEDIA_RUNNING: set[int] = set()
+
+
+def media_in_preparation(match_id: int) -> bool:
+    """P2-298 : des extraits de ce match sont en cours de découpe en tâche de fond (dans ce processus)."""
+    return int(match_id) in _EXPORT_MEDIA_RUNNING
+
+
+def _export_media(session, match) -> None:
+    materialize_deep_sequence_pack(session, match, UPLOAD_DIR, EVIDENCE_DIR, **EXPORT_MEDIA)
+
+
+def _start_export_media(match_id: int) -> bool:
+    return _start_media_job(match_id, _export_media)
+
+
+def _start_media_job(match_id: int, work) -> bool:
+    """Découpe en tâche de fond les extraits manquants d'un match (une seule à la fois par match)."""
+    import threading
+    from services import match_activity  # P2-346 : suppression du match refusée pendant la découpe
+    if match_id in _EXPORT_MEDIA_RUNNING:
+        return False
+    token = match_activity.hold(match_id)
+    if token is None:  # match en cours de suppression
+        return False
+    _EXPORT_MEDIA_RUNNING.add(match_id)
+
+    def run():
+        from db import SessionLocal
+        try:
+            with SessionLocal() as session:
+                match = session.get(Match, match_id)
+                if match is not None:
+                    work(session, match)
+        except Exception as exc:  # la prochaine demande réessaiera
+            print(f"[export-media] match {match_id} : {type(exc).__name__}: {exc}")
+        finally:
+            _EXPORT_MEDIA_RUNNING.discard(match_id)
+            match_activity.release(match_id, token)
+
+    threading.Thread(target=run, name=f"export-media-{match_id}", daemon=True).start()
+    return True
+
+
+def zip_chunks(buffer, size: int = ZIP_CHUNK):
+    """P2-295 : envoyer le .zip par blocs de 1 Mio. Un ``BytesIO`` passé tel quel à ``StreamingResponse`` est lu LIGNE
+    par ligne (octet 0x0A) : ~350 000 morceaux pour un dossier de 89 Mio d'extraits vidéo, chacun traversant les
+    middlewares — 59 s de téléchargement au lieu de ~3 s (mesuré sur une vidéo importée de 4 min)."""
+    buffer.seek(0)
+    while True:
+        chunk = buffer.read(size)
+        if not chunk:
+            break
+        yield chunk

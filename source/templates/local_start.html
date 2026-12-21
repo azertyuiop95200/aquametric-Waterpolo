@@ -67,7 +67,7 @@
 
   {% for c in cards %}
   <div class="match">
-    <h3>{{ c.title }}</h3>
+    <h3>{{ c.title }} <span class="small-note">· {{ c.files }} fichier{{ "s" if c.files > 1 else "" }}</span></h3>
     <div class="qrow">
       {% for q in c.quarters %}
       <div class="q {{ 'done' if q.status == 'done' else ('run' if q.status in ('running','queued') else '') }}">
@@ -113,9 +113,36 @@
   {% if old_cards or loose %}
   <details class="small" style="margin-top:10px"><summary>Anciennes analyses ({{ old_cards|length + loose|length }})</summary>
     <table>
-      {% for c in old_cards %}<tr><td>{{ c.title }}</td><td><a href="/analyser/match/{{ c.id }}">Rapport</a></td></tr>{% endfor %}
-      {% for j in loose %}<tr><td>{{ j.title }}</td><td><a href="/tracking-3d/jobs/{{ j.id }}">Ouvrir</a></td></tr>{% endfor %}
+      <tr><th>Match / vidéo</th><th>Fichiers</th><th></th></tr>
+      {% for c in old_cards %}<tr><td>{{ c.title }}</td><td>{{ c.files }}</td><td><a href="/analyser/match/{{ c.id }}">Rapport</a></td></tr>{% endfor %}
+      {% for j in loose %}<tr><td>{{ j.title }}</td><td>1</td><td><a href="/tracking-3d/jobs/{{ j.id }}">Ouvrir</a></td></tr>{% endfor %}
     </table>
+  </details>
+  {% endif %}
+
+  {% if jobs %}
+  <details class="small" style="margin-top:10px"><summary>Toutes les vidéos analysées ({{ jobs|length }}) · regrouper en un match</summary>
+    {% set groupable = jobs|selectattr("mode", "ne", "youtube")|list %}
+    <form method="post" action="/analyser/match/regrouper" id="regroup">
+    <input type="hidden" name="retour" value="1">
+    <table>
+      <tr>{% if groupable|length > 1 %}<th></th>{% endif %}<th>Vidéo</th><th>État</th><th></th></tr>
+      {% for j in jobs %}
+      <tr>
+        {% if groupable|length > 1 %}<td>{% if j.mode != "youtube" %}<input type="checkbox" name="job_id" value="{{ j.id }}" aria-label="Regrouper {{ j.title }}">{% endif %}</td>{% endif %}
+        <td>{{ j.title }}</td>
+        <td>{{ {"uploaded":"Prête à lancer","calibrated":"Prête à lancer","queued":"En attente","running":"En cours " ~ (j.progress or 0) ~ " %","done":"Terminée","error":"Erreur"}.get(j.status, j.status) }}</td>
+        <td><a href="/tracking-3d/jobs/{{ j.id }}{% if j.status in ('uploaded','calibrated') %}/calibrate{% endif %}">Ouvrir</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% if groupable|length > 1 %}
+    <p class="hint">Vidéos d’un même match analysées séparément (ex. un fichier par quart-temps) : cochez-les puis
+      regroupez-les en un seul match. Elles sont rangées dans l’ordre de leurs noms de fichiers (Q1, Q2… Q10) et doivent
+      avoir les mêmes équipes.</p>
+    <p><button type="submit">Regrouper en un match</button></p>
+    {% endif %}
+    </form>
   </details>
   {% endif %}
 </main>

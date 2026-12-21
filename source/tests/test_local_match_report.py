@@ -132,10 +132,11 @@ def test_one_click_match_queues_quarters_with_detected_colors_and_builds_report(
     client, factory, started = local_web
     out = _synth(tmp_path, seconds=3)
     vids = []
-    for q in ("Q1", "Q2"):
+    other = _synth(tmp_path / "q2", seconds=4)  # P1-295 : deux quart-temps au contenu distinct (copie = doublon refusé)
+    for q, src in (("Q1", out), ("Q2", other)):
         p = tmp_path / "match" / f"GWP CNM {q}.mp4"
         p.parent.mkdir(exist_ok=True)
-        p.write_bytes((out / "video.mp4").read_bytes())
+        p.write_bytes((src / "video.mp4").read_bytes())
         vids.append(str(p))
     r = client.post("/analyser/local", data={"video_path": vids}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/analyser/match/")
@@ -188,8 +189,9 @@ def test_tracking3d_page_takes_several_files_and_gives_one_match(local_web, tmp_
     monkeypatch.setenv("AQUAMETRIC_LOCAL", "1")
     assert client.get("/analyser").status_code == 200          # session locale ouverte automatiquement
     assert 'multiple' in client.get("/tracking-3d").text
-    data = (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes()
-    files = [("video", (f"GWP CNM Q{i}.mp4", data, "video/mp4")) for i in (2, 1)]
+    data = {2: (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes(),  # P1-295 : contenus distincts
+            1: (_synth(tmp_path / "q1", seconds=4) / "video.mp4").read_bytes()}
+    files = [("video", (f"GWP CNM Q{i}.mp4", data[i], "video/mp4")) for i in (2, 1)]
     r = client.post("/tracking-3d/new", data={"mode": "tracking", "title": "Granville – Lille",
                                               "team_a_name": "Blancs", "team_b_name": "Bleus"},
                     files=files, follow_redirects=False)
@@ -214,13 +216,18 @@ def test_interrupted_analyses_resume_after_restart(local_web, tmp_path):
     assert client.get("/analyser").status_code == 200
     assert started == []                                 # l'accueil ne relance rien (on peut d'abord arrêter)
     assert client.get(match_url).status_code == 200
-    assert started == [job_id]                           # le rapport du match relance, sans nouvel import
+    # R45 : plus de reprise automatique (relances successives = PC saturé) ; l'interruption est dite, relance à la main
+    assert started == []
     with factory() as db:
-        assert "Reprise" in db.get(tr.Tracking3DJob, job_id).message
+        job = db.get(tr.Tracking3DJob, job_id)
+        assert job.status == "error" and "interrompue" in job.message and "Relancer" in job.message
     started.clear()
     client.get(match_url)
     assert started == []                                 # pas relancée deux fois
     # « Arrêter » : une analyse arrêtée n'est ni lancée ni reprise
+    with factory() as db:
+        db.get(tr.Tracking3DJob, job_id).status = "queued"
+        db.commit()
     tr._ACTIVE.clear()
     assert client.post(f"/tracking-3d/jobs/{job_id}/stop").json()["status"] == "stopped"
     client.get(match_url)
@@ -285,6 +292,17 @@ def test_match_report_is_downloadable_with_csv(local_web, tmp_path):
     assert t.status_code == 200 and "attachment" in t.headers["content-disposition"]
 
 
+def test_consolidate_keeps_unmeasured_max_speed_empty():
+    """P1-99 : une joueuse sans vitesse mesurée dans aucun quart n'a pas « 0,0 m/s » de vitesse max."""
+    q1 = {"label": "Q1", "status": "done", "duration_s": 480,
+          "resume": _resume(480, 10, 10, [_p("Jaunes", 7, 400, 0, vmax=None), _p("Bleus", 4, 400, 300, vmax=1.9)])}
+    q2 = {"label": "Q2", "status": "done", "duration_s": 480,
+          "resume": _resume(480, 10, 10, [_p("Bleus", 4, 400, 300, vmax=None)])}
+    d = consolidate([q1, q2], {"A": "Jaunes", "B": "Bleus"})
+    speeds = {p["numero"]: p["vitesse_max_ms"] for p in d["players"]}
+    assert speeds == {7: None, 4: 1.9}
+
+
 def test_report_folder_next_to_videos_with_quarter_reports_and_review(local_web, tmp_path):
     from tests.test_tracking3d_v1 import _synth
     import tracking3d_routes as tr
@@ -293,9 +311,9 @@ def test_report_folder_next_to_videos_with_quarter_reports_and_review(local_web,
     season = tmp_path / "Granville 2025 - 2026"
     vdir = season / "Kit_Granville_Windows" / "GWP CNM"
     vdir.mkdir(parents=True)
-    src = (_synth(tmp_path, seconds=3) / "video.mp4").read_bytes()
-    for q in ("Q1", "Q2"):
-        (vdir / f"{q}.mp4").write_bytes(src)
+    # P1-295 : deux quart-temps au contenu distinct (la même vidéo choisie deux fois est refusée)
+    for q, sec in (("Q1", 3), ("Q2", 4)):
+        (vdir / f"{q}.mp4").write_bytes((_synth(tmp_path / q, seconds=sec) / "video.mp4").read_bytes())
     assert default_dest(vdir) == season / "Rapport_GWP_CNM"
     r = client.post("/analyser/local", data={"video_path": [str(vdir / "Q1.mp4"), str(vdir / "Q2.mp4")]},
                     follow_redirects=False)

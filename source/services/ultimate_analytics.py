@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 from collections import Counter, defaultdict
 from statistics import mean
@@ -69,7 +70,9 @@ def _avg(values):
 def _meta(event):
     meta = getattr(event, "context_meta", None)
     return {
-        "perspective": getattr(meta, "perspective", "for") if meta else "for",
+        # P1-198 : camp vide = notre équipe ; « neutral » sans joueuse n'est JAMAIS crédité à notre équipe.
+        # P1-208 : « neutral » AVEC une joueuse de l'effectif (données d'avant P1-207) = notre équipe.
+        "perspective": event_perspective(event),
         "phase": getattr(meta, "phase_tag", "auto") if meta else "auto",
         "quality": getattr(meta, "quality_tag", "") if meta else "",
     }
@@ -91,7 +94,7 @@ def note_tags(event) -> dict:
 
 def _events_for(events, perspective="for"):
     if perspective == "for":
-        return [e for e in events if _meta(e)["perspective"] != "against"]
+        return [e for e in events if _meta(e)["perspective"] == "for"]
     if perspective == "against":
         return [e for e in events if _meta(e)["perspective"] == "against"]
     return list(events)
@@ -353,13 +356,25 @@ def phase_report(events):
     return rows
 
 
+_PERIOD_ALIASES = {"TAB": "SO", "SHOOTOUT": "SO", "PROL": "OT", "PROLONGATION": "OT", "PROLONGATIONS": "OT"}
+
+
+def _period_key(value) -> str:
+    """P2-181 : « 1 », « Q1 », « P1 », « 01 » = même quart-temps (une seule ligne) ; TAB = SO."""
+    raw = str(value).strip().upper()
+    m = re.fullmatch(r"(?:Q|P|QT|PERIOD|PERIODE)?0*([1-9][0-9]?)", raw)
+    if m:
+        return m.group(1)
+    return _PERIOD_ALIASES.get(raw, raw)
+
+
 def period_report(events):
     groups = defaultdict(list)
     untagged = 0
     for e in events:
         period = note_tags(e).get("period")
         if period:
-            groups[str(period).upper()].append(e)
+            groups[_period_key(period)].append(e)
         else:
             untagged += 1
     order = {"1": 1, "Q1": 1, "2": 2, "Q2": 2, "3": 3, "Q3": 3, "4": 4, "Q4": 4, "OT": 5, "SO": 6}
@@ -375,7 +390,8 @@ def possession_report(events):
     for e in candidates:
         pid = note_tags(e).get("possession") or note_tags(e).get("possession_id")
         if pid:
-            groups[(getattr(e, "match_id", None), str(note_tags(e).get("period", "")), str(pid))].append(e)
+            period = note_tags(e).get("period")
+            groups[(getattr(e, "match_id", None), _period_key(period) if period else "", str(pid))].append(e)
     tagged_events = sum(len(v) for v in groups.values())
     if not groups:
         terminal = Counter(e.event_type for e in candidates if e.event_type in TERMINAL_EVENTS)
@@ -516,7 +532,7 @@ def qualitative_findings(events):
             add("neutral", "Écart d'efficacité selon la zone", "Comparer création de l'avantage et qualité du tir, pas seulement la position finale du tireur.", f"{best['label']} {best['efficiency_pct']}% vs {worst['label']} {worst['efficiency_pct']}%")
 
     if not findings:
-        add("neutral", "Échantillon encore à densifier", "Le moteur refuse de produire un diagnostic fort sans volume et contexte suffisants. Continuer le tagging structuré.", f"{len(events)} événements observés")
+        add("neutral", "Échantillon encore à densifier", "Le moteur refuse de produire un diagnostic fort sans volume et contexte suffisants. Continuer le tagging structuré.", f"{len(events)} " + ("événement observé" if len(events) < 2 else "événements observés"))
     return findings[:8]
 
 

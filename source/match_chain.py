@@ -59,6 +59,7 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
     meta: dict[int, dict] = {}
     traj_out, ball_out, ev_out = [], [], []
     offset = 0.0
+    filmed = 0.0
     flips = {}
     parts = []                                    # (étiquette, début, fin) en temps de match
     # R35 : chaque fichier est analysé dans le repère du terrain (lignes de but retrouvées par les plots) ;
@@ -76,6 +77,8 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
     for q in quarters:
         d = Path(q["dir"])
         summ = json.loads((d / "resume.json").read_text(encoding="utf-8")) if (d / "resume.json").exists() else {}
+        if q.get("start_s") is not None:  # P1-601 : début dans le match (parties manquantes avant comptées)
+            offset = max(0.0, _f(q.get("start_s"), offset))
         kx = length / lq.get(q["label"], length)
         t0 = _f(summ.get("debut_s"), 0.0)
         players = {int(r["id"]): r for r in _read(d / "joueuses.csv", ";") if r.get("id")}
@@ -136,9 +139,10 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
                 if e.get(k) in label_to_gid:
                     e[k] = meta[label_to_gid[e[k]]]["joueuse"]
             ev_out.append(e)
-        dq = _f(q.get("duration_s"), 0.0) or _f(summ.get("duree_s"), 0.0)
-        parts.append((q["label"], offset, offset + dq))
-        offset += dq
+        part_s = _f(q.get("duration_s"), 0.0) or _f(summ.get("duree_s"), 0.0)
+        parts.append((q["label"], offset, offset + part_s))
+        offset += part_s
+        filmed += part_s
     rows = sorted(meta.values(), key=lambda m: (m["equipe"], m["numero"] if m["numero"] is not None else 999, m["id"]))
     for m in rows:
         m["temps_presence_s"] = round(m["temps_presence_s"], 1)
@@ -155,7 +159,7 @@ def build(quarters: list[dict], out_dir: Path, team_a: str, team_b: str, length=
         score[g["partie"]][g["equipe"]] += 1
     summary_goals = {"buts_estimes": goals, "score_estime_par_partie": score,
                      "score_estime": {t: sum(1 for g in goals if g["equipe"] == t) for t in (team_a, team_b)}}
-    summary = {"duree_s": round(offset, 1), "debut_s": 0.0, "parties": [q["label"] for q in quarters],
+    summary = {"duree_s": round(filmed, 1), "fin_s": round(offset, 1), "debut_s": 0.0, "parties": [q["label"] for q in quarters],
                **summary_goals,
                "sens_retourne": flips, "joueuses": rows,
                "nb_passes": sum(e.get("type") == "passe" for e in ev_out),

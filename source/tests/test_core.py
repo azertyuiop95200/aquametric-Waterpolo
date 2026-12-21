@@ -12,4 +12,5 @@ def test_health():
 def test_home():
     r=client.get('/')
     assert r.status_code==200
-    assert 'WATER POLO INTELLIGENCE' in r.text
+    assert 'ANALYSE DE WATER-POLO' in r.text
+    assert 'Turn match video into evidence' not in r.text

@@ -139,7 +139,8 @@ def _loss_breakdown(events):
 
 
 def player_deep_metrics(player, events):
-    events = sorted(list(events or []), key=lambda e: float(getattr(e, "second", 0) or 0))
+    from services.event_evidence import verified_events
+    events = sorted(verified_events(events), key=lambda e: float(getattr(e, "second", 0) or 0))
     c = Counter(getattr(e, "event_type", "") for e in events)
     phases = Counter()
     for event in events:
@@ -148,7 +149,8 @@ def player_deep_metrics(player, events):
             phases[phase] += 1
     shots = sum(c[x] for x in SHOT_EVENTS)
     shots_on_target = c["goal"] + c["shot_on_target"]
-    passes_completed = c["pass_complete"] + c["assist"]
+    # P1-205 : passe clé = passe réussie (même définition que ultimate_analytics / performance_intelligence).
+    passes_completed = c["pass_complete"] + c["assist"] + c["key_pass"]
     passes_failed = c["bad_pass"]
     pass_attempts = passes_completed + passes_failed
     losses = c["turnover"] + c["bad_pass"]
@@ -208,7 +210,7 @@ def player_deep_metrics(player, events):
         "saves": c["save"],
         "fouls": c["foul"],
         "exclusions_earned": c["exclusion_earned"],
-        "exclusions_committed": c["exclusion_committed"],
+        "exclusions_committed": c["exclusion_committed"] + c["exclusion"],   # P1-201 : « exclusion » = commise
         "penalties_earned": c["penalty_earned"],
         "penalties_committed": c["penalty_committed"],
         "counterattack_starts": c["counterattack_start"],

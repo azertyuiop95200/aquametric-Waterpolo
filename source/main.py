@@ -7,21 +7,30 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
-from fastapi import FastAPI, Request, Depends, Form, UploadFile, File, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Request, Depends, Form, UploadFile, File, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.gzip import GZipMiddleware
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 
-from db import Base, engine, get_db, SessionLocal
+from db import Base, engine, get_db, SessionLocal, widen_postgres_strings
 from models import (User, Club, Team, Player, Match, Event, AnalysisJob, MediaArtifact, EventContext,
                     OfficialDataSource, OfficialFixture, OfficialStanding, OfficialTeamStat, DataRefreshRun, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate, TrainingSession, TeamSeasonSummary, MatchLibraryItem, LibraryPlayerMatchStat, ScoutingTeam, ScoutingPlayer, RosterUpdateRequest, SourceWatch, TransferSignal, MatchResearchTarget, PlayerIntelligenceProfile, PlayerSourceRecord, PlayerMatchMetric, FranceSquadMembership, PlayerShotObservation)
 from auth import hash_password, verify_password
 from services.ratings import calculate_player_rating
-from services.video import youtube_embed, is_http_url, timestamped_video_url
+from services.video import youtube_embed, is_http_url, normalize_video_url
+from services.event_labels import event_label, phase_label
+from services.rating_labels import install_rating_labels
+from services.limitation_labels import limitations_fr as _limitations_fr  # P3-49
+from services.video_moment import moment_url
+from services.safe_redirect import login_url_for, safe_next
 from services.analysis_stub import baseline_analysis_message
 from services.media import create_screenshot, create_clip, MediaGenerationError, ffmpeg_available
 from services.waterpolo_knowledge import OFFICIAL_REFERENCES, TACTICAL_PHASES, ANALYSIS_DIMENSIONS
@@ -30,16 +39,14 @@ from services.tactical_engine import analyze_match_tactics
 from services.official_data import seed_official_sources, refresh_due_sources, recurring_refresh_loop
 from services.benchmark_matches import BENCHMARK_MATCHES
 from services.vision_baseline import scan_local_video, VisionBaselineError
-from services.scoreboard_ocr import sample_scoreboard_observations, ocr_available
-from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
+from services.scoreboard_ocr import ocr_available
 from services.reporting import build_match_report
-from services.audio_whistle import detect_whistle_candidates, ffmpeg_available as audio_ffmpeg_available
 from services.club_data import ensure_granville_team, seed_library
 from services.scouting_data import seed_scouting
 from services.transfer_watch import seed_transfer_watch
 from services.player_intelligence import seed_player_intelligence, profile_snapshot
 from services.france_intelligence import seed_france_intelligence, france_dashboard
-from services.advanced_metrics import METRIC_GROUPS, event_metric_summary, shot_map_summary
+from services.advanced_metrics import METRIC_GROUPS, shot_map_summary
 from services.tactical_chess import DEFENCE_PLAYBOOK, recommend_counter_plan
 from services.simulation import simulate_matchup, SIM_TEAMS, absence_availability
 from extensions import install_extensions
@@ -70,17 +77,26 @@ EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    task = None
+    from services.media import tune_allocator
+    tune_allocator()  # P1-833 : petit serveur (512 Mo) seulement
+    from analysis_product_routes import UPLOAD_DIR as videos
+    from services.analysis_resume import resume_in_background
+    resume_in_background(videos)  # P1-849 : analyses coupées par l'arrêt du serveur
+    from services.disk_cleanup import clean_loop
+    tasks = [asyncio.create_task(clean_loop(videos))]  # P2-853, P2-854
     if AUTO_REFRESH_OFFICIAL_DATA:
-        task = asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES))
+        tasks.append(asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES)))
     try:
         yield
     finally:
-        if task:
+        for task in tasks:
             task.cancel()
 
 app = FastAPI(title=APP_NAME, lifespan=lifespan)
 install_security(app)
+# P3-64 : pages d'un match masculin accordées au masculin (ajouté AVANT GZip = exécuté sous la compression).
+from services.match_wording_middleware import MatchWordingMiddleware
+app.add_middleware(MatchWordingMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 SESSION_SECRET = os.getenv("SECRET_KEY", "").strip()
 if not SESSION_SECRET:
@@ -97,8 +113,13 @@ app.add_middleware(
 )
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import media_kind_label, media_note_label, media_source_label, run_status_label  # noqa: E402
+templates.env.globals.update(media_kind_label=media_kind_label, media_note_label=media_note_label, media_source_label=media_source_label,
+                             run_status_label=run_status_label)  # P3-65
+install_rating_labels(templates.env)
 
 Base.metadata.create_all(engine)
+widen_postgres_strings(engine)
 install_extensions(app)
 
 
@@ -140,7 +161,7 @@ def current_user(request: Request, db: Session):
 def require_user(request: Request, db: Session):
     user = current_user(request, db)
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -156,42 +177,52 @@ def clean_text(value: str, max_len: int = 160) -> str:
     return (value or "").strip()[:max_len]
 
 
-def save_video_upload(video_file: UploadFile, user_id: int, team_id: int) -> str:
-    original = Path(video_file.filename or "video").name
-    suffix = Path(original).suffix.lower()
-    if suffix not in ALLOWED_VIDEO_EXTENSIONS:
-        raise HTTPException(400, detail=f"Unsupported video format. Allowed: {', '.join(sorted(ALLOWED_VIDEO_EXTENSIONS))}")
-    if video_file.content_type and not (video_file.content_type.startswith("video/") or video_file.content_type == "application/octet-stream"):
-        raise HTTPException(400, detail="The uploaded file is not recognized as a video.")
-
-    safe_name = f"u{user_id}_t{team_id}_{uuid.uuid4().hex}{suffix}"
-    target = UPLOAD_DIR / safe_name
-    total = 0
-    try:
-        with target.open("wb") as out:
-            while True:
-                chunk = video_file.file.read(1024 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, detail=f"Video exceeds the configured {MAX_UPLOAD_MB} MB local limit.")
-                out.write(chunk)
-    except Exception:
-        target.unlink(missing_ok=True)
-        raise
-    finally:
-        video_file.file.close()
-
-    if total == 0:
-        target.unlink(missing_ok=True)
-        raise HTTPException(400, detail="Uploaded video is empty.")
-    return safe_name
-
-
 @app.exception_handler(401)
 def login_required_handler(request: Request, exc: HTTPException):
-    return RedirectResponse(f"/login?next={request.url.path}", status_code=303)
+    # Retour à la page demandée après connexion (chemin local seulement, P1-165).
+    return RedirectResponse(login_url_for(request.url.path, request.url.query), status_code=303)
+
+
+def _form_error_page(request: Request, status_code: int, detail, *, created=None):
+    """P2-252 : un formulaire envoyé par le navigateur reçoit une page lisible, pas du JSON brut.
+
+    P2-724 : ``created`` = {"title", "links": [(url, libellé), …]} quand l'envoi a DÉJÀ créé quelque chose (match +
+    vidéo gardés, seuls les fichiers de stats refusés) : la page ne dit plus « Impossible de continuer » ni « renvoie
+    le formulaire » (renvoyer créerait un second match et renverrait la vidéo) et mène à l'objet créé."""
+    from services.html_errors import back_url, readable_detail
+    with SessionLocal() as db:
+        user = current_user(request, db)
+        return render(request, "form_error.html", status_code=status_code, user=user,
+                      code=status_code, message=readable_detail(detail, status_code), back=back_url(request),
+                      is_post=request.method != "GET", created=created)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def html_aware_http_exception_handler(request: Request, exc: StarletteHTTPException):
+    from services.html_errors import wants_html_page
+    from services.upload_guard import DISK_FULL_MESSAGE, is_disk_full
+    if exc.status_code == 400 and is_disk_full(exc):  # P1-842 : FastAPI disait « error parsing the body »
+        exc = StarletteHTTPException(status_code=507, detail=DISK_FULL_MESSAGE)
+    if exc.status_code >= 400 and wants_html_page(request):
+        return _form_error_page(request, exc.status_code, exc.detail)
+    return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(OSError)
+async def disk_full_handler(request: Request, exc: OSError):
+    """P1-842 : disque plein pendant l'enregistrement d'un fichier = message clair ; autre erreur = 500 inchangée."""
+    from services.upload_guard import DISK_FULL_MESSAGE, is_disk_full
+    if not is_disk_full(exc):
+        raise exc
+    return await html_aware_http_exception_handler(request, StarletteHTTPException(status_code=507, detail=DISK_FULL_MESSAGE))
+
+
+@app.exception_handler(RequestValidationError)
+async def html_aware_validation_handler(request: Request, exc: RequestValidationError):
+    from services.html_errors import wants_html_page
+    if wants_html_page(request):
+        return _form_error_page(request, 422, exc.errors())
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -259,15 +290,27 @@ def register_page(request: Request):
 def register(request: Request, email: str = Form(...), password: str = Form(...), name: str = Form(""), db: Session = Depends(get_db)):
     email = email.strip().lower()
     if not EMAIL_RE.match(email):
-        return render(request, "register.html", error="Enter a valid email address.", status_code=400)
+        return render(request, "register.html", error="Saisis une adresse e-mail valide.", status_code=400)
     if len(password) < 8:
-        return render(request, "register.html", error="Password must contain at least 8 characters.", status_code=400)
+        return render(request, "register.html", error="Le mot de passe doit contenir au moins 8 caractères.", status_code=400)
     if db.scalar(select(User).where(User.email == email)):
-        return render(request, "register.html", error="Email already registered.", status_code=400)
+        return render(request, "register.html", error="Cette adresse e-mail a déjà un compte : connecte-toi.", status_code=400)
     user = User(email=email, password_hash=hash_password(password), name=clean_text(name, 120))
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        # P1-354 : deux envois SIMULTANÉS (double clic) passaient tous deux la vérification ci-dessus pendant le
+        # hachage du mot de passe → erreur 500 pour le second. Le navigateur affiche la réponse du dernier envoi :
+        # même e-mail et même mot de passe = même personne, on la connecte au compte que l'autre envoi vient de créer.
+        db.rollback()
+        user = db.scalar(select(User).where(User.email == email))
+        if user is None:
+            raise
+        if not verify_password(password, user.password_hash):
+            return render(request, "register.html", error="Cette adresse e-mail a déjà un compte : connecte-toi.", status_code=400)
+    else:
+        db.refresh(user)
     request.session.clear()
     request.session["user_id"] = user.id
     return RedirectResponse("/dashboard", status_code=303)
@@ -275,17 +318,26 @@ def register(request: Request, email: str = Form(...), password: str = Form(...)
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
-    return render(request, "login.html")
+    return render(request, "login.html", next_url=safe_next(request.query_params.get("next"), default=""))
 
 
 @app.post("/login")
-def login(request: Request, email: str = Form(...), password: str = Form(...), db: Session = Depends(get_db)):
+def login(request: Request, email: str = Form(...), password: str = Form(...), next: str = Form(""), db: Session = Depends(get_db)):
+    next_url = safe_next(next or request.query_params.get("next"), default="")
+    from services import login_throttle  # P1-841 : limite par compte, l'adresse IP pouvant être falsifiée
+    wait = login_throttle.wait_seconds(email)
+    if wait:
+        minutes = (wait + 59) // 60
+        return render(request, "login.html", next_url=next_url, status_code=429,
+                      error=f"Trop de tentatives échouées pour ce compte : réessaie dans {minutes} minute{'s' if minutes > 1 else ''}.")
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
     if not user or not verify_password(password, user.password_hash):
-        return render(request, "login.html", error="Invalid credentials.", status_code=400)
+        login_throttle.record_failure(email)
+        return render(request, "login.html", error="Adresse e-mail ou mot de passe incorrect.", next_url=next_url, status_code=400)
+    login_throttle.clear(email)
     request.session.clear()
     request.session["user_id"] = user.id
-    return RedirectResponse("/dashboard", status_code=303)
+    return RedirectResponse(next_url or "/dashboard", status_code=303)
 
 
 @app.post("/logout")
@@ -301,14 +353,14 @@ def guest(request: Request):
 
 @app.post("/guest", response_class=HTMLResponse)
 def guest_analyze(request: Request, video_url: str = Form("")):
-    video_url = video_url.strip()
+    video_url = normalize_video_url(video_url)  # « youtu.be/… » sans https:// accepté comme à l'import (P2-56)
     if video_url and not is_http_url(video_url):
-        return render(request, "guest.html", demo=None, error="Only http/https video links are supported.", status_code=400)
+        return render(request, "guest.html", demo=None, error="Seuls les liens vidéo http/https sont acceptés.", status_code=400)
     embed = youtube_embed(video_url)
     demo = {
         "video_url": video_url,
         "embed": embed,
-        "message": "Guest mode is ephemeral. No sports statistics are invented without an AI model or verified tagging.",
+        "message": "Mode invité éphémère : aucune statistique sportive n’est inventée sans modèle d’IA ou codage vérifié.",
     }
     return render(request, "guest.html", demo=demo)
 
@@ -322,7 +374,9 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     team_count = db.scalar(select(func.count(Team.id)).where(Team.owner_id == user.id))
     sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.id)).all()
     structured_records = sum(s.records_count for s in sources)
-    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count)
+    coded, _boxes = _coded_counts(db, [m.id for m in matches])  # P2-229 : actions codées visibles dans « Reprendre »
+    scores = _coded_scores(db, matches, coded, _boxes)  # P2-254 : score codé dans « Reprendre »
+    return render(request, "dashboard.html", user=user, teams=teams, matches=matches, sources=sources, structured_records=structured_records, match_count=match_count, team_count=team_count, coded=coded, boxes=_boxes, scores=scores, sheets=_team_sheet_ids(db, [m.id for m in matches]))  # P3-80 : feuille de totaux
 
 
 @app.get("/teams", response_class=HTMLResponse)
@@ -352,7 +406,7 @@ def create_club(
     division = clean_text(division, 120)
     category = category if category in {"Women", "Men", "Mixed/Other"} else "Mixed/Other"
     if not name or not country:
-        raise HTTPException(400, detail="Club name and country are required.")
+        raise HTTPException(400, detail="Indiquer le nom du club et le pays.")
     existing = db.scalar(
         select(Club).where(
             Club.name == name,
@@ -371,13 +425,21 @@ def create_club(
 @app.post("/teams")
 def create_team(request: Request, name: str = Form(...), club_id: int = Form(...), category: str = Form("Women"), db: Session = Depends(get_db)):
     user = require_user(request, db)
-    club = db.get(Club, club_id)
+    from security import sql_id_in_range  # P1-584 : identifiant hors plage = club introuvable, pas une erreur 500
+    club = db.get(Club, club_id) if sql_id_in_range(club_id) else None
     if not club or (club.owner_id is not None and club.owner_id != user.id):
-        raise HTTPException(400, detail="Selected club does not exist or is not available.")
+        raise HTTPException(400, detail="Le club choisi n’existe pas ou n’est pas accessible.")
     name = clean_text(name)
     if not name:
-        raise HTTPException(400, detail="Team name is required.")
+        raise HTTPException(400, detail="Indiquer le nom de l’équipe.")
     category = category if category in {"Women", "Men", "Mixed/Other"} else "Mixed/Other"
+    # P2-338 : un double envoi (ou un 2ᵉ clic) ne crée pas une 2ᵉ équipe identique (même club, nom, catégorie)
+    # P3 (passage 232) : comparaison casefold en Python — lower() SQLite ne connaît que l'ASCII (« ÉQUIPE » ≠ « équipe »)
+    existing = next((t for t in db.scalars(select(Team).where(Team.owner_id == user.id, Team.club_id == club_id,
+                                                               Team.category == category)).all()
+                     if (t.name or "").strip().casefold() == name.casefold()), None)
+    if existing:
+        return RedirectResponse(f"/teams/{existing.id}", status_code=303)
     db.add(Team(name=name, club_id=club_id, owner_id=user.id, category=category))
     db.commit()
     return RedirectResponse("/teams", status_code=303)
@@ -389,7 +451,68 @@ def team_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
     team = db.get(Team, team_id)
     if not team or team.owner_id != user.id:
         raise HTTPException(404)
-    return render(request, "team_detail.html", user=user, team=team)
+    try:  # P2-265 : joueuses lues dans les matchs codés / importés, absentes de l'effectif
+        from services.player_coded_stats import team_coded_roster
+        coded_roster = team_coded_roster(db, team, user.id)
+    except Exception:
+        coded_roster = None
+    team_matches = db.scalars(select(Match).where(Match.owner_id == user.id, Match.team_id == team.id)
+                              .order_by(Match.id.desc()).limit(30)).all()
+    coded, boxes = _coded_counts(db, [m.id for m in team_matches])
+    scores = _coded_scores(db, team_matches, coded, boxes)
+    sheets = _team_sheet_ids(db, [m.id for m in team_matches])  # P2-510 : colonne « Statistiques »
+    try:  # P2-270 : cumul des statistiques codées / importées de l'équipe
+        from services.team_season_stats import team_season_stats
+        season = team_season_stats(db, team, user.id, scores)
+    except Exception:
+        season = None
+    try:  # P2-271 : cumul par joueuse de l'effectif (mêmes règles que la fiche joueuse)
+        from services.player_coded_stats import team_roster_totals
+        roster_totals = team_roster_totals(db, team, user.id) if team.players else None
+    except Exception:
+        roster_totals = None
+    return render(request, "team_detail.html", user=user, team=team, coded_roster=coded_roster, season=season,
+                  roster_totals=roster_totals,
+                  team_matches=team_matches, coded=coded, boxes=boxes, scores=scores, sheets=sheets,
+                  record=_team_record(team, team_matches, scores))
+
+
+def _team_record(team, matches, scores):
+    """P2-266 : bilan V / N / D et buts pour / contre de l'équipe d'après les scores codés ou importés.
+
+    Seuls les matchs dont les deux scores sont connus (entiers) et dont l'équipe est reconnue d'un côté du codage
+    comptent ; les autres sont dénombrés à part (« non comptés »), jamais supposés."""
+    from services.club_names import team_side
+    rec = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "skipped": 0, "partial": 0, "one_team": 0}
+    for m in matches:
+        sc = scores.get(m.id)
+        if not sc:
+            continue
+        if sc.get("missing_periods"):  # P2-267 : codage arrêté avant la fin -> score partiel, hors bilan
+            rec["partial"] += 1
+            continue
+        if sc.get("silent_teams"):  # P1-318 : une équipe sans aucune action codée -> son « 0 » n'est pas mesuré
+            rec["one_team"] += 1
+            continue
+        a, b = str(sc.get("a") or ""), str(sc.get("b") or "")
+        if not (a.isdigit() and b.isdigit()):  # « ? » = score d'une équipe inconnu (codage partiel)
+            rec["skipped"] += 1
+            continue
+        a, b = int(a), int(b)
+        # P1-461 : même règle que le cumul et les fiches joueuses (adversaire reconnu, homonymes du même club)
+        side = team_side(sc.get("name_a"), sc.get("name_b"), team.name, getattr(m, "opponent", None))
+        if side == "A":
+            gf, ga = a, b
+        elif side == "B":
+            gf, ga = b, a
+        else:
+            rec["skipped"] += 1
+            continue
+        rec["played"] += 1
+        rec["gf"] += gf
+        rec["ga"] += ga
+        rec["won" if gf > ga else "drawn" if gf == ga else "lost"] += 1
+    return rec
 
 
 @app.post("/teams/{team_id}/players")
@@ -400,17 +523,166 @@ def add_player(team_id: int, request: Request, name: str = Form(...), cap_number
         raise HTTPException(404)
     name = clean_text(name)
     if not name:
-        raise HTTPException(400, detail="Player name is required.")
+        raise HTTPException(400, detail="Indiquer le nom de la joueuse.")
     cap = None
     if cap_number.strip():
         if not cap_number.strip().isdigit():
-            raise HTTPException(400, detail="Cap number must be numeric.")
+            raise HTTPException(400, detail="Le numéro de bonnet doit être un nombre.")
         cap = int(cap_number)
         if cap < 0 or cap > 99:
-            raise HTTPException(400, detail="Cap number must be between 0 and 99.")
-    db.add(Player(team_id=team.id, name=name, cap_number=cap))
-    db.commit()
+            raise HTTPException(400, detail="Le numéro de bonnet doit être compris entre 0 et 99.")
+    # P2-338 : même joueuse (nom + bonnet) déjà dans l'effectif → pas de doublon (ses statistiques seraient
+    # partagées entre deux fiches)
+    same = select(Player).where(Player.team_id == team.id,
+                                Player.cap_number.is_(None) if cap is None else Player.cap_number == cap)
+    # P2-473 : « DUPONT Marie » = « Marie Dupont » (ordre des mots, casse, accents ignorés)
+    from services.player_coded_stats import _norm as _player_key
+    if not any(_player_key(p.name) == _player_key(name) for p in db.scalars(same).all()):
+        db.add(Player(team_id=team.id, name=name, cap_number=cap))
+        db.commit()
     return RedirectResponse(f"/teams/{team_id}", status_code=303)
+
+
+def _owned_team(team_id: int, request: Request, db: Session):
+    user = require_user(request, db)
+    team = db.get(Team, team_id)
+    if not team or team.owner_id != user.id:
+        raise HTTPException(404)
+    return user, team
+
+
+def _team_blockers(db: Session, team: Team) -> dict:
+    """P2-342 : ce qui empêche de supprimer une équipe sans perdre de données (matchs, séances, saisons…, puis
+    actions / évaluations attribuées à ses joueuses)."""
+    from db import Base
+    rows = 0
+    for tbl in Base.metadata.tables.values():
+        if tbl.name == "players":
+            continue
+        for fk in tbl.foreign_keys:
+            if fk.column.table.name == "teams" and fk.column.name == "id":
+                rows += db.scalar(select(func.count()).select_from(tbl).where(fk.parent == team.id)) or 0
+    matches = db.scalar(select(func.count(Match.id)).where(Match.team_id == team.id)) or 0
+    player_refs = sum(_player_references(db, p.id) for p in team.players)
+    return {"matches": matches, "other": rows - matches, "player_refs": player_refs,
+            "blocked": bool(rows or player_refs)}
+
+
+@app.get("/teams/{team_id}/modifier", response_class=HTMLResponse)
+def team_edit_page(team_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-342 : corriger le nom d'une équipe, ou la supprimer si rien ne s'y rattache."""
+    user, team = _owned_team(team_id, request, db)
+    return render(request, "team_edit.html", user=user, team=team, blockers=_team_blockers(db, team))
+
+
+@app.post("/teams/{team_id}/modifier")
+def team_edit_save(team_id: int, request: Request, name: str = Form(""), db: Session = Depends(get_db)):
+    """P2-342 : nom seulement — la catégorie fixe le bassin des matchs déjà analysés. Un nom déjà porté par une autre
+    équipe du même club et de la même catégorie est refusé (deux équipes indiscernables)."""
+    user, team = _owned_team(team_id, request, db)
+    name = clean_text(name)
+    if not name:
+        raise HTTPException(400, detail="Indiquer le nom de l’équipe.")
+    siblings = db.scalars(select(Team).where(Team.owner_id == user.id, Team.id != team.id,
+                                             Team.club_id == team.club_id, Team.category == team.category)).all()
+    if any((t.name or "").strip().casefold() == name.casefold() for t in siblings):  # SQLite lower() : ASCII seul
+        raise HTTPException(409, detail="Une autre de vos équipes de ce club et de cette catégorie porte déjà ce nom.")
+    team.name = name
+    db.commit()
+    return RedirectResponse(f"/teams/{team.id}?equipe_modifiee=1", status_code=303)
+
+
+@app.post("/teams/{team_id}/supprimer")
+def team_delete(team_id: int, request: Request, confirmation: str = Form(""), db: Session = Depends(get_db)):
+    """P2-342 : supprime une équipe créée par erreur et son effectif. Refusé (409) tant qu'un match, une séance, une
+    saison… s'y rattache ou que des actions sont attribuées à une de ses joueuses (supprimer d'abord les matchs)."""
+    _user, team = _owned_team(team_id, request, db)
+    if (confirmation or "").strip().lower() != "supprimer":
+        raise HTTPException(400, detail="Confirmation manquante : l’équipe n’a pas été supprimée.")
+    b = _team_blockers(db, team)
+    if b["blocked"]:
+        raise HTTPException(409, detail=f"L’équipe {team.name} est encore utilisée ({b['matches']} match(s), "
+                                        f"{b['other']} autre(s) donnée(s), {b['player_refs']} action(s) de joueuses) : "
+                                        "supprimez d’abord ses matchs.")
+    for p in list(team.players):
+        db.delete(p)
+    db.delete(team)
+    db.commit()
+    return RedirectResponse("/teams?equipe_supprimee=1", status_code=303)
+
+
+def _owned_player(player_id: int, request: Request, db: Session):
+    user = require_user(request, db)
+    player = db.get(Player, player_id)
+    if not player or player.team is None or player.team.owner_id != user.id:
+        raise HTTPException(404)
+    return user, player
+
+
+def _player_references(db: Session, player_id: int) -> int:
+    """P2-341 : nombre de lignes (toutes tables) qui pointent sur cette joueuse (clé étrangère ``players.id``)."""
+    from db import Base
+    total = 0
+    for tbl in Base.metadata.tables.values():
+        for fk in tbl.foreign_keys:
+            if fk.column.table.name == "players" and fk.column.name == "id":
+                total += db.scalar(select(func.count()).select_from(tbl).where(fk.parent == player_id)) or 0
+    return total
+
+
+@app.get("/players/{player_id}/modifier", response_class=HTMLResponse)
+def player_edit_page(player_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-341 : corriger le nom ou le numéro de bonnet d'une joueuse, ou la retirer de l'effectif."""
+    user, player = _owned_player(player_id, request, db)
+    return render(request, "player_edit.html", user=user, player=player,
+                  references=_player_references(db, player.id))
+
+
+@app.post("/players/{player_id}/modifier")
+def player_edit_save(player_id: int, request: Request, name: str = Form(""), cap_number: str = Form(""),
+                     db: Session = Depends(get_db)):
+    """P2-341 : le bonnet de l'effectif sert au rapprochement des statistiques codées / importées : une faute de
+    bonnet attribuait les actions d'une autre joueuse. Un bonnet déjà porté par une autre joueuse de l'équipe est
+    refusé (rapprochement ambigu)."""
+    _user, player = _owned_player(player_id, request, db)
+    name = clean_text(name)
+    if not name:
+        raise HTTPException(400, detail="Indiquer le nom de la joueuse.")
+    cap = None
+    raw = (cap_number or "").strip()
+    if raw:
+        if not raw.isdigit():
+            raise HTTPException(400, detail="Le numéro de bonnet doit être un nombre.")
+        cap = int(raw)
+        if cap > 99:
+            raise HTTPException(400, detail="Le numéro de bonnet doit être compris entre 0 et 99.")
+        other = db.scalar(select(Player).where(Player.team_id == player.team_id, Player.id != player.id,
+                                               Player.cap_number == cap))
+        if other is not None:
+            raise HTTPException(409, detail=f"Le bonnet n° {cap} est déjà celui de {other.name} dans cette équipe : "
+                                            "changez d’abord son numéro (les statistiques sont rapprochées par le bonnet).")
+    player.name = name
+    player.cap_number = cap
+    db.commit()
+    return RedirectResponse(f"/teams/{player.team_id}?joueuse_modifiee=1", status_code=303)
+
+
+@app.post("/players/{player_id}/supprimer")
+def player_delete(player_id: int, request: Request, confirmation: str = Form(""), db: Session = Depends(get_db)):
+    """P2-341 : retirer une joueuse ajoutée par erreur. Refusé (409) si des actions saisies ou des évaluations lui sont
+    attribuées : les supprimer effacerait des statistiques (les statistiques codées / importées, rapprochées par le
+    bonnet, ne dépendent pas de la fiche et restent dans les matchs)."""
+    _user, player = _owned_player(player_id, request, db)
+    if (confirmation or "").strip().lower() != "supprimer":
+        raise HTTPException(400, detail="Confirmation manquante : la joueuse n’a pas été retirée.")
+    refs = _player_references(db, player.id)
+    if refs:
+        raise HTTPException(409, detail=f"{refs} action(s) ou évaluation(s) sont attribuées à {player.name} : "
+                                        "elle reste dans l’effectif (corrigez plutôt son nom ou son bonnet).")
+    team_id = player.team_id
+    db.delete(player)
+    db.commit()
+    return RedirectResponse(f"/teams/{team_id}?joueuse_retiree=1", status_code=303)
 
 
 @app.get("/players", response_class=HTMLResponse)
@@ -438,67 +710,91 @@ def player_detail(player_id: int, request: Request, db: Session = Depends(get_db
     from services.video_action_report import automatic_player_history, AUTO_LABELS
     return render(request, "player_detail.html", user=user, player=player, events=events, rating=rating, confidence=confidence, evidence=evidence,
                   player_statistics=player_statistics(events), measurement_labels=LABELS,
-                  automatic_player_history=automatic_player_history(db, player, user.id), automatic_labels=AUTO_LABELS)
+                  automatic_player_history=automatic_player_history(db, player, user.id), automatic_labels=AUTO_LABELS,
+                  coded_history=_player_coded_history(db, player, user.id))
+
+
+def _player_coded_history(db, player, owner_id):
+    """P2-264 : statistiques codées / importées de la joueuse, match par match (fiche joueuse)."""
+    try:
+        from services.player_coded_stats import player_coded_history
+        return player_coded_history(db, player, owner_id)
+    except Exception:
+        return None
 
 
 @app.get("/matches", response_class=HTMLResponse)
 def matches_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
     matches = db.scalars(select(Match).where(Match.owner_id == user.id).order_by(Match.id.desc())).all()
-    return render(request, "matches.html", user=user, matches=matches)
+    # P2-227 : la liste disait seulement « Sans vidéo » pour un match créé depuis des fichiers de stats (codage invisible).
+    coded, boxes = _coded_counts(db, [m.id for m in matches])
+    scores = _coded_scores(db, matches, coded, boxes)
+    # P2-289 : deux équipes du même nom (ex. « Club A » femmes et hommes, P1-334) : la catégorie est écrite à côté du
+    # nom, sinon les deux lignes de la liste sont indiscernables.
+    by_name = {}
+    for m in matches:
+        if m.team is not None:
+            by_name.setdefault((m.team.name or "").strip().casefold(), set()).add(m.team.id)
+    homonyms = {name for name, ids in by_name.items() if len(ids) > 1}
+    return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes, scores=scores,
+                  homonyms=homonyms, sheets=_team_sheet_ids(db, [m.id for m in matches]))
 
 
-@app.get("/matches/new", response_class=HTMLResponse)
-def new_match_page(request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    teams = db.scalars(select(Team).where(Team.owner_id == user.id).order_by(Team.name)).all()
-    return render(request, "match_new.html", user=user, teams=teams, max_upload_mb=MAX_UPLOAD_MB,
-                  local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1")
+def _team_sheet_ids(db, ids):
+    """P2-512 : ids des matchs ayant un tableau de totaux par équipe importé (colonne « Statistiques » des listes)."""
+    if not ids:
+        return set()
+    try:
+        from match_stats_models import MatchTeamSheet
+        return set(db.scalars(select(MatchTeamSheet.match_id).where(MatchTeamSheet.match_id.in_(list(ids)))))
+    except Exception:
+        return set()
 
 
-@app.post("/matches")
-def create_match(
-    request: Request,
-    team_id: int = Form(...),
-    opponent: str = Form(...),
-    competition: str = Form(""),
-    match_date: str = Form(""),
-    video_url: str = Form(""),
-    video_file: UploadFile | None = File(None),
-    db: Session = Depends(get_db),
-):
-    user = require_user(request, db)
-    team = db.get(Team, team_id)
-    if not team or team.owner_id != user.id:
-        raise HTTPException(404)
-    opponent = clean_text(opponent)
-    if not opponent:
-        raise HTTPException(400, detail="Opponent is required.")
-    video_url = video_url.strip()
-    if video_url and not is_http_url(video_url):
-        raise HTTPException(400, detail="Only http/https video links are supported.")
+def _coded_scores(db, matches, coded, boxes):
+    """P2-254 : {match_id: score codé} pour les listes de matchs (« Vos matchs », « Reprendre une analyse »).
 
-    video_source, video_path = "none", ""
-    if video_file and video_file.filename:
-        video_path = save_video_upload(video_file, user.id, team_id)
-        video_source = "upload"
-    elif video_url:
-        video_source = "youtube" if youtube_embed(video_url) else "url"
+    Sans lui, la liste ne donnait jamais le résultat d'un match codé ou importé depuis des fichiers de stats. Même source
+    et mêmes règles que le bandeau du rapport (``coded_stats_notice`` : buts codés, inconnu = « ? », jamais 0) ; rien
+    pour un match sans codage ni feuille de totaux, ni quand les deux scores sont inconnus. ``same_order`` : les équipes
+    du codage sont celles des colonnes Équipe / Adversaire (sinon les noms sont écrits avec le score).
+    """
+    from services.coded_stats_notice import coded_stats_notice
+    out = {}
+    sheets = _team_sheet_ids(db, [m.id for m in matches])  # P2-508 : tableau de totaux par équipe importé seul
+    for m in matches:
+        if not ((coded or {}).get(m.id) or (boxes or {}).get(m.id) or m.id in sheets):
+            continue
+        try:
+            notice = coded_stats_notice(db, m)
+        except Exception:
+            notice = None
+        if not notice or (notice["score_a"] == "?" and notice["score_b"] == "?"):
+            continue
+        team_name = (getattr(m.team, "name", "") or "").strip().casefold()
+        same = (notice["name_a"].strip().casefold() == team_name
+                and notice["name_b"].strip().casefold() == (m.opponent or "").strip().casefold())
+        out[m.id] = {"a": notice["score_a"], "b": notice["score_b"], "name_a": notice["name_a"],
+                     "name_b": notice["name_b"], "same_order": same,
+                     "missing_periods": notice.get("missing_periods") or [],
+                     "silent_teams": notice.get("silent_teams") or []}
+    return out
 
-    match = Match(
-        owner_id=user.id,
-        team_id=team.id,
-        opponent=opponent,
-        competition=clean_text(competition),
-        match_date=clean_text(match_date, 32),
-        video_source=video_source,
-        video_url=video_url,
-        video_path=video_path,
-    )
-    db.add(match)
-    db.commit()
-    db.refresh(match)
-    return RedirectResponse(f"/matches/{match.id}", status_code=303)
+
+def _coded_counts(db, ids):
+    """P2-227 : {match_id: actions codées}, {match_id: joueuses de la feuille de totaux} en deux requêtes groupées."""
+    if not ids:
+        return {}, {}
+    try:
+        from match_stats_models import MatchBoxScore, MatchStatCoding
+        coded = {mid: int(n or 0) for mid, n in db.execute(
+            select(MatchStatCoding.match_id, MatchStatCoding.event_count).where(MatchStatCoding.match_id.in_(ids)))}
+        boxes = {mid: int(n or 0) for mid, n in db.execute(
+            select(MatchBoxScore.match_id, MatchBoxScore.player_count).where(MatchBoxScore.match_id.in_(ids)))}
+    except Exception:
+        return {}, {}
+    return coded, boxes
 
 
 @app.get("/matches/{match_id}/video")
@@ -536,6 +832,8 @@ def match_detail(match_id: int, request: Request, db: Session = Depends(get_db))
         embed=youtube_embed(match.video_url),
         job=job,
         event_types=EVENT_TYPES,
+        event_label=event_label,
+        phase_label=phase_label,
         media_artifacts=sorted(match.media_artifacts, key=lambda a: a.created_at, reverse=True),
         ffmpeg_ready=ffmpeg_available(),
         tactical_report=analyze_match_tactics(match),
@@ -543,7 +841,25 @@ def match_detail(match_id: int, request: Request, db: Session = Depends(get_db))
         perspectives=PERSPECTIVES,
         latest_vision=db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc())),
         youtube_parts=_match_youtube_parts(db, match),
+        video_parts=_match_file_parts(match),
+        coded_notice=_coded_notice(db, match),
     )
+
+
+def _match_file_parts(match: Match) -> list[dict]:
+    """P2-250 : fichiers d'origine d'une vidéo importée en plusieurs parties (les liens « ▶ » des rapports arrivent
+    ici avec ``#t=`` = instant de la vidéo assemblée) ; [] pour un seul fichier. Jamais bloquant."""
+    try:
+        from analysis_result_clean_v2 import _video_parts
+        parts = _video_parts(match)
+        return parts if len(parts) >= 2 else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _coded_notice(db: Session, match: Match):
+    from services.coded_stats_notice import coded_stats_notice
+    return coded_stats_notice(db, match)
 
 
 def _match_youtube_parts(db: Session, match: Match) -> list[dict]:
@@ -575,6 +891,10 @@ def match_vision(match_id: int, request: Request, db: Session = Depends(get_db))
         except Exception: interesting_moments = []
         try: scoreboard_candidates = json.loads(analysis.scoreboard_candidates_json or "[]")
         except Exception: scoreboard_candidates = []
+        if not isinstance(scoreboard_candidates, list):
+            scoreboard_candidates = []
+        scoreboard_candidates = [c for c in scoreboard_candidates if isinstance(c, dict)
+                                 and all(isinstance(c.get(k), (int, float)) for k in ("x", "y", "score"))]
         try: limitations = json.loads(analysis.limitations_json or "[]")
         except Exception: limitations = []
     return render(request, "vision.html", user=user, match=match, analysis=analysis, samples=samples,
@@ -596,7 +916,7 @@ def run_vision_scan(match_id: int, request: Request, db: Session = Depends(get_d
         return RedirectResponse(f"/matches/{match_id}/vision", status_code=303)
     source_path = UPLOAD_DIR / Path(match.video_path).name
     if not source_path.exists():
-        raise HTTPException(404, detail="Uploaded video file is missing.")
+        raise HTTPException(404, detail="Fichier vidéo importé absent : importer à nouveau la vidéo.")
     try:
         result = scan_local_video(source_path, EVIDENCE_DIR)
     except VisionBaselineError as exc:
@@ -647,10 +967,10 @@ def vision_review_pack(match_id: int, request: Request, db: Session = Depends(ge
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if match.video_source != "upload" or not match.video_path:
-        raise HTTPException(400, detail="Review media can only be generated from an owned/uploaded video.")
+        raise HTTPException(400, detail="Les images et extraits ne peuvent être produits que depuis une vidéo importée (fichier).")
     analysis = db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc()))
     if not analysis:
-        raise HTTPException(400, detail="Run the visual baseline first.")
+        raise HTTPException(400, detail="Lancer d’abord l’analyse visuelle de base.")
     try: moments = json.loads(analysis.interesting_moments_json or "[]")
     except Exception: moments = []
     source_path = UPLOAD_DIR / Path(match.video_path).name
@@ -692,18 +1012,18 @@ def create_evidence(
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if artifact_type not in {"screenshot", "clip", "bookmark"}:
-        raise HTTPException(400, detail="Unsupported evidence type.")
+        raise HTTPException(400, detail="Type de preuve non pris en charge.")
     if analysis_type not in {"action", "tactic", "technique", "referee", "transition"}:
-        raise HTTPException(400, detail="Unsupported analysis category.")
+        raise HTTPException(400, detail="Catégorie d’analyse non prise en charge.")
     if second < 0 or second > 12 * 60 * 60:
-        raise HTTPException(400, detail="Evidence time is outside the supported range.")
+        raise HTTPException(400, detail="Instant de la preuve hors de la durée acceptée.")
     linked_event = None
     if event_id:
         if not event_id.isdigit():
-            raise HTTPException(400, detail="Invalid linked event.")
+            raise HTTPException(400, detail="Action liée invalide.")
         linked_event = db.get(Event, int(event_id))
         if not linked_event or linked_event.match_id != match.id:
-            raise HTTPException(400, detail="Linked event does not belong to this match.")
+            raise HTTPException(400, detail="L'événement lié n'appartient pas à ce match.")
 
     artifact = MediaArtifact(
         match_id=match.id,
@@ -722,7 +1042,7 @@ def create_evidence(
     if match.video_source == "upload" and match.video_path:
         video_path = UPLOAD_DIR / Path(match.video_path).name
         if not video_path.exists():
-            raise HTTPException(404, detail="Source video file is missing.")
+            raise HTTPException(404, detail="Fichier vidéo source absent : importer à nouveau la vidéo.")
         try:
             if artifact_type == "screenshot":
                 generated = create_screenshot(video_path, EVIDENCE_DIR, second)
@@ -731,7 +1051,7 @@ def create_evidence(
             else:
                 generated = None
         except MediaGenerationError as exc:
-            raise HTTPException(422, detail=f"Media extraction failed: {exc}")
+            raise HTTPException(422, detail=f"Échec de l'extraction du média : {exc}")
         if generated:
             artifact.file_path = generated.filename
             artifact.mime_type = generated.mime_type
@@ -744,10 +1064,10 @@ def create_evidence(
         # For third-party/YouTube sources we create a timestamp bookmark only.
         # The server does not download or copy third-party video.
         artifact.artifact_type = "bookmark"
-        artifact.external_url = timestamped_video_url(match.video_url, second)
+        artifact.external_url = moment_url(match, second)
         artifact.is_downloadable = False
     else:
-        raise HTTPException(400, detail="This match has no video source.")
+        raise HTTPException(400, detail="Ce match n’a pas de vidéo.")
 
     db.add(artifact)
     db.commit()
@@ -766,7 +1086,7 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if not (match.video_path or match.video_url):
-        raise HTTPException(400, detail="This match has no video source.")
+        raise HTTPException(400, detail="Ce match n’a pas de vidéo.")
 
     interesting = {
         "goal": ("action", "Goal sequence"),
@@ -785,6 +1105,9 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
         if event.id in existing_event_ids or event.event_type not in interesting:
             continue
         analysis_type, title = interesting[event.event_type]
+        if str(getattr(event, "confidence", "CONFIRMED") or "").upper() not in {"CONFIRMED", "VERIFIED"}:
+            # Un événement non confirmé reste un candidat jusque dans le titre du signet (P1-119).
+            title = f"Candidat à vérifier — {title}"
         artifact = MediaArtifact(
             match_id=match.id, event_id=event.id, artifact_type="bookmark",
             analysis_type=analysis_type, title=title, note=event.note or "",
@@ -805,7 +1128,7 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
             artifact.start_second = generated.start_second
             artifact.end_second = generated.end_second
         else:
-            artifact.external_url = timestamped_video_url(match.video_url, event.second)
+            artifact.external_url = moment_url(match, event.second)
         db.add(artifact)
         created += 1
     db.commit()
@@ -833,7 +1156,7 @@ def download_evidence(match_id: int, artifact_id: int, request: Request, db: Ses
     if not match or match.owner_id != user.id or not artifact or artifact.match_id != match.id:
         raise HTTPException(404)
     if not artifact.is_downloadable or not artifact.file_path:
-        raise HTTPException(403, detail="Downloading is disabled for this study media.")
+        raise HTTPException(403, detail="Le téléchargement est désactivé pour ce média d’étude.")
     path = EVIDENCE_DIR / Path(artifact.file_path).name
     if not path.exists():
         raise HTTPException(404)
@@ -857,23 +1180,32 @@ def add_event(
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if event_type not in EVENT_TYPES:
-        raise HTTPException(400, detail="Unsupported event type.")
+        raise HTTPException(400, detail="Type d’action non pris en charge.")
     if second < 0 or second > 12 * 60 * 60:
-        raise HTTPException(400, detail="Event time is outside the supported range.")
+        raise HTTPException(400, detail="Instant de l’action hors de la durée acceptée.")
 
     pid = None
     if player_id:
         if not player_id.isdigit():
-            raise HTTPException(400, detail="Invalid player.")
+            raise HTTPException(400, detail="Joueuse invalide.")
         player = db.get(Player, int(player_id))
         if not player or player.team_id != match.team_id:
-            raise HTTPException(400, detail="Player does not belong to this match team.")
+            raise HTTPException(400, detail="Cette joueuse n'appartient pas à l'équipe de ce match.")
         pid = player.id
 
     if perspective not in PERSPECTIVES:
         perspective = "neutral"
     if phase_tag not in PHASE_TAGS:
         phase_tag = "auto"
+    # P1-206 : une joueuse de NOTRE effectif au camp « adversaire » serait créditée à sa fiche tout en comptant pour
+    # l'adversaire dans les statistiques d'équipe (et un « but encaissé » gonflerait les buts encaissés adverses).
+    if pid and perspective == "against":
+        raise HTTPException(400, detail="Une joueuse de notre effectif ne peut pas être saisie au camp « Adversaire » : choisissez « Notre équipe », ou laissez la joueuse vide pour une action adverse.")
+    # P1-207 : une joueuse de notre effectif est de notre camp par définition ; « Neutre / incertain » l'écarterait
+    # des statistiques d'équipe et de sa ligne dans l'espace d'analyse (filtre « Notre équipe ») tout en la créditant
+    # sur sa fiche joueuse → chiffres contradictoires. On enregistre donc « Notre équipe ».
+    if pid and perspective == "neutral":
+        perspective = "for"
     event = Event(
         match_id=match.id,
         player_id=pid,
@@ -890,22 +1222,6 @@ def add_event(
     return RedirectResponse(f"/matches/{match_id}", status_code=303)
 
 
-@app.post("/matches/{match_id}/analysis/start")
-def start_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    match = db.get(Match, match_id)
-    if not match or match.owner_id != user.id:
-        raise HTTPException(404)
-    msg = baseline_analysis_message(match)
-    status = "ai_worker_not_connected" if (match.video_url or match.video_path) else "no_video"
-    job = AnalysisJob(match_id=match.id, stage="waiting_for_ai", progress=0, status=status, message=msg)
-    match.status = status
-    db.add(job)
-    db.commit()
-    return RedirectResponse(f"/matches/{match_id}", status_code=303)
-
-
-
 @app.get("/calendar", response_class=HTMLResponse)
 def calendar_page(request: Request, db: Session = Depends(get_db)):
     user = require_user(request, db)
@@ -913,21 +1229,6 @@ def calendar_page(request: Request, db: Session = Depends(get_db)):
     fixtures = db.scalars(select(OfficialFixture).order_by(OfficialFixture.start_text.desc()).limit(250)).all()
     sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.region, OfficialDataSource.name)).all()
     return render(request, "calendar.html", user=user, own_matches=own_matches, fixtures=fixtures, sources=sources, auto_refresh=AUTO_REFRESH_OFFICIAL_DATA)
-
-
-@app.get("/competitions", response_class=HTMLResponse)
-def competitions_page(request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    standings = db.scalars(select(OfficialStanding).order_by(OfficialStanding.competition, OfficialStanding.position).limit(500)).all()
-    team_stats = db.scalars(select(OfficialTeamStat).order_by(OfficialTeamStat.competition, OfficialTeamStat.team_name, OfficialTeamStat.metric).limit(5000)).all()
-    sources = db.scalars(select(OfficialDataSource).order_by(OfficialDataSource.region, OfficialDataSource.name)).all()
-    competitions = {}
-    for row in standings:
-        competitions.setdefault((row.competition, row.season, row.category), []).append(row)
-    stats_by_competition = {}
-    for row in team_stats:
-        stats_by_competition.setdefault(row.competition, {}).setdefault(row.team_name, {})[row.metric] = row.value
-    return render(request, "competitions.html", user=user, competitions=competitions, stats_by_competition=stats_by_competition, sources=sources)
 
 
 @app.post("/official-data/refresh")
@@ -944,58 +1245,40 @@ def match_tactics(match_id: int, request: Request, db: Session = Depends(get_db)
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     report = analyze_match_tactics(match)
-    return render(request, "tactics.html", user=user, match=match, report=report, tactical_library=TACTICAL_LIBRARY)
+    from services.coded_stats_notice import coded_stats_notice
+    return render(request, "tactics.html", user=user, match=match, report=report, tactical_library=TACTICAL_LIBRARY,
+                  coded_notice=coded_stats_notice(db, match))
 
 
 @app.post("/matches/{match_id}/autonomy/run")
-def run_autonomous_analysis(match_id: int, request: Request, db: Session = Depends(get_db)):
+def run_autonomous_analysis(match_id: int, request: Request, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     user = require_user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if match.video_source != "upload" or not match.video_path:
-        raise HTTPException(400, detail="Autonomous frame analysis currently requires an owned/uploaded local video.")
-    vision = db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.id.desc()))
-    if not vision:
-        raise HTTPException(400, detail="Run Vision Lab baseline scan first.")
-    source_path = UPLOAD_DIR / Path(match.video_path).name
-    if not source_path.exists():
-        raise HTTPException(404, detail="Uploaded video file is missing.")
-    try:
-        rois = json.loads(vision.scoreboard_candidates_json or "[]")
-        moments = json.loads(vision.interesting_moments_json or "[]")
-    except Exception:
-        rois, moments = [], []
-    observations = [o.to_dict() for o in sample_scoreboard_observations(source_path, rois, vision.duration_seconds)]
-    periods = infer_periods(observations, vision.duration_seconds)
-    candidates = infer_candidates(observations, moments)
-    whistles = detect_whistle_candidates(source_path) if audio_ffmpeg_available() else []
-    for w in whistles:
-        from services.autonomous_engine import AutoCandidate, confidence_label
-        conf = min(0.78, max(0.35, w.score * 0.82))
-        candidates.append(AutoCandidate(w.second, "whistle_candidate", conf, confidence_label(conf),
-            f"Narrow-band referee-whistle-like audio burst near {w.peak_hz:.0f} Hz.",
-            {"signal": "audio_spectrum", "peak_hz": w.peak_hz, "audio_score": w.score, "duration_hint": w.duration_hint}))
-    candidates.sort(key=lambda c: c.second)
-    summary = build_auto_summary(observations, periods, candidates)
-    summary["whistle_candidates"] = len(whistles)
-    summary["audio_scan"] = "ready" if audio_ffmpeg_available() else "ffmpeg unavailable"
-    limitations = [
-        "This autonomy layer does not yet identify players or the ball.",
-        "Score changes are candidates derived from OCR and must remain separate from official truth until cross-validated.",
-        "Pass, shot, foul, exclusion and tactical-shape classification require dedicated player/ball/audio models.",
-    ]
-    analysis = AutonomousAnalysis(match_id=match.id, status="complete", engine_version="autonomy-v0.1",
-        ocr_available=ocr_available(), observations_json=json.dumps(observations), periods_json=json.dumps(periods),
-        summary_json=json.dumps(summary), limitations_json=json.dumps(limitations))
-    db.add(analysis); db.flush()
-    for c in candidates:
-        db.add(AutonomousEventCandidate(analysis_id=analysis.id, match_id=match.id, second=c.second,
-            event_type=c.event_type, confidence_score=c.confidence, confidence_label=c.confidence_label,
-            summary=c.summary, evidence_json=json.dumps(c.evidence), source="autonomy-v0.1"))
-    match.status = "autonomy_scanned"
-    db.commit()
-    return RedirectResponse(f"/matches/{match_id}/autonomy", status_code=303)
+        raise HTTPException(400, detail="L’analyse image par image demande une vidéo importée (fichier), pas un simple lien.")
+    if not (UPLOAD_DIR / Path(match.video_path).name).exists():
+        raise HTTPException(404, detail="Fichier vidéo importé absent : importer à nouveau la vidéo.")
+    # P1-875 : même analyse que la page résultat (file d'attente, progression, relectures autour de chaque but). Avant : une
+    # lecture à part, 48 images sans relecture, qui devenait la dernière analyse et REMPLAÇAIT la bonne dans le rapport.
+    from analysis_product_routes import start_real_analysis
+    return start_real_analysis(match_id, request, background_tasks, "1", db)
+
+
+_AUTONOMY_LEVEL_CODE = re.compile(r"^\s*L\d+(?:\.\d+)?\s*[—–-]\s*")
+_AUTONOMY_LEVEL_OLD_FR = {
+    "scoreboard + visual + audio evidence": "Tableau d'affichage, indices visuels et sonores — à vérifier",
+    "score validé par un tableau d'affichage stable + filtre ralentis / pauses + revue visuelle":
+        "Score lu sur un tableau d'affichage stable, ralentis et pauses écartés, revue visuelle à faire",
+}
+
+
+def _autonomy_level_fr(level):
+    """P2-225 : retire le code de niveau interne (« L1.7 — ») des analyses déjà enregistrées."""
+    text = _AUTONOMY_LEVEL_CODE.sub("", str(level or "")).strip()
+    text = _AUTONOMY_LEVEL_OLD_FR.get(text, text)
+    return (text[:1].upper() + text[1:]) if text else ""
 
 
 @app.get("/matches/{match_id}/autonomy", response_class=HTMLResponse)
@@ -1013,11 +1296,13 @@ def autonomy_page(match_id: int, request: Request, db: Session = Depends(get_db)
         except Exception: pass
         try: summary = json.loads(analysis.summary_json or "{}")
         except Exception: pass
+        if isinstance(summary, dict) and summary.get("autonomy_level"):
+            summary["autonomy_level"] = _autonomy_level_fr(summary["autonomy_level"])
         try: limitations = json.loads(analysis.limitations_json or "[]")
         except Exception: pass
         candidates = db.scalars(select(AutonomousEventCandidate).where(AutonomousEventCandidate.analysis_id == analysis.id).order_by(AutonomousEventCandidate.second)).all()
     return render(request, "autonomy.html", user=user, match=match, analysis=analysis, observations=observations,
-                  periods=periods, summary=summary, limitations=limitations, candidates=candidates, ocr_ready=ocr_available())
+                  periods=periods, summary=summary, limitations=_limitations_fr(limitations) if isinstance(limitations, list) else [], candidates=candidates, ocr_ready=ocr_available())
 
 
 @app.get("/matches/{match_id}/report", response_class=HTMLResponse)
@@ -1031,11 +1316,13 @@ def report_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     if auto:
         auto_candidates = db.scalars(select(AutonomousEventCandidate).where(AutonomousEventCandidate.analysis_id == auto.id).order_by(AutonomousEventCandidate.second)).all()
     report = build_match_report(match, auto, auto_candidates)
-    return render(request, "report.html", user=user, match=match, report=report)
+    from services.coded_stats_notice import coded_stats_notice
+    return render(request, "report.html", user=user, match=match, report=report, coded_notice=coded_stats_notice(db, match))
 
 
 @app.get("/matches/{match_id}/report.json")
 def report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
+    from services.coded_stats_notice import coded_stats_json
     user = require_user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
@@ -1054,7 +1341,19 @@ def report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
         "data_quality": report["data_quality"],
         "auto_summary": report["auto_summary"],
         "auto_candidates": [{"second": c.second, "event_type": c.event_type, "confidence": c.confidence_label, "summary": c.summary} for c in candidates],
+        "coded_stats": coded_stats_json(db, match),
     }
+
+
+
+def _upcoming_fixtures(fixtures, today=None):
+    """P2-255 : matchs non terminés à partir d'aujourd'hui (UTC, date « AAAA-MM-JJ » en tête de ``start_text``)."""
+    import datetime as _dt
+    today = today or _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    return [f for f in fixtures if (f.start_text or "")[:10] >= today and (f.status or "") != "finished"]
+
+
+from services.club_names import same_club as _same_club  # noqa: E402  (P2-259, partagé avec le repérage)
 
 
 @app.get("/my-team", response_class=HTMLResponse)
@@ -1073,13 +1372,25 @@ def my_team_page(request: Request, db: Session = Depends(get_db)):
             if key in n or n in key:
                 return value
         return None
+    # P2-255 : « Prochain match » / « Prochains adversaires » prenaient les premiers matchs de la saison, déjà joués
+    # (« 09-12 » affiché le 10 décembre). Seuls les matchs non terminés à partir d'aujourd'hui (UTC) sont « à venir ».
+    future_fixtures = _upcoming_fixtures(current_fixtures)
     next_opponents=[]
-    for fixture in current_fixtures[:5]:
+    for fixture in future_fixtures[:5]:
         opp = fixture.away_team if "granville" in fixture.home_team.lower() else fixture.home_team
         next_opponents.append({"fixture":fixture,"opponent":opp,"scout":scout_for(opp)})
+    # P2-259 : « Mon équipe » ignorait les matchs analysés par l'utilisateur (codés, importés) : onglet « Matchs
+    # analysés » (score codé, même source que « Vos matchs ») et, sur chaque prochain adversaire, les analyses déjà faites.
+    own_matches = db.scalars(select(Match).where(Match.owner_id == user.id).options(selectinload(Match.team))
+                             .order_by(Match.id.desc()).limit(60)).all()
+    own_coded, own_boxes = _coded_counts(db, [m.id for m in own_matches])
+    own_scores = _coded_scores(db, own_matches[:10], own_coded, own_boxes)
+    for row in next_opponents:
+        row["analysed"] = [m for m in own_matches if _same_club(m.opponent, row["opponent"])
+                           or _same_club(getattr(m.team, "name", ""), row["opponent"])]
     granville_scout = db.scalar(select(ScoutingTeam).where(ScoutingTeam.external_key == "club-fr-granville-w-elite"))
     granville_players = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == granville_scout.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all() if granville_scout else []
-    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players)
+    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players, own_matches=own_matches[:10], own_coded=own_coded, own_boxes=own_boxes, own_scores=own_scores)
 
 @app.get("/scouting", response_class=HTMLResponse)
 def scouting_page(request: Request, kind: str = "club", db: Session = Depends(get_db)):
@@ -1090,62 +1401,14 @@ def scouting_page(request: Request, kind: str = "club", db: Session = Depends(ge
     teams=db.scalars(q).all()
     return render(request, "scouting.html", user=user, teams=teams, selected_kind=kind)
 
-@app.get("/scouting/{team_id}", response_class=HTMLResponse)
-def scouting_detail(team_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    team=db.get(ScoutingTeam, team_id)
-    if not team: raise HTTPException(404, detail="Scouting team not found")
-    players=db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id==team.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all()
-    fixtures=[]
-    if team.team_type == "club":
-        fixtures=db.scalars(select(OfficialFixture).where(OfficialFixture.season=="2026-2027", OfficialFixture.competition=="Elite Féminine", ((OfficialFixture.home_team.contains(team.name.split(' — ')[0])) | (OfficialFixture.away_team.contains(team.name.split(' — ')[0])))).order_by(OfficialFixture.start_text)).all()
-    return render(request, "scouting_detail.html", user=user, scout_team=team, players=players, fixtures=fixtures)
-
 @app.post("/scouting/request")
 def scouting_request(request: Request, request_type: str = Form(...), query: str = Form(...), source_hint: str = Form(""), db: Session = Depends(get_db)):
     user=require_user(request, db)
     query=query.strip()
-    if not query: raise HTTPException(400, detail="A player/team name is required")
+    if not query: raise HTTPException(400, detail="Indiquer un nom de joueuse ou d’équipe.")
     db.add(RosterUpdateRequest(requested_by_user_id=user.id, request_type=request_type[:40], query=query[:220], source_hint=source_hint[:2000], status="queued"))
     db.commit()
     return RedirectResponse('/scouting?requested=1', status_code=303)
-
-@app.get("/national-teams", response_class=HTMLResponse)
-def national_teams_page(request: Request, db: Session = Depends(get_db)):
-    user=require_user(request, db)
-    teams=db.scalars(select(ScoutingTeam).where(ScoutingTeam.team_type=="national_team").order_by(ScoutingTeam.age_group, ScoutingTeam.priority.desc())).all()
-    seniors=[x for x in teams if x.age_group=="Senior"]
-    u20=[x for x in teams if x.age_group=="U20"]
-    return render(request, "national_teams.html", user=user, seniors=seniors, u20=u20)
-
-@app.get("/analysis-library", response_class=HTMLResponse)
-def analysis_library_page(request: Request, competition: str = "", team: str = "", db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    q = select(MatchLibraryItem).order_by(MatchLibraryItem.season.desc(), MatchLibraryItem.id.desc())
-    if competition:
-        q = q.where(MatchLibraryItem.competition.contains(competition))
-    if team:
-        q = q.where((MatchLibraryItem.team_a.contains(team)) | (MatchLibraryItem.team_b.contains(team)))
-    items = db.scalars(q).all()
-    competitions = sorted({x.competition for x in db.scalars(select(MatchLibraryItem)).all()})
-    return render(request, "analysis_library.html", user=user, items=items, competitions=competitions, selected_competition=competition, selected_team=team)
-
-@app.get("/analysis-library/{item_id}", response_class=HTMLResponse)
-def analysis_library_detail(item_id: int, request: Request, db: Session = Depends(get_db)):
-    user = require_user(request, db)
-    item = db.get(MatchLibraryItem, item_id)
-    if not item:
-        raise HTTPException(404, detail="Library match not found")
-    stats = db.scalars(select(LibraryPlayerMatchStat).where(LibraryPlayerMatchStat.library_match_id == item.id).order_by(LibraryPlayerMatchStat.team_name, LibraryPlayerMatchStat.goals.desc().nullslast(), LibraryPlayerMatchStat.player_name)).all()
-    import json as _json
-    try: team_stats = _json.loads(item.team_stats_json or '{}')
-    except Exception: team_stats = {}
-    try: quarters = _json.loads(item.quarter_scores_json or '[]')
-    except Exception: quarters = []
-    teams = {}
-    for st in stats:
-        teams.setdefault(st.team_name, []).append(st)
-    return render(request, "analysis_library_detail.html", user=user, item=item, stats=stats, teams=teams, team_stats=team_stats, quarters=quarters)
 
 @app.get("/transfer-watch", response_class=HTMLResponse)
 def transfer_watch_page(request: Request, db: Session = Depends(get_db)):
@@ -1186,7 +1449,7 @@ def player_intelligence_page(request: Request, q: str = "", db: Session = Depend
 def player_intelligence_detail(profile_id: int, request: Request, db: Session = Depends(get_db)):
     user=require_user(request,db)
     profile=db.get(PlayerIntelligenceProfile,profile_id)
-    if not profile: raise HTTPException(404,detail="Player intelligence profile not found")
+    if not profile: raise HTTPException(404,detail="Profil de joueuse introuvable.")
     sources=db.scalars(select(PlayerSourceRecord).where(PlayerSourceRecord.profile_id==profile.id).order_by(PlayerSourceRecord.observed_at.desc())).all()
     metrics=db.scalars(select(PlayerMatchMetric).where(PlayerMatchMetric.profile_id==profile.id).order_by(PlayerMatchMetric.library_match_id.desc().nullslast(),PlayerMatchMetric.metric)).all()
     match_ids=sorted({m.library_match_id for m in metrics if m.library_match_id}, reverse=True)
@@ -1206,7 +1469,7 @@ def player_intelligence_detail(profile_id: int, request: Request, db: Session = 
 def player_intelligence_request(request: Request, query: str = Form(...), source_hint: str = Form(""), db: Session = Depends(get_db)):
     user=require_user(request,db)
     query=clean_text(query,220)
-    if not query: raise HTTPException(400,detail="A player or team name is required")
+    if not query: raise HTTPException(400,detail="Indiquer un nom de joueuse ou d’équipe.")
     db.add(RosterUpdateRequest(requested_by_user_id=user.id,request_type="player_intelligence",query=query,source_hint=source_hint[:2000],status="queued"))
     db.commit()
     return RedirectResponse('/player-intelligence?requested=1',status_code=303)

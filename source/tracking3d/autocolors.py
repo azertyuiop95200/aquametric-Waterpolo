@@ -47,6 +47,14 @@ def _mask(hsv, ranges):
     return m
 
 
+# P1-521 : surface minimale (pixels, image ramenée à 960 de large) d'une tache comptée comme ballon. Toute vidéo réelle
+# est compressée (H.264 4:2:0 : couleur stockée par blocs de 2×2 pixels) ; les franges colorées au bord des objets
+# rouges ou sombres donnent des taches de 1 à 4 pixels dans la plage « rose », assez nombreuses pour faire choisir un
+# ballon rose à la place du ballon jaune réellement présent (constaté sur la vidéo synthétique réencodée en H.264).
+# Un ballon (22 cm) au fond d'un bassin de 25 m filmé en 960 px de large fait au moins ~3 px de diamètre (> 6 px²).
+BALL_MIN_AREA = 6
+
+
 def score_frame(bgr, cap_colors: dict, ball_colors: dict):
     h0, w0 = bgr.shape[:2]
     if w0 > WORK_W:
@@ -57,7 +65,7 @@ def score_frame(bgr, cap_colors: dict, ball_colors: dict):
     inside = cv2.bitwise_and(zone, cv2.bitwise_not(water))
     scale = (bgr.shape[1] / 960.0) ** 2
     caps = {k: _blobs(_mask(hsv, v) & inside, 6 * scale, 400 * scale) for k, v in cap_colors.items()}
-    balls = {k: _blobs(_mask(hsv, v) & inside, 3 * scale, 120 * scale) for k, v in ball_colors.items()}
+    balls = {k: _blobs(_mask(hsv, v) & inside, BALL_MIN_AREA * scale, 120 * scale) for k, v in ball_colors.items()}
     return caps, balls
 
 
@@ -71,7 +79,13 @@ _NARROWER = {"bleu_fonce": "bleu"}
 NARROW_SHARE = 0.3
 
 
-def choose(cap_scores: dict, ball_scores: dict) -> dict:
+# P0-887 : la plage « tricolore » cherche les panneaux rouges du ballon, donc aussi le bonnet rouge des deux gardiennes, la
+# peau et les franges de compression : sur des vidéos au ballon jaune elle comptait 2 à 5 taches par image et gagnait
+# toujours. Une autre couleur de ballon vue dans au moins cette part des images lui est préférée, avec un avertissement.
+BALL_SEEN_SHARE = 0.5
+
+
+def choose(cap_scores: dict, ball_scores: dict, n_frames: int = 0) -> dict:
     cap_scores = dict(cap_scores)
     for broad, narrow in _NARROWER.items():
         if broad in cap_scores and narrow in cap_scores and \
@@ -87,6 +101,13 @@ def choose(cap_scores: dict, ball_scores: dict) -> dict:
     ball = next((k for k in ball_rank if k not in (a, b) and ball_scores[k]), None) or \
         next((k for k in ball_rank if k not in (a, b)), ball_rank[0])
     warnings = []
+    if ball == "tricolore" and n_frames:
+        other = next((k for k in ball_rank if k not in (a, b, "tricolore", "autre")
+                      and ball_scores[k] >= BALL_SEEN_SHARE * n_frames), None)
+        if other:
+            ball = other
+            warnings.append(f"Ballon supposé « {ball} » : le rouge vu peut être celui des bonnets de gardienne. Si le ballon "
+                            "est tricolore (blanc / rouge / bleu), corriger la couleur dans les réglages.")
     if ball in (a, b):
         warnings.append(f"Ballon et bonnets « {ball} » de même couleur : détection du ballon peu fiable.")
     if not ball_scores.get(ball) and "autre" in ball_scores:
@@ -109,8 +130,8 @@ def infer_colors(video, cap_colors: dict, ball_colors: dict, start_s: float = 0.
     if not cap.isOpened():
         raise ValueError("Vidéo illisible.")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    dur = n / fps if n else 0.0
+    from .videoinfo import duration_s
+    dur = duration_s(cap, fps) or 0.0  # P2-201 : enregistrement sans durée = inconnue, jamais négative
     end = min(end_s or dur, dur) if dur else (end_s or 60.0)
     times = np.linspace(start_s + 0.05 * (end - start_s), end - 0.05 * (end - start_s), n_frames)
     caps_tot = {k: 0 for k in cap_colors}
@@ -132,6 +153,6 @@ def infer_colors(video, cap_colors: dict, ball_colors: dict, start_s: float = 0.
     cap.release()
     if not used:
         raise ValueError("Aucune image exploitable (plan d'eau non visible) pour reconnaître les bonnets.")
-    out = choose(caps_tot, balls_tot)
+    out = choose(caps_tot, balls_tot, used)
     out["images_utilisees"] = used
     return out

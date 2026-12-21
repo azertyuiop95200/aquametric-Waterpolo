@@ -38,6 +38,8 @@ from models import User
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import heure_fr as _heure_fr  # noqa: E402  (P2-424 : heures à l'heure de Paris)
+templates.env.globals["heure_fr"] = _heure_fr
 router = APIRouter()
 
 UPLOAD_ROOT = Path(os.getenv("UPLOAD_DIR", BASE_DIR / "uploads")) / "tracking3d"
@@ -47,7 +49,7 @@ WEB_DEMO_MODE = os.getenv("WEB_DEMO_MODE", "0") == "1"
 MAX_SEGMENT_S = float(os.getenv("TRACKING3D_MAX_SEGMENT_S", "90" if WEB_DEMO_MODE else "900"))
 # Le calcul Gemini se fait chez Google : seule la durée totale demandée est bornée.
 MAX_YOUTUBE_S = float(os.getenv("TRACKING3D_MAX_YOUTUBE_S", str(3 * 3600)))
-VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".ogv", ".ogg"}  # P2-205 : formats directs de l'import du site
 MODES = {"youtube": "Lien YouTube · Gemini", "tracking": "Fichier · Tracking 3D", "both": "Les deux"}
 RESULT_FILES = {
     "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv",
@@ -106,10 +108,14 @@ class Tracking3DGeminiRun(Base):
     updated_at: Mapped[float] = mapped_column(Float, default=0.0)
 
 
+TRACKING3D_TABLES = [User.__table__, Tracking3DJob.__table__, Tracking3DGeminiRun.__table__]
+
+
 def _ensure_schema(bind):
     """Crée les tables et ajoute les colonnes apparues après une première version (sans Alembic)."""
-    Tracking3DJob.__table__.create(bind, checkfirst=True)
-    Tracking3DGeminiRun.__table__.create(bind, checkfirst=True)
+    # Clé étrangère vers ``users`` : PostgreSQL refuse la table si ``users`` n'existe pas encore (SQLite l'accepte) et
+    # cette fonction s'exécute à l'import, avant ``create_all`` -> l'application ne démarrait pas sur PostgreSQL.
+    Base.metadata.create_all(bind, tables=TRACKING3D_TABLES)
     have = {c["name"] for c in inspect(bind).get_columns("tracking3d_jobs")}
     extra = {"mode": "VARCHAR(20) DEFAULT 'tracking'", "youtube_url": "VARCHAR(200) DEFAULT ''",
              "yt_start_s": "FLOAT DEFAULT 0", "yt_end_s": "FLOAT DEFAULT 0", "offset_s": "FLOAT",
@@ -128,7 +134,7 @@ def _user(request: Request, db: Session) -> User:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -213,23 +219,47 @@ def _tracking_events(job):
 
 
 async def _store_video(video: UploadFile, d: Path):
+    from services.video_convert import CONVERT_EXTENSIONS
     ext = Path(video.filename or "").suffix.lower()
-    if ext not in VIDEO_EXT:
-        raise HTTPException(status_code=400, detail="Format vidéo non pris en charge (mp4, mov, webm, mkv, avi).")
+    if ext not in VIDEO_EXT | CONVERT_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="Format vidéo non pris en charge ("
+                            + ", ".join(e.lstrip(".") for e in sorted(VIDEO_EXT | CONVERT_EXTENSIONS)) + ").")
     d.mkdir(parents=True, exist_ok=True)
     dest = d / f"video{ext}"
     size, limit = 0, MAX_UPLOAD_MB * 1024 * 1024
-    with dest.open("wb") as fh:
-        while True:
-            chunk = await video.read(1024 * 1024)
-            if not chunk:
-                break
-            size += len(chunk)
-            if size > limit:
-                fh.close()
-                shutil.rmtree(d, ignore_errors=True)
-                raise HTTPException(status_code=413, detail=f"Vidéo trop lourde (max {MAX_UPLOAD_MB} Mo).")
-            fh.write(chunk)
+    from services.resumable_upload import ReceivedFile, UploadProblem
+    if isinstance(video, ReceivedFile):  # P2-848 : déjà reçu par morceaux, déplacé sans recopie
+        try:
+            video.move_to(dest)
+        except UploadProblem as problem:
+            shutil.rmtree(d, ignore_errors=True)
+            raise HTTPException(status_code=problem.status, detail=problem.message) from None
+        dest = await _convert_if_needed(dest, d)
+        return await _probe_stored_video(dest, d, video.filename)
+    try:
+        with dest.open("wb") as fh:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > limit:
+                    fh.close()
+                    shutil.rmtree(d, ignore_errors=True)
+                    raise HTTPException(status_code=413, detail=f"Vidéo trop lourde (max {MAX_UPLOAD_MB} Mo).")
+                fh.write(chunk)
+    except OSError:  # P1-842 : disque plein -> dossier partiel (plusieurs Go) effacé
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    dest = await _convert_if_needed(dest, d)
+    return await _probe_stored_video(dest, d, video.filename or "")
+
+
+async def _probe_stored_video(dest: Path, d: Path, name: str) -> dict:
+    """Durée connue, lecture OpenCV, image d'aperçu ; dossier nettoyé si la vidéo est illisible."""
+    from starlette.concurrency import run_in_threadpool
+    from services.video_duration import ensure_known_duration, plausible_duration
+    await run_in_threadpool(ensure_known_duration, dest)  # P2-199 : enregistrement sans durée (WebM de navigateur)
     import cv2
     cap = cv2.VideoCapture(str(dest))
     if not cap.isOpened():
@@ -248,13 +278,194 @@ async def _store_video(video: UploadFile, d: Path):
         shutil.rmtree(d, ignore_errors=True)
         raise HTTPException(status_code=400, detail="Impossible d'extraire une image de la vidéo.")
     cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
-    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(n / fps, 1) if fps else 0.0,
-            "video_name": (video.filename or "")[:255]}
+    duration = plausible_duration(fps, n)  # inconnue = 0, jamais négative (P2-199)
+    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(duration, 1) if duration else 0.0,
+            "video_name": (name or "")[:255]}
+
+
+# P2-717 : analyse Tracking 3D lancée depuis un match qui a DÉJÀ sa vidéo importée (un fichier ou plusieurs parties
+# assemblées) -> la vidéo du match est reprise côté serveur au lieu d'exiger un nouvel envoi du même fichier (souvent
+# plusieurs Go). La tâche note de quel fichier du match elle vient : même fichier = instants identiques (alignement
+# exact, décalage 0), tant que la vidéo du match n'a pas été réassemblée depuis.
+SOURCE_MATCH_FILE = "source_match.json"
+
+
+def _match_video_file(match) -> Path | None:
+    if match is None:
+        return None
+    from tracking_routes import _video_file
+    return _video_file(match)
+
+
+async def _reuse_match_video(match, d: Path) -> dict:
+    src = _match_video_file(match)
+    if src is None:
+        raise HTTPException(status_code=400, detail="Joindre le fichier vidéo du match pour le Tracking 3D.")
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / f"video{src.suffix.lower() or '.mp4'}"
+    try:
+        os.link(src, dest)            # même disque : aucune copie
+    except OSError:
+        from starlette.concurrency import run_in_threadpool
+        try:
+            await run_in_threadpool(shutil.copyfile, src, dest)
+        except OSError:
+            shutil.rmtree(d, ignore_errors=True)
+            raise HTTPException(status_code=500, detail="Copie de la vidéo du match impossible (espace disque ?).") from None
+    meta = await _probe_stored_video(dest, d, f"Vidéo importée du match ({src.name})")
+    (d / SOURCE_MATCH_FILE).write_text(json.dumps({"match_id": match.id, "video_path": match.video_path}),
+                                       encoding="utf-8")
+    return meta
+
+
+def job_uses_match_video(job, match) -> bool:
+    """Vrai si la vidéo de la tâche est la vidéo importée ACTUELLE du match (même fichier, mêmes instants)."""
+    try:
+        info = json.loads((_dir(job) / SOURCE_MATCH_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return (isinstance(info, dict) and info.get("match_id") == match.id
+            and bool(match.video_path) and info.get("video_path") == match.video_path)
+
+
+async def _convert_if_needed(dest: Path, d: Path) -> Path:
+    """P2-197 : caméscope (.mts / .m2ts), .ts, .mpg, .3gp, .wmv… acceptés comme à l'import principal (P2-119).
+
+    Converti en .mp4 (remux sans perte quand les flux le permettent) AVANT la lecture OpenCV : le nombre d'images
+    d'un flux MPEG-TS lu directement par OpenCV n'est qu'une estimation (durée et instants faux). Échec = message en
+    français et dossier nettoyé — jamais une analyse sur un fichier mal lu."""
+    from services.video_convert import VideoConvertError, convert_to_mp4, needs_conversion
+    if not needs_conversion(dest):
+        return dest
+    from starlette.concurrency import run_in_threadpool
+    try:
+        target, _method = await run_in_threadpool(convert_to_mp4, dest)
+    except VideoConvertError as exc:
+        shutil.rmtree(d, ignore_errors=True)
+        raise HTTPException(status_code=400, detail=f"Vidéo non convertible : {exc}") from None
+    final = d / "video.mp4"
+    if target != final:
+        target.replace(final)
+    return final
 
 
 def _clean_name(value, default):
     value = " ".join(str(value or "").split())[:40]
     return value or default
+
+
+# ------------------------------------------------- rattachement à un match du site (P2-29)
+def _norm_name(value) -> str:
+    return " ".join(str(value or "").split())[:40].casefold()
+
+
+def _match_for_link(db: Session, user, match_id) -> "object | None":
+    """Match du compte auquel rattacher la nouvelle analyse ; None si non demandé ; 400/404 sinon (rien n'est créé)."""
+    raw = str(match_id or "").strip()
+    if not raw:
+        return None
+    try:
+        wanted = int(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Match à rattacher invalide.") from None
+    from models import Match
+    match = db.get(Match, wanted) if user else None
+    if not match or match.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Match introuvable.")
+    return match
+
+
+def _match_names(db: Session, match) -> tuple[str, str]:
+    from match_stats_routes import _coding, _names
+    return _names(match, _coding(db, match.id))
+
+
+def _match_prefill(db: Session, match) -> dict:
+    """Valeurs proposées pour une analyse lancée depuis un match : équipes du match, lien YouTube du match."""
+    from services.video import youtube_video_id
+    a, b = _match_names(db, match)
+    url = match.video_url if youtube_video_id(match.video_url or "") else ""
+    return {"id": match.id, "label": f"{a} – {b}", "team_a": _clean_name(a, "Équipe A"),
+            "team_b": _clean_name(b, "Équipe B"), "youtube_url": url,
+            "has_video": _match_video_file(match) is not None}
+
+
+def _link_job_to_match(db: Session, match, job, local_match_id: int | None = None) -> None:
+    """Rattache la tâche au match (remplace un rattachement précédent). Correspondance d'équipes seulement si le nom
+    de la 1re équipe de l'analyse est exactement celui d'une équipe du match ; décalage jamais deviné (vide)."""
+    from match_stats_models import MatchTacticsLink
+    from tracking_routes import _tactics_link
+    a, b = _match_names(db, match)
+    first = _norm_name(job.team_a_name)
+    team_a_is = "A" if first == _norm_name(a) else "B" if first == _norm_name(b) else None
+    link = _tactics_link(db, match.id)
+    if link is None:
+        link = MatchTacticsLink(match_id=match.id, owner_id=match.owner_id, job_id=job.id)
+        db.add(link)
+    link.job_id, link.offset_s, link.team_a_is = job.id, None, team_a_is
+    link.local_match_id = local_match_id  # P2-32 : match local entier (plusieurs fichiers), sinon la tâche seule
+    link.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
+
+def _linked_match(db: Session, user, job):
+    """Match du compte auquel la tâche est rattachée (lien retour sur la page de la tâche) ; None sinon."""
+    try:
+        from match_stats_models import MatchTacticsLink
+        from models import Match
+        link = db.scalar(select(MatchTacticsLink).where(MatchTacticsLink.job_id == job.id,
+                                                        MatchTacticsLink.owner_id == user.id))
+        match = db.get(Match, link.match_id) if link else None
+        return match if match and match.owner_id == user.id else None
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : pas de lien retour
+        return None
+
+
+def _replaced_links(db: Session, user, match_ids, job_id: int | None = None) -> dict:
+    """P1-597 : {match_id: {"job_id", "title", "offset"}} des matchs déjà rattachés à UNE AUTRE analyse Tracking 3D
+    (rattacher la nouvelle la remplace et efface le décalage réglé) ; {} si indisponible."""
+    ids = [int(i) for i in match_ids if i is not None]
+    if not ids:
+        return {}
+    try:
+        from match_stats_models import MatchTacticsLink
+        links = db.scalars(select(MatchTacticsLink).where(MatchTacticsLink.match_id.in_(ids),
+                                                          MatchTacticsLink.owner_id == user.id)).all()
+        out = {}
+        for link in links:
+            if link.job_id is None or link.job_id == job_id:
+                continue
+            other = db.get(Tracking3DJob, link.job_id)
+            title = (other.title or other.video_name or "").strip() if other and other.owner_id == user.id else ""
+            out[link.match_id] = {"job_id": link.job_id, "title": title[:80], "offset": link.offset_s is not None}
+        return out
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : aucun avertissement possible
+        return {}
+
+
+def _owned_matches(db: Session, user, job_id: int | None = None) -> list[dict]:
+    """Matchs du compte proposés pour rattacher une tâche (50 plus récents) ; [] si indisponible.
+    `replaces` : analyse Tracking 3D déjà rattachée au match (remplacée si on rattache celle-ci), sinon None."""
+    try:
+        from models import Match
+        rows = db.scalars(select(Match).where(Match.owner_id == user.id).order_by(Match.id.desc()).limit(50)).all()
+    except Exception:  # noqa: BLE001 - application réduite sans table des matchs
+        return []
+    replaced = _replaced_links(db, user, [m.id for m in rows], job_id)
+    return [{"id": m.id, "label": " – ".join(x for x in (getattr(m.team, "name", "") or "", m.opponent or "") if x)
+             + (f" ({m.match_date})" if m.match_date else ""), "replaces": replaced.get(m.id)} for m in rows]
+
+
+@router.post("/tracking-3d/jobs/{job_id}/match")
+def tracking_link_match(job_id: int, request: Request, match_id: str = Form(""), db: Session = Depends(get_db)):
+    """P2-31 : rattache une tâche existante (même en cours) à un match du compte, depuis la page de la tâche."""
+    user = _user(request, db)
+    job = _job(db, user, job_id)
+    match = _match_for_link(db, user, match_id)
+    if match is None:
+        raise HTTPException(status_code=400, detail="Choisir le match auquel rattacher cette analyse.")
+    _link_job_to_match(db, match, job)
+    return RedirectResponse(f"/matches/{match.id}/suivi#tactique", status_code=303)
 
 
 # Version de la calibration : une calibration enregistrée par une version antérieure (moins juste) est
@@ -265,10 +476,10 @@ CALIB_VERSION = "R36"
 def _sibling_center(db, job, geometry=False):
     """Centre de caméra fiable d'un autre fichier du même match (analyse à la chaîne des quart-temps)."""
     try:
-        from local_start_routes import LocalMatch, _schema
+        from local_start_routes import LocalMatch, _schema, job_ids
         _schema(db)
         for m in db.query(LocalMatch).filter(LocalMatch.owner_id == job.owner_id).all():
-            ids = json.loads(m.job_ids_json or "[]")
+            ids = job_ids(m)
             if job.id not in ids:
                 continue
             best = None
@@ -310,13 +521,13 @@ def _match_geometry(db, job, include_self=False):
     """R36 : géométrie du match (centre du trépied, lignes de but, marges d'eau, focale typique) tirée du fichier
     du même match le mieux calé (analyse R35/R36 ou banc d'essai)."""
     try:
-        from local_start_routes import LocalMatch, _schema
+        from local_start_routes import LocalMatch, _schema, job_ids
         from tracking3d.calib_check import load_track
         from tracking3d.world_fit import match_geometry
         _schema(db)
         best = None
         for m in db.query(LocalMatch).filter(LocalMatch.owner_id == job.owner_id).all():
-            ids = json.loads(m.job_ids_json or "[]")
+            ids = job_ids(m)
             if job.id not in ids:
                 continue
             for jid in ids:
@@ -377,8 +588,11 @@ def _ocr_state_safe():
 
 # ------------------------------------------------------------------ pages
 @router.get("/tracking-3d", response_class=HTMLResponse)
-def tracking_home(request: Request, db: Session = Depends(get_db)):
+def tracking_home(request: Request, match_id: str = "", db: Session = Depends(get_db)):
     user = _optional_user(request, db)
+    for_match = _match_prefill(db, _match_for_link(db, user, match_id)) if (user and match_id) else None
+    if for_match:  # P1-597 : nommer l'analyse rattachée qui sera remplacée (au lieu d'un « éventuellement »)
+        for_match["replaces"] = _replaced_links(db, user, [for_match["id"]]).get(for_match["id"])
     jobs = []
     if user:
         jobs = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == user.id)
@@ -386,7 +600,7 @@ def tracking_home(request: Request, db: Session = Depends(get_db)):
     gem = _gemini_config()
     return _render(request, "tracking3d_index.html", user=user, jobs=jobs, max_mb=MAX_UPLOAD_MB,
                    max_segment=MAX_SEGMENT_S, gemini_ready=bool(gem.get("configured")),
-                   gemini_message=gem.get("message", ""), modes=MODES,
+                   gemini_message=gem.get("message", ""), modes=MODES, for_match=for_match,
                    local_app=os.getenv("AQUAMETRIC_LOCAL", "0") == "1", ocr=_ocr_state_safe())
 
 
@@ -407,16 +621,29 @@ def tracking_demo(request: Request, db: Session = Depends(get_db)):
 async def tracking_new(request: Request, mode: str = Form("tracking"), title: str = Form(""),
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
-                       video: list[UploadFile] | None = File(None), db: Session = Depends(get_db)):
+                       video: list[UploadFile] | None = File(None), match_id: str = Form(""),
+                       video_envois: list[str] = Form([]),
+                       db: Session = Depends(get_db)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
     if mode not in MODES:
         raise HTTPException(status_code=400, detail="Chemin d'analyse inconnu.")
+    target_match = _match_for_link(db, user, match_id)          # P2-29 : vérifié avant toute création
     files = [f for f in (video or []) if f is not None and f.filename]
-    if mode == "tracking" and files and os.getenv("AQUAMETRIC_LOCAL", "0") == "1":
+    from services.resumable_upload import UploadProblem, received_files
+    try:  # P2-848 : fichiers reçus par morceaux (liste vide si la fonction est appelée directement)
+        files += received_files(UPLOAD_ROOT.parent, user.id, video_envois)
+    except UploadProblem as problem:
+        raise HTTPException(status_code=problem.status, detail=problem.message) from None
+    local_app = os.getenv("AQUAMETRIC_LOCAL", "0") == "1"
+    if target_match is not None and len(files) > 1 and not (local_app and mode == "tracking"):
+        raise HTTPException(status_code=400, detail="Une analyse rattachée à un match prend un seul fichier vidéo.")
+    if mode == "tracking" and files and local_app and (target_match is None or len(files) > 1):
         # Logiciel local : un ou plusieurs fichiers (ex. les 4 quart-temps) -> analyses lancées automatiquement
-        # l'une après l'autre, sans écran de réglages, puis un seul rapport du match.
-        return await _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name)
+        # l'une après l'autre, sans écran de réglages, puis un seul rapport du match. P2-32 : lancées depuis un
+        # match du site, le match ENTIER (chaîne des fichiers) lui est rattaché.
+        return await _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name,
+                                             target_match=target_match)
     if mode == "both" and len(files) > 1:
         raise HTTPException(status_code=400, detail="Le chemin « les deux » prend un seul fichier vidéo.")
     video = files[0] if files else None
@@ -444,9 +671,12 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
         if off is not None:
             job.offset_s = -off if offset.strip().startswith("-") else off
     if mode in ("tracking", "both"):
-        if not has_file:
+        if has_file:
+            meta = await _store_video(video, _dir(job))
+        elif _match_video_file(target_match) is not None:
+            meta = await _reuse_match_video(target_match, _dir(job))
+        else:
             raise HTTPException(status_code=400, detail="Joindre le fichier vidéo du match pour le Tracking 3D.")
-        meta = await _store_video(video, _dir(job))
         for k, v in meta.items():
             setattr(job, k, v)
     job.title = (title or (video.filename if has_file else "") or job.youtube_url or "Analyse")[:200]
@@ -454,6 +684,8 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
         job.status, job.message = "gemini_only", ""
     db.add(job)
     db.commit()
+    if target_match is not None:
+        _link_job_to_match(db, target_match, job)
     if mode in ("youtube", "both"):
         db.add(Tracking3DGeminiRun(job_id=job.id, status="queued", message="En file d'attente",
                                    model=_gemini_config().get("model", ""), updated_at=time.time()))
@@ -463,23 +695,47 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
     return RedirectResponse(target, status_code=303)
 
 
-async def _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name):
+async def _new_match_from_uploads(request, db, user, files, title, team_a_name, team_b_name, target_match=None):
     from local_start_routes import launch_match
     a = _clean_name(team_a_name, "Équipe A")
     b = _clean_name(team_b_name, "Équipe B")
     if a == b:
         raise HTTPException(status_code=400, detail="Les deux équipes doivent avoir des noms différents.")
+    from services.video_convert import CONVERT_EXTENSIONS
+    refused = [f.filename for f in files if Path(f.filename or "").suffix.lower() not in VIDEO_EXT | CONVERT_EXTENSIONS]
+    if refused:  # P2-198 : vérifié AVANT tout enregistrement
+        raise HTTPException(status_code=400, detail=f"Format vidéo non pris en charge : {', '.join(refused[:5])}.")
+    from services.video_parts import duplicate_message, duplicate_streams
+    found = duplicate_streams([(f.file, f.filename or "vidéo") for f in files])
+    if found:  # P1-295 : même vidéo choisie deux fois → durée et actions doublées dans le match regroupé
+        raise HTTPException(status_code=400, detail=duplicate_message(found))
     jobs = []
-    for f in sorted(files, key=lambda f: f.filename.lower()):
-        job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a, team_b_name=b)
-        meta = await _store_video(f, _dir(job))
-        for k, v in meta.items():
-            setattr(job, k, v)
-        job.title = (f"{title.strip()} · {f.filename}" if title.strip() else f.filename)[:200]
-        db.add(job)
+    try:
+        from services.natural_order import natural_key
+        for f in sorted(files, key=lambda f: natural_key(f.filename or "")):  # P2-204 : Q2 avant Q10
+            job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a,
+                                team_b_name=b)
+            try:
+                meta = await _store_video(f, _dir(job))
+            except HTTPException as exc:
+                raise HTTPException(status_code=exc.status_code, detail=f"{f.filename} : {exc.detail}") from None
+            for k, v in meta.items():
+                setattr(job, k, v)
+            job.title = (f"{title.strip()} · {f.filename}" if title.strip() else f.filename)[:200]
+            db.add(job)
+            db.commit()
+            jobs.append(job)
+    except HTTPException:
+        # P2-198 : un fichier illisible au milieu de la sélection laissait les analyses des fichiers précédents
+        # (« uploaded », sans match) dans la liste, avec leurs vidéos sur le disque. Tout ou rien.
+        for job in jobs:
+            shutil.rmtree(_dir(job), ignore_errors=True)
+            db.delete(job)
         db.commit()
-        jobs.append(job)
+        raise
     match = launch_match(db, user, jobs, a, b, request, title=title)
+    if target_match is not None:
+        _link_job_to_match(db, target_match, jobs[0], local_match_id=match.id)
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
 
@@ -488,7 +744,8 @@ async def tracking_upload(request: Request, video: UploadFile = File(...), title
                           db: Session = Depends(get_db)):
     """Compatibilité : chemin « fichier · Tracking 3D » seul."""
     return await tracking_new(request, mode="tracking", title=title, youtube_url="", yt_start="", yt_end="",
-                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=[video], db=db)
+                              offset="", team_a_name="Blancs", team_b_name="Bleus", video=[video], match_id="",
+                              db=db)
 
 
 @router.get("/tracking-3d/jobs/{job_id}/calibrate", response_class=HTMLResponse)
@@ -499,7 +756,66 @@ def tracking_calibrate_page(job_id: int, request: Request, db: Session = Depends
         return RedirectResponse(f"/tracking-3d/jobs/{job.id}", status_code=303)
     # Page « Réglages » : aucune mesure manuelle, la calibration du bassin est calculée pendant l'analyse.
     return _render(request, "tracking3d_calibrate.html", user=user, job=job,
-                   colors=COLOR_LABELS, ball_colors=BALL_LABELS, max_segment=MAX_SEGMENT_S)
+                   colors=COLOR_LABELS, ball_colors=BALL_LABELS, max_segment=MAX_SEGMENT_S,
+                   suggested_halftime=_suggested_halftime(db, user, job), prefill=_settings_prefill(db, user, job))
+
+
+def _settings_prefill(db: Session, user, job) -> dict:
+    """P1-594 : réglages pré-remplis de la page « Réglages ». Relance : ceux de l'analyse précédente (avant : bassin
+    25 × 20, bonnets blancs / bleus, segment entier… remis en silence). Première analyse d'une tâche rattachée à un
+    match : bassin du match (catégorie + longueur réglée, comme le rapport) — avant, un match masculin (30 m) était
+    analysé sur 25 m par défaut, positions, distances et zones fausses. Rien de deviné sinon (défauts du formulaire)."""
+    out: dict = {}
+    try:
+        params = json.loads(job.params_json) if job.params_json else {}
+    except ValueError:
+        params = {}
+    if isinstance(params, dict) and params:
+        keep = ("pool_length", "pool_width", "start_s", "end_s", "team_a_color", "team_b_color", "team_a_defends_left",
+                "halftime_s", "ocr", "overlay", "ball_color")
+        out = {k: params[k] for k in keep if params.get(k) is not None}
+        out["from"] = "previous"
+        return out
+    match = _linked_match(db, user, job)
+    if match is not None:
+        try:
+            from tracking_routes import _pool
+            pool = _pool(match, db)
+            out = {"pool_length": float(pool.length), "pool_width": float(pool.width), "from": "match"}
+        except Exception:  # noqa: BLE001 - application réduite : défauts du formulaire
+            out = {}
+    return out
+
+
+def _suggested_halftime(db: Session, user, job) -> dict | None:
+    """P2-185 : mi-temps pré-remplie quand la tâche est rattachée à un match dont le codage la situe ET que le
+    décalage entre les deux vidéos a été saisi. Sinon None (jamais deviné)."""
+    try:
+        match = _linked_match(db, user, job)
+        if match is None:
+            return None
+        from match_stats_routes import _coding
+        from services.tactics_link import timeline_alignment
+        from services.tracking_setup import halftime_from_coding, job_halftime_from_match
+        from tracking_routes import _tactics_link
+        coding = _coding(db, match.id)
+        match_ht = halftime_from_coding(coding.csv_text if coding else "")
+        if match_ht is None:
+            return None
+        link = _tactics_link(db, match.id)
+        if link is None or link.job_id != job.id:
+            return None
+        # Seul un décalage SAISI cale le temps du fichier suivi sur la vidéo du match (une même vidéo YouTube ne dit
+        # rien du fichier importé pour le suivi, qui peut commencer ailleurs).
+        alignment = timeline_alignment(offset_s=link.offset_s, same_match_file=job_uses_match_video(job, match))
+        if alignment.get("mode") not in ("offset", "same_file"):
+            return None
+        value = job_halftime_from_match(match_ht, alignment.get("offset_s"), job.duration_s)
+        if value is None:
+            return None
+        return {"value": value, "label": f"pré-remplie depuis le codage du match rattaché ({alignment.get('label')}) — à vérifier"}
+    except Exception:  # noqa: BLE001 - application réduite (pas de codage / de rattachement) : pas de suggestion
+        return None
 
 
 class StartPayload(BaseModel):
@@ -510,6 +826,7 @@ class StartPayload(BaseModel):
     team_b_name: str = Field("", max_length=40)
     team_b_color: str = "bleu"
     team_a_defends_left: bool = True
+    halftime_s: float | None = Field(None, ge=0)   # instant vidéo de la mi-temps (changement de côté, P1-97)
     ocr: bool = True
     overlay: bool = True
     ball_color: str = "jaune"
@@ -1869,14 +2186,21 @@ def tracking_result(job_id: int, request: Request, db: Session = Depends(get_db)
         summary = json.loads((out / "resume.json").read_text(encoding="utf-8"))
     base = f"/tracking-3d/jobs/{job.id}/files/"
     files = {k: base + k for k in RESULT_FILES if tracking_done and (out / k).exists() and k.endswith((".csv", ".json"))}
+    for k in ("joueuses.csv", "evenements.csv"):  # P3-619 : version lisible par Excel français (virgule décimale)
+        if k in files:
+            files[f"{k[:-4]} (Excel FR)"] = base + k + "?excel=1"
     gemini = _gemini_state(run)
     fusion = _fusion_for(job, run) if (tracking_done or (gemini and gemini["completed"])) else None
+    linked_match = _linked_match(db, user, job)
     if fusion and fusion["events"]:
         files["actions_fusionnees.csv"] = f"/tracking-3d/jobs/{job.id}/fusion.csv"
         files["actions_fusionnees.json"] = f"/tracking-3d/jobs/{job.id}/fusion.json"
     return _render(request, "tracking3d_result.html", user=user, job=job, demo=False, summary=summary,
                    fusion=fusion, gemini=gemini, has_tracking=job.mode != "youtube", has_gemini=run is not None,
-                   tracking_done=tracking_done,
+                   tracking_done=tracking_done, linked_match=linked_match,
+                   local_matches=_local_matches(db, user, job.id),
+                   addable_local_matches=_addable_local_matches(db, user, job),
+                   link_matches=[] if linked_match else _owned_matches(db, user, job.id),
                    scene_url=base + "scene3d.json" if tracking_done and (out / "scene3d.json").exists() else None,
                    files=files,
                    heatmap_url=base + "cartes_chaleur.png" if tracking_done and (out / "cartes_chaleur.png").exists() else None,
@@ -1890,6 +2214,7 @@ FUSION_COLUMNS = ["t_fichier", "t_youtube", "type", "equipe", "acteur", "acteur_
 
 @router.get("/tracking-3d/jobs/{job_id}/fusion.csv")
 def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(get_db)):
+    from analytics.csv_safe import safe_dict
     user = _user(request, db)
     job = _job(db, user, job_id)
     fusion = _fusion_for(job, _gemini_run(db, job))
@@ -1897,7 +2222,11 @@ def tracking_fusion_csv(job_id: int, request: Request, db: Session = Depends(get
     wr = csv.DictWriter(buf, fieldnames=FUSION_COLUMNS, delimiter=";", extrasaction="ignore")
     wr.writeheader()
     for r in fusion["events"]:
-        wr.writerow({**r, "source": {"both": "les deux", "tracking": "tracking", "gemini": "gemini"}[r["source"]]})
+        # P1-163 : notes / preuves (texte IA) jamais exécutées comme formules à l'ouverture du CSV.
+        # P3-614 : « ; » + BOM = Excel français, qui lit « 41.2 » comme une date ou du texte : virgule décimale
+        # (fusion.json garde les nombres bruts pour un usage programmatique).
+        row = {k: (format(v, "g").replace(".", ",") if isinstance(v, float) else v) for k, v in r.items()}
+        wr.writerow(safe_dict({**row, "source": {"both": "les deux", "tracking": "tracking", "gemini": "gemini"}[r["source"]]}))
     return Response("﻿" + buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="actions_fusionnees.csv"'})
 
@@ -1910,7 +2239,7 @@ def tracking_fusion_json(job_id: int, request: Request, db: Session = Depends(ge
 
 
 @router.get("/tracking-3d/jobs/{job_id}/files/{name}")
-def tracking_file(job_id: int, name: str, request: Request, db: Session = Depends(get_db)):
+def tracking_file(job_id: int, name: str, request: Request, db: Session = Depends(get_db), excel: int = 0):
     user = _user(request, db)
     job = _job(db, user, job_id)
     if name not in RESULT_FILES:
@@ -1918,6 +2247,23 @@ def tracking_file(job_id: int, name: str, request: Request, db: Session = Depend
     path = (_dir(job) / name) if name == "frame.jpg" else (_dir(job) / "resultats" / name)
     if not path.exists():
         raise HTTPException(status_code=404)
+    if name in ("joueuses.csv", "evenements.csv"):
+        # P1-616 : noms d'équipes saisis (« =HYPERLINK(…) ») jamais exécutés comme formules à l'ouverture (P1-163) ;
+        # le fichier sur disque reste la donnée brute relue par le calcul.
+        from analytics.csv_safe import excel_fr_csv_text, safe_csv_text
+        if excel:  # P3-619 : variante Excel français (virgule décimale), le brut reste téléchargeable tel quel
+            return Response(excel_fr_csv_text(path.read_text(encoding="utf-8"), ";"),
+                            media_type="text/csv; charset=utf-8",
+                            headers={"Content-Disposition":
+                                     f'attachment; filename="{name[:-4]}_excel_job_{job.id}.csv"'})
+        return Response(safe_csv_text(path.read_text(encoding="utf-8"), ";"), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    if name in ("trajectoires.csv", "ballon.csv"):
+        # P1-620 : « equipe » / « joueuse » / « porteuse » = noms saisis (« =HYPERLINK(…) ») : neutralisés à l'envoi
+        # comme P1-616 ; le fichier sur disque reste la donnée brute.
+        from analytics.csv_safe import safe_csv_text
+        return Response(safe_csv_text(path.read_text(encoding="utf-8"), ","), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
     # .html téléchargé (s'ouvre hors du site : ses scripts intégrés ne sont pas bloqués par la politique de sécurité)
     return FileResponse(path, media_type=RESULT_FILES[name],
                         filename=name if name.endswith((".csv", ".html")) else None)
@@ -1933,9 +2279,53 @@ def tracking_delete(job_id: int, request: Request, db: Session = Depends(get_db)
     shutil.rmtree(_dir(job), ignore_errors=True)
     if run:
         db.delete(run)
+    _drop_match_links(db, user, job.id)
+    _drop_local_match_parts(db, user, job)
     db.delete(job)
     db.commit()
     return RedirectResponse("/tracking-3d", status_code=303)
+
+
+def _drop_match_links(db: Session, user, job_id: int) -> None:
+    """P1-598 : rattachements de matchs à la tâche supprimée retirés (sinon lien orphelin, et une base qui réutilise le
+    numéro — SQLite après suppression de la dernière ligne — rattacherait en silence une AUTRE analyse au match)."""
+    try:
+        from match_stats_models import MatchTacticsLink
+        for link in db.scalars(select(MatchTacticsLink).where(MatchTacticsLink.job_id == job_id,
+                                                              MatchTacticsLink.owner_id == user.id)).all():
+            if getattr(link, "local_match_id", None) is None:  # match local entier (P2-32) : chaîne propre, gardée
+                db.delete(link)
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : rien à retirer
+        pass
+
+
+def _local_matches(db: Session, user, job_id: int) -> list:
+    """Matchs locaux (plusieurs fichiers, P2-32) dont cette analyse est une partie ; [] si le module est absent."""
+    try:
+        import local_start_routes as local
+        return local.matches_with_job(db, user.id, job_id)
+    except Exception:  # noqa: BLE001 - application réduite sans mode local
+        return []
+
+
+def _addable_local_matches(db: Session, user, job) -> list:
+    """P2-606 : logiciel local seulement — matchs locaux auxquels ajouter cette analyse comme partie."""
+    if os.getenv("AQUAMETRIC_LOCAL", "0") != "1":
+        return []
+    try:
+        import local_start_routes as local
+        return local.addable_matches(db, user.id, job)
+    except Exception:  # noqa: BLE001 - application réduite sans mode local
+        return []
+
+
+def _drop_local_match_parts(db: Session, user, job) -> None:
+    """P1-600 : la partie supprimée reste nommée dans le match local (durée gardée), jamais un numéro orphelin."""
+    try:
+        import local_start_routes as local
+        local.forget_job(db, user.id, job)
+    except ImportError:
+        pass
 
 
 # ------------------------------------------------------------------ worker tracking
@@ -1975,6 +2365,11 @@ def _config_from_params(params: dict):
                             ColorRange(CAP_COLORS[params.get("team_b_color", "bleu")]),
                             not bool(params.get("team_a_defends_left", True)))
     cfg.ball = ColorRange(BALL_COLORS.get(params.get("ball_color", "jaune"), BALL_COLORS["jaune"]))
+    ht = params.get("halftime_s")
+    cfg.halftime_s = float(ht) if ht not in (None, "") else None
+    # P0-887 : réglages du logiciel local (mesurés sur un vrai match, PC de l'utilisatrice) ; le site garde les siens.
+    local = os.getenv("AQUAMETRIC_LOCAL", "0") == "1"
+    cfg.profil = "local" if local else "site"
     # R50 : objectif « vitesse de lecture du match » (x1) sur le PC de l'utilisatrice : détection ≈ 440 ms par
     # image et par fil, 2 fils -> ~5 images analysées par seconde de match. Une joueuse bouge de 0,4 m au plus en
     # 0,2 s : le suivi relie sans peine. Réglable par analyse (analysis_fps).
@@ -1982,9 +2377,9 @@ def _config_from_params(params: dict):
     # ne cherchent les bonnets qu'autour des joueuses déjà suivies (≈ 3 fois moins de calcul)
     # R52 : à 6 i/s le ballon n'était presque plus suivi (2 vols sur Q2, aucun tir) : 15 i/s pour le ballon,
     # bonnets 1 image sur 3 (5 i/s), dont 1 complète sur 6 (2,5 i/s) et les autres autour des joueuses suivies
-    cfg.analysis_fps = float(params.get("analysis_fps", 15.0))
-    cfg.caps_every = int(params.get("caps_every", 3))
-    cfg.full_every = int(params.get("full_every", 6))
+    cfg.analysis_fps = float(params.get("analysis_fps", 15.0 if local else cfg.analysis_fps))
+    cfg.caps_every = int(params.get("caps_every", 3 if local else 1))
+    cfg.full_every = int(params.get("full_every", 6 if local else 1))
     return cfg
 
 
@@ -3396,9 +3791,23 @@ def resume_interrupted(db, owner_id: int) -> list[int]:
     return out
 
 
-def _run_job(job_id: int):
+def _show_wait(job_id: int, ahead: int) -> None:
+    from services.analysis_slots import waiting_message
+    db = SESSION_FACTORY()
     try:
-        _run_job_inner(job_id)
+        job = db.get(Tracking3DJob, job_id)
+        if job and job.status == "queued":  # arrêtée pendant l'attente : son message est gardé
+            job.message = waiting_message(ahead)
+            db.commit()
+    finally:
+        db.close()
+
+
+def _run_job(job_id: int):
+    from services.analysis_slots import analysis_slot
+    try:
+        with analysis_slot(lambda ahead: _show_wait(job_id, ahead)):  # P1-845
+            _run_job_inner(job_id)
     finally:
         _ACTIVE.discard(job_id)
 
@@ -3418,8 +3827,34 @@ def _run_job_inner(job_id: int):
     finally:
         db.close()
     _update(job_id, status="running", progress=1, message="Préparation")
+    done_note = ""
     t_job_start = __import__("time").time()
     try:
+        # P1-409 : le suivi date les images par « numéro / cadence » ; une vidéo à cadence variable est d'abord
+        # ramenée à cadence fixe (copie de l'analyse seulement), sinon refus motivé — jamais d'instants décalés.
+        from services.video_duration import ensure_constant_frame_rate
+        _update(job_id, progress=1, message="Vérification de la cadence d'images")
+        try:
+            cadence = ensure_constant_frame_rate(video)
+        except ValueError as e:
+            raise RuntimeError(str(e)) from None
+        if cadence["convertie"]:
+            video = cadence["chemin"]
+            (d / "camera_track.json").unlink(missing_ok=True)  # calibration datée sur l'ancienne numérotation
+            ecart = f"{cadence['derive_s']:.1f}".replace(".", ",")
+            done_note = (f" (vidéo à cadence d'images variable — écart jusqu'à {ecart} s — "
+                         "convertie à cadence fixe : instants recalés sur la vidéo)")
+        # P1-410 : pixels non carrés (HDV 1440×1080…) : le modèle de caméra suppose des pixels carrés (une focale).
+        from services.video_duration import ensure_square_pixels
+        try:
+            pixels = ensure_square_pixels(video)
+        except ValueError as e:
+            raise RuntimeError(str(e)) from None
+        if pixels["convertie"]:
+            video = pixels["chemin"]
+            (d / "camera_track.json").unlink(missing_ok=True)  # calibration calculée sur l'image écrasée
+            done_note += (f" (pixels non carrés — rapport {pixels['rapport']} — "
+                          "image convertie en pixels carrés pour la calibration)")
         cfg = _config_from_params(params)
         if params.get("econome"):
             cfg.detect_workers = 1
@@ -3535,6 +3970,11 @@ def _run_job_inner(job_id: int):
                 track_file.write_text(json.dumps(saved), encoding="utf-8")
             except Exception:  # noqa: BLE001 - le contrôle ne doit jamais faire échouer l'analyse
                 pass
+        # P1-635 : longueur de bassin réglée contrôlée par la ligne d'eau (signalée, jamais appliquée)
+        from services.tracking_setup import POOL_LENGTH_FIX_T3D, pool_length_note
+        length_note = pool_length_note(getattr(cam, "quality", None), cfg.pool.length, POOL_LENGTH_FIX_T3D)
+        if length_note:
+            done_note += f" — {length_note}"
         # Repère du terrain : x = 0 sur la ligne de but retrouvée par les plots, longueur = distance entre
         # les lignes de but (les zones 2/5/6 m et les distances de tir partent des vraies lignes de but).
         try:
@@ -3572,7 +4012,7 @@ def _run_job_inner(job_id: int):
             pass
         brief = {k: summary.get(k) for k in ("duree_s", "nb_passes", "nb_tirs", "nb_pertes", "ballon_detecte_pct")}
         brief["nb_joueuses"] = len(summary.get("joueuses", []))
-        _update(job_id, status="done", progress=100, message="Analyse terminée", summary_json=json.dumps(brief))
+        _update(job_id, status="done", progress=100, message="Analyse terminée" + done_note, summary_json=json.dumps(brief))
     except Exception as e:  # noqa: BLE001 - message affiché au propriétaire
         _update(job_id, status="error", message=f"Échec de l'analyse : {e}")
         # Trace complète gardée dans le dossier de l'analyse (diagnostic d'une panne).
@@ -3593,7 +4033,10 @@ def _transcode_for_web(src: Path, dst: Path):
         except Exception:
             ff = None
     if ff:
-        r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(src), "-c:v", "libx264", "-preset", "veryfast",
+        from services.media import encoder_threads, shrink_filter, small_server
+        light = ["-filter_threads", "1", "-threads", "1"] if small_server() else []
+        r = subprocess.run([ff, "-y", "-loglevel", "error", *light, "-i", str(src), *shrink_filter(), "-c:v", "libx264",
+                            *encoder_threads(), "-preset", "veryfast",
                             "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst)],
                            capture_output=True, timeout=1800)
         if r.returncode == 0 and dst.exists():

@@ -19,10 +19,13 @@ from services.deep_analysis_sequences import sequence_gallery, sequence_summary
 from services.player_deep_metrics import player_deep_metrics, team_player_totals
 from services.team_scoring_patterns import build_team_scoring_patterns
 from services.video import youtube_embed
+from services.video_moment import remote_links
 
 router = APIRouter()
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(templates.env)  # accords (nb/pl) et libellés français
 
 CHAPTERS = [
     {"title":"Duel & contact physique","focus":"Micro-technique","keywords":["duel","exclusion","penalty","foul","contact"],"observe":["Inside water et position des hanches","Premier puis deuxième contact","Orientation du corps avant le duel","Issue du duel et possession suivante"],"correction":"Créer l'avantage de hanches avant de chercher la force ; protéger la balle et l'axe ballon-but.","drill":"4 x 45 s duel orienté : réception, inside water, sortie propre puis repli immédiat."},
@@ -57,7 +60,7 @@ def _require_user(request: Request, db: Session) -> User:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -82,15 +85,20 @@ def _chapter_rows(sequences: list[dict]) -> list[dict]:
     return rows
 
 
+PLAYER_ROW_KEYS = ("touches", "goals", "shots", "passes_completed", "turnovers", "saves")
+
+
 def _player_rows(match: Match) -> list[dict]:
     match_events = list(match.events or [])
     rows = []
     for player in list(match.team.players or []):
         events = [e for e in match_events if e.player_id == player.id]
         row = player_deep_metrics(player, events)
-        if events or any((row.get("statboard") or {}).get(k) for k in ("ball_touches", "goals", "shots", "passes_completed", "turnovers", "saves")):
+        # player_deep_metrics renvoie un dict plat et ne compte que les événements confirmés :
+        # une joueuse qui n'a que des candidats non confirmés n'a pas de ligne (P2-74).
+        if row.get("event_count") or any(row.get(k) for k in PLAYER_ROW_KEYS):
             rows.append(row)
-    rows.sort(key=lambda r: (-int(r.get("event_count") or 0), -int((r.get("statboard") or {}).get("ball_touches") or 0), r.get("name") or ""))
+    rows.sort(key=lambda r: (-int(r.get("event_count") or 0), -int(r.get("touches") or 0), r.get("name") or ""))
     return rows
 
 
@@ -107,9 +115,10 @@ def video_session_elite(
 
     selected = None
     if match_id is not None:
-        selected = db.get(Match, match_id)
+        from security import sql_id_in_range  # P1-584 : identifiant hors plage = match introuvable, pas une erreur 500
+        selected = db.get(Match, match_id) if sql_id_in_range(match_id) else None
         if not selected or selected.owner_id != user.id:
-            raise HTTPException(status_code=404, detail="Match not found")
+            raise HTTPException(status_code=404, detail="Match introuvable.")
     if selected is None:
         selected = next((m for m in matches if m.video_path or m.video_url), matches[0] if matches else None)
 
@@ -164,8 +173,20 @@ def video_session_elite(
             "local_video": bool(selected and selected.video_source == "upload" and selected.video_path),
             "screenshot_count": screenshot_count,
             "playable_count": playable_count,
+            "coded_notice": _coded_notice(db, selected),
         },
     )
+
+
+def _coded_notice(db, match):
+    """P2-263 : statistiques codées / importées du match choisi (sinon « Tirs / buts 0 / 0 » seulement)."""
+    if match is None:
+        return None
+    try:
+        from services.coded_stats_notice import coded_stats_notice
+        return coded_stats_notice(db, match)
+    except Exception:
+        return None
 
 
 class SessionClip(BaseModel):
@@ -241,7 +262,12 @@ def get_video_session(session_id: int, request: Request, db: Session = Depends(g
         match = db.get(Match, item["match_id"])
         available = match is not None and match.owner_id == user.id
         item["video"] = f"/matches/{match.id}/video" if available and match.video_path else ""
-        item["embed"] = youtube_embed(match.video_url) if available and match.video_url else ""
+        # P1-349 : lecteur borné de la BONNE partie à l'instant local (match en plusieurs liens YouTube) ;
+        # vide si le passage n'est dans aucune partie calée (jamais la 1re partie au mauvais moment).
+        item["embed"] = (remote_links(match, item["start"], item["end"])[1]
+                         if available and match.video_url else "")
+        item["embed_bounded"] = bool(item["embed"])
+        item["unplaced"] = bool(available and match.video_url and not item["video"] and not item["embed"])
         item["available"] = bool(item["video"] or item["embed"])
     return data
 

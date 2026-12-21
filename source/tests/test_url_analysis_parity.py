@@ -7,11 +7,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_url_analysis_routes_are_installed_on_fastapi_app():
     from main import app
-    paths = {getattr(route, "path", None) for route in app.routes}
-    assert "/analysis/url/create" in paths
-    assert "/matches/{match_id}/url-analysis/start" in paths
-    assert "/matches/{match_id}/url-analysis/events" in paths
-    assert "/matches/{match_id}/url-analysis" in paths
+    from tests.route_resolution import served_route  # P3-101 : adresse réellement servie, pas seulement listée
+
+    for method, path in (("POST", "/analysis/url/create"), ("POST", "/matches/1/url-analysis/start"),
+                         ("POST", "/matches/1/url-analysis/events"), ("GET", "/matches/1/url-analysis")):
+        assert served_route(app, method, path) is not None, path
 
 
 def test_new_analysis_page_exposes_direct_url_analysis_action():

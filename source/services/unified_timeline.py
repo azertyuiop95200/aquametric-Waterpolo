@@ -9,6 +9,8 @@ trancher. Les lignes sans instant vidéo sont placées après les autres, dans l
 """
 from __future__ import annotations
 
+import math
+
 MAX_ROWS = 800
 
 SOURCE_CODED = "codé"
@@ -16,31 +18,91 @@ SOURCE_VERIFIED = "vérifié"
 SOURCE_CANDIDATE = "candidat à vérifier"
 
 
+def video_clock(seconds, pad=False) -> str:
+    """P3-377 : instant vidéo « m:ss » (``pad`` → « mm:ss »), « h:mm:ss » dès une heure (jamais « 65:10 »)."""
+    t = max(0, int(seconds or 0))
+    if t >= 3600:
+        return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}"
+    return f"{t // 60:02d}:{t % 60:02d}" if pad else f"{t // 60}:{t % 60:02d}"
+
+
 def _second(value):
     try:
         second = float(value)
     except (TypeError, ValueError):
         return None
-    return second if second >= 0 else None
+    # P1-588 : « inf » (instant non borné d'une source externe) faisait planter video_clock (OverflowError) et toute la
+    # chronologie ; un instant non fini n'est pas un instant : ligne gardée, rangée « sans instant ».
+    return second if math.isfinite(second) and second >= 0 else None
+
+
+def _action_label(action, source) -> str:
+    """Libellé lisible d'une action : types internes (« goal », « unclassified_action_candidate ») traduits."""
+    text = str(action or "").strip()
+    if not text:
+        return "—"
+    if source == SOURCE_CODED or " " in text or not text.isascii():
+        return text[:1].upper() + text[1:]  # codage / libellé déjà rédigé : seulement la majuscule
+    from services.event_labels import event_label
+    return event_label(text)
+
+
+# P2-244 : rôle de la 2ᵉ joueuse codée selon le type (même sens que le rapport statistique).
+_SECOND_ROLE = {"tir": "passe déc.", "passe": "vers", "exclusion": "provoquée par", "penalty": "provoqué par"}
+
+
+def _who(cap, name) -> str:
+    cap, name = str(cap or "").strip(), str(name or "").strip()
+    if not cap and not name:
+        return ""
+    return " ".join(x for x in (f"#{cap}" if cap else "", name) if x)
+
+
+def _second_player(e: dict) -> str:
+    """Passeuse décisive / receveuse / joueuse ayant provoqué la faute, et gardienne d'un tir codé (P2-244).
+
+    Avant, la chronologie unifiée n'affichait que la tireuse : la gardienne d'un arrêt codé seul (« Arrêt » de
+    #1 Marie) apparaissait « Tir Rouen — Arrêt » sans personne, et la passe décisive était perdue. Rien n'est déduit :
+    seules les colonnes codées sont reprises.
+    """
+    parts = []
+    role = _SECOND_ROLE.get(str(e.get("type") or ""))
+    second = _who(e.get("joueur2"), e.get("nom_joueur2"))
+    if e.get("type") == "tir" and e.get("situation") == "penalty":
+        second = ""  # pas de passe décisive sur un penalty
+    if role and second:
+        parts.append(f"{role} {second}" + (" (déduite des passes codées)" if e.get("passeuse_deduite") else ""))
+    keeper = _who(e.get("gardienne"), e.get("nom_gardienne"))
+    if keeper and e.get("type") == "tir":
+        parts.append(f"gardienne {keeper}")
+    return " · ".join(parts)
 
 
 def unified_timeline(coded=None, verified=None, candidates=None, video_actions=None, names=None,
-                     max_rows: int = MAX_ROWS) -> dict:
+                     max_rows: int = MAX_ROWS, auto_actions=None) -> dict:
     """Assemble les quatre sources en une chronologie triée par instant vidéo.
 
     - coded : lignes de `coding_summary()['timeline']` (periode, chrono, equipe, joueur, type, issue, situation, video_s)
     - verified : `snapshot['verified_events']` (second, event_type, player, perspective, source)
     - candidates : `snapshot['automatic']['candidates']` (second, event_type, confidence_label, summary)
     - video_actions : `snapshot['video_actions']['events']` (second, label, side, identity, confidence, counted, clip_url)
+    - auto_actions : actions de l'analyse Tracking 3D / Gemini rattachée, déjà alignées
+      (`services.tactics_link.timeline_rows` : second|None, action, team, who, detail) — candidates
     """
     names = names or {}
     side_names = {"for": "Équipe", "against": "Adversaire", "unknown": "Équipe non déterminée"}
     rows = []
     for e in coded or []:
-        detail = " · ".join(x for x in (e.get("issue") or "", e.get("situation") or "") if x)
+        detail = " · ".join(x for x in (e.get("issue_label") or e.get("issue") or "",
+                                         (e.get("situation_label") if e.get("situation") else "") or e.get("situation") or "")
+                            if x)
+        extra = _second_player(e)
+        if extra:
+            detail = " · ".join(x for x in (detail, extra) if x)
         rows.append(dict(second=_second(e.get("video_s")), source=SOURCE_CODED,
-                         action=e.get("type") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
-                         who=str(e.get("joueur") or ""), detail=detail,
+                         action=e.get("type") or "", coded_label=e.get("type_label") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
+                         who=" · ".join(x for x in (str(e.get("joueur") or ""), str(e.get("nom") or "")) if x),  # P2-230
+                         detail=detail,
                          match_time=f"P{e.get('periode')} {e.get('chrono')}", url=""))
     for e in verified or []:
         rows.append(dict(second=_second(e.get("second")), source=SOURCE_VERIFIED,
@@ -48,26 +110,74 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
                          who=e.get("player") or "", detail=e.get("note") or "", match_time="", url=""))
     for c in candidates or []:
         label = c.get("confidence_label") or ""
+        if label:  # P3-63 : « confiance LOW » brut -> libellé français (« Confiance faible »)
+            from services.rating_labels import confidence_label_fr
+            label = confidence_label_fr(label)
+        # P2-579 : but candidat dont le côté du bandeau est prouvé par les noms lus (P2-578) → équipe de ce côté, avec sa
+        # provenance écrite ; le candidat reste « à vérifier ».
+        side_team = str(c.get("side_team") or "").strip()
         rows.append(dict(second=_second(c.get("second")), source=SOURCE_CANDIDATE,
-                         action=c.get("event_type") or "", team="", who="",
-                         detail=" · ".join(x for x in (c.get("summary") or "", f"confiance {label}" if label else "") if x),
+                         action=c.get("event_type") or "", team=side_team, who="",
+                         detail=" · ".join(x for x in (c.get("summary") or "", (label if label.lower().startswith("confiance") else f"confiance {label.lower()}") if label else "",
+                                                       "équipe = côté du bandeau où son nom a été lu" if side_team else "") if x),
                          match_time="", url=""))
     for a in video_actions or []:
         conf = a.get("confidence")
-        conf_text = f"confiance {float(conf):.2f}" if isinstance(conf, (int, float)) else ""
+        conf_text = "confiance " + f"{float(conf):.2f}".replace(".", ",") if isinstance(conf, (int, float)) else ""
         if not a.get("counted", True):
             conf_text = (conf_text + " · " if conf_text else "") + "non comptée (confiance faible)"
         rows.append(dict(second=_second(a.get("second")), source=SOURCE_CANDIDATE,
                          action=a.get("label") or a.get("event_type") or "",
                          team=side_names.get(a.get("side"), ""), who=a.get("identity") or "",
                          detail=conf_text, match_time="", url=a.get("clip_url") or ""))
+    for a in auto_actions or []:
+        rows.append(dict(second=_second(a.get("second")), source=SOURCE_CANDIDATE, action=a.get("action") or "",
+                         team=a.get("team") or "", who=a.get("who") or "", detail=a.get("detail") or "",
+                         match_time="", url=""))
     timed = sorted((r for r in rows if r["second"] is not None), key=lambda r: r["second"])
     untimed = [r for r in rows if r["second"] is None]
     ordered = timed + untimed
+    for r in rows:  # P2-206 : libellé français affiché ; `action` garde la valeur d'origine
+        r["action_label"] = r.pop("coded_label", "") or _action_label(r["action"], r["source"])
     counts = {s: sum(1 for r in rows if r["source"] == s) for s in (SOURCE_CODED, SOURCE_VERIFIED, SOURCE_CANDIDATE)}
+    # P3-589 : lignes AVEC instant par source, comptées avant la troncature à ``max_rows`` (la liste des candidats à revoir
+    # du codage affichait sinon un total plafonné par la chronologie tronquée).
+    timed_counts = {s: sum(1 for r in timed if r["source"] == s) for s in counts}
     for r in ordered:
         s = r["second"]
-        r["video_time"] = f"{int(s // 60):02d}:{int(s % 60):02d}" if s is not None else ""
+        r["video_time"] = video_clock(s, pad=True) if s is not None else ""
     return dict(rows=ordered[:max_rows], total=len(ordered), truncated=len(ordered) > max_rows,
-                counts=counts, untimed=len(untimed),
+                counts=counts, timed_counts=timed_counts, untimed=len(untimed),
                 sources=sum(1 for v in counts.values() if v))
+
+
+def review_candidates(timeline: dict | None, team_a: str = "", team_b: str = "", max_rows: int = 300) -> dict:
+    """Candidats à vérifier PLACÉS sur la vidéo du match, pour la page de codage (P2-30).
+
+    Ne garde que les lignes « candidat à vérifier » qui ont un instant vidéo (les non alignées ne peuvent pas être
+    revues à l'image). Ajoute deux indices de pré-sélection pour la personne qui code — jamais un événement :
+    ``side`` = "A"/"B" seulement si l'équipe est nommée sans ambiguïté (nom exact du match, ou Équipe/Adversaire des
+    actions vidéo) ; ``cap`` = numéro de bonnet seulement s'il est un entier de 1 à 99. Sinon vide.
+    """
+    def norm(value):
+        return " ".join(str(value or "").split()).casefold()
+
+    a, b = norm(team_a), norm(team_b)
+    side_of = {norm("Équipe"): "A", norm("Adversaire"): "B"}
+    if a and a != b:
+        side_of[a] = "A"
+    if b and a != b:
+        side_of[b] = "B"
+    rows = [r for r in (timeline or {}).get("rows") or []
+            if r.get("source") == SOURCE_CANDIDATE and r.get("second") is not None]
+    out = []
+    for r in rows[:max_rows]:
+        who = str(r.get("who") or "").strip().lstrip("#").strip()
+        cap = who if who.isdecimal() and 1 <= int(who) <= 99 else ""
+        out.append(dict(second=r["second"], video_time=r.get("video_time") or "", action=r.get("action") or "",
+                        action_label=r.get("action_label") or r.get("action") or "",
+                        team=r.get("team") or "", who=r.get("who") or "", detail=r.get("detail") or "",
+                        side=side_of.get(norm(r.get("team")), ""), cap=cap))
+    # P3-589 : total réel des candidats placés, même si la chronologie reçue est déjà tronquée.
+    total = max(len(rows), int(((timeline or {}).get("timed_counts") or {}).get(SOURCE_CANDIDATE) or 0))
+    return dict(rows=out, total=total, truncated=total > len(out))

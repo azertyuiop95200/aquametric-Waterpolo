@@ -71,9 +71,9 @@
       media.append(video);
     } else if (item.embed) {
       const frame = document.createElement('iframe'); const url = new URL(item.embed);
-      url.searchParams.set('start', Math.floor(item.start)); url.searchParams.set('end', Math.ceil(item.end));
+      if (!item.embed_bounded) { url.searchParams.set('start', Math.floor(item.start)); url.searchParams.set('end', Math.ceil(item.end)); }
       frame.src = url.toString(); frame.title = item.title; frame.allowFullscreen = true; media.append(frame);
-    } else { media.textContent = 'Source indisponible : rattache une vidéo au match pour lire ce passage.'; }
+    } else if (item.unplaced) { media.textContent = 'Passage hors des parties YouTube calées (durée des parties précédentes inconnue) : ouvrez-les dans « Coder le match » pour relever leur durée.'; } else { media.textContent = 'Source indisponible : rattache une vidéo au match pour lire ce passage.'; }
     $('presentation-prev').disabled = index === 0; $('presentation-next').disabled = index === draft.items.length - 1;
   }
   function add(item) {

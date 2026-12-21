@@ -1,4 +1,6 @@
 from __future__ import annotations
+from services.candidate_text import fr_summary
+from services.event_perspective import event_perspective
 
 import csv
 import html
@@ -20,11 +22,13 @@ from models import (
     MediaArtifact,
     VisionAnalysis,
 )
+from services.rating_labels import confidence_label_fr
 from services.media import create_clip, create_screenshot, MediaGenerationError
 from services.rapid_match_analysis import run_rapid_analysis, RapidAnalysisError
 from services.tactical_engine import analyze_match_tactics
 from services.ultimate_analytics import ultimate_match_report
-from services.video import timestamped_video_url, youtube_embed
+from services.video import youtube_embed
+from services.video_moment import match_youtube_parts, moment_url, remote_links
 
 
 INTERESTING_EVENT_TYPES = {
@@ -51,8 +55,18 @@ def _latest(db, model, match_id: int):
     )
 
 
+def ascii_fold(value: str) -> str:
+    """« Saint-Étienne » → « Saint-Etienne » : noms de dossiers/fichiers ASCII sans perdre les lettres accentuées
+    (avant : « Saint-_tienne »)."""
+    import unicodedata
+    value = unicodedata.normalize("NFKD", value or "")
+    for lig, plain in (("Œ", "OE"), ("œ", "oe"), ("Æ", "AE"), ("æ", "ae"), ("ß", "ss")):
+        value = value.replace(lig, plain)
+    return "".join(ch for ch in value if not unicodedata.combining(ch))
+
+
 def _slug(value: str) -> str:
-    value = re.sub(r"[^A-Za-z0-9._-]+", "_", value or "")
+    value = re.sub(r"[^A-Za-z0-9._-]+", "_", ascii_fold(value))
     return value.strip("_")[:80] or "match"
 
 
@@ -78,7 +92,11 @@ def _analysis_type(event_type: str) -> str:
 
 
 def _title(event_type: str, prefix: str = "") -> str:
-    label = (event_type or "study moment").replace("_", " ").strip().title()
+    """Titre français d'un média (P3-32 : avant « Shot Blocked », « Candidat · Goal Candidate »)."""
+    from services.event_labels import event_label
+    label = event_label(event_type) if event_type else "Moment à étudier"
+    if prefix and "vérifier" in label:   # le libellé dit déjà « candidat à vérifier » : pas de préfixe redondant
+        prefix = ""
     return f"{prefix}{label}".strip()
 
 
@@ -94,6 +112,59 @@ def _artifact_exists(match, *, event_id=None, second=None, artifact_type=None, s
             continue
         return True
     return False
+
+
+def _deep_covers(match, second: float, artifact_type: str, evidence_dir: Path | None = None) -> bool:
+    """P3-92 : un extrait / une image de la galerie profonde (``analysis_deep_*``, la seule affichée par le rapport)
+    existe déjà à cet instant (≤ 0,55 s, même tolérance que la galerie) : ne pas redécouper le même moment.
+    Mesuré : chaque candidat automatique avait 2 extraits + 2 images identiques (≈ 1,5 s de ffmpeg chacun)."""
+    for artifact in list(getattr(match, "media_artifacts", []) or []):
+        source = str(getattr(artifact, "source", "") or "")
+        if not source.startswith("analysis_deep_") or artifact.artifact_type != artifact_type or not artifact.file_path:
+            continue
+        if artifact_type == "screenshot" and not source.endswith("_focus"):
+            continue
+        if abs(float(artifact.second or 0) - float(second)) > 0.55:
+            continue
+        if evidence_dir is not None and not (Path(evidence_dir) / Path(artifact.file_path).name).is_file():
+            continue
+        return True
+    return False
+
+
+def pending_exact_evidence(db, match, upload_dir: Path, *, max_verified_events: int = 16, max_candidates: int = 8) -> int:
+    """P2-298 : nombre d'extraits / images que ``build_exact_evidence_pack`` découperait (mêmes conditions, rien
+    n'est écrit). Sert à ne pas lancer jusqu'à ~110 découpes ffmpeg dans la requête « Max séquences »."""
+    if not (match.video_source == "upload" and match.video_path):
+        return 0
+    if not (Path(upload_dir) / Path(match.video_path).name).exists():
+        return 0
+    from services.event_evidence import verified_events
+    events = [
+        e for e in sorted(verified_events(match.events), key=lambda row: float(row.second or 0))
+        if e.event_type in INTERESTING_EVENT_TYPES
+    ][:max_verified_events]
+    missing = 0
+    for event in events:
+        for kind in ("clip", "screenshot"):
+            if not _artifact_exists(match, event_id=event.id, artifact_type=kind) \
+                    and not _deep_covers(match, float(event.second or 0), kind):
+                missing += 1
+    latest_auto = _latest(db, AutonomousAnalysis, match.id)
+    if latest_auto:
+        candidates = db.scalars(
+            select(AutonomousEventCandidate)
+            .where(AutonomousEventCandidate.analysis_id == latest_auto.id)
+            .order_by(AutonomousEventCandidate.confidence_score.desc(), AutonomousEventCandidate.second)
+            .limit(max_candidates)
+        ).all()
+        for candidate in candidates:
+            second = float(candidate.second or 0)
+            for kind in ("clip", "screenshot"):
+                if not _artifact_exists(match, second=second, artifact_type=kind, source_prefix="analysis_exact_candidate") \
+                        and not _deep_covers(match, second, kind):
+                    missing += 1
+    return missing
 
 
 def build_exact_evidence_pack(
@@ -114,8 +185,11 @@ def build_exact_evidence_pack(
     evidence_dir = Path(evidence_dir)
     created = []
 
+    from services.event_evidence import verified_events
+    # Les médias titrés « événement confirmé » ne sont produits que pour des événements confirmés ;
+    # les candidats ont leur propre boucle plus bas, libellée « Candidat · » (P1-119).
     events = [
-        e for e in sorted(list(match.events or []), key=lambda row: float(row.second or 0))
+        e for e in sorted(verified_events(match.events), key=lambda row: float(row.second or 0))
         if e.event_type in INTERESTING_EVENT_TYPES
     ][:max_verified_events]
 
@@ -139,7 +213,8 @@ def build_exact_evidence_pack(
         second = float(event.second or 0)
         analysis_type = _analysis_type(event.event_type)
         if local_video:
-            if not _artifact_exists(match, event_id=event.id, artifact_type="clip"):
+            if not _artifact_exists(match, event_id=event.id, artifact_type="clip") \
+                    and not _deep_covers(match, second, "clip", evidence_dir):
                 try:
                     media = create_clip(source_path, evidence_dir, second, before=3.0, after=5.0)
                     artifact = MediaArtifact(
@@ -153,7 +228,8 @@ def build_exact_evidence_pack(
                     db.add(artifact); created.append(artifact)
                 except MediaGenerationError:
                     pass
-            if not _artifact_exists(match, event_id=event.id, artifact_type="screenshot"):
+            if not _artifact_exists(match, event_id=event.id, artifact_type="screenshot") \
+                    and not _deep_covers(match, second, "screenshot", evidence_dir):
                 try:
                     media = create_screenshot(source_path, evidence_dir, second)
                     artifact = MediaArtifact(
@@ -175,7 +251,7 @@ def build_exact_evidence_pack(
                 analysis_type=analysis_type, title=_title(event.event_type),
                 note="Séquence distante bornée par timestamps. Aucune image locale n'est inventée.",
                 second=second, start_second=start, end_second=end,
-                external_url=timestamped_video_url(match.video_url, start),
+                external_url=moment_url(match, start),
                 is_downloadable=False, source="analysis_exact_event_url",
             )
             db.add(artifact); created.append(artifact)
@@ -184,8 +260,9 @@ def build_exact_evidence_pack(
         for candidate in candidates:
             second = float(candidate.second or 0)
             label = _title(candidate.event_type, "Candidat · ")
-            note = f"{candidate.summary} · Confiance {candidate.confidence_label}. Candidat automatique, non promu en fait confirmé."
-            if not _artifact_exists(match, second=second, artifact_type="clip", source_prefix="analysis_exact_candidate"):
+            note = f"{candidate.summary} · {confidence_label_fr(candidate.confidence_label)}. Candidat automatique, non promu en fait confirmé."
+            if not _artifact_exists(match, second=second, artifact_type="clip", source_prefix="analysis_exact_candidate") \
+                    and not _deep_covers(match, second, "clip", evidence_dir):
                 try:
                     media = create_clip(source_path, evidence_dir, second, before=2.5, after=4.5)
                     artifact = MediaArtifact(
@@ -198,7 +275,8 @@ def build_exact_evidence_pack(
                     db.add(artifact); created.append(artifact)
                 except MediaGenerationError:
                     pass
-            if not _artifact_exists(match, second=second, artifact_type="screenshot", source_prefix="analysis_exact_candidate"):
+            if not _artifact_exists(match, second=second, artifact_type="screenshot", source_prefix="analysis_exact_candidate") \
+                    and not _deep_covers(match, second, "screenshot", evidence_dir):
                 try:
                     media = create_screenshot(source_path, evidence_dir, second)
                     artifact = MediaArtifact(
@@ -281,8 +359,14 @@ def _vision_payload(vision) -> dict:
         "active_windows": _safe_json(vision.active_windows_json, []) if vision else [],
         "interesting_moments": _safe_json(vision.interesting_moments_json, []) if vision else [],
         "contact_sheet_file": vision.contact_sheet_file if vision else "",
-        "limitations": _safe_json(vision.limitations_json, []) if vision else [],
+        "limitations": _limitations_fr(_safe_json(vision.limitations_json, [])) if vision else [],
     }
+
+
+def _limitations_fr(raw) -> list:
+    """Limites enregistrées (parfois en anglais par d'anciens moteurs) affichées en français (P3-43)."""
+    from services.limitation_labels import limitations_fr
+    return limitations_fr(raw) if isinstance(raw, list) else []
 
 
 def _automatic_payload(db, auto) -> dict:
@@ -299,12 +383,12 @@ def _automatic_payload(db, auto) -> dict:
         "summary": _safe_json(auto.summary_json, {}) if auto else {},
         "periods": _safe_json(auto.periods_json, []) if auto else [],
         "observations": _safe_json(auto.observations_json, []) if auto else [],
-        "limitations": _safe_json(auto.limitations_json, []) if auto else [],
+        "limitations": _limitations_fr(_safe_json(auto.limitations_json, [])) if auto else [],
         "candidates": [
             {
                 "id": c.id, "second": float(c.second or 0), "event_type": c.event_type,
                 "confidence": float(c.confidence_score or 0), "confidence_label": c.confidence_label,
-                "summary": c.summary, "evidence": _safe_json(c.evidence_json, {}), "source": c.source,
+                "summary": fr_summary(c.summary), "evidence": _safe_json(c.evidence_json, {}), "source": c.source,
             }
             for c in candidates
         ],
@@ -330,23 +414,63 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     linked = {("v", r.vision_id) for r in rows if r.vision_id} | {("a", r.autonomous_id) for r in rows if r.autonomous_id}
     if not latest_ids or not latest_ids <= linked:
         return None
-    per_part = {}
-    for row in rows:  # la plus récente de chaque partie gagne
-        if row.vision_id or row.autonomous_id:
-            per_part[int(row.part)] = row
-    captures = []
-    for part, row in per_part.items():
-        v = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
-        a = db.get(AutonomousAnalysis, row.autonomous_id) if row.autonomous_id else None
-        captures.append({"part": part, "offset_s": float(row.offset_s or 0),
-                         "vision": _vision_payload(v) if v else None,
-                         "automatic": _automatic_payload(db, a) if a else None})
     try:
         from match_stats_routes import _youtube_parts
-        total = len(_youtube_parts(db, match.id))
+        parts = _youtube_parts(db, match.id)
     except Exception:
-        total = max(per_part)
-    return aggregate_captures(captures, max(total, max(per_part)))
+        parts = []
+    from services.youtube_parts import capture_offset
+    per_part = {}
+    for row in rows:  # la plus récente de chaque partie gagne
+        # P1-125 : capture détachée (vidéo retirée de la liste) ou début pas encore calé = hors agrégat.
+        offset = capture_offset(parts, int(row.part or 0), row.offset_s)
+        if (row.vision_id or row.autonomous_id) and offset is not None:
+            per_part[int(row.part)] = (row, offset)
+    captures = []
+    for part, (row, offset) in per_part.items():
+        v = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
+        a = db.get(AutonomousAnalysis, row.autonomous_id) if row.autonomous_id else None
+        captures.append({"part": part, "offset_s": offset,
+                         "vision": _vision_payload(v) if v else None,
+                         "automatic": _automatic_payload(db, a) if a else None})
+    total = len(parts) or max(per_part or [0])
+    return aggregate_captures(captures, max([total, *per_part]))
+
+
+SCOREBOARD_NOT_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des candidates ; aucune lecture du score ou du chrono "
+                            "n'est faite à ce stade.")
+SCOREBOARD_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des candidates ; le passage visuel ne lit pas le "
+                        "tableau, ses lectures (score, chrono) viennent de l'étape suivante et restent à vérifier.")
+VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de la vidéo (avant ajout ou insertion de "
+                     "parties) : durée, images et moments repérés ne couvrent pas la vidéo actuelle.")
+
+
+_SNAPSHOT_CACHE_KEY = "aquametric_snapshot_cache"
+
+
+def _drop_snapshot_cache(session, *_args):
+    session.info.pop(_SNAPSHOT_CACHE_KEY, None)
+
+
+def cached_snapshot(db, match):
+    """``analysis_snapshot`` calculé UNE fois par session de base (P3-5) pour les lecteurs d'une même requête
+    (rapport ``/statistiques`` : périodes, lectures du tableau, contrôle du score et du chrono).
+
+    Lecture seule : les appelants ne doivent pas modifier le résultat. Le cache est ignoré quand la session a des
+    changements non écrits et vidé à chaque flush/commit/rollback, donc jamais périmé après une écriture."""
+    info = getattr(db, "info", None)
+    if info is None or db.new or db.dirty or db.deleted:
+        return analysis_snapshot(db, match)
+    if not info.get("aquametric_snapshot_listeners"):
+        from sqlalchemy import event
+        for name in ("after_flush", "after_commit", "after_rollback", "after_soft_rollback"):
+            event.listen(db, name, _drop_snapshot_cache)
+        info["aquametric_snapshot_listeners"] = True
+    cache = info.setdefault(_SNAPSHOT_CACHE_KEY, {})
+    key = (match.id, analysis_snapshot)   # fonction incluse : un remplacement (tests) n'hérite pas du cache
+    if key not in cache:
+        cache[key] = analysis_snapshot(db, match)
+    return cache[key]
 
 
 def analysis_snapshot(db, match):
@@ -357,6 +481,7 @@ def analysis_snapshot(db, match):
 
     artifacts = sorted(list(match.media_artifacts or []), key=lambda row: (float(row.second or 0), row.id or 0))
     artifact_rows = []
+    youtube_parts = match_youtube_parts(match, db) if match.video_url else []
     for a in artifacts:
         artifact_rows.append({
             "id": a.id, "event_id": a.event_id, "artifact_type": a.artifact_type,
@@ -365,7 +490,8 @@ def analysis_snapshot(db, match):
             "end_second": float(a.end_second or 0), "file_path": a.file_path,
             "mime_type": a.mime_type, "external_url": a.external_url,
             "downloadable": bool(a.is_downloadable), "source": a.source,
-            "segment_embed": youtube_segment_embed(match.video_url, a.start_second, a.end_second)
+            # P1-349 : partie YouTube et instant local corrects pour un match en plusieurs liens.
+            "segment_embed": remote_links(match, a.start_second, a.end_second, youtube_parts)[1]
                 if match.video_url and a.artifact_type == "bookmark" else "",
         })
 
@@ -388,7 +514,7 @@ def analysis_snapshot(db, match):
                 "player_id": e.player_id, "match_id": e.match_id,
                 "player": e.player.name if e.player else "", "confidence": e.confidence,
                 "source": e.source, "note": e.note,
-                "perspective": getattr(getattr(e, "context_meta", None), "perspective", "for"),
+                "perspective": event_perspective(e),
                 "phase": getattr(getattr(e, "context_meta", None), "phase_tag", "auto"),
             }
             for e in sorted(list(match.events or []), key=lambda row: float(row.second or 0))
@@ -399,8 +525,29 @@ def analysis_snapshot(db, match):
     if aggregate:
         snapshot["vision"], snapshot["automatic"] = aggregate["vision"], aggregate["automatic"]
         snapshot["youtube_capture_parts"] = {"parts": aggregate["parts"], "missing": aggregate["missing_parts"]}
+    from services.analysis_source import quarantine_stale
+    quarantine_stale(snapshot["automatic"], match.video_source, match.video_path)  # P1-65
+    if (snapshot["automatic"].get("stale_source") and vision and auto and vision.created_at and auto.created_at
+            and vision.created_at <= auto.created_at and snapshot["vision"].get("available")):
+        # P1-67 : antérieure à une analyse déjà périmée = faite elle aussi sur une ancienne version de la vidéo.
+        snapshot["vision"]["stale_source"] = True
+        snapshot["vision"]["limitations"] = [VISION_STALE_NOTE] + list(snapshot["vision"].get("limitations") or [])
+    if snapshot["automatic"].get("observations") and not snapshot["automatic"].get("stale_source"):
+        # P1-337 : le passage visuel ne lit pas le tableau, mais l'étape suivante l'a lu : la limite « aucune lecture
+        # du score ou du chrono » contredisait les lectures horodatées affichées dans le même rapport.
+        snapshot["vision"]["limitations"] = [
+            SCOREBOARD_READ_NOTE if item == SCOREBOARD_NOT_READ_NOTE else item
+            for item in (snapshot["vision"].get("limitations") or [])
+        ]
     from services.analysis_diagnostics import analysis_diagnostics
-    snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"])
+    from services.scoreboard_ocr import match_team_names
+    snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
+                                                   team_names=match_team_names(match))  # P2-577
+    from services.analysis_diagnostics import label_candidate_sides
+    sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
+    if sides and snapshot["automatic"].get("candidates"):
+        snapshot["automatic"] = dict(snapshot["automatic"],
+                                     candidates=label_candidate_sides(snapshot["automatic"]["candidates"], sides))  # P2-578
     from services.measurement_report import match_statistics
     snapshot["statistics"] = match_statistics(match)
     from services.video_action_report import action_report
@@ -437,7 +584,8 @@ def run_product_analysis(db, match, upload_dir: Path, evidence_dir: Path, *, inc
         if reference or event_count:
             status = "url_results_ready"
             message = (
-                f"Résultat URL généré avec {event_count} événement(s) vérifié(s)"
+                f"Résultat URL généré avec {event_count} "
+                + ("événement vérifié" if event_count < 2 else "événements vérifiés")
                 + (" et une référence publique correspondante." if reference else ".")
                 + " Les preuves vidéo tierces restent des séquences temporelles exactes, sans capture locale inventée."
             )
@@ -462,9 +610,35 @@ def _csv_text(headers, rows) -> str:
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=headers, extrasaction="ignore")
     writer.writeheader()
+    from analytics.csv_safe import safe_dict
     for row in rows:
-        writer.writerow(row)
+        writer.writerow(safe_dict(row))  # P1-163 : noms / notes importés jamais exécutés comme formules
     return buffer.getvalue()
+
+
+PART_COLS = ["fichier_partie", "instant_fichier_s"]
+
+
+def _with_file_part(rows, parts: list[dict]) -> list:
+    """P2-527 : ajoute ``fichier_partie`` (n° · nom) et ``instant_fichier_s`` (instant dans ce fichier) à chaque ligne
+    d'un CSV d'export quand la vidéo est assemblée depuis plusieurs fichiers. Instant illisible = colonnes vides."""
+    if not parts:
+        return list(rows or [])
+    from services.video_parts import part_at
+    manifest = {"parts": parts}
+    out = []
+    for row in rows or []:
+        extra = {"fichier_partie": "", "instant_fichier_s": ""}
+        try:
+            second = float(row.get("second"))
+        except (TypeError, ValueError, AttributeError):
+            second = None
+        part = part_at(manifest, second) if second is not None and second >= 0 else None
+        if part:
+            extra = {"fichier_partie": f"{part.get('index')} · {part.get('name') or ''}".strip(" ·"),
+                     "instant_fichier_s": part["local_second"]}
+        out.append({**(row if isinstance(row, dict) else {}), **extra})
+    return out
 
 
 def _html_report(match, snapshot, export_media=None) -> str:
@@ -482,14 +656,16 @@ def _html_report(match, snapshot, export_media=None) -> str:
     ) or "<li>Aucun constat fort sans preuve suffisante.</li>"
     def measured(side, key):
         return side[key] if side.get("events") and side.get(key) is not None else "Non mesuré"
+    from services.rating_labels import dec, install_rating_labels
     diagnostics = snapshot.get("diagnostics", {})
     observation_rows = "".join(
-        f"<tr><td>{float(row.get('second', 0)):.1f} s</td><td>{html.escape(str(row.get('raw_text', '')))}</td></tr>"
+        f"<tr><td>{dec(row.get('second', 0))} s</td><td>{html.escape(str(row.get('raw_text', '')))}</td></tr>"
         for row in snapshot["automatic"].get("observations", [])
     )
     ocr_html = f"<h2>Lectures du score — à vérifier</h2><table>{observation_rows}</table>" if observation_rows else ""
     from jinja2 import Environment, FileSystemLoader, select_autoescape
     env = Environment(loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"), autoescape=select_autoescape())
+    install_rating_labels(env)  # dec()/pct() des gabarits inclus (P3-40)
     statistics_html = env.get_template("analysis_all_measurements.html").render(snapshot=snapshot, match=match)
     media_html = env.get_template("analysis_export_media.html").render(export_media=export_media or [])
     return f"""<!doctype html><html lang='fr'><meta charset='utf-8'><title>AquaMetric analysis</title>
@@ -519,24 +695,81 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             "AquaMetric — dossier complet d'analyse\n"
             "====================================\n\n"
             "01_report : rapport lisible + données JSON complètes\n"
-            "02_kpis : KPI équipe/adversaire et différentiels\n"
+            "02_kpis : KPI équipe/adversaire et différentiels des événements vérifiés de la vidéo (vides = non mesuré) ; le codage et les fichiers de stats sont dans 07_statistiques\n"
             "03_events : événements vérifiés\n"
             "04_sequences : candidats automatiques et séquences tactiques\n"
             "05_evidence : clips/images locaux réellement liés aux timestamps + index des références externes\n"
-            "06_sources : référence publique/officiale éventuelle et contrat de preuve\n"
-            "07_statistiques : rapport statistique complet, codage (CSV) et feuille de totaux importée\n\n"
+            "06_sources : référence publique/officielle éventuelle et contrat de preuve\n"
+            "07_statistiques : rapport statistique complet, codage (CSV) et feuille de totaux importée\n"
+            # P3-91 : dossiers ajoutés par d'autres modules, absents de ce sommaire jusqu'ici.
+            "07_rosters : effectifs connus (équipe et adversaire) avec leur source ; vides = non renseignés\n"
+            "08_official_context : contexte officiel public éventuel (matchs candidats, rencontres liées, classement) ; "
+            "vides = rien trouvé\n"
+            "08_suivi_video : résumé du suivi vidéo calibré, présent seulement si un suivi a été lancé (pistes anonymes, "
+            "mesures automatiques à vérifier)\n"
+            "09_tactique : analyse Tracking 3D rattachée, présente seulement si elle existe (observations et actions "
+            "détectées = candidats à vérifier, jamais comptés dans les statistiques codées)\n\n"
             "Les extraits locaux proviennent des fichiers importés ou de la capture envoyée par l'utilisateur. Un lien tiers seul ne fournit pas de fichier vidéo.\n"
         )
+        # P3-86 : match sans aucune vidéo (fichiers de stats seuls) — même règle que le rapport portable (P1-326).
+        # Les fichiers 02–05 issus de la vidéo existent quand même (structure stable) mais ne contiennent que leurs
+        # en-têtes : le dire, pour qu'un « 0 ligne » ne soit pas lu comme « 0 action dans le match ».
+        has_auto = bool(snapshot["vision"].get("available") or snapshot["automatic"].get("candidates")
+                        or snapshot["verified_events"])
+        if not (has_auto or match.video_path or match.video_url):
+            readme += (
+                "\nMATCH SANS VIDÉO : aucune vidéo ni aucun lien n'est associé à ce dossier. Les fichiers issus de l'analyse "
+                "vidéo (02_kpis/automatic_*, 03_events, 04_sequences, 05_evidence) ne contiennent que leurs en-têtes : "
+                "cela veut dire « non mesuré », pas « aucune action ». Les statistiques du match sont dans 07_statistiques "
+                "et dans le rapport 01_report/report.html.\n"
+            )
+        # P2-527 : vidéo assemblée depuis plusieurs fichiers — les instants du dossier sont ceux de la vidéo assemblée ;
+        # sans la correspondance, « 00:21 » ne se retrouvait pas dans les fichiers du club (le rapport l'affiche déjà).
+        try:
+            from analysis_result_clean_v2 import _video_parts
+            file_parts = _video_parts(match)
+        except Exception:
+            file_parts = []
+        if len(file_parts) < 2:
+            file_parts = []
+        if file_parts:
+            readme += (
+                f"\nVIDÉO ASSEMBLÉE À PARTIR DE {len(file_parts)} FICHIERS : les instants (second, start_second…) sont "
+                "exprimés sur la vidéo assemblée. 06_sources/video_parts.csv donne le début de chaque fichier ; les colonnes "
+                "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques et de preuves situent l'instant de chaque ligne (colonne second) dans "
+                "son fichier d'origine.\n"
+            )
+        # P2-579 : buts candidats lus au tableau dont le côté du bandeau est prouvé par les noms lus (P2-578) — le rapport
+        # affiche « côté de <équipe> », l'export CSV l'omettait : la colonne side_team le porte (vide = côté non prouvé).
+        sided_candidates = any((c or {}).get("side_team") for c in snapshot["automatic"].get("candidates") or []
+                               if isinstance(c, dict))
+        if sided_candidates:
+            readme += (
+                "\nCÔTÉS DU BANDEAU PROUVÉS : la colonne side_team de 04_sequences/auto_candidates.csv donne l'équipe dont le "
+                "nom a été lu de ce côté du tableau d'affichage (au moins 3 lectures concordantes) ; vide = côté non relié à "
+                "une équipe. Le candidat reste à vérifier : seul le côté du bandeau est relié à une équipe.\n"
+            )
         archive.writestr(f"{root}/00_README.txt", readme)
         export_media = [{**row, "file_url": "../05_evidence/clips/" + Path(row["file_path"]).name}
                         for row in snapshot["artifacts"] if row.get("artifact_type") == "clip"
                         and row.get("file_path") and (Path(evidence_dir) / Path(row["file_path"]).name).is_file()]
-        archive.writestr(f"{root}/01_report/report.html", _html_report(match, snapshot, export_media))
+        # P1-328 : le .zip contenait un ancien rapport (« AquaMetric analysis », « Couverture Ultimate », sans le
+        # codage ni les fichiers de stats) différent du rapport téléchargé ; c'est maintenant le même rapport portable.
+        try:
+            from analysis_result_clean_v2 import portable_report_html
+            from services.video_action_report import attach_export_clips
+            if "video_actions" in snapshot:
+                attach_export_clips(snapshot["video_actions"], export_media)
+            report_html = portable_report_html(db, match, snapshot, export_media)
+        except Exception:
+            report_html = _html_report(match, snapshot, export_media)
+        archive.writestr(f"{root}/01_report/report.html", report_html)
         archive.writestr(f"{root}/01_report/analysis.json", json.dumps(snapshot, ensure_ascii=False, indent=2, default=str))
         from services.measurement_report import flatten_measurements
         auto_report = snapshot["video_actions"]
         archive.writestr(f"{root}/03_events/automatic_video_actions.csv", _csv_text(
-            ["key", "second", "event_type", "side", "cap_number", "confidence", "counted", "phase", "period", "zone", "cage_zone", "hand", "shot_type", "pass_type", "cause", "pressure", "decision", "evidence", "identity_evidence", "team_evidence", "clip_url"], auto_report["events"]))
+            ["key", "second", "event_type", "side", "cap_number", "confidence", "counted", "phase", "period", "zone", "cage_zone", "hand", "shot_type", "pass_type", "cause", "pressure", "decision", "evidence", "identity_evidence", "team_evidence", "clip_url"] + (PART_COLS if file_parts else []),
+            _with_file_part(auto_report["events"], file_parts)))
         archive.writestr(f"{root}/02_kpis/automatic_team_measurements.csv", _csv_text(
             ["perspective", "scope", "metric", "value"], [
                 {"perspective": side, "scope": "automatic_detections", **row}
@@ -568,12 +801,15 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         )
         archive.writestr(
             f"{root}/03_events/events.csv",
-            _csv_text(["id", "match_id", "second", "event_type", "player_id", "player", "perspective", "phase", "confidence", "source", "note"], snapshot["verified_events"]),
+            _csv_text(["id", "match_id", "second", "event_type", "player_id", "player", "perspective", "phase", "confidence", "source", "note"]
+                      + (PART_COLS if file_parts else []), _with_file_part(snapshot["verified_events"], file_parts)),
         )
         archive.writestr(
             f"{root}/04_sequences/auto_candidates.csv",
             _csv_text(["id", "second", "event_type", "confidence", "confidence_label", "summary", "source"]
-                      + (["partie"] if snapshot.get("youtube_capture_parts") else []), snapshot["automatic"]["candidates"]),
+                      + (["side_team"] if sided_candidates else [])
+                      + (["partie"] if snapshot.get("youtube_capture_parts") else []) + (PART_COLS if file_parts else []),
+                      _with_file_part(snapshot["automatic"]["candidates"], file_parts)),
         )
         archive.writestr(
             f"{root}/04_sequences/tactical_sequences.json",
@@ -584,7 +820,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         external_rows = []
         evidence_dir = Path(evidence_dir)
         for row in snapshot["artifacts"]:
-            evidence_rows.append({k: row.get(k) for k in ("id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source")})
+            evidence_rows.append({k: (round(row[k], 3) if k.endswith("second") and isinstance(row.get(k), float) else row.get(k))
+                                  for k in ("id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source")})
             if row.get("file_path"):
                 path = evidence_dir / Path(row["file_path"]).name
                 if path.exists() and path.is_file():
@@ -598,7 +835,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
                 })
         archive.writestr(
             f"{root}/05_evidence/evidence_index.csv",
-            _csv_text(["id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source"], evidence_rows),
+            _csv_text(["id", "event_id", "artifact_type", "analysis_type", "title", "second", "start_second", "end_second", "source"]
+                      + (PART_COLS if file_parts else []), _with_file_part(evidence_rows, file_parts)),
         )
         archive.writestr(
             f"{root}/05_evidence/external_segments.csv",
@@ -622,5 +860,12 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             f"{root}/06_sources/source.txt",
             f"video_source={match.video_source}\nvideo_url={match.video_url or ''}\ncompetition={match.competition or ''}\ndate={match.match_date or ''}\n",
         )
+        if file_parts:
+            archive.writestr(f"{root}/06_sources/video_parts.csv", _csv_text(
+                ["partie", "fichier", "debut_s", "duree_s", "son"],
+                [{"partie": p.get("index") or i + 1, "fichier": p.get("name") or "", "debut_s": p.get("offset"),
+                  "duree_s": p.get("duration"),
+                  "son": "" if p.get("audio") is None else ("oui" if p.get("audio") else "non")}
+                 for i, p in enumerate(file_parts)]))
     buffer.seek(0)
     return buffer

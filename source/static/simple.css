@@ -48,3 +48,27 @@
 .status-label{display:inline-block;padding:3px 9px;border-radius:999px;background:#19263a;color:#cfe0f2;font-size:12px}
 @media(max-width:700px){.step-body{margin-left:0}.menu-list{left:0;right:auto}}
 .menu-list form{margin:0}.menu-button{width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:7px;color:#dbe6f5;font:inherit;font-size:14px;cursor:pointer;min-height:0}.menu-button:hover{background:#19263a}
+/* P3-87 : pages hors parcours d'analyse qui débordaient horizontalement sur téléphone (grilles à largeur min-content,
+   tableau défilant qui portait lui-même min-width:680px et ne défilait donc jamais). */
+@media(max-width:900px){.transfer-table,.roster-table,.coverage-table{min-width:0!important}.aq-page,.intel-grid,.scout-grid{grid-template-columns:minmax(0,1fr)!important}.aq-page>*,.intel-card,.scout-card,.aq-hero{min-width:0}.aq-hero h1{overflow-wrap:anywhere}.intel-card{grid-template-columns:45px minmax(0,1fr)!important}.intel-card>*{min-width:0}.roster-state{width:auto;max-width:100%;white-space:normal}}
+/* P2-383 : impression / « Enregistrer en PDF » des pages de l'application (rapport d'analyse…) : thème sombre illisible
+   sur papier (fonds non imprimés, texte clair), menus, barre latérale, lien d'évitement et boutons imprimés. */
+@media print{
+.skip-link,.sidebar,.sidebar-backdrop,.topbar,.public-header,.menu,.hero-actions,.menu-toggle,.demo-banner,
+input[type=file],button,.noprint{display:none!important}
+html,body,.app-shell,.app-main,main.content{background:#fff!important;color:#111!important;display:block!important;
+width:auto!important;max-width:none!important;margin:0!important;padding:0!important;height:auto!important;overflow:visible!important}
+body *{color:#111!important;background-color:transparent!important;background-image:none!important;box-shadow:none!important;
+text-shadow:none!important;border-color:#bbb!important}
+a{text-decoration:none!important}
+.step,.tech-details,section,article,.card,.panel,tr,li{break-inside:avoid}
+h1,h2,h3{break-after:avoid}
+details:not([open])>*:not(summary){display:none}
+}
+
+/* P2-385 : cases « A / B inversées » par fichier de stats importé */
+.swap-files{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.swap-files .swap-file{display:flex;gap:6px;align-items:center;font-weight:400}
+/* P2-728 : case « A / B inversées » de la page résultat : pas étirée comme un champ (styles .actions / .report-card). */
+.swap-files .swap-file input[type=checkbox],.swap-files .period-absent-zero input[type=checkbox]{width:auto;min-width:0;height:auto;padding:0;margin:0;flex:none}
+.swap-files label{text-align:left;justify-content:flex-start}

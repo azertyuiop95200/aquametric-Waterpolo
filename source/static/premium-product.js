@@ -2,7 +2,9 @@
   // Executive Coach Brief · V12.2 premium match surface.
   document.documentElement.dataset.aquametricProductRelease='V12.2-ultimate-match-video-intelligence';
   const directMatch=location.pathname.match(/^\/matches\/(\d+)\/?$/);
-  if(directMatch&&!new URLSearchParams(location.search).has('workspace')){
+  // P1-331 : un lien « ▶ » d'une chronologie (#t=secondes) doit ouvrir le lecteur de cette page à l'instant voulu ;
+  // la redirection vers le rapport le perdait (aucune vidéo, aucun saut).
+  if(directMatch&&!new URLSearchParams(location.search).has('workspace')&&!/^#t=\d/.test(location.hash)){
     fetch(`/api/premium/matches/${directMatch[1]}/status`,{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>{
       if(d&&d.analysis_flow&&d.result_url) location.replace(d.result_url);
     }).catch(()=>{});
@@ -29,7 +31,18 @@
   document.querySelectorAll('table').forEach(table=>{
     if(table.closest('.aq-table-wrap,.wide,.table-scroll,.table-wrap')) return;
     const wrap=document.createElement('div');wrap.className='aq-table-wrap';table.parentNode.insertBefore(wrap,table);wrap.appendChild(table);table.classList.add('aq-table');
+    // P2-628 : la largeur minimale de 720 px (tableaux larges) cachait les colonnes de valeurs des petits tableaux à 360 px.
+    if(Math.max(0,...[...table.rows].slice(0,3).map(r=>r.cells.length))<=4) table.classList.add('aq-table-narrow');
+    // P2-684 : tableau de 5 colonnes courtes (ex. parties d'une vidéo assemblée : partie, fichier, début, durée, son) :
+    // la largeur minimale de 720 px cachait le début et la durée hors écran à 390 px alors que tout tenait. Essai en
+    // largeur naturelle ; gardé seulement si le tableau tient alors dans son cadre (sinon 720 px comme avant).
+    else if(Math.max(0,...[...table.rows].slice(0,3).map(r=>r.cells.length))<=5&&wrap.clientWidth>0){table.classList.add('aq-table-narrow');if(table.scrollWidth>wrap.clientWidth+1)table.classList.remove('aq-table-narrow')}
   });
+  // P2-685 : même essai pour un tableau de 5 colonnes rangé dans un <details> fermé au chargement (cadre de largeur 0
+  // alors) : fait à la première ouverture.
+  document.addEventListener('toggle',ev=>{const d=ev.target;if(!d||!d.open||!d.querySelectorAll)return;
+    d.querySelectorAll('.aq-table-wrap>table.aq-table:not(.aq-table-narrow):not([data-aq-fit])').forEach(t=>{const w=t.parentElement;if(!w.clientWidth)return;t.dataset.aqFit='1';
+      if(Math.max(0,...[...t.rows].slice(0,3).map(r=>r.cells.length))!==5)return;t.classList.add('aq-table-narrow');if(t.scrollWidth>w.clientWidth+1)t.classList.remove('aq-table-narrow')})},true);
   const result=document.querySelector('.result-shell');
   if(result&&!document.getElementById('aq-result-nav')){
     const panels=[...result.querySelectorAll('.result-panel')];const nav=document.createElement('nav');nav.id='aq-result-nav';nav.className='aq-nav-pills';nav.setAttribute('aria-label','Navigation du dossier');

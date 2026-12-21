@@ -148,7 +148,15 @@ def bounded_possessions(actions):
     for action in actions:
         if action["side"] != "unknown" and action.get("counted", True):
             groups[(action["side"], action["segment_index"])].append(action)
+    # P1-223 : début de possession ADVERSE observé dans la même séquence continue -> la possession a changé de mains
+    # entre le début et la fin proposés : l'intervalle n'est pas une possession, il est écarté (jamais recoupé).
+    other_starts = defaultdict(list)
+    for (side, segment_index), rows in groups.items():
+        other_starts[(side, segment_index)] = [a["second"] for (s2, seg2), r2 in groups.items()
+                                               if seg2 == segment_index and s2 != side
+                                               for a in r2 if a["event_type"] == "possession_start"]
     intervals = []
+    crossed = 0
     for (side, segment_index), rows in groups.items():
         start = None
         ambiguous = False
@@ -158,7 +166,10 @@ def bounded_possessions(actions):
                 ambiguous = ambiguous or start is not None
                 start = action
             elif kind == "possession_end":
-                if start and not ambiguous and start["second"] < action["second"]:
+                if start and not ambiguous and start["second"] < action["second"] and any(
+                        start["second"] < t < action["second"] for t in other_starts[(side, segment_index)]):
+                    crossed += 1
+                elif start and not ambiguous and start["second"] < action["second"]:
                     observed = sorted((a for a in rows if start["second"] <= a["second"] <= action["second"]), key=lambda a: a["second"])
                     shots = [a for a in observed if a["event_type"] in {"goal", "shot_on_target", "shot_off_target", "shot_blocked"}]
                     intervals.append({"start_second": start["second"], "end_second": action["second"],
@@ -171,7 +182,7 @@ def bounded_possessions(actions):
                 ambiguous = False
     intervals.sort(key=lambda i: (i["start_second"], i["end_second"], i["side"], i["segment_index"]))
     return {"count": len(intervals) if intervals else None, "intervals": intervals,
-            "note": "Bornes de possession proposées par le modèle dans une même séquence continue. Débuts successifs sans fin intermédiaire exclus. Durées en temps vidéo, pas en chrono de jeu ; aucune extrapolation aux possessions manquantes."}
+            "note": "Bornes de possession proposées par le modèle dans une même séquence continue. Débuts successifs sans fin intermédiaire exclus." + (f" {crossed} intervalle{'s' if crossed > 1 else ''} écarté{'s' if crossed > 1 else ''} : début de possession adverse entre le début et la fin proposés." if crossed else "") + " Durées en temps vidéo, pas en chrono de jeu ; aucune extrapolation aux possessions manquantes."}
 
 
 def possession_efficiency(intervals):
@@ -207,6 +218,23 @@ def _group_summary(actions, key):
     return {name: descriptive_event_report([_event_proxy(action) for action in rows])["basic"] for name, rows in groups.items()}
 
 
+def stale_source_message(match, run) -> str:
+    """P1-62 : actions détectées sur une version antérieure de la vidéo importée (avant ajout/insertion de parties).
+
+    Les instants ne sont pas recalés automatiquement : le dire, plutôt que présenter la couverture et les instants
+    comme ceux de la vidéo actuelle du match. Vide quand la vidéo analysée est la vidéo actuelle.
+    """
+    from pathlib import Path
+    if getattr(run, "source_kind", "") != "upload" or getattr(match, "video_source", "") != "upload":
+        return ""
+    analysed, current = Path(run.source_path or "").name, Path(match.video_path or "").name
+    if not analysed or not current or analysed == current:
+        return ""
+    return ("Actions détectées sur une version antérieure de la vidéo du match (avant ajout ou insertion de parties) : "
+            "la couverture ne compte pas les parties ajoutées et, si une partie a été insérée au milieu, les instants "
+            "situés après elle sont décalés. Relancer l’analyse des actions pour la vidéo actuelle.")
+
+
 def action_report(db, match, *, run=None):
     run = run or latest_run(db, match.id)
     progress = run_progress(db, match, run=run)
@@ -219,6 +247,7 @@ def action_report(db, match, *, run=None):
               "note": "Statistiques calculées sur les actions détectées automatiquement, sans validation humaine. Les zéros signifient aucune détection dans cet échantillon. Les images manquantes, actions masquées ou bonnets illisibles peuvent modifier les totaux. La couverture traitée ne mesure pas la précision du modèle."}
     if not run:
         return result
+    result["stale_source"] = stale_source_message(match, run)
     segments = json.loads(run.segments_json or "[]")
     rows = []
     visibility = defaultdict(list)

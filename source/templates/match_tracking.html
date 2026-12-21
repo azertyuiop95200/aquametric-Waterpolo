@@ -10,6 +10,9 @@
 h1{font-size:18px;margin:0 0 6px}h2{font-size:15px;margin:0 0 8px}
 button,select,input{font:inherit;padding:6px 9px;border:1px solid var(--g);border-radius:6px;background:var(--s);color:var(--t)}
 button{cursor:pointer}button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+/* P2-630 : sans couleur de lien, thème sombre = bleu navigateur #00e sur fond #121417 (contraste 1,9) */
+a{color:var(--acc)}
+@media (prefers-color-scheme:dark){button.primary{color:#0d1b2a}}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
 .stage{position:relative;display:inline-block;max-width:100%}
 .stage img{max-width:100%;display:block;border-radius:8px}
@@ -25,20 +28,25 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 {% if not has_video %}
 <div class="card" id="noVideo"><h2>Fichier vidéo nécessaire</h2>
 <p>Le suivi lit la vidéo image par image : il faut le <b>fichier vidéo</b> du match. Un lien YouTube seul ne suffit pas
-(la vidéo n'est jamais téléchargée par le serveur). Importez le fichier depuis la page du rapport (« Ajouter le fichier vidéo »).</p></div>
+(la vidéo n'est jamais téléchargée par le serveur). Importez le fichier depuis <a href="/matches/{{ match.id }}/analysis/result#attachMatchVideo" id="noVideoAttach">la page du rapport</a>, étape 1 ({% if match.video_url %}« Ou importer le fichier vidéo du même match »{% else %}« Fichier(s) vidéo de ce match »{% endif %}).</p></div>
+{% elif not info.width %}
+<div class="card" id="unreadableVideo"><h2>Fichier vidéo illisible</h2>
+<p>Aucune image n'a pu être lue dans le fichier importé (fichier corrompu, export incomplet ou format non vidéo) :
+le suivi ne peut pas être calibré ni lancé. Réexportez la vidéo en MP4 (H.264) puis importez-la de nouveau
+depuis la page du rapport.</p></div>
 {% else %}
 <div class="card" id="trackingState"><h2>État</h2>
 {% if tracking %}<p><b>{{ {'calibrated':'Prêt','queued':'En attente','running':'En cours','done':'Terminé','failed':'Échec'}.get(tracking.status, tracking.status) }}</b>
 {% if tracking.status in ('queued','running') %} — {{ tracking.progress }} %{% endif %} · {{ tracking.message }}</p>
-{% if tracking.calibration_error_m is not none %}<p class="sub">Calibration automatique : écart moyen {{ '%.2f'|format(tracking.calibration_error_m) }} m sur les repères projetés.</p>{% endif %}
+{% if tracking.calibration_error_m is not none %}<p class="sub">Calibration automatique : écart ~{{ ('%.2f'|format(tracking.calibration_error_m))|replace('.', ',') }} m sur la ligne d'eau du bord opposé ; côté caméra non contrôlé (positions à ~1 m près, à vérifier).</p>{% endif %}
 {% if tracking.status == 'done' %}<p><a href="/matches/{{ match.id }}/statistiques#spatial">Voir l'occupation, les distances et la 3D dans le rapport statistique →</a></p>{% endif %}
 {% else %}<p>Suivi pas encore lancé.</p>{% endif %}
 </div>
 
 <div class="card"><h2>Aperçu de la vidéo</h2>
-<div class="row"><label>Instant (s) <input id="t" type="number" min="0" step="1" value="{{ (calibration.image_cle_s if calibration and calibration.image_cle_s is defined else 60)|int }}" max="{{ info.duration_s|int if info.duration_s else 0 }}"></label>
+<div class="row"><label>Instant (s) <input id="t" type="number" min="0" step="1" value="{{ (calibration.image_cle_s if calibration and calibration.image_cle_s is defined else ([60, (info.duration_s or 120) / 2]|min))|int }}" max="{{ info.duration_s|int if info.duration_s else 0 }}"></label>
 <button type="button" id="load">Afficher l'image</button>
-<span class="sub">Vidéo : {{ info.width }}×{{ info.height }}, {{ (info.duration_s // 60)|int }} min {{ (info.duration_s % 60)|int }} s. Bassin : {{ pool.length|int }} × {{ pool.width|int }} m.</span></div>
+<span class="sub">Vidéo : {{ info.width }}×{{ info.height }}, {{ (info.duration_s // 60)|int }} min {{ (info.duration_s % 60)|int }} s. Bassin : {{ '%g'|format(pool.length) }} × {{ '%g'|format(pool.width) }} m (longueur réglable dans <a href="/matches/{{ match.id }}/codage#poolLenRow">Coder le match</a>).</span></div>
 <div class="stage"><img id="frame" alt="Image de la vidéo"></div>
 <p class="sub">La calibration automatique a besoin d'une plage où l'on voit les lignes du bord opposé et les deux buts (plan large).</p>
 </div>
@@ -46,16 +54,42 @@ Les pistes sont <b>anonymes</b> (aucune identité de joueuse) : distances et vit
 <form class="card" method="post" action="/matches/{{ match.id }}/suivi/lancer"><h2>Réglages du suivi</h2>
 <div class="row"><label>But attaqué par {{ match.team.name if match.team else 'notre équipe' }} (équipe A) en 1re mi-temps
 <select name="attaque_A"><option value="droite">droite</option><option value="gauche"{% if calibration and calibration.attaque and calibration.attaque.A == 'gauche' %} selected{% endif %}>gauche</option></select></label></div>
-<div class="row"><label>Début de la 2e mi-temps (s, facultatif) <input name="mi_temps_s" type="number" min="0" step="1" value="{{ calibration.mi_temps_s|int if calibration and calibration.mi_temps_s else '' }}"></label>
+<div class="row"><label>Début de la 2e mi-temps (s, facultatif) <input name="mi_temps_s" type="number" min="0" step="any" value="{% if calibration and calibration.mi_temps_s %}{% set mt = calibration.mi_temps_s|float|round(2) %}{{ mt|int if mt == mt|int else mt }}{% endif %}"></label>
 <span class="sub">Sinon déduit du codage (instants vidéo des périodes) ; inconnu = cartes non retournées après la mi-temps.</span></div>
-<div class="row"><label>Pas d'analyse <select name="pas_s"><option value="0.5">0,5 s (recommandé)</option><option value="1">1 s (plus rapide)</option><option value="0.2">0,2 s (plus précis, lent)</option></select></label>
-<label>De (s) <input name="debut_s" type="number" min="0" step="1" value="0"></label>
-<label>à (s, vide = fin) <input name="fin_s" type="number" min="0" step="1"></label></div>
+{# P3-593 : « Relancer le suivi » reprend le pas et la plage du suivi précédent (avant : 0,5 s et vidéo entière remis
+   en silence, la relance ne refaisait pas la même analyse) — même famille que P1-591. #}
+{% set prev_step = (calibration.pas_s|float if calibration and calibration.pas_s is defined and calibration.pas_s else 0.5) %}
+<div class="row"><label>Pas d'analyse <select name="pas_s"><option value="0.5"{% if prev_step == 0.5 %} selected{% endif %}>0,5 s (recommandé)</option><option value="1"{% if prev_step == 1.0 %} selected{% endif %}>1 s (plus rapide)</option><option value="0.2"{% if prev_step == 0.2 %} selected{% endif %}>0,2 s (plus précis, lent)</option></select></label>
+<label>De (s) <input name="debut_s" type="number" min="0" step="any" value="{{ '%g'|format(calibration.debut_s|float) if calibration and calibration.debut_s else 0 }}"></label>
+<label>à (s, vide = fin) <input name="fin_s" type="number" min="0" step="any" value="{{ '%g'|format(calibration.fin_s|float) if calibration and calibration.fin_s is not none and calibration.fin_s is defined else '' }}"></label></div>
 {% if not tracking or tracking.status not in ('queued','running') %}<div class="row"><button class="primary" type="submit">{% if tracking and tracking.status in ('done','failed') %}Relancer le suivi{% else %}Lancer le suivi{% endif %}</button></div>{% endif %}
 </form>
 {% endif %}
+<form class="card" id="tactique" method="post" action="/matches/{{ match.id }}/tactique/lier"><h2>Analyse Tracking 3D (tactique, actions détectées)</h2>
+<p class="sub">Rattachez une analyse <a href="/tracking-3d">Tracking 3D</a> de ce match (fichier suivi et/ou lien YouTube lu par
+Gemini) : ses observations tactiques (systèmes défensifs, situations d'attaque) et les actions détectées apparaissent dans le
+rapport statistique et l'export — mesures automatiques et <b>candidats à vérifier</b>, jamais comptés dans les statistiques codées.</p>
+<p class="sub" id="tactiqueLancer"><a href="/tracking-3d?match_id={{ match.id }}">Lancer une analyse Tracking 3D / Gemini pour ce match</a>
+({% if has_video %}vidéo importée du match reprise sans nouvel envoi, {% elif match.video_url %}lien YouTube du match, {% endif %}noms des équipes repris ; rattachée automatiquement).</p>
+{% if tactics_pending %}<p class="sub" id="tactiqueEnCours">Analyse rattachée en cours : <a href="/tracking-3d/jobs/{{ tactics_pending.id }}">{{ tactics_pending.title or ('Tâche ' ~ tactics_pending.id) }}</a> — rien n'apparaît dans le rapport tant qu'elle n'a rien produit.</p>{% endif %}
+{% if tactics_local_match %}<p class="sub" id="tactiqueMatchLocal">Rattaché au match local entier <a href="/analyser/match/{{ tactics_local_match.id }}">{{ tactics_local_match.title or ('Match local ' ~ tactics_local_match.id) }}</a> (tous ses fichiers, temps de jeu filmé cumulé) ; choisir une autre analyse ci-dessous le remplace.</p>{% endif %}
+{% if tactics_jobs or tactics_pending %}<div class="row"><select name="job_id" aria-label="Analyse Tracking 3D"><option value="">— aucune —</option>
+{% if tactics_pending %}<option value="{{ tactics_pending.id }}" selected>{{ tactics_pending.title or ('Tâche ' ~ tactics_pending.id) }} ({# P3-592 : état réel de la tâche rattachée (terminée hors des 50 plus récentes, en échec…) au lieu de « en cours » pour tout #}{{ {'done': 'terminée', 'error': 'en échec', 'uploaded': 'à calibrer', 'calibrated': 'non lancée'}.get(tactics_pending.status, 'en cours') }})</option>{% endif %}
+{% for j in tactics_jobs %}<option value="{{ j.id }}"{% if j.id == tactics_job_id %} selected{% endif %}>{{ j.title or j.video_name or ('Tâche ' ~ j.id) }} ({{ heure_fr(j.created_at, False) }})</option>{% endfor %}
+</select>
+<label>Décalage (s) <input name="offset_s" inputmode="decimal" style="width:7em" value="{{ '' if tactics_offset is none else tactics_offset }}" placeholder="vide" aria-describedby="tactiqueDecalage"></label>
+<label>1re équipe de l'analyse (« Blancs » par défaut) = <select name="team_a_is">
+<option value="">non précisé</option>
+<option value="A"{% if tactics_team_a_is == 'A' %} selected{% endif %}>{{ match_team_names[0] }}</option>
+<option value="B"{% if tactics_team_a_is == 'B' %} selected{% endif %}>{{ match_team_names[1] }}</option></select></label>
+<button type="submit">Enregistrer</button></div>
+<p class="sub" id="tactiqueDecalage">Décalage = instant dans la vidéo du match − instant dans l'analyse Tracking 3D (temps YouTube s'il est connu).
+Vide : les actions se placent seules dans la chronologie du match uniquement si l'analyse lit la même vidéo YouTube que le
+match ; sinon elles restent listées sans instant du match (jamais deviné). Exemple : 0 si l'analyse porte sur le même fichier vidéo.</p>
+{% else %}<p>Aucune analyse Tracking 3D terminée (analyse tactique ou actions détectées) dans votre compte.</p>{% endif %}
+</form>
 </div>
-{% if has_video %}
+{% if has_video and info.width %}
 <script>
 const img = document.getElementById('frame');
 function load(){ img.src = `/matches/{{ match.id }}/suivi/image?t=${encodeURIComponent(document.getElementById('t').value || 0)}`; }

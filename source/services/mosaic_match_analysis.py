@@ -20,7 +20,7 @@ import numpy as np
 
 from models import AnalysisJob, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
-from services.scoreboard_ocr import ScoreboardObservation, ocr_image, parse_scoreboard_text, ocr_available, _roi
+from services.scoreboard_ocr import ScoreboardObservation, known_team_names, match_team_names, ocr_image, parse_scoreboard_text, ocr_available, _roi
 from services.vision_baseline import (
     FrameSignal,
     VisionBaselineError,
@@ -33,6 +33,8 @@ from services.vision_baseline import (
     _scene_change,
     _scoreboard_candidates,
 )
+from services.rating_labels import dec
+from services.accords import nb
 from services.rapid_match_analysis import RapidAnalysisError, _map_times
 
 
@@ -92,6 +94,20 @@ def _read_at(cap, second: float):
     return frame if ok else None
 
 
+def spread_order(targets: list) -> list:
+    """P1-856 : du plus grossier au plus fin (1re, milieu, quarts, huitièmes…) au lieu de l'ordre du match. Le temps de
+    lecture est limité : épuisé, il laissait jusque-là toute la FIN du match sans lecture du tableau (petit serveur) ;
+    il manque maintenant une lecture sur deux partout, et chaque période reste lue."""
+    size = 1
+    while size < len(targets):
+        size *= 2
+    out, step = list(targets[:1]), size
+    while step > 1:
+        out += targets[step // 2::step]
+        step //= 2
+    return out
+
+
 def _ocr_target_seconds(source_duration: float, max_samples: int, focus_seconds=None) -> list[float]:
     """Return a dense-but-bounded OCR plan biased toward likely actions.
 
@@ -104,23 +120,27 @@ def _ocr_target_seconds(source_duration: float, max_samples: int, focus_seconds=
     cap = max(16, min(int(max_samples or 0), 64))
     uniform_count = max(12, min(24, cap // 2))
     end = max(0.0, duration - 0.25)
-    raw = [float(x) for x in np.linspace(0.0, end, uniform_count)]
+    raw = [float(x) for x in np.linspace(0.0, end, uniform_count)]  # d'abord : jamais sacrifiées au plafond
 
-    for focus in list(focus_seconds or [])[:16]:
-        center = max(0.0, min(end, float(focus or 0.0)))
-        for delta in (-2.0, -0.75, 0.0, 0.75, 2.0):
+    for delta in (0.0, -2.0, 2.0, -0.75, 0.75):  # chaque moment a son image avant les images voisines
+        for focus in list(focus_seconds or [])[:16]:
+            center = max(0.0, min(end, float(focus or 0.0)))
             raw.append(max(0.0, min(end, center + delta)))
 
-    # Chronological dedupe. Closely spaced OCR frames rarely add information and
-    # are the main cause of unnecessarily long finalisation.
+    # Closely spaced OCR frames rarely add information and are the main cause of unnecessarily long finalisation.
+    # P1-856 : plafond appliqué par priorité, pas dans l'ordre du match (la fin du match était coupée).
     selected: list[float] = []
-    for second in sorted(raw):
+    for second in raw:
         if any(abs(second - existing) < 0.65 for existing in selected):
             continue
         selected.append(second)
         if len(selected) >= cap:
             break
-    return selected
+    return sorted(selected)
+
+
+REFINE_MIN_SAMPLES = 24  # premier passage volontairement minimal (4 à 8 lectures) : jamais ralenti par la relecture
+REFINE_SECONDS = 60.0  # relecture autour des buts et des changements de période (repli vidéo d'une capture)
 
 
 def _ocr_observations(
@@ -142,62 +162,91 @@ def _ocr_observations(
         return [], {"targets": 0, "elapsed_seconds": 0.0, "budget_exhausted": False}
 
     targets = _ocr_target_seconds(source_duration, max_samples, focus_seconds)
+    if int(max_samples) >= REFINE_MIN_SAMPLES:
+        # P1-883 : 24 lectures régulières au plus, soit une toutes les ~3 min sur un match : plusieurs buts par écart.
+        for second in np.linspace(0.0, max(0.0, source_duration - 0.25), min(96, int(max_samples))):
+            if all(abs(float(second) - other) >= 8.0 for other in targets):
+                targets.append(float(second))
+        targets.sort()
     # Hard wall-clock budget: finalisation must finish even when Tesseract is slow.
     budget_seconds = max(18.0, min(36.0, len(targets) * 0.48))
     started = time.monotonic()
     deadline = started + budget_seconds
     observations = []
     exhausted = False
-    try:
-        segment_span = source_duration / segments
-        for rel_second in targets:
+    segment_span = source_duration / segments
+
+    def read_at(rel_second: float):
+        """Tableau lu à un instant du match, dans la vue qui le montre ; ``None`` sans lecture utile ou temps épuisé."""
+        nonlocal exhausted
+        if time.monotonic() >= deadline:
+            exhausted = True
+            return None
+        seg = min(segments - 1, max(0, int(rel_second / max(segment_span, 0.001))))
+        seg_rel = rel_second - seg * segment_span
+        capture_second = min(max(0.0, capture_duration - 0.2), seg_rel / playback_rate)
+        frame = _read_at(cap, capture_second)
+        if frame is None:
+            return None
+        pane = _pane(frame, seg, segments)
+        best = None
+        for roi_info in rois[:2]:
             if time.monotonic() >= deadline:
                 exhausted = True
                 break
-            seg = min(segments - 1, int(rel_second / max(segment_span, 0.001)))
-            seg_rel = rel_second - seg * segment_span
-            capture_second = min(max(0.0, capture_duration - 0.2), seg_rel / playback_rate)
-            frame = _read_at(cap, capture_second)
-            if frame is None:
+            rect = tuple(float(getattr(roi_info, key)) for key in ("x", "y", "w", "h"))
+            text, confidence = ocr_image(_roi(pane, rect))
+            parsed = parse_scoreboard_text(text)
+            useful = parsed["clock_seconds"] is not None or parsed["period"] is not None or parsed["home_score"] is not None
+            if not useful:
                 continue
-            pane = _pane(frame, seg, segments)
-            best = None
-            for roi_info in rois[:2]:
-                if time.monotonic() >= deadline:
-                    exhausted = True
-                    break
-                rect = tuple(float(getattr(roi_info, key)) for key in ("x", "y", "w", "h"))
-                text, confidence = ocr_image(_roi(pane, rect))
-                parsed = parse_scoreboard_text(text)
-                useful = parsed["clock_seconds"] is not None or parsed["period"] is not None or parsed["home_score"] is not None
-                if not useful:
-                    continue
-                obs = ScoreboardObservation(
-                    second=round(float(rel_second), 2),
-                    roi_name=str(getattr(roi_info, "name", "candidate")),
-                    raw_text=text,
-                    normalized_text=parsed["normalized_text"],
-                    ocr_confidence=round(confidence, 3),
-                    period=parsed["period"],
-                    clock_seconds=parsed["clock_seconds"],
-                    numbers=parsed["numbers"],
-                    home_score=parsed["home_score"],
-                    away_score=parsed["away_score"],
-                    is_replay=bool(parsed.get("is_replay")),
-                    is_break=bool(parsed.get("is_break")),
-                    is_final=bool(parsed.get("is_final")),
-                )
-                if best is None or obs.ocr_confidence > best.ocr_confidence:
-                    best = obs
-                if confidence >= 0.45 and parsed["clock_seconds"] is not None:
-                    break
+            obs = ScoreboardObservation(
+                second=round(float(rel_second), 2),
+                roi_name=str(getattr(roi_info, "name", "candidate")),
+                raw_text=text,
+                normalized_text=parsed["normalized_text"],
+                ocr_confidence=round(confidence, 3),
+                period=parsed["period"],
+                clock_seconds=parsed["clock_seconds"],
+                numbers=parsed["numbers"],
+                home_score=parsed["home_score"],
+                away_score=parsed["away_score"],
+                is_replay=bool(parsed.get("is_replay")),
+                is_break=bool(parsed.get("is_break")),
+                is_final=bool(parsed.get("is_final")),
+            )
+            if best is None or obs.ocr_confidence > best.ocr_confidence:
+                best = obs
+            if confidence >= 0.45 and parsed["clock_seconds"] is not None:
+                break
+        return best.to_dict() if best else None
+
+    try:
+        for rel_second in spread_order(targets):
+            if time.monotonic() >= deadline:
+                exhausted = True
+                break
+            best = read_at(float(rel_second))
             if best:
-                observations.append(best.to_dict())
+                observations.append(best)
+        observations.sort(key=lambda row: float(row["second"]))
+        first_pass, first_exhausted = len(observations), exhausted
+        if int(max_samples) >= REFINE_MIN_SAMPLES:
+            # P1-883 : aucune relecture autour des buts dans ce repli : fenêtres aussi larges que l'écart entre deux
+            # lectures (~55 s sur un match entier). Même relecture que pour un fichier importé, avec son propre temps borné.
+            from services.rapid_match_analysis import _refine_budget, _replay_check_budget
+            from services.scoreboard_refine import refine_observations, refine_period_changes
+            deadline = time.monotonic() + REFINE_SECONDS
+            budget = _refine_budget(observations)
+            observations = refine_observations(
+                observations, read_at, budget=budget, replay_budget=_replay_check_budget(observations))
+            observations = refine_period_changes(observations, read_at, budget=min(18, budget))
         return observations, {
+            "refined_readings": len(observations) - first_pass,
             "targets": len(targets),
             "elapsed_seconds": round(time.monotonic() - started, 2),
             "budget_seconds": round(budget_seconds, 2),
-            "budget_exhausted": exhausted,
+            "budget_exhausted": first_exhausted,
         }
     finally:
         cap.release()
@@ -217,7 +266,7 @@ def run_mosaic_analysis(
 ):
     source_path = Path(source_path)
     if not source_path.exists():
-        raise RapidAnalysisError("Parallel capture source is missing.")
+        raise RapidAnalysisError("Source de la capture parallèle introuvable.")
     segments = 4 if int(parallel_segments or 1) >= 4 else (2 if int(parallel_segments or 1) >= 2 else 1)
     rate = max(1.0, min(4.0, float(playback_rate or 1.0)))
     source_start = max(0.0, float(source_start_second or 0.0))
@@ -229,7 +278,7 @@ def run_mosaic_analysis(
         stage="parallel_mosaic_analysis",
         progress=5,
         status="running",
-        message=f"Turbo analysis: {segments} chronological segments × {rate:g} playback.",
+        message=f"Analyse accélérée : {segments} segments chronologiques lus à ×{format(rate, 'g').replace('.', ',')}.",
     )
     db.add(job)
     db.commit()
@@ -264,33 +313,34 @@ def run_mosaic_analysis(
             raise VisionBaselineError("No readable frames were sampled from the parallel capture.")
         signals.sort(key=lambda row: row.second)
         interval = source_duration / max(1, len(signals))
-        windows_rel = _group_windows(signals, interval)
+        windows_rel = _group_windows(signals, interval, duration=source_duration)
         moments_rel = _interesting_moments(signals, limit=28, separation=4.0)
         rois = _scoreboard_candidates(raw_frames)
 
         job.progress = 52
-        job.message = f"Visual pass complete: {len(signals)} timeline samples; focused OCR starting."
+        job.message = f"Passage visuel terminé : {len(signals)} images échantillonnées ; lecture ciblée du tableau de score en cours."
         db.commit()
 
         focus_seconds = [float(moment.get("second", 0.0) or 0.0) for moment in moments_rel]
-        observations_rel, ocr_meta = _ocr_observations(
-            source_path,
-            rois,
-            capture_duration=capture_duration,
-            source_start=source_start,
-            source_duration=source_duration,
-            playback_rate=rate,
-            segments=segments,
-            max_samples=ocr_samples,
-            focus_seconds=focus_seconds,
-        )
+        with known_team_names(*match_team_names(match)):  # P1-576
+            observations_rel, ocr_meta = _ocr_observations(
+                source_path,
+                rois,
+                capture_duration=capture_duration,
+                source_start=source_start,
+                source_duration=source_duration,
+                playback_rate=rate,
+                segments=segments,
+                max_samples=ocr_samples,
+                focus_seconds=focus_seconds,
+            )
         periods_rel = infer_periods(observations_rel, source_duration)
         candidates_rel = infer_candidates(observations_rel, moments_rel)
 
         job.progress = 78
         job.message = (
-            f"Focused OCR complete: {len(observations_rel)} useful observations from "
-            f"{ocr_meta.get('targets', 0)} planned probes."
+            f"Lecture ciblée du tableau terminée : {len(observations_rel)} lectures utiles sur "
+            f"{ocr_meta.get('targets', 0)} images visées."
         )
         db.commit()
 
@@ -402,15 +452,17 @@ def run_mosaic_analysis(
         job.progress = 100
         job.status = "rapid_analysis_complete"
         job.message = (
-            f"Turbo analysis complete: {len(signals)} visual samples, {len(observations)} scoreboard observations, "
-            f"{len(candidates)} candidate moments over {source_duration/60:.1f} source minutes."
+            f"Analyse accélérée terminée : {nb(len(signals), 'échantillon visuel', 'échantillons visuels')}, "
+            f"{nb(len(observations), 'lecture', 'lectures')} du tableau de score, "
+            f"{nb(len(candidates), 'moment candidat', 'moments candidats')} à vérifier sur {dec(source_duration / 60)} min de vidéo."
         )
         match.status = "browser_capture_analyzed"
         db.commit()
         return {"job": job, "vision": vision, "autonomy": autonomy, "summary": summary, "candidates": candidates}
     except Exception as exc:
         job.status = "failed"
-        job.message = str(exc)
+        from services.analysis_failure import unreadable_video_message
+        job.message = unreadable_video_message(exc) or str(exc)  # P1-344
         match.status = "browser_capture_failed"
         db.commit()
         if isinstance(exc, RapidAnalysisError):

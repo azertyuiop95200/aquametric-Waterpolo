@@ -28,12 +28,16 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
+from starlette.concurrency import run_in_threadpool
 
 from db import Base, get_db
 from models import Match, User
+from services.accords import nb
 
 router = APIRouter()
 templates = Jinja2Templates(directory=Path(__file__).resolve().parent / "templates")
+from services.rating_labels import heure_fr as _heure_fr  # noqa: E402  (P2-424 : heures à l'heure de Paris)
+templates.env.globals["heure_fr"] = _heure_fr
 MAX_IMPORT_BYTES = 40 * 1024 * 1024       # résultats (codage + suivi), jamais de vidéo
 TOKEN_PREFIX = "aqs_"
 
@@ -76,7 +80,7 @@ def _session_user(request: Request, db: Session) -> User:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -177,11 +181,22 @@ def validate_payload(payload: dict) -> dict:
     out = {"station_key": key, "opponent": opponent[:160], "team_name": str(payload.get("team_name") or "")[:160],
            "category": str(payload.get("category") or "")[:40], "competition": str(payload.get("competition") or "")[:160],
            "match_date": str(payload.get("match_date") or "")[:32], "video_url": str(payload.get("video_url") or "")[:500]}
+    # Réglages du match local (facultatifs ; absents = réglages du match en ligne inchangés) : sans eux, un match
+    # de jeunes (4 x 7) ou un bassin de 25 m pour des hommes serait recalculé faux en ligne.
+    from analytics import events as ev
+    from analytics.pool import parse_pool_length
+    period_s = ev.parse_period_length(payload.get("period_s")) if payload.get("period_s") not in (None, "") else None
+    overtime_s = (ev.parse_period_length(payload.get("overtime_s"))
+                  if payload.get("overtime_s") not in (None, "", 0) else None)
+    if period_s:
+        out["settings"] = {"duree_periode": str(period_s), "duree_prolongation": str(overtime_s or "")}
+    if "pool_length" in payload:
+        length = parse_pool_length(payload.get("pool_length"))
+        out.setdefault("settings", {})["longueur_terrain"] = "" if length is None else str(length)
     coding = payload.get("coding") or None
     if coding:
-        from analytics import events as ev
         text = str(coding.get("csv") or "")
-        rows, errors = ev.load_events(text)
+        rows, errors = ev.load_events(text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
         if text.strip() and not rows:
             raise ValueError("Codage illisible : " + "; ".join(errors[:3]))
         out["coding"] = {"csv": text, "events": len(rows), "team_a": str(coding.get("team_a") or "")[:80],
@@ -213,12 +228,25 @@ async def station_import(request: Request, db: Session = Depends(get_db)):
     body = await request.body()
     if len(body) > MAX_IMPORT_BYTES:
         raise HTTPException(status_code=413, detail="Résultats trop volumineux (la vidéo ne doit pas être envoyée).")
+    # P1-828 : lecture et enregistrement (suivi vidéo de plusieurs Mo) dans un fil, jamais sur la boucle d'événements ;
+    # un envoi à la fois par compte (deux envois simultanés du même match local ne créent pas deux matchs en ligne).
+    return await run_in_threadpool(_station_save, request, db, user, body)
+
+
+def _station_save(request: Request, db: Session, user: User, body: bytes) -> JSONResponse:
+    from services.match_write_lock import match_write_lock
+    with match_write_lock("station", user.id):  # sans vider la session : ``last_used_at`` de la clé y est en attente
+        return _station_save_locked(request, db, user, body)
+
+
+def _station_save_locked(request: Request, db: Session, user: User, body: bytes) -> JSONResponse:
+    from analytics.csv_safe import load_json
     try:
-        data = validate_payload(json.loads(body or b"{}"))
+        data = validate_payload(load_json(body or b"{}"))
     except (ValueError, TypeError, AttributeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     from match_stats_models import MatchStatCoding, MatchTracking
-    from match_stats_routes import _box_score, _coding, _save_box_score
+    from match_stats_routes import _box_score, _coding, _save_box_score, _save_period_settings, _save_pool_length
     from premium_ingest_routes import _resolve_team
     link = db.scalar(select(StationMatchLink).where(StationMatchLink.owner_id == user.id,
                                                     StationMatchLink.station_key == data["station_key"]))
@@ -237,6 +265,9 @@ async def station_import(request: Request, db: Session = Depends(get_db)):
             db.add(link)
     link.updated_at = datetime.now(timezone.utc)
     now = datetime.now(timezone.utc)
+    if "settings" in data:
+        _save_period_settings(db, match, user.id, data["settings"])
+        _save_pool_length(db, match, user.id, data["settings"])
     if "coding" in data:
         coding = _coding(db, match.id) or MatchStatCoding(match_id=match.id, owner_id=user.id)
         db.add(coding)
@@ -298,6 +329,15 @@ def build_payload(db: Session, match: Match) -> dict:
                "team_name": getattr(match.team, "name", "") or "", "opponent": match.opponent,
                "category": getattr(match.team, "category", "") or "", "competition": match.competition or "",
                "match_date": match.match_date or "", "video_url": match.video_url or ""}
+    from match_stats_models import MatchStatSettings
+    from match_stats_routes import pool_length
+    local_settings = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match.id))
+    if local_settings and local_settings.period_s:
+        payload["period_s"] = int(local_settings.period_s)
+        payload["overtime_s"] = int(local_settings.overtime_s or 0)
+    length = pool_length(db, match.id)
+    if length:
+        payload["pool_length"] = length
     if coding and coding.event_count:
         payload["coding"] = {"csv": coding.csv_text, "team_a": coding.team_a, "team_b": coding.team_b,
                              "category": coding.category}
@@ -307,6 +347,8 @@ def build_payload(db: Session, match: Match) -> dict:
     if tracking:
         payload["tracking"] = {k: tracking[k] for k in ("frames", "tracks", "quality", "attack") if k in tracking}
         payload["tracking"]["mi_temps_s"] = tracking.get("mi_temps_s")
+        if tracking.get("longueur_m"):
+            payload["tracking"]["longueur_m"] = tracking["longueur_m"]
     return payload
 
 
@@ -337,7 +379,7 @@ def station_send(match_id: int, request: Request, db: Session = Depends(get_db))
     if response.status_code != 200:
         request.session["station_message"] = f"Le site en ligne a refusé l'envoi : {result.get('detail') or response.status_code}."
     else:
-        request.session["station_message"] = (f"Envoyé : {result.get('events', 0)} événement(s) codé(s)"
+        request.session["station_message"] = (f"Envoyé : {nb(result.get('events', 0), 'événement codé', 'événements codés')}"
                                               + (", suivi vidéo" if result.get("tracking") else "")
                                               + f". Rapport en ligne : {result.get('url', '')}")
     return RedirectResponse("/station", status_code=303)

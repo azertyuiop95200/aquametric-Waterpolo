@@ -19,4 +19,4 @@ def test_match_research_queue_contains_2026_world_cup_and_youth_targets():
     login_user('matchqv8@example.com'); r=client.get('/transfer-watch'); assert 'World Aquatics U18' in r.text
     with SessionLocal() as db: assert db.scalar(select(MatchResearchTarget).where(MatchResearchTarget.external_key=='WA-WWC-2026-F-USA-ESP')) is not None
 def test_player_data_coverage_page():
-    login_user('coveragev8@example.com'); r=client.get('/player-data'); assert r.status_code==200; assert 'PLAYER DATA COVERAGE' in r.text; assert 'Isabel Piralkova' in r.text
+    login_user('coveragev8@example.com'); r=client.get('/player-data'); assert r.status_code==200; assert 'COUVERTURE DES DONNÉES JOUEUSES' in r.text; assert 'Isabel Piralkova' in r.text

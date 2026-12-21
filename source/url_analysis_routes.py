@@ -16,7 +16,11 @@ from services.video import is_http_url, youtube_embed
 
 BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=BASE_DIR / "templates")
+from services.rating_labels import install_rating_labels  # noqa: E402
+install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-38)
 router = APIRouter()
+
+from services.event_labels import event_label  # noqa: E402 - P3-596
 
 QUICK_EVENT_TYPES = (
     "goal", "shot_on_target", "shot_off_target", "shot_blocked",
@@ -33,7 +37,7 @@ def _user(request: Request, db: Session) -> User:
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -42,14 +46,14 @@ def _match(match_id: int, user: User, db: Session) -> Match:
     if not match or match.owner_id != user.id:
         raise HTTPException(404)
     if not match.video_url:
-        raise HTTPException(400, detail="This analysis mode requires a video URL.")
+        raise HTTPException(400, detail="Ce mode d’analyse demande un lien vidéo (YouTube ou http/https).")
     return match
 
 
 def _analysis_team(db: Session, user: User, team_name: str, competition: str = "") -> Team:
     name = (team_name or "").strip()[:160]
     if not name:
-        raise HTTPException(400, detail="Team is required.")
+        raise HTTPException(400, detail="Choisir l’équipe analysée.")
     team = db.scalar(select(Team).where(Team.owner_id == user.id, func.lower(Team.name) == name.lower()))
     if team:
         return team
@@ -105,11 +109,11 @@ def create_url_analysis(
     user = _user(request, db)
     video_url = (video_url or "").strip()
     if not video_url or not is_http_url(video_url):
-        raise HTTPException(400, detail="A valid http/https video URL is required.")
+        raise HTTPException(400, detail="Indiquer un lien vidéo valide (http ou https).")
     team = _analysis_team(db, user, team_name, competition)
     opponent = (opponent or "").strip()[:160]
     if not opponent:
-        raise HTTPException(400, detail="Opponent is required.")
+        raise HTTPException(400, detail="Indiquer l’adversaire.")
     match = Match(
         owner_id=user.id, team_id=team.id, opponent=opponent,
         competition=(competition or "")[:160], match_date=(match_date or "")[:32],
@@ -159,19 +163,28 @@ def add_url_analysis_event(
     user = _user(request, db)
     match = _match(match_id, user, db)
     if event_type not in QUICK_EVENT_TYPES:
-        raise HTTPException(400, detail="Unsupported URL review event type.")
+        raise HTTPException(400, detail="Type d'événement non pris en charge.")
     if second < 0 or second > 12 * 60 * 60:
-        raise HTTPException(400, detail="Event time is outside the supported range.")
+        raise HTTPException(400, detail="Instant de l'événement hors de la plage acceptée.")
     pid = None
     if player_id:
         if not player_id.isdigit():
-            raise HTTPException(400, detail="Invalid player.")
+            raise HTTPException(400, detail="Joueuse invalide.")
         player = db.get(Player, int(player_id))
         if not player or player.team_id != match.team_id:
-            raise HTTPException(400, detail="Player does not belong to this match team.")
+            raise HTTPException(400, detail="Cette joueuse n'appartient pas à l'équipe de ce match.")
         pid = player.id
     perspective = perspective if perspective in VALID_PERSPECTIVES else "neutral"
     phase_tag = phase_tag if phase_tag in VALID_PHASES else "auto"
+    # P1-206 : une joueuse de NOTRE effectif au camp « adversaire » serait créditée à sa fiche tout en comptant pour
+    # l'adversaire dans les statistiques d'équipe (et un « but encaissé » gonflerait les buts encaissés adverses).
+    if pid and perspective == "against":
+        raise HTTPException(400, detail="Une joueuse de notre effectif ne peut pas être saisie au camp « Adversaire » : choisissez « Notre équipe », ou laissez la joueuse vide pour une action adverse.")
+    # P1-207 : une joueuse de notre effectif est de notre camp par définition ; « Neutre / incertain » l'écarterait
+    # des statistiques d'équipe et de sa ligne dans l'espace d'analyse (filtre « Notre équipe ») tout en la créditant
+    # sur sa fiche joueuse → chiffres contradictoires. On enregistre donc « Notre équipe ».
+    if pid and perspective == "neutral":
+        perspective = "for"
 
     parts: list[str] = []
     for key, value in (
@@ -215,7 +228,7 @@ def url_analysis_result(match_id: int, request: Request, db: Session = Depends(g
         {"key": "possessions", "label": "Possessions", "detail": "but/possession · tir/possession · perte/possession · durée observée", "available": bool(team["possessions"].get("available"))},
         {"key": "transition", "label": "Transitions", "detail": "D→A première passe/tir · A→D reconstruction · sprint si mesuré", "available": any(performance["transition_timing"]["samples"].values())},
         {"key": "periods", "label": "Quarts / phases", "detail": "Q1–Q4 · 6v6 · 6v5 · 5v6 · contre · repli · centre", "available": bool(team["periods"]["rows"] or team["phases"])},
-        {"key": "decision", "label": "Décision / pression", "detail": "good/neutral/poor · faible/moyenne/forte · impact sur passe/tir/perte", "available": bool(team["decisions"]["total"] or team["pressure"]["tagged"])},
+        {"key": "decision", "label": "Décision / pression", "detail": "bonne / neutre / mauvaise · faible/moyenne/forte · impact sur passe/tir/perte", "available": bool(team["decisions"]["total"] or team["pressure"]["tagged"])},
         {"key": "players", "label": "Joueuses / postes", "detail": "mêmes métriques individuellement + lecture qualitative par poste", "available": any(row["report"]["basic"]["events"] for row in player_rows)},
     ]
 
@@ -224,5 +237,6 @@ def url_analysis_result(match_id: int, request: Request, db: Session = Depends(g
         {"request": request, "app_name": "AquaMetric", "user": user, "match": match,
          "embed": youtube_embed(match.video_url), "ultimate": ultimate, "performance": performance,
          "player_rows": player_rows, "minimum_contract": minimum_contract,
-         "quick_event_types": QUICK_EVENT_TYPES, "job": job},
+         "quick_event_types": QUICK_EVENT_TYPES, "job": job,
+         "event_label": event_label},  # P3-596 : libellés français (avant : « Shot On Target », « Pass Complete »…)
     )

@@ -7,7 +7,9 @@ Les buts sont centrés en y = W/2, largeur 3 m.
 
 Lignes réglementaires (World Aquatics, règles en vigueur depuis 2019) :
   ligne de but (blanche), 2 m (rouge), 5 m (jaune, penalty), 6 m (verte), milieu (blanche).
-Dimensions : 30 x 20 m (hommes), 25 x 20 m (femmes) ; minimum autorisé 20 x 10 m.
+Dimensions par défaut : 30 x 20 m (hommes), 25 x 20 m (femmes). World Aquatics fixe depuis 2025 un terrain de
+25 m pour les deux sexes et les bassins réels varient : la longueur réelle peut être réglée par match
+(``Pool.for_category(categorie, length=...)``, ``parse_pool_length``), entre 20 et 30 m.
 """
 from dataclasses import dataclass
 from math import atan2, degrees, hypot
@@ -24,8 +26,12 @@ class Pool:
     width: float = 20.0
 
     @classmethod
-    def for_category(cls, category):
-        return {'femmes': cls(25.0, 20.0), 'hommes': cls(30.0, 20.0)}.get(category, cls())
+    def for_category(cls, category, length=None):
+        """Bassin par défaut de la catégorie, ou de la longueur réglée pour le match (20–30 m) si fournie."""
+        base = {'femmes': cls(25.0, 20.0), 'hommes': cls(30.0, 20.0)}.get(category, cls())
+        if length is None or length == '':
+            return base
+        return cls(parse_pool_length(length) or base.length, base.width)
 
     @property
     def goals(self):
@@ -65,6 +71,25 @@ class Pool:
             if d <= v:
                 return name
         return '6 m - milieu' if d <= self.length / 2 else 'demi-terrain défensif'
+
+
+MIN_LENGTH, MAX_LENGTH = 20.0, 30.0
+
+
+def parse_pool_length(value):
+    """Longueur du terrain de jeu en mètres (« 25 », « 25,5 », 30.0) ; vide = None ; hors 20–30 m = ValueError."""
+    if value is None:
+        return None
+    text = str(value).strip().replace(',', '.').removesuffix('m').strip()
+    if not text:
+        return None
+    try:
+        length = float(text)
+    except ValueError:
+        raise ValueError(f'Longueur du terrain illisible : « {value} » (nombre de mètres attendu, 20 à 30).') from None
+    if not (MIN_LENGTH <= length <= MAX_LENGTH):
+        raise ValueError(f'Longueur du terrain hors règlement : {length:g} m (20 à 30 m).')
+    return round(length, 2)
 
 
 SHOT_ZONES = ['0-2 m', '2-5 m axe', '2-5 m aile', '5-8 m axe', '5-8 m aile', '+8 m']

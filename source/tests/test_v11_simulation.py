@@ -25,10 +25,10 @@ def test_world_elite_beats_lower_senior_prior_more_often():
 def test_historical_and_recruitment_factors_are_exposed():
     r=simulate_matchup('Granville Water Polo','Lille UC Métropole Water-Polo',n=2000,seed=9,venue='team_a_home')
     labels=[row[0] for row in r['factor_rows']]
-    assert 'Historical results prior' in labels
-    assert 'Recruitment / selection impact' in labels
-    assert 'Roster continuity' in labels
-    assert 'Home/away history' in labels
+    assert 'Historique des résultats (a priori)' in labels
+    assert 'Impact recrutement / sélection' in labels
+    assert "Continuité de l'effectif" in labels
+    assert 'Historique domicile / extérieur' in labels
     assert 'recruitment_note_a' in r
 
 def test_team_specific_home_history_changes_projection():
@@ -36,3 +36,10 @@ def test_team_specific_home_history_changes_projection():
     home=simulate_matchup('Granville Water Polo','Lille UC Métropole Water-Polo',n=6000,seed=10,venue='team_a_home')
     assert home['avg_a'] >= neutral['avg_a'] - 0.2
     assert home['win_a'] >= neutral['win_a'] - 1.0
+
+
+def test_simulation_texts_are_french():
+    r=simulate_matchup('Granville Water Polo','France — Women Senior',n=500,seed=11)
+    shown=' '.join([str(x) for row in r['factor_rows'] for x in row[:3]]+[r['recruitment_note_a'],r['recruitment_note_b']])
+    for english in ('Senior international','Elite club','Recruitment','recruitment','Roster','history','results prior','database team'):
+        assert english not in shown, english

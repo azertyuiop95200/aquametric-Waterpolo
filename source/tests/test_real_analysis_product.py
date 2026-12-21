@@ -3,45 +3,43 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _routes(app, path, method):
-    return [
-        route for route in app.routes
-        if getattr(route, "path", None) == path
-        and method in (getattr(route, "methods", set()) or set())
-    ]
+def _module(app, method, path):
+    """Module de la route qui sert réellement l'adresse concrète (P3-101 : résolution réelle, routeurs inclus
+    compris, au lieu de l'ordre trompeur de `app.routes`)."""
+    from tests.route_resolution import served_module
+
+    return served_module(app, method, path)
 
 
 def test_real_analysis_routes_precede_legacy_placeholder():
     from main import app
 
-    start_routes = _routes(app, "/matches/{match_id}/analysis/start", "POST")
-    assert start_routes
-    assert start_routes[0].endpoint.__module__ == "analysis_product_routes"
-
-    paths = {getattr(route, "path", None) for route in app.routes}
-    assert "/matches/{match_id}/analysis/result" in paths
-    assert "/matches/{match_id}/analysis/evidence-pack" in paths
-    assert "/matches/{match_id}/analysis/export.zip" in paths
+    assert _module(app, "POST", "/matches/1/analysis/start") == "analysis_product_routes"
+    for method, path in (("GET", "/matches/1/analysis/result"), ("POST", "/matches/1/analysis/evidence-pack"),
+                         ("GET", "/matches/1/analysis/export.zip")):
+        assert _module(app, method, path) is not None, path
 
 
 def test_real_url_create_and_start_precede_framework_only_routes():
     from main import app
 
-    create_routes = _routes(app, "/analysis/url/create", "POST")
-    start_routes = _routes(app, "/matches/{match_id}/url-analysis/start", "POST")
-    assert create_routes and create_routes[0].endpoint.__module__ in {
-        "analysis_product_routes", "analysis_input_routes_v2", "analysis_input_routes_v3"
-    }
-    assert start_routes and start_routes[0].endpoint.__module__ == "analysis_product_routes"
+    assert _module(app, "POST", "/analysis/url/create") in {"analysis_product_routes", "analysis_input_routes_v3"}
+    assert _module(app, "POST", "/matches/1/url-analysis/start") == "analysis_product_routes"
 
 
-def test_ultimate_library_precedes_legacy_library():
+def test_library_served_by_single_premium_implementation():
+    """P3-100 (décision) : la bibliothèque servie est la page premium (corrections P1-317, couverture en français,
+    requête bornée) ; les enregistrements « ultimate » / « operational », masqués depuis toujours, sont retirés —
+    une seule implémentation par adresse, vérifiée par résolution réelle."""
     from main import app
 
-    library_routes = _routes(app, "/analysis-library", "GET")
-    detail_routes = _routes(app, "/analysis-library/{item_id}", "GET")
-    assert library_routes and library_routes[0].endpoint.__module__ == "analysis_library_product_routes"
-    assert detail_routes and detail_routes[0].endpoint.__module__ == "analysis_library_product_routes"
+    assert _module(app, "GET", "/analysis-library") == "premium_product_routes"
+    assert _module(app, "GET", "/analysis-library/1") == "premium_product_routes"
+    library_modules = {
+        getattr(getattr(r, "endpoint", None), "__module__", None)
+        for r in app.routes if str(getattr(r, "path", "")).startswith("/analysis-library")
+    }
+    assert not library_modules & {"analysis_library_product_routes", "rapid_analysis_routes"}
 
 
 def test_youtube_evidence_is_bounded_to_exact_window():
@@ -83,13 +81,26 @@ def test_scoring_patterns_are_visible_and_evidence_first():
 
 
 def test_library_template_exposes_real_results_and_embedded_replays():
-    source = (ROOT / "templates" / "analysis_library.html").read_text(encoding="utf-8")
-    assert "Résultats réellement produits" in source
-    assert "Couverture Ultimate" in source
-    assert "ZIP complet" in source
-    assert "Replays directement lisibles" in source
-    for video_id in ("pIJu8tQT7-I", "bF-Am10VtF4", "TnZjH0VeCsQ"):
-        assert video_id in source
+    """P3-102 : vérifié sur la page bibliothèque RÉELLEMENT servie (la page premium), et non plus sur l'ancien gabarit
+    « ultimate » jamais rendu. Les replays sont ceux reliés aux matchs semés (`club_data.video_url`) : l'identifiant
+    TnZjH0VeCsQ, codé en dur dans l'ancien gabarit sans vérification de correspondance avec la finale U20 USA–ESP, n'est
+    volontairement pas exigé."""
+    import os
+    import uuid
+    os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+    from fastapi.testclient import TestClient
+    from main import app
+
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p3102-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    r = client.get("/analysis-library")
+    assert r.status_code == 200
+    html = r.text
+    assert "FILM ROOM" in html and "Ouvrir le dossier complet" in html
+    for video_id in ("pIJu8tQT7-I", "bF-Am10VtF4"):
+        assert f"/embed/{video_id}" in html, video_id
+    assert "TnZjH0VeCsQ" not in html
 
 
 def test_zip_contract_contains_all_analysis_folders_and_deep_manifest():

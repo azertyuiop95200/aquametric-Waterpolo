@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+from html import escape as _esc
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -46,18 +47,27 @@ def pick_key_sequences(result, max_n=6):
         else:
             picks.append((s, title, why))
 
+    from .tactics import OBS_MIN_SAMPLE_S, _sample_s
+
+    def short(r, key):
+        # P1-221 : « dominant / la plus utilisée » ne s'écrit pas sur un échantillon de quelques secondes.
+        sec = _sample_s(r, key)
+        return f" Échantillon court ({sec:.0f} s analysées) : tendance non conclue." if sec is not None and sec < OBS_MIN_SAMPLE_S else ""
+
     for tm, r in result.get("equipes", {}).items():
         opp = [t for t in result["equipes"] if t != tm]
         if r.get("systemes_defensifs") and opp:
             sysname = r["systemes_defensifs"][0]["systeme"]
             add(best(lambda s, o=opp[0], sy=sysname: s["attaque"] == o and s["defense_adverse"] == sy),
                 f"Défense de {tm} : {sysname}",
-                f"Système défensif dominant de {tm} ({r['systemes_defensifs'][0]['part_pct']:.0f} % des attaques placées adverses).")
+                f"Système défensif dominant de {tm} ({r['systemes_defensifs'][0]['part_pct']:.0f} % du temps d'attaque placée adverse analysé, supériorités comprises)."
+                + short(r, "systemes_defensifs_duree_s"))
         if r.get("formations_offensives"):
             f = r["formations_offensives"][0]
             add(best(lambda s, f=f, tm=tm: s["attaque"] == tm and s["formation"] == f["formation"] and s["situation"] == f["situation"]),
                 f"Attaque de {tm} : {f['formation']}",
-                f"Formation offensive la plus utilisée par {tm} ({f['part_pct']:.0f} % des attaques placées).")
+                f"Formation offensive la plus utilisée par {tm} ({f['part_pct']:.0f} % du temps d'attaque placée analysé)."
+                + short(r, "formations_offensives_duree_s"))
     for sit, title in (("supériorité (6c5)", "Supériorité numérique"), ("contre-attaque", "Contre-attaque")):
         s = best(lambda s, sit=sit: s["situation"] == sit)
         if s is not None and not isinstance(s, tuple):
@@ -136,6 +146,12 @@ VIEWER_CSS = (".v3d{margin:10px 0 22px}.v3d-bar{display:flex;flex-wrap:wrap;gap:
               ".maps figcaption{font-size:13px;color:#5b6b7a;margin-top:4px}")
 
 
+def _json_in_script(data) -> str:
+    """JSON sûr dans un bloc <script> : un nom saisi contenant « </script> » ne ferme pas le bloc (P1-621)."""
+    return (json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+            .replace("&", "\\u0026"))
+
+
 def sequences_html(result, viz):
     out = []
     for n, (seg, title, why) in enumerate(pick_key_sequences(result)):
@@ -145,12 +161,12 @@ def sequences_html(result, viz):
         m0, s0 = divmod(int(seg["debut_s"]), 60)
         m1, s1 = divmod(int(seg["fin_s"]), 60)
         sid = f"seq{n}"
-        out.append(f'<h3>{title} <span class="muted">({m0}:{s0:02d}–{m1}:{s1:02d})</span></h3><p>{why} '
+        out.append(f'<h3>{_esc(str(title))} <span class="muted">({m0}:{s0:02d}–{m1}:{s1:02d})</span></h3><p>{_esc(str(why))} '
                    f'<span class="muted">Situation : {seg["situation"]}'
                    + (f' · formation : {seg["formation"]}' if seg.get("formation") else "")
                    + (f' · défense : {seg["defense_adverse"]}' if seg.get("defense_adverse") else "")
                    + '. Glisser pour tourner, molette pour zoomer.</span></p>'
-                   f'<script type="application/json" id="{sid}">{json.dumps(data, ensure_ascii=False)}</script>'
+                   f'<script type="application/json" id="{sid}">{_json_in_script(data)}</script>'
                    f'<div class="v3d" data-v3d="{sid}"></div>')
     return "".join(out)
 
@@ -186,7 +202,7 @@ def half_court_heatmap_svg(points_dy, color, title, roles=None, depth=12.5, half
     pts = np.asarray([(p[1], p[0]) for p in points_dy if p[0] <= depth], float) if len(points_dy) else np.zeros((0, 2))
     Z = _kde(pts, xs, ds)
     Z = Z / Z.max() if Z.max() > 0 else Z
-    el = [f'<svg viewBox="0 0 {Wp} {Hp}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}">',
+    el = [f'<svg viewBox="0 0 {Wp} {Hp}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{_esc(str(title))}">',
           f'<rect x="{ox}" y="{oy}" width="{2 * half_w * s}" height="{depth * s}" fill="#fff" stroke="#9fb3c2"/>']
     for i, d in enumerate(ds):
         for j, x in enumerate(xs):
@@ -198,7 +214,7 @@ def half_court_heatmap_svg(points_dy, color, title, roles=None, depth=12.5, half
         el.append(f'<line x1="{ox}" y1="{oy + dd * s}" x2="{ox + 2 * half_w * s}" y2="{oy + dd * s}" stroke="{col}" stroke-dasharray="5 3"/>'
                   f'<text x="{ox + 3}" y="{oy + dd * s - 3}" font-size="10" fill="{col}">{lab}</text>')
     el.append(f'<rect x="{ox + (half_w - 1.5) * s}" y="{oy - 8}" width="{3 * s}" height="8" fill="#fff" stroke="#333"/>')
-    el.append(f'<text x="{Wp / 2}" y="12" font-size="12" text-anchor="middle" fill="#14212e">{title}</text>')
+    el.append(f'<text x="{Wp / 2}" y="12" font-size="12" text-anchor="middle" fill="#14212e">{_esc(str(title))}</text>')
     for role, (m, sd) in (roles or {}).items():
         cx, cy = ox + (m[1] + half_w) * s, oy + m[0] * s
         el.append(f'<ellipse cx="{cx:.0f}" cy="{cy:.0f}" rx="{max(4, sd[1] * s):.0f}" ry="{max(4, sd[0] * s):.0f}" fill="none" stroke="#14212e" stroke-dasharray="3 2"/>'
@@ -214,11 +230,11 @@ def actions_map_svg(actions, L, W, title):
     Wp, Hp = int(L * s + 2 * ox), int(W * s + oy + 12)
     X = lambda x: ox + x * s
     Y = lambda y: oy + (W - y) * s
-    el = [f'<svg viewBox="0 0 {Wp} {Hp}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}">',
+    el = [f'<svg viewBox="0 0 {Wp} {Hp}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{_esc(str(title))}">',
           '<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="#1f4e79"/></marker>'
           '<marker id="ars" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#d62828"/></marker></defs>',
           f'<rect x="{ox}" y="{oy}" width="{L * s}" height="{W * s}" fill="#e6f4f7" stroke="#9fb3c2"/>',
-          f'<text x="{Wp / 2}" y="13" font-size="12" text-anchor="middle" fill="#14212e">{title}</text>']
+          f'<text x="{Wp / 2}" y="13" font-size="12" text-anchor="middle" fill="#14212e">{_esc(str(title))}</text>']
     for x, col in ((2, "#e63946"), (5, "#c9a227"), (L / 2, "#9fb3c2"), (L - 5, "#c9a227"), (L - 2, "#e63946")):
         el.append(f'<line x1="{X(x)}" y1="{oy}" x2="{X(x)}" y2="{oy + W * s}" stroke="{col}" stroke-dasharray="4 3"/>')
     for x in (0, L):
@@ -241,8 +257,8 @@ def actions_map_svg(actions, L, W, title):
 def side_bar_svg(shares, color, title):
     """Tendance de côté des attaques placées (gauche / axe / droite, vue de l'attaquante)."""
     w, h = 300, 54
-    el = [f'<svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}">',
-          f'<text x="0" y="12" font-size="12" fill="#14212e">{title}</text>']
+    el = [f'<svg viewBox="0 0 {w} {h}" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{_esc(str(title))}">',
+          f'<text x="0" y="12" font-size="12" fill="#14212e">{_esc(str(title))}</text>']
     x = 0.0
     for name in ("gauche", "axe", "droite"):
         v = shares.get(name, 0.0)
@@ -293,7 +309,7 @@ def maps_html(maps):
         figs = [f for f in (m["attaque"], m["defense"]) if f]
         if not figs and not m["actions"]:
             continue
-        out.append(f"<h3>{tm}</h3><div class='maps'>")
+        out.append(f"<h3>{_esc(str(tm))}</h3><div class='maps'>")
         if m["attaque"]:
             out.append(f"<figure>{m['attaque']}<figcaption>Densité de présence des attaquantes (but attaqué en haut). Points et ellipses : "
                        "position moyenne et dispersion (± 1 écart-type) de chaque poste.</figcaption></figure>")

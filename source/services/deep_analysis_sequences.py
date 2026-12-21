@@ -7,7 +7,6 @@ import os
 import re
 import zipfile
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from sqlalchemy import select
 
@@ -18,9 +17,12 @@ from models import (
     VisionAnalysis,
     VisionSample,
 )
+from services.candidate_text import fr_summary
 from services.media import MediaGenerationError, create_clip, create_screenshot
+from services.rating_labels import dec
 from services.tactical_engine import analyze_match_tactics
-from services.video import timestamped_video_url, youtube_embed
+from services.vision_baseline import MIN_MOTION_FOR_MOMENT
+from services.video_moment import match_youtube_parts, remote_links, segment_embed
 
 
 PRIORITY = {
@@ -57,7 +59,20 @@ def _latest(db, model, match_id: int):
 
 
 def _label(value: str) -> str:
-    return (value or "séquence").replace("_", " ").strip().title()
+    """Libellé français d'un type d'événement (P3-65 : « Unclassified Action Candidate » affiché en anglais)."""
+    from services.event_labels import event_label
+    return event_label(value) if value else "Séquence"
+
+
+def _candidate_title(value: str) -> str:
+    """« Candidat · But » ; libellé disant déjà « à vérifier » : pas de préfixe redondant (comme analysis_product._title)."""
+    label = _label(value)
+    return label if "vérifier" in label else f"Candidat · {label}"
+
+
+def _phase_label(value: str) -> str:
+    from services.event_labels import phase_label
+    return phase_label(value) if value else "Séquence"
 
 
 def _confidence_value(value, default: float = 1.0) -> float:
@@ -123,7 +138,7 @@ def _target(
         "start_second": round(start, 2),
         "end_second": round(end, 2),
         "title": title,
-        "summary": summary,
+        "summary": fr_summary(summary),
         "confidence": round(confidence, 3),
         "confidence_label": _confidence_label(confidence),
         "phase": phase or "",
@@ -191,6 +206,36 @@ def _dedupe_targets(rows: list[dict], *, min_gap: float = 2.0, max_total: int = 
     return _partition_playback_windows(kept)
 
 
+def _event_target(event) -> dict:
+    """Événement du match -> carte ; seul un événement CONFIRMED/VERIFIED est présenté comme confirmé.
+
+    Même règle que ``services.event_evidence.verified_events`` : un événement d'une autre confiance
+    (ESTIMATED, LOW…) reste une séquence à vérifier, jamais un « Événement confirmé ».
+    """
+    confirmed = str(getattr(event, "confidence", "CONFIRMED") or "").upper() in {"CONFIRMED", "VERIFIED"}
+    confidence = _confidence_value(event.confidence, 1.0 if confirmed else 0.5)
+    meta = getattr(event, "context_meta", None)
+    phase = getattr(meta, "phase_tag", "") if meta else ""
+    player = event.player.name if getattr(event, "player", None) else ""
+    suffix = f" · {player}" if player else ""
+    if confirmed:
+        title = f"{_label(event.event_type)}{suffix}"
+        summary = event.note or "Événement confirmé utilisé dans les résultats Ultimate."
+    else:
+        title = f"{_candidate_title(event.event_type)}{suffix}"
+        summary = ((event.note + " · ") if event.note else "") + "Événement non confirmé : à vérifier dans la vidéo."
+    return _target(
+        kind="verified" if confirmed else "automatic",
+        second=float(event.second or 0),
+        title=title,
+        summary=summary,
+        confidence=min(confidence, 1.0 if confirmed else 0.85),
+        event_id=event.id,
+        phase=phase,
+        source=event.source or ("verified_event" if confirmed else "unconfirmed_event"),
+    )
+
+
 def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
     """Build the densest evidence-first review timeline available for one match."""
     rows: list[dict] = []
@@ -207,21 +252,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
     for event in sorted(list(match.events or []), key=lambda e: float(e.second or 0)):
         if event.event_type not in INTERESTING_EVENTS:
             continue
-        confidence = _confidence_value(event.confidence, 1.0)
-        meta = getattr(event, "context_meta", None)
-        phase = getattr(meta, "phase_tag", "") if meta else ""
-        player = event.player.name if event.player else ""
-        suffix = f" · {player}" if player else ""
-        rows.append(_target(
-            kind="verified",
-            second=float(event.second or 0),
-            title=f"{_label(event.event_type)}{suffix}",
-            summary=(event.note or "Événement confirmé utilisé dans les résultats Ultimate."),
-            confidence=confidence,
-            event_id=event.id,
-            phase=phase,
-            source=event.source or "verified_event",
-        ))
+        rows.append(_event_target(event))
 
     auto = _latest(db, AutonomousAnalysis, match.id)
     if auto:
@@ -235,7 +266,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             rows.append(_target(
                 kind="automatic",
                 second=float(candidate.second or 0),
-                title=f"Candidat · {_label(candidate.event_type)}",
+                title=_candidate_title(candidate.event_type),
                 summary=candidate.summary or "Moment automatique à vérifier.",
                 confidence=_confidence_value(candidate.confidence_score, 0.0),
                 source=candidate.source or "automatic_candidate",
@@ -260,7 +291,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
         rows.append(_target(
             kind="tactical",
             second=focus,
-            title=f"Séquence tactique · {_label(phase)}",
+            title=f"Séquence tactique · {_phase_label(phase)}",
             summary=" · ".join(summary_bits),
             confidence=0.92 if seq.get("events") else 0.72,
             phase=phase,
@@ -281,6 +312,10 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
         for sample in samples:
             if float(sample.active_score or 0) < 0.34:
                 continue
+            # P1-531 : même règle que ``vision_baseline._interesting_moments`` (P1-378) — sans mouvement mesurable
+            # (plan figé, eau immobile), un « pic d'activité » ne reflète que la couleur de l'eau : jamais proposé.
+            if float(sample.motion_score or 0) < MIN_MOTION_FOR_MOMENT:
+                continue
             if any(abs(float(sample.second or 0) - float(other.second or 0)) < 4.0 for other in selected):
                 continue
             selected.append(sample)
@@ -293,8 +328,8 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
                 second=float(sample.second or 0),
                 title="Pic d'activité visuelle",
                 summary=(
-                    f"Signal visuel : action={float(sample.action_score or 0):.2f}, "
-                    f"activité={float(sample.active_score or 0):.2f}, mouvement={float(sample.motion_score or 0):.2f}. "
+                    f"Signal visuel : action {dec(sample.action_score or 0, 2)}, "
+                    f"activité {dec(sample.active_score or 0, 2)}, mouvement {dec(sample.motion_score or 0, 2)}. "
                     "À contrôler : ce signal n'est pas un événement sportif confirmé."
                 ),
                 confidence=min(0.78, max(0.35, score)),
@@ -312,7 +347,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
                 kind="active_window",
                 second=focus,
                 title="Fenêtre de jeu actif",
-                summary=f"Fenêtre visuelle active estimée sur {duration:.1f}s. À vérifier dans la vidéo.",
+                summary=f"Fenêtre visuelle active estimée sur {dec(duration)} s. À vérifier dans la vidéo.",
                 confidence=_confidence_value(window.get("confidence", 0.45), 0.45),
                 start_second=start,
                 end_second=end,
@@ -331,23 +366,67 @@ def _artifact_exists(match, source: str, artifact_type: str, second: float) -> b
     )
 
 
+def _drop_missing_local_media(db, match, evidence_dir: Path) -> int:
+    """P2-296 : extraits / images dont l'enregistrement existe mais dont le fichier a disparu (dossier de preuves
+    effacé — hébergement temporaire, disque nettoyé — alors que la base est conservée). Sans ce nettoyage,
+    ``_artifact_exists`` les croyait présents : ni l'analyse relancée ni l'export .zip ne les recréaient, et la galerie
+    restait sans extrait. Seules les fiches produites par ce module (``analysis_deep_*``) sont retirées, pour être
+    recréées depuis la vidéo importée toujours présente."""
+    stale = [
+        a for a in list(match.media_artifacts or [])
+        if str(a.source or "").startswith("analysis_deep_")
+        and a.artifact_type in {"clip", "screenshot"}
+        and a.file_path
+        and not (Path(evidence_dir) / Path(a.file_path).name).is_file()
+    ]
+    for artifact in stale:
+        db.delete(artifact)
+    if stale:
+        db.flush()
+        db.expire(match, ["media_artifacts"])
+    return len(stale)
+
+
+def pending_local_media(db, match, upload_dir: Path, evidence_dir: Path, *, max_targets: int = 72,
+                        max_clips: int = 24, max_image_targets: int = 48, triple_frames: int = 18) -> int:
+    """P2-297 : nombre d'extraits / images que ``materialize_deep_sequence_pack`` découperait avec ces réglages (mêmes
+    conditions, rien n'est écrit). Sert à ne PAS découper pendant un téléchargement : 40 buts vérifiés ajoutés après
+    l'analyse = 2 min de ffmpeg dans la requête de l'export .zip (mesuré : 122 s)."""
+    if not (match.video_source == "upload" and match.video_path):
+        return 0
+    if not (Path(upload_dir) / Path(match.video_path).name).exists():
+        return 0
+    evidence_dir = Path(evidence_dir)
+    present = [
+        a for a in list(match.media_artifacts or [])
+        if not (a.artifact_type in {"clip", "screenshot"} and a.file_path
+                and str(a.source or "").startswith("analysis_deep_")
+                and not (evidence_dir / Path(a.file_path).name).is_file())
+    ]
+    view = type("_View", (), {"media_artifacts": present})()
+    missing = 0
+    for index, target in enumerate(collect_sequence_targets(db, match, max_total=max_targets)):
+        second = float(target["second"])
+        source_base = f"analysis_deep_{target['kind']}"
+        if index < max_clips and not _artifact_exists(view, source_base, "clip", second):
+            missing += 1
+        if index < max_image_targets:
+            for marker in (("pre", "focus", "post") if index < triple_frames else ("focus",)):
+                if not _artifact_exists(view, f"{source_base}_{marker}", "screenshot", second):
+                    missing += 1
+    return missing
+
+
 def _youtube_segment_embed(video_url: str, start_second: float, end_second: float) -> str:
-    base = youtube_embed(video_url)
-    if not base:
-        return ""
-    parsed = urlparse(base)
-    params = dict(parse_qsl(parsed.query, keep_blank_values=True))
-    start = max(0, int(float(start_second or 0)))
-    end = max(start + 1, int(float(end_second or start + 1)))
-    params.update({
-        "start": str(start),
-        "end": str(end),
-        "rel": "0",
-        "autoplay": "0",
-        "playsinline": "1",
-        "loop": "0",
-    })
-    return urlunparse(parsed._replace(query=urlencode(params)))
+    return segment_embed(video_url, start_second, end_second)
+
+
+def _match_youtube_parts(db, match) -> list[dict]:
+    return match_youtube_parts(match, db)
+
+
+def _remote_links(match, parts: list[dict], start_second: float, end_second: float) -> tuple[str, str]:
+    return remote_links(match, start_second, end_second, parts or [])
 
 
 def materialize_deep_sequence_pack(
@@ -370,6 +449,9 @@ def materialize_deep_sequence_pack(
     if local_video and (not source_path or not source_path.exists()):
         local_video = False
 
+    youtube_parts = [] if local_video else _match_youtube_parts(db, match)
+    if local_video:
+        _drop_missing_local_media(db, match, evidence_dir)
     created = 0
     for index, target in enumerate(targets):
         second = float(target["second"])
@@ -443,7 +525,7 @@ def materialize_deep_sequence_pack(
                 second=second,
                 start_second=target["start_second"],
                 end_second=target["end_second"],
-                external_url=timestamped_video_url(match.video_url, target["start_second"]),
+                external_url=_remote_links(match, youtube_parts, target["start_second"], target["end_second"])[0],
                 mime_type="",
                 is_downloadable=False,
                 source=source,
@@ -458,6 +540,7 @@ def sequence_gallery(db, match, *, max_total: int = 72) -> list[dict]:
     targets = collect_sequence_targets(db, match, max_total=max_total)
     artifacts = list(match.media_artifacts or [])
     cards = []
+    youtube_parts = _match_youtube_parts(db, match)
     evidence_dir = Path(os.getenv("EVIDENCE_DIR", Path(__file__).resolve().parents[1] / "evidence"))
     for target in targets:
         second = float(target["second"])
@@ -470,21 +553,39 @@ def sequence_gallery(db, match, *, max_total: int = 72) -> list[dict]:
                      and (evidence_dir / Path(a.file_path).name).is_file()), None)
         screenshots = [a for a in near if a.artifact_type == "screenshot" and a.file_path
                        and (evidence_dir / Path(a.file_path).name).is_file()]
+        if clip is None or not screenshots:
+            # P2-299 : au-delà du quota d'extraits de la galerie (48 sur 72 cibles), un « preuve exacte » découpé pour
+            # ce même instant (événement vérifié / candidat, P3-92) était caché : carte « extrait non disponible ».
+            exact = [
+                a for a in artifacts
+                if str(a.source or "").startswith("analysis_exact")
+                and abs(float(a.second or 0) - second) <= 0.55 and a.file_path
+                and (evidence_dir / Path(a.file_path).name).is_file()
+            ]
+            exact.sort(key=lambda a: (0 if target.get("event_id") and a.event_id == target.get("event_id") else 1,
+                                      a.id or 0))
+            if clip is None:
+                clip = next((a for a in exact if a.artifact_type == "clip"), None)
+            if not screenshots:
+                screenshots = [a for a in exact if a.artifact_type == "screenshot"][:1]
         screenshots.sort(key=lambda a: (float(a.start_second or 0), a.id or 0))
         bookmark = next((a for a in near if a.artifact_type == "bookmark" and a.external_url), None)
         start = float(target["start_second"])
         end = float(target["end_second"])
+        remote_link, remote_embed = _remote_links(match, youtube_parts, start, end)
+        if bookmark and len(youtube_parts) <= 1:
+            remote_link = bookmark.external_url  # signet d'une vidéo unique : instant déjà juste
         cards.append({
             **target,
             "start_second": float(clip.start_second) if clip else start,
             "end_second": float(clip.end_second) if clip else end,
             "clip_id": clip.id if clip else None,
             "clip_url": f"/matches/{match.id}/evidence/{clip.id}" if clip else "",
-            "clip_note": clip.note if clip else "",
+            "clip_note": fr_summary(clip.note) if clip else "",
             "screenshot_urls": [f"/matches/{match.id}/evidence/{a.id}" for a in screenshots],
             "screenshot_ids": [a.id for a in screenshots],
-            "external_url": bookmark.external_url if bookmark else (timestamped_video_url(match.video_url, start) if match.video_url else ""),
-            "segment_embed": _youtube_segment_embed(match.video_url, start, end) if match.video_url else "",
+            "external_url": remote_link,
+            "segment_embed": remote_embed,
             "local_segment_url": f"/matches/{match.id}/video#t={start:.1f},{end:.1f}" if match.video_source == "upload" and match.video_path else "",
             "downloadable": bool(clip),
         })
@@ -508,8 +609,9 @@ def _csv_text(headers, rows):
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=headers, extrasaction="ignore")
     writer.writeheader()
+    from analytics.csv_safe import safe_dict
     for row in rows:
-        writer.writerow(row)
+        writer.writerow(safe_dict(row))  # P1-615 : noms / notes (import, sources web, IA) jamais exécutés comme formules
     return buf.getvalue()
 
 

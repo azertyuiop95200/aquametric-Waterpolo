@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import os
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin
 
@@ -15,7 +17,14 @@ from sqlalchemy.orm import Session
 from models import OfficialDataSource, OfficialFixture, OfficialStanding, OfficialTeamStat, DataRefreshRun
 from services.official_fixture_evidence import promote_official_fixtures
 
+logger = logging.getLogger(__name__)
+
 REQUEST_TIMEOUT = float(os.getenv("OFFICIAL_DATA_HTTP_TIMEOUT", "10"))
+# P1-358 : « actualisation forcée » demandée par n'importe quel compte (inscription libre) : sans délai minimal, chaque
+# envoi relançait jusqu'à 30 téléchargements séquentiels vers les sites des fédérations (fil serveur bloqué, trafic
+# répété vers des sites tiers, une ligne DataRefreshRun de plus à chaque fois). Une source vérifiée il y a moins de ce
+# délai n'est pas retéléchargée, même forcée.
+FORCE_COOLDOWN_MINUTES = max(1, int(os.getenv("OFFICIAL_DATA_FORCE_COOLDOWN_MIN", "15") or 15))
 USER_AGENT = "AquaMetric/0.4 official-water-polo-data (+research/analysis platform)"
 
 SEED_SOURCES = [
@@ -293,11 +302,23 @@ def source_is_due(source: OfficialDataSource, now: datetime | None = None) -> bo
     return source.last_checked_at + timedelta(hours=max(1, source.refresh_interval_hours)) <= now
 
 
-def refresh_due_sources(db: Session, force: bool = False, max_sources: int = 20) -> list[DataRefreshRun]:
+def checked_recently(source: OfficialDataSource, now: datetime | None = None) -> bool:
+    """Source vérifiée il y a moins de FORCE_COOLDOWN_MINUTES (P1-358) : une actualisation forcée l'ignore."""
+    if not source.last_checked_at:
+        return False
+    now = now or utcnow()
+    return now - source.last_checked_at < timedelta(minutes=FORCE_COOLDOWN_MINUTES)
+
+
+def refresh_due_sources(db: Session, force: bool = False, max_sources: int = 20,
+                        should_stop=None) -> list[DataRefreshRun]:
+    """``should_stop`` (facultatif) : interrogé avant chaque source ; vrai = passe arrêtée (arrêt du serveur)."""
     sources = db.scalars(select(OfficialDataSource).where(OfficialDataSource.enabled == True).order_by(OfficialDataSource.id)).all()
     runs = []
     for source in sources[:max_sources]:
-        if force or source_is_due(source):
+        if should_stop is not None and should_stop():
+            return runs
+        if (force and not checked_recently(source)) or source_is_due(source):
             runs.append(refresh_source(db, source))
     # Promote every final structured women's result after a refresh pass. This is
     # idempotent and deliberately creates match/team evidence only, never fake players.
@@ -305,15 +326,26 @@ def refresh_due_sources(db: Session, force: bool = False, max_sources: int = 20)
     return runs
 
 
+def _refresh_pass(session_factory, should_stop) -> None:
+    db = session_factory()
+    try:
+        seed_official_sources(db)
+        refresh_due_sources(db, force=False, should_stop=should_stop)
+    finally:
+        db.close()
+
+
 async def recurring_refresh_loop(session_factory, every_minutes: int = 30):
-    while True:
-        try:
-            db = session_factory()
+    """Actualisation périodique, dans un FIL à part (P1-827) : les téléchargements sont synchrones (jusqu'à 20 sources,
+    1 à 3 pages chacune, 10 s d'attente par lecture) ; lancés sur la boucle d'événements, ils figeaient tout le site
+    (pages, imports, ``/health``) à chaque démarrage puis toutes les 30 minutes."""
+    stopping = threading.Event()
+    try:
+        while True:
             try:
-                seed_official_sources(db)
-                refresh_due_sources(db, force=False)
-            finally:
-                db.close()
-        except Exception:
-            pass
-        await asyncio.sleep(max(15, every_minutes) * 60)
+                await asyncio.to_thread(_refresh_pass, session_factory, stopping.is_set)
+            except Exception:
+                logger.warning("Actualisation des sources officielles interrompue.", exc_info=True)
+            await asyncio.sleep(max(15, every_minutes) * 60)
+    finally:
+        stopping.set()  # arrêt du serveur : le fil s'arrête après la source en cours

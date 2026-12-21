@@ -82,7 +82,7 @@ def test_analysis_library_is_operational_not_reference_demo_only():
     workspace = client.get(f"/match-analysis/{match_id}")
     assert workspace.status_code == 200
     for expected in (
-        "RAPID LONG-VIDEO PIPELINE", "Passes décisives", "Ballons touchés en pointe",
+        "TRAITEMENT RAPIDE DES VIDÉOS LONGUES", "Passes décisives", "Ballons touchés en pointe",
         "Possession", "Supériorité / infériorité", "Gardienne", "Physique",
         "Cartes de tirs, cage 3×3 et préférences", "Évaluation 8 dimensions",
         "Attaque", "Défense", "Décision", "Tactique", "Transition", "Discipline", "Technique", "Impact",
@@ -121,3 +121,23 @@ def test_reference_detail_exposes_all_supported_official_player_columns():
     assert "Tactical notes" in page.text
     for label in ("Buts", "Tirs", "% tir", "Assists", "Steals", "Exclusions", "Arrêts", "Qualité source"):
         assert label in page.text
+
+
+def test_workspace_never_shows_the_compatibility_rating_50_for_unrated_players():
+    match_id = _workspace_match()
+    db = SessionLocal()
+    try:
+        match = db.get(Match, match_id)
+        db.add(Player(team_id=match.team_id, name="Bench Player Unrated", cap_number=12, primary_role="perimeter"))
+        db.add(Event(match_id=match.id, second=200, event_type="goal", confidence="PROBABLE", source="auto"))
+        db.commit()
+    finally:
+        db.close()
+    workspace = client.get(f"/match-analysis/{match_id}")
+    assert workspace.status_code == 200
+    assert "Bench Player Unrated" in workspace.text
+    import re
+    card = re.search(r"<span>Bench Player Unrated · [^<]*</span>\s*<b>([^<]*)</b>", workspace.text)
+    assert card is not None
+    assert card.group(1).strip() == "—"
+    assert "candidats non confirmés exclus des calculs" in workspace.text

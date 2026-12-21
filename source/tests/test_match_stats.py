@@ -174,6 +174,8 @@ def test_coding_roundtrip_and_report(client):
     assert "Granville," in players.text and "Tableur joueuses" in rep.text
     teams = client.get("/matches/1/statistiques_equipes.csv")
     assert teams.status_code == 200 and "indicateur,Granville,Lille" in teams.text and "\nButs,2,1\n" in teams.text
+    periods = client.get("/matches/1/statistiques_periodes.csv")
+    assert periods.status_code == 200 and periods.text.lstrip("\ufeff").startswith("equipe,periode,buts")
 
 
 def test_report_without_coding_uses_verified_events(client):
@@ -186,6 +188,7 @@ def test_ownership_and_validation(client):
     assert client.get("/matches/2/statistiques").status_code == 404
     assert client.get("/matches/2/statistiques_joueuses.csv").status_code == 404
     assert client.get("/matches/2/statistiques_equipes.csv").status_code == 404
+    assert client.get("/matches/2/statistiques_periodes.csv").status_code == 404
     assert client.post("/api/matches/2/codage", json={"events": []}).status_code == 404
     assert client.post("/api/matches/1/codage", json={"events": "nope"}).status_code == 400
 
@@ -215,7 +218,10 @@ def test_passes_duels_relances_and_coverage():
     assert S["joueuses"][("A", "1")]["passes_recues"] == 1
     assert A["par_periode"][1]["buts"] == 2 and B["par_periode"][2]["buts"] == 1
     cov = {r["famille"]: r["statut"] for r in coverage(rows)}
-    assert cov["Passes, réussite, réseau"] == "Mesuré" and cov["Distances, vitesses, charge"] == "Non mesuré"
+    # P1-304 : passes codées pour A seulement -> « – » chez B (P1-299) -> famille « Partiel » ; « Mesuré » une fois B codée.
+    assert cov["Passes, réussite, réseau"] == "Partiel" and cov["Distances, vitesses, charge"] == "Non mesuré"
+    rows_b, _ = ev.load_events(EXTRA + "1,0:30,B,7,passe,reussie,,,,1\n")
+    assert {r["famille"]: r["statut"] for r in coverage(rows_b)}["Passes, réussite, réseau"] == "Mesuré"
     rows2, err2 = ev.load_events(CSV + "1,1:00,A,4,passe,peut-etre,,,,\n")
     assert len(err2) == 1
 
@@ -288,7 +294,7 @@ def test_import_csv_files_route_builds_report(client):
     assert r.status_code == 303 and r.headers["location"] == "/matches/1/statistiques?import=1"
     rep = client.get(r.headers["location"])
     assert rep.status_code == 200 and "1 – 1" in rep.text
-    assert "2 événement(s) retenu(s)" in rep.text and "1 doublon(s)" in rep.text and "volant" in rep.text
+    assert "2 événements retenus" in rep.text and "1 doublon entre fichiers ignoré" in rep.text and "volant" in rep.text
     got = client.get("/api/matches/1/codage").json()
     assert len(got["events"]) == 2
     # Ajout : un nouveau but fusionné au codage existant, sans doubler les anciens.
@@ -318,7 +324,7 @@ def test_import_reports_partial_overlaps_between_files(client):
     assert r.status_code == 200 and r.json()["evenements"] == 2 and len(r.json()["conflits"]) == 1
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
     rep = client.get(r.headers["location"]).text
-    assert "1 recouvrement(s) entre fichiers à vérifier" in rep and "b.csv, ligne 2" in rep
+    assert "1 recouvrement entre fichiers à vérifier" in rep and "b.csv, ligne 2" in rep
 
 
 def test_import_accepts_excel_workbook_mixed_with_csv(client):
@@ -338,6 +344,48 @@ def test_import_accepts_excel_workbook_mixed_with_csv(client):
     r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
                     headers={"accept": "application/json"})
     assert r.status_code == 200 and r.json()["evenements"] == 2 and r.json()["erreurs"] == []
+
+
+def test_import_accepts_sportscode_timeline_xml(client):
+    # P2-65 : timeline XML d'un outil de découpage vidéo, avec groupes Period/Clock ; .xml accepté par la route.
+    xml = (b'<?xml version="1.0"?><file><ALL_INSTANCES>'
+           b'<instance><ID>1</ID><start>61.2</start><end>66</end><code>Shot</code>'
+           b'<label><group>Period</group><text>1</text></label><label><group>Clock</group><text>6:30</text></label>'
+           b'<label><group>Team</group><text>A</text></label><label><group>Player</group><text>4</text></label>'
+           b'<label><group>Result</group><text>Goal</text></label></instance>'
+           b'</ALL_INSTANCES></file>')
+    r = client.post("/matches/1/codage/import", files=[("files", ("match.xml", xml, "application/xml"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1 and r.json()["erreurs"] == []
+    got = client.get("/api/matches/1/codage").json()["events"]
+    assert got[0]["type"] == "tir" and got[0]["issue"] == "but" and float(got[0]["video_s"]) == 61.2
+    assert 'accept=".csv,.tsv,.txt,.xlsx,.xml' in client.get("/matches/1/codage").text
+
+
+def test_import_accepts_json_event_list(client):
+    # P2-140 : export JSON (liste d'objets) accepté par la route et lu comme un CSV.
+    raw = b'{"events": [{"period": 1, "clock": "6:30", "team": "A", "player": 4, "type": "Shot", "result": "Goal"}]}'
+    r = client.post("/matches/1/codage/import", files=[("files", ("match.json", raw, "application/json"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1 and r.json()["erreurs"] == []
+    got = client.get("/api/matches/1/codage").json()["events"]
+    assert got[0]["type"] == "tir" and got[0]["issue"] == "but"
+    assert '.xml,.json' in client.get("/matches/1/codage").text
+
+
+def test_import_video_timed_file_reads_clock_on_scoreboard(client, monkeypatch):
+    # P2-66 : fichier daté par le seul temps vidéo -> période/chrono lus au tableau par l'analyse vidéo.
+    import match_stats_routes
+    obs = [dict(second=100, period=2, clock_seconds=300, ocr_confidence=0.9),
+           dict(second=104, period=2, clock_seconds=296, ocr_confidence=0.9)]
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    text = "video_s,equipe,joueur,type,issue\n102,A,4,tir,but\n500,B,7,tir,but\n"
+    r = client.post("/matches/1/codage/import", files=[("files", ("tl.csv", text.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1
+    assert len(r.json()["erreurs"]) == 1 and "non lus au tableau" in r.json()["erreurs"][0]
+    ev = client.get("/api/matches/1/codage").json()["events"][0]
+    assert str(ev["periode"]) == "2" and ev["chrono"] in ("4:58", "04:58")
 
 
 def test_import_maps_team_names_of_the_match_to_a_b(client):
@@ -361,7 +409,7 @@ def test_import_box_score_sheet_is_kept_apart_and_compared(client):
                     data={"mode": "remplacer"}, follow_redirects=False)
     assert r.status_code == 303, r.text
     rep = client.get(r.headers["location"]).text
-    assert 'id="feuilleTotaux"' in rep and "Martin" in rep and "2 joueuse(s) enregistrée(s)" in rep
+    assert 'id="feuilleTotaux"' in rep and "Martin" in rep and "2 joueuses enregistrées" in rep
     assert client.get("/api/matches/3/codage").json()["events"] == []  # aucun événement daté inventé
     # Journal d'événements + feuille dans le même envoi : écarts signalés.
     log = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n"
@@ -370,6 +418,41 @@ def test_import_box_score_sheet_is_kept_apart_and_compared(client):
     assert r.status_code == 200 and r.json()["evenements"] == 1
     rep = client.get("/matches/3/statistiques").text
     assert "Écarts avec le codage" in rep and "Granville #5 : 2 buts sur la feuille, 1 dans le codage." in rep
+
+
+
+def test_import_box_score_add_mode_completes_existing_sheet(client):
+    """P2-82 : « Ajouter » complète la feuille déjà importée (autre fichier, autres colonnes) au lieu de la remplacer."""
+    goals = "Team;Cap;Name;Goals;Shots\nGranville;5;Martin;2;4\n"
+    fouls = "Team;Cap;EF\nGranville;5;2\nGranville;5;9\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("buts.csv", goals.encode(), "text/csv"))])
+    assert r.status_code == 200, r.text
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "ajouter"},
+                    files=[("files", ("fautes.csv", fouls.encode(), "text/csv"))])
+    assert r.status_code == 200 and r.json()["feuille_joueuses"] == 1
+    assert any("déjà présente (fautes.csv)" in e for e in r.json()["erreurs"])  # doublon dans le même fichier : refusé
+    rep = client.get("/matches/3/statistiques").text
+    assert "Martin" in rep and "Excl. com." in rep and "Tirs" in rep
+    # Une valeur différente pour la même colonne n'écrase rien.
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "ajouter"},
+                    files=[("files", ("autre.csv", "Team;Cap;Goals\nGranville;5;3\n".encode(), "text/csv"))])
+    assert r.status_code == 200 and any("valeurs différentes" in e for e in r.json()["erreurs"])
+
+def test_import_workbook_reads_every_sheet(client):
+    """P1-48 : classeur « une feuille par période » + feuille de totaux : rien n'est perdu après la 1re feuille."""
+    from tests.test_analytics_xlsx_sheets import _workbook
+    head = ["periode", "chrono", "equipe", "joueur", "type", "issue"]
+    raw = _workbook([("Q1", [head, [1, "7:00", "A", 5, "tir", "but"]]),
+                     ("Q2", [head, [2, "6:00", "B", 4, "tir", "but"], [2, "2:00", "A", 5, "tir", "but"]]),
+                     ("Totaux", [["Team", "Cap", "Name", "Goals", "Shots"], ["Granville", 5, "Martin", 2, 4]])])
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("match.xlsx", raw, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))])
+    assert r.status_code == 200, r.text
+    assert r.json()["evenements"] == 3
+    assert len(client.get("/api/matches/3/codage").json()["events"]) == 3
+    rep = client.get("/matches/3/statistiques").text
+    assert 'id="feuilleTotaux"' in rep and "Martin" in rep
 
 
 def test_several_youtube_links_for_one_match(client):
@@ -381,11 +464,17 @@ def test_several_youtube_links_for_one_match(client):
     assert r.status_code == 303 and r.headers["location"] == "/matches/3/codage"
     page = client.get("/matches/3/codage").text
     assert 'data-youtube-id="AAAAAAAAAAA"' in page and 'id="ytParts"' in page and "Partie 2" in page
-    # Sans durée relevée de la partie 1, la partie 2 n'est pas calée : la ligne est rejetée, rien n'est deviné.
+    # P1-124 : un brouillon local non enregistré fait sur une AUTRE liste de parties n'est pas proposé à la restauration.
+    assert 'const PARTS_SIG="AAAAAAAAAAA,BBBBBBBBBBB";' in page and "(s.parts||'')===PARTS_SIG" in page
+    # Sans durée relevée de la partie 1, la partie 2 n'est pas calée : rien n'est deviné. P1-317 : la ligne (datée par
+    # période / chrono) est gardée SANS instant vidéo et signalée, au lieu d'être rejetée avec son but.
     csv_text = "periode,chrono,equipe,joueur,type,issue,video_s,partie\n3,4:00,A,9,tir,but,30,2\n1,7:00,A,4,tir,but,12,1\n"
     files = [("files", ("p.csv", csv_text.encode(), "text/csv"))]
     r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
-    assert r.status_code == 200 and r.json()["evenements"] == 1 and any("partie 2" in e for e in r.json()["erreurs"])
+    assert r.status_code == 200 and r.json()["evenements"] == 2 and not r.json()["erreurs"]
+    assert any("partie 2" in c and "lien vidéo retiré" in c for c in r.json()["instants_video_retires"])
+    got = {e["periode"]: e["video_s"] for e in client.get("/api/matches/3/codage").json()["events"]}
+    assert got["3"] in (None, "") and float(got["1"]) == 12
     assert client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 0}).status_code == 400
     assert client.post("/api/matches/3/youtube/parts/5/duration", json={"duration_s": 60}).status_code == 404
     d = client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 1500.5})
@@ -397,6 +486,36 @@ def test_several_youtube_links_for_one_match(client):
     # La durée relevée est conservée quand la liste est réenregistrée.
     client.post("/matches/3/youtube/parts", data={"links": links + "https://youtu.be/CCCCCCCCCCC"})
     assert client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 600}).json()["offsets"] == [0.0, 1500.5, 2100.5]
+
+
+def test_youtube_parts_changed_after_coding_keep_instants_on_the_same_action(client):
+    """P1-122 : vidéo ajoutée avant une partie déjà codée → instants recalés ; vidéo codée retirée → refus 409."""
+    links = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/BBBBBBBBBBB\n"
+    client.post("/matches/3/youtube/parts", data={"links": links})
+    client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 600})
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n1,7:00,A,4,tir,but,12\n3,4:00,A,9,tir,but,650\n"
+    r = client.post("/matches/3/codage/import", files=[("files", ("p.csv", csv_text.encode(), "text/csv"))],
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2
+    rev = client.get("/api/matches/3/codage").json()["revision"]
+    # Partie oubliée insérée entre A et B, durée inconnue : la place de B n'est plus calée → refus, rien changé.
+    middle = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/CCCCCCCCCCC\nhttps://youtu.be/BBBBBBBBBBB\n"
+    r = client.post("/matches/3/youtube/parts", data={"links": middle}, follow_redirects=False)
+    assert r.status_code == 409 and "Rien n'a été modifié" in r.json()["detail"]
+    assert {float(e["video_s"]) for e in client.get("/api/matches/3/codage").json()["events"]} == {12.0, 650.0}
+    # Réordonné (B puis A) avec durées connues : chaque action garde sa vidéo et son instant local.
+    client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 300})
+    swapped = "https://youtu.be/BBBBBBBBBBB\nhttps://youtu.be/AAAAAAAAAAA\n"
+    assert client.post("/matches/3/youtube/parts", data={"links": swapped}, follow_redirects=False).status_code == 303
+    got = client.get("/api/matches/3/codage").json()
+    assert sorted(float(e["video_s"]) for e in got["events"]) == [50.0, 312.0] and got["revision"] == rev + 1
+    # Vidéo codée retirée : refus, puis force=1 vide ses instants (l'événement reste).
+    assert client.post("/matches/3/youtube/parts", data={"links": "https://youtu.be/BBBBBBBBBBB\n"}).status_code == 409
+    r = client.post("/matches/3/youtube/parts", data={"links": "https://youtu.be/BBBBBBBBBBB\n", "force": "1"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    rows = client.get("/api/matches/3/codage").json()["events"]
+    assert len(rows) == 2 and sum(e["video_s"] in ("", None) for e in rows) == 1
 
 
 def test_new_analysis_from_stats_files_only(client):
@@ -415,6 +534,12 @@ def test_new_analysis_from_stats_files_only(client):
     assert client.get(f"/matches/{match_id + 1}/codage").status_code == 404
     assert client.post("/stats/import/new", data=form).status_code == 400
     assert client.post("/stats/import/new", files=files, data={"team_id": "1", "opponent": " "}).status_code == 400
+
+
+def test_video_at_with_infinite_instant_opens_the_start(client):
+    """P1-120 : « t=inf » ne fait plus planter la redirection (500) : instant ramené au début."""
+    r = client.get("/matches/1/video/at?t=inf", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/matches/1#t=0.0"
 
 
 def test_new_analysis_page_offers_stats_files_import():
@@ -461,3 +586,258 @@ def test_period_length_setting_saved_and_used_in_report(client):
     bad = dict(body, duree_periode="40", revision=1)
     assert client.post("/api/matches/1/codage", json=bad).status_code == 400
     assert client.get("/api/matches/1/codage").json()["duree_periode"] == 7  # inchangé après refus
+
+
+def test_pool_length_setting_saved_and_used_in_report(client):
+    """P1-28 : longueur du terrain réglée par match (match masculin sur 25 m), reprise par le rapport et la page."""
+    body = {"events": [{"periode": "1", "chrono": "7:00", "equipe": "A", "joueur": "4", "type": "tir", "issue": "but",
+                        "x": "27", "y": "10"}],
+            "equipes": ["Granville", "Lille"], "categorie": "hommes", "revision": 0}
+    assert client.post("/api/matches/1/codage", json=body).status_code == 200
+    rep = client.get("/matches/1/statistiques").text
+    assert "Terrain de 30 × 20 m (défaut de la catégorie" in rep and "hors du bassin 30×20" not in rep
+    r = client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="25", revision=1))
+    assert r.status_code == 200
+    assert client.get("/api/matches/1/codage").json()["longueur_terrain"] == 25.0
+    assert 'id="poolLen"' in client.get("/matches/1/codage").text and 'value="25"' in client.get("/matches/1/codage").text
+    rep = client.get("/matches/1/statistiques").text
+    assert "Terrain de 25 × 20 m (longueur réglée pour ce match)" in rep and "hors du bassin 25×20" in rep
+    assert client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="45", revision=2)).status_code == 400
+    assert client.get("/api/matches/1/codage").json()["longueur_terrain"] == 25.0   # inchangé après refus
+    assert client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="", revision=2)).status_code == 200
+    assert client.get("/api/matches/1/codage").json()["longueur_terrain"] is None   # vide = retour au défaut
+
+
+def test_new_analysis_from_stats_files_with_period_and_pool_settings(client):
+    """P1-30 : durée de période et longueur du terrain choisies à la création, appliquées dès l'import."""
+    csv_text = "periode,chrono,equipe,joueur,type,issue,situation\n1,6:30,A,4,tir,but,jeu_place\n"
+    files = [("files", ("m.csv", csv_text.encode(), "text/csv"))]
+    form = {"team_id": "1", "opponent": "Toulouse", "duree_periode": "7", "longueur_terrain": "25"}
+    r = client.post("/stats/import/new", files=files, data=form, follow_redirects=False)
+    assert r.status_code == 303
+    match_id = int(r.headers["location"].split("/")[2])
+    got = client.get(f"/api/matches/{match_id}/codage").json()
+    assert got["duree_periode"] == 7 and got["longueur_terrain"] == 25.0 and len(got["events"]) == 1
+    assert "Terrain de 25 × 20 m (longueur réglée pour ce match)" in client.get(f"/matches/{match_id}/statistiques").text
+    # Chrono 6:30 hors d'une période de 6 min : aucune ligne valide → refus, aucun match ni réglage laissé.
+    assert client.post("/stats/import/new", files=files, data=dict(form, duree_periode="6")).status_code == 400
+    assert client.get(f"/matches/{match_id + 1}/codage").status_code == 404
+    # Réglage invalide : refusé avant toute création.
+    assert client.post("/stats/import/new", files=files, data=dict(form, longueur_terrain="40")).status_code == 400
+    assert client.get(f"/matches/{match_id + 1}/codage").status_code == 404
+    html = (__import__("pathlib").Path(__file__).resolve().parents[1] / "templates" / "match_new.html").read_text(encoding="utf-8")
+    panel = html.split('id="statsFilesPanel"', 1)[1]
+    assert 'name="duree_periode"' in panel and 'name="longueur_terrain"' in panel
+
+
+def test_import_accepts_tsv_extension(client):
+    """P1-51 : un fichier .tsv (proposé par les formulaires) n'est plus refusé par le serveur."""
+    tsv = "periode\tchrono\tequipe\tjoueur\ttype\tissue\n1\t7:00\tA\t5\ttir\tbut\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("match.tsv", tsv.encode(), "text/tab-separated-values"))])
+    assert r.status_code == 200, r.text
+    assert r.json()["evenements"] == 1
+    bad = client.post("/matches/3/codage/import", headers={"accept": "application/json"},
+                      files=[("files", ("match.pdf", b"x", "application/pdf"))])
+    assert bad.status_code == 400
+    # P2-110 : PDF (feuille officielle) refusé avec la marche à suivre, pas un refus sec.
+    assert "PDF ne sont pas lus" in bad.json()["detail"] and ".xlsx ou CSV" in bad.json()["detail"]
+
+
+def test_coding_page_import_uses_server_import(client):
+    """P1-52 : le bouton « Importer » de la page de codage passe par l'import serveur (Excel, validation)."""
+    page = client.get("/matches/3/codage").text
+    assert "'/matches/'+MID+'/codage/import'" in page
+    assert 'id="imp" accept=".csv,.tsv,.txt,.xlsx' in page and "fs.forEach(f=>fd.append('files',f))" in page
+    assert "split(sep)" not in page
+
+
+def test_import_old_excel_explains_how_to_convert(client):
+    """P2-55 : un .xls / .ods est refusé avec la marche à suivre (enregistrer en .xlsx ou CSV)."""
+    for name in ("match.xls", "match.ods"):
+        r = client.post("/matches/3/codage/import", headers={"accept": "application/json"},
+                        files=[("files", (name, b"\xd0\xcf\x11\xe0", "application/octet-stream"))])
+        assert r.status_code == 400 and ".xlsx" in r.text and "CSV" in r.text
+
+
+def test_import_flags_score_column_mismatch(client):
+    """P1-53 : la colonne score d'un export contrôle les buts codés, affichée à part des recouvrements."""
+    text = "periode,chrono,equipe,joueur,type,issue,score\n1,7:00,A,5,tir,but,1-0\n1,4:00,A,4,tir,but,3-0\n"
+    files = [("files", ("m.csv", text.encode(), "text/csv"))]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 2
+    assert len(r.json()["ecarts_score"]) == 1 and not r.json()["conflits"]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="scoreColumnChecks"' in rep and "« 3-0 »" in rep and "entre fichiers à vérifier</b>" not in rep
+
+
+def test_import_lists_columns_it_does_not_read(client):
+    """P2-103 : une colonne dont aucune statistique n'est tirée est listée à part (ni erreur ni recouvrement)."""
+    # « Zone » est lue depuis P2-231 (zone de tir codée) : « Arbitre » sert d'exemple de colonne sans statistique.
+    text = "periode,chrono,equipe,joueur,type,issue,Match ID,Arbitre\n1,7:00,A,5,tir,but,12,Dupont\n"
+    files = [("files", ("m.csv", text.encode(), "text/csv"))]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"},
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200 and r.json()["evenements"] == 1 and not r.json()["conflits"]
+    assert len(r.json()["colonnes_non_lues"]) == 1 and "« Match ID »" in r.json()["colonnes_non_lues"][0]
+    r = client.post("/matches/1/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="ignoredColumns"' in rep and "« Arbitre »" in rep and "0 ligne ou fichier rejeté" in rep
+
+
+def test_box_score_import_lists_columns_it_does_not_read(client):
+    """P2-108 : feuille de totaux — colonnes sans statistique (« TF », « Remarques ») listées, seule ou avec un journal."""
+    sheet = "Team;Cap;Name;Goals;Shots;TF;Remarques\nGranville;5;Martin;2;4;1;ok\nNice;4;Petit;-;3;0;\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))])
+    assert r.status_code == 200 and r.json()["feuille_joueuses"] == 2, r.text   # « - » = case vide (P1-145)
+    assert len(r.json()["colonnes_non_lues"]) == 1 and "« TF », « Remarques »" in r.json()["colonnes_non_lues"][0]
+    log = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n"
+    files = [("files", ("log.csv", log.encode(), "text/csv")), ("files", ("feuille.csv", sheet.encode(), "text/csv"))]
+    r = client.post("/matches/3/codage/import", files=files, data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="ignoredColumns"' in rep and "« Remarques »" in rep
+
+
+def test_scoreboard_readings_ignored_while_video_analysis_runs(monkeypatch):
+    # P2-66 : pendant une analyse en cours (parties ajoutées), les lectures connues sont celles de l'ancienne vidéo.
+    import match_stats_routes
+    import video_action_routes
+    import services.analysis_product as product
+    match = N(id=7, video_path="m.mp4", video_url="")
+    snap = {"automatic": {"observations": [dict(second=1, period=1, clock_seconds=400)]}}
+    monkeypatch.setattr(product, "analysis_snapshot", lambda db, m: snap)
+    monkeypatch.setattr(video_action_routes, "workflow_active", lambda db, mid: True)
+    assert match_stats_routes._scoreboard_readings(None, match) == []
+    monkeypatch.setattr(video_action_routes, "workflow_active", lambda db, mid: False)
+    assert match_stats_routes._scoreboard_readings(None, match) == snap["automatic"]["observations"]
+    assert match_stats_routes._scoreboard_readings(None, N(id=8, video_path="", video_url="")) == []
+
+
+def test_report_without_coding_says_when_clock_is_read_on_scoreboard(client, monkeypatch):
+    # P1-63 : bandeau du rapport sans codage — chrono lu au tableau pour les événements encadrés par des lectures.
+    import match_stats_routes
+    import services.event_evidence as evidence
+    ctx = N(perspective="for", phase_tag="auto")
+    goals = [N(event_type="goal", second=s, player=None, context_meta=ctx, note="") for s in (102, 900)]
+    monkeypatch.setattr(evidence, "verified_events", lambda events: goals)
+    obs = [dict(second=100, period=1, clock_seconds=420, ocr_confidence=0.9),
+           dict(second=104, period=1, clock_seconds=416, ocr_confidence=0.9)]
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    r = client.get("/matches/1/statistiques")
+    assert r.status_code == 200 and "lus au tableau pour 1 événement sur 2" in r.text
+
+
+def test_stats_report_checks_coded_clock_against_scoreboard(client, monkeypatch):
+    # P1-64 : rapport /statistiques — période codée différente de celle lue au tableau à l'instant vidéo : signalée.
+    import match_stats_routes
+    obs = [dict(second=100, period=1, clock_seconds=420, ocr_confidence=0.9),
+           dict(second=104, period=1, clock_seconds=416, ocr_confidence=0.9)]
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n2,6:58,A,4,tir,but,102\n"
+    r = client.post("/matches/1/codage/import", files=[("files", ("c.csv", csv_text.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    page = client.get("/matches/1/statistiques").text
+    assert 'id="clockBoardCheck"' in page and "P1 06:58" in page
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: [])
+    assert 'id="clockBoardCheck"' not in client.get("/matches/1/statistiques").text
+
+
+def test_coding_page_gets_scoreboard_readings_for_live_clock(client, monkeypatch):
+    # P2-67 : la page de codage reçoit les lectures fiables du tableau (période/chrono lus à l'instant vidéo).
+    import match_stats_routes
+    assert "const BOARD=[];" in client.get("/matches/1/codage").text
+    obs = [dict(second=100, period=1, clock_seconds=420, ocr_confidence=0.9),
+           dict(second=50, period=1, clock_seconds=470, ocr_confidence=0.1),
+           dict(second=104, period=1, clock_seconds=416, ocr_confidence=0.9, is_replay=True)]
+    monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
+    page = client.get("/matches/1/codage").text
+    assert "const BOARD=[[100.0, 1, 420]];" in page and "function boardAt" in page
+
+
+def test_stats_report_computes_the_analysis_snapshot_once_per_request(client, monkeypatch):
+    # P3-5 : périodes, lectures du tableau, contrôle du score et du chrono lisent le même instantané d'analyse.
+    import services.analysis_product as product
+    real, calls = product.analysis_snapshot, []
+
+    def counting(db, match):
+        calls.append(match.id)
+        return real(db, match)
+    monkeypatch.setattr(product, "analysis_snapshot", counting)
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n1,07:00,A,4,tir,but,30\n"
+    client.post("/matches/3/codage/import", files={"files": ("q1.csv", csv_text.encode(), "text/csv")},
+                data={"mode": "remplacer"}, follow_redirects=False)
+    calls.clear()
+    r = client.get("/matches/3/statistiques")
+    assert r.status_code == 200 and calls == [3]
+    calls.clear()
+    assert client.get("/matches/3/statistiques").status_code == 200 and calls == [3]   # nouvelle requête : recalculé
+
+
+def test_snapshot_cache_is_dropped_after_a_write(monkeypatch):
+    pytest.importorskip("sqlalchemy")
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+    from sqlalchemy.pool import StaticPool
+    import services.analysis_product as product
+    from db import Base
+    from models import Club, Match, Team, User
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    calls = []
+    monkeypatch.setattr(product, "analysis_snapshot", lambda db, m: calls.append(m.id) or {"n": len(calls)})
+    with Session(engine) as db:
+        db.add(User(id=1, email="a@example.com", password_hash="x"))
+        db.add(Club(id=1, owner_id=1, name="C"))
+        db.add(Team(id=1, owner_id=1, club_id=1, name="T"))
+        db.add(Match(id=1, owner_id=1, team_id=1, opponent="O"))
+        db.commit()
+        match = db.get(Match, 1)
+        assert product.cached_snapshot(db, match) == {"n": 1}
+        assert product.cached_snapshot(db, match) == {"n": 1}            # même session, rien écrit : réutilisé
+        match.opponent = "Autre"
+        assert product.cached_snapshot(db, match) == {"n": 2}            # changement non écrit : recalculé
+        db.commit()
+        assert product.cached_snapshot(db, match) == {"n": 3}            # après commit : recalculé
+        assert product.cached_snapshot(db, match) == {"n": 3}
+    engine.dispose()
+
+
+def test_import_drops_video_instant_beyond_known_youtube_duration_p1_225(client):
+    """P1-225 : toutes les durées des liens relevées -> un instant au-delà de la fin est retiré et signalé."""
+    links = "https://youtu.be/AAAAAAAAAAA\nhttps://youtu.be/BBBBBBBBBBB\n"
+    client.post("/matches/3/youtube/parts", data={"links": links})
+    client.post("/api/matches/3/youtube/parts/1/duration", json={"duration_s": 600})
+    csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n1,7:00,A,4,tir,but,12\n2,6:00,B,7,tir,but,5000\n"
+    files = [("files", ("p.csv", csv_text.encode(), "text/csv"))]
+    # Durée de la partie 2 inconnue : rien n'est retiré.
+    r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
+    assert r.status_code == 200 and not r.json()["instants_video_retires"]
+    client.post("/api/matches/3/youtube/parts/2/duration", json={"duration_s": 600})
+    r = client.post("/matches/3/codage/import", files=files, headers={"accept": "application/json"})
+    body = r.json()
+    assert r.status_code == 200 and body["evenements"] == 2
+    assert any("20:00" in c for c in body["instants_video_retires"])
+    assert not any(c.startswith("instant vidéo") for c in body["conflits"])
+    r = client.post("/matches/3/codage/import", files=files, follow_redirects=False)
+    page = client.get(r.headers["location"]).text
+    assert 'id="videoBeyondEnd"' in page and "lien vidéo retiré" in page
+    got = {e["periode"]: e["video_s"] for e in client.get("/api/matches/3/codage").json()["events"]}
+    assert float(got["1"]) == 12 and got["2"] in ("", None)
+
+
+def test_box_score_total_row_gap_is_reported(client):
+    """P1-285 : ligne « Total » de la feuille ≠ somme des lignes lues (ligne de joueuse rejetée) -> écart signalé."""
+    sheet = "Team;Cap;Name;Goals;Shots\nGranville;5;Martin;2;4\nGranville;6;Roux;x;2\nGranville;Total;;3;6\nNice;4;Petit;1;3\n"
+    r = client.post("/matches/3/codage/import", headers={"accept": "application/json"}, data={"mode": "remplacer"},
+                    files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))])
+    assert r.status_code == 200 and r.json()["feuille_joueuses"] == 2, r.text
+    gaps = r.json()["ecarts_ligne_total"]
+    assert len(gaps) == 1 and "buts 3 sur la ligne Total, 2 dans les lignes lues" in gaps[0], gaps
+    r = client.post("/matches/3/codage/import", files=[("files", ("feuille.csv", sheet.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, follow_redirects=False)
+    rep = client.get(r.headers["location"]).text
+    assert 'id="boxTotalChecks"' in rep and "ligne Total" in rep

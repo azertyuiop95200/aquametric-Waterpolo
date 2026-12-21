@@ -24,6 +24,11 @@ from db import Base, get_db
 from models import User
 import tracking3d_routes as tracking
 from tracking3d_routes import VIDEO_EXT, Tracking3DJob, _dir, _render
+from services.natural_order import natural_key
+from services.video_convert import CONVERT_EXTENSIONS
+
+# P2-203 : caméscopes (.mts / .m2ts), .ts, .mpg, .3gp, .wmv… comme à l'import du site (P2-197) : convertis en .mp4.
+LOCAL_VIDEO_EXT = VIDEO_EXT | CONVERT_EXTENSIONS
 
 router = APIRouter()
 
@@ -60,7 +65,7 @@ def _auto_settings(jobs, a: str, b: str) -> dict:
     colors, errors = None, []
     for job in jobs:
         try:
-            colors = infer_colors(_dir(job) / f"video{Path(job.video_name or '.mp4').suffix.lower() or '.mp4'}",
+            colors = infer_colors(tracking._video_path(job) or _dir(job) / "video.mp4",
                                   tracking.CAP_COLORS, tracking.BALL_COLORS, 0.0, job.duration_s or None)
             break
         except (OSError, ValueError) as e:
@@ -137,7 +142,7 @@ def find_videos(max_depth: int = 5) -> list[dict]:
                 dirs[:] = []
             for f in files:
                 p = cur_p / f
-                if p.suffix.lower() not in VIDEO_EXT:
+                if p.suffix.lower() not in LOCAL_VIDEO_EXT:
                     continue
                 try:
                     size = p.stat().st_size
@@ -154,7 +159,7 @@ def find_videos(max_depth: int = 5) -> list[dict]:
                     break
             if len(found) >= MAX_LISTED:
                 break
-    found.sort(key=lambda v: (v["folder"].lower(), v["name"].lower()))
+    found.sort(key=lambda v: (v["folder"].lower(), natural_key(v["name"])))
     return found
 
 
@@ -166,6 +171,29 @@ def _place_video(src: Path, d: Path) -> Path:
         os.link(src, dest)
     except OSError:
         shutil.copyfile(src, dest)
+    return dest
+
+
+def _prepare_video(src: Path, d: Path) -> Path:
+    """Place la vidéo (lien ou copie) puis la rend lisible par OpenCV, sans jamais toucher au fichier d'origine.
+
+    P2-203 : un flux de caméscope (.mts, .ts, .mpg…) lu directement donne à OpenCV un nombre d'images estimé (durée et
+    instants faux) → converti en .mp4 (remux sans perte si possible) ; un enregistrement d'écran sans durée (WebM de
+    navigateur) est réparé par copie de flux (P2-199) au lieu d'être refusé. Le lien / la copie est remplacé(e) dans le
+    dossier de l'analyse : l'original de l'utilisateur reste intact. Échec = ValueError en français."""
+    from services.video_convert import VideoConvertError, convert_to_mp4, needs_conversion
+    from services.video_duration import ensure_known_duration
+    dest = _place_video(src, d)
+    if needs_conversion(dest):
+        try:
+            target, _method = convert_to_mp4(dest)
+        except VideoConvertError as exc:
+            raise ValueError(f"vidéo non convertible : {exc}") from None
+        final = d / "video.mp4"
+        if target != final:
+            target.replace(final)
+        dest = final
+    ensure_known_duration(dest)
     return dest
 
 
@@ -186,7 +214,9 @@ def _probe(dest: Path, d: Path) -> dict:
     if not ok:
         raise ValueError("Impossible d'extraire une image de la vidéo.")
     cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
-    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(n / fps, 1) if fps else 0.0}
+    from services.video_duration import plausible_duration
+    duration = plausible_duration(fps, n)  # P2-199 : fichier sans durée (enregistrement d'écran) = 0, jamais négative
+    return {"width": w, "height": h, "fps": float(fps), "duration_s": round(duration, 1) if duration else 0.0}
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -209,7 +239,7 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
     cards, in_match = [], set()
     for m in matches:
         try:
-            ids = [int(x) for x in json.loads(m.job_ids_json or "[]")]
+            ids = job_ids(m)
         except (ValueError, TypeError):
             ids = []
         qs = []
@@ -222,7 +252,7 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
             qs.append({"id": j.id, "label": f"Q{mm.group(1)}" if mm else (j.title or f"vidéo {j.id}"),
                        "periode": int(mm.group(1)) if mm else 1, "status": j.status, "progress": j.progress or 0})
         qs.sort(key=lambda q: q["label"])
-        cards.append({"id": m.id, "title": m.title, "quarters": qs,
+        cards.append({"id": m.id, "title": m.title, "quarters": qs, "files": part_count(m),
                       "done": sum(q["status"] == "done" for q in qs), "running": any(q["status"] in ("running", "queued") for q in qs)})
     # un ancien match dont les quart-temps analysés appartiennent aussi à un match plus récent = doublon
     useful, seen_jobs = [], set()
@@ -236,14 +266,14 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
     vids = find_videos()
     return _render(request, "local_start.html", videos=vids, n_big=sum(v["bytes"] >= 1024 ** 3 for v in vids),
                    jobs=jobs, matches=matches, cards=useful, old_cards=old_cards, loose=loose,
-                   folders=[str(f) for f in video_folders()], error=erreur, ok=ok, ocr=ocr)
+                   folders=[str(f) for f in video_folders()], error=erreur, ok=ok, ocr=ocr, part_count=part_count)
 
 
 def _import_one(db, user, src: Path, a: str, b: str):
     job = Tracking3DJob(owner_id=user.id, token=uuid.uuid4().hex, mode="tracking", team_a_name=a, team_b_name=b)
     d = _dir(job)
     try:
-        meta = _probe(_place_video(src, d), d)
+        meta = _probe(_prepare_video(src, d), d)
     except (OSError, ValueError) as e:
         shutil.rmtree(d, ignore_errors=True)
         raise ValueError(f"{src.name} : {e}") from None
@@ -279,13 +309,18 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
     for p in paths:
         if not p.is_file():
             return back(f"Fichier introuvable : {p}")
-        if p.suffix.lower() not in VIDEO_EXT:
-            return back(f"Format non pris en charge : {p.name} (mp4, mov, m4v, webm, mkv, avi).")
+        if p.suffix.lower() not in LOCAL_VIDEO_EXT:
+            return back(f"Format non pris en charge : {p.name} ("
+                        + ", ".join(e.lstrip(".") for e in sorted(LOCAL_VIDEO_EXT)) + ").")
+    from services.video_parts import duplicate_message, duplicate_parts
+    found = duplicate_parts([(p, p.name) for p in paths])
+    if found:  # P1-295 : même vidéo choisie deux fois (copie dans un autre dossier…) → durée et actions doublées
+        return back(duplicate_message(found))
     a = " ".join(team_a_name.split())[:40] or "Équipe A"
     b = " ".join(team_b_name.split())[:40] or "Équipe B"
     if a == b:
         return back("Les deux équipes doivent avoir des noms différents.")
-    paths.sort(key=lambda p: (str(p.parent).lower(), p.name.lower()))
+    paths.sort(key=lambda p: (str(p.parent).lower(), natural_key(p.name)))  # P2-204 : Q2 avant Q10
     jobs = []
     for p in paths:
         try:
@@ -322,15 +357,34 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
 
 
 @router.post("/analyser/match/regrouper")
-def group_existing(request: Request, job_id: list[int] = Form([]), db: Session = Depends(get_db)):
-    """Regroupe des analyses déjà lancées (ex. les 4 quart-temps importés séparément) en un seul match."""
+def group_existing(request: Request, job_id: list[int] = Form([]), retour: str = Form(""),
+                   db: Session = Depends(get_db)):
+    """Regroupe des analyses déjà lancées (ex. les 4 quart-temps importés séparément) en un seul match.
+
+    P2-604 : formulaire « Regrouper en un match » de la page d'accueil (``retour=1``) : un refus revient sur la page
+    avec le message en français, au lieu d'une page d'erreur JSON ; l'appel direct garde son code 400."""
+    try:
+        return _group_existing(request, job_id, db)
+    except HTTPException as e:
+        if retour and e.status_code == 400:
+            from urllib.parse import quote
+            return RedirectResponse("/analyser?erreur=" + quote(str(e.detail)), status_code=303)
+        raise
+
+
+def _group_existing(request: Request, job_id: list[int], db: Session):
     user = local_user(request, db)
     _schema(db)
     jobs = [db.get(Tracking3DJob, i) for i in dict.fromkeys(job_id)]
     jobs = [j for j in jobs if j is not None and j.owner_id == user.id and j.mode != "youtube"]
     if not jobs:
         raise HTTPException(status_code=400, detail="Choisir au moins une analyse vidéo.")
-    jobs.sort(key=lambda j: (j.video_name or "").lower())
+    jobs.sort(key=lambda j: natural_key(j.video_name or ""))
+    from services.video_parts import duplicate_message, duplicate_parts
+    videos = [(tracking._video_path(j), j.video_name or f"analyse {j.id}") for j in jobs]
+    found = duplicate_parts([(v, name) for v, name in videos if v is not None])
+    if found:  # P1-295 : la même vidéo analysée deux fois, regroupée → durée et actions doublées
+        raise HTTPException(status_code=400, detail=duplicate_message(found))
     params = {}
     try:
         params = json.loads(jobs[0].params_json or "{}")
@@ -339,12 +393,171 @@ def group_existing(request: Request, job_id: list[int] = Form([]), db: Session =
     a = jobs[0].team_a_name or "Équipe A"
     b = jobs[0].team_b_name or "Équipe B"
     colors = {k: params[k] for k in ("team_a_color", "team_b_color", "ball_color") if k in params}
+    # P3-602 : le rapport du match compte les actions « A » / « B » et les joueuses par nom d'équipe : une analyse
+    # dont les équipes (noms ou couleurs de bonnets) diffèrent ou sont inversées serait attribuée à la mauvaise équipe.
+    for j in jobs[1:]:
+        if not _same_teams(j, a, b, colors):
+            raise HTTPException(status_code=400, detail=(
+                f"« {j.video_name or f'analyse {j.id}'} » n'a pas les mêmes équipes que « {jobs[0].video_name or f'analyse {jobs[0].id}'} » "
+                f"({j.team_a_name} – {j.team_b_name} au lieu de {a} – {b}, ou couleurs de bonnets différentes) : "
+                "relancer cette analyse avec les mêmes équipes avant de regrouper."))
+    # P3-605 : les mêmes analyses, dans le même ordre, forment déjà un match (double clic, formulaire renvoyé) :
+    # on l'ouvre au lieu d'en créer un double qui encombrerait « Mes matchs ».
+    wanted = [j.id for j in jobs]
+    for existing in db.scalars(select(LocalMatch).where(LocalMatch.owner_id == user.id)
+                               .order_by(LocalMatch.id)).all():
+        if match_entries(existing) == wanted:
+            return RedirectResponse(f"/analyser/match/{existing.id}", status_code=303)
     m = LocalMatch(owner_id=user.id, team_a_name=a, team_b_name=b,
                    title=f"{(jobs[0].title or '').split(' · ')[0]} · {a} – {b}"[:200],
                    job_ids_json=json.dumps([j.id for j in jobs]), colors_json=json.dumps(colors, ensure_ascii=False))
     db.add(m)
     db.commit()
     return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+
+
+def _same_teams(job, a: str, b: str, colors: dict) -> bool:
+    """Mêmes noms d'équipes (dans le même ordre) et mêmes couleurs de bonnets que la référence (P3-602)."""
+    try:
+        pj = json.loads(job.params_json or "{}")
+    except ValueError:
+        pj = {}
+    return ((job.team_a_name or "Équipe A"), (job.team_b_name or "Équipe B")) == (a, b) and all(
+        pj.get(k) == colors.get(k) for k in ("team_a_color", "team_b_color"))
+
+
+def addable_matches(db, owner_id: int, job) -> list:
+    """P2-606 : matchs locaux auxquels cette analyse peut être ajoutée (pas déjà dedans, analyse vidéo lancée)."""
+    if job.mode == "youtube" or not job.params_json:
+        return []
+    _schema(db)
+    return [m for m in db.scalars(select(LocalMatch).where(LocalMatch.owner_id == owner_id)
+                                  .order_by(LocalMatch.id.desc()).limit(50)).all()
+            if job.id not in match_entries(m)]
+
+
+def addable_jobs(db, m: "LocalMatch") -> list:
+    """P2-607 : analyses vidéo lancées, aux mêmes équipes et couleurs, qui ne sont pas encore une partie du match."""
+    try:
+        colors = json.loads(m.colors_json or "{}")
+    except ValueError:
+        colors = {}
+    inside = set(e for e in match_entries(m) if not isinstance(e, dict))
+    rows = db.scalars(select(Tracking3DJob).where(Tracking3DJob.owner_id == m.owner_id)
+                      .order_by(Tracking3DJob.id.desc()).limit(60)).all()
+    return [j for j in rows if j.id not in inside and j.mode != "youtube" and j.params_json
+            and _same_teams(j, m.team_a_name, m.team_b_name, colors)]
+
+
+@router.post("/analyser/match/ajouter")
+def add_job_to_match(request: Request, match_id: str = Form(""), job_id: int = Form(...),
+                     db: Session = Depends(get_db)):
+    """P2-606 : ajoute une analyse déjà lancée (ex. le 4ᵉ quart-temps importé à part) à un match existant, depuis la page
+    de l'analyse. La partie prend sa place dans l'ordre des noms de fichiers (Q3 avant Q4) ; les résultats du match entier
+    sont recalculés. Refus (en français, sur la page d'accueil) : autres équipes ou couleurs, même vidéo déjà dans le
+    match, analyse non lancée ou lien YouTube."""
+    from urllib.parse import quote
+    from services.video_parts import duplicate_message, duplicate_parts
+    user = local_user(request, db)
+    if not match_id.strip().isdigit():
+        return RedirectResponse("/analyser?erreur=" + quote("Choisir le match auquel ajouter cette analyse."),
+                                status_code=303)
+    m = _match_or_404(db, user, int(match_id))
+    job = db.get(Tracking3DJob, job_id)
+    if job is None or job.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Analyse introuvable.")
+
+    def refuse(msg: str):
+        return RedirectResponse("/analyser?erreur=" + quote(msg), status_code=303)
+
+    name = job.video_name or f"analyse {job.id}"
+    entries = match_entries(m)
+    if job.id in entries:  # double clic : rien à faire
+        return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+    if job.mode == "youtube":
+        return refuse("Une analyse de lien YouTube ne peut pas être une partie d'un match local (aucune vidéo sur ce PC).")
+    if not job.params_json:
+        return refuse(f"« {name} » n'est pas encore lancée : lancer son analyse avant de l'ajouter au match.")
+    try:
+        colors = json.loads(m.colors_json or "{}")
+    except ValueError:
+        colors = {}
+    if not _same_teams(job, m.team_a_name, m.team_b_name, colors):
+        return refuse(f"« {name} » n'a pas les mêmes équipes que le match « {m.title} » ({job.team_a_name} – "
+                      f"{job.team_b_name} au lieu de {m.team_a_name} – {m.team_b_name}, ou couleurs de bonnets "
+                      "différentes) : relancer cette analyse avec les mêmes équipes avant de l'ajouter.")
+    live = [db.get(Tracking3DJob, e) for e in entries if not isinstance(e, dict)]
+    live = [j for j in live if j is not None and j.owner_id == user.id]
+    videos = [(tracking._video_path(j), j.video_name or f"analyse {j.id}") for j in live + [job]]
+    found = duplicate_parts([(v, n) for v, n in videos if v is not None])
+    if found:  # P1-295 : la même vidéo deux fois dans le match → durée et actions doublées
+        return refuse(duplicate_message(found))
+    # P2-610 : pas de refus pendant le calcul du match entier (même raison que P2-608) : il porte sur l'ancienne liste
+    # (empreinte ``fichiers.json`` différente), la page suivante le relance avec la nouvelle partie une fois terminé.
+    key = natural_key(job.video_name or "")
+    pos = len(entries)
+    for k, e in enumerate(entries):
+        other = db.get(Tracking3DJob, e) if not isinstance(e, dict) else None
+        if other is not None and natural_key(other.video_name or "") > key:
+            pos = k
+            break
+    entries.insert(pos, job.id)
+    m.job_ids_json = json.dumps(entries, ensure_ascii=False)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+
+
+@router.post("/analyser/match/{match_id}/retirer")
+def remove_part_from_match(match_id: int, request: Request, job_id: str = Form(""), position: str = Form(""),
+                           db: Session = Depends(get_db)):
+    """P2-608 : retire une partie du match (analyse ajoutée par erreur, autre match) SANS supprimer son analyse, qui
+    reste dans Tracking 3D. La partie disparaît de la chronologie : les parties suivantes avancent d'autant (au contraire
+    d'une analyse supprimée, P1-600, qui garde sa place). Une partie « supprimée » se retire par sa position.
+    Refus (en français, sur la page d'accueil) : dernière analyse du match (supprimer le match à la place)."""
+    from urllib.parse import quote
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    entries = match_entries(m)
+
+    def refuse(msg: str):
+        return RedirectResponse("/analyser?erreur=" + quote(msg), status_code=303)
+
+    k = None
+    if job_id.strip().isdigit():
+        if int(job_id) not in entries:  # déjà retirée (double clic) : rien à faire
+            return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+        k = entries.index(int(job_id))
+    elif position.strip().isdigit() and int(position) < len(entries) and isinstance(entries[int(position)], dict):
+        k = int(position)
+    if k is None:
+        return refuse("Partie introuvable dans ce match : recharger la page du match.")
+    rest = entries[:k] + entries[k + 1:]
+    if not any(not isinstance(e, dict) for e in rest):
+        return refuse(f"C'est la dernière analyse du match « {m.title} » : supprimer le match à la place "
+                      "(les analyses des fichiers sont gardées).")
+    # Pas de refus pendant le calcul du match entier : il porte sur l'ancienne liste (empreinte ``fichiers.json``
+    # différente), la page suivante relance le calcul dans le nouvel ordre une fois celui-ci terminé.
+    m.job_ids_json = json.dumps(rest, ensure_ascii=False)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)
+
+
+@router.post("/analyser/match/{match_id}/deplacer")
+def move_part_in_match(match_id: int, request: Request, position: int = Form(...), sens: str = Form(""),
+                       db: Session = Depends(get_db)):
+    """P2-609 : l'ordre des parties suit le nom des fichiers (P2-606), faux pour « match.mp4 », « match (1).mp4 »,
+    « IMG_0042.mp4 »… Monter / descendre une partie échange sa place avec la voisine ; la chronologie du match entier
+    (et ses résultats) est recalculée dans le nouvel ordre."""
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    entries = match_entries(m)
+    other = position - 1 if sens == "haut" else position + 1 if sens == "bas" else -1
+    if not (0 <= position < len(entries) and 0 <= other < len(entries)):
+        return RedirectResponse(f"/analyser/match/{m.id}", status_code=303)  # déjà en tête / en fin : rien à faire
+    entries[position], entries[other] = entries[other], entries[position]
+    m.job_ids_json = json.dumps(entries, ensure_ascii=False)
+    db.commit()
+    return RedirectResponse(f"/analyser/match/{m.id}#lmParts", status_code=303)
 
 
 def _match_or_404(db, user, match_id: int) -> LocalMatch:
@@ -357,6 +570,7 @@ def _match_or_404(db, user, match_id: int) -> LocalMatch:
 
 _CHAIN_LOCK = __import__("threading").Lock()
 _CHAIN_RUNNING: set[int] = set()
+_CHAIN_DELETED: set[int] = set()  # P3-611 : matchs supprimés pendant leur calcul (résultats à effacer à la fin)
 CHAIN_FILES = {"cartes_equipes.png": "image/png", "cartes_joueuses.png": "image/png",
                "rapport_tactique.html": "text/html", "tactique.json": "application/json",
                "joueuses.csv": "text/csv", "evenements.csv": "text/csv", "trajectoires.csv": "text/csv"}
@@ -369,19 +583,28 @@ def chain_dir(m: "LocalMatch") -> Path:
 def ensure_chain(m, jobs, quarters) -> dict:
     """Résultats du match entier (match_chain.build) : reconstruits en tâche de fond dès qu'un fichier de plus
     est terminé. Retourne l'état et le résumé (tactique, cartes) pour la page."""
-    done = [(q, j) for q, j in zip(quarters, jobs) if q["status"] == "done"]
+    from match_report import _f
+    done, off = [], 0.0
+    for q, j in zip(quarters, jobs):
+        ok = q["status"] == "done" and not isinstance(j, dict)
+        if ok:
+            done.append((q, j, round(off, 3)))
+        # P1-601 : même chronologie que le rapport (match_report.consolidate) : une partie en échec, en cours ou
+        # supprimée garde sa durée, sinon les actions des parties suivantes reculaient (et, rattachées à un match
+        # du site, tombaient au mauvais instant de sa vidéo).
+        off += _f(q.get("duration_s")) or (_f((q.get("resume") or {}).get("duree_s")) if ok else 0.0)
     d = chain_dir(m)
     stamp = d / "fichiers.json"
     # la version des calculs du match entier fait partie de la clé : une mise à jour reconstruit les résultats
-    key = [j.id for _, j in done] + (["R38b"] if done else [])
+    key = ({"v": 3, "fichiers": [j.id for _, j, _ in done], "debuts_s": [st for _, _, st in done]} if done else [])
     try:
         built = json.loads(stamp.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         built = None
     state = {"ready": built == key and bool(key), "building": m.id in _CHAIN_RUNNING, "files": {}}
     if key and built != key and m.id not in _CHAIN_RUNNING:
-        spec = [{"label": q["label"], "dir": str(_dir(j) / "resultats"), "duration_s": j.duration_s or 0.0}
-                for q, j in done]
+        spec = [{"label": q["label"], "dir": str(_dir(j) / "resultats"), "duration_s": j.duration_s or 0.0,
+                 "start_s": st} for q, j, st in done]
 
         def work(mid=m.id, a=m.team_a_name, b=m.team_b_name):
             from match_chain import build
@@ -394,6 +617,10 @@ def ensure_chain(m, jobs, quarters) -> dict:
             finally:
                 with _CHAIN_LOCK:
                     _CHAIN_RUNNING.discard(mid)
+                    orphan = mid in _CHAIN_DELETED
+                    _CHAIN_DELETED.discard(mid)
+                if orphan:  # P3-611 : match supprimé pendant le calcul → aucun dossier de résultats orphelin
+                    shutil.rmtree(d.parent, ignore_errors=True)
         with _CHAIN_LOCK:
             _CHAIN_RUNNING.add(m.id)
         __import__("threading").Thread(target=work, daemon=True, name=f"match-chain-{m.id}").start()
@@ -425,21 +652,75 @@ def ensure_chain(m, jobs, quarters) -> dict:
     return state
 
 
+def match_entries(m: LocalMatch) -> list:
+    """Parties du match : numéro d'analyse, ou {"supprimee": libellé, "duration_s": durée} (P1-600)."""
+    try:
+        v = json.loads(m.job_ids_json or "[]")
+    except ValueError:
+        return []
+    return [e for e in v if isinstance(e, (int, dict)) and not isinstance(e, bool)] if isinstance(v, list) else []
+
+
+def job_ids(m: LocalMatch) -> list[int]:
+    """Numéros des analyses présentes ; les parties « supprimées » (dictionnaires, P1-600) n'en ont pas."""
+    return [e for e in match_entries(m) if not isinstance(e, dict)]
+
+
+def matches_with_job(db, owner_id: int, job_id: int) -> list:
+    """Matchs locaux (du même propriétaire) dont l'analyse fait partie."""
+    _schema(db)
+    return [m for m in db.scalars(select(LocalMatch).where(LocalMatch.owner_id == owner_id)).all()
+            if job_id in match_entries(m)]
+
+
+def forget_job(db, owner_id: int, job) -> None:
+    """P1-600 : analyse supprimée → retirée des matchs locaux, remplacée par une partie « supprimée » qui garde son
+    libellé et sa durée. Sans cela le numéro restait dans le match : une base qui le réutilise (SQLite, dernière ligne
+    supprimée) intégrait en silence une AUTRE vidéo au match, et les parties suivantes reculaient dans la chronologie."""
+    for m in matches_with_job(db, owner_id, job.id):
+        entries = match_entries(m)
+        k = entries.index(job.id)
+        entries[k] = {"supprimee": _quarter_label(job, k), "duration_s": float(job.duration_s or 0.0)}
+        m.job_ids_json = json.dumps(entries, ensure_ascii=False)
+
+
+def part_count(m: LocalMatch) -> int:
+    return sum(1 for e in match_entries(m) if not isinstance(e, dict))
+
+
 def match_data(db, m: LocalMatch) -> dict:
     from match_report import consolidate, read_quarter
-    ids = json.loads(m.job_ids_json or "[]")
-    jobs = [db.get(Tracking3DJob, i) for i in ids]
-    jobs = [j for j in jobs if j is not None]
-    quarters = []
+    jobs, positions = [], []
+    for pos, e in enumerate(match_entries(m)):
+        if isinstance(e, dict):
+            jobs.append(e)
+            positions.append(pos)
+        else:
+            job = db.get(Tracking3DJob, e)
+            if job is not None and job.owner_id == m.owner_id:
+                jobs.append(job)
+                positions.append(pos)
+    quarters, deleted = [], []
     for i, job in enumerate(jobs):
+        if isinstance(job, dict):
+            label = str(job.get("supprimee") or f"Partie {i + 1}")[:40]
+            deleted.append(label)
+            quarters.append({"label": label, "status": "deleted", "progress": 0, "message": "Analyse supprimée",
+                             "resume": None, "events": [], "job_id": None,
+                             "duration_s": float(job.get("duration_s") or 0.0)})
+            continue
         resume, events = read_quarter(_dir(job) / "resultats") if job.status == "done" else (None, [])
         quarters.append({"label": _quarter_label(job, i), "status": job.status, "progress": job.progress or 0,
                          "message": job.message or "", "resume": resume, "events": events, "job_id": job.id,
                          "duration_s": job.duration_s or 0.0})
     data = consolidate(quarters, {"A": m.team_a_name, "B": m.team_b_name})
+    for label in deleted:
+        data["warnings"].append(f"{label} : analyse supprimée, exclue des totaux ; les parties suivantes gardent leur "
+                                "place dans la chronologie du match.")
     tactics = []
-    for row, q, job in zip(data["quarters"], quarters, jobs):
+    for row, q, job, pos in zip(data["quarters"], quarters, jobs, positions):
         row["job_id"] = q["job_id"]
+        row["position"] = pos  # P2-608 : retirer une partie « supprimée » (sans numéro d'analyse)
         if q["status"] != "done":
             continue
         try:
@@ -455,16 +736,44 @@ def match_data(db, m: LocalMatch) -> dict:
     data["chain"] = ensure_chain(m, jobs, quarters)
     data["colors"] = json.loads(m.colors_json or "{}")
     from official_score import official_score
-    texts = [m.title or ""] + [(j.title or "") for j in jobs] + [(getattr(j, "original_name", "") or "") for j in jobs]
+    texts = [m.title or ""] + [(getattr(j, "title", "") or "") for j in jobs] + [(getattr(j, "original_name", "") or "") for j in jobs]
     data["official"] = official_score(db, texts)
     return data
+
+
+@router.post("/analyser/match/{match_id}/supprimer")
+def delete_local_match(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P3-603 : retire le match (regroupement et résultats du match entier) ; les analyses de chaque fichier restent.
+    Un match du site rattaché à ce match entier retombe sur le 1er fichier (jamais sur un autre match local qui
+    réutiliserait le numéro)."""
+    from urllib.parse import quote
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    # P3-611 : le calcul du match entier démarre à l'ouverture de la page : le refuser (409) rendait le bouton
+    # inutilisable juste après. Le calcul en cours finit seul et efface alors ses résultats orphelins.
+    with _CHAIN_LOCK:
+        if m.id in _CHAIN_RUNNING:
+            _CHAIN_DELETED.add(m.id)
+    try:
+        from match_stats_models import MatchTacticsLink
+        for link in db.scalars(select(MatchTacticsLink).where(MatchTacticsLink.owner_id == user.id)).all():
+            if getattr(link, "local_match_id", None) == m.id:
+                link.local_match_id = None
+    except Exception:  # noqa: BLE001 - table absente (application réduite) : rien à détacher
+        pass
+    shutil.rmtree(chain_dir(m).parent, ignore_errors=True)
+    title = m.title
+    db.delete(m)
+    db.commit()
+    return RedirectResponse("/analyser?ok=" + quote(f"Match « {title} » supprimé (les analyses des fichiers sont "
+                                                    "gardées dans Tracking 3D)."), status_code=303)
 
 
 def _coding_for_match(db, m):
     """R82 : codage du rapport complet tiré des 4 quart-temps analysés (+ feuille de match)."""
     from match_report import read_quarter
     from tracking3d.to_coding import match_coding
-    ids = json.loads(m.job_ids_json or "[]")
+    ids = job_ids(m)
     jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
     unreliable = set()
     quarters = []
@@ -549,7 +858,7 @@ def reread_attack_ends(match_id: int, request: Request, db: Session = Depends(ge
         return _FINS[match_id]
     _coding_for_match(db, m)        # vérifie que tout se lit
     st = _FINS[match_id] = {"etat": "en cours", "fait": 0, "total": 0, "tirs": 0}
-    ids = json.loads(m.job_ids_json or "[]")
+    ids = job_ids(m)
     jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
     names = {"A": m.team_a_name, "B": m.team_b_name}
 
@@ -661,7 +970,7 @@ def _fiabilite_match(db, m, rows):
     (page « Vérifier les actions ») et feuille de match officielle. Rien n'est inventé : sans contrôle, « non évaluée »."""
     # Justesse = avis donnés sur les actions actuellement proposées (même appariement que la page de vérification)
     from tracking3d_routes import _events_rows, _jsonl
-    ids = json.loads(m.job_ids_json or "[]")
+    ids = job_ids(m)
     agg = {}
     tests = {"tir": lambda r: r.get("type") == "tir",
              "tir:arrêt": lambda r: r.get("type") == "tir" and (r.get("issue") or "").lower() == "arrêt",
@@ -728,7 +1037,7 @@ def match_verify_hub(match_id: int, request: Request, db: Session = Depends(get_
     from tracking3d_routes import _events_rows, _jsonl
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
-    ids = json.loads(m.job_ids_json or "[]")
+    ids = job_ids(m)
     jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
     kinds = [("tir:arrêt", "Tirs arrêtés", lambda r: r.get("type") == "tir" and (r.get("issue") or "").lower() == "arrêt"),
              ("tir", "Tous les tirs", lambda r: r.get("type") == "tir"),
@@ -827,7 +1136,7 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
 
 
 def _quarter_jobs(db, m):
-    ids = json.loads(m.job_ids_json or "[]")
+    ids = job_ids(m)
     jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None and j.status == "done"]
     out = {}
     for i, job in enumerate(jobs):
@@ -1018,7 +1327,7 @@ def match_report_page(match_id: int, request: Request, db: Session = Depends(get
         data["export"] = ensure_export(db, m, jobs, quarters, data)
     except Exception as e:  # noqa: BLE001 - le rapport en ligne reste affiché
         data["export"] = {"erreur": str(e)[:300]}
-    return _render(request, "local_match_report.html", match=m, data=data,
+    return _render(request, "local_match_report.html", match=m, data=data, addable=addable_jobs(db, m),
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
 
 
@@ -1083,7 +1392,8 @@ def ensure_export(db, m, jobs, quarters, data, force=False) -> dict:
     def mt(j):
         f = _dir(j) / "resultats" / "resume.json"
         return f.stat().st_mtime if f.exists() else 0
-    key = {"jobs": [[j.id, j.status, mt(j)] for j in jobs],
+    # P1-600 : une partie dont l'analyse a été supprimée est un dictionnaire (sans dossier de résultats)
+    key = {"jobs": [["supprimée"] if isinstance(j, dict) else [j.id, j.status, mt(j)] for j in jobs],
            "chain": (chain_dir(m) / "fichiers.json").read_text(encoding="utf-8")
            if (chain_dir(m) / "fichiers.json").exists() else ""}
     try:
@@ -1096,6 +1406,10 @@ def ensure_export(db, m, jobs, quarters, data, force=False) -> dict:
     redo = force or old != key or not dest.exists()
     for i, (q, job) in enumerate(zip(quarters, jobs)):
         folder = dest / q["label"]
+        if isinstance(job, dict):
+            rows.append({"dossier": q["label"], "etat": "analyse supprimée", "verdict": rx.read_verdict(folder),
+                         "rapport": False, "viewer": False})
+            continue
         etat = {"done": "fait", "running": f"en cours ({job.progress or 0} %)", "queued": "en attente",
                 "error": "à refaire (erreur)", "stopped": "arrêtée"}.get(job.status, job.status)
         has = job.status == "done"
@@ -1123,7 +1437,7 @@ def ensure_export(db, m, jobs, quarters, data, force=False) -> dict:
             (folder / "rapport.html").write_text(page, encoding="utf-8")
         rows.append({"dossier": q["label"], "etat": etat, "verdict": rx.read_verdict(folder),
                      "rapport": (folder / "rapport.html").exists(), "viewer": (folder / "visualiseur_3d.html").exists()})
-    all_done = bool(jobs) and all(j.status == "done" for j in jobs)
+    all_done = bool(jobs) and all(not isinstance(j, dict) and j.status == "done" for j in jobs)
     mc = dest / "Match_complet"
     if all_done and data.get("chain", {}).get("ready") and redo:
         cd = chain_dir(m)
@@ -1221,7 +1535,7 @@ def match_write_control(match_id: int, dossier: str, request: Request, payload: 
 
 
 def _jobs_quarters(db, m):
-    ids = json.loads(m.job_ids_json or "[]")
+    ids = job_ids(m)
     jobs = [j for j in (db.get(Tracking3DJob, i) for i in ids) if j is not None]
     from match_report import read_quarter
     quarters = []
@@ -1245,7 +1559,8 @@ def match_report_download(match_id: int, request: Request, db: Session = Depends
         data[key] = base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
     resp = _render(request, "local_match_report.html", match=m, data=data, export=True,
                    color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
-    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
+    from services.analysis_product import ascii_fold
+    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", ascii_fold(m.title)).strip("_")[:60] or "match"
     resp.headers["Content-Disposition"] = f'attachment; filename="rapport_{safe}.html"'
     return resp
 
@@ -1291,7 +1606,17 @@ def match_csv(match_id: int, kind: str, request: Request, db: Session = Depends(
     m = _match_or_404(db, user, match_id)
     data = match_data(db, m)
     buf = io.StringIO()
-    w = csv.writer(buf, delimiter=";")
+    from analytics.csv_safe import safe_row
+
+    class _SafeWriter:  # P1-163 : aucune cellule exécutée comme formule à l'ouverture dans Excel
+        def __init__(self, inner):
+            self.inner = inner
+
+        def writerow(self, row):
+            # P3-613 : séparateur « ; » = Excel français, qui lit « 6.4 » comme une date ou du texte : virgule décimale
+            self.inner.writerow(safe_row([format(v, "g").replace(".", ",") if isinstance(v, float) else v
+                                          for v in row]))
+    w = _SafeWriter(csv.writer(buf, delimiter=";"))
     if kind == "joueuses":
         w.writerow(["equipe", "numero", "presence_min", "distance_m", "distance_par_min", "vitesse_max_ms",
                     "sprints", "possession_s", "quart_temps"])
@@ -1379,7 +1704,7 @@ def detect_colors(job_id: int, request: Request, db: Session = Depends(get_db)):
 
 @router.get("/analyser/match/{match_id}/fichier/{name}")
 def match_file(match_id: int, name: str, request: Request, db: Session = Depends(get_db)):
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, Response
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
     if name not in CHAIN_FILES:
@@ -1387,6 +1712,18 @@ def match_file(match_id: int, name: str, request: Request, db: Session = Depends
     path = chain_dir(m) / name
     if not path.exists():
         raise HTTPException(status_code=404, detail="Pas encore produit.")
+    if name in ("joueuses.csv", "evenements.csv"):
+        # P1-616 : noms d'équipes / joueuses saisis jamais exécutés comme formules à l'ouverture (P1-163) ; le fichier
+        # sur disque reste la donnée brute relue par le calcul.
+        from analytics.csv_safe import safe_csv_text
+        return Response(content=safe_csv_text(path.read_text(encoding="utf-8"), ";"),
+                        media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="match_{m.id}_{name}"'})
+    if name == "trajectoires.csv":  # P1-620 : noms d'équipes / joueuses saisis neutralisés (séparateur « , »)
+        from analytics.csv_safe import safe_csv_text
+        return Response(content=safe_csv_text(path.read_text(encoding="utf-8"), ","),
+                        media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="match_{m.id}_{name}"'})
     return FileResponse(path, media_type=CHAIN_FILES[name],
                         filename=f"match_{m.id}_{name}" if name.endswith((".csv", ".html", ".json")) else None)
 

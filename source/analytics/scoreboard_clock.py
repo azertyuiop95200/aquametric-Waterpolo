@@ -1,0 +1,123 @@
+"""Période et chrono d'un instant vidéo, LUS au tableau d'affichage (lectures OCR de l'analyse vidéo).
+
+Pur Python. Sert aux fichiers d'événements datés seulement par le temps vidéo (timelines Sportscode/Nacsport,
+CSV avec la seule colonne video_s) : la période et le chrono ne sont jamais calculés par une règle de trois sur la
+durée de la vidéo (le chrono s'arrête à chaque coup de sifflet) ; ils sont repris des lectures du tableau qui
+encadrent l'instant, et seulement si ces lectures sont proches et cohérentes. Sinon l'événement est rejeté avec
+la raison, rien n'est deviné.
+"""
+import math
+from bisect import bisect_left, bisect_right
+
+MIN_CONFIDENCE = 0.45
+MAX_GAP_S = 8.0       # lecture du tableau à plus de 8 s de l'instant : trop loin pour savoir ce qu'a fait le chrono
+TOLERANCE_S = 1.5     # lectures entières du tableau, échantillonnage de la vidéo
+EXACT_S = 0.5
+
+
+
+def _fr(v, spec='g'):
+    """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
+    return format(v, spec).replace('.', ',')
+
+def usable_readings(observations):
+    """Lectures fiables [(seconde vidéo, période, chrono restant s)] triées ; replays/pauses/faible confiance écartés."""
+    out = []
+    for o in observations or []:
+        if not isinstance(o, dict) or o.get('is_replay') or o.get('is_break'):
+            continue
+        try:
+            second, period, clock = float(o.get('second')), int(o.get('period')), int(o.get('clock_seconds'))
+            confidence = float(o.get('ocr_confidence', 1.0) if o.get('ocr_confidence') is not None else 1.0)
+        except (TypeError, ValueError, OverflowError):  # P1-212 : période « Infinity » (JSON) -> OverflowError
+            continue
+        if not math.isfinite(second) or not math.isfinite(confidence):
+            continue  # P1-212 : seconde NaN gardée -> tri et recherche (bisect) des lectures faussés
+        if confidence < MIN_CONFIDENCE or not 1 <= period <= 8 or not 0 <= clock <= 15 * 60 or second < 0:
+            continue
+        out.append((second, period, clock))
+    out.sort()
+    return out
+
+
+def clock_at(second, readings):
+    """(période, chrono restant en s, None) ou (None, None, raison) pour l'instant vidéo ``second``."""
+    if not readings:
+        return None, None, "aucune lecture du tableau (période/chrono) dans l'analyse vidéo"
+    try:
+        s = float(second)
+    except (TypeError, ValueError):
+        return None, None, 'temps vidéo illisible'
+    times = [r[0] for r in readings]
+    exact = [r for r in readings[bisect_left(times, s - EXACT_S):bisect_right(times, s + EXACT_S)]]
+    if exact and len({(r[1], r[2]) for r in exact}) == 1:
+        return exact[0][1], float(exact[0][2]), None
+    i = bisect_right(times, s)
+    prev = readings[i - 1] if i > 0 else None
+    nxt = readings[i] if i < len(readings) else None
+    if not prev or not nxt or s - prev[0] > MAX_GAP_S or nxt[0] - s > MAX_GAP_S:
+        return None, None, f"aucune lecture du tableau à moins de {_fr(MAX_GAP_S)} s avant ET après {_fr(s)} s"
+    if prev[1] != nxt[1]:
+        return None, None, f"changement de période au tableau autour de {_fr(s)} s — instant à vérifier"
+    dt, dc = nxt[0] - prev[0], prev[2] - nxt[2]
+    if 0 <= dc <= TOLERANCE_S:
+        return prev[1], float(prev[2]) - min(dc, s - prev[0]), None  # chrono arrêté (ou presque)
+    if abs(dc - dt) <= TOLERANCE_S:
+        return prev[1], max(0.0, float(prev[2]) - (s - prev[0])), None  # chrono qui tourne
+    return None, None, (f"lectures du tableau incohérentes autour de {_fr(s)} s (chrono arrêté puis relancé, ou mal lu) "
+                        "— instant à vérifier")
+
+
+def clock_label(seconds):
+    whole = int(round(seconds))
+    return f'{whole // 60}:{whole % 60:02d}'
+
+
+CHECK_TOLERANCE_S = 10   # chrono noté à la main : écart toléré avec le tableau
+MAX_CHECK_MESSAGES = 5
+
+
+def _mmss(seconds):
+    whole = int(round(float(seconds)))
+    return f'{whole // 60:02d}:{whole % 60:02d}'
+
+
+def coding_vs_board(events, readings, names=None):
+    """P1-64 : période/chrono CODÉS comparés au tableau lu à l'instant vidéo de chaque événement codé.
+
+    Signale (jamais ne corrige) : période différente, ou chrono à plus de 10 s ; un écart quasi constant sur la
+    plupart des événements est dit une seule fois (vidéo du codage décalée / autre fichier vidéo). Seuls les événements
+    avec un instant vidéo ET encadrés par des lectures fiables sont contrôlés (sinon : rien n'est affirmé)."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    if not readings:
+        return []
+    checked, bad = 0, []
+    for e in events:
+        video = e.get('video_s')
+        if video in (None, '') or e.get('situation') == 'tirs_au_but':
+            continue
+        period, clock, reason = clock_at(video, readings)
+        if reason:
+            continue
+        checked += 1
+        coded_p, coded_c = int(e['periode']), float(e['chrono'])
+        if coded_p != period or abs(coded_c - clock) > CHECK_TOLERANCE_S:
+            bad.append((e, period, clock, coded_c - clock if coded_p == period else None))
+    if not bad:
+        return []
+    deltas = sorted(d for *_x, d in bad if d is not None)
+    if checked >= 3 and len(deltas) >= 0.6 * checked:
+        median = deltas[len(deltas) // 2]
+        if all(abs(d - median) <= 3 for d in deltas):
+            return [f"Écart constant d'environ {abs(median):.0f} s entre le chrono codé et le tableau lu par la vidéo "
+                    f"sur {len(deltas)} des {checked} événements contrôlés — vidéo du codage décalée ou autre fichier "
+                    "vidéo : synchronisation à vérifier."]
+    out = []
+    for e, period, clock, _d in bad[:MAX_CHECK_MESSAGES]:
+        who = names.get(e.get('equipe'), e.get('equipe', ''))
+        out.append(f"{who} {e.get('type', '')} codé P{e['periode']} {_mmss(e['chrono'])} ; le tableau lu à "
+                   f"{_fr(float(e['video_s']))} s de vidéo indique P{period} {_mmss(clock)} — période, chrono ou instant "
+                   "vidéo à vérifier.")
+    if len(bad) > MAX_CHECK_MESSAGES:
+        out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) événement(s) codé(s) en écart avec le tableau — à vérifier.")
+    return out

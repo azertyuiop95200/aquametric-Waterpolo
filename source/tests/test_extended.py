@@ -45,11 +45,24 @@ def test_registration_server_validation():
     client = TestClient(app)
     response = client.post("/register", data={"name": "x", "email": "bad", "password": "123"})
     assert response.status_code == 400
-    assert "valid email" in response.text
+    assert "adresse e-mail valide" in response.text
 
     response = client.post("/register", data={"name": "x", "email": "x@example.com", "password": "123"})
     assert response.status_code == 400
-    assert "at least 8" in response.text
+    assert "au moins 8 caractères" in response.text
+
+
+def test_login_and_register_pages_are_in_french_p3_12():
+    client = TestClient(app)
+    page = client.get("/login").text
+    assert "Connexion" in page and "Mot de passe" in page and "Se connecter" in page
+    assert "Créer un compte" in client.get("/register").text
+    response = client.post("/login", data={"email": "personne@example.com", "password": "mauvais-mdp"})
+    assert response.status_code == 400 and "Adresse e-mail ou mot de passe incorrect." in response.text
+    email = "doublon-p3-12@example.com"
+    client.post("/register", data={"name": "x", "email": email, "password": "password123"})
+    again = TestClient(app).post("/register", data={"name": "x", "email": email, "password": "password123"})
+    assert again.status_code == 400 and "déjà un compte" in again.text
 
 
 def test_club_creation_and_team_creation():
@@ -117,7 +130,7 @@ def test_event_rejects_player_from_another_team():
         data={"event_type": "goal", "second": "10", "player_id": str(wrong_player_id), "note": ""},
     )
     assert response.status_code == 400
-    assert "does not belong" in response.text
+    assert "appartient pas" in response.text
 
 
 def test_uploaded_video_is_owner_protected():
@@ -212,9 +225,9 @@ def test_player_profile_and_match_history_pages():
     r = client.get("/players")
     assert r.status_code == 200 and "Profile Player" in r.text
     r = client.get(f"/players/{player_id}")
-    assert r.status_code == 200 and "PLAYER PROFILE" in r.text
+    assert r.status_code == 200 and "PROFIL DE LA JOUEUSE" in r.text and "Pas encore évaluée" in r.text
     r = client.get("/matches")
-    assert r.status_code == 200 and "ANALYSIS HISTORY" in r.text
+    assert r.status_code == 200 and "HISTORIQUE DES ANALYSES" in r.text
 
 
 def test_study_media_screenshot_clip_and_download_permissions(tmp_path):
@@ -355,3 +368,71 @@ def test_auto_study_pack_uses_verified_events_for_remote_video():
         assert "t=55s" in artifact.external_url
     finally:
         db.close()
+
+
+def test_auto_study_pack_labels_unconfirmed_events_as_candidates():
+    from models import Event, MediaArtifact
+
+    client = TestClient(app)
+    register(client, "autopackcand")
+    club_id = get_demo_club_id()
+    team_name = f"Auto Pack Cand {uuid.uuid4().hex[:8]}"
+    client.post("/teams", data={"name": team_name, "club_id": str(club_id), "category": "Women"})
+    db = SessionLocal()
+    try:
+        team_id = db.scalar(select(Team).where(Team.name == team_name)).id
+    finally:
+        db.close()
+    response = client.post(
+        "/matches",
+        data={"team_id": str(team_id), "opponent": "Opponent", "video_url": "https://youtu.be/abcdefghijk"},
+        follow_redirects=False,
+    )
+    match_id = int(response.headers["location"].rsplit("/", 1)[-1])
+    client.post(f"/matches/{match_id}/events", data={"event_type": "goal", "second": "55", "player_id": "", "note": "ok"})
+    db = SessionLocal()
+    try:
+        db.add(Event(match_id=match_id, second=80, event_type="goal", confidence="PROBABLE", source="auto"))
+        db.commit()
+    finally:
+        db.close()
+    assert client.post(f"/matches/{match_id}/evidence/auto", follow_redirects=False).status_code == 303
+    db = SessionLocal()
+    try:
+        rows = {round(a.second): a.title for a in db.scalars(select(MediaArtifact).where(
+            MediaArtifact.match_id == match_id, MediaArtifact.source == "auto_from_event"))}
+        assert rows[55] == "Goal sequence"
+        assert rows[80].startswith("Candidat à vérifier")
+    finally:
+        db.close()
+
+
+def test_login_returns_to_the_requested_page_but_never_off_site():
+    """P1-165 : après connexion, retour à la page demandée (chemin local seulement)."""
+    client = TestClient(app)
+    email = register(client, "nexturl")
+    client.post("/logout", follow_redirects=False)
+    denied = client.get("/teams?x=1", follow_redirects=False)
+    assert denied.status_code == 303
+    assert denied.headers["location"] == "/login?next=%2Fteams%3Fx%3D1"
+    page = client.get(denied.headers["location"])
+    assert 'name="next" value="/teams?x=1"' in page.text
+    ok = client.post(denied.headers["location"], data={"email": email, "password": "password123"}, follow_redirects=False)
+    assert ok.status_code == 303 and ok.headers["location"] == "/teams?x=1"
+    client.post("/logout", follow_redirects=False)
+    evil = client.post("/login?next=//evil.example", data={"email": email, "password": "password123"}, follow_redirects=False)
+    assert evil.headers["location"] == "/dashboard"
+    client.post("/logout", follow_redirects=False)
+    form = client.post("/login", data={"email": email, "password": "password123", "next": "https://evil.example"}, follow_redirects=False)
+    assert form.headers["location"] == "/dashboard"
+    bad = client.post("/login", data={"email": email, "password": "wrong-pass", "next": "/teams"})
+    assert bad.status_code == 400 and 'name="next" value="/teams"' in bad.text
+
+
+def test_missing_match_errors_are_in_french():
+    """P3-10 : un match absent ou d'un autre compte = « Match introuvable. » (plus « Match not found »)."""
+    client = TestClient(app)
+    register(client, "missing404")
+    response = client.get("/api/premium/matches/999999999/brief")
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Match introuvable."

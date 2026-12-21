@@ -7,6 +7,7 @@ separate and all other values render as non measured.
 from __future__ import annotations
 
 from types import SimpleNamespace
+from services.candidate_text import fr_summary
 from services.measurement_report import observed_report
 
 from fastapi import Depends, Request
@@ -15,7 +16,8 @@ from sqlalchemy.orm import Session
 
 from db import get_db
 from analysis_product_routes import TEMPLATES, _owned_match
-from services.analysis_product import analysis_snapshot, youtube_segment_embed
+from services.rating_labels import category_label  # P3-73
+from services.analysis_product import analysis_snapshot
 from services.deep_analysis_sequences import sequence_gallery, sequence_summary
 from services.video import youtube_embed
 from services.capture_report_progress import report_progress
@@ -34,8 +36,13 @@ def _period_rows(snapshot: dict) -> list[dict]:
     rows = []
     for index, raw in enumerate(snapshot.get("automatic", {}).get("periods", []) or [], start=1):
         if isinstance(raw, dict):
+            number = raw.get("period")
+            # P1-336 : numéro lu au tableau gardé à part (périodes du rapport statistique) ; affiché « Période 2 »
+            # au lieu d'un « 2 » seul, lu comme un nombre de périodes.
+            number = number if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= 4 else None
             rows.append({
-                "label": raw.get("label") or raw.get("period") or raw.get("name") or f"P{index}",
+                "number": number,
+                "label": raw.get("label") or raw.get("name") or (f"Période {number}" if number else raw.get("period")) or f"P{index}",
                 "start": raw.get("start_second", raw.get("start")),
                 "end": raw.get("end_second", raw.get("end")),
                 "confidence": raw.get("confidence_label") or raw.get("confidence") or "candidat",
@@ -56,21 +63,140 @@ def _video_parts(match) -> list[dict]:
     return list((manifest or {}).get("parts") or [])
 
 
+def _with_video_part(rows, parts: list[dict]) -> list:
+    """P2-224 : vidéo assemblée depuis plusieurs fichiers — chaque extrait / candidat indique le fichier d'origine et
+    l'instant dans ce fichier (sinon « 00:21 » ne se retrouve que dans la vidéo assemblée, pas dans les fichiers du
+    club). Une fenêtre qui chevauche deux fichiers est signalée."""
+    if len(parts) < 2:
+        return list(rows or [])
+    from services.video_parts import part_at
+    manifest = {"parts": parts}
+    out = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            out.append(row)
+            continue
+        try:
+            second = float(row.get("second") or 0)
+        except (TypeError, ValueError):
+            out.append(row)
+            continue
+        part = part_at(manifest, second)
+        if not part:
+            out.append(row)
+            continue
+        info = {"index": part.get("index"), "name": part.get("name") or "", "local_second": part["local_second"]}
+        end = row.get("end_second")
+        try:
+            end_part = part_at(manifest, max(second, float(end) - 0.05)) if end is not None else None
+        except (TypeError, ValueError):
+            end_part = None
+        if end_part and end_part.get("index") != part.get("index"):
+            info["spans_to"] = end_part.get("index")
+        out.append({**row, "video_part": info})
+    return out
+
+
+def _timeline_parts(db, match) -> list[dict]:
+    """P2-246 / P2-248 : parties d'un match en plusieurs vidéos, pour situer un instant de la chronologie du match.
+
+    Fichiers importés (manifeste) → ``kind`` « fichier » ; sinon liens YouTube calés → ``kind`` « partie »
+    (seulement les parties dont le début est connu). [] pour une seule vidéo. Jamais bloquant."""
+    try:
+        parts = _video_parts(match) if match is not None else []
+        if len(parts) >= 2:
+            return [{"index": p.get("index") or i + 1, "name": p.get("name") or "", "offset": float(p.get("offset") or 0),
+                     "duration": p.get("duration"), "kind": "fichier"} for i, p in enumerate(parts)]
+        if db is None or match is None or getattr(match, "video_path", None):
+            return []
+        from match_stats_routes import _youtube_parts as stored
+        from services.youtube_parts import offsets
+        links = stored(db, match.id)
+        if len(links) < 2:
+            return []
+        known = offsets(links)
+        return [{"index": i + 1, "name": links[i].get("video_id") or "", "offset": float(known[i]),
+                 "duration": links[i].get("duration_s"), "kind": "partie"} for i in range(min(len(known), len(links)))]
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("parties vidéo non lues (match %s)", getattr(match, "id", "?"))
+        return []
+
+
+def _part_info(second, parts: list[dict]) -> dict | None:
+    """Partie contenant un instant du match et instant local ; None si hors des parties connues (jamais deviné)."""
+    if second is None or len(parts) < 2:
+        return None
+    try:
+        second = float(second)
+    except (TypeError, ValueError):
+        return None
+    for i in range(len(parts) - 1, -1, -1):
+        p = parts[i]
+        if second >= p["offset"]:
+            local = second - p["offset"]
+            try:
+                duration = float(p.get("duration")) if p.get("duration") is not None else None
+            except (TypeError, ValueError):
+                duration = None
+            if i == len(parts) - 1 and duration is not None and local > duration + 0.5:
+                return None  # au-delà de la dernière partie connue
+            return {"index": p["index"], "name": p.get("name") or "", "local_second": round(local, 3), "kind": p["kind"]}
+    return None
+
+
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
     from analytics.app_bridge import coding_summary, score_check
-    from match_stats_routes import _coding, _names, _period_settings
+    from match_stats_routes import _coding, _names, _period_settings, match_pool
     coding = _coding(db, match.id)
     if not coding or not coding.event_count:
         return None
     names = dict(zip(("A", "B"), _names(match, coding)))
     period_s, overtime_s = _period_settings(db, match.id)
-    summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s)
+    readings = ((snapshot or {}).get("automatic") or {}).get("observations") or []
+    summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s, readings=readings,
+                             pool=match_pool(db, match))  # P1-333
     if summary:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
-        summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"))
+        from services.analysis_diagnostics import coded_team_side
+        summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
+                                             a_side=coded_team_side(names, ocr))  # P2-577
+        summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
+        parts = _timeline_parts(db, match)
+        if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé
+            summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s"), parts)} for e in summary["timeline"]]
     return summary
+
+
+def _last_import_rejected(match, coding) -> dict | None:
+    """P2-796 : lignes rejetées au dernier import, rappelées sur la page résultat. Elle affichait « tirs 10 – 14 » sans
+    dire que 6 tirs rejetés manquaient (réussite au tir surestimée), ce que seul le rapport statistique disait."""
+    try:
+        from match_stats_routes import _last_import_rejections
+        found = _last_import_rejections(match)
+    except Exception:
+        return None
+    if not found:
+        return None
+    data, count, _ = found
+    shots = (data.get("summary") or {}).get("rejected_shots")
+    n_shots = 0
+    if isinstance(shots, dict):
+        for d in shots.values():
+            try:
+                n_shots += max(0, int((d or {}).get("tirs") or 0)) if isinstance(d, dict) else 0
+            except (TypeError, ValueError):
+                pass
+    return {"count": int(count), "shots": n_shots, "at": str(data.get("at") or ""),
+            "changed": data.get("revision") != int(getattr(coding, "revision", 0) or 0)}
+
+
+def _timebase_notice(db, match) -> str:
+    """P1-318 : instants du codage relevés sur le lien YouTube avant l'import du fichier vidéo."""
+    from match_stats_routes import _timebase_notice as notice
+    return notice(db, match)
 
 
 def _youtube_parts(db, match) -> list[dict]:
@@ -99,22 +225,31 @@ def _part_captures(db, match) -> dict:
                           .order_by(MatchCapturePart.id)).all()
     except Exception:
         return {}
+    try:
+        from match_stats_routes import _youtube_parts
+        from services.youtube_parts import capture_offset
+        parts = _youtube_parts(db, match.id)
+    except Exception:
+        return {}
     out = {}
     for row in rows:  # la plus récente de chaque partie gagne
+        offset = capture_offset(parts, int(row.part or 0), row.offset_s)
+        if offset is None:  # P1-125 : vidéo retirée de la liste, ou début de la partie pas encore calé
+            continue
         vision = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
         candidates = []
         if row.autonomous_id:
             candidates = [{"second": float(c.second or 0), "event_type": c.event_type,
-                           "confidence_label": c.confidence_label, "summary": c.summary}
+                           "confidence_label": c.confidence_label, "summary": fr_summary(c.summary)}
                           for c in db.scalars(select(AutonomousEventCandidate)
                                               .where(AutonomousEventCandidate.analysis_id == row.autonomous_id)
                                               .order_by(AutonomousEventCandidate.second)).all()]
         out[int(row.part)] = {
-            "offset_s": float(row.offset_s or 0),
+            "offset_s": offset,
             "duration_s": float(vision.duration_seconds or 0) if vision else None,
             "active_s": float(vision.active_seconds_estimate or 0) if vision else None,
             "candidate_count": len(candidates),
-            "candidates": shift_candidates(candidates, row.offset_s),
+            "candidates": shift_candidates(candidates, offset),
             "analysed": bool(vision or row.autonomous_id),
         }
     return out
@@ -126,8 +261,10 @@ def _video_prefix(db, match) -> str:
     return video_link_prefix(db, match)
 
 
-def _box_score_summary(db, match) -> dict | None:
-    """Feuille de totaux importée : nombre de joueuses et buts par équipe tels qu'importés (None sinon)."""
+def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
+    """Feuille de totaux importée : nombre de joueuses et buts par équipe tels qu'importés (None sinon).
+
+    P1-61 : les buts de la feuille sont comparés au dernier score relu au tableau par la vidéo (à vérifier, jamais corrigé)."""
     from analytics import box_score
     from match_stats_routes import _box_score
     box = _box_score(db, match.id)
@@ -135,27 +272,149 @@ def _box_score_summary(db, match) -> dict | None:
     if not rows:
         return None
     totals = box_score.team_totals(rows)
-    return {"players": len(rows), "goals": {T: totals[T].get("buts") for T in ("A", "B")}}
+    goals = {T: totals[T].get("buts") for T in ("A", "B")}
+    check = None
+    if goals["A"] is not None and goals["B"] is not None:
+        from analytics.app_bridge import score_check
+        ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        from match_stats_routes import _names
+        from services.analysis_diagnostics import coded_team_side
+        check = score_check(goals, ocr, source="feuille",
+                            a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr))  # P2-577
+    # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
+    complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
+                   for T in ("A", "B"))
+    return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete}
 
 
-def _unified_timeline(snapshot: dict, stats_summary: dict | None) -> dict:
+def _team_sheet_summary(db, match) -> dict | None:
+    """P2-508 : tableau de totaux par équipe importé (score tel qu'importé), None sinon."""
+    try:
+        from match_stats_routes import _team_sheet
+        sheet = _team_sheet(db, match)
+    except Exception:
+        return None
+    if not sheet:
+        return None
+    return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or [])}
+
+
+def _tracking_state(db: Session | None, match) -> dict | None:
+    """P2-303 : état du suivi vidéo (étape 3) sur la page résultat — terminé, en cours ou en échec avec sa raison,
+    au lieu d'une étape « à faire » muette après un suivi lancé."""
+    if db is None or match is None or not getattr(match, "video_path", None):
+        return None
+    try:
+        from match_stats_models import MatchTracking
+        from tracking_routes import _stale
+        row = db.query(MatchTracking).filter(MatchTracking.match_id == match.id).first()
+        if row is not None and row.status in ("queued", "running") and row.updated_at and _stale(row):
+            # tâche de fond perdue (redémarrage du serveur, STALE_RUN) : dit, pas « en cours » éternel
+            return {"status": "failed", "progress": int(row.progress or 0),
+                    "message": "suivi interrompu (aucune progression depuis plus de 3 h) — relancez-le depuis la page Suivi vidéo."}
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        return None
+    if row is None or not row.status:
+        return None
+    return {"status": row.status, "progress": int(row.progress or 0), "message": row.message or ""}
+
+
+def _linked_auto_actions(db: Session | None, match) -> list[dict]:
+    """Actions de l'analyse Tracking 3D / Gemini rattachée, alignées sur la vidéo du match (P2-27) ; [] sinon."""
+    if db is None or match is None:
+        return []
+    try:
+        from tracking_routes import linked_tactics
+        from services.tactics_link import timeline_rows
+        linked = linked_tactics(db, match)
+        if not linked or not linked.get("actions"):
+            return []
+        return timeline_rows(linked["actions"], linked.get("alignment") or {"mode": "none"}, linked.get("teams"))
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        import logging
+        logging.getLogger(__name__).exception("actions Tracking 3D non placées (match %s)", getattr(match, "id", "?"))
+        return []
+
+
+def _add_board_clock(timeline: dict, automatic: dict) -> None:
+    """P2-838 : temps de jeu des lignes repérées sur la vidéo (candidats, événements vérifiés), lu au tableau à cet instant.
+
+    La colonne restait vide alors que le tableau était lu juste avant et juste après. Mêmes règles strictes que l'import
+    (`analytics.scoreboard_clock.clock_at`) : lectures cohérentes de part et d'autre, sinon la case reste vide. La provenance
+    est écrite ; une ligne codée garde le temps de la personne qui a codé. Lectures d'une ancienne vidéo jamais utilisées."""
+    if automatic.get("stale_source"):
+        return
+    from analytics.scoreboard_clock import clock_at, clock_label, usable_readings
+    readings = usable_readings(automatic.get("observations"))
+    if not readings:
+        return
+    for row in timeline["rows"]:
+        if row.get("match_time") or row.get("second") is None:
+            continue
+        period, clock, _reason = clock_at(row["second"], readings)
+        if period is not None:
+            row["match_time"] = f"P{period} {clock_label(clock)} (tableau)"
+
+
+def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | None = None, match=None) -> dict:
     """Chronologie unique (codé / vérifié / candidat à vérifier), triée par instant vidéo."""
     from services.unified_timeline import unified_timeline
     stats_summary = stats_summary or {}
-    return unified_timeline(
+    timeline = unified_timeline(
+        auto_actions=_linked_auto_actions(db, match),
         coded=stats_summary.get("timeline"),
         verified=snapshot.get("verified_events"),
         candidates=(snapshot.get("automatic") or {}).get("candidates"),
         video_actions=(snapshot.get("video_actions") or {}).get("events"),
         names=stats_summary.get("names"),
     )
+    _add_board_clock(timeline, snapshot.get("automatic") or {})
+    # P2-246 : vidéo assemblée depuis plusieurs fichiers — chaque ligne placée indique aussi le fichier d'origine et
+    # l'instant dans ce fichier (comme les candidats et extraits, P2-224). Une ligne sans instant reste sans partie.
+    parts = _timeline_parts(db, match)
+    if len(parts) >= 2:
+        for r in timeline["rows"]:
+            info = _part_info(r.get("second"), parts)
+            if info:
+                r["video_part"] = info
+    return timeline
+
+
+def _media_preparing(match_id: int) -> bool:
+    try:
+        from analysis_product_routes import media_in_preparation
+        return media_in_preparation(match_id)
+    except Exception:
+        return False
+
+
+def _disk_note(match, sequences) -> str:
+    """P1-844 : séquences sans extrait ni image d'une vidéo importée ALORS QUE le disque des extraits est plein."""
+    if not (match.video_source == "upload" and match.video_path) or not any(
+            not s.get("clip_id") and not s.get("screenshot_ids") for s in sequences or []):
+        return ""
+    from analysis_product_routes import EVIDENCE_DIR
+    from services.upload_guard import low_disk_note
+    return low_disk_note(EVIDENCE_DIR)
+
+
+def _video_unreadable(match, snapshot: dict) -> bool:
+    """P1-359 : dernière analyse de la vidéo importée en échec « fichier illisible » → proposer de remplacer le fichier."""
+    from services.analysis_failure import UNREADABLE_VIDEO_FR
+    job = snapshot.get("job") or {}
+    return bool(match.video_source == "upload" and match.video_path and match.status == "analysis_failed"
+                and job.get("status") == "failed" and UNREADABLE_VIDEO_FR in str(job.get("message") or ""))
 
 
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
     events = list(snapshot.get("verified_events") or [])
-    sequences = sequence_gallery(db, match, max_total=72)
+    video_parts = _video_parts(match)
+    sequences = _with_video_part(sequence_gallery(db, match, max_total=72), video_parts)
+    automatic = dict(snapshot.get("automatic") or {})
+    if automatic.get("candidates"):
+        automatic["candidates"] = _with_video_part(automatic["candidates"], video_parts)
     source_embed = youtube_embed(match.video_url) if match.video_url else ""
     stats_summary = _stats_summary(db, match, snapshot)
     youtube_parts = _youtube_parts(db, match)
@@ -171,7 +430,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "snapshot": snapshot,
             "interactive_report": True,
             "vision": snapshot.get("vision") or {},
-            "automatic": snapshot.get("automatic") or {},
+            "automatic": automatic,
             "for_verified": _verified_side(events, "for"),
             "against_verified": _verified_side(events, "against"),
             "period_rows": _period_rows(snapshot),
@@ -179,22 +438,52 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "sequence_summary": sequence_summary(sequences),
             "source_embed": source_embed,
             "capture_progress": report_progress(match, db=db),
-            "category": getattr(match.team, "category", "") or "Non précisée",
-            "video_parts": _video_parts(match),
+            "media_preparing": _media_preparing(match.id),  # P2-298
+            "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
+            "video_parts": video_parts,
+            "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
             "stats_summary": stats_summary,
-            "unified_timeline": _unified_timeline(snapshot, stats_summary),
-            "box_score": _box_score_summary(db, match),
+            "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
+            "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
+            "box_score": _box_score_summary(db, match, snapshot),
+            "team_sheet": _team_sheet_summary(db, match),
+            "tracking_state": _tracking_state(db, match),
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,
             "youtube_next_capture": next_capture_step(youtube_parts),
+            "unsaved_coding_notice": __import__("match_stats_routes").unsaved_coding_notice(db, match),  # P2-525
             "local_mode": __import__("os").getenv("AQUAMETRIC_LOCAL", "0") == "1",
+            "disk_note": _disk_note(match, sequences),  # P1-844
+            "max_upload_mb": __import__("premium_ingest_routes").MAX_UPLOAD_MB,  # P2-843
         },
     )
 
 
+def portable_report_context(db, match, snapshot: dict, export_media: list) -> dict:
+    """Contexte du rapport portable (téléchargement HTML et 01_report/report.html du .zip, P1-328)."""
+    from datetime import datetime, timezone
+    stats_summary = _stats_summary(db, match, snapshot)
+    return {
+        'match': match, 'snapshot': snapshot,
+        'generated_at': datetime.now(timezone.utc).strftime('%d/%m/%Y %H:%M UTC'),
+        'for_verified': _verified_side(snapshot['verified_events'], 'for'),
+        'against_verified': _verified_side(snapshot['verified_events'], 'against'),
+        'export_media': export_media,
+        'stats_summary': stats_summary,
+        'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
+        'video_parts': _video_parts(match),
+        'box_score': _box_score_summary(db, match, snapshot),
+    }
+
+
+def portable_report_html(db, match, snapshot: dict, export_media: list) -> str:
+    """P1-328 : même rapport que « Télécharger le rapport (HTML) », pour le .zip complet."""
+    return TEMPLATES.get_template('analysis_report_portable.html').render(
+        portable_report_context(db, match, snapshot, export_media))
+
+
 def download_analysis_report(match_id: int, request: Request, db: Session = Depends(get_db)):
     """Portable report rebuilt from the authenticated owner's saved evidence."""
-    from datetime import datetime, timezone
     from pathlib import Path
     from analysis_product_routes import EVIDENCE_DIR
     user, match = _owned_match(match_id, request, db)
@@ -205,15 +494,6 @@ def download_analysis_report(match_id: int, request: Request, db: Session = Depe
                     for row in snapshot['artifacts'] if row.get('artifact_type') == 'clip'
                     and row.get('file_path') and (EVIDENCE_DIR / Path(row['file_path']).name).is_file()]
     attach_export_clips(snapshot['video_actions'], export_media)
-    stats_summary = _stats_summary(db, match, snapshot)
-    return TEMPLATES.TemplateResponse(request, 'analysis_report_portable.html', {
-        'match': match, 'snapshot': snapshot,
-        'generated_at': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
-        'for_verified': _verified_side(snapshot['verified_events'], 'for'),
-        'against_verified': _verified_side(snapshot['verified_events'], 'against'),
-        'export_media': export_media,
-        'stats_summary': stats_summary,
-        'unified_timeline': _unified_timeline(snapshot, stats_summary),
-        'video_parts': _video_parts(match),
-    }, headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
+    return TEMPLATES.TemplateResponse(request, 'analysis_report_portable.html',
+                                      portable_report_context(db, match, snapshot, export_media), headers={'Content-Disposition': f'attachment; filename="rapport-match-{match.id}.html"',
                 'Cache-Control': 'private, no-store'})

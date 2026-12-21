@@ -26,6 +26,7 @@ import csv
 import json
 import math
 from collections import Counter, defaultdict
+from html import escape as _esc
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -259,6 +260,55 @@ def smooth_frames(frames, half_window=3):
     return frames
 
 
+def _halftime(summary, frames, players, teams, length, min_part_s=60.0):
+    """(instant de changement de côté en s de vidéo ou None, origine). P1-195.
+
+    1) réglage « mi_temps_s » du suivi (resume.json), s'il tombe dans le segment ;
+    2) sinon, changement de côté net et durable des gardiennes : pour chaque équipe dont la gardienne est
+       suivie, meilleure coupure en deux parties d'au moins `min_part_s` ; retenue seulement si le côté est
+       stable à ≥ 90 % de part et d'autre et qu'un côté constant expliquerait < 75 % des images, et si les
+       équipes concordent (à 60 s près). Jamais deviné au-delà."""
+    if not frames:
+        return None, None
+    t0, t1 = frames[0].t, frames[-1].t
+    ht = summary.get("mi_temps_s") if isinstance(summary, dict) else None
+    try:
+        ht = float(ht) if ht not in (None, "") else None
+    except (TypeError, ValueError):
+        ht = None
+    if ht is not None:
+        return (ht, "réglage du suivi") if t0 < ht <= t1 else (None, None)
+    found = []
+    for tm in teams:
+        pts = [(fr.t, xy[0] < length / 2) for fr in frames for pid, xy in fr.pos.items()
+               if players.get(pid, {}).get("team") == tm and players[pid]["gk"]]
+        if len(pts) < 20:
+            continue
+        ts = np.array([p[0] for p in pts])
+        left = np.array([p[1] for p in pts], float)
+        order = np.argsort(ts, kind="stable")
+        ts, left = ts[order], left[order]
+        n = len(ts)
+        const = max(left.mean(), 1 - left.mean())
+        if const >= 0.75:
+            continue
+        cl = np.cumsum(left)
+        best = None
+        for i in range(1, n):
+            if ts[i] - ts[0] < min_part_s or ts[-1] - ts[i] < min_part_s:
+                continue
+            a = cl[i - 1] / i                         # part « gauche » avant la coupure
+            b = (cl[-1] - cl[i - 1]) / (n - i)        # après
+            agree = min(max(a, 1 - a), max(b, 1 - b))
+            if (a >= 0.5) != (b >= 0.5) and (best is None or agree > best[0]):
+                best = (agree, float(ts[i]))
+        if best and best[0] >= 0.9:
+            found.append(best[1])
+    if found and max(found) - min(found) <= 60.0:
+        return float(np.median(found)), "changement de côté des gardiennes"
+    return None, None
+
+
 def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: None, smooth=True):
     summary, players, frames, ball, events = load_results(out_dir)
     if smooth:
@@ -271,10 +321,15 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
         teams = [t for t in team_names if t in teams] + [t for t in teams if t not in team_names]
     label = {pid: p["label"] for pid, p in players.items()}
 
-    # but défendu par chaque équipe : position médiane des gardiennes (sinon des joueuses en défense)
+    # but défendu par chaque équipe : position médiane des gardiennes (sinon des joueuses en défense).
+    # P1-195 : les équipes changent de but à la mi-temps. Instant donné par le réglage (resume.json
+    # « mi_temps_s ») ou, à défaut, changement de côté net et durable des gardiennes ; positions de la
+    # 2e mi-temps ramenées dans le sens de la 1re pour estimer le but défendu au début.
+    ht, ht_source = _halftime(summary, frames, players, teams, length)
     defended = {}
     for tm in teams:
-        gx = [xy[0] for fr in frames for pid, xy in fr.pos.items() if players.get(pid, {}).get("team") == tm and players[pid]["gk"]]
+        gx = [(xy[0] if ht is None or fr.t < ht else length - xy[0]) for fr in frames for pid, xy in fr.pos.items()
+              if players.get(pid, {}).get("team") == tm and players[pid]["gk"]]
         if gx:
             defended[tm] = 0 if np.median(gx) < length / 2 else 1
     if len(defended) == 1:
@@ -284,7 +339,11 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
                 defended[o] = 1 - s
     for i, tm in enumerate(teams):
         defended.setdefault(tm, i % 2)
-    log(f"buts défendus : {defended}")
+    defended_2 = {tm: 1 - s for tm, s in defended.items()}
+
+    def defended_at(t):
+        return defended_2 if ht is not None and t is not None and t >= ht else defended
+    log(f"buts défendus : {defended}" + (f" puis {defended_2} après {ht:.0f} s ({ht_source})" if ht is not None else ""))
 
     holder_team = {}
     for k, (_, _, h) in ball.items():
@@ -301,6 +360,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
     imb_hist = []                         # [(t, écart attaquantes - défenseuses dans la moitié)]
     for fr in frames:
         k = round(fr.t * HZ)
+        dfd = defended_at(fr.t)
         field_pl = {tm: [(pid, np.array(xy)) for pid, xy in fr.pos.items()
                          if players.get(pid, {}).get("team") == tm and not players[pid]["gk"]] for tm in teams}
         gks = {tm: [np.array(xy) for pid, xy in fr.pos.items()
@@ -329,7 +389,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             v1, v2 = (vx[t] for t in teams)
             if abs(v1) > 0.8 and abs(v2) > 0.8 and v1 * v2 > 0:
                 direction = 1 if v1 > 0 else 0          # but vers lequel on nage (1 = droite)
-                movers = [t for t in teams if (1 - defended[t]) == direction]
+                movers = [t for t in teams if (1 - dfd[t]) == direction]
                 if movers:
                     att_team = movers[0]
         geo = None
@@ -342,7 +402,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             defending_geo = min(dmean, key=dmean.get)
             geo = [t for t in teams if t != defending_geo][0]
             # cohérence : l'équipe qui défend ce but doit être celle qui le défend réellement
-            if defended.get(defending_geo) != side:
+            if dfd.get(defending_geo) != side:
                 geo = None
         if att_team is None:
             att_team = geo if geo is not None else (prev_team if fr.t - change_t < 30 and prev_team else None)
@@ -350,7 +410,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             per_frame.append(None)
             continue
         def_team = [t for t in teams if t != att_team][0] if len(teams) == 2 else None
-        target = 1 - defended[att_team]                   # but attaqué
+        target = 1 - dfd[att_team]                        # but attaqué
         if att_team != prev_team:
             prev_team, change_t = att_team, fr.t
         A = [(pid, pool.to_goal_frame(xy, target)) for pid, xy in field_pl[att_team]]
@@ -393,8 +453,12 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
             bd = pool.to_goal_frame(ball[k][:2], target)
         per_frame.append({"t": fr.t, "att": att_team, "def": def_team, "situation": situation, "A": A, "D": D, "ball_dy": bd,
                           "Dg": Dg, "target": target, "v_goal": v_goal, "since": since})
-    res = _aggregate(per_frame, players, teams, pool, events, summary, defended, log)
-    acts = _action_coords(events, players, frames, defended)
+    res = _aggregate(per_frame, players, teams, pool, events, summary, defended_at, log)
+    res["mi_temps_s"] = round(ht, 1) if ht is not None else None
+    res["mi_temps_source"] = ht_source
+    if ht is not None:
+        res["buts_defendus_2e_mi_temps"] = defended_2
+    acts = _action_coords(events, players, frames, defended_at)
     for tm, lst in acts.items():
         zc = Counter()
         for a in lst:
@@ -408,7 +472,7 @@ def analyze(out_dir, length=25.0, width=20.0, team_names=None, log=lambda *a: No
     return res
 
 
-def _action_coords(events, players, frames, defended):
+def _action_coords(events, players, frames, defended_at):
     """Positions des actions : passeuse au départ et réceptrice à l'arrivée, tireuse au départ du tir."""
     times = np.array([fr.t for fr in frames])
     lab2pid = {p["label"]: pid for pid, p in players.items()}
@@ -442,12 +506,13 @@ def _action_coords(events, players, frames, defended):
             if b is not None:
                 item["to"] = [float(b[0]), float(b[1])]
         if typ == "tir":
-            item["goal"] = 1 - defended.get(tm, 0)
+            item["goal"] = 1 - defended_at(t0).get(tm, 0)
         out[tm].append(item)
     return dict(out)
 
 
-def _aggregate(per_frame, players, teams, pool, events, summary, defended, log):
+def _aggregate(per_frame, players, teams, pool, events, summary, defended_at, log):
+    defended = defended_at(None)
     valid = [p for p in per_frame if p]
     total = len(per_frame)
     out = {"methode": __doc__.split("\n\n")[0], "frequence_hz": HZ, "images_analysees": len(valid),
@@ -493,6 +558,7 @@ def _aggregate(per_frame, players, teams, pool, events, summary, defended, log):
         res["formations_offensives"] = [
             {"situation": s, "formation": f, "part_pct": round(100 * c / max(1, sum(form_counts.values())), 1)}
             for (s, f), c in form_counts.most_common()]
+        res["formations_offensives_duree_s"] = round(sum(form_counts.values()) / HZ, 1)
         res["formation_confiance_m"] = round(float(np.median(form_conf)), 2) if form_conf else None
         if shapes:
             res["forme_attaque_placee"] = {k: round(float(np.mean([s[k] for s in shapes])), 2)
@@ -535,6 +601,7 @@ def _aggregate(per_frame, players, teams, pool, events, summary, defended, log):
                     cf_markers[dd[0][0]] += 1
         tot = sum(dcount.values())
         res["systemes_defensifs"] = [{"systeme": k, "part_pct": round(100 * v / max(1, tot), 1)} for k, v in dcount.most_common()]
+        res["systemes_defensifs_duree_s"] = round(tot / HZ, 1)   # P1-220 : taille de l'échantillon
         res["indicateurs_defense"] = {k: round(float(np.mean(v)), 2) for k, v in feats_acc.items()}
         res["defense_sur_pointe"] = [{"joueuse": label.get(pid, str(pid)), "part_pct": round(100 * n / max(1, sum(cf_markers.values())), 0)}
                                      for pid, n in cf_markers.most_common(3)]
@@ -545,7 +612,7 @@ def _aggregate(per_frame, players, teams, pool, events, summary, defended, log):
                              "part_contre_attaque_pct": res["situations_attaque_pct"].get("contre-attaque", 0.0)}
         out["equipes"][tm] = res
     out["chronologie"] = _timeline(valid)
-    out["actions"] = _action_tendencies(events, players, pool, defended)
+    out["actions"] = _action_tendencies(events, players, pool, defended_at)
     out["observations"] = _observations(out)
     out["qualite_suivi"] = {"calibration": summary.get("calibration"), "ballon_detecte_pct": summary.get("ballon_detecte_pct"),
                             "avertissement": "Classifications estimées à partir du suivi vidéo ; à confirmer à la vidéo pour les décisions de match."}
@@ -583,7 +650,7 @@ def _timeline(valid, min_s=2.0):
     return segs
 
 
-def _action_tendencies(events, players, pool, defended):
+def _action_tendencies(events, players, pool, defended_at):
     by_team = defaultdict(lambda: {"passes": 0, "tirs": 0, "pertes": 0, "zones_tir": Counter(), "reseau_passes": Counter()})
     lab2team = {p["label"]: p["team"] for p in players.values()}
     for e in events:
@@ -600,8 +667,14 @@ def _action_tendencies(events, players, pool, defended):
         elif typ == "tir":
             b["tirs"] += 1
             try:
-                x, y = float(e.get("x_m") or e.get("x_depart_m")), float(e.get("y_m") or e.get("y_depart_m"))
-                side = 1 - defended.get(tm, 0)
+                # P1-220 : 0,0 m est une coordonnée valide (pas « absente ») — `or` prenait alors le point de départ.
+                x = float(e["x_m"] if e.get("x_m") is not None else e.get("x_depart_m"))
+                y = float(e["y_m"] if e.get("y_m") is not None else e.get("y_depart_m"))
+                try:
+                    t_ev = float(e.get("t_debut_s"))
+                except (TypeError, ValueError):
+                    t_ev = None
+                side = 1 - defended_at(t_ev).get(tm, 0)
                 d, yy = pool.to_goal_frame((x, y), side)
                 for name, test in SHOT_ZONES:
                     if test(d, yy):
@@ -617,21 +690,50 @@ def _action_tendencies(events, players, pool, defended):
             for tm, b in by_team.items()}
 
 
+DOUBLED_CF_KEYS = ("Brescia", "lâcher", "compacte")
+DOUBLED_CF_MIN_PCT = 30.0
+# P1-220 : une tendance (« défend surtout », « attaque majoritairement ») n'est énoncée qu'au-delà de 30 s de jeu
+# analysé ; avant, deux images classées suffisaient pour écrire « défend surtout en pressing (100 %) ».
+OBS_MIN_SAMPLE_S = 30.0
+
+
+def _sample_s(r, key):
+    """Durée analysée (s) ; None pour un résultat ancien qui ne la notait pas (comportement inchangé)."""
+    v = r.get(key)
+    try:
+        return float(v) if v is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _observations(out):
     """Phrases de préparation de match, générées seulement au-delà de seuils de couverture."""
     obs = []
     for tm, r in out["equipes"].items():
-        if r["systemes_defensifs"]:
+        dsample = _sample_s(r, "systemes_defensifs_duree_s")
+        if r["systemes_defensifs"] and dsample is not None and dsample < OBS_MIN_SAMPLE_S:
+            obs.append(f"Défense de {tm} : seulement {dsample:.0f} s d'attaque placée adverse analysées "
+                       f"(moins de {OBS_MIN_SAMPLE_S:.0f} s) — système défensif non conclu.")
+        elif r["systemes_defensifs"]:
             top = r["systemes_defensifs"][0]
             if top["part_pct"] >= 40:
-                obs.append(f"{tm} défend surtout en {top['systeme']} ({top['part_pct']:.0f} % des attaques placées adverses analysées).")
-            if any(k in s["systeme"] for s in r["systemes_defensifs"][:2] for k in ("Brescia", "lâcher", "compacte")):
-                obs.append(f"Contre {tm} : l'avant-centre est souvent doublée → les tirs extérieurs des demis et de l'arrière "
-                           f"seront ouverts ; travailler les tirs à 6-7 m et les permutations rapides côté opposé.")
+                obs.append(f"{tm} défend surtout en {top['systeme']} ({top['part_pct']:.0f} % du temps d'attaque placée adverse analysé, supériorités comprises).")
+            # P1-217 : « souvent doublée » exige une part réelle (≥ 30 % des attaques placées adverses analysées) ; avant,
+            # un système « Brescia / lâcher / compacte » en 2e position à 3 % suffisait, à côté d'un pressing à 97 %.
+            doubled = sum(s["part_pct"] for s in r["systemes_defensifs"]
+                          if any(k in s["systeme"] for k in DOUBLED_CF_KEYS))
+            if doubled >= DOUBLED_CF_MIN_PCT:
+                obs.append(f"Contre {tm} : l'avant-centre est doublée sur {doubled:.0f} % du temps d'attaque "
+                           f"placée adverse analysé → les tirs extérieurs des demis et de l'arrière seront ouverts ; travailler les tirs "
+                           f"à 6-7 m et les permutations rapides côté opposé.")
             ind = r.get("indicateurs_defense", {})
             if ind.get("perimetre_libre", 0) >= 1.5:
-                obs.append(f"{tm} laisse en moyenne {ind['perimetre_libre']:.1f} attaquante(s) extérieure(s) à plus de 3 m.")
-        if r["formations_offensives"]:
+                obs.append(f"{tm} laisse en moyenne {ind['perimetre_libre']:.1f} attaquantes extérieures à plus de 3 m.")
+        fsample = _sample_s(r, "formations_offensives_duree_s")
+        if r["formations_offensives"] and fsample is not None and fsample < OBS_MIN_SAMPLE_S:
+            obs.append(f"Attaque de {tm} : seulement {fsample:.0f} s d'attaque placée analysées "
+                       f"(moins de {OBS_MIN_SAMPLE_S:.0f} s) — formation non conclue.")
+        elif r["formations_offensives"]:
             f = r["formations_offensives"][0]
             obs.append(f"{tm} attaque majoritairement en {f['formation']} ({f['situation']}, {f['part_pct']:.0f} %).")
         ce = r.get("controle_espace_devant_but")
@@ -653,7 +755,7 @@ def _svg_formation(r, pool, title):
     W, H, s = 340, 230, 14.0
     def P(d, y):
         return 170 + y * s, 20 + d * s
-    el = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{title}">',
+    el = [f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{_esc(str(title))}">',
           f'<rect x="0" y="0" width="{W}" height="{H}" fill="#e6f4f7"/>',
           f'<line x1="0" y1="{20 + 2 * s}" x2="{W}" y2="{20 + 2 * s}" stroke="#d33" stroke-dasharray="4 3"/>',
           f'<line x1="0" y1="{20 + 5 * s}" x2="{W}" y2="{20 + 5 * s}" stroke="#d9a400" stroke-dasharray="4 3"/>',
@@ -694,9 +796,12 @@ def write_report(result, out_dir):
          '<h1>Analyse tactique</h1>',
          f'<p class="muted">Analyse automatique à {result["frequence_hz"]:.0f} images/s · couverture {result["couverture_pct"]:.0f} % · '
          f'{result["qualite_suivi"]["avertissement"]}</p>']
+    if result.get("mi_temps_s") is not None:
+        h.append(f'<p class="muted">Changement de côté pris en compte à {result["mi_temps_s"]:.0f} s de vidéo '
+                 f'({result.get("mi_temps_source") or "réglage"}) : la 2e mi-temps est analysée dans le bon sens.</p>')
     if result.get("observations"):
         h.append('<div class="card"><b>À retenir pour la préparation</b><ul class="obs">' +
-                 "".join(f"<li>{o}</li>" for o in result["observations"]) + "</ul></div>")
+                 "".join(f"<li>{_esc(str(o))}</li>" for o in result["observations"]) + "</ul></div>")
     if seq_html:
         h.append('<h2>Séquences parlantes en 3D</h2><p class="muted">Séquences choisies automatiquement pour illustrer chaque constat '
                  '(la plus longue séquence stable de chaque type). Reconstitution à partir des positions mesurées ; '
@@ -704,7 +809,7 @@ def write_report(result, out_dir):
     if map_html:
         h.append('<h2>Cartographies : placement et actions</h2>' + map_html)
     for tm, r in result["equipes"].items():
-        h.append(f'<h2>{tm}</h2><p>Possession estimée : <b>{r["possession_estimee_pct"]:.0f} %</b></p>')
+        h.append(f'<h2>{_esc(str(tm))}</h2><p>Possession estimée : <b>{r["possession_estimee_pct"]:.0f} %</b></p>')
         h.append("<h3>Situations de jeu en attaque</h3><table>")
         for k, v in r["situations_attaque_pct"].items():
             h.append(f'<tr><td>{k}</td><td style="width:50%"><div class="bar" style="width:{v:.0f}%"></div></td><td>{v:.0f} %</td></tr>')
@@ -717,11 +822,13 @@ def write_report(result, out_dir):
         if r.get("postes_offensifs"):
             h.append("<h3>Postes occupés en attaque placée</h3><table><tr><th>Joueuse</th><th>Poste principal</th><th>Part</th></tr>")
             for p in r["postes_offensifs"]:
-                h.append(f'<tr><td>{p["joueuse"]}</td><td>{p["poste_principal"]}</td><td>{p["part_pct"]:.0f} %</td></tr>')
+                h.append(f'<tr><td>{_esc(str(p["joueuse"]))}</td><td>{p["poste_principal"]}</td><td>{p["part_pct"]:.0f} %</td></tr>')
             h.append("</table>" + _svg_formation(r, None, "Positions moyennes par poste en attaque placée") +
                      '<p class="muted">Points pleins : positions moyennes mesurées (distance à la ligne de but). Cercles pointillés : gabarit 3-3 de référence.</p>')
         if r["systemes_defensifs"]:
-            h.append("<h3>Systèmes défensifs</h3><table><tr><th>Système</th><th>Part</th></tr>")
+            dsec = _sample_s(r, "systemes_defensifs_duree_s")
+            h.append("<h3>Systèmes défensifs</h3>" + (f'<p class="muted">Échantillon : {dsec:.0f} s d\'attaque placée adverse analysées.</p>'
+                     if dsec is not None else "") + "<table><tr><th>Système</th><th>Part</th></tr>")
             for d in r["systemes_defensifs"]:
                 h.append(f'<tr><td>{d["systeme"]}</td><td>{d["part_pct"]:.0f} %</td></tr>')
             h.append("</table>")
@@ -734,7 +841,7 @@ def write_report(result, out_dir):
                 h.append('<p class="muted">Indicateurs moyens : ' + " · ".join(
                     f"{names.get(k, (k, ''))[0]} {v:.1f}{names.get(k, (k, ''))[1]}" for k, v in ind.items()) + "</p>")
         if r.get("defense_sur_pointe"):
-            h.append("<p>Défense sur l'avant-centre : " + ", ".join(f'{d["joueuse"]} ({d["part_pct"]:.0f} %)' for d in r["defense_sur_pointe"]) + "</p>")
+            h.append("<p>Défense sur l'avant-centre : " + ", ".join(f'{_esc(str(d["joueuse"]))} ({d["part_pct"]:.0f} %)' for d in r["defense_sur_pointe"]) + "</p>")
         if r.get("forme_attaque_placee"):
             f = r["forme_attaque_placee"]
             h.append(f'<p class="muted">Forme en attaque placée : profondeur {f["profondeur_m"]} m · largeur {f["largeur_m"]} m · '
@@ -750,7 +857,7 @@ def write_report(result, out_dir):
         h.append("<h2>Chronologie tactique</h2><table><tr><th>Temps</th><th>Attaque</th><th>Situation</th><th>Formation</th><th>Défense adverse</th></tr>")
         for sg in result["chronologie"]:
             m0, s0 = divmod(int(sg["debut_s"]), 60); m1, s1 = divmod(int(sg["fin_s"]), 60)
-            h.append(f'<tr><td>{m0}:{s0:02d}–{m1}:{s1:02d}</td><td>{sg["attaque"]}</td><td>{sg["situation"]}</td>'
+            h.append(f'<tr><td>{m0}:{s0:02d}–{m1}:{s1:02d}</td><td>{_esc(str(sg["attaque"]))}</td><td>{sg["situation"]}</td>'
                      f'<td>{sg["formation"] or "–"}</td><td>{sg["defense_adverse"] or "–"}</td></tr>')
         h.append("</table>")
     h.append('<h2>Méthode et références</h2><p class="muted">Situations de jeu et arrangements : Lupo, Condello & Tessitore (2012), '

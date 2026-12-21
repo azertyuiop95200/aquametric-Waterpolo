@@ -17,8 +17,8 @@ def test_granville_2026_27_training_has_monday_and_seven_slots():
     login_user('trainingv7@example.com')
     r=client.get('/my-team')
     assert r.status_code==200
-    assert 'Monday' in r.text and '18:55' in r.text and '21:15' in r.text
-    assert 'Thursday' in r.text and '06:40' in r.text
+    assert 'Lundi' in r.text and '18:55' in r.text and '21:15' in r.text
+    assert 'Jeudi' in r.text and '06:40' in r.text
     with SessionLocal() as db:
         slots=db.scalars(select(TrainingSession).where(TrainingSession.source_season=='2026-2027')).all()
         assert len(slots) >= 7 and len(slots) % 7 == 0

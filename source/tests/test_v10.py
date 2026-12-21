@@ -20,7 +20,7 @@ def test_france_five_year_intelligence_and_official_metrics():
     assert r.status_code==200
     assert '2022' in r.text and '2026' in r.text
     assert 'Ema Vernoux' in r.text
-    assert 'key passes' in r.text.lower() and 'centre touches' in r.text.lower()
+    assert 'passes clés' in r.text.lower() and 'ballons au poste' in r.text.lower()
     with SessionLocal() as db:
         ema=db.scalar(select(PlayerIntelligenceProfile).where(PlayerIntelligenceProfile.canonical_name=='Ema Vernoux'))
         metric=db.scalar(select(PlayerMatchMetric).where(PlayerMatchMetric.profile_id==ema.id, PlayerMatchMetric.metric=='tournament_goals', PlayerMatchMetric.source_url==WA_2025_REPORT))
@@ -34,17 +34,21 @@ def test_tactical_chess_is_conditional_not_guaranteed():
     assert r.status_code==200
     text=r.text.lower()
     assert '2–4' in r.text or '2-4' in r.text
-    assert 'decision tree' in text
-    assert 'video facts required' in text
-    assert 'not a guaranteed' in text
+    assert 'arbre de décision' in text
+    assert 'éléments vidéo nécessaires' in text
+    assert 'pas comme un schéma garanti' in text
+    assert 'confiance faible' in text
 
 def test_simulation_route_reports_uncertainty():
     login_user('sim-v10@example.com')
     r=client.get('/simulation?team_a=Granville%20Water%20Polo&team_b=France%20%E2%80%94%20Women%20Senior&tactic_a=centre_pressure&tactic_b=defence_first')
     assert r.status_code==200
     text=r.text.lower()
-    assert 'exploratory' in text
-    assert 'not a betting model' in text
+    assert 'exploratoire' in text
+    assert 'ni un modèle de pari' in text
+    # Statuts de données affichés en clair (les valeurs brutes restent dans le JSON du script de la page).
+    assert any(x in text for x in ('données provisoires', 'données publiques partielles', 'données confirmées abondantes'))
+    assert '<span class="sim-status">provisional' not in text and '<span class="sim-status">partial_public' not in text
     assert 'coverage' in text
     assert 'granville water polo' in text
 
@@ -55,10 +59,10 @@ def test_player_dossier_has_advanced_metrics_and_empty_maps_when_unobserved():
         pid=p.id
     r=client.get(f'/player-intelligence/{pid}')
     assert r.status_code==200
-    assert 'Pool shot origin' in r.text
-    assert 'Goal target map' in r.text
-    assert 'No shot-location observations yet' in r.text
-    assert 'action created' in r.text.lower()
+    assert 'Origine des tirs dans le bassin' in r.text
+    assert 'Carte des zones visées dans le but' in r.text
+    assert 'Aucune position de tir observée' in r.text
+    assert 'actions créées' in r.text.lower()
 
 def test_advanced_event_summary_does_not_double_count_off_target_shot():
     from types import SimpleNamespace

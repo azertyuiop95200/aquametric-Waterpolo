@@ -8,6 +8,12 @@
     <h1>{% if demo %}Reconstitution 3D : démonstration{% else %}{{ job.title }}{% endif %}</h1>
     {% if demo %}<p>Données issues d'une <b>vidéo synthétique de test</b> (60 s, vérité terrain connue), pas d'un vrai match. Elle montre ce que produit l'analyse.</p>
     {% elif job.youtube_url %}<p class="muted">Source YouTube : <a href="{{ job.youtube_url }}" rel="noopener" target="_blank">{{ job.youtube_url }}</a> ({{ '%d:%02d'|format((job.yt_start_s//60)|int, (job.yt_start_s%60)|int) }} → {{ '%d:%02d'|format((job.yt_end_s//60)|int, (job.yt_end_s%60)|int) }})</p>{% endif %}
+    {% if linked_match %}<p class="muted" id="t3dLinkedMatch">Rattachée au match <a href="/matches/{{ linked_match.id }}/statistiques#tactique">{{ linked_match.opponent and ('contre ' ~ linked_match.opponent) or ('n° ' ~ linked_match.id) }}</a> : actions détectées et analyse tactique reprises dans son rapport comme candidats à vérifier.</p>
+    {% elif link_matches %}<form class="row" id="t3dLinkMatch" method="post" action="/tracking-3d/jobs/{{ job.id }}/match"><label class="muted">Rattacher à un match du site <select name="match_id" required><option value="">— choisir —</option>{% for m in link_matches %}<option value="{{ m.id }}"{% if m.replaces %} data-replaces="{{ m.replaces.job_id }}" data-replaces-title="{{ m.replaces.title }}"{% if m.replaces.offset %} data-replaces-offset="1"{% endif %}{% endif %}>{{ m.label or ('Match ' ~ m.id) }}{% if m.replaces %} — déjà rattaché à l'analyse n° {{ m.replaces.job_id }}{% endif %}</option>{% endfor %}</select></label> <button class="btn small" type="submit">Rattacher</button> <small class="muted">actions détectées et tactique reprises dans le rapport du match comme candidats à vérifier ; un match déjà rattaché à une autre analyse la perd (elle reste dans « Analyses vidéo »).</small></form>
+    {# P1-597 : rattacher à un match déjà rattaché remplaçait l'autre analyse (et son décalage réglé) sans prévenir. #}
+    <script>(function(){var f=document.getElementById('t3dLinkMatch');if(!f)return;f.addEventListener('submit',function(e){var o=f.querySelector('select[name=match_id]');o=o&&o.options[o.selectedIndex];if(!o||!o.getAttribute('data-replaces'))return;var t=o.getAttribute('data-replaces-title');if(!confirm('Ce match est déjà rattaché à l\'analyse n° '+o.getAttribute('data-replaces')+(t?' (« '+t+' »)':'')+'. La remplacer par celle-ci'+(o.getAttribute('data-replaces-offset')?' (le décalage vidéo réglé sera effacé)':'')+' ?'))e.preventDefault();});})();</script>{% endif %}
+    {% for lm in local_matches or [] %}<p class="muted t3dLocalPart">Partie du match <a href="/analyser/match/{{ lm.id }}">« {{ lm.title }} »</a>.</p>{% endfor %}
+    {% if addable_local_matches %}<form class="row" id="t3dAddLocalMatch" method="post" action="/analyser/match/ajouter"><input type="hidden" name="job_id" value="{{ job.id }}"><label class="muted">Ajouter à un match <select name="match_id" required><option value="">— choisir —</option>{% for lm in addable_local_matches %}<option value="{{ lm.id }}">{{ lm.title }}</option>{% endfor %}</select></label> <button class="btn small" type="submit">Ajouter comme partie</button> <small class="muted">la partie prend sa place dans l'ordre des noms de fichiers (Q3 avant Q4) ; mêmes équipes et couleurs de bonnets exigées.</small></form>{% endif %}
   </div>
   <a class="btn" href="/tracking-3d">← Analyses vidéo</a>
 </section>
@@ -18,6 +24,7 @@
   <section class="panel t3d-src">
     <h2>Tracking 3D <small class="muted">fichier vidéo</small></h2>
     {% if job.status == 'done' %}<p class="t3d-ok-line">Terminé.</p>
+      <p class="muted t3d-note" id="t3dTrackingCaveat">Détections automatiques à vérifier (candidats) : passes, tirs, pertes et porteuse du ballon sont déduits de la trajectoire du ballon, les équipes de la couleur des bonnets et les numéros d'une lecture automatique — une confusion reste possible.</p>
     {% elif job.status == 'error' %}<p class="t3d-msg t3d-err">{{ job.message }}</p><a class="btn" href="/tracking-3d/jobs/{{ job.id }}/calibrate">Revoir les réglages et relancer</a>
     {% elif job.status in ['queued', 'running'] %}
       <div class="t3d-progress"><div class="t3d-bar"><span id="t3d-bar" style="width:{{ job.progress }}%"></span></div><p id="t3d-pmsg" role="status" aria-live="polite">{{ job.message }}</p></div>
@@ -47,16 +54,16 @@
     <div class="kpi"><span>{{ team }} · tirs (buts)</span><b>{{ t.tirs }}{% if t.buts %} ({{ t.buts }}){% endif %}</b></div>
     <div class="kpi"><span>{{ team }} · passes / pertes</span><b>{{ t.passes }} / {{ t.pertes }}</b></div>
   {% endfor %}
-  {% for team, p in (summary.possession_equipes or {}).items() %}<div class="kpi"><span>Possession {{ team }}</span><b>{{ p.pct|round|int }} %</b></div>{% endfor %}
+  {% for team, p in (summary.possession_equipes or {}).items() %}<div class="kpi"><span>Possession {{ team }}</span><b>{{ p.pct|round|int }} %</b>{% if p.base_pct is defined %}<small class="muted t3d-poss-base">sur {{ p.base_pct|round|int }} % du temps analysé (porteuse identifiée)</small>{% endif %}</div>{% endfor %}
 </div>
 
 <section class="panel" id="fusion">
   <div class="section-head"><div><span class="eyebrow">ACTIONS · UNE LIGNE PAR ACTION RÉELLE</span><h2>Événements</h2>
-    <p class="muted">{{ fusion.counts.tracking }} vues par le tracking · {{ fusion.counts.gemini }} vues par Gemini · <b>{{ fusion.counts.fusionnees }} vues par les deux, comptées une seule fois</b>{% if fusion.counts.conflits %} · {{ fusion.counts.conflits }} contradiction(s) d'équipe non comptée(s){% endif %}.</p></div></div>
+    <p class="muted">{{ fusion.counts.tracking }} vues par le tracking · {{ fusion.counts.gemini }} vues par Gemini · <b>{{ fusion.counts.fusionnees }} vues par les deux, comptées une seule fois</b>{% if fusion.counts.conflits %} · {{ fusion.counts.conflits }} {{ "contradiction d'équipe non comptée" if (fusion.counts.conflits or 0) < 2 else "contradictions d'équipe non comptées" }}{% endif %}.</p></div></div>
   {% if not demo and job.mode == 'both' %}
   <div class="t3d-align">
     {% if fusion.alignment.offset is not none %}
-      <p>Chronologies alignées ({{ fusion.alignment.source }}) : <b>t YouTube = t fichier {{ '+' if fusion.alignment.offset >= 0 else '−' }} {{ '%.1f'|format(fusion.alignment.offset|abs) }} s</b>.</p>
+      <p>Chronologies alignées ({{ fusion.alignment.source }}) : <b>t YouTube = t fichier {{ '+' if fusion.alignment.offset >= 0 else '−' }} {{ ('%.1f'|format(fusion.alignment.offset|abs))|replace('.', ',') }} s</b>.</p>
     {% elif fusion.counts.tracking and fusion.counts.gemini %}
       <p class="t3d-msg t3d-warn">Alignement impossible pour l'instant : {{ fusion.alignment.reason }} Les deux sources sont listées séparément, sans fusion.</p>
     {% else %}<p class="muted">La fusion se fera quand les deux sources auront des résultats.</p>{% endif %}
@@ -77,12 +84,12 @@
   <ul class="t3d-events" id="t3d-events">
     {% for e in fusion.events %}
     <li data-t="{{ e.t_fichier if e.t_fichier is not none else '' }}" data-src="{{ e.source }}" tabindex="0" class="{% if not e.compte %}t3d-uncounted{% endif %}">
-      <span class="num">{% if e.t_fichier is not none %}{{ '%.1f'|format(e.t_fichier) }} s{% else %}YT {{ '%d:%02d'|format((e.t_youtube//60)|int, (e.t_youtube%60)|int) }}{% endif %}</span>
+      <span class="num">{% if e.t_fichier is not none %}{{ ('%.1f'|format(e.t_fichier))|replace('.', ',') }} s{% else %}YT {{ '%d:%02d'|format((e.t_youtube//60)|int, (e.t_youtube%60)|int) }}{% endif %}</span>
       <span><span class="t3d-tag t3d-tag-{{ e.famille }}">{{ e.type }}</span> <small>{{ e.equipe }}</small>
         {% if e.acteur %}{{ e.acteur }}{% if e.acteur_suggere %} <small>(n°{{ e.acteur_suggere }} ?)</small>{% endif %}{% elif e.bonnet_gemini %}n°{{ e.bonnet_gemini }}{% endif %}{% if e.receveur %} → {{ e.receveur }}{% endif %}{% if e.cadre %} · cadré{% endif %}
         <span class="t3d-srctag t3d-s-{{ e.source }}">{{ {'both': 'les deux', 'tracking': 'tracking', 'gemini': 'Gemini'}[e.source] }}</span>
         {% if e.note %}<small class="t3d-err"> {{ e.note }}</small>{% endif %}</span>
-      <span class="num">{% if e.vitesse_kmh %}{{ '%.0f'|format(e.vitesse_kmh) }} km/h · {{ '%.1f'|format(e.hauteur_max_m or 0) }} m{% elif e.confiance %}conf. {{ '%.2f'|format(e.confiance) }}{% endif %}</span>
+      <span class="num">{% if e.vitesse_kmh %}{{ '%.0f'|format(e.vitesse_kmh) }} km/h · {{ ('%.1f'|format(e.hauteur_max_m or 0))|replace('.', ',') }} m{% elif e.confiance %}conf. {{ ('%.2f'|format(e.confiance))|replace('.', ',') }}{% endif %}</span>
     </li>
     {% endfor %}
   </ul>
@@ -110,8 +117,9 @@
 {% if summary and summary.joueuses %}
 <section class="panel">
   <div class="section-head"><div><span class="eyebrow">JOUEUSES · TRACKING</span><h2>Présence et activité</h2></div></div>
+  {% if summary.cote_attaque %}<p class="muted t3d-note" id="t3dSide">Côté d'attaque (moitié offensive) : {{ summary.cote_attaque }}.</p>{% endif %}
   <div class="t3d-scroll"><table class="t3d-table">
-    <thead><tr><th>Joueuse</th><th class="num">Présence</th><th>Séquences</th><th class="num">Distance</th><th class="num">V. max</th><th class="num">Sprints</th><th class="num">Moitié off.</th><th class="num">Possession</th></tr></thead>
+    <thead><tr><th>Joueuse</th><th class="num">Présence</th><th>Séquences</th><th class="num">Distance</th><th class="num" title="98e centile des vitesses suivies (écarte les pointes isolées du suivi)">V. max</th><th class="num" title="Efforts au-dessus de 2 m/s tenus au moins 1 s">Sprints</th><th class="num">Moitié off.</th><th class="num">Possession</th></tr></thead>
     <tbody>
     {% for r in summary.joueuses %}
       <tr><td><span class="t3d-dot" data-team="{{ r.equipe }}"></span>{{ r.joueuse }}{% if fusion and r.joueuse in fusion.identity_suggestions %} <small>(n°{{ fusion.identity_suggestions[r.joueuse] }} ?)</small>{% endif %} <small class="muted">{{ r.equipe }}</small></td>
@@ -122,13 +130,14 @@
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="muted t3d-note">« ? » = numéro de bonnet non lu. Les occlusions de moins de 4 s comptent comme du temps de présence.</p>
+  <p class="muted t3d-note">« ? » = numéro de bonnet non lu. Les occlusions de moins de 4 s comptent comme du temps de présence. Sprint = effort au-dessus de 2 m/s tenu au moins 1 s. V. max = 98e centile des vitesses suivies.</p>
 </section>
 {% endif %}
 
 {% if heatmap_url %}
 <section class="panel"><div class="section-head"><div><span class="eyebrow">ZONES</span><h2>Cartes de chaleur</h2></div></div>
-  <img class="t3d-heat" src="{{ heatmap_url }}" alt="Cartes de chaleur par joueuse"></section>
+  <img class="t3d-heat" src="{{ heatmap_url }}" alt="Cartes de chaleur par joueuse">
+  {% if summary and summary.cartes_chaleur %}<p class="muted t3d-note" id="t3dHeatSide">Cartes {{ summary.cartes_chaleur }}.</p>{% endif %}</section>
 {% endif %}
 {% if video_url %}
 <section class="panel"><div class="section-head"><div><span class="eyebrow">CONTRÔLE</span><h2>Vidéo annotée</h2></div></div>
@@ -137,8 +146,8 @@
 {% if files or not demo %}
 <section class="panel"><div class="section-head"><div><span class="eyebrow">DONNÉES</span><h2>Télécharger</h2></div></div>
   <div class="t3d-actions">{% for name, url in files.items() %}<a class="btn" href="{{ url }}">{{ name }}</a>{% endfor %}</div>
-  {% if not demo %}<form method="post" action="/tracking-3d/jobs/{{ job.id }}/delete" class="t3d-del"><button class="btn" type="submit">Supprimer cette analyse</button></form>{% endif %}
+  {% if not demo %}<form method="post" action="/tracking-3d/jobs/{{ job.id }}/delete" class="t3d-del" id="t3dDelete" data-confirm="Supprimer définitivement cette analyse (vidéo, résultats et fichiers téléchargeables) ?{% if linked_match %} Elle ne sera plus reprise dans le rapport du match {{ linked_match.opponent and ('contre ' ~ linked_match.opponent) or ('n° ' ~ linked_match.id) }} (actions détectées, analyse tactique).{% endif %}{% for lm in local_matches or [] %} Elle est une partie du match « {{ lm.title }} » : ce match sera incomplet (partie marquée supprimée, exclue des totaux).{% endfor %}" onsubmit="return confirm(this.dataset.confirm)"><button class="btn" type="submit">Supprimer cette analyse</button></form>{% endif %}
 </section>
 {% endif %}
-<script defer src="/static/tracking3d.js?v=2"></script>
+<script defer src="/static/tracking3d.js?v=3"></script>
 {% endblock %}

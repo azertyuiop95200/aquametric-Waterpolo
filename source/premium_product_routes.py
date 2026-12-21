@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
@@ -15,9 +17,11 @@ from services.player_premium_metrics import build_player_premium_metrics
 from services.premium_public_analysis import build_public_match_dossier
 from services.team_scoring_patterns import build_team_scoring_patterns
 from services.video import youtube_embed
+from services.rating_labels import install_rating_labels
 
 router = APIRouter()
-TEMPLATES = Jinja2Templates(directory="templates")
+TEMPLATES = Jinja2Templates(directory=str(Path(__file__).resolve().parent / "templates"))
+install_rating_labels(TEMPLATES.env)  # pct() et libellés français (P3-37)
 
 FILM_ROOM = [
     {"id":"a5Ja269h5G8","title":"USA – Espagne","context":"World Cup 2026 · finale","focus":"Décision sous pression · finition · sortie gardienne · A→D","teams":["United States","Spain"]},
@@ -77,7 +81,7 @@ def _user(request: Request, db: Session):
     uid = request.session.get("user_id")
     user = db.get(User, uid) if uid else None
     if not user:
-        raise HTTPException(status_code=401, detail="Login required")
+        raise HTTPException(status_code=401, detail="Connexion requise.")
     return user
 
 
@@ -85,17 +89,21 @@ def _owned_match(match_id: int, request: Request, db: Session):
     user = _user(request, db)
     match = db.get(Match, match_id)
     if not match or match.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Match not found")
+        raise HTTPException(status_code=404, detail="Match introuvable.")
     return user, match
 
 
 def _deep_workspace_players(match: Match):
-    events = list(match.events or [])
+    # Attribution « X sur Y » calculée sur les mêmes événements confirmés que les lignes (P2-74).
+    from services.event_evidence import verified_events
+    events = verified_events(match.events)
     rows = []
     for player in list(match.team.players or []):
         player_events = [e for e in events if e.player_id == player.id]
         row = player_deep_metrics(player, player_events)
-        if player_events or any(row.get(k) for k in ("touches", "goals", "shots", "passes_completed", "turnovers", "saves")):
+        # event_count ne compte que les événements confirmés : pas de ligne vide pour une joueuse
+        # qui n'a que des candidats non confirmés (P2-74).
+        if row.get("event_count") or any(row.get(k) for k in ("touches", "goals", "shots", "passes_completed", "turnovers", "saves")):
             rows.append(row)
     rows.sort(key=lambda r: (-int(r.get("event_count") or 0), -int(r.get("touches") or 0), -(r.get("goals") or 0), r.get("name") or ""))
     assigned = sum(1 for e in events if e.player_id is not None)
@@ -263,6 +271,20 @@ def premium_analysis_library(
         select(Match).where(Match.owner_id == user.id).order_by(Match.created_at.desc(), Match.id.desc()).limit(24)
     ).all()
     workspace_rows = [_workspace_card(db, m) for m in workspace]
+    # P1-317 : sans événement vérifié, les indicateurs (ballons touchés, passes, buts / tirs…) s'affichaient « 0 » — même
+    # pour un match dont le codage donne 3 buts. Non mesuré = « – » + renvoi vers les statistiques codées / importées.
+    from main import _coded_counts, _coded_scores
+    coded, boxes = _coded_counts(db, [m.id for m in workspace])
+    scores = _coded_scores(db, workspace, coded, boxes)
+    for row in workspace_rows:
+        mid = row["match"].id
+        row["measured"] = bool(row["verified_events"] or row["player_rows"])
+        row["coded_count"], row["box_players"], row["coded_score"] = coded.get(mid, 0), boxes.get(mid, 0), scores.get(mid)
+        # Passage 175 : « SPARSE · 0 % » (anglais brut) laissait croire que le match n'avait aucune donnée alors que la
+        # couverture ne mesure que les preuves vidéo vérifiées — même pour un match entièrement codé.
+        from services.measurement_report import LABELS as _ML
+        readiness = str((row.get("coverage") or {}).get("readiness") or "")
+        row["coverage_label"] = _ML.get(f"valeur:readiness:{readiness}", readiness)
 
     stmt = select(MatchLibraryItem).order_by(MatchLibraryItem.created_at.desc(), MatchLibraryItem.id.desc())
     if competition.strip():
@@ -296,7 +318,7 @@ def premium_analysis_library_detail(item_id: int, request: Request, db: Session 
     user = _user(request, db)
     item = db.get(MatchLibraryItem, item_id)
     if not item:
-        raise HTTPException(status_code=404, detail="Library match not found")
+        raise HTTPException(status_code=404, detail="Match de la bibliothèque introuvable.")
     dossier = build_public_match_dossier(db, item)
     return TEMPLATES.TemplateResponse(
         request,

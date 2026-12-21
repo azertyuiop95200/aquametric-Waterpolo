@@ -75,9 +75,19 @@ class Config:
     # caméra
     track_camera_motion: bool = False
 
+    # Changement de côté à la mi-temps (P1-97) : instant VIDÉO (s, dans le fichier source) de la mi-temps. Après cet
+    # instant, le but défendu par chaque équipe est inversé pour les zones / moitié offensive. None = inconnu : le côté
+    # du début du segment est gardé, et le résumé le dit si le segment est assez long pour contenir la mi-temps.
+    halftime_s: float | None = None
+
     # vitesse (R27) : cadence d'analyse et parallélisme. 30 images/s suffisent au suivi (nage
     # <= 2,6 m/s : < 9 cm entre deux images) et aux vols de ballon (4 images = 0,13 s).
     analysis_fps: float = 30.0      # 0 = toutes les images de la vidéo
+    # P0-887 : profil de réglages. "site" = filtres et classement des actions mesurés sur le banc synthétique à vérité
+    # connue ; "local" = R33 à R80 (logiciel local), réglés sur un vrai match filmé du bord : bonnets blancs séparés de
+    # l'écume, possession à la distance au sol, mouvements directs du ballon, équipe qui a le ballon avant / après, buts
+    # au son, feuille officielle… Moins justes que "site" sur le banc : à départager sur une vraie vidéo annotée.
+    profil: str = "site"
     caps_every: int = 1             # R52 : bonnets cherchés 1 image sur n (les autres : ballon seul)
     full_every: int = 1             # R50 : 1 image complète sur n ; les autres : bonnets cherchés autour des joueuses suivies
     detect_workers: int = 0         # 0 = automatique (cœurs du processeur - 1, max 8)

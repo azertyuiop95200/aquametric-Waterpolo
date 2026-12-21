@@ -1,19 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-.report-shell{max-width:1280px;margin:0 auto;display:grid;gap:18px}.hero-report{padding:24px;border:1px solid var(--border,#284654);border-radius:24px;background:linear-gradient(145deg,rgba(14,165,233,.08),rgba(34,197,94,.04))}.hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}.match-title{font-size:clamp(28px,4vw,48px);margin:7px 0}.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11);font-size:13px}.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.report-card{padding:18px;border:1px solid var(--border,#284654);border-radius:18px;background:var(--panel,#0b202b)}.report-card h2{margin-top:0}.status-good{border-left:4px solid #22c55e}.status-warn{border-left:4px solid #f59e0b}.status-live{border-left:4px solid #38bdf8;background:rgba(56,189,248,.07)}.status-failed{border-left:4px solid #ef4444;background:rgba(239,68,68,.06)}.metric-table{width:100%;border-collapse:collapse}.metric-table th,.metric-table td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}.metric-table th:nth-child(n+2),.metric-table td:nth-child(n+2){text-align:center}.metric-value{font-weight:900;font-size:18px}.unmeasured{opacity:.58;font-size:13px}.candidate{padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.035);margin:8px 0}.candidate strong{display:block}.evidence-note{font-size:13px;opacity:.78;line-height:1.5}.periods{display:flex;gap:8px;flex-wrap:wrap}.period-pill{padding:9px 11px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.18)}.video-frame{aspect-ratio:16/9;width:100%;border:0;border-radius:15px;background:#000}.actions{display:flex;gap:10px;flex-wrap:wrap}.event-list{display:grid;gap:8px}.event-row{display:grid;grid-template-columns:80px 1fr auto;gap:10px;align-items:start;padding:10px;border-bottom:1px solid rgba(255,255,255,.07)}.confidence{font-size:12px;opacity:.7}.section-wide{grid-column:1/-1}@media(max-width:820px){.report-grid{grid-template-columns:1fr}.section-wide{grid-column:auto}.event-row{grid-template-columns:65px 1fr}.event-row .confidence{grid-column:2}}
+.report-shell{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}.report-shell>*,.report-grid>*{min-width:0}.hero-report{padding:24px;border:1px solid var(--border,#284654);border-radius:24px;background:linear-gradient(145deg,rgba(14,165,233,.08),rgba(34,197,94,.04))}.hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap}.match-title{font-size:clamp(28px,4vw,48px);margin:7px 0}.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11);font-size:13px}.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.report-card{padding:18px;border:1px solid var(--border,#284654);border-radius:18px;background:var(--panel,#0b202b)}.report-card h2{margin-top:0}.status-good{border-left:4px solid #22c55e}.status-warn{border-left:4px solid #f59e0b}.status-live{border-left:4px solid #38bdf8;background:rgba(56,189,248,.07)}.status-failed{border-left:4px solid #ef4444;background:rgba(239,68,68,.06)}.metric-table{width:100%;border-collapse:collapse}.metric-table th,.metric-table td{padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.08);text-align:left}.metric-table th:nth-child(n+2),.metric-table td:nth-child(n+2){text-align:center}.metric-value{font-weight:900;font-size:18px}.unmeasured{opacity:.58;font-size:13px}.candidate{padding:11px 12px;border-radius:12px;background:rgba(255,255,255,.035);margin:8px 0}.candidate strong{display:block}.evidence-note{font-size:13px;opacity:.78;line-height:1.5}.periods{display:flex;gap:8px;flex-wrap:wrap}.period-pill{padding:9px 11px;border-radius:12px;background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.18)}.video-frame{aspect-ratio:16/9;width:100%;border:0;border-radius:15px;background:#000}.actions{display:flex;gap:10px;flex-wrap:wrap}.event-list{display:grid;gap:8px}.event-row{display:grid;grid-template-columns:80px 1fr auto;gap:10px;align-items:start;padding:10px;border-bottom:1px solid rgba(255,255,255,.07)}.confidence{font-size:12px;opacity:.7}.section-wide{grid-column:1/-1}@media(max-width:820px){.report-grid{grid-template-columns:minmax(0,1fr)}.section-wide{grid-column:auto}.event-row{grid-template-columns:65px 1fr}.event-row .confidence{grid-column:2}}
 </style>
 <div class="report-shell">
   <section class="hero-report">
     <div class="hero-top">
       <div>
         <span class="eyebrow">RAPPORT D’ANALYSE · PREUVES D’ABORD</span>
+        <style>.hero-score{flex-wrap:wrap}.hero-score>b{white-space:nowrap;flex:none}.hero-score #heroScorePartial{display:inline-block;margin:4px 0 0;padding:4px 8px}</style>
         <h1 class="match-title">{{match.team.name}} <span style="opacity:.45">vs</span> {{match.opponent}}</h1>
-        {% if stats_summary %}<p class="hero-score" id="heroScore"><b>{{stats_summary.score.A}} – {{stats_summary.score.B}}</b> <small>score codé{% if stats_summary.shootout %} · tirs au but {{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}{% endif %}</small></p>{% endif %}
+        {% if stats_summary %}<p class="hero-score" id="heroScore"><b>{{ stats_summary.score.A if stats_summary.score.A is not none else '?' }} – {{ stats_summary.score.B if stats_summary.score.B is not none else '?' }}</b> <small>score codé{% if stats_summary.missing_periods %} <span id="heroScorePartial" class="notice">partiel : {{ "période" if stats_summary.missing_periods|length < 2 else "périodes" }} {{stats_summary.missing_periods|join(", ")}} {{ "non codée" if stats_summary.missing_periods|length < 2 else "non codées" }}</span>{% endif %}{% if stats_summary.shootout %} · tirs au but {{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}{% endif %}</small></p>{% elif box_score and box_score.goals_complete %}<p class="hero-score" id="heroScore"><b>{{ box_score.goals.A }} – {{ box_score.goals.B }}</b> <small id="heroScoreBox">feuille de totaux importée (somme des lignes de joueuses)</small></p>{% elif team_sheet %}<p class="hero-score" id="heroScore"><b>{{ team_sheet.goals.A }} – {{ team_sheet.goals.B }}</b> <small id="heroScoreTeamSheet">tableau de totaux par équipe importé</small></p>{% endif %}
         <div class="chips">
           <span class="chip">{{category}}</span>
           {% if match.competition %}<span class="chip">{{match.competition}}</span>{% endif %}
-          {% if match.match_date %}<span class="chip">{{match.match_date}}</span>{% endif %}
+          {% if match.match_date %}<span class="chip">{{ date_fr(match.match_date) }}</span>{% endif %}
           <span class="chip">{{ {"upload":"Vidéo importée","youtube":"Lien YouTube","url":"Lien vidéo","none":"Sans vidéo"}.get(match.video_source, match.video_source) }}</span>
         </div>
       </div>
@@ -27,8 +28,18 @@
             <a href="/matches/{{match.id}}/statistiques.csv">Exporter le CSV des événements</a>
             <a id="statsSpreadsheets" href="/matches/{{match.id}}/statistiques_joueuses.csv">Tableur joueuses</a>
             <a href="/matches/{{match.id}}/statistiques_equipes.csv">Tableur équipes</a>
+            <a href="/matches/{{match.id}}/statistiques_periodes.csv">Tableur par période</a>
+            <a href="/matches/{{match.id}}/statistiques_joueuses.csv?excel=1" title="Point-virgule et virgule décimale : s'ouvre directement dans Excel en français">Tableur joueuses (Excel FR)</a>
+            <a href="/matches/{{match.id}}/statistiques_equipes.csv?excel=1" title="Point-virgule et virgule décimale : s'ouvre directement dans Excel en français">Tableur équipes (Excel FR)</a>
             {% if match.video_url %}<a href="{{match.video_url}}" target="_blank" rel="noopener">Replay (vidéo source)</a>{% endif %}
             {% if local_mode %}<form method="post" action="/matches/{{match.id}}/station/send" id="stationSendForm"><button type="submit" class="menu-button">Envoyer au site en ligne (résultats, sans la vidéo)</button></form>{% endif %}
+          </div>
+        </details>
+        <style>@media(max-width:700px){ #exportMenu .menu-list, #matchMenu .menu-list{position:static;margin-top:6px;min-width:0;max-width:calc(100vw - 48px)}}</style>
+        <details class="menu" id="matchMenu"><summary class="btn secondary">Match ▾</summary>
+          <div class="menu-list">
+            <a href="/matches/{{match.id}}/modifier" data-edit-match-link>Modifier (adversaire, compétition, date)</a>
+            <form method="post" action="/matches/{{match.id}}/supprimer" data-delete-match data-confirm="Supprimer définitivement ce match ({{ match.team.name if match.team else '' }} – {{ match.opponent }}) avec ses statistiques, analyses et fichiers importés ?" onsubmit="return confirm(this.dataset.confirm)"><input type="hidden" name="confirmation" value="supprimer"><button type="submit" class="menu-button">Supprimer le match</button></form>
           </div>
         </details>
       </div>
@@ -38,48 +49,78 @@
   <section class="report-card steps-card" id="nextSteps">
     <h2>Étapes de l’analyse</h2>
     <ol class="steps-list">
-      <li class="step {{ 'done' if (match.video_path or match.video_url) else 'todo' }}" id="stepVideo">
+      {% set parts_pending = match.video_source == "upload" and not match.video_path %}
+      <li class="step {{ 'done' if (not video_unreadable) and (match.video_path or match.video_url or (parts_pending and match.status != 'analysis_failed')) else 'todo' }}" id="stepVideo">
         <div class="step-head"><span class="step-num">1</span><div><b>Vidéo du match</b>
-          <small>{% if match.video_source == "upload" and match.video_path %}Fichier vidéo importé.{% elif match.video_url %}Lien enregistré.{% else %}Aucune vidéo : facultatif si tu as un fichier de stats.{% endif %}</small></div></div>
+          <small>{% if video_unreadable %}<span id="stepVideoUnreadable">Fichier vidéo importé illisible : remplace-le ci-dessous.</span>{% elif match.video_source == "upload" and match.video_path %}Fichier vidéo importé.{% elif parts_pending and match.status == "analysis_failed" %}<span id="partsAssemblyFailed">Les fichiers vidéo importés n’ont pas pu être assemblés{% if snapshot.job and snapshot.job.status == 'failed' and snapshot.job.message %} — {{ snapshot.job.message.rstrip('. ') }}{% endif %}. Importe-les de nouveau ci-dessous.</span>{% elif parts_pending %}<span id="partsAssembling">Fichiers vidéo reçus : assemblage des parties en cours, l’analyse démarre ensuite (cette page se met à jour).</span>{% elif match.video_url %}Lien enregistré.{% else %}Aucune vidéo : facultatif si tu as un fichier de stats.{% endif %}</small></div></div>
         <div class="step-body">
-    {% if youtube_parts %}<div class="evidence-note" id="youtubeParts"><b>Vidéos YouTube du match ({{ youtube_parts|length }} parties, une chronologie)</b><ul>{% for p in youtube_parts %}<li>Partie {{ p.number }} : <a href="{{ p.url }}" rel="noopener" target="_blank">{{ p.video_id }}</a> — {% if p.start_s is not none %}début à {{ "%d:%02d"|format((p.start_s//60)|int, (p.start_s%60)|int) }}{% else %}début non calé (ouvrir les parties précédentes dans « Coder le match »){% endif %}{% if p.start_s is not none %} · <a href="/matches/{{ match.id }}/analysis/browser-capture?partie={{ p.number }}">Capturer cette partie</a>{% endif %}{% if p.capture %}<div class="part-capture" data-part="{{ p.number }}">{% if p.capture.analysed %}Capture analysée{% if p.capture.duration_s %} · {{ "%d:%02d"|format((p.capture.duration_s//60)|int, (p.capture.duration_s%60)|int) }} lues{% endif %} · {{ p.capture.candidate_count }} candidat(s) automatique(s) à vérifier{% if p.capture.candidates %} :<ul>{% for c in p.capture.candidates %}<li><a href="{{ video_prefix or ('/matches/%d#t=' % match.id) }}{{ '%.1f'|format(c.global_s) }}">{{ "%d:%02d"|format((c.global_s//60)|int, (c.global_s%60)|int) }}</a> (match) · {{ c.event_type }} · {{ c.confidence_label }} · candidat à vérifier</li>{% endfor %}</ul>{% endif %}{% else %}Capture enregistrée, analyse en cours ou sans mesure.{% endif %}</div>{% endif %}</li>{% endfor %}</ul>{% if youtube_next_capture %}<p id="nextPartCapture"><b>Partie suivante :</b> {% if youtube_next_capture.ready %}<a class="button" href="/matches/{{ match.id }}/analysis/browser-capture?partie={{ youtube_next_capture.number }}">Capturer la partie {{ youtube_next_capture.number }}</a>{% else %}la partie {{ youtube_next_capture.number }} n’est pas encore calée (durée des parties précédentes inconnue) : ouvrez-les dans « Coder le match » ou capturez-les jusqu’au bout.{% endif %}</p>{% endif %}<p id="youtubePartsCapture">Analyse automatique par partage d’onglet : elle ne lit que la vidéo partagée, une partie à la fois. « Capturer cette partie » garde les candidats de chaque partie ci-dessus, recalés sur la chronologie du match ; {% if snapshot.youtube_capture_parts %}le rapport automatique principal agrège la dernière capture de chaque partie capturée ({{ snapshot.youtube_capture_parts.parts|join(', ') }}){% if snapshot.youtube_capture_parts.missing %} — parties {{ snapshot.youtube_capture_parts.missing|join(', ') }} non capturées : non mesurées, pas zéro{% endif %}.{% else %}une fois une partie capturée, le rapport automatique principal agrège la dernière capture de chaque partie (une capture classique de toute la vidéo plus récente reste prioritaire).{% endif %} Les candidats restent à vérifier. Pour une analyse de tout le match : coder les parties dans « Coder le match », ou importer les fichiers vidéo des parties ci-dessous.</p></div>{% endif %}
+    {% if youtube_parts %}<div class="evidence-note" id="youtubeParts"><b>Vidéos YouTube du match ({{ youtube_parts|length }} parties, une chronologie)</b><ul>{% for p in youtube_parts %}<li>Partie {{ p.number }} : <a href="{{ p.url }}" rel="noopener" target="_blank">{{ p.video_id }}</a> — {% if p.start_s is not none %}début à {{ "%d:%02d"|format((p.start_s//60)|int, (p.start_s%60)|int) }}{% else %}début non calé (ouvrir les parties précédentes dans « Coder le match » ou terminer leur capture : le lecteur relève leur durée){% endif %}{% if p.start_s is not none %} · <a href="/matches/{{ match.id }}/analysis/browser-capture?partie={{ p.number }}">Capturer cette partie</a>{% endif %}{% if p.capture %}<div class="part-capture" data-part="{{ p.number }}">{% if p.capture.analysed %}Capture analysée{% if p.capture.duration_s %} · {{ "%d:%02d"|format((p.capture.duration_s//60)|int, (p.capture.duration_s%60)|int) }} lues{% endif %} · {{ p.capture.candidate_count }} {{ 'candidat automatique' if (p.capture.candidate_count or 0) < 2 else 'candidats automatiques' }} à vérifier{% if p.capture.candidates %} :<ul>{% for c in p.capture.candidates %}<li><a href="{{ video_prefix or ('/matches/%d#t=' % match.id) }}{{ '%.1f'|format(c.global_s) }}">{{ "%d:%02d"|format((c.global_s//60)|int, (c.global_s%60)|int) }}</a> (match) · {{ c.event_type }} · {{ c.confidence_label }} · candidat à vérifier</li>{% endfor %}</ul>{% endif %}{% else %}Capture enregistrée, analyse en cours ou sans mesure.{% endif %}</div>{% endif %}</li>{% endfor %}</ul>{% if youtube_next_capture %}<p id="nextPartCapture"><b>Partie suivante :</b> {% if youtube_next_capture.ready %}<a class="button" href="/matches/{{ match.id }}/analysis/browser-capture?partie={{ youtube_next_capture.number }}">Capturer la partie {{ youtube_next_capture.number }}</a>{% else %}la partie {{ youtube_next_capture.number }} n’est pas encore calée (durée des parties précédentes inconnue) : ouvrez-les dans « Coder le match » ou capturez-les jusqu’au bout.{% endif %}</p>{% endif %}<p id="youtubePartsCapture">Analyse automatique par partage d’onglet : elle ne lit que la vidéo partagée, une partie à la fois. « Capturer cette partie » garde les candidats de chaque partie ci-dessus, recalés sur la chronologie du match ; {% if snapshot.youtube_capture_parts %}le rapport automatique principal agrège la dernière capture de chaque partie capturée ({{ snapshot.youtube_capture_parts.parts|join(', ') }}){% if snapshot.youtube_capture_parts.missing %} — parties {{ snapshot.youtube_capture_parts.missing|join(', ') }} non capturées : non mesurées, pas zéro{% endif %}.{% else %}une fois une partie capturée, le rapport automatique principal agrège la dernière capture de chaque partie (une capture classique de toute la vidéo plus récente reste prioritaire).{% endif %} Les candidats restent à vérifier. Pour une analyse de tout le match : coder les parties dans « Coder le match », ou importer les fichiers vidéo des parties ci-dessous.</p></div>{% endif %}
     {% if not (match.video_source == "upload" and match.video_path) and not capture_progress.active %}
     {% if match.video_url %}<div class="actions"><a class="btn" id="captureTabLink" href="/matches/{{match.id}}/analysis/browser-capture">Analyser le lien (partage d’onglet, sur ordinateur)</a></div>
     <details class="inline-details" id="attachVideoDetails"><summary>Ou importer le fichier vidéo du même match</summary>{% endif %}
     <form method="post" action="/matches/{{match.id}}/video/attach" enctype="multipart/form-data" class="actions inline-form" id="attachMatchVideo" style="margin-top:12px;align-items:center">
-      <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v" required></label>
+      <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple data-max-mb="{{ max_upload_mb }}" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <button class="btn{{ ' secondary' if match.video_url else '' }}" type="submit">Importer la vidéo et lancer l’analyse</button>
     </form>
     <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.{% if match.video_url %} AquaMetric ne télécharge pas les vidéos YouTube : sans partage d’onglet, le fichier donne l’analyse complète.{% endif %}</p>
     {% if match.video_url %}</details>{% endif %}
     {% endif %}
-    {% if match.video_source == "upload" and match.video_path and not capture_progress.active %}
+    {% if video_unreadable and not capture_progress.active %}
+    <div class="evidence-note" id="unreadableVideoReplace"><b>Le fichier vidéo importé est illisible</b> (aucune image décodable) : relancer l’analyse ou y ajouter des parties ne servirait à rien. Importe une version lisible (MP4 H.264) du même match : elle remplace le fichier illisible, le codage et les fichiers de stats du match sont gardés.</div>
+    <form method="post" action="/matches/{{match.id}}/video/replace" enctype="multipart/form-data" class="actions inline-form" id="replaceMatchVideo" style="margin-top:12px;align-items:center">
+      <label>Fichier(s) vidéo lisible(s) de ce match <input type="file" name="video_file" multiple data-max-mb="{{ max_upload_mb }}" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
+      <button class="btn" type="submit">Remplacer la vidéo et relancer l’analyse</button>
+    </form>
+    <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.</p>
+    {% elif match.video_source == "upload" and match.video_path and not capture_progress.active %}
     <form method="post" action="/matches/{{match.id}}/analysis/start" class="actions" style="margin-top:12px">
       <input type="hidden" name="include_audio" value="1">
       <button class="btn secondary" type="submit">Lancer / relancer l’analyse de la vidéo importée</button>
     </form>
+    <details class="inline-details" id="appendVideoDetails"><summary>Ajouter des parties à la vidéo (ex. 3ᵉ et 4ᵉ périodes, ou une période oubliée)</summary>
+    <form method="post" action="/matches/{{match.id}}/video/append" enctype="multipart/form-data" class="actions inline-form" id="appendMatchVideo" style="margin-top:12px;align-items:center">
+      <label>Fichier(s) à ajouter <input type="file" name="video_file" multiple data-max-mb="{{ max_upload_mb }}" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
+      <label>Placer <select name="position" id="appendPosition">
+        <option value="fin" selected>à la fin de la vidéo</option>
+        {% if video_parts %}{% for part in video_parts %}<option value="{{loop.index}}">avant la partie {{loop.index}} ({{part.name}})</option>{% endfor %}
+        {% else %}<option value="1">au début de la vidéo</option>{% endif %}
+      </select></label>
+      <button class="btn secondary" type="submit">Ajouter et relancer l’analyse</button>
+    </form>
+    <p class="evidence-note">Plusieurs fichiers : dans l’ordre des noms. À la fin : les instants déjà codés ou analysés ne bougent pas. Avant une partie : la vidéo est réassemblée avec une coupe exacte et les instants déjà codés après la coupe sont décalés de la durée ajoutée. La vidéo actuelle n’est remplacée qu’après un assemblage complet et contrôlé.</p>
+    </details>
     {% endif %}
         </div>
       </li>
-      <li class="step {{ 'done' if stats_summary else 'todo' }}" id="stepStats">
+      <li class="step {{ 'done' if (stats_summary or box_score or team_sheet) else 'todo' }}" id="stepStats">
         <div class="step-head"><span class="step-num">2</span><div><b>Statistiques</b>
-          <small>{% if stats_summary %}{{stats_summary.events}} événements codés.{% else %}Code le match pendant la lecture de la vidéo, ou importe un fichier de stats (CSV, Excel).{% endif %}</small></div></div>
+          <small>{% if stats_summary %}{{stats_summary.events}} événements codés{% if stats_summary.shootout_events %} + {{stats_summary.shootout_events}} tir{{ "s" if stats_summary.shootout_events > 1 }} au but{% endif %}.{% elif box_score %}<span id="stepStatsBox">Feuille de totaux importée ({{box_score.players}} {{ 'joueuse' if (box_score.players or 0) < 2 else 'joueuses' }}). Pour la chronologie (score par période, supériorités, possessions…), code le match ou importe le journal des actions.</span>{% elif team_sheet %}<span id="stepStatsTeamSheet">Tableau de totaux par équipe importé (score {{ team_sheet.goals.A }} – {{ team_sheet.goals.B }}, sans joueuses ni chronologie). Pour le reste du rapport, code le match ou importe le journal des actions.</span>{% else %}Code le match pendant la lecture de la vidéo, ou importe un fichier de stats (CSV, Excel).{% endif %}</small></div></div>
         <div class="step-body">
           <div class="actions"><a class="btn {{ 'secondary' if stats_summary else '' }}" href="/matches/{{match.id}}/codage">{{ 'Continuer le codage' if stats_summary else 'Coder le match' }}</a></div>
-    {% if source_embed and not match.video_path %}<p class="evidence-note" id="youtubeCodingHint">Le codage se fait sur le lecteur YouTube du lien : chaque événement garde son instant vidéo. Match en plusieurs vidéos : ajoute les autres liens depuis la page de codage.</p>{% endif %}
+    {% if source_embed and not match.video_path %}<p class="evidence-note" id="youtubeCodingHint">Le codage se fait sur le lecteur YouTube du lien : chaque événement garde son instant vidéo. {% if youtube_parts %}Les {{ youtube_parts|length }} parties ci-dessus se codent l’une après l’autre sur la même chronologie ; ajouter, retirer ou réordonner un lien se fait depuis la page de codage.{% else %}Match en plusieurs vidéos : ajoute les autres liens depuis la page de codage.{% endif %}</p>{% endif %}
           <details class="inline-details" id="statsImport"><summary>Importer un fichier de stats</summary>
-    <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center">
-      <label>Fichiers de stats (CSV ou Excel .xlsx, un ou plusieurs) <input type="file" name="files" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple required></label>
+    <form method="post" action="/matches/{{match.id}}/codage/import" enctype="multipart/form-data" class="actions" style="margin-top:12px;align-items:center" id="statsImportForm" data-coded="{{ ((stats_summary.events or 0) + (stats_summary.shootout_events or 0)) if stats_summary else 0 }}">
+      <label>Fichiers de stats (CSV, Excel .xlsx / .xls, LibreOffice .ods, timeline XML Sportscode / Nacsport ou JSON ; un ou plusieurs, ou une archive .zip) <input type="file" name="files" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel,.zip" multiple required data-swap-target="resultSwapFiles"></label>
+      <div id="resultSwapFiles" class="swap-files" hidden></div>
       <select name="mode" aria-label="Mode d’import"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
+      <select name="notre_equipe" id="venueSelect" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
+      <select name="equipe_fichiers" id="fileTeamSelect" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : équipe non précisée</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
+      <select name="colonne_temps" id="timeColumnSelect" aria-label="Sens de la colonne Temps des fichiers"><option value="">Colonne « Temps » / « Time » (ou « Min » + « Sec ») : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé dans la période</option><option value="video_s">C’est le temps de la vidéo</option></select>
       <button class="btn secondary" type="submit">Importer</button>
     </form>
-    <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part.</p>
+    {# P1-595 : « Remplacer le codage » (choix par défaut) effaçait sans prévenir les événements déjà codés depuis cette
+       page — la page de codage, elle, demande confirmation. Même confirmation ici. #}
+    <script>(function(){var f=document.getElementById('statsImportForm');if(!f)return;f.addEventListener('submit',function(e){var n=+f.getAttribute('data-coded')||0,m=f.querySelector('select[name=mode]');if(n>0&&m&&m.value==='remplacer'&&!confirm('Remplacer les '+n+' événement'+(n>1?'s':'')+' du codage par les fichiers importés ? (Choisir « Ajouter au codage » pour les garder.)'))e.preventDefault();});})();</script>
+    {# P2-728 : script des réglages par fichier (A / B inversées, période, pré-lecture P3-726) : avant, chargé seulement
+       pendant une capture en cours -> réglages absents du formulaire d'import de la page résultat. #}
+    <script src="/static/stats-swap-files.js" defer></script>
+    <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part. Un tableau de totaux par équipe importé avec les actions est enregistré tel quel et comparé au codage (écarts signalés, jamais converti en actions) ; un tableau d’une seule période (fichier dont la période est déclarée, ou feuille de classeur nommée Q1…Q4) n’est additionné que si P1 à P4 sont toutes là.</p>
           </details>
         </div>
       </li>
-      <li class="step {{ 'todo' if match.video_path else 'locked' }}" id="stepTracking">
+      <li class="step {{ ('done' if tracking_state and tracking_state.status == 'done' else 'todo') if match.video_path else 'locked' }}" id="stepTracking">
         <div class="step-head"><span class="step-num">3</span><div><b>Suivi vidéo : distances, cartes, 3D</b>
-          <small>{% if match.video_path %}Calibration automatique du bassin, puis suivi.{% else %}Nécessite le fichier vidéo (étape 1).{% endif %}</small></div></div>
+          <small>{% if match.video_path and tracking_state and tracking_state.status == 'done' %}<span id="trackingState">Suivi terminé : distances, cartes et 3D dans le rapport statistique (à vérifier).</span>{% elif match.video_path and tracking_state and tracking_state.status in ('queued', 'running') %}<span id="trackingState">Suivi en cours ({{tracking_state.progress}} %).</span>{% elif match.video_path and tracking_state and tracking_state.status == 'failed' %}<span id="trackingState">Dernier suivi en échec : {{tracking_state.message}}</span>{% elif match.video_path %}Calibration automatique du bassin, puis suivi.{% elif parts_pending and match.status != "analysis_failed" %}Disponible dès que les fichiers vidéo sont assemblés.{% elif match.video_url %}Nécessite le fichier vidéo (étape 1) — ou <a href="/tracking-3d?match_id={{match.id}}" id="trackingFromMatch">lancez une analyse Tracking 3D / Gemini du lien YouTube</a>, rattachée à ce match (actions candidates).{% else %}Nécessite le fichier vidéo (étape 1).{% endif %}</small></div></div>
         <div class="step-body"><div class="actions"><a class="btn secondary" id="trackingLink" href="/matches/{{match.id}}/suivi">Suivi vidéo (distances, cartes, 3D)</a></div></div>
       </li>
     </ol>
@@ -89,23 +130,31 @@
   <section class="report-card" id="videoParts">
     <h2>Vidéo assemblée à partir de {{video_parts|length}} fichiers</h2>
     <p class="evidence-note">Les instants du rapport sont exprimés sur la chronologie assemblée. Correspondance avec les fichiers importés :</p>
-    <table class="metric-table"><thead><tr><th>Partie</th><th>Fichier</th><th>Début dans le rapport</th><th>Durée</th></tr></thead><tbody>
-    {% for p in video_parts %}<tr><td>{{p.index}}</td><td>{{p.name}}</td><td>{{"%02d:%02d"|format((p.offset//60)|int,(p.offset%60)|int)}}</td><td>{{"%02d:%02d"|format((p.duration//60)|int,(p.duration%60)|int)}}</td></tr>{% endfor %}
+    {% set mute_parts = video_parts|selectattr('audio', 'sameas', false)|list %}
+    <table class="metric-table"><thead><tr><th>Partie</th><th>Fichier</th><th>Début dans le rapport</th><th>Durée</th>{% if mute_parts %}<th>Son</th>{% endif %}</tr></thead><tbody>
+    {% for p in video_parts %}<tr><td>{{p.index}}</td><td style="overflow-wrap:anywhere">{{p.name}}</td><td>{{vclock(p.offset)}}</td><td>{{vclock(p.duration)}}</td>{% if mute_parts %}<td>{% if p.audio is sameas false %}sans son{% elif p.audio %}oui{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}
     </tbody></table>
+    {% if mute_parts and mute_parts|length == video_parts|length %}<p class="evidence-note">Aucun des fichiers n’a de piste son : la détection des sifflets n’est pas possible sur ce match (non mesuré, pas « aucun sifflet »).</p>
+    {% elif mute_parts %}<p class="evidence-note">{{mute_parts|length}} fichier{{'s' if mute_parts|length > 1 else ''}} sans piste son : un silence y a été ajouté pour garder le son des autres parties aligné. Aucun sifflet ne peut être détecté dans ces parties (non mesuré, pas « aucun sifflet »).</p>{% endif %}
   </section>
   {% endif %}
 
   <section class="report-card" id="fullStatistics">
     <h2>Statistiques complètes du match</h2>
-    {% if not stats_summary %}<p class="evidence-note">Pas encore de codage : le rapport statistique se construit en codant le match ou en important un fichier de stats (étape 2 ci-dessus).</p>{% endif %}
+    {{ unsaved_coding_notice|safe if unsaved_coding_notice else '' }}
+    {% if not stats_summary and box_score %}<p id="boxOnlyNote" class="evidence-note">Pas encore de codage action par action : seule la feuille de totaux ci-dessous est importée. Les statistiques chronologiques (score par période, tirs localisés, supériorités, possessions) se construisent en codant le match ou en important le journal des actions (étape 2 ci-dessus).</p>{% elif not stats_summary and team_sheet %}<p id="teamSheetOnlyNote" class="evidence-note">Pas encore de codage action par action : seul un tableau de totaux par équipe est importé (détaillé dans le rapport statistique{% if team_sheet.checks %}, avec {{ team_sheet.checks }} point{{ 's' if team_sheet.checks > 1 }} à vérifier{% endif %}).</p>{% elif not stats_summary %}<p class="evidence-note">Pas encore de codage : le rapport statistique se construit en codant le match ou en important un fichier de stats (étape 2 ci-dessus).</p>{% endif %}
     {% if stats_summary %}
     <div id="codingSummary">
-      <p><strong>Codage : {{stats_summary.events}} événements</strong> · périodes {{stats_summary.periods|join(", ")}} ·
-        score codé <strong>{{stats_summary.names.A}} {{stats_summary.score.A}} – {{stats_summary.score.B}} {{stats_summary.names.B}}</strong>
-        ({{stats_summary.shots.A}} / {{stats_summary.shots.B}} tirs){% if stats_summary.shootout %} · tirs au but <strong id="shootoutScore">{{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}</strong> (hors score du match){% endif %}.</p>
+      <p><strong>Codage : {{stats_summary.events}} événements{% if stats_summary.shootout_events %} + {{stats_summary.shootout_events}} tir{{ "s" if stats_summary.shootout_events > 1 }} au but{% endif %}</strong> · périodes {{stats_summary.periods|join(", ")}} ·
+        score codé <strong>{{stats_summary.names.A}} {{ stats_summary.score.A if stats_summary.score.A is not none else '?' }} – {{ stats_summary.score.B if stats_summary.score.B is not none else '?' }} {{stats_summary.names.B}}</strong>
+        · <span id="codedShots">tirs {{ stats_summary.shots.A if stats_summary.shots.A is not none else '?' }} – {{ stats_summary.shots.B if stats_summary.shots.B is not none else '?' }}{% if stats_summary.shots.A is none or stats_summary.shots.B is none %} (« ? » : non mesuré{% if stats_summary.score.A is not none and stats_summary.shots.A is none or stats_summary.score.B is not none and stats_summary.shots.B is none %}, seuls les buts sont codés{% endif %}){% endif %}</span>{% if stats_summary.shootout %} · tirs au but <strong id="shootoutScore">{{stats_summary.shootout.A.buts}} – {{stats_summary.shootout.B.buts}}</strong> (hors score du match){% endif %}.</p>
+      {% set rj = stats_summary.last_import_rejected %}{% if rj %}<p id="lastImportRejected" class="notice">Dernier import ({{ rj.at }}) : {{ rj.count }} {{ 'ligne ou fichier rejeté, non compté' if rj.count < 2 else 'lignes ou fichiers rejetés, non comptés' }}{% if rj.shots %}, dont {{ rj.shots }} tir{{ 's' if rj.shots > 1 }} : tirs, réussite au tir et cadrage calculés sans {{ 'lui' if rj.shots < 2 else 'eux' }}{% endif %}{% if rj.changed %} (codage modifié depuis : vérifier si ces lignes ont été recodées){% endif %} — détail dans le <a href="/matches/{{ match.id }}/statistiques">rapport statistique</a>.</p>{% endif %}
+      {% if stats_summary.uncoded_teams %}<p id="uncodedTeams" class="notice">{% for T in stats_summary.uncoded_teams %}{{ stats_summary.names[T] }}{% if not loop.last %} et {% endif %}{% endfor %} : aucune action codée (codage d’une seule équipe) — score, tirs adverses et supériorités non mesurés.</p>{% elif not stats_summary.goals_known %}<p id="goalsUnknown" class="notice">Aucun tir codé : score et buts non mesurés (jamais affichés « 0 – 0 »).</p>{% endif %}
+      {% if stats_summary.missing_periods %}<p id="missingPeriods" class="notice">{{ "Période" if stats_summary.missing_periods|length < 2 else "Périodes" }} {{stats_summary.missing_periods|join(", ")}} sans aucun événement codé : score et statistiques partiels (codage ou fichier incomplet), rien n’est complété automatiquement.</p>{% endif %}
+      {% if timebase_notice %}<p id="youtubeTimebaseNotice" class="notice">{{ timebase_notice }}</p>{% endif %}
       {% if stats_summary.coherence %}<ul id="codingCoherence" class="notice">{% for m in stats_summary.coherence %}<li>{{m}}</li>{% endfor %}</ul>{% endif %}
       {% if stats_summary.score_check %}<p id="scoreCheck" class="{{ 'evidence-note' if stats_summary.score_check.status == 'concordant' else 'notice' }}" data-status="{{stats_summary.score_check.status}}">{{stats_summary.score_check.message}}</p>{% endif %}
-      <p class="evidence-note">Couverture des 12 familles : {{stats_summary.measured}} mesurée(s), {{stats_summary.partial}} partielle(s), {{12 - stats_summary.measured - stats_summary.partial}} non mesurée(s). Une famille non mesurée n’est jamais affichée comme zéro.</p>
+      <p class="evidence-note">Couverture des 12 familles : {{stats_summary.measured}} {{ 'mesurée' if stats_summary.measured < 2 else 'mesurées' }}, {{stats_summary.partial}} {{ 'partielle' if stats_summary.partial < 2 else 'partielles' }}, {% set nm = 12 - stats_summary.measured - stats_summary.partial %}{{ nm }} {{ 'non mesurée' if nm < 2 else 'non mesurées' }}. Une famille non mesurée n’est jamais affichée comme zéro.</p>
       <details id="familiesCoverage"><summary>Détail des 12 familles</summary>
       <table class="metric-table"><thead><tr><th>Famille</th><th>Statut</th><th>Pour compléter</th></tr></thead><tbody>
       {% for r in stats_summary.coverage %}<tr><td>{{r.famille}}</td><td>{{r.statut}}</td><td>{% if r.statut != "Mesuré" %}{{r.prerequis}}{% endif %}</td></tr>{% endfor %}
@@ -114,22 +163,23 @@
       {% set has_video = match.video_path or match.video_url %}
       <details id="codedTimeline"><summary>Chronologie codée ({{stats_summary.timeline|length}}{% if stats_summary.timeline_truncated %} premiers{% endif %} événements)</summary>
         <table class="metric-table"><thead><tr><th>Période</th><th>Chrono</th><th>Équipe</th><th>Joueur·se</th><th>Action</th><th>Issue</th><th>Situation</th><th>Vidéo</th></tr></thead><tbody>
-        {% for e in stats_summary.timeline %}<tr><td>{{e.periode}}</td><td>{{e.chrono}}</td><td>{{stats_summary.names[e.equipe]}}</td><td>{{e.joueur or "—"}}</td><td>{{e.type}}</td><td>{{e.issue or "—"}}</td><td>{{e.situation or "jeu placé"}}</td><td>{% if e.video_s is not none and has_video %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(e.video_s)}}">▶ {{"%02d:%02d"|format((e.video_s//60)|int,(e.video_s%60)|int)}}</a>{% else %}—{% endif %}</td></tr>{% endfor %}
+        {% for e in stats_summary.timeline %}<tr><td>{{e.periode}}</td><td>{{e.chrono}}</td><td>{{stats_summary.names[e.equipe]}}</td><td>{{e.joueur or "—"}}{% if e.joueur and e.nom %} · {{e.nom}}{% endif %}{% if e.type == "tir" and e.gardienne %} <small>(gardienne #{{e.gardienne}}{% if e.nom_gardienne %} {{e.nom_gardienne}}{% endif %})</small>{% endif %}</td><td>{{e.type_label or e.type}}</td><td>{{e.issue_label or e.issue or "—"}}</td>{# P2-245 : « Jeu placé (6c6) » seulement pour un tir / une possession (situation non saisie = jeu placé) ou une situation codée ; une exclusion ou une perte sans situation codée = « — ». #}<td>{% if e.situation or e.type in ("tir", "possession") %}{{e.situation_label or e.situation or "jeu placé"}}{% else %}—{% endif %}</td><td>{% if e.video_s is not none and has_video %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(e.video_s)}}">▶ {{vclock(e.video_s)}}</a>{% else %}—{% endif %}{% if e.video_part %}<br><small class="video-part">{{e.video_part.kind or "fichier"}} {{e.video_part.index}} · {{vclock(e.video_part.local_second)}}</small>{% endif %}</td></tr>{% endfor %}
         </tbody></table>
         <p class="evidence-note">Chrono = temps restant dans la période (tableau d’affichage). Le lien vidéo n’apparaît que si l’instant vidéo (video_s) a été codé.</p>
       </details>
     </div>
     {% endif %}
     {% if unified_timeline and unified_timeline.total %}
-    {% set ut = unified_timeline %}
-    <details id="unifiedTimeline"{% if ut.sources > 1 %} open{% endif %}><summary>Chronologie unifiée : {{ut.total}} lignes ({{ut.counts["codé"]}} codées · {{ut.counts["vérifié"]}} vérifiées · {{ut.counts["candidat à vérifier"]}} candidats à vérifier){% if ut.truncated %} — {{ut.rows|length}} premières affichées{% endif %}</summary>
-      <table class="metric-table"><thead><tr><th>Vidéo</th><th>Source</th><th>Action</th><th>Équipe</th><th>Qui</th><th>Temps de jeu</th><th>Détail</th></tr></thead><tbody>
-      {% for r in ut.rows %}<tr data-source="{{r.source}}"><td>{% if r.video_time and (match.video_path or match.video_url) %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(r.second)}}">▶ {{r.video_time}}</a>{% else %}{{r.video_time or "—"}}{% endif %}</td><td>{% if r.source == "candidat à vérifier" %}<span class="notice">{{r.source}}</span>{% else %}{{r.source}}{% endif %}</td><td>{{r.action}}</td><td>{{r.team or "—"}}</td><td>{{r.who or "—"}}</td><td>{{r.match_time or "—"}}</td><td>{{r.detail}}{% if r.url %} <a href="{{r.url}}">clip</a>{% endif %}</td></tr>{% endfor %}
+    {% set ut = unified_timeline %}{% set ut_novideo = (ut.untimed or 0) >= ut.total %}{# P3-85 #}
+    <details id="unifiedTimeline"{% if ut.sources > 1 %} open{% endif %}><summary>Chronologie unifiée : {{ut.total}} {{ pl(ut.total, 'ligne', 'lignes') }} ({{ut.counts["codé"]}} {{ pl(ut.counts["codé"], "codée", "codées") }} · {{ut.counts["vérifié"]}} {{ pl(ut.counts["vérifié"], "vérifiée", "vérifiées") }} · {{ut.counts["candidat à vérifier"]}} {{ pl(ut.counts["candidat à vérifier"], "candidat", "candidats") }} à vérifier){% if ut.truncated %} — {{ut.rows|length}} premières affichées{% endif %}</summary>
+      <table class="metric-table"><thead><tr>{% if not ut_novideo %}<th>Vidéo</th>{% endif %}<th>Source</th><th>Action</th><th>Équipe</th><th>Qui</th><th>Temps de jeu</th><th>Détail</th></tr></thead><tbody>
+      {% for r in ut.rows %}<tr data-source="{{r.source}}">{% if not ut_novideo %}<td>{% if r.video_time and (match.video_path or match.video_url) %}<a href="{{video_prefix or ('/matches/%d#t=' % match.id)}}{{'%.1f'|format(r.second)}}">▶ {{r.video_time}}</a>{% else %}{{r.video_time or "—"}}{% endif %}{% if r.video_part %}<br><small class="video-part">{{r.video_part.kind or "fichier"}} {{r.video_part.index}} · {{vclock(r.video_part.local_second)}}</small>{% endif %}</td>{% endif %}<td>{% if r.source == "candidat à vérifier" %}<span class="notice">{{r.source}}</span>{% else %}{{r.source}}{% endif %}</td><td>{{r.action_label or r.action}}</td><td>{{r.team or "—"}}</td><td>{{r.who or "—"}}</td><td>{{r.match_time or "—"}}</td><td>{{r.detail}}{% if r.url %} <a href="{{r.url}}">clip</a>{% endif %}</td></tr>{% endfor %}
       </tbody></table>
-      <p class="evidence-note">Triée par instant vidéo ; {{ut.untimed}} ligne(s) sans instant vidéo à la fin. Les sources ne sont jamais fusionnées automatiquement : un candidat proche d’un événement codé reste une ligne séparée, à confirmer. Les candidats (détections automatiques) ne sont pas des statistiques validées.</p>
+      <p class="evidence-note" id="unifiedTimelineOrder">{% if ut_novideo %}Aucune ligne n’a d’instant vidéo : ordre du match (période, chrono).{% else %}Triée par instant vidéo ; {{ut.untimed}} {{ 'ligne' if (ut.untimed or 0) < 2 else 'lignes' }} sans instant vidéo à la fin.{% endif %} Les sources ne sont jamais fusionnées automatiquement : un candidat proche d’un événement codé reste une ligne séparée, à confirmer. Les candidats (détections automatiques) ne sont pas des statistiques validées.</p>
     </details>
     {% endif %}
-    {% if box_score %}<p id="boxScoreSummary" class="evidence-note">Feuille de totaux importée : {{box_score.players}} joueuse(s){% if box_score.goals.A is not none and box_score.goals.B is not none %}, buts {{box_score.goals.A}} – {{box_score.goals.B}}{% endif %} (totaux sans chronologie, détail et écarts avec le codage dans le rapport statistique).</p>{% endif %}
+    {% if stats_summary and team_sheet %}<p id="teamSheetWithCoding" class="{{ 'notice' if (stats_summary.score.A, stats_summary.score.B) != (team_sheet.goals.A, team_sheet.goals.B) else 'evidence-note' }}">Tableau de totaux par équipe importé : score {{ team_sheet.goals.A }} – {{ team_sheet.goals.B }} (tel qu’importé{% if (stats_summary.score.A, stats_summary.score.B) != (team_sheet.goals.A, team_sheet.goals.B) %}, différent du score codé : but manquant, en trop ou mal attribué ?{% endif %}) — ses indicateurs sont comparés aux actions codées dans le <a href="/matches/{{match.id}}/statistiques#tableauEquipes">rapport statistique</a> ; les statistiques restent calculées à partir des actions.</p>{% endif %}
+    {% if box_score %}<p id="boxScoreSummary" class="evidence-note">Feuille de totaux importée : {{box_score.players}} {{ 'joueuse' if (box_score.players or 0) < 2 else 'joueuses' }}{% if box_score.goals.A is not none and box_score.goals.B is not none %}, buts {{box_score.goals.A}} – {{box_score.goals.B}}{% endif %} (totaux sans chronologie, détail et écarts avec le codage dans le rapport statistique).</p>{% if box_score.score_check %}<p id="boxScoreCheck" class="{{ 'evidence-note' if box_score.score_check.status == 'concordant' else 'notice' }}" data-status="{{box_score.score_check.status}}">{{box_score.score_check.message}}</p>{% endif %}{% endif %}
     <div class="actions">
       <a class="btn" href="/matches/{{match.id}}/statistiques">Rapport statistique complet</a>
     </div>
@@ -154,7 +204,7 @@
            data-enrichment="{{capture_progress.enrichment_status}}" data-clips="{{capture_progress.media_clips}}"
            data-actions-revision="{{capture_progress.actions.revision if capture_progress.actions is defined else ''}}">
     <h2>Le rapport se complète</h2>
-    <p data-progress-label>Consolidation des lectures et préparation des extraits vidéo… {{capture_progress.media_clips}} extrait(s) disponible(s).</p>
+    <p data-progress-label>{% if capture_progress.workflow_message %}{{ capture_progress.workflow_message }}{% else %}Consolidation des lectures et préparation des extraits vidéo… {{ capture_progress.media_clips }} {{ 'extrait disponible' if (capture_progress.media_clips or 0) < 2 else 'extraits disponibles' }}.{% endif %}</p>
     <p class="evidence-note">Les nouvelles données apparaissent automatiquement. Une vidéo en cours de lecture ne sera pas interrompue.</p>
   </section>
   <script src="/static/report-progress.js" defer></script>
@@ -170,8 +220,11 @@
   </section>
   {% endif %}
   {% set has_auto = vision.available or automatic.candidates or snapshot.verified_events or sequences %}
-  <details class="tech-details" id="videoAnalysisDetails"{% if has_auto %} open{% endif %}>
-    <summary><b>Analyse vidéo automatique</b> <small>{% if has_auto %}lecture du tableau, candidats IA, extraits — à vérifier{% else %}pas encore de données (importe ou capture la vidéo){% endif %}</small></summary>
+  <details class="tech-details" id="videoAnalysisDetails"{% if has_auto or (match.video_path and match.status == "analysis_failed") %} open{% endif %}>
+    <summary><b>Analyse vidéo automatique</b> <small>{% if has_auto %}lecture du tableau, candidats IA, extraits — à vérifier{% elif parts_pending and match.status != "analysis_failed" %}en attente : assemblage des fichiers vidéo en cours{% elif match.video_path and match.status == "analysis_failed" %}<span id="videoAnalysisFailedHint">échec de l’analyse de la vidéo importée (détail ci-dessous)</span>{% else %}pas encore de données (importe ou capture la vidéo){% endif %}</small></summary>
+  {# P2-217 : match sans aucune vidéo (fichiers de stats seuls) : avant, « La fin du traitement… », « reconnaissance des
+     actions non activée », lectures du score, mesures physiques… alors qu'aucun traitement vidéo n'a eu lieu. #}
+  {% if has_auto or match.video_path or match.video_url %}
   {% include "analysis_scoreboard_evidence.html" %}
   {% include "analysis_all_measurements.html" %}
   <div class="report-grid">
@@ -179,7 +232,7 @@
       <h2>État de l’analyse</h2>
       {% if vision.available %}
         <p><strong>Pré-analyse visuelle disponible — analyse sportive partielle</strong></p>
-        <p>{{vision.sample_count}} images analysées · {{"%.1f"|format(vision.duration_seconds or 0)}} s de capture décodable · confiance {{vision.confidence or "non renseignée"}}.</p>
+        <p>{{vision.sample_count}} images analysées · {{ dec(vision.duration_seconds or 0) }} s de capture décodable · {{ confidence_label_fr(vision.confidence) if vision.confidence else "confiance non renseignée" }}.</p>
       {% elif match.status in ["browser_capture_running","browser_capture_finalizing"] %}
         <p><strong>Consolidation en cours…</strong></p>
         <p class="evidence-note">La Vision finale n’est pas encore publiée ; AquaMetric attend sa persistance avant d’afficher des résultats.</p>
@@ -192,12 +245,16 @@
 
     <section class="report-card">
       <h2>Couverture vérifiée</h2>
-      <p><strong>{{snapshot.verified_events|length}}</strong> événements confirmés · <strong>{{automatic.candidates|length}}</strong> candidats automatiques · <strong>{{vision.sample_count or 0}}</strong> échantillons Vision.</p>
+      <p><strong>{{snapshot.verified_events|length}}</strong> {{ pl(snapshot.verified_events|length, 'événement confirmé', 'événements confirmés') }} · <strong>{{automatic.candidates|length}}</strong> {{ pl(automatic.candidates|length, 'candidat automatique', 'candidats automatiques') }} · <strong>{{vision.sample_count or 0}}</strong> {{ pl(vision.sample_count or 0, 'échantillon', 'échantillons') }} Vision.</p>
       <p class="evidence-note">Un candidat IA n’est pas affiché comme un fait. Un KPI non prouvé reste « — · non mesuré ».</p>
     </section>
 
     <section class="report-card section-wide">
       <h2>Statistiques sportives vérifiées</h2>
+      {# P2-243 : codage présent, aucun événement confirmé — renvoi aux statistiques codées au lieu d’une colonne de « non mesuré ». #}
+      {% if stats_summary and not snapshot.verified_events %}
+      <p id="noConfirmedStats">Aucun événement confirmé sur la vidéo n’est enregistré : aucune statistique vérifiée à afficher. Les chiffres du match viennent du <a href="#codingSummary">codage / des fichiers de stats importés</a> (<a href="/matches/{{match.id}}/statistiques">rapport statistique</a>) — saisis par l’utilisateur, ils ne sont pas présentés comme vérifiés.</p>
+      {% else %}
       <table class="metric-table">
         <thead><tr><th>Mesure</th><th>{{match.team.name}}</th><th>{{match.opponent}}</th></tr></thead>
         <tbody>
@@ -210,6 +267,7 @@
         {% endfor %}
         </tbody>
       </table>
+      {% endif %}
       <p class="evidence-note">Ces nombres proviennent uniquement d’événements déjà promus comme vérifiés. Ils ne prétendent pas être des totaux complets si la couverture du match ne le permet pas.</p>
     </section>
 
@@ -218,7 +276,7 @@
       {% if period_rows %}
         <div class="periods">
         {% for p in period_rows %}
-          <div class="period-pill"><b>{{p.label}}</b><br><small>{% if p.start is not none %}{{"%.1f"|format(p.start)}} s{% else %}début —{% endif %} → {% if p.end is not none %}{{"%.1f"|format(p.end)}} s{% else %}fin —{% endif %} · {{p.confidence}}</small></div>
+          <div class="period-pill"><b>{{p.label}}</b><br><small>{% if p.start is not none %}{{ dec(p.start) }} s{% else %}début —{% endif %} → {% if p.end is not none %}{{ dec(p.end) }} s{% else %}fin —{% endif %} · {{ confidence_label_fr(p.confidence) }}</small></div>
         {% endfor %}
         </div>
       {% else %}<p class="unmeasured">— · aucune période suffisamment détectée</p>{% endif %}
@@ -228,7 +286,7 @@
       <h2>Score / scoreboard</h2>
       {% set obs = automatic.observations or [] %}
       {% if obs %}
-        <p><strong>{{obs|length}} observation(s) OCR</strong></p>
+        <p><strong>{{obs|length}} {{ 'observation' if obs|length < 2 else 'observations' }} OCR</strong></p>
         <p class="evidence-note">Les lectures OCR ci-dessous restent des observations/candidats tant qu’elles ne sont pas suffisamment cohérentes pour être vérifiées.</p>
       {% else %}
         <p class="unmeasured">— · score non vérifié</p>
@@ -241,8 +299,8 @@
         <div class="event-list">
           {% for e in snapshot.verified_events %}
           <div class="event-row">
-            <b>{{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</b>
-            <div><strong>{{e.event_type|replace("_"," ")|title}}</strong>{% if e.player %} · {{e.player}}{% endif %}{% if e.note %}<div class="evidence-note">{{e.note}}</div>{% endif %}</div>
+            <b>{{vclock(e.second)}}</b>
+            <div><strong>{{ event_label(e.event_type) }}</strong>{% if e.player %} · {{e.player}}{% endif %}{% if e.note %}<div class="evidence-note">{{e.note}}</div>{% endif %}</div>
             <span class="confidence">{{e.confidence or ""}} · {{e.source or ""}}</span>
           </div>
           {% endfor %}
@@ -255,9 +313,10 @@
       {% if automatic.candidates %}
         {% for c in automatic.candidates[:30] %}
         <div class="candidate">
-          <strong>{{"%02d:%02d"|format((c.second//60)|int,(c.second%60)|int)}} · {{c.event_type|replace("_"," ")|title}}</strong>
+          <strong>{{vclock(c.second)}} · {{ event_label(c.event_type) }}</strong>{% if c.side_team %} · <span class="side-team">côté de {{ c.side_team }} (nom lu sur le bandeau)</span>{% endif %}
           {% if c.partie %}<div class="confidence candidate-part">Partie YouTube {{c.partie}} (instant dans la chronologie du match){% if video_prefix %} · <a href="{{video_prefix}}{{'%.1f'|format(c.second)}}">revoir</a>{% endif %} · candidat à vérifier</div>{% endif %}
-          <div>{{c.summary}}</div><div class="confidence">Confiance : {{c.confidence_label}} · {{"%.2f"|format(c.confidence or 0)}}</div>
+          {% if c.video_part %}<div class="confidence video-part">Fichier {{c.video_part.index}}{% if c.video_part.name %} ({{c.video_part.name}}){% endif %} · {{vclock(c.video_part.local_second)}} dans ce fichier</div>{% endif %}
+          <div>{{c.summary}}</div><div class="confidence">Confiance : {{ confidence_label_fr(c.confidence_label) }} · {% if c.confidence is not none %}{{ dec(c.confidence, 2) }}{% else %}score non renseigné{% endif %}</div>
         </div>
         {% endfor %}
         {% if automatic.candidates|length > 30 %}<p class="evidence-note" id="candidatesTruncated">30 premiers candidats affichés sur {{automatic.candidates|length}} — liste complète dans l’export (.zip, <code>04_sequences/auto_candidates.csv</code>).</p>{% endif %}
@@ -269,27 +328,30 @@
       <p class="evidence-note">Aucun nom ni numéro fourni manuellement n’est imposé au moteur. Les identités doivent venir de preuves visuelles. Si un numéro de bonnet ou une identité n’est pas suffisamment lisible : <b>indéterminé</b>.</p>
       {% set named = snapshot.verified_events|selectattr("player")|list %}
       {% if named %}
-        {% for e in named[:20] %}<div class="candidate">{{e.player}} · {{e.event_type|replace("_"," ")}} · {{"%02d:%02d"|format((e.second//60)|int,(e.second%60)|int)}}</div>{% endfor %}
+        {% for e in named[:20] %}<div class="candidate">{{e.player}} · {{ event_label(e.event_type) }} · {{vclock(e.second)}}</div>{% endfor %}
         {% if named|length > 20 %}<p class="evidence-note">20 premières actions attribuées affichées sur {{named|length}} (voir la chronologie vérifiée).</p>{% endif %}
       {% else %}<p class="unmeasured">— · aucune identité individuelle suffisamment vérifiée</p>{% endif %}
     </section>
 
     <section class="report-card section-wide" id="sequences">
       <h2>Extraits vidéo et séquences détaillées</h2>
+      {% if disk_note %}<p class="evidence-note" id="diskFullNote" role="alert">{{ disk_note }}</p>{% endif %}
+      {% if media_preparing %}<p class="evidence-note" role="status">Extraits vidéo et images en cours de préparation sur le serveur : rechargez cette page dans quelques minutes pour les voir.</p>{% endif %}
       {% if capture_progress.retry_available and capture_progress.media_status != 'complete' %}
       <form action="/matches/{{match.id}}/analysis/captured-clips" method="post"><button class="btn" type="submit">Relancer les extraits de la capture</button></form>
       {% endif %}
       {% if sequences %}
-        <p><strong>{{sequence_summary.downloadable_clips}}</strong> extrait(s) vidéo disponible(s) · {{sequences|length}} séquence(s) indexée(s).</p>
+        <p><strong>{{sequence_summary.downloadable_clips}}</strong> {{ 'extrait vidéo disponible' if (sequence_summary.downloadable_clips or 0) < 2 else 'extraits vidéo disponibles' }} · {{sequences|length}} {{ 'séquence indexée' if sequences|length < 2 else 'séquences indexées' }}.</p>
         <div class="report-grid">
         {% for s in sequences %}
         <article class="candidate" id="sequence-{{loop.index}}">
-          <strong>{{"%02d:%02d"|format((s.second//60)|int,(s.second%60)|int)}} · {{s.title}}</strong>
+          <strong>{{vclock(s.second)}} · {{s.title}}</strong>
+          {% if s.video_part %}<div class="confidence video-part">Fichier {{s.video_part.index}}{% if s.video_part.name %} ({{s.video_part.name}}){% endif %} · {{vclock(s.video_part.local_second)}} dans ce fichier{% if s.video_part.spans_to %} · la fenêtre se poursuit dans le fichier {{s.video_part.spans_to}}{% endif %}</div>{% endif %}
           <p>{{s.summary}}</p>
-          <p class="confidence">{{'Événement confirmé' if s.kind == 'verified' else 'Séquence à vérifier'}} · confiance {{"%.0f"|format((s.confidence or 0)*100)}} % · {{"%.1f"|format(s.start_second)}}–{{"%.1f"|format(s.end_second)}} s</p>
+          <p class="confidence">{{'Événement confirmé' if s.kind == 'verified' else 'Séquence à vérifier'}} · confiance {% if s.confidence is not none %}{{"%.0f"|format(s.confidence*100)}} %{% else %}non renseignée{% endif %} · {{ dec(s.start_second) }}–{{ dec(s.end_second) }} s</p>
           {% if s.clip_url %}
             <video class="video-frame" controls playsinline preload="none" src="{{s.clip_url}}" {% if s.screenshot_urls %}poster="{{s.screenshot_urls[0]}}"{% endif %} aria-label="{{s.title}}"></video>
-            {% if s.clip_note %}<p class="evidence-note">{{s.clip_note}}</p>{% endif %}
+            {% if s.clip_note and s.clip_note != s.summary %}<p class="evidence-note">{{s.clip_note}}</p>{% endif %}
             <a class="btn secondary" href="/matches/{{match.id}}/evidence/{{s.clip_id}}/download">Télécharger cet extrait MP4</a>
           {% else %}
             {% if s.screenshot_urls %}<img class="video-frame" loading="lazy" src="{{s.screenshot_urls[0]}}" alt="Image de la séquence à {{s.second}} secondes">{% endif %}
@@ -309,6 +371,15 @@
     </section>
     {% endif %}
   </div>
+  {% else %}
+  {% if parts_pending and match.status == "analysis_failed" %}
+  <p class="evidence-note" id="noVideoAnalysis">Fichiers vidéo non assemblés (étape 1) : aucune analyse vidéo automatique n’a pu être faite. Les statistiques viennent du codage / des fichiers importés (étape 2).</p>
+  {% else %}
+  <p class="evidence-note" id="noVideoAnalysis">Aucune vidéo pour ce match : aucune analyse vidéo automatique (lecture du tableau de score, actions candidates, extraits) n’a été faite. Les statistiques viennent du codage / des fichiers importés (étape 2) ; importer la vidéo à l’étape 1 ajoute l’analyse vidéo et le suivi.</p>
+  {% endif %}
+  {% endif %}
   </details>
 </div>
+<script src="/static/upload-size-check.js" defer></script>
+<script src="/static/resumable-upload.js" defer></script>
 {% endblock %}

@@ -6,16 +6,53 @@ instant n'est inventé). Comparés au codage événementiel quand il existe : le
 « à vérifier », rien n'est corrigé automatiquement.
 """
 import csv
+from collections import Counter
 import io
+import math
+import re
 from html import escape as E
 
+from analytics.app_bridge import person_key, sniff_delimiter
+from analytics.csv_safe import is_missing_cell, unsafe_cell
+from analytics.events import cap_ref
+from analytics.rounding import half_up
+
 # Colonnes reconnues (clé normalisée -> statistique). Valeurs : entiers ≥ 0.
-STATS = ['buts', 'tirs', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
-         'arrets', 'interceptions', 'contres', 'pertes', 'sprints', 'minutes']
-LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
-          'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus',
+STATS = ['buts', 'tirs', 'tirs_cadres', 'buts_sup', 'tirs_sup', 'buts_pen', 'tirs_pen', 'buts_ca', 'tirs_ca', 'passes_dec', 'exclusions', 'excl_provoquees', 'penalties_concedes', 'penalties_obtenus',
+         'fautes_ord', 'fautes_perso', 'arrets', 'buts_encaisses', 'interceptions', 'contres', 'pertes', 'sprints', 'duels', 'duels_gagnes', 'relances', 'relances_reussies', 'passes_tot', 'passes_reussies', 'passes_recues', 'minutes']
+LABELS = {'buts': 'Buts', 'tirs': 'Tirs', 'tirs_cadres': 'Tirs cadrés', 'buts_encaisses': 'Buts encaissés', 'buts_sup': 'Buts sup.', 'tirs_sup': 'Tirs sup.', 'buts_pen': 'Buts pen.',
+          'tirs_pen': 'Tirs pen.', 'buts_ca': 'Buts c-a.', 'tirs_ca': 'Tirs c-a.', 'passes_dec': 'Passes déc.', 'exclusions': 'Excl. com.',
+          'excl_provoquees': 'Excl. prov.', 'penalties_concedes': 'Pen. concédés', 'penalties_obtenus': 'Pen. obtenus', 'fautes_ord': 'Fautes ord.', 'fautes_perso': 'Fautes perso.',
           'arrets': 'Arrêts', 'interceptions': 'Interc.', 'contres': 'Contres', 'pertes': 'Pertes',
-          'sprints': 'Sprints', 'minutes': 'Min'}
+          'sprints': 'Sprints', 'duels': 'Duels', 'duels_gagnes': 'Duels gagnés', 'relances': 'Relances',
+          'relances_reussies': 'Relances réussies', 'passes_tot': 'Passes', 'passes_reussies': 'Passes réussies',
+          'passes_recues': 'Passes reçues', 'minutes': 'Min', 'plus_moins': '+/-',
+          **{f'fautes_perso_p{p}': f'F. perso. P{p}' if p <= 4 else f'F. perso. prol. {p - 4}' for p in range(1, 7)}}
+# P2-504 : +/- par joueuse (export de l'appli « plus_moins », « +/- », « Plus/Minus »). Entier SIGNÉ, propre à la
+# joueuse : jamais additionné en total d'équipe, jamais comparé d'équipe à équipe ni au codage (hors `STATS`).
+SIGNED = ['plus_moins']
+# P2-515 : fautes personnelles PAR PÉRIODE de la joueuse (export de l'appli « fautes_perso_p1 »… P5/P6 = prolongations) :
+# propres à la joueuse (hors STATS : pas de total d'équipe, ni comparatif, ni comparaison au codage).
+FOUL_PERIODS = [f'fautes_perso_p{p}' for p in range(1, 7)]
+ROW_STATS = STATS + FOUL_PERIODS + SIGNED
+FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supériorité', 'buts_pen': 'Buts sur penalty',
+               'tirs_pen': 'Penalties tirés', 'buts_ca': 'Buts en contre-attaque', 'tirs_ca': 'Tirs en contre-attaque',
+               'passes_dec': 'Passes décisives', 'exclusions': 'Exclusions commises',
+               'excl_provoquees': 'Exclusions provoquées', 'penalties_concedes': 'Penalties concédés',
+               'penalties_obtenus': 'Penalties obtenus', 'fautes_ord': 'Fautes ordinaires', 'fautes_perso': 'Fautes personnelles', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
+               'interceptions': 'Interceptions',
+               'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
+_SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
+             'buts encaissés': 'but encaissé', 'duels': 'duel', 'duels gagnés': 'duel gagné',
+             'relances': 'relance', 'relances réussies': 'relance réussie', 'passes': 'passe',
+             'passes réussies': 'passe réussie', 'passes reçues': 'passe reçue'}
+
+
+def _nb(n, label):
+    """« 1 but », « 2 buts », « 0 exclusion » (P3-20 : avant « 1 but(s) », « 1 buts ») ; abréviations inchangées."""
+    return f"{n} {_SINGULAR[label] if label in _SINGULAR and abs(n) < 2 else label}"
+
+
 SYNONYMS = {
     'team': 'equipe', 'club': 'equipe', 'pays': 'equipe', 'country': 'equipe',
     'bonnet': 'joueur', 'cap': 'joueur', 'numero': 'joueur', 'no': 'joueur', 'num': 'joueur', 'n': 'joueur', 'player': 'joueur',
@@ -32,53 +69,553 @@ SYNONYMS = {
     'st': 'interceptions', 'blocks': 'contres', 'contre': 'contres', 'bl': 'contres', 'turnovers': 'pertes',
     'perte': 'pertes', 'to': 'pertes', 'sprints_gagnes': 'sprints', 'swim_offs': 'sprints', 'sp': 'sprints',
     'min': 'minutes', 'mins': 'minutes', 'temps_de_jeu': 'minutes',
+    # P2-114 : en-têtes français longs de feuilles de club (avant : colonnes listées « non lues », pertes perdues).
+    # « Exclusions subies » (subie = commise ou provoquée ?) et « ballons récupérés » (interceptions ?) restent non lus.
+    'pertes_de_balle': 'pertes', 'perte_de_balle': 'pertes', 'balles_perdues': 'pertes', 'ballons_perdus': 'pertes',
+    'penalties_provoques': 'penalties_obtenus', 'penaltys_provoques': 'penalties_obtenus',
+    'penalty_provoque': 'penalties_obtenus', 'penaltys_obtenus': 'penalties_obtenus',
+    'penaltys_concedes': 'penalties_concedes', 'buts_marques': 'buts', 'tirs_tentes': 'tirs',
+    'arrets_gardienne': 'arrets', 'arrets_gardien': 'arrets', 'temps_joue': 'minutes', 'minutes_jouees': 'minutes',
+    # P2-116 : en-têtes anglais longs (feuilles US / club). « Kickouts », « Ejections » seuls (commises ou provoquées
+    # selon les outils), « Blocked shots » (contres faits ou tirs contrés ?) et « Offensive fouls » restent non lus.
+    'penalties_drawn': 'penalties_obtenus', 'penalty_drawn': 'penalties_obtenus', 'penalties_earned': 'penalties_obtenus',
+    'earned_penalties': 'penalties_obtenus', 'penalties_won': 'penalties_obtenus',
+    'exclusions_drawn': 'excl_provoquees', 'exclusions_earned': 'excl_provoquees', 'earned_exclusions': 'excl_provoquees',
+    'kickouts_drawn': 'excl_provoquees', 'kick_outs_drawn': 'excl_provoquees', 'ejections_drawn': 'excl_provoquees',
+    'ejections_earned': 'excl_provoquees', 'exclusions_won': 'excl_provoquees',
+    'sprints_won': 'sprints', 'sprint_won': 'sprints', 'swim_offs_won': 'sprints', 'swimoffs_won': 'sprints',
+    'lost_balls': 'pertes', 'ball_losses': 'pertes', 'balls_lost': 'pertes', 'ball_lost': 'pertes',
+    'time_played': 'minutes', 'minutes_played': 'minutes', 'playing_time': 'minutes',
+    'saves_made': 'arrets', 'field_blocks': 'contres', 'shot_blocks': 'contres',
+    # P2-466 : en-têtes de NOM longs (feuille refusée en bloc avant : aucune colonne joueuse reconnue)
+    'nom_de_la_joueuse': 'nom', 'nom_du_joueur': 'nom', 'nom_de_joueuse': 'nom', 'nom_de_joueur': 'nom',
+    'nom_et_prenom': 'nom', 'nom_prenom': 'nom', 'prenom_nom': 'nom', 'prenom_et_nom': 'nom', 'nom_complet': 'nom',
+    'player_name': 'nom', 'name_of_player': 'nom', 'full_name': 'nom', 'athlete': 'nom', 'athlete_name': 'nom',
+    'spielername': 'nom', 'spielerinname': 'nom', 'nombre_y_apellidos': 'nom', 'nombre_jugadora': 'nom',
+    'nombre_jugador': 'nom', 'nome_e_cognome': 'nom', 'nome_giocatrice': 'nom', 'nome_giocatore': 'nom',
+    'ime_i_prezime': 'nom', 'ime_igraca': 'nom', 'ime_igracice': 'nom', 'jatekos_neve': 'nom', 'naam_speler': 'nom',
+    'naam_speelster': 'nom',
+    # P2-468 : mêmes en-têtes composés que le journal d'actions
+    'nom_prenoms': 'nom', 'nombre_apellidos': 'nom', 'apellidos': 'nom', 'player_s_name': 'nom', "player's_name": 'nom',
+    'players_name': 'nom', 'joueuse_(nom)': 'nom', 'joueur_(nom)': 'nom', 'player_(name)': 'nom',
+    'name_(player)': 'nom', 'nom_(joueuse)': 'nom', 'nom_(joueur)': 'nom', 'first_and_last_name': 'nom',
+    'last_name_first_name': 'nom', 'nome_atleta': 'nom', 'nombre_completo': 'nom', 'nome_completo': 'nom',
 }
-TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total'}
+# P2-329 : en-têtes de feuilles de TOTAUX des pays majeurs du water-polo (allemand, hongrois, croate/serbe latin et
+# cyrillique translittéré, néerlandais, espagnol, italien, russe, grec), comme P2-327/328 pour les journaux
+# d'événements : avant, ces feuilles étaient refusées en bloc (aucune colonne « buts » reconnue). Uniquement des
+# équivalences sans ambiguïté, ajoutées par setdefault (aucune entrée existante remplacée). Restent non lus : « Tor »
+# seul (but ou cage ?), « Passes » / « Передачи » / « Pase » (toutes passes ou décisives ?), « penalty » dans ces
+# langues (tiré, obtenu ou concédé ?), « Zeit » / « Idő » / « Vrijeme » / « Время » (temps de jeu ou instant ?).
+_P2_329_SYNONYMS = {
+    # allemand
+    'mannschaft': 'equipe', 'spieler': 'joueur', 'spielerin': 'joueur', 'nr': 'joueur', 'nummer': 'joueur',
+    'tore': 'buts', 'wurfe': 'tirs', 'torwurfe': 'tirs', 'schusse': 'tirs', 'hinausstellungen': 'exclusions',
+    'paraden': 'arrets', 'ballverluste': 'pertes', 'spielzeit': 'minutes', 'vorlagen': 'passes_dec',
+    # hongrois
+    'csapat': 'equipe', 'jatekos': 'joueur', 'sapkaszam': 'joueur', 'nev': 'nom', 'golok': 'buts',
+    'lovesek': 'tirs', 'kiallitasok': 'exclusions', 'vedesek': 'arrets', 'labdavesztesek': 'pertes',
+    'jatekido': 'minutes', 'golpasszok': 'passes_dec',
+    # croate / serbe (latin, et cyrillique translittéré par analytics/translit.py)
+    'ekipa': 'equipe', 'momcad': 'equipe', 'igrac': 'joueur', 'igracica': 'joueur', 'broj': 'joueur', 'ime': 'nom',
+    'golovi': 'buts', 'pogoci': 'buts', 'sutevi': 'tirs', 'udarci': 'tirs', 'iskljucenja': 'exclusions',
+    'obrane': 'arrets', 'odbrane': 'arrets', 'izgubljene_lopte': 'pertes', 'asistencije': 'passes_dec',
+    'minute': 'minutes', 'minuta': 'minutes',
+    # néerlandais
+    'ploeg': 'equipe', 'speler': 'joueur', 'speelster': 'joueur', 'naam': 'nom', 'doelpunten': 'buts',
+    'schoten': 'tirs', 'uitsluitingen': 'exclusions', 'reddingen': 'arrets', 'balverlies': 'pertes',
+    'speeltijd': 'minutes',
+    # espagnol
+    'equipo': 'equipe', 'jugador': 'joueur', 'jugadora': 'joueur', 'gorro': 'joueur', 'dorsal': 'joueur',
+    'nombre': 'nom', 'goles': 'buts', 'tiros': 'tirs', 'lanzamientos': 'tirs', 'expulsiones': 'exclusions',
+    'paradas': 'arrets', 'asistencias': 'passes_dec', 'perdidas': 'pertes', 'minutos': 'minutes',
+    # italien
+    'squadra': 'equipe', 'giocatore': 'joueur', 'giocatrice': 'joueur', 'calottina': 'joueur', 'calotta': 'joueur',
+    'nome': 'nom', 'reti': 'buts', 'tiri': 'tirs', 'espulsioni': 'exclusions', 'parate': 'arrets',
+    'palle_perse': 'pertes', 'minuti': 'minutes',
+    # russe (translittéré)
+    'komanda': 'equipe', 'igrok': 'joueur', 'nomer': 'joueur', 'imja': 'nom', 'fio': 'nom', 'goly': 'buts',
+    'broski': 'tirs', 'udalenija': 'exclusions', 'sejvy': 'arrets', 'poteri': 'pertes',
+    'golevye_peredaci': 'passes_dec', 'perehvaty': 'interceptions', 'minuty': 'minutes',
+    # grec (translittéré)
+    'omada': 'equipe', 'paiktis': 'joueur', 'paiktria': 'joueur', 'arithmos': 'joueur', 'onoma': 'nom',
+    'gkol': 'buts', 'sout': 'tirs', 'apovoles': 'exclusions', 'apokrouseis': 'arrets', 'asist': 'passes_dec',
+    'chamenes_mpales': 'pertes', 'lepta': 'minutes',
+}
+for _k, _v in _P2_329_SYNONYMS.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-493 : colonnes de l'export « statistiques_joueuses.csv » de l'appli elle-même (réimporté comme feuille de totaux) :
+# avant, arrêts de la gardienne et buts / tirs par situation listés « non lus » et perdus. Même sens exact qu'à l'export
+# (situation codée sur le tir) ; jeu placé, infériorité, centre, coup franc, tirs cadrés, passes… restent non lus (aucune
+# colonne de la feuille de totaux ne les porte).
+for _k, _v in {'gardienne_arrets': 'arrets', 'gardien_arrets': 'arrets',
+               'buts_superiorite': 'buts_sup', 'tirs_superiorite': 'tirs_sup',
+               'buts_penalty': 'buts_pen', 'tirs_penalty': 'tirs_pen',
+               'buts_contre_attaque': 'buts_ca', 'tirs_contre_attaque': 'tirs_ca'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-494 : tirs cadrés (buts ≤ cadrés ≤ tirs) et buts encaissés de la gardienne : avant, colonnes « non lues » (export de
+# l'appli, feuilles officielles « SOG », « Goals against »). « GA » seul n'est PAS lu (ambigu avec « G/A » buts/tirs).
+for _k, _v in {'tirs_cadres': 'tirs_cadres', 'cadres': 'tirs_cadres', 'tir_cadre': 'tirs_cadres',
+               'tirs_cadre': 'tirs_cadres', 'shots_on_target': 'tirs_cadres', 'shots_on_goal': 'tirs_cadres',
+               'on_target': 'tirs_cadres', 'sog': 'tirs_cadres',
+               'buts_encaisses': 'buts_encaisses', 'encaisses': 'buts_encaisses', 'but_encaisse': 'buts_encaisses',
+               'gardienne_buts_encaisses': 'buts_encaisses', 'gardien_buts_encaisses': 'buts_encaisses',
+               'goals_against': 'buts_encaisses', 'goals_conceded': 'buts_encaisses'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-498 : fautes ordinaires (export de l'appli « fautes_ordinaires », feuilles « Ordinary fouls ») : avant, colonne
+# « non lue ». « Fautes » / « Fouls » seuls NE SONT PAS lus (fautes ordinaires ou personnelles = exclusions + penalties ?),
+# ni « fautes personnelles » (total dérivé des exclusions et penalties, déjà lus à part).
+for _k, _v in {'fautes_ordinaires': 'fautes_ord', 'faute_ordinaire': 'fautes_ord', 'fautes_simples': 'fautes_ord',
+               'faute_simple': 'fautes_ord', 'ordinary_fouls': 'fautes_ord', 'ordinary_foul': 'fautes_ord'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-514 : fautes personnelles (export de l'appli « fautes_personnelles », feuilles « Personal fouls ») : avant, colonne
+# « non lue ». Total par joueuse lu tel quel (aucune ligne refusée : une brutalité peut compter double selon la feuille,
+# règle non confirmée), jamais comparé au codage ; 3 ou plus = « ⛔ » comme dans le tableau du codage.
+# Colonnes PAR PÉRIODE (« fautes_perso_p1 »…) : P2-515. « Fautes » / « Fouls » / « PF » seuls : non lus.
+for _p in range(1, 7):  # P2-515 : export de l'appli, « Fautes personnelles P1 »
+    for _k in (f'fautes_perso_p{_p}', f'fautes_personnelles_p{_p}', f'personal_fouls_p{_p}', f'personal_fouls_q{_p}'):
+        SYNONYMS.setdefault(_k, f'fautes_perso_p{_p}')
+for _k, _v in {'fautes_personnelles': 'fautes_perso', 'faute_personnelle': 'fautes_perso', 'fautes_perso': 'fautes_perso',
+               'personal_fouls': 'fautes_perso', 'personal_foul': 'fautes_perso'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-500 : duels (export de l'appli « duels » / « duels_gagnes », feuilles « Duels won ») : avant, colonnes « non lues ».
+for _k, _v in {'duel': 'duels', 'duels_disputes': 'duels', 'duels_gagne': 'duels_gagnes', 'duel_gagne': 'duels_gagnes',
+               'duels_won': 'duels_gagnes', 'duel_won': 'duels_gagnes'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-502 : relances de la gardienne (export de l'appli « relances » / « relances_reussies »).
+for _k, _v in {'relance': 'relances', 'relances_reussie': 'relances_reussies', 'relance_reussie': 'relances_reussies',
+               'relances_ok': 'relances_reussies'}.items():
+    SYNONYMS.setdefault(_k, _v)
+# P2-503 : passes (export de l'appli « passes » / « passes_reussies » / « passes_recues »). « Passes » seul reste ambigu
+# (toutes passes ou décisives ?) : lu comme TOUTES les passes uniquement quand la même feuille a aussi une colonne
+# « passes réussies » ou « passes décisives » distincte (voir `_box_header`) ; sinon toujours « non lu ».
+_PASSES_AMBIGUOUS = 'passes'
+for _k, _v in {'passes_totales': 'passes_tot', 'total_passes': 'passes_tot', 'passes_tentees': 'passes_tot',
+               'passes_reussie': 'passes_reussies', 'passes_ok': 'passes_reussies', 'passes_completees': 'passes_reussies',
+               'completed_passes': 'passes_reussies', 'passes_completed': 'passes_reussies',
+               'passes_recue': 'passes_recues', 'passes_received': 'passes_recues', 'received_passes': 'passes_recues'}.items():
+    SYNONYMS.setdefault(_k, _v)
+
+
+for _k in ('+/', '+_/', 'plus/minus', 'plus_minus', 'plus/moins', 'plusminus', 'plus_/_minus', 'plus_/_moins'):
+    SYNONYMS.setdefault(_k, 'plus_moins')
+_SIGNED_CELL = re.compile(r'^([+\-−–]?)\s*(\d{1,3})$')
+
+
+def _signed_value(cell):
+    """« +3 », « -2 », « −1 » (signe moins typographique), « 0 » -> entier ; sinon ValueError."""
+    m = _SIGNED_CELL.match(cell.strip())
+    if not m:
+        raise ValueError(cell)
+    return -int(m.group(2)) if m.group(1) in ('-', '−', '–') else int(m.group(2))
+
+
+def _shot_order_error(row):
+    """P2-494 : buts ≤ tirs cadrés ≤ tirs (colonnes fournies seulement) ; message d'erreur ou None.
+    P2-500 : aussi duels gagnés ≤ duels."""
+    if 'duels_gagnes' in row and 'duels' in row and row['duels_gagnes'] > row['duels']:
+        return f"{row['duels_gagnes']} duels gagnés pour {row['duels']} duels (duels gagnés ≤ duels)"
+    if 'relances_reussies' in row and 'relances' in row and row['relances_reussies'] > row['relances']:
+        return (f"{row['relances_reussies']} relances réussies pour {row['relances']} relances "
+                "(relances réussies ≤ relances)")
+    if 'passes_reussies' in row and 'passes_tot' in row and row['passes_reussies'] > row['passes_tot']:
+        return (f"{row['passes_reussies']} passes réussies pour {row['passes_tot']} passes "
+                "(passes réussies ≤ passes)")
+    on = row.get('tirs_cadres')
+    if on is None:
+        return None
+    if 'buts' in row and row['buts'] > on:
+        return f"{row['buts']} buts pour {on} tirs cadrés (buts ≤ tirs cadrés)"
+    if 'tirs' in row and on > row['tirs']:
+        return f"{on} tirs cadrés pour {row['tirs']} tirs (tirs cadrés ≤ tirs)"
+    return None
+
+
+TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total',
+                # P2-329 : ligne de totaux des feuilles multilingues (sinon lue comme une joueuse « Gesamt »)
+                'gesamt', 'summe', 'osszesen', 'ukupno', 'totaal', 'totale', 'itogo', 'vsego', 'synolo'}
 MAX_ROWS = 80
+# Cases sans valeur des feuilles officielles (tiret, « n'a pas joué ») : non renseignées, jamais lues comme 0.
+EMPTY_CELLS = {'', '-', '_', 'dnp', 'n/a', 'na'}
+# P1-460 : autres façons d'écrire « non relevé » dans une case de statistique (« ? », « / », « * », « none »,
+# « n.c. » = non communiqué, « DNS », « abs. »…) : avant, la LIGNE ENTIÈRE de la joueuse était rejetée (« doit être un
+# entier ≥ 0 ») et ses buts disparaissaient des totaux. Case non renseignée, jamais lue comme 0. « x » (coche ?) et
+# « aucun » (zéro ?) restent refusés : ambigus.
+_PLACEHOLDER_CELL = re.compile(r'[-–—_./\\|*?…\s]*')
+NOT_NOTED_WORDS = {'none', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'non_renseigne', 'non_renseignee',
+                   'nc', 'n_c', 'nr', 'n_r', 'non_communique', 'dns', 'abs', 'absent', 'absente', 'n_a'}
+
+
+def _empty_cell(value):
+    """Case sans valeur écrite (tiret, « DNP », « ? », « n.c. »…) : non renseignée, jamais 0."""
+    # P1-821 : « NaN », « <NA> », « #N/D »… ; « nan » minuscule dans une statistique reste refusé et signalé (P1-286).
+    text = str(value or '').strip()
+    return bool(_PLACEHOLDER_CELL.fullmatch(text)) or (is_missing_cell(text) and text != 'nan') or _norm(text) in EMPTY_CELLS or _norm(text) in NOT_NOTED_WORDS
 
 
 def _norm(value):
-    import unicodedata
-    text = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode().lower().strip()
+    from .translit import fold_ascii
+    text = fold_ascii(value).strip()  # P2-328 : cyrillique / grec translittérés, plus effacés
     return '_'.join(text.replace('-', ' ').replace('#', ' ').replace('.', ' ').split())
 
 
+# Colonne combinée « buts/tirs » (« G/Sh », « Goals/Shots », « Buts / Tirs »…), cellules « 2/5 » ou « 2-5 » (P2-68) :
+# fréquente sur les feuilles de résultats ; avant, la feuille entière n'était pas reconnue (pas de colonne « buts »).
+GOALS_SHOTS = 'buts_tirs'
+_GOALS_SHOTS_KEYS = {'g/sh', 'g/s', 'g/a', 'goals/shots', 'goals/attempts', 'goals/shot_attempts', 'buts/tirs',
+                     'but/tir', 'b/t', 'buts_tirs', 'goals_shots', 'g_sh', 'goals_attempts'}
+# P2-331 : même colonne combinée dans les langues de P2-329 (« Tore/Würfe », « Gól/Lövés », « Golovi/Šutevi »,
+# « Goles/Tiros », « Reti/Tiri », « Голы/Броски », « Γκολ/Σουτ »…).
+_GOALS_SHOTS_KEYS |= {'tore/wurfe', 'tore/schusse', 'tore/torwurfe', 'gol/loves', 'golok/lovesek', 'gol/sut',
+                      'golovi/sutevi', 'golovi/udarci', 'pogoci/sutevi', 'doelpunten/schoten', 'goles/tiros',
+                      'goles/lanzamientos', 'gol/tiros', 'reti/tiri', 'gol/tiri', 'goly/broski', 'gkol/sout'}
+_GOALS_SHOTS_CELL = re.compile(r'^(\d{1,3})\s*(?:[/\-]|of|sur)\s*(\d{1,3})$', re.I)
+
+
+# Feuilles World Aquatics (résultats officiels, légende vérifiée sur waterpolo.sportresult.com) : le bloc « Personal
+# Fouls » détaille les exclusions commises par type (CP centre, FP champ, DS débordement, M6 coup franc 6 m, CS contre-
+# attaque, DE double exclusion), « P » = faute de penalty, « EX » = exclusion définitive avec remplacement (S/N), PAS le
+# total des exclusions. « SP » = sprints « gagnés/disputés » (P2-109, P1-147).
+_WA_EXCLUSION_TYPES = ('cp', 'fp', 'ds', 'm6', 'cs', 'de')
+_WA_EXCLUSION_PREFIX = '_excl_'
+# Colonnes « buts/tirs » par situation de la même feuille : X = supériorité numérique, PS = penalty, CA = contre-attaque
+# (P2-111). A / C / D / 6m (tir d'action, de centre, en débordement, coup franc direct à 6 m) restent non lues : aucune
+# statistique de l'application ne leur correspond.
+_WA_SITUATIONS = {'x': 'sup', 'ps': 'pen', 'ca': 'ca'}
+_WA_SITUATION_PREFIX = '_sit_'
+_SITUATION_NAMES = {'sup': 'supériorité', 'pen': 'penalty', 'ca': 'contre-attaque'}
+_UNREAD_HINTS = {'ex': 'exclusion définitive S/N, pas le total des exclusions', 'rb': 'rebonds'}
+
+
+def _wa_fouls(raw_cols, header):
+    """Bloc « Personal Fouls » d'une feuille World Aquatics : types d'exclusion -> colonnes internes additionnées en
+    « exclusions » (seulement sans colonne d'exclusions explicite), « P » -> penalties concédés. Reconnu seulement
+    avec au moins deux colonnes de type d'exclusion (sinon « P » ou « CS » peuvent signifier autre chose)."""
+    keys = [_norm(c) for c in raw_cols]
+    if sum(k in _WA_EXCLUSION_TYPES for k in keys) < 2 and not {'x', 'ps', 'ca'} <= set(keys):
+        return header
+    header = list(header)
+    for i, k in enumerate(keys):
+        if k in _WA_SITUATIONS and header[i] == k and f'buts_{_WA_SITUATIONS[k]}' not in header:
+            header[i] = _WA_SITUATION_PREFIX + _WA_SITUATIONS[k]
+        elif k in _WA_EXCLUSION_TYPES and 'exclusions' not in header:
+            header[i] = _WA_EXCLUSION_PREFIX + k
+        elif k == 'p' and 'penalties_concedes' not in header:
+            header[i] = 'penalties_concedes'
+    return header
+
+
+def _playing_minutes(text):
+    """Temps de jeu « 24:35 » (min:s, écriture des feuilles officielles) -> minutes décimales (P2-69) ; ValueError sinon."""
+    m = re.fullmatch(r'(\d{1,3}):(\d{2})', text.strip())
+    if not m or int(m.group(2)) >= 60:
+        raise ValueError('minutes')
+    return round(int(m.group(1)) + int(m.group(2)) / 60, 2)
+
+
+def fmt_minutes(value):
+    """Minutes décimales -> « 24:35 » (min:s, écriture des feuilles officielles) ; P3-55 : avant « 24.58 » (point anglais,
+    secondes illisibles) pour une saisie « 24:35 »."""
+    if value is None:
+        return '–'
+    total = int(round(float(value) * 60))
+    return f'{total // 60}:{total % 60:02d}'
+
+
 def _column(name):
+    if str(name or '').strip() in ('±', '+/−', '+/–'):
+        return 'plus_moins'  # P2-504 : « ± » effacé par la normalisation
     key = _norm(name)
+    if key.replace('_/_', '/').replace('_/', '/').replace('/_', '/') in _GOALS_SHOTS_KEYS:
+        return GOALS_SHOTS
     return SYNONYMS.get(key, key)
+
+
+# P2-466 : au moins deux lettres d'affilée (un nom, pas un bonnet « 7 », « 1A », « #4 »)
+_NAME_NOT_CAP = re.compile(r'[^\W\d_]{2,}')
+_CAP_KEYS = {'bonnet', 'cap', 'numero', 'no', 'num', 'n',
+             # P2-329 : numéro de bonnet multilingue (« Nr » + « Spieler » : le numéro donne la joueuse, Spieler le nom)
+             'nr', 'nummer', 'sapkaszam', 'broj', 'gorro', 'dorsal', 'calottina', 'calotta', 'nomer', 'arithmos'}
+
+
+def _box_header(raw_cols):
+    """En-tête brut -> colonnes ; « Player » + « Cap » : le bonnet donne la joueuse, « Player » devient le nom
+    (P1-54) — avant, la dernière colonne lue l'emportait et « Martin » remplaçait le bonnet 5."""
+    keys = [_norm(c) for c in raw_cols]
+    header = [_column(c) for c in raw_cols]
+    has_cap = any(k in _CAP_KEYS for k in keys)
+    if has_cap:
+        for i, k in enumerate(keys):
+            if header[i] == 'joueur' and k not in _CAP_KEYS:
+                header[i] = 'nom' if 'nom' not in header else ''
+    if _PASSES_AMBIGUOUS in header and ({'passes_reussies', 'passes_dec'} & set(header)) and 'passes_tot' not in header:
+        header = ['passes_tot' if h == _PASSES_AMBIGUOUS else h for h in header]  # P2-503 : levée d'ambiguïté
+    return header
+
+
+def _line_columns(line):
+    try:
+        return {_column(c) for c in next(csv.reader([line], delimiter=sniff_delimiter(line)), [])}
+    except csv.Error:
+        return set()
+
+
+def _is_box_header(cols):
+    # P2-82 : une feuille sans colonne buts (ex. fichier des seules exclusions ou des arrêts, complément d'une feuille
+    # de buts) est aussi une feuille de totaux dès qu'elle a une colonne de statistique comptée (temps de jeu seul exclu).
+    counted = {'buts', GOALS_SHOTS} | (set(STATS) - {'minutes'})
+    # P2-463 : colonne « nom » seule (feuille sans bonnets) acceptée aussi
+    return bool(counted & cols) and bool({'joueur', 'nom'} & cols) and not ({'periode', 'chrono', 'type'} & cols)
+
+
+def _header_index(text):
+    """Ligne d'en-tête d'une feuille de totaux : la 1re des 10 premières lignes qui en a les colonnes (une
+    feuille officielle commence souvent par un titre, la compétition, la date) ; 0 sinon (P2-49)."""
+    for i, line in enumerate((text or '').lstrip('\ufeff').splitlines()[:10]):
+        cols = _line_columns(line)
+        if _is_box_header(cols):
+            return i
+        if {'periode', 'chrono', 'type'} & cols:
+            return 0  # en-tête d'un journal d'événements : pas une feuille de totaux
+    return 0
+
+
+_TEAM_PREFIXES = ('equipe ', 'team ', 'club ')
+
+
+
+_FIRST_NAME_KEY = '__prenom__'  # P2-472 : colonne « Prénom » réunie au nom de famille
+
+def _label_team(value, aliases):
+    """« A », « Équipe B », « Team A » ou nom exact saisi (alias) -> 'A'/'B' ; None sinon (aucune devinette)."""
+    from analytics.app_bridge import _norm_name
+    key = _norm_name(value).strip(' :')
+    for prefix in _TEAM_PREFIXES:
+        if key.startswith(prefix):
+            short = key[len(prefix):].strip(' :')
+            if short in ('a', 'b'):
+                return short.upper()
+            if short in (aliases or {}):
+                return aliases[short]
+    if key in ('a', 'b'):
+        return key.upper()
+    return (aliases or {}).get(key)
+
+
+def _cells_team(cells, aliases):
+    """Ligne de titre de bloc : une seule cellule non vide qui nomme une équipe (« Équipe A », « Granville »)."""
+    cells = [c.strip() for c in cells if c and c.strip()]
+    if len(cells) != 1 or cells[0].lstrip('#').strip().isdecimal():
+        return None
+    return _label_team(cells[0], aliases)
+
+
+def _title_team(line, delimiter, aliases):
+    try:
+        cells = next(csv.reader([line], delimiter=delimiter), [])
+    except csv.Error:
+        return None
+    return _cells_team(cells, aliases)
+
+
+def _name_team(label, aliases):
+    """Équipe donnée par le nom du fichier (« A.csv », « Equipe_B.csv », « Granville.csv ») ou de la feuille Excel
+    (« match.xlsx › Granville »)."""
+    import os
+    part = str(label).split('›')[-1].strip()
+    stem = os.path.splitext(part)[0] if '›' not in str(label) else part
+    return _label_team(stem, aliases)
+
+
+def _block_ranges(raw_cols):
+    """Feuille officielle aux deux équipes CÔTE À CÔTE (deux tableaux sur les mêmes lignes, P2-86) : plages de
+    colonnes [début, fin) de chaque tableau, ou None si l'en-tête ne décrit qu'un tableau.
+
+    Découpe 1) aux colonnes d'en-tête vides qui séparent les tableaux, sinon 2) au retour de la colonne joueuse
+    quand chaque tableau a exactement les mêmes colonnes. Chaque tableau doit avoir une colonne joueuse et une
+    statistique comptée ; sinon pas de découpe (jamais de colonnes devinées)."""
+    cols = [_column(c) if (c or '').strip() else '' for c in raw_cols]
+    if 'equipe' in cols:
+        return None
+    keys = [_norm(c) for c in raw_cols]
+    cap_like = [i for i, k in enumerate(keys) if k in _CAP_KEYS] or [i for i, c in enumerate(cols) if c == 'joueur']
+    if len(cap_like) < 2:
+        return None
+
+    def valid(ranges):
+        return len(ranges) >= 2 and all(
+            sum(1 for i in cap_like if a <= i < b) == 1 and _is_box_header({c for c in cols[a:b] if c})
+            for a, b in ranges)
+
+    runs, start = [], None
+    for i, c in enumerate(cols + ['']):
+        if c and start is None:
+            start = i
+        elif not c and start is not None:
+            runs.append((start, i))
+            start = None
+    if valid(runs):
+        return runs
+    offset = cap_like[0]
+    starts = [i - offset for i in cap_like]
+    ranges = [(a, b) for a, b in zip(starts, starts[1:] + [len(cols)])]
+    if starts[0] == 0 and all(a >= 0 for a in starts) and valid(ranges):
+        first = [c for c in cols[ranges[0][0]:ranges[0][1]]]
+        if all([c for c in cols[a:b]][:len(first)] == first for a, b in ranges):
+            return ranges
+    return None
+
+
+def _split_side_by_side(label, text):
+    """[(nom, texte)] : un fichier aux tableaux côte à côte devient un « fichier » par tableau (« nom › tableau 2 »),
+    titres au-dessus de l'en-tête découpés avec les mêmes colonnes (« Granville;;;;Nantes » → un titre par
+    tableau). Le nom du fichier ne donne alors pas l'équipe (il nomme les deux tableaux)."""
+    body = (text or '').lstrip('\ufeff')
+    lines = body.splitlines()
+    skip = _header_index(body)
+    if not lines or skip >= len(lines):
+        return [(label, text)]
+    delimiter = sniff_delimiter(lines[skip])
+    try:
+        table = list(csv.reader(io.StringIO(body), delimiter=delimiter))
+    except csv.Error:
+        return [(label, text)]
+    if len(table) != len(lines):  # cellule sur plusieurs lignes : pas de découpe hasardeuse
+        return [(label, text)]
+    ranges = _block_ranges(table[skip])
+    if not ranges:
+        return [(label, text)]
+    out = []
+    for k, (a, b) in enumerate(ranges, start=1):
+        buf = io.StringIO()
+        writer = csv.writer(buf, delimiter=delimiter, lineterminator='\n')
+        for row in table:
+            writer.writerow(row[a:b])
+        out.append((f'{label} › tableau {k}', buf.getvalue()))
+    return out
 
 
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
-    head = (text or '').lstrip('﻿').split('\n', 1)[0]
-    delimiter = ';' if head.count(';') > head.count(',') else ','
-    cols = {_column(c) for c in next(csv.reader([head], delimiter=delimiter), [])}
-    return 'buts' in cols and 'joueur' in cols and not ({'periode', 'chrono', 'type'} & cols)
+    lines = (text or '').lstrip('\ufeff').splitlines()
+    head = lines[_header_index(text)] if lines else ''
+    return _is_box_header(_line_columns(head))
 
 
-def parse_files(files, aliases=None):
+def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None, warnings=None):
     """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
+
+    ``ignored`` (liste) reçoit, par fichier, les colonnes dont aucune statistique n'est tirée (« colonnes non lues — … »,
+    même préfixe que l'import d'événements, P2-108) : avant, « EX », « TF »… disparaissaient sans le dire.
 
     Une joueuse présente deux fois (même équipe, même bonnet) est rejetée la 2e fois (pas d'addition
     devinée) ; les lignes « Total » sont ignorées (les totaux sont recalculés) ; buts > tirs = rejet.
+
+    ``total_checks`` (liste) reçoit, par fichier et par équipe, les écarts entre la ligne « Total » de la feuille et la
+    somme des lignes de joueuses LUES (P1-285) : une ligne rejetée ou absente rendait les totaux recalculés plus faibles
+    sans le dire. Signalé « à vérifier », jamais corrigé (les totaux affichés restent ceux des lignes lues).
+
+    ``warnings`` (liste) reçoit les points à vérifier qui ne rejettent aucune ligne (P2-465 : une équipe désignée par
+    des noms SANS bonnet dans un fichier et par des bonnets SANS nom dans un autre — impossible de savoir si ce sont les
+    mêmes joueuses ; si oui, les totaux d'équipe comptent double).
+
+    ``file_team`` ('A'/'B') : équipe DÉCLARÉE par l'utilisateur pour une feuille sans colonne equipe ni titre / nom de
+    fichier qui la nomme (P2-326) ; jamais appliquée à deux tableaux côte à côte (une seule équipe pour les deux).
     """
+    from analytics.app_bridge import normalize_file_team
+    file_team = normalize_file_team(file_team)
     rows, errors, seen = [], [], {}
+    name_only = []
+    expanded = []
     for name, text in files:
-        label = str(name or 'fichier')[:80]
+        expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], text))
+    for name, text in expanded:
+        label = str(name or 'fichier')[:100]
+        file_totals, file_read = {}, {}
         text = (text or '').lstrip('﻿')
+        if '\r' in text:  # P2-416 : fins de ligne « CR » seules (Excel pour Mac) -> « LF »
+            text = re.sub(r'\r(?!\n)', '\n', text)
+        original = text
+        skip = _header_index(text)
+        if skip:
+            text = ''.join(text.splitlines(keepends=True)[skip:])
         head = text.split('\n', 1)[0]
-        delimiter = ';' if head.count(';') > head.count(',') else ','
+        delimiter = sniff_delimiter(head)
         reader = csv.reader(io.StringIO(text), delimiter=delimiter)
-        header = [_column(c) for c in next(reader, [])]
-        if 'equipe' not in header:
-            errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe).')
+        raw_cols = next(reader, [])
+        header = _wa_fouls(raw_cols, _box_header(raw_cols))
+        from analytics.app_bridge import first_last_name_columns, join_first_last
+        first_last = first_last_name_columns({i: _norm(c) for i, c in enumerate(raw_cols) if str(c).strip()})
+        first_idx = None
+        if first_last and header[first_last[1]] in ('nom', _norm(raw_cols[first_last[1]])) \
+                and 'nom' not in [h for i, h in enumerate(header) if i not in first_last]:
+            # P2-472 : « Nom » + « Prénom » séparés : avant, seul le nom de famille lu (deux sœurs confondues).
+            first_idx = first_last[0]
+            header[first_idx] = _FIRST_NAME_KEY
+            header[first_last[1]] = 'nom'
+        if ignored is not None:
+            known = set(ROW_STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS, _FIRST_NAME_KEY}
+            unread = [str(c).strip()[:40] + (f" ({_UNREAD_HINTS[_norm(c)]})" if _norm(c) in _UNREAD_HINTS else '')
+                      for c, h in zip(raw_cols, header)
+                      if str(c).strip() and h not in known
+                      and not h.startswith((_WA_EXCLUSION_PREFIX, _WA_SITUATION_PREFIX))]
+            if unread:
+                ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c} »' for c in unread[:12])
+                               + (f' (+{len(unread) - 12})' if len(unread) > 12 else ''))
+        if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
+            # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
+            header = ['' if h == GOALS_SHOTS else h for h in header]
+        doubled = sorted({h for h in header if h and h != 'nom' and header.count(h) > 1})
+        if doubled:
+            # Avant : la dernière colonne lue écrasait la première (valeurs d'un autre tableau prêtées à la joueuse).
+            errors.append(f"{label} : colonnes en double ({', '.join(doubled)}) — une seule colonne par statistique, "
+                          'ou deux tableaux côte à côte séparés par une colonne vide.')
             continue
-        for n, values in enumerate(reader, start=2):
-            raw = {h: (v or '').strip() for h, v in zip(header, values) if h}
+        # Sans colonne equipe (feuille d'une seule équipe, ou feuille officielle en un bloc par équipe, P2-81) :
+        # l'équipe vient d'une ligne de titre qui la nomme exactement (avant l'en-tête ou entre deux blocs), sinon du
+        # nom du fichier / de la feuille. Jamais devinée : sans nom exact (A/B ou nom saisi), refus comme avant.
+        context = None
+        if 'equipe' not in header:
+            titles = [_title_team(ln, delimiter, aliases) for ln in original.splitlines()[:skip]]
+            titles = [t for t in titles if t]
+            context = titles[-1] if titles else _name_team(label, aliases)
+            if context is None and not any(
+                    _title_team(ln, delimiter, aliases) for ln in text.splitlines()[1:]):
+                if file_team and '› tableau ' not in label:
+                    context = file_team  # P2-326 : équipe déclarée dans le formulaire d'import
+                elif '› tableau ' in label:  # tableaux côte à côte : le nom du fichier ne peut pas nommer les deux
+                    errors.append(f'{label} : équipe inconnue — écrire le nom exact de l\'équipe (ou A/B) au-dessus '
+                                  'de chaque tableau, ou ajouter une colonne equipe.')
+                    continue
+                else:
+                    errors.append(f'{label} : colonne equipe absente (A/B ou nom exact de l\'équipe) — ajouter une '
+                                  'colonne equipe, un titre avec le nom exact de l\'équipe, nommer le fichier '
+                                  'comme l\'équipe (ex. A.csv), ou choisir l\'équipe de ces fichiers à l\'import.')
+                    continue
+        for n, values in enumerate(reader, start=skip + 2):
+            # P1-618 : feuille_totaux.csv exportée (formules neutralisées) réimportée à l'identique.
+            raw = {h: unsafe_cell((v or '').strip()) for h, v in zip(header, values) if h}
             if not any(raw.values()):
                 continue
+            if first_idx is not None:
+                raw['nom'] = join_first_last(raw.pop(_FIRST_NAME_KEY, ''), raw.get('nom'))
+            if 'equipe' not in header:
+                switch = _cells_team([v for v in values if (v or '').strip()], aliases)
+                if switch:
+                    context = switch  # titre du bloc suivant
+                    continue
+                if _is_box_header({_column(v) for v in values if (v or '').strip()} | {'equipe'}):
+                    continue  # en-tête répété du bloc suivant
             if any(_norm(raw.get(k)) in TOTAL_LABELS for k in ('joueur', 'nom', 'equipe')):
+                if total_checks is not None:
+                    _note_total_row(raw, context if 'equipe' not in header else None, aliases, file_totals)
                 continue
+            if 'equipe' not in header:
+                if context is None:
+                    errors.append(f'{label}, ligne {n} : équipe inconnue (aucun titre de bloc avec le nom exact '
+                                  'de l\'équipe avant cette ligne).')
+                    continue
+                raw['equipe'] = context
             team = raw.get('equipe', '').upper()
             if team not in ('A', 'B'):
                 from analytics.app_bridge import _norm_name
@@ -86,41 +623,403 @@ def parse_files(files, aliases=None):
             if team not in ('A', 'B'):
                 errors.append(f"{label}, ligne {n} : équipe « {raw.get('equipe', '')[:40]} » inconnue (A/B ou nom exact).")
                 continue
-            player = raw.get('joueur', '').lstrip('#').strip()
-            if not player:
+            from analytics.app_bridge import split_cap_name
+            player, cell_name = split_cap_name(raw.get('joueur', '').lstrip('#').strip())
+            if cell_name and not raw.get('nom'):
+                raw['nom'] = cell_name  # P1-153 : « 7 Dupont » = bonnet 7, nom Dupont
+            if _empty_cell(raw.get('nom')) or is_missing_cell(raw.get('nom')):
+                raw['nom'] = ''
+            elif raw.get('nom') and not cell_name and player.isdecimal():
+                # P2-792 : colonnes bonnet + nom SÉPARÉES, nom « Dupont #7 » / « 7 Dupont » / « Dupont (C) » / « GK » : avant,
+                # joueuse nommée ainsi (autre nom que « Dupont » de la feuille d'actions) ; « Dupont (9) » à côté du
+                # bonnet 7 nommait le bonnet 7 sans mention. Même règle que l'import d'actions (P2-767).
+                from analytics.app_bridge import check_cap_name
+                kept, mention = check_cap_name(player, raw['nom'], 'joueuse')
+                raw['nom'] = kept
+                if mention and warnings is not None:
+                    warnings.append(f'{label}, ligne {n} : {mention}.')
+            if player and not raw['nom'] and _NAME_NOT_CAP.search(player) and not any(c.isdecimal() for c in player):
+                # P2-466 : colonne « Player » / « Joueuse » / « Spieler » SANS colonne bonnet, remplie de noms : avant, le
+                # nom était pris pour un BONNET (« bonnet Dupont », nom vide) — jamais relié à la même joueuse écrite
+                # avec bonnet + nom dans un autre fichier (comptée deux fois). C'est un nom : traité comme P2-463.
+                raw['nom'] = player
+                player = ''
+            if (not player or _empty_cell(player)) and raw.get('nom'):
+                # P2-463 : bonnet absent (« », « - », « ? ») mais nom écrit : la joueuse est désignée par son nom (avant :
+                # ligne rejetée « bonnet manquant » — une feuille sans colonne bonnet ne s'importait pas du tout — ou
+                # deux joueuses au bonnet « - » confondues, la 2e rejetée « déjà présente » et ses buts perdus).
+                player = raw['nom'].strip()
+                name_only.append((team, player))
+            elif player and raw.get('nom') and player.strip() == raw['nom'].strip() and not any(c.isdecimal() for c in player):
+                # P1-469 : ligne « joueur = nom » (feuille DÉJÀ IMPORTÉE relue par « Ajouter » : une joueuse sans bonnet y
+                # est enregistrée joueur = nom) : avant, jamais reliée à la même joueuse au bonnet + nom du nouveau
+                # fichier — buts comptés deux fois. Même traitement que P2-463.
+                name_only.append((team, player))
+            if not player or _empty_cell(player):
                 errors.append(f'{label}, ligne {n} : bonnet / joueuse manquant.')
                 continue
             row = {'equipe': team, 'joueur': player[:40], 'nom': raw.get('nom', '')[:80]}
+            combined = raw.get(GOALS_SHOTS, '')
+            if not _empty_cell(combined):  # « - », « — », « DNP » : non renseignée
+                m = _GOALS_SHOTS_CELL.match(combined)
+                if not m:
+                    errors.append(f"{label}, ligne {n} : buts/tirs « {combined[:20]} » illisible (écrire buts/tirs, ex. 2/5).")
+                    continue
+                raw['buts'], raw['tirs'] = m.group(1), m.group(2)
+            sprint = _GOALS_SHOTS_CELL.match(raw.get('sprints', ''))
+            if sprint:  # « 2/3 » : sprints gagnés / disputés (World Aquatics) -> gagnés ; avant, toute la ligne rejetée
+                if int(sprint.group(1)) > int(sprint.group(2)):
+                    errors.append(f"{label}, ligne {n} : sprints « {raw['sprints'][:20]} » : plus de sprints gagnés que "
+                                  'disputés (écrire gagnés/disputés, ex. 2/3).')
+                    continue
+                raw['sprints'] = sprint.group(1)
+            situation_error = None
+            for h in [h for h in raw if h.startswith(_WA_SITUATION_PREFIX)]:
+                if _empty_cell(raw[h]):
+                    continue
+                m = _GOALS_SHOTS_CELL.match(raw[h])
+                if not m or int(m.group(1)) > int(m.group(2)):
+                    situation_error = raw[h]
+                    break
+                sit = h[len(_WA_SITUATION_PREFIX):]
+                raw[f'buts_{sit}'], raw[f'tirs_{sit}'] = m.group(1), m.group(2)
+            if situation_error is not None:
+                errors.append(f"{label}, ligne {n} : buts/tirs par situation « {situation_error[:20]} » illisible "
+                              '(écrire buts/tirs avec buts ≤ tirs, ex. 1/2).')
+                continue
+            parts = [h for h in raw if h.startswith(_WA_EXCLUSION_PREFIX)]
+            if parts:  # types d'exclusion World Aquatics -> exclusions commises (somme), cases vides non lues
+                if any(not _empty_cell(raw[h]) and not raw[h].isdecimal() for h in parts):
+                    bad = next(raw[h] for h in parts if not _empty_cell(raw[h]) and not raw[h].isdecimal())
+                    errors.append(f"{label}, ligne {n} : type d'exclusion « {bad[:20]} » : doit être un entier ≥ 0.")
+                    continue
+                filled = [int(raw[h]) for h in parts if raw[h].isdecimal()]
+                if filled:
+                    raw['exclusions'] = str(sum(filled))
             try:
                 for stat in STATS:
-                    if raw.get(stat, '') != '':
-                        value = float(raw[stat].replace(',', '.'))
-                        if value < 0 or (stat != 'minutes' and value != int(value)):
-                            raise ValueError(stat)
-                        row[stat] = value if stat == 'minutes' else int(value)
+                    cell = raw.get(stat, '').strip()
+                    if _empty_cell(cell):
+                        continue  # « - », « DNP » : case non renseignée (jamais lue comme 0)
+                    try:
+                        value = (_playing_minutes(cell) if stat == 'minutes' and ':' in cell
+                                 else float(cell.replace(',', '.')))
+                    except ValueError:
+                        raise ValueError(stat, cell) from None
+                    # P1-286 : « inf » / « nan » / « 1e999 » acceptés par float() -> OverflowError (erreur 500 de
+                    # l'import) ou valeur absurde ; refusés comme toute case illisible.
+                    if not math.isfinite(value) or value < 0 or (stat != 'minutes' and value != int(value)):
+                        raise ValueError(stat, cell)
+                    row[stat] = value if stat == 'minutes' else int(value)
+                for stat in FOUL_PERIODS:  # P2-515 : entiers ≥ 0, propres à la joueuse
+                    cell = raw.get(stat, '').strip()
+                    if _empty_cell(cell):
+                        continue
+                    if not cell.isdecimal() or len(cell) > 3:
+                        raise ValueError(stat, cell)
+                    row[stat] = int(cell)
+                for stat in SIGNED:  # P2-504 : +/- signé, propre à la joueuse
+                    cell = raw.get(stat, '').strip()
+                    if _empty_cell(cell):
+                        continue  # tiret seul, « DNP » : non renseigné (jamais 0)
+                    try:
+                        row[stat] = _signed_value(cell)
+                    except ValueError:
+                        raise ValueError(stat, cell) from None
             except ValueError as exc:
-                errors.append(f'{label}, ligne {n} : {exc} doit être un entier ≥ 0.')
+                stat, cell = exc.args[0], exc.args[1] if len(exc.args) > 1 else ''
+                hint = (' (ou min:s, ex. 24:35)' if stat == 'minutes'
+                        else ' (buts et tirs dans la même case : nommer la colonne « G/Sh » ou « buts/tirs »)'
+                        if stat in ('buts', 'tirs') and '/' in cell else '')
+                errors.append(f"{label}, ligne {n} : {LABELS.get(stat, stat).lower()} « {cell[:20]} » : doit être un "
+                              + ("entier signé (ex. +2, -1, 0)." if stat in SIGNED else
+                                 f"{'nombre' if stat == 'minutes' else 'entier'} ≥ 0{hint}."))
                 continue
             if 'tirs' in row and row.get('buts', 0) > row['tirs']:
                 errors.append(f"{label}, ligne {n} : {row['buts']} buts pour {row['tirs']} tirs (buts ≤ tirs).")
                 continue
-            key = (team, row['joueur'])
-            if key in seen:
-                errors.append(f"{label}, ligne {n} : {team} #{row['joueur']} déjà présente ({seen[key]}) — ligne ignorée.")
+            per = sum(row[s] for s in FOUL_PERIODS if s in row)
+            if 'fautes_perso' in row and per > row['fautes_perso']:
+                # P2-515 : plus de fautes sur les périodes que de fautes personnelles au total : contradiction (une
+                # période sans colonne peut cacher des fautes, donc seul « plus » est refusé, jamais « moins »).
+                errors.append(f"{label}, ligne {n} : {per} fautes personnelles sur les périodes pour "
+                              f"{row['fautes_perso']} au total — ligne ignorée.")
                 continue
-            seen[key] = label
+            order = _shot_order_error(row)
+            if order:
+                errors.append(f"{label}, ligne {n} : {order} — ligne ignorée.")
+                continue
+            over = [s for s in ('sup', 'pen', 'ca') if row.get(f'buts_{s}', 0) > row['buts'] or
+                    row.get(f'tirs_{s}', 0) > row.get('tirs', row.get(f'tirs_{s}', 0))] if 'buts' in row else []
+            if over:  # une situation ne peut pas dépasser le total de la joueuse
+                errors.append(f"{label}, ligne {n} : buts/tirs en {_SITUATION_NAMES[over[0]]} supérieurs "
+                              'au total de la joueuse — ligne ignorée.')
+                continue
+            file_read.setdefault(team, []).append(dict(row))
+            key = (team, row['joueur'])
+            if row['nom'] and row['joueur'] == row['nom'] and not any(c.isdecimal() for c in row['joueur']):
+                # P2-471 : joueuse sans bonnet désignée « Marie Dupont » dans un fichier, « DUPONT Marie » dans un autre :
+                # une seule joueuse (ordre des mots et casse ignorés), plus deux lignes comptées deux fois.
+                key = (team, '\x00nom:' + person_key(row['nom']))
+            if key in seen:
+                labels, first = seen[key]
+                first_label = labels[0]
+                if label in labels:
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} déjà présente ({label}) — ligne ignorée.")
+                    continue
+                # P2-82 : même joueuse dans un AUTRE fichier (ex. buts dans un fichier, exclusions dans un autre) :
+                # colonnes complémentaires réunies ; une même colonne aux valeurs différentes = ligne ignorée et
+                # listée (aucune addition ni choix deviné), valeurs égales = doublon sans effet.
+                clash = [s for s in ROW_STATS if s in row and s in first and row[s] != first[s]]
+                if clash:
+                    detail = ', '.join(f"{LABELS[s].lower()} {first[s]} / {row[s]}" for s in clash)
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} déjà présente ({first_label}) avec des "
+                                  f"valeurs différentes ({detail}) — ligne ignorée.")
+                    continue
+                merged = {s: row[s] for s in ROW_STATS if s in row and s not in first}
+                if 'buts' in (merged.keys() | first.keys()) and 'tirs' in (merged.keys() | first.keys()) \
+                        and {**first, **merged}['buts'] > {**first, **merged}['tirs']:
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} : buts et tirs réunis depuis deux fichiers "
+                                  f"incohérents (buts > tirs) — ligne ignorée.")
+                    continue
+                order = _shot_order_error({**first, **merged})
+                if order:
+                    errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} : colonnes réunies depuis deux "
+                                  f"fichiers incohérentes ({order}) — ligne ignorée.")
+                    continue
+                first.update(merged)
+                labels.append(label)
+                if row['nom'] and not first['nom']:
+                    first['nom'] = row['nom']
+                continue
+            seen[key] = ([label], row)
             rows.append(row)
             if len(rows) > MAX_ROWS:
                 raise ValueError(f'Trop de lignes de joueuses (max {MAX_ROWS}).')
+        if total_checks is not None:
+            total_checks.extend(_total_row_gaps(label, file_totals, file_read, names))
+    if name_only:
+        rows = _merge_name_only(rows, errors)
+        if warnings is not None:
+            warnings.extend(_name_cap_split_warnings(rows, seen, names))
     return rows, errors
+
+
+def _name_cap_split_warnings(rows, seen, names=None):
+    """P2-465 : par équipe, lignes désignées seulement par un nom (sans bonnet) d'un côté et seulement par un bonnet
+    (sans nom) de l'autre, venant de fichiers différents : aucun moyen sûr de les relier. Si ce sont les mêmes
+    joueuses, chacune est comptée deux fois dans les totaux d'équipe — signalé, rien n'est deviné ni retiré."""
+    labels_of = {id(row): labels for labels, row in seen.values()}
+    out = []
+    for team in ('A', 'B'):
+        named = [r for r in rows if r['equipe'] == team and r['nom'] and r['joueur'] == r['nom']]
+        capped = [r for r in rows if r['equipe'] == team and not r['nom']]
+        if not named or not capped:
+            continue
+        files_named = {lab for r in named for lab in labels_of.get(id(r), [])}
+        files_capped = {lab for r in capped for lab in labels_of.get(id(r), [])}
+        if files_named == files_capped and len(files_named) == 1:
+            continue  # un seul fichier : une même joueuse n'y figure pas deux fois
+        common = sorted({s for r in named for s in STATS if s in r} & {s for r in capped for s in STATS if s in r},
+                        key=STATS.index)
+        team_name = (names or {}).get(team) or f'équipe {team}'
+        detail = (f" ; colonnes données des deux côtés : {', '.join(LABELS[s].lower() for s in common)}"
+                  if common else '')
+        out.append(f"{team_name} : {nb_word(len(named), 'joueuse désignée par son nom seul', 'joueuses désignées par leur nom seul')} "
+                   f"({', '.join(sorted(files_named))[:120]}) et {nb_word(len(capped), 'par son bonnet seul', 'par leur bonnet seul')} "
+                   f"({', '.join(sorted(files_capped))[:120]}) — si ce sont les mêmes joueuses, elles sont comptées deux "
+                   f"fois dans les totaux de l'équipe{detail}. Ajouter les bonnets ou les noms pour les relier.")
+    return out
+
+
+def nb_word(n, one, many):
+    return f'{n} {one if n < 2 else many}'
+
+
+def _merge_name_only(rows, errors):
+    """P2-463 : une joueuse désignée seulement par son nom (sans bonnet) dans un fichier et par bonnet + même nom dans
+    un autre : une seule joueuse (colonnes complémentaires réunies, valeurs égales = doublon), jamais comptée deux fois.
+    Valeurs différentes pour une même colonne : la ligne au bonnet est gardée, l'autre ignorée et listée. Nom porté par
+    plusieurs bonnets de l'équipe : rien n'est deviné, la ligne sans bonnet est ignorée et listée."""
+    from analytics.app_bridge import person_key
+    capped = {}
+    for r in rows:
+        if r['joueur'] != r['nom'] and r['nom']:
+            capped.setdefault((r['equipe'], person_key(r['nom'])), []).append(r)
+    out = []
+    for r in rows:
+        if r['joueur'] != r['nom'] or not r['nom']:
+            out.append(r)
+            continue
+        same = capped.get((r['equipe'], person_key(r['nom'])), [])
+        if not same:
+            out.append(r)
+            continue
+        if len(same) > 1:
+            errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}, sans bonnet) : nom porté par plusieurs bonnets "
+                          f"({', '.join(c['joueur'] for c in same)}) — ligne ignorée.")
+            continue
+        first = same[0]
+        clash = [s for s in ROW_STATS if s in r and s in first and r[s] != first[s]]
+        if clash:
+            detail = ', '.join(f"{LABELS[s].lower()} {first[s]} / {r[s]}" for s in clash)
+            errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}) : sans bonnet dans un fichier, {cap_ref(first['joueur'])} "
+                          f"dans un autre, valeurs différentes ({detail}) — ligne sans bonnet ignorée.")
+            continue
+        merged = {**first, **{s: r[s] for s in ROW_STATS if s in r and s not in first}}
+        if 'buts' in merged and 'tirs' in merged and merged['buts'] > merged['tirs']:
+            errors.append(f"{r['nom'][:40]} (équipe {r['equipe']}) : buts et tirs réunis depuis deux lignes incohérents "
+                          "(buts > tirs) — ligne sans bonnet ignorée.")
+            continue
+        first.update(merged)
+    return out
+
+
+def _note_total_row(raw, context, aliases, file_totals):
+    """Valeurs entières de la ligne « Total » d'une équipe identifiée (colonne equipe = nom / A / B, ou titre de bloc) ;
+    équipe inconnue (« Total » dans la colonne equipe) ou cellule illisible : rien n'est noté (aucun contrôle deviné)."""
+    team = context
+    if team is None:
+        value = raw.get('equipe', '')
+        team = value.upper() if value.upper() in ('A', 'B') else None
+        if team is None and _norm(value) not in TOTAL_LABELS:
+            from analytics.app_bridge import _norm_name
+            team = (aliases or {}).get(_norm_name(value))
+    if team not in ('A', 'B') or team in file_totals:
+        return
+    values = {}
+    combined = _GOALS_SHOTS_CELL.match(raw.get(GOALS_SHOTS, '') or '')
+    if combined:
+        values['buts'], values['tirs'] = int(combined.group(1)), int(combined.group(2))
+    for stat in STATS:
+        cell = (raw.get(stat) or '').strip()
+        if stat != 'minutes' and cell.isdecimal():
+            values[stat] = int(cell)
+    if values:
+        file_totals[team] = values
+
+
+def _total_row_gaps(label, file_totals, file_read, names=None):
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    out = []
+    for team in ('A', 'B'):
+        if team not in file_totals:
+            continue
+        mine = file_read.get(team, [])
+        gaps = [(stat, value, sum(r.get(stat, 0) for r in mine)) for stat, value in file_totals[team].items()]
+        gaps = [g for g in gaps if g[1] != g[2]]
+        if gaps:
+            detail = ', '.join(f"{LABELS[s].lower()} {v} sur la ligne Total, {got} dans les lignes lues" for s, v, got in gaps)
+            out.append(f"{label} — {names[team]} : {detail} (ligne de joueuse rejetée, absente ou case vide) — à vérifier ; "
+                       "les totaux affichés sont ceux des lignes lues.")
+    return out
+
+
+_PERIOD_NAMES = {1: 'P1', 2: 'P2', 3: 'P3', 4: 'P4', 5: 'Prolongation 1', 6: 'Prolongation 2'}
+
+
+def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_zero=False):
+    """P2-516 : feuilles de totaux PAR JOUEUSE d'une seule période DÉCLARÉE (un fichier par période) -> (lignes du match,
+    erreurs, non additionnés) ou (None, [raison], []).
+
+    ``declared`` = [(nom, période, texte)]. Rien n'est additionné sans période déclarée. P1 à P4 doivent toutes être
+    présentes (prolongations facultatives ; prolongation 2 sans prolongation 1 refusée) : une période absente n'est
+    jamais comptée zéro. Par joueuse, une colonne n'est additionnée que si elle est renseignée pour TOUTES les périodes
+    (joueuse absente d'une feuille de période, ou case vide : non additionnée, dit). Les fautes personnelles d'une
+    feuille de période deviennent aussi les fautes de cette période (« F. perso. P3 »). Une feuille de période qui
+    donne elle-même des fautes d'une autre période est refusée (période déclarée contredite).
+
+    P2-519 : ``absent_is_zero`` = choix DÉCLARÉ par l'utilisateur (« joueuse absente d'une feuille de période = elle
+    n'a pas joué cette période ») : une joueuse ABSENTE d'une feuille de période y compte 0, mais seulement pour les
+    colonnes que cette feuille donne (colonne absente de la feuille : toujours non additionnée) ; une case VIDE reste
+    non additionnée. Chaque zéro ainsi compté est dit (« comptée 0 en P3, option déclarée »). Jamais par défaut."""
+    by_period = {}
+    for name, p, text in declared:
+        by_period.setdefault(p, []).append((name, text))
+    missing = [_PERIOD_NAMES[p] for p in (1, 2, 3, 4) if p not in by_period]
+    if 6 in by_period and 5 not in by_period:
+        missing.append(_PERIOD_NAMES[5])
+    if missing:
+        return None, ["feuilles par joueuse par période : " + ', '.join(missing) + " manquante(s). Rien n'est "
+                      "additionné (une période absente n'est jamais comptée zéro) : importer une feuille pour chaque "
+                      "période, ou une seule feuille du match complet."], []
+    errors, per = [], {}
+    for p, files in sorted(by_period.items()):
+        rows, errs = parse_files(files, aliases, names=names, file_team=file_team)
+        errors += [f"{_PERIOD_NAMES[p]} — {e}" for e in errs]
+        for r in rows:
+            other = [s for s in FOUL_PERIODS if s in r and s != f'fautes_perso_p{p}']
+            if other:
+                return None, [f"{_PERIOD_NAMES[p]} : {r['equipe']} {cap_ref(r['joueur'])} a des fautes d'une autre "
+                              "période (" + ', '.join(LABELS[s] for s in other) + ") — est-ce une feuille du match "
+                              "complet ? Rien n'est additionné."], []
+            if 'fautes_perso' in r:
+                if f'fautes_perso_p{p}' in r and r[f'fautes_perso_p{p}'] != r['fautes_perso']:
+                    return None, [f"{_PERIOD_NAMES[p]} : {r['equipe']} {cap_ref(r['joueur'])} : fautes personnelles "
+                                  f"{r['fautes_perso']} et {r[f'fautes_perso_p{p}']} pour la même période — rien n'est "
+                                  "additionné."], []
+                r[f'fautes_perso_p{p}'] = r['fautes_perso']
+            per.setdefault(p, {})[(r['equipe'], r['joueur'])] = r
+    periods = sorted(per)
+    if [p for p in by_period if p not in per]:
+        empty = [_PERIOD_NAMES[p] for p in sorted(by_period) if p not in per]
+        return None, [f"feuilles par joueuse par période : aucune ligne lue pour {', '.join(empty)} — rien n'est "
+                      "additionné."] + errors[:5], []
+    out, unread, order = [], [], []
+    for p in periods:
+        order += [k for k in per[p] if k not in order]
+    # colonnes données par chaque feuille de période (pour une joueuse absente : 0 seulement là, si option déclarée)
+    sheet_cols = {p: {s for r in per[p].values() for s in r} for p in periods}
+    for key in order:
+        present = [p for p in periods if key in per[p]]
+        row = {'equipe': key[0], 'joueur': key[1],
+               'nom': next((per[p][key]['nom'] for p in present if per[p][key].get('nom')), '')}
+        for p in present:  # fautes de la période : propres à cette période, jamais additionnées
+            if f'fautes_perso_p{p}' in per[p][key]:
+                row[f'fautes_perso_p{p}'] = per[p][key][f'fautes_perso_p{p}']
+        zero_periods = [p for p in periods if p not in present] if absent_is_zero else []
+        for p in zero_periods:  # P2-519 : absente déclarée = 0 faute de la période, si la feuille donne les fautes
+            if 'fautes_perso' in sheet_cols[p] or f'fautes_perso_p{p}' in sheet_cols[p]:
+                row[f'fautes_perso_p{p}'] = 0
+        cols = [s for s in STATS + SIGNED if any(s in per[p][key] for p in present)]
+        skipped, zeroed = [], False
+
+        def value(p, s):
+            if p in present:
+                return per[p][key].get(s)
+            return 0 if (absent_is_zero and s in sheet_cols[p]) else None
+        for s in cols:
+            vals = [value(p, s) for p in periods]
+            if all(v is not None for v in vals):
+                total = sum(vals)
+                row[s] = round(total, 2) if s == 'minutes' else total
+                zeroed = zeroed or bool(zero_periods)
+            else:
+                skipped.append(LABELS[s].lower())
+        if zero_periods and zeroed:
+            unread.append(f"{key[0]} {cap_ref(key[1])}{' ' + row['nom'] if row['nom'] and row['nom'] != key[1] else ''}"
+                          f" : absente de la feuille {', '.join(_PERIOD_NAMES[p] for p in zero_periods)} — comptée 0 "
+                          "pour cette période (option « joueuse absente = n'a pas joué » cochée)")
+        if skipped:
+            absent = [_PERIOD_NAMES[p] for p in periods if key not in per[p]]
+            why = (f"absente de la feuille {', '.join(absent)}" if absent and not absent_is_zero
+                   else 'colonne absente d\'une feuille de période ou case vide' if absent
+                   else 'case vide dans au moins une période')
+            unread.append(f"{key[0]} {cap_ref(key[1])}{' ' + row['nom'] if row['nom'] and row['nom'] != key[1] else ''}"
+                          f" : {why} — {', '.join(skipped)} non additionné(s)")
+        if 'tirs' in row and row.get('buts', 0) > row['tirs']:
+            row.pop('buts'), row.pop('tirs')
+            unread.append(f"{key[0]} {cap_ref(key[1])} : buts > tirs une fois additionnés — non lus")
+        out.append(row)
+    return out, errors, unread
 
 
 def to_csv(rows):
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=['equipe', 'joueur', 'nom'] + STATS, extrasaction='ignore', lineterminator='\n')
+    w = csv.DictWriter(buf, fieldnames=['equipe', 'joueur', 'nom'] + ROW_STATS, extrasaction='ignore', lineterminator='\n')
     w.writeheader()
     for r in rows:
-        w.writerow({k: r.get(k, '') for k in ['equipe', 'joueur', 'nom'] + STATS})
+        w.writerow({k: (f"{r[k]:+d}" if k in SIGNED and k in r else r.get(k, '')) for k in ['equipe', 'joueur', 'nom'] + ROW_STATS})
     return buf.getvalue()
 
 
@@ -139,61 +1038,435 @@ def team_totals(rows):
 
 
 def compare_with_coding(rows, events, names=None):
-    """Écarts buts / exclusions par joueuse entre la feuille de totaux et le codage (hors tirs au but)."""
+    """Écarts par joueuse entre la feuille de totaux et le codage (hors tirs au but) : buts, exclusions, et — quand le
+    codage les attribue dans l'équipe — tirs, passes décisives, arrêts, exclusions provoquées, penalties concédés."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not rows or not events:
         return []
-    compared = ('buts', 'tirs', 'exclusions')
+    compared = ('buts', 'tirs', 'exclusions', 'passes_dec', 'arrets', 'excl_provoquees', 'penalties_concedes',
+                'penalties_obtenus', 'tirs_cadres', 'buts_encaisses', 'fautes_ord', 'duels', 'duels_gagnes', 'relances',
+                'relances_reussies', 'passes_tot', 'passes_reussies')
+    other = {'A': 'B', 'B': 'A'}
     coded = {}
+    # P1-247 : une équipe sans AUCUNE action codée (codage de sa seule équipe, P1-245) n'est pas comparée sur ses propres
+    # actions : « 9 buts sur la feuille, 0 dans le codage » pour chacune de ses joueuses désignait un codage absent, pas
+    # des erreurs (restent comparés : exclusions / penalties provoqués et arrêts, lus sur les actions adverses). De même,
+    # buts / exclusions (comparés « toujours ») ne le sont que si le codage contient ce type d'action (feuille de
+    # fautes seule : aucun tir -> buts non codés, P1-244 ; buts seuls : exclusions non codées).
+    coded_teams = {e['equipe'] for e in events}
+    coded_types = {e['type'] for e in events}
+    always_types = {'buts': 'tir', 'exclusions': 'exclusion'}
+    always = tuple(st for st in ('buts', 'exclusions') if always_types[st] in coded_types)
+
+    def slot(team, player):
+        return coded.setdefault((team, player), dict.fromkeys(compared, 0))
+
+    # P2-58 : une statistique n'est comparée pour une équipe que si le codage l'attribue à des joueuses de cette
+    # équipe au moins une fois (sinon « non codé », jamais « 0 dans le codage »).
+    attributed = {s: set() for s in compared}
     for e in events:
+        T = e['equipe']
+        if e['type'] == 'tir':
+            if e.get('joueur'):
+                attributed['tirs'].add(T)
+                attributed['tirs_cadres'].add(T)  # P2-494 : cadré = but ou arrêt (même définition que le rapport)
+            if e['issue'] == 'but' and e.get('joueur2') and e.get('situation') != 'penalty':  # P1-130
+                slot(T, e['joueur2'])['passes_dec'] += 1
+                attributed['passes_dec'].add(T)
+            if e.get('gardienne') and e['issue'] in ('but', 'arret'):
+                attributed['arrets'].add(other[T])
+                if e['issue'] == 'arret':
+                    slot(other[T], e['gardienne'])['arrets'] += 1
+                else:
+                    slot(other[T], e['gardienne'])['buts_encaisses'] += 1
+        elif e['type'] in ('exclusion', 'penalty_concede'):
+            if e.get('joueur2'):
+                # P1-78 : penalty provoqué compté à part ; ajouté aux exclusions provoquées seulement pour une feuille
+                # sans colonne « penalties obtenus » (feuille qui les regroupe), voir plus bas.
+                key = 'penalties_obtenus' if e['type'] == 'penalty_concede' else 'excl_provoquees'
+                slot(other[T], e['joueur2'])[key] += 1
+                attributed[key].add(other[T])
+                attributed['excl_provoquees'].add(other[T])
+            if e['type'] == 'penalty_concede' and e.get('joueur'):
+                attributed['penalties_concedes'].add(T)
+        elif e['type'] == 'faute' and e.get('joueur'):
+            attributed['fautes_ord'].add(T)  # P2-498 : fautes ordinaires comparées seulement si le codage nomme la fautive
+        elif e['type'] == 'duel' and e.get('joueur'):
+            attributed['duels'].add(T)  # P2-501 : duels comparés seulement si le codage nomme la joueuse du duel
+            attributed['duels_gagnes'].add(T)
+        elif e['type'] == 'relance' and e.get('joueur'):
+            attributed['relances'].add(T)  # P2-502
+            attributed['relances_reussies'].add(T)
+        elif e['type'] == 'passe' and e.get('joueur'):
+            attributed['passes_tot'].add(T)  # P2-503 : passes comparées seulement si le codage nomme la passeuse
+            attributed['passes_reussies'].add(T)  # passes reçues non comparées : receveuse rarement codée à chaque passe
         if not e.get('joueur'):
             continue
-        c = coded.setdefault((e['equipe'], e['joueur']), dict.fromkeys(compared, 0))
+        c = slot(T, e['joueur'])
         if e['type'] == 'tir':
             c['tirs'] += 1
             c['buts'] += e['issue'] == 'but'
+            c['tirs_cadres'] += e['issue'] in ('but', 'arret')
         elif e['type'] == 'exclusion':
             c['exclusions'] += 1
+        elif e['type'] == 'penalty_concede':
+            c['penalties_concedes'] += 1
+        elif e['type'] == 'faute':
+            c['fautes_ord'] += 1
+        elif e['type'] == 'duel':
+            c['duels'] += 1
+            c['duels_gagnes'] += e['issue'] == 'gagne'
+        elif e['type'] == 'relance':
+            c['relances'] += 1
+            c['relances_reussies'] += e['issue'] == 'reussie'
+        elif e['type'] == 'passe':
+            c['passes_tot'] += 1
+            c['passes_reussies'] += e['issue'] == 'reussie'
+    # P1-252 : équipe sans AUCUN tir manqué codé (feuille de buteuses, P1-243 / P1-251) : ses tirs et les arrêts de la
+    # gardienne adverse ne sont pas codés -> pas de comparaison (avant : « 5 tirs sur la feuille, 2 dans le codage » et
+    # « 6 arrêts sur la feuille, 0 dans le codage » pour chaque joueuse, des écarts inventés par un codage partiel).
+    # Seuil GOALS_ONLY_TEAM_MIN (même que P1-251) : un ou deux buts seuls restent comparés (codage de quelques actions).
+    from analytics.events import GOALS_ONLY_TEAM_MIN, _goals_only_team
+    coded_shots = [e for e in events if e['type'] == 'tir']
+    misses = {T: (any(e['equipe'] == T and e['issue'] != 'but' for e in coded_shots)
+                  or sum(e['equipe'] == T for e in coded_shots) < GOALS_ONLY_TEAM_MIN)
+              and not _goals_only_team(coded_shots, T) for T in ('A', 'B')}  # P1-276 : même règle que le rapport
+    for T in ('A', 'B'):
+        if not misses[T]:
+            attributed['tirs'].discard(T)
+            attributed['tirs_cadres'].discard(T)
+            attributed['arrets'].discard(other[T])
+    # P2-494 : buts encaissés par gardienne comparés seulement si TOUS les buts adverses codés nomment la gardienne
+    # (sinon un but sans gardienne notée ferait signaler « 3 buts encaissés sur la feuille, 2 dans le codage »).
+    for T in ('A', 'B'):
+        if T not in attributed['arrets'] or any(e['equipe'] == other[T] and e['issue'] == 'but' and not e.get('gardienne')
+                                                for e in coded_shots):
+            continue
+        attributed['buts_encaisses'].add(T)
     out = []
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
-        if not any('buts' in r for r in mine):
-            continue  # colonne « buts » absente pour cette équipe : non mesuré, pas zéro
+        if not any('buts' in r for r in mine) or 'buts' not in always or T not in coded_teams:
+            continue  # colonne « buts » absente pour cette équipe (ou aucun tir codé) : non mesuré, pas zéro
         box_goals = sum(r.get('buts', 0) for r in mine)
         coded_goals = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but')
         if box_goals != coded_goals:
-            out.append(f"{names[T]} : {box_goals} but(s) sur la feuille importée, {coded_goals} dans le codage.")
-    # Tirs : comparés seulement si l'équipe a des tirs codés avec tireuse (sinon le codage ne les attribue pas).
-    shooters = {e['equipe'] for e in events if e['type'] == 'tir' and e.get('joueur')}
+            out.append(f"{names[T]} : {_nb(box_goals, 'buts')} sur la feuille importée, {coded_goals} dans le codage.")
+    # Buts et exclusions : toujours comparés (comportement historique, sauf type jamais codé : P1-247). Les autres colonnes : seulement si le
+    # codage les attribue dans cette équipe (tirs avec tireuse, buts avec passeuse, tirs cadrés avec gardienne…).
+    # P1-59 : événements codés SANS joueuse (but sans tireuse, exclusion sans fautive) — l'écart par joueuse peut en
+    # venir ; on le dit au lieu de laisser croire que l'action manque au codage.
+    unattributed = {}
+    for e in events:
+        if not e.get('joueur'):
+            stat = {'tir': 'tirs', 'exclusion': 'exclusions', 'penalty_concede': 'penalties_concedes'}.get(e['type'])
+            if stat:
+                unattributed[(e['equipe'], stat)] = unattributed.get((e['equipe'], stat), 0) + 1
+                if e['type'] == 'tir' and e['issue'] == 'but':
+                    unattributed[(e['equipe'], 'buts')] = unattributed.get((e['equipe'], 'buts'), 0) + 1
+    # P2-59 : totaux d'équipe tirs / exclusions quand l'équipe a de telles actions codées SANS joueuse (l'écart par
+    # joueuse ne suffit plus) ; seulement si la colonne est renseignée pour TOUTES ses joueuses (sinon total partiel).
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        for stat, etype in (('tirs', 'tir'), ('exclusions', 'exclusion')):
+            if not unattributed.get((T, stat)) or not mine or not all(stat in r for r in mine) or (stat == 'tirs' and not misses[T]):
+                continue
+            box_total = sum(r[stat] for r in mine)
+            coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == etype)
+            if box_total != coded_total:
+                out.append(f"{names[T]} : {_nb(box_total, stat)} sur la feuille importée, {coded_total} dans le codage.")
+    # P2-112 : buts par situation (supériorité, penalty, contre-attaque) de la feuille comparés au codage, au total
+    # d'équipe. Seulement si le codage saisit des situations pour cette équipe (au moins une action hors « jeu placé » ;
+    # sinon tout tombe en « jeu placé » par défaut et l'écart serait inventé). Case vide = non lue : un total de feuille INFÉRIEUR au codage n'est signalé que si la
+    # colonne est renseignée pour toutes les joueuses de l'équipe (sinon total partiel).
+    coded_sit = {'sup': 'superiorite', 'pen': 'penalty', 'ca': 'contre_attaque'}
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        if not any(e['equipe'] == T and e.get('situation', 'jeu_place') not in ('jeu_place', 'non_codee') for e in events):
+            continue
+        # Tirs par situation : seulement si le codage contient aussi des tirs non marqués pour l'équipe (sinon il ne
+        # code que les buts et tout écart de tirs serait inventé).
+        shots_coded = any(e['equipe'] == T and e['type'] == 'tir' and e['issue'] != 'but' for e in events)
+        for sit, coded_name in coded_sit.items():
+            for stat, goals_only in (('buts', True), ('tirs', False)):
+                if not goals_only and not shots_coded:
+                    continue
+                key = f'{stat}_{sit}'
+                filled = [r for r in mine if key in r]
+                if not filled:
+                    continue
+                box_total = sum(r[key] for r in filled)
+                coded_total = sum(1 for e in events if e['equipe'] == T and e['type'] == 'tir'
+                                  and (e['issue'] == 'but' or not goals_only) and e.get('situation') == coded_name)
+                if goals_only and sit in ('sup', 'ca'):
+                    # P1-158 : même règle que le rapport (P1-76 / P1-154) — buts de la situation comptés aussi sur les
+                    # possessions de cette situation terminées par un but, période par période, plafonnés par les buts
+                    # marqués ; avant, un codage portant la situation sur la seule possession signalait un faux écart.
+                    from analytics.advanced import per_period_max
+                    team_goals = [e for e in events if e['equipe'] == T and e['type'] == 'tir' and e['issue'] == 'but']
+                    coded_total = per_period_max(
+                        [e for e in team_goals if e.get('situation') == coded_name],
+                        [e for e in events if e['equipe'] == T and e['type'] == 'possession' and e['issue'] == 'but'
+                         and e.get('situation') == coded_name],
+                        cap=Counter(e['periode'] for e in team_goals))
+                if box_total > coded_total or (box_total < coded_total and len(filled) == len(mine)):
+                    out.append(f"{names[T]} : {_nb(box_total, stat)} en {_SITUATION_NAMES[sit]} sur la feuille importée, "
+                               f"{coded_total} dans le codage.")
+    has_pen_col = {T: any('penalties_obtenus' in r for r in rows if r['equipe'] == T) for T in ('A', 'B')}
+    by_name = _coded_keys_by_name(events, coded)
     for r in rows:
-        c = coded.get((r['equipe'], r['joueur']), dict.fromkeys(compared, 0))
+        keys = _coded_keys_for_row(r, coded, by_name)
+        if keys is None:
+            continue  # nom porté par plusieurs bonnets codés : rien n'est deviné
+        c = dict.fromkeys(compared, 0)
+        for k in keys:
+            for stat in compared:
+                c[stat] += coded[k][stat]
+        if not has_pen_col[r['equipe']]:
+            # Feuille sans colonne « penalties obtenus » : ses exclusions provoquées regroupent exclusions ET penalties
+            # provoqués (convention historique du codage) ; avec la colonne, chacun est comparé séparément (P1-78 : un
+            # penalty provoqué faisait signaler un faux écart d'exclusions provoquées sur une feuille officielle).
+            c['excl_provoquees'] += c['penalties_obtenus']
         for stat in compared:
-            if stat == 'tirs' and r['equipe'] not in shooters:
+            if (stat not in always or r['equipe'] not in coded_teams) and r['equipe'] not in attributed[stat]:
                 continue
             if stat in r and r[stat] != c[stat]:
-                out.append(f"{names[r['equipe']]} #{r['joueur']} : {r[stat]} {stat} sur la feuille, {c[stat]} dans le codage.")
+                label = stat if stat in ('buts', 'tirs', 'exclusions') else LABELS[stat].lower()
+                n = unattributed.get((r['equipe'], stat), 0)
+                coded_word = 'codé' + ('e' if stat == 'exclusions' else '') + ('s' if n > 1 else '')
+                note = f" ({_nb(n, label)} de l'équipe {coded_word} sans joueuse)" if n and r[stat] > c[stat] else ''
+                out.append(f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {_nb(r[stat], label)} sur la feuille, {c[stat]} dans le codage{note}.")
     return out[:30]
 
 
-def render_html(rows, names, discrepancies=None):
-    """Section HTML « Feuille de match importée » pour le rapport statistique."""
+def _is_cap(player):
+    return any(ch.isdecimal() for ch in str(player or ''))
+
+
+def _coded_keys_by_name(events, coded):
+    """P2-467 : (équipe, nom normalisé) -> joueuses du codage (clés de ``coded``) : une joueuse codée par son NOM seul
+    (journal sans bonnet, P1-153 / P2-464) et une joueuse codée par bonnet + nom (colonnes nom / nom_gardienne /
+    nom_joueur2)."""
+    from analytics.app_bridge import person_key
+    other = {'A': 'B', 'B': 'A'}
+    out = {}
+    for (T, player) in coded:
+        if not _is_cap(player):
+            out.setdefault((T, person_key(player)), set()).add((T, player))
+    for e in events:
+        T = e.get('equipe')
+        for field, name_field, team in (('joueur', 'nom', T), ('joueur2', 'nom_joueur2', other.get(T)),
+                                        ('gardienne', 'nom_gardienne', other.get(T))):
+            player, name = e.get(field), (e.get(name_field) or '').strip()
+            if field == 'joueur2' and e.get('type') == 'tir':
+                team = T  # passeuse : même équipe que la tireuse
+            if player and name and _is_cap(player) and (team, player) in coded:
+                out.setdefault((team, person_key(name)), set()).add((team, player))
+    return out
+
+
+def _coded_keys_for_row(r, coded, by_name):
+    """Joueuses du codage correspondant à une ligne de feuille : même bonnet (ou même nom écrit à la place du bonnet),
+    plus la même joueuse codée par son nom. Avant (P2-467), une feuille bonnet + nom comparée à un journal codé par
+    noms seuls (ou l'inverse) signalait « 1 but sur la feuille, 0 dans le codage » pour chaque joueuse. Nom porté par
+    plusieurs bonnets codés différents de celui de la ligne : None (comparaison sautée, jamais devinée)."""
+    from analytics.app_bridge import person_key
+    T = r['equipe']
+    keys = {(T, r['joueur'])} & set(coded)
+    if r.get('nom'):
+        found = by_name.get((T, person_key(r['nom'])), set())
+        caps = {k for k in found if _is_cap(k[1])}
+        if _is_cap(r['joueur']):
+            if caps - {(T, r['joueur'])}:
+                return None if not keys else keys  # le codage donne ce nom à un AUTRE bonnet : pas de rapprochement
+            keys |= found
+        else:
+            if len(caps) > 1:
+                return None
+            keys |= found
+    return keys
+
+
+def minutes_checks(rows, names=None, period_s=480, overtime_s=None):
+    """Temps de jeu impossibles sur la feuille (P2-84) : plus que la durée maximale du match pour une joueuse (4 périodes
+    + 2 prolongations, 3 min par défaut), ou total d'équipe au-delà de 7 joueuses en jeu sur cette durée (secondes
+    saisies comme des minutes, colonne décalée…). Signalé « à vérifier », jamais corrigé."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    cap = (4 * (period_s or 480) + 2 * (overtime_s or 180)) / 60
+    fmt = lambda v: f'{v:g}' if float(v) == int(v) else fmt_minutes(v)  # entier ou mm:ss : jamais de point
+    out = [f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {fmt(r['minutes'])} min de jeu sur la feuille, plus que la durée "
+           f"maximale du match ({fmt(cap)} min, prolongations comprises) — à vérifier."
+           for r in rows if r.get('minutes') is not None and r['minutes'] > cap + 0.01]
+    for T in ('A', 'B'):
+        total = sum(r['minutes'] for r in rows if r['equipe'] == T and r.get('minutes') is not None)
+        if total > 7 * cap + 0.01:
+            out.append(f"{names[T]} : {fmt(round(total, 2))} min de jeu au total sur la feuille, plus que 7 joueuses en jeu "
+                       f"pendant tout le match ({fmt(7 * cap)} min) — à vérifier.")
+    return out
+
+def conceded_checks(rows, names):
+    """P2-494 : buts encaissés des gardiennes d'une équipe (somme de ses lignes) comparés aux buts de l'adversaire, seulement
+    si TOUTES les lignes adverses donnent les buts. Écart = « à vérifier » (but dans le but vide, gardienne non notée,
+    erreur de saisie) ; rien n'est corrigé. Tirs cadrés de l'adversaire < arrêts + buts encaissés : signalé aussi."""
+    out = []
+    tot = team_totals(rows)
+    for T, O in (('A', 'B'), ('B', 'A')):
+        if 'buts_encaisses' not in tot[T]:
+            continue
+        theirs = [r for r in rows if r['equipe'] == O]
+        if theirs and all('buts' in r for r in theirs) and tot[T]['buts_encaisses'] != tot[O]['buts']:
+            out.append(f"{names[T]} : buts encaissés par les gardiennes {tot[T]['buts_encaisses']}, buts de {names[O]} "
+                       f"{tot[O]['buts']} sur la feuille — à vérifier (but dans le but vide ? gardienne non notée ?).")
+        if 'arrets' in tot[T] and theirs and all('tirs_cadres' in r for r in theirs) \
+                and tot[T]['arrets'] + tot[T]['buts_encaisses'] > tot[O]['tirs_cadres']:
+            out.append(f"{names[T]} : {tot[T]['arrets']} arrêts + {tot[T]['buts_encaisses']} buts encaissés pour "
+                       f"{tot[O]['tirs_cadres']} tirs cadrés de {names[O]} sur la feuille — à vérifier.")
+    return out
+
+
+def save_rate(rows, T):
+    """P2-497 : % d'arrêts des gardiennes d'une équipe = arrêts / (arrêts + buts encaissés), seulement si CHAQUE ligne qui
+    donne l'un des deux donne aussi l'autre (sinon total partiel) et le dénominateur > 0 ; sinon None (jamais 0)."""
+    gks = [r for r in rows if r['equipe'] == T and ('arrets' in r or 'buts_encaisses' in r)]
+    if not gks or not all('arrets' in r and 'buts_encaisses' in r for r in gks):
+        return None
+    saves = sum(r['arrets'] for r in gks)
+    faced = saves + sum(r['buts_encaisses'] for r in gks)
+    return half_up(100 * saves / faced) if faced else None
+
+
+def comparison_html(rows, names):
+    """P2-261 : comparatif d'équipes d'après une feuille de totaux seule (aucun codage action par action) — avant, le
+    « Comparatif des équipes » n'affichait que des « – » alors que la feuille donnait buts, tirs, exclusions… par équipe.
+
+    Une ligne par statistique fournie (somme des lignes de joueuses lues, telle qu'importée). Équipe sans la colonne =
+    « – » (jamais 0). Réussite au tir = buts / tirs seulement si TOUTES les lignes de l'équipe donnent buts et tirs
+    (sinon total partiel) et tirs > 0. Temps de jeu exclu (pas une statistique d'équipe comparable)."""
     if not rows:
         return ''
-    cols = [s for s in STATS if any(s in r for r in rows)]
+    from analytics.report import cmp_row
     tot = team_totals(rows)
-    fmt = lambda v: '–' if v is None else (f'{v:g}' if isinstance(v, float) else str(v))
+    stats = [s for s in STATS if s != 'minutes' and any(s in tot[T] for T in ('A', 'B'))]
+    if not stats:
+        return ''
+    out = [cmp_row(FULL_LABELS.get(s, LABELS[s]), tot['A'].get(s), tot['B'].get(s)) for s in stats]
+
+    def rate(T):
+        mine = [r for r in rows if r['equipe'] == T]
+        if not mine or not all('buts' in r and 'tirs' in r for r in mine):
+            return None
+        shots = sum(r['tirs'] for r in mine)
+        return half_up(100 * sum(r['buts'] for r in mine) / shots) if shots else None  # P2-462
+    sa, sb = save_rate(rows, 'A'), save_rate(rows, 'B')
+    if (sa is not None or sb is not None) and 'buts_encaisses' in stats:
+        out.insert(stats.index('buts_encaisses') + 1, cmp_row('Arrêts %', sa, sb, lambda v: f'{v:g} %'))
+    ra, rb = rate('A'), rate('B')
+    if ra is not None or rb is not None:
+        out.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(out),
+                   cmp_row('Réussite au tir %', ra, rb, lambda v: f'{v:g} %'.replace('.', ',')))
+    return ('<div id="cmpFeuille"><p class="sub">D\'après la feuille de totaux importée (somme des lignes de joueuses, '
+            'telle qu\'importée, sans chronologie) — « – » : colonne absente pour cette équipe, jamais remplacée par zéro.</p>' + ''.join(out)
+            + '<p class="sub">Indicateurs construits sur le codage action par action (non codé pour ce match) :</p></div>')
+
+
+def teams_csv(rows, names):
+    """P2-325 : tableur « comparatif des équipes » d'après la feuille de totaux importée (avant : seul
+    statistiques_equipes.csv, construit sur le codage action par action, donc entièrement vide pour un match à feuille
+    seule). Mêmes règles que ``comparison_html`` : somme des lignes de joueuses lues ; cellule vide = colonne absente
+    pour cette équipe (jamais 0) ; réussite au tir seulement si toutes les lignes de l'équipe donnent buts et tirs."""
+    from analytics.stats_export import _csv
+    out = [['indicateur', names['A'], names['B']]]
+    if not rows:
+        return _csv(out)
+    tot = team_totals(rows)
+    for s in STATS:
+        if s == 'minutes' or not any(s in tot[T] for T in ('A', 'B')):
+            continue
+        out.append([FULL_LABELS.get(s, LABELS[s])] + [str(tot[T][s]) if s in tot[T] else '' for T in ('A', 'B')])
+        if s == 'tirs':
+            rates = []
+            for T in ('A', 'B'):
+                mine = [r for r in rows if r['equipe'] == T]
+                shots = sum(r['tirs'] for r in mine) if mine and all('buts' in r and 'tirs' in r for r in mine) else 0
+                rates.append(str(half_up(100 * sum(r['buts'] for r in mine) / shots)) if shots else '')  # P2-462
+            if any(rates):
+                out.append(['Réussite au tir %'] + rates)
+        if s == 'buts_encaisses':
+            saves = [save_rate(rows, T) for T in ('A', 'B')]
+            if any(v is not None for v in saves):
+                out.append(['Arrêts %'] + ['' if v is None else str(v) for v in saves])
+    return _csv(out)
+
+
+def key_points(rows, names, masculine=False):
+    """P2-323 : « Points clés » d'un rapport dont la seule donnée est une feuille de totaux (avant : « Pas assez de
+    données codées » au-dessus d'un comparatif rempli par cette feuille). Seulement ce que la feuille établit :
+    meilleure(s) buteuse(s) d'une équipe si TOUTES ses lignes donnent les buts (une ligne sans buts pourrait la
+    dépasser) ; réussite au tir si toutes ses lignes donnent buts et tirs. Rien n'est daté ni déduit."""
+    out = []
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        if not mine or not all('buts' in r for r in mine):
+            continue
+        best = max(r['buts'] for r in mine)
+        if best <= 0:
+            continue
+        top = [r for r in mine if r['buts'] == best]
+        who = ', '.join(f'{E(cap_ref(r["joueur"]))}{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}' for r in top)
+        total = sum(r['buts'] for r in mine)
+        label = (('Meilleur buteur', 'Meilleurs buteurs', ' chacun') if masculine else
+                 ('Meilleure buteuse', 'Meilleures buteuses', ' chacune'))
+        out.append(f'{label[0] if len(top) < 2 else label[1]} {E(names[T])} : {who} '
+                   f'({_nb(best, "buts")}{"" if len(top) < 2 else label[2]} sur {total}).')
+    rates = []
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r['equipe'] == T]
+        if mine and all('buts' in r and 'tirs' in r for r in mine):
+            goals, shots = sum(r['buts'] for r in mine), sum(r['tirs'] for r in mine)
+            if shots and goals <= shots:
+                rates.append(f'{E(names[T])} {half_up(100 * goals / shots)} % ({goals}/{shots})')  # P2-462
+    if rates:
+        out.append('Réussite au tir : ' + ', '.join(rates) + '.')
+    if out:
+        out[-1] += ' (Feuille de totaux importée, sans chronologie.)'
+    return out
+
+
+def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None):
+    """Section HTML « Feuille de match importée » pour le rapport statistique.
+
+    ``missing_periods`` : périodes réglementaires sans événement codé (P2-83) — la feuille couvre le match entier, le
+    codage non : les écarts sont alors dits possiblement dus au codage incomplet (jamais corrigés)."""
+    if not rows:
+        return ''
+    cols = [s for s in ROW_STATS if any(s in r for r in rows)]
+    tot = team_totals(rows)
+    fmt = lambda v: '–' if v is None else (f'{v:g}'.replace('.', ',') if isinstance(v, float) else str(v))
+    cell = lambda s, v: (fmt_minutes(v) if s == 'minutes' else ('–' if v is None else f'{v:+d}'.replace('+0', '0'))
+                         if s in SIGNED else fmt(v))
     body = ''.join(
-        f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} #{E(r["joueur"])}'
-        f'{(" " + E(r["nom"])) if r.get("nom") else ""}</td>' + ''.join(f'<td>{fmt(r.get(s))}</td>' for s in cols) + '</tr>'
+        f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
+        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}{" ⛔" if s == "fautes_perso" and (r.get(s) or 0) >= 3 else ""}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
-    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{fmt(tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
+    foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{"" if s in SIGNED or s in FOUL_PERIODS else cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
     disc = ''
     if discrepancies:
         disc = ('<p class="warn">Écarts avec le codage, à vérifier (rien n\'est corrigé automatiquement) :</p><ul class="warn">'
                 + ''.join(f'<li>{E(m)}</li>' for m in discrepancies) + '</ul>')
+        if missing_periods:
+            periods = ', '.join(str(p) for p in missing_periods)
+            disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if len(missing_periods) < 2 else "Périodes"} {E(periods)} sans événement codé : la feuille '
+                     'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
+    if minutes_warnings:
+        disc += ('<ul class="warn" id="boxMinutesCheck">' + ''.join(f'<li>{E(m)}</li>' for m in minutes_warnings) + '</ul>')
     return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
             '<p class="sub">Totaux par joueuse tels qu\'importés (sans chronologie : ils ne sont pas transformés en événements datés). '
-            'Colonne vide = non fournie, jamais remplacée par zéro.</p>' + disc +
+            'Colonne vide = non fournie, jamais remplacée par zéro.'
+            + (' +/- : écart de buts pendant la présence de la joueuse dans l\'eau, tel qu\'importé (propre à chaque '
+               'joueuse : pas de total d\'équipe, non comparé au codage).' if 'plus_moins' in cols else '')
+            + (' Fautes perso. : fautes personnelles telles qu\'importées (non comparées au codage) ; ⛔ = 3 ou plus '
+               '(exclue pour le reste du match).' if 'fautes_perso' in cols else '')
+            + '</p>' + disc +
             '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
-            + ''.join(f'<th>{LABELS[s]}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')
+            + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')

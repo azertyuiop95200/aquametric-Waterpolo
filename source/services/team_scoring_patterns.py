@@ -1,4 +1,5 @@
 from __future__ import annotations
+from services.event_perspective import event_perspective
 
 import csv
 import io
@@ -12,7 +13,7 @@ from sqlalchemy import select
 
 from models import AutonomousAnalysis, LibraryPlayerMatchStat, Match, MatchLibraryItem
 from services.ultimate_analytics import SHOT_EVENTS, note_tags
-from services.video import timestamped_video_url
+from services.video_moment import moment_url
 
 PHASE_LABELS = {
     "even_attack": "6v6 attaque placée",
@@ -41,17 +42,20 @@ def _pct(n, d):
 def _meta(event):
     context = getattr(event, "context_meta", None)
     return {
-        "perspective": getattr(context, "perspective", "for") if context else "for",
+        "perspective": event_perspective(event),
         "phase": getattr(context, "phase_tag", "auto") if context else "auto",
         "quality": getattr(context, "quality_tag", "") if context else "",
     }
 
 
 def _side_events(match, perspective: str):
-    events = sorted(list(match.events or []), key=lambda e: float(e.second or 0))
+    from services.event_evidence import verified_events
+    # Même porte de preuve que le rapport, la tactique et les notes.
+    events = sorted(verified_events(match.events), key=lambda e: float(e.second or 0))
     if perspective == "against":
         return [e for e in events if _meta(e)["perspective"] == "against"]
-    return [e for e in events if _meta(e)["perspective"] != "against"]
+    # P1-198 : « neutre / incertain » n'est crédité à aucune équipe (comme le rapport mesuré et la tactique).
+    return [e for e in events if _meta(e)["perspective"] == "for"]
 
 
 def _phase(event):
@@ -83,6 +87,20 @@ def _period_at(second: float, periods: list[dict]):
         except (TypeError, ValueError):
             continue
     return None
+
+
+def _converted_starts(side_events, start_type: str, window: float = 35.0) -> int:
+    """P2-182 : démarrages (ex. 6v5) suivis d'un but de la même équipe dans la fenêtre de la séquence (35 s, comme
+    `tactical_engine.build_phase_sequences`) et avant le démarrage suivant. Avant : buts tagués « 6v5 » / démarrages
+    tagués, deux codages indépendants → taux > 100 % ou buts sans démarrage comptés."""
+    starts = sorted(float(e.second or 0) for e in side_events if e.event_type == start_type)
+    goals = [float(e.second or 0) for e in side_events if e.event_type == "goal"]
+    converted = 0
+    for i, start in enumerate(starts):
+        end = min(start + window, starts[i + 1] if i + 1 < len(starts) else start + window)
+        if any(start <= g < end for g in goals):
+            converted += 1
+    return converted
 
 
 def _route_signature(goal, side_events):
@@ -123,7 +141,7 @@ def _best_media(match, second: float):
         if artifact.external_url:
             return {"kind": "external", "url": artifact.external_url, "downloadable": False}
     if match.video_url:
-        return {"kind": "external", "url": timestamped_video_url(match.video_url, max(0, second - 5)), "downloadable": False}
+        return {"kind": "external", "url": moment_url(match, max(0, second - 5)), "downloadable": False}
     return {"kind": "", "url": "", "downloadable": False}
 
 
@@ -197,8 +215,9 @@ def _current_side_report(match, perspective: str, label: str, periods: list[dict
     on_target = sum(1 for e in shots if e.event_type in {"goal", "shot_on_target"})
     accuracy = _pct(on_target, total_shots)
 
-    if total_goals >= 2 and phase_rows:
-        dominant = phase_rows[0]
+    # P2-182 : « Phase non renseignée » n'est pas une voie de but (avant : « 60 % des buts viennent de Phase non renseignée »).
+    dominant = next((row for row in phase_rows if row["key"] != "auto" and row["goals"]), None)
+    if total_goals >= 2 and dominant:
         if dominant["goal_share_pct"] is not None and dominant["goal_share_pct"] >= 40:
             tendencies.append(_habit(
                 "tendency", "Voie de but dominante",
@@ -237,11 +256,11 @@ def _current_side_report(match, perspective: str, label: str, periods: list[dict
             negative.append(_habit("negative", "Trop de tirs hors cadre / bloqués", f"Seulement {accuracy}% des tirs observés atteignent la cible.", f"{on_target}/{total_shots} tirs", "MODERATE"))
 
     power_starts = types["power_play_start"]
-    power_goals = phase_goals["power_play"]
+    power_goals = _converted_starts(events, "power_play_start")
     if power_starts >= 3:
         rate = _pct(power_goals, power_starts)
         if rate is not None and rate >= 45:
-            positive.append(_habit("positive", "6v5 productif", f"Buts observés sur {rate}% des démarrages 6v5 tagués.", f"{power_goals}/{power_starts}", "MODERATE"))
+            positive.append(_habit("positive", "6v5 productif", f"{rate}% des démarrages 6v5 tagués sont suivis d'un but observé.", f"{power_goals}/{power_starts}", "MODERATE"))
         elif rate is not None and rate <= 20:
             negative.append(_habit("negative", "6v5 peu productif", f"Seulement {rate}% des démarrages 6v5 tagués aboutissent à un but observé.", f"{power_goals}/{power_starts}", "MODERATE"))
 
@@ -260,13 +279,14 @@ def _current_side_report(match, perspective: str, label: str, periods: list[dict
         bad = types["bad_pass"]
         if _pct(bad, len(losses)) and _pct(bad, len(losses)) >= 50:
             negative.append(_habit("negative", "Passe comme source principale de pertes", f"{_pct(bad, len(losses))}% des pertes observées sont des mauvaises passes.", f"{bad}/{len(losses)} pertes", "MODERATE"))
-        if phase_losses:
-            phase, count = phase_losses.most_common(1)[0]
+        known_losses = Counter({k: v for k, v in phase_losses.items() if k != "auto"})   # P2-182
+        if known_losses:
+            phase, count = known_losses.most_common(1)[0]
             share = _pct(count, len(losses))
             if share and share >= 45:
                 negative.append(_habit("negative", "Pertes concentrées dans une phase", f"{share}% des pertes surviennent en {PHASE_LABELS.get(phase, phase)}.", f"{count}/{len(losses)} pertes", "MODERATE"))
 
-    committed = types["exclusion_committed"] + types["penalty_committed"]
+    committed = types["exclusion_committed"] + types["exclusion"] + types["penalty_committed"]   # P1-201
     if committed >= 3:
         negative.append(_habit("negative", "Discipline défensive coûteuse", "Les exclusions/penalties commis se répètent sur ce match.", f"{committed} sanctions taguées", "MODERATE"))
 
@@ -442,8 +462,9 @@ def _csv_text(headers, rows):
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=headers, extrasaction="ignore")
     writer.writeheader()
+    from analytics.csv_safe import safe_dict
     for row in rows:
-        writer.writerow(row)
+        writer.writerow(safe_dict(row))  # P1-615 : noms / notes (import, sources web, IA) jamais exécutés comme formules
     return buffer.getvalue()
 
 

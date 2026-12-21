@@ -9,8 +9,6 @@ from fastapi import BackgroundTasks, Depends, File, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from analysis_library_product_routes import published_ultimate_detail, ultimate_analysis_library
-from analysis_input_routes_v2 import create_flexible_uploaded_match
 from analysis_input_routes_v3 import create_flexible_url_analysis
 from analysis_product_routes import (
     _owned_match,
@@ -40,27 +38,7 @@ from capture_turbo_routes_v16 import (
     turbo_finish_capture,
     turbo_progress_frame as _turbo_progress_frame_v16,
 )
-import capture_turbo_routes_v5 as _capture_v5
-
-
-# V13's proven report finalizer used 10 targeted OCR checks. V16 accidentally
-# requested 240, which can hold the only small Render instance in OCR for minutes
-# before any visual candidates or action-engine work become visible. Keep V16's
-# report-first behavior, but bound only its post-publication OCR pass back to the
-# known-fast target count. The original function still owns all evidence rules.
-if not getattr(_capture_v16.run_live_frame_analysis, "_aquametric_v16_bounded_ocr", False):
-    _V16_ORIGINAL_RUN_LIVE_FRAME_ANALYSIS = _capture_v16.run_live_frame_analysis
-
-    def _v16_bounded_live_frame_analysis(*args, **kwargs):
-        try:
-            requested = int(kwargs.get("ocr_samples", 10) or 10)
-        except (TypeError, ValueError):
-            requested = 10
-        kwargs["ocr_samples"] = max(4, min(10, requested))
-        return _V16_ORIGINAL_RUN_LIVE_FRAME_ANALYSIS(*args, **kwargs)
-
-    _v16_bounded_live_frame_analysis._aquametric_v16_bounded_ocr = True
-    _capture_v16.run_live_frame_analysis = _v16_bounded_live_frame_analysis
+import capture_turbo_routes_v7 as _capture_v5  # ex-V5 fusionnée dans V7 (P3-1, passage 152) : bandeaux OCR
 
 
 # V16 intentionally publishes before OCR/provider enrichment. The fallback report
@@ -257,11 +235,13 @@ def regenerate_capture_clips(match_id: int, request: Request, background_tasks: 
         raise HTTPException(409, "La capture source n'est plus disponible. Il faut fournir de nouveau la vidéo.")
     if not report_progress(match, root=root)["active"]:
         import time
-        from capture_turbo_routes_v13 import _enrich_after_report
+        from capture_turbo_routes_v14 import _enrich_after_report
         state = _capture_base._read_state(root)
         state.update(media_status="queued", media_updated_at=time.time())
         write_state_atomic(root, state)
-        background_tasks.add_task(_enrich_after_report, match.id, str(root))
+        from services.capture_report_progress import in_analysis_slot  # P1-847
+        from services.match_activity import tracked  # P2-346 : suppression du match refusée pendant la tâche
+        background_tasks.add_task(tracked(match.id, in_analysis_slot(root, _enrich_after_report)), match.id, str(root))
     return RedirectResponse(f"/matches/{match_id}/analysis/result#sequences", status_code=303)
 
 
@@ -272,7 +252,6 @@ def install_priority_analysis_routes(app) -> None:
         ("/health/video-actions", video_action_readiness, "GET", None, "video_action_readiness"),
         ("/matches/{match_id}/analysis/report.html", download_analysis_report, "GET", HTMLResponse, "download_analysis_report"),
         ("/analysis/url/create", create_flexible_url_analysis, "POST", None, "product_create_url_analysis"),
-        ("/matches", create_flexible_uploaded_match, "POST", None, "product_create_uploaded_match"),
         ("/matches/{match_id}/analysis/start", start_real_analysis, "POST", None, "product_start_analysis"),
         ("/matches/{match_id}/url-analysis/start", start_real_url_analysis, "POST", None, "product_start_url_analysis"),
         ("/matches/{match_id}/analysis/browser-capture", turbo_browser_capture_page, "GET", HTMLResponse, "turbo_browser_capture_page"),
@@ -286,8 +265,6 @@ def install_priority_analysis_routes(app) -> None:
         ("/matches/{match_id}/analysis/captured-clips", regenerate_capture_clips, "POST", None, "regenerate_capture_clips"),
         ("/matches/{match_id}/analysis/evidence-pack", regenerate_exact_evidence, "POST", None, "product_evidence_pack"),
         ("/matches/{match_id}/analysis/export.zip", export_complete_analysis, "GET", None, "product_analysis_export"),
-        ("/analysis-library", ultimate_analysis_library, "GET", HTMLResponse, "product_analysis_library"),
-        ("/analysis-library/{item_id}", published_ultimate_detail, "GET", HTMLResponse, "product_analysis_library_detail"),
     ]
     for path, endpoint, method, response_class, name in registrations:
         kwargs = {"methods": [method], "name": name}

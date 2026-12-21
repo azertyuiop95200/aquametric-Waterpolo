@@ -5,6 +5,8 @@ from urllib.parse import quote_plus
 
 from sqlalchemy import select
 
+from analytics.rounding import half_up
+
 from models import (
     MatchLibraryItem,
     PlayerIntelligenceProfile,
@@ -78,14 +80,14 @@ def _shot_summary(shots: list[PlayerShotObservation]) -> dict:
     if len(known_side) >= 3:
         counts = Counter(known_side)
         leader, leader_count = counts.most_common(1)[0]
-        share = round(leader_count / len(known_side) * 100)
+        share = half_up(leader_count / len(known_side) * 100)
         if share >= 60:
             side = leader
             side_share = share
 
     known_outcomes = [s.outcome for s in shots if s.outcome and s.outcome != "unknown"]
     goals = sum(1 for outcome in known_outcomes if outcome == "goal")
-    efficiency = round(goals / len(known_outcomes) * 100) if len(known_outcomes) >= 3 else None
+    efficiency = half_up(goals / len(known_outcomes) * 100) if len(known_outcomes) >= 3 else None
     contexts = Counter(s.shot_context for s in shots if s.shot_context and s.shot_context != "unknown")
 
     return {
@@ -199,7 +201,7 @@ def scouting_player_resources(db, scouting_team_id: int) -> list[dict]:
             "carrière / parcours": len(evidence_seasons) >= 2 or bool(pathway_sources) or bool(transfers),
             "mouvements": bool(transfers),
         }
-        coverage_score = round(sum(coverage_dimensions.values()) / len(coverage_dimensions) * 100)
+        coverage_score = half_up(sum(coverage_dimensions.values()) / len(coverage_dimensions) * 100)
         confidence = float(profile.confidence_score or 0) if profile else 0.0
 
         cards.append({

@@ -50,6 +50,7 @@
         ball_color: ($("#t3d-ball") || {}).value || "jaune", pool_length: dims[0], pool_width: dims[1],
         team_a_defends_left: $("#t3d-side").value === "left", ocr: $("#t3d-ocr").checked, overlay: $("#t3d-ov").checked
       };
+      var ht = $("#t3d-ht"); if (ht && ht.value !== "") body.halftime_s = +ht.value;
       var save = $("#t3d-save"); if (save) body.save_player_stats = save.checked;
       var btn = e.target.querySelector("button[type=submit]"); btn.disabled = true;
       status.classList.remove("t3d-err"); status.textContent = "";
@@ -239,13 +240,25 @@
       });
       form.querySelector("input[name=youtube_url]").required = m !== "tracking";
       form.querySelector("input[name=yt_end]").required = m !== "tracking";
-      form.querySelector("input[name=video]").required = m !== "youtube";
+      // P2-717 : match qui a déjà sa vidéo importée -> fichier facultatif (la vidéo du match est reprise)
+      form.querySelector("input[name=video]").required = m !== "youtube" && form.dataset.matchVideo !== "1";
     }
     form.querySelectorAll("input[name=mode]").forEach(function (r) { r.addEventListener("change", sync); });
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true;
       msg.classList.remove("t3d-err"); msg.textContent = "Envoi en cours…";
+      var data = new FormData(form), videos = data.getAll("video").filter(function (f) { return f.name && f.size; });
+      if (!(window.AquaEnvoi && videos.length && window.AquaEnvoi.useful(videos))) { post(data, btn); return; }
+      // P2-848 : gros fichiers envoyés par morceaux, repris après une coupure du réseau.
+      window.AquaEnvoi.sendAll(videos, function (_, text) { msg.textContent = text; }).then(function (ids) {
+        data.delete("video");
+        ids.forEach(function (id) { data.append("video_envois", id); });
+        msg.textContent = "Vidéo reçue. Préparation de l’analyse…";
+        post(data, btn);
+      }, function (error) { msg.textContent = error.message + " Relance l’envoi : il reprendra où il s’est arrêté."; msg.classList.add("t3d-err"); btn.disabled = false; });
+    });
+    function post(data, btn) {
       var xhr = new XMLHttpRequest();
       xhr.open("POST", form.action);
       xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) msg.textContent = "Envoi de la vidéo : " + Math.round(100 * ev.loaded / ev.total) + " %"; };
@@ -256,8 +269,8 @@
         msg.textContent = d || ("Erreur " + xhr.status); msg.classList.add("t3d-err"); btn.disabled = false;
       };
       xhr.onerror = function () { msg.textContent = "Connexion interrompue."; msg.classList.add("t3d-err"); btn.disabled = false; };
-      xhr.send(new FormData(form));
-    });
+      xhr.send(data);
+    }
     sync();
   }
 

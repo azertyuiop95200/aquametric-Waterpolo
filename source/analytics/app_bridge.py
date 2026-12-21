@@ -3,13 +3,33 @@
 Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 """
 import csv
-import io
+import math
+import re
 
-from analytics.events import PERIOD_S, SHOOTOUT, load_events, shootout_summary, split_shootout
-from analytics.xlsx_import import is_xlsx, xlsx_to_csv
+from .translit import fold_ascii
+import io
+from contextvars import ContextVar
+
+# P2-689 : lignes brutes des lignes rejetées, pour proposer de les coder à la main (page de codage pré-remplie).
+# L'appelant pose un dict ; `_merge_rows` y range {« fichier, ligne N : » : champs bruts}. Aucun effet sinon.
+REJECTED_ROW_FIELDS = ('periode', 'chrono', 'equipe', 'joueur', 'type', 'issue')
+REJECTED_ROWS: ContextVar = ContextVar('aquametric_rejected_rows', default=None)
+
+
+def rejected_row_for(error: str, sink: dict | None):
+    """Champs bruts de la ligne d'un message de rejet « fichier, ligne N : … » (None si inconnue)."""
+    if not sink or not isinstance(error, str):
+        return None
+    head, sep, _ = error.partition(' : ')
+    return sink.get(head + ' :') if sep else None
+
+from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
+from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
+from analytics.timeline_xml import UNUSED_MARKERS, is_timeline_xml, timeline_to_csv
+from analytics.json_events import is_json_events, json_timeline_xml, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
-        'gardienne']
+        'gardienne', 'nom', 'zone', 'nom_gardienne', 'nom_joueur2']
 MAX_EVENTS = 3000
 MAX_TIMELINE = 600
 
@@ -27,6 +47,31 @@ APP_MAP = {
 }
 PHASE_MAP = {'power_play': 'superiorite', 'penalty_kill': 'inferiorite', 'counterattack': 'contre_attaque',
              'centre_play': 'centre'}
+
+
+def rejected_shots(errors, sink):
+    """P1-716 : tirs parmi les lignes rejetées d'un import, par équipe ({'A': {'tirs', 'non_marques'}, ...}).
+
+    Un tir rejeté (issue ambiguë « raté », « tir cadré » sans issue, chrono illisible…) manque au nombre de tirs, à la
+    réussite et au cadrage de son équipe. Les rejets ne touchant que des tirs NON marqués (« raté », « manqué »…),
+    la réussite au tir affichée est alors SURESTIMÉE : le rapport doit le dire, pas seulement « N lignes rejetées »."""
+    shot_types = {'tir'} | FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES | ON_TARGET_TYPES | set(SITUATION_SHOT_TYPES)
+    out = {}
+    for err in errors or []:
+        fields = rejected_row_for(err, sink)
+        if not fields or fields.get('type') not in shot_types:
+            continue
+        team = fields.get('equipe') if fields.get('equipe') in ('A', 'B') else '?'
+        missed = (fields['type'] in (FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES) or fields.get('issue') in _FAILED_SHOT_WORDS
+                  or AMBIGUOUS_SHOT_ISSUES.get(fields.get('issue')) == _DISALLOWED  # P2-774 : but refusé = non marqué
+                  or (fields['type'] == 'tir' and fields.get('issue') in _BINARY_NO | {'m'}))  # P2-776 / P2-781
+        d = out.setdefault(team, {'tirs': 0, 'non_marques': 0})
+        d['tirs'] += 1
+        d['non_marques'] += bool(missed)
+        cap = str(fields.get('joueur') or '').strip()[:12]
+        if missed and cap and len(d.setdefault('bonnets_non_marques', [])) < 14:
+            d['bonnets_non_marques'].append(cap)  # P1-716 (c) : réussite individuelle de ces tireuses surestimée
+    return out
 
 
 def rows_to_csv(rows):
@@ -70,9 +115,78 @@ def _clock_from_second(second, period_s=480):
     return periode, f'{int(rem // 60)}:{int(rem % 60):02d}'
 
 
+def even_period_bounds(events, period_s=480):
+    """P1-156 : sans fenêtres détectées au tableau, vidéo plus longue que 4 périodes de jeu effectif (arrêts de jeu,
+    pauses) -> 4 fenêtres égales de 0 au dernier événement, au lieu de tranches fixes de la durée d'une période qui
+    entassaient tout ce qui suit la 32e minute de vidéo en P4 à 0:00 (instants identiques, « doublons probables »,
+    périodes faussées). Approximation, dite dans le bandeau. Vidéo courte (≤ 4 périodes) : [] = tranches fixes."""
+    seconds = []
+    for e in events or []:
+        try:
+            seconds.append(float(getattr(e, 'second', 0) or 0))
+        except (TypeError, ValueError):
+            continue
+    last = max(seconds, default=0.0)
+    if last <= 4 * float(period_s or 480):
+        return []
+    q = last / 4
+    return [(i * q, (i + 1) * q) for i in range(4)]
+
+
+def complete_period_bounds(bounds, events):
+    """P1-157 : 2 ou 3 fenêtres de périodes détectées au tableau, mais des événements bien après la dernière (au moins la
+    moitié d'une fenêtre moyenne) : avant, ils étaient tous mis dans la dernière période détectée à 0:00. Les périodes
+    manquantes (jusqu'à 4) se partagent à parts égales le temps restant jusqu'au dernier événement (approximation, dite
+    dans le bandeau). Renvoie (bornes, nombre de fenêtres ajoutées)."""
+    read_numbers = getattr(bounds, 'numbers', None)
+    bounds = bounds if isinstance(bounds, PeriodBounds) else list(bounds or [])
+    if not 2 <= len(bounds) < 4:
+        return bounds, 0
+    seconds = []
+    for e in events or []:
+        try:
+            seconds.append(float(getattr(e, 'second', 0) or 0))
+        except (TypeError, ValueError):
+            continue
+    last_end = bounds[-1][1]
+    mean = sum(b - a for a, b in bounds) / len(bounds)
+    tail = max(seconds, default=0.0) - last_end
+    if tail < 0.5 * mean:
+        return bounds, 0
+    numbers = list(read_numbers or range(1, len(bounds) + 1))
+    # P1-336 : périodes numérotées au tableau (ex. P3, P4) : seules les périodes APRÈS la dernière lue manquent.
+    missing = 4 - numbers[-1]
+    if missing <= 0:
+        return bounds, 0
+    q = tail / missing
+    out = PeriodBounds(list(bounds) + [(last_end + i * q, last_end + (i + 1) * q) for i in range(missing)])
+    out.numbers = numbers + [numbers[-1] + i + 1 for i in range(missing)]
+    return out, missing
+
+
+class PeriodBounds(list):
+    """Fenêtres vidéo [(début, fin)] des périodes détectées ; ``numbers`` = numéro de période de chaque fenêtre
+    (lu au tableau), ou None (alors la 1re fenêtre est P1, la 2e P2…)."""
+    numbers = None
+
+
+def _period_number(value):
+    """Numéro de période 1–4 d'une fenêtre détectée (« 3 », « P3 », « Q3 », « Période 3 ») ; None sinon."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if 1 <= value <= 4 else None
+    m = re.fullmatch(r'\s*(?:p|q|période|periode|period)?\s*([1-4])\s*', str(value or ''), re.I)
+    return int(m.group(1)) if m else None
+
+
 def usable_period_bounds(periods):
-    """Bornes vidéo [(début, fin)] des périodes détectées, si elles sont complètes et ordonnées ; sinon []."""
-    out = []
+    """Bornes vidéo [(début, fin)] des périodes détectées, si elles sont complètes et ordonnées ; sinon [].
+
+    P1-336 : quand chaque fenêtre porte son numéro lu au tableau (ex. vidéo de la 2e mi-temps : P3, P4), le
+    résultat (``PeriodBounds``) garde ces numéros dans ``numbers`` : avant, la 1re fenêtre devenait toujours P1."""
+    out = PeriodBounds()
+    numbers = []
     for p in periods or []:
         try:
             start, end = float(p.get('start')), float(p.get('end'))
@@ -81,7 +195,14 @@ def usable_period_bounds(periods):
         if end <= start or (out and start < out[-1][1]):
             return []
         out.append((start, end))
-    return out[:4] if len(out) >= 2 else []
+        numbers.append(_period_number(p.get('number', p.get('label'))))
+    if len(out) < 2:
+        return []
+    out = PeriodBounds(out[:4])
+    numbers = numbers[:4]
+    if all(n is not None for n in numbers) and all(b > a for a, b in zip(numbers, numbers[1:])):
+        out.numbers = numbers
+    return out
 
 
 def _clock_from_bounds(second, bounds, period_s=480):
@@ -95,10 +216,12 @@ def _clock_from_bounds(second, bounds, period_s=480):
     start, end = bounds[index]
     frac = min(1.0, max(0.0, (s - start) / (end - start)))
     rem = float(period_s) * (1 - frac)
-    return index + 1, f'{int(rem // 60)}:{int(rem % 60):02d}'
+    numbers = getattr(bounds, 'numbers', None)
+    periode = numbers[index] if numbers and len(numbers) == len(bounds) else index + 1
+    return periode, f'{int(rem // 60)}:{int(rem % 60):02d}'
 
 
-def app_events_to_rows(events, period_bounds=None, period_s=480):
+def app_events_to_rows(events, period_bounds=None, period_s=480, readings=None):
     """Événements vérifiés de l'appli -> lignes du moteur. Équipe A = perspective 'for'.
 
     Le temps vidéo est converti en période/chrono par tranches de 8 min : c'est une
@@ -106,7 +229,10 @@ def app_events_to_rows(events, period_bounds=None, period_s=480):
     ``period_bounds`` (voir ``usable_period_bounds``) : fenêtres vidéo des périodes détectées au tableau ;
     la période vient alors de ces fenêtres plutôt que du découpage fixe de 8 min.
     ``period_s`` : durée d'une période (jeunes 4 x 7 / 4 x 6), chrono jamais au-delà.
+    ``readings`` (``scoreboard_clock.usable_readings``) : quand des lectures du tableau encadrent l'instant, la période
+    et le chrono y sont LUS (P1-63) ; chaque ligne porte ``_horloge`` = 'tableau' ou 'approx'.
     """
+    from analytics.scoreboard_clock import clock_at, clock_label
     rows = []
     for e in events:
         m = APP_MAP.get(getattr(e, 'event_type', ''))
@@ -121,13 +247,18 @@ def app_events_to_rows(events, period_bounds=None, period_s=480):
         player = getattr(e, 'player', None)
         cap = getattr(player, 'cap_number', None) if player is not None else None
         joueur = str(cap) if cap is not None else (getattr(player, 'name', '') if player is not None and rel == 'same' else '')
-        periode, chrono = (_clock_from_bounds(getattr(e, 'second', 0), period_bounds, period_s) if period_bounds
-                           else _clock_from_second(getattr(e, 'second', 0), period_s))
+        board_period, board_clock, _why = clock_at(getattr(e, 'second', 0), readings) if readings else (None, None, '')
+        if board_period is not None and board_clock <= period_s:
+            periode, chrono, horloge = board_period, clock_label(board_clock), 'tableau'
+        else:
+            periode, chrono = (_clock_from_bounds(getattr(e, 'second', 0), period_bounds, period_s) if period_bounds
+                               else _clock_from_second(getattr(e, 'second', 0), period_s))
+            horloge = 'approx'
         phase = getattr(ctx, 'phase_tag', 'auto') if ctx else 'auto'
         rows.append(dict(periode=periode, chrono=chrono, equipe=team, joueur=joueur if rel == 'same' else '',
                          type=typ, issue=issue, situation=PHASE_MAP.get(phase, 'jeu_place') if typ == 'tir' else '',
                          joueur2=joueur if rel == 'other' else '', video_s=getattr(e, 'second', ''),
-                         note=(getattr(e, 'note', '') or '')[:200]))
+                         note=(getattr(e, 'note', '') or '')[:200], _horloge=horloge))
     return rows
 
 
@@ -135,32 +266,348 @@ MAX_IMPORT_FILES = 12
 MAX_IMPORT_BYTES = 2_000_000
 
 
+def sniff_delimiter(text):
+    """Séparateur d'un fichier tabulaire lu sur sa première ligne : ';', ',' ou tabulation (P2-48).
+
+    Excel « Texte Unicode (*.txt) » et le copier-coller d'un tableur produisent des tabulations ; avant,
+    le fichier était lu comme une seule colonne et refusé (« colonnes obligatoires absentes »).
+    Égalité = ',' (comportement historique).
+
+    P3-96 : barre verticale « | » (exports de bases de données, tableaux copiés depuis un wiki / Markdown) — avant,
+    fichier lu comme une seule colonne et refusé « colonnes obligatoires absentes ». Retenue seulement si elle
+    sépare au moins 3 colonnes et domine strictement les autres séparateurs (un « | » dans un libellé ne change rien).
+    """
+    head = (text or '').lstrip('\ufeff').split('\n', 1)[0]
+    counts = {',': head.count(','), ';': head.count(';'), '\t': head.count('\t')}
+    best = max(counts.values())
+    if head.count('|') >= 2 and head.count('|') > best:
+        return '|'
+    if not best:
+        return ','
+    for sep in (',', ';', '\t'):
+        if counts[sep] == best:
+            return sep
+    return ','
+
+
+_LONE_CR = re.compile(r'\r(?!\n)')
+
+
 def _decode(raw):
+    """Octets d'un fichier de stats -> texte ; fins de ligne « CR » seules (Excel pour Mac « CSV Macintosh »,
+    P2-416) ramenées à « LF », sinon le lecteur CSV refusait tout le fichier (« new-line character seen… »)."""
+    text = _decode_bytes(raw)
+    return _LONE_CR.sub('\n', text) if '\r' in text else text
+
+
+def _decode_bytes(raw):
     if isinstance(raw, str):
         return raw
-    for enc in ('utf-8-sig', 'cp1252', 'latin-1'):
+    # Excel « Texte Unicode » = UTF-16 (avec BOM). Sans ce cas, cp1252 « réussissait » et donnait un texte
+    # truffé de caractères nuls, refusé sans explication utile (P2-48).
+    if raw[:2] in (b'\xff\xfe', b'\xfe\xff'):
         try:
-            return raw.decode(enc)
+            return raw.decode('utf-16')
+        except UnicodeDecodeError:
+            pass
+    elif len(raw) >= 4 and raw[1:2] == b'\x00' and raw[3:4] == b'\x00' and raw[0:1] != b'\x00':
+        try:
+            return raw.decode('utf-16-le')
+        except UnicodeDecodeError:
+            pass
+    try:
+        return raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        pass
+    # P2-416 : hors UTF-8, le fichier est en Windows-1252 (Excel Windows « CSV ») OU en Mac Roman (Excel pour Mac
+    # « Valeurs séparées par des virgules ») ; les deux décodent sans erreur (ou presque), mais le mauvais choix
+    # transforme « arrêt » en « arrt » / « à côté » en « ct » (ligne rejetée) et « Léa Hébert » en « La Hbert ».
+    # Choix par plausibilité : lettres accentuées de la bonne casse au milieu des mots ; égalité = Windows-1252.
+    try:
+        win = raw.decode('cp1252')
+    except UnicodeDecodeError:
+        win = raw.decode('latin-1')
+    # P2-418 : Excel en russe / serbe cyrillique / bulgare (Windows-1251) ou en grec (Windows-1253) : en-têtes lus
+    # depuis P2-328 en UTF-8 seulement ; lus en Windows-1252, « Команда » devenait « Êîìàíäà » (fichier refusé).
+    non_latin = _cyrillic_or_greek(raw, win)
+    if non_latin is not None:
+        return non_latin
+    # P2-432 : Excel turc enregistre en Windows-1254 : lu en Windows-1250 / 1252, « Takım » devenait « Takým », « Şut »
+    # « Ţut » / « Þut » (colonnes obligatoires « absentes », fichier entier refusé) et « Ayşe » « Ayţe ».
+    # P2-434 : islandais (Windows-1252) — « þ ð » sont aussi les octets de « ş ğ » turcs et « ţ đ » d'Europe centrale :
+    # « Þórður » devenait « Şórğur » (Windows-1254) et « Guðrún » « Guđrún » (Windows-1250).
+    if _icelandic(raw):
+        return win
+    turkish = _turkish(raw)
+    if turkish is not None:
+        return turkish
+    mac = raw.decode('mac_roman')
+    central = _central_european(raw)
+    # P2-417 : Excel en croate / serbe / hongrois / tchèque / polonais enregistre en Windows-1250 : lu en Windows-1252,
+    # « Momčad » / « Igrač » / « Četvrtina » devenaient « Momèad » / « Igraè » / « Èetvrtina » (colonnes obligatoires
+    # « absentes », fichier entier refusé) et « Đorđević » « Ðorðeviæ ».
+    scores = {'win': _accent_score(win), 'mac': _accent_score(mac)}
+    if central is not None and _accent_score(central) >= max(scores.values()):
+        return central
+    return mac if scores['mac'] > max(scores['win'], 0) else win
+
+
+# Octets de lettres courantes en Europe centrale mais rares en Europe de l'Ouest (ć đ ł ą ő ű et capitales) et
+# l'inverse (à ù ê ñ ã et capitales) : vote Windows-1250 / Windows-1252 (P2-417).
+_CE_BYTES = frozenset(b'\xe6\xc6\xf0\xd0\xb3\xa3\xb9\xa5\xf5\xd5\xfb\xdb\xbc\xbe')
+_WEST_BYTES = frozenset(b'\xe0\xc0\xf9\xd9\xea\xca\xf1\xd1\xe3\xc3\xe5\xc5')
+_ASCII_VOWELS = frozenset(b'aeiouyAEIOUY')
+
+
+# « ş Ş İ » en Windows-1254 = « þ Þ Ý » islandais en Windows-1252 et « ţ Ţ Ý » en Windows-1250 ; ces lettres décident
+# du turc SAUF si un octet propre au tchèque, slovaque, croate, polonais ou roumain est présent (š ž ř ě č ů ł ą ć ş ă…).
+_TURKISH_BYTES = frozenset(b'\xfe\xde\xdd')
+_NOT_TURKISH_BYTES = frozenset(b'\x8a\x9a\x8e\x9e\xf8\xd8\xec\xcc\xe8\xc8\xf9\xd9\xb3\xa3\xb9\xa5\xe6\xc6'
+                               b'\xba\xaa\xe3\xc3\xbe\xbc\xf5\xfb\x9d\x8d\xef\xcf\xf2\xd2')
+
+
+# Islandais : « þ ð » (octets FE DE F0 D0) avec voyelles à accent aigu (á é í ó ú, jamais en turc) et sans aucune
+# lettre propre au turc (ı İ ç) ni à l'Europe centrale (š ž č ř ě ł ą ş ă ő ű ť ď ň…).
+_ICELANDIC_BYTES = frozenset(b'\xfe\xde\xf0\xd0')
+_ACUTE_BYTES = frozenset(b'\xe1\xe9\xed\xf3\xfa\xc1\xc9\xcd\xd3\xda')
+_NOT_ICELANDIC_BYTES = frozenset(b'\xfd\xdd\xe7\xc7') | (_NOT_TURKISH_BYTES - frozenset(b'\xe6\xc6'))
+
+
+def _icelandic(raw):
+    """P2-434 : vrai si le texte 8 bits est de l'islandais en Windows-1252 (et non du turc / de l'Europe centrale)."""
+    present = set(raw)
+    if not (present & _ICELANDIC_BYTES) or present & _NOT_ICELANDIC_BYTES:
+        return False
+    return any(b in _ACUTE_BYTES for b in raw)
+
+
+def _turkish(raw):
+    """P2-432 : texte décodé en Windows-1254 si « ş / Ş / İ » y figurent sans lettre d'une autre langue, sinon None."""
+    present = set(raw)
+    if not (present & _TURKISH_BYTES) or present & _NOT_TURKISH_BYTES:
+        return None
+    try:
+        return raw.decode('cp1254')
+    except UnicodeDecodeError:
+        return None
+
+
+def _central_european(raw):
+    """Texte décodé en Windows-1250 si les octets accentués l'indiquent nettement, sinon None."""
+    high = [b for b in raw if b >= 0x80]
+    if not high:
+        return None
+    ce = sum(1 for b in high if b in _CE_BYTES)
+    west = sum(1 for b in high if b in _WEST_BYTES)
+    # « č » (octet de « è ») suivi d'une voyelle ou en fin de mot : courant en croate / serbe / tchèque (« ča »,
+    # « Igrač »), jamais en français où « è » précède toujours une consonne (« père », « très »).
+    caron = 0
+    for i, b in enumerate(raw):
+        if b in (0xe8, 0xc8):
+            nxt = raw[i + 1] if i + 1 < len(raw) else 0x20
+            alpha = chr(nxt).isalpha() if nxt < 0x80 else True
+            caron += 1 if (nxt in _ASCII_VOWELS or not alpha) else -1
+    # P2-427 : tchèque — « ř » (octet du « ø » danois) suivi de í / á / é (« při », « Jiří », « Dvořák », jamais en
+    # danois / norvégien) et « ě » (octet du « ì » italien, toujours en fin de mot en italien) au milieu d'un mot.
+    czech = 0
+    for i, b in enumerate(raw[:-1]):
+        nxt = raw[i + 1]
+        if b in (0xf8, 0xd8) and nxt in (0xed, 0xe1, 0xe9, 0xcd, 0xc1, 0xc9):
+            czech += 1
+        elif b == 0xec and i and chr(raw[i - 1]).isalpha() and nxt < 0x80 and chr(nxt).isalpha():
+            czech += 1
+    # P2-433 : roumain — « ş » (octet du « º » ordinal, jamais entre deux lettres en Europe de l'Ouest) et « ţ » (octet du
+    # « þ » islandais) avec « ă » (octet du « ã » portugais) : le roumain l'emporte sur le portugais / l'islandais.
+    romanian = 0
+    has_breve = any(b in (0xe3, 0xc3) for b in high)
+    for i, b in enumerate(raw):
+        prev = chr(raw[i - 1]) if i else ' '
+        nxt = chr(raw[i + 1]) if i + 1 < len(raw) else ' '
+        prev2 = chr(raw[i - 2]) if i > 1 else ' '
+        # entre deux lettres, en début de mot (« Ştefan »), ou en fin d'un mot d'au moins deux lettres (« Mureş ») —
+        # jamais « Nº » / « nº » / « 1º » (numéro, ordinal)
+        if b in (0xba, 0xaa) and ((prev.isalpha() and nxt.isalpha()) or (nxt.isalpha() and not prev.isalnum())
+                                  or (prev.isalpha() and prev2.isalpha() and prev.islower())):
+            romanian += 2
+        elif b in (0xfe, 0xde) and has_breve:
+            romanian += 2
+    if romanian:
+        west -= sum(1 for b in high if b in (0xe3, 0xc3))
+    if ce + max(caron, 0) + czech + romanian <= west:
+        return None
+    try:
+        return raw.decode('cp1250')
+    except UnicodeDecodeError:
+        return None
+
+
+_WORD = re.compile(r'[^\W\d_]+')
+_SCRIPTS = (('cp1251', 0x0400, 0x04FF, set('аеиоуыэюяёАЕИОУЫЭЮЯЁ')),
+            ('cp1253', 0x0370, 0x03FF, set('αεηιουωάέήίόύώϊϋΐΰΑΕΗΙΟΥΩΆΈΉΊΌΎΏ')))
+
+
+def _cyrillic_or_greek(raw, win):
+    """Texte décodé en Windows-1251 (cyrillique) ou Windows-1253 (grec) quand le décodage Windows-1252 n'est qu'une
+    « soupe » de lettres accentuées (mots entiers sans aucune lettre ASCII, impossibles en langue d'Europe de l'Ouest),
+    sinon None. Entre les deux alphabets : celui qui donne la proportion de voyelles la plus naturelle (≈ 40 %)."""
+    accented = sum(1 for c in win if ord(c) >= 128 and c.isalpha())
+    soup = sum(len(w) for w in _WORD.findall(win) if len(w) >= 3 and all(ord(c) >= 128 for c in w))
+    if accented < 4 or soup < 0.6 * accented:
+        return None
+    best, best_gap = None, None
+    for enc, lo, hi, vowels in _SCRIPTS:
+        try:
+            text = raw.decode(enc)
         except UnicodeDecodeError:
             continue
-    return raw.decode('utf-8', errors='replace')
+        letters = [c for c in text if ord(c) >= 128 and c.isalpha()]
+        in_script = [c for c in letters if lo <= ord(c) <= hi]
+        if not letters or len(in_script) < 0.9 * len(letters):
+            continue
+        gap = abs(sum(1 for c in in_script if c in vowels) / len(in_script) - 0.42)
+        if best_gap is None or gap < best_gap:
+            best, best_gap = text, gap
+    return best
+
+
+# Ponctuation typographique courante (Windows-1252) : neutre dans le score de plausibilité.
+_TYPO_PUNCT = set('’‘“”–—…€«»°·•\xa0')
+
+
+def _accent_score(text):
+    """Plausibilité d'un décodage 8 bits : +1 par caractère non ASCII qui est une lettre de casse cohérente avec
+    ses voisines (minuscule entre minuscules), −1 par symbole, caractère de contrôle ou majuscule au milieu d'un mot
+    en minuscules ; ponctuation typographique neutre."""
+    score = 0
+    n = len(text)
+    for i, ch in enumerate(text):
+        if ord(ch) < 128 or ch in _TYPO_PUNCT:
+            continue
+        if not ch.isalpha():
+            score -= 1
+            continue
+        prev = text[i - 1] if i else ''
+        nxt = text[i + 1] if i + 1 < n else ''
+        in_lower_word = (prev.isalpha() and prev.islower()) or (nxt.isalpha() and nxt.islower())
+        upper_wrong = in_lower_word and ch.isupper() and prev.isalpha()
+        # minuscule en tête d'un mot en capitales (« ƒQUIPE » = « ÉQUIPE » Mac Roman lu en Windows-1252)
+        lower_wrong = ch.islower() and nxt.isalpha() and nxt.isupper() and (not prev.isalpha() or prev.isupper())
+        score += -1 if (upper_wrong or lower_wrong) else 1
+    return score
 
 
 def _norm_name(value):
-    import unicodedata
-    text = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode().lower()
+    text = fold_ascii(value)  # P2-328 : cyrillique / grec translittérés, plus effacés
     return ' '.join(text.replace('-', ' ').replace('_', ' ').split())
 
 
-def team_aliases(name_a, name_b):
+def person_key(value):
+    """P2-471 : clé de rapprochement d'un NOM de joueuse insensible à l'ordre des mots et à la ponctuation de liste :
+    « Marie Dupont », « DUPONT Marie », « Dupont, Marie » -> « dupont marie ». Aucune initiale n'est devinée
+    (« Dupont M. » reste différent de « Dupont Marie »)."""
+    return ' '.join(sorted(_norm_name(str(value or '').replace(',', ' ').replace(';', ' ')).replace('.', ' ').split()))
+
+
+# P2-90 : colonne equipe « Home / Away » (« Domicile / Extérieur »…) : traduite seulement quand l'utilisateur a dit
+# si SON équipe (A) recevait ; sans cette information, jamais devinée (ligne rejetée avec l'explication).
+HOME_WORDS = ('home', 'domicile', 'dom', 'recevant', 'recevante', 'local', 'locaux', 'home team', 'hote', 'hotes')
+AWAY_WORDS = ('away', 'exterieur', 'ext', 'visiteur', 'visiteurs', 'visiteuse', 'visiteuses', 'visitor', 'visitors',
+              'away team', 'guest', 'guests', 'visitante', 'visitantes')
+# P2-778 : initiales « H » (home) / « V » (visitor, visiteur) des feuilles américaines et « W » (white) : même lecture, et
+# seulement avec le réglage « Notre équipe » (sinon refus expliqué, venue_hint). « D » (domicile ou dark ?) jamais lu.
+HOME_WORDS += ('h',)
+AWAY_WORDS += ('v',)
+# P2-93 : même principe pour une colonne equipe en couleur de bonnet (« Blanc / Bleu », « White / Dark »).
+WHITE_WORDS = ('blanc', 'blancs', 'blanche', 'blanches', 'white', 'whites', 'bonnet blanc', 'bonnets blancs')
+DARK_WORDS = ('bleu', 'bleus', 'bleue', 'bleues', 'blue', 'blues', 'dark', 'fonce', 'fonces', 'noir', 'noirs', 'black',
+              'bonnet bleu', 'bonnets bleus', 'bonnet fonce', 'bonnets fonces', 'bonnet noir', 'bonnets noirs')
+WHITE_WORDS += ('w',)  # P2-778
+# réglage -> (mots de NOTRE équipe A, mots de l'adversaire B)
+VENUES = {'domicile': (HOME_WORDS, AWAY_WORDS), 'exterieur': (AWAY_WORDS, HOME_WORDS),
+          'blanc': (WHITE_WORDS, DARK_WORDS), 'fonce': (DARK_WORDS, WHITE_WORDS)}
+
+
+def parse_venue(value):
+    """Réglage « notre équipe » d'un formulaire : domicile / exterieur / blanc / fonce (ou vide) ; ValueError sinon."""
+    v = _norm_name(value).replace(' ', '')
+    if v in ('', 'inconnu'):
+        return ''
+    for key, words in (('domicile', ('domicile', 'home')), ('exterieur', ('exterieur', 'away')),
+                       ('blanc', ('blanc', 'white')), ('fonce', ('fonce', 'bleu', 'dark'))):
+        if v in words:
+            return key
+    raise ValueError("« notre équipe » doit être « domicile », « exterieur », « blanc » ou « fonce » (ou vide).")
+
+
+def team_aliases(name_a, name_b, venue=''):
     """Noms d'équipe -> 'A'/'B' pour les fichiers exportés avec les noms au lieu de A/B.
 
     Vide si les deux noms sont absents ou identiques une fois normalisés (aucune devinette).
+    ``venue`` (``parse_venue``) : où jouait / quel bonnet portait l'équipe A ; ajoute alors la paire de mots
+    correspondante (Home/Away, Domicile/Extérieur… ou Blanc/Bleu, White/Dark…). Sans ``venue``, jamais traduits.
     """
     a, b = _norm_name(name_a), _norm_name(name_b)
-    if not a or not b or a == b:
-        return {}
-    return {a: 'A', b: 'B'}
+    out = {a: 'A', b: 'B'} if a and b and a != b else {}
+    if venue in VENUES:
+        ours, theirs = VENUES[venue]
+        out.update({w: 'A' for w in ours})
+        out.update({w: 'B' for w in theirs})
+        if a and b and a != b:
+            out[a], out[b] = 'A', 'B'  # un nom d'équipe exact garde la priorité
+    return out
+
+
+# P2-397 : mots de noms de club trop génériques pour désigner une équipe à eux seuls (« Natation », « Club »…).
+_GENERIC_TEAM_WORDS = {
+    'natation', 'nautique', 'nageurs', 'club', 'cercle', 'cercles', 'water', 'polo', 'waterpolo', 'wp', 'sn', 'cn', 'as',
+    'us', 'asc', 'sc', 'ac', 'fc', 'rc', 'ogc', 'olympique', 'olympic', 'sport', 'sports', 'sportif', 'sportive', 'stade',
+    'aquatique', 'aquatic', 'aquatics', 'team', 'equipe', 'pro', 'feminin', 'feminine', 'feminines', 'masculin',
+    'masculine', 'dames', 'hommes', 'femmes', 'senior', 'seniors', 'espoirs', 'jeunes', 'de', 'du', 'des', 'la', 'le',
+    'les', 'l', 'd', 'et', 'en', 'sur', 'ville', 'metropole', 'agglo', 'association', 'union', 'swimming', 'swim',
+    'nuoto', 'natacion', 'pallanuoto', 'waterpolo', 'vk', 'csk', 'cnm', 'ufc'}
+
+
+def short_team_name(value, aliases):
+    """P2-397 : colonne équipe écrite avec un nom COURT du club (« Nice » pour un match « OGC Nice Natation – Lyon
+    Natation Métropole ») -> 'A'/'B', seulement si les mots de la case forment une suite consécutive des mots du nom
+    complet d'UNE SEULE des deux équipes, dont au moins un mot distinctif (≥ 4 lettres, pas « Natation », « Club »…).
+    « Natation » (commun aux deux), « Lyon » si les deux noms le contiennent, un sigle (« LNM ») : None, jamais deviné."""
+    words = _norm_name(value).split()
+    if not words or not any(len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal() for w in words):
+        return None
+    venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
+    sides = set()
+    for name, side in (aliases or {}).items():
+        if side not in ('A', 'B') or name in venue_words or name in ('a', 'b'):
+            continue
+        parts = name.split()
+        n = len(words)
+        if n < len(parts) and any(parts[i:i + n] == words for i in range(len(parts) - n + 1)):
+            sides.add(side)
+    return sides.pop() if len(sides) == 1 else None
+
+
+def venue_hint(value):
+    """Explication quand la colonne equipe contient « Home »/« Away » sans que l'utilisateur ait dit où il jouait."""
+    v = _norm_name(value)
+    if v in HOME_WORDS or v in AWAY_WORDS:
+        return (f"équipe « {value} » : indiquer si votre équipe jouait à domicile ou à l'extérieur (champ « Notre "
+                "équipe ») pour traduire domicile / extérieur en A / B — jamais deviné")
+    if v in WHITE_WORDS or v in DARK_WORDS:
+        return (f"équipe « {value} » : indiquer la couleur de bonnet de votre équipe (champ « Notre équipe ») pour "
+                "traduire blanc / foncé en A / B — jamais deviné")
+    return ''
+
+
+def unknown_team_hint(value):
+    """P2-390 : colonne equipe remplie d'un nom qui n'est ni A / B ni le nom exact d'une des deux équipes saisies pour
+    le match (match créé « Marseille – Toulouse », fichier écrit « Lyon » / « Nice ») : « equipe doit être A ou B » ne
+    disait pas que c'est le NOM qui ne correspondait pas. Rien n'est deviné : la ligne reste refusée."""
+    v = str(value or '').strip()
+    if not v or _norm_name(v) in ('a', 'b'):
+        return ''
+    return (f"équipe « {v[:40]} » : ni A / B ni le nom exact d'une des deux équipes saisies pour le match — corriger "
+            "les noms d'équipe du match (ou la colonne équipe du fichier) puis réimporter ; jamais deviné")
 
 
 # Vocabulaire d'autres outils / feuilles (accents, espaces, anglais) -> vocabulaire du codage.
@@ -168,37 +615,1309 @@ def team_aliases(name_a, name_b):
 # et la validation la rejette (ligne listée), rien n'est deviné.
 TYPE_SYNONYMS = {
     'shot': 'tir', 'tirs': 'tir', 'pass': 'passe', 'passes': 'passe', 'turnover': 'perte', 'balle_perdue': 'perte',
-    'steal': 'interception', 'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
-    'time_out': 'temps_mort', 'exclusion_foul': 'exclusion', 'ordinary_foul': 'faute', 'foul': 'faute',
+    'steal': 'interception', 'steal_ball': 'interception', 'ball_steal': 'interception',  # P2-656
+    'block': 'contre', 'blocked_shot': 'contre', 'timeout': 'temps_mort',
+    'time_out': 'temps_mort', 'team_timeout': 'temps_mort', 'team_time_out': 'temps_mort',  # P2-646
+    'timeout_(team)': 'temps_mort', 'time_out_(team)': 'temps_mort', 'time-out_(team)': 'temps_mort',  # P2-652
+    # P2-652 : ballon emmené sous l'eau quand la joueuse est attaquée (faute ordinaire de l'attaquante, règles World
+    # Aquatics : le ballon passe à l'adversaire) = perte de balle.
+    'ball_under': 'perte', 'ball_under_water': 'perte', 'ball_underwater': 'perte', "ballon_sous_l'eau": 'perte',
+    'ballon_sous_l_eau': 'perte', 'ballon_sous_leau': 'perte', 'ballon_sous_l’eau': 'perte',
+    'exclusion_foul': 'exclusion', 'ordinary_foul': 'faute', 'foul': 'faute',
     'swim_off': 'sprint', 'sprint_gagne': 'sprint', 'penalty_foul': 'penalty_concede', 'penalty_concede': 'penalty_concede',
+    # P2-50 : autres écritures courantes (pluriels d'export, anglais, français long). « goal » = « but » = tir réussi.
+    'goal': 'but', 'goals': 'but', 'shots': 'tir', 'turnovers': 'perte', 'perte_de_balle': 'perte',
+    'ballon_perdu': 'perte', 'steals': 'interception', 'interceptions': 'interception', 'blocks': 'contre',
+    'ejection': 'exclusion', 'exclusions': 'exclusion', 'exclusion_temporaire': 'exclusion',
+    'faute_ordinaire': 'faute', 'faute_simple': 'faute', 'fautes': 'faute', 'timeouts': 'temps_mort',
+    'temps_morts': 'temps_mort', 'swimoff': 'sprint', 'sprints': 'sprint', 'possessions': 'possession',
+    'sub_in': 'entree', 'substitution_in': 'entree', 'player_in': 'entree', 'sub_out': 'sortie',
+    'substitution_out': 'sortie', 'player_out': 'sortie',
+    # P2-54 : « kick out » = exclusion (argot anglophone), « lost ball » = perte.
+    'kick_out': 'exclusion', 'kickout': 'exclusion', 'kick_outs': 'exclusion', 'lost_ball': 'perte',
+    'lost_balls': 'perte',
+    # P2-89 : écritures françaises de feuilles de club (exclusion de 20 s ; nage d'engagement = sprint de début de période).
+    'exclusion_20s': 'exclusion', 'exclusion_20_s': 'exclusion', 'exclusion_20': 'exclusion',
+    'exclusion_20_secondes': 'exclusion', 'engagement': 'sprint', 'nage_d_engagement': 'sprint', "nage_d'engagement": 'sprint',
+    # P2-99 : écritures anglaises d'exports (« Penalty conceded », « Ball lost », « Shot clock violation » = perte de
+    # balle par dépassement des 30 s, « Sprint won », « Shot on goal » = tir dont l'issue est dans la colonne issue).
+    'penalty_conceded': 'penalty_concede', 'penalty_committed': 'penalty_concede', 'penalties_conceded': 'penalty_concede',
+    'ball_lost': 'perte', 'balls_lost': 'perte', 'shot_clock_violation': 'perte', 'shot_clock_violations': 'perte',
+    'violation_30s': 'perte', 'violation_des_30_s': 'perte', 'sprint_won': 'sprint', 'sprints_won': 'sprint',
+    'swim_off_won': 'sprint', 'swimoff_won': 'sprint', 'shot_on_goal': 'tir', 'shot_at_goal': 'tir',
+    'shots_on_goal': 'tir',
+    # P2-402 : « Field block » (contre d'une joueuse de champ, feuilles NCAA / USA WP), « Shot attempt » (tir, issue en
+    # colonne issue). « Attempt » seul (tir ou passe ?) reste refusé.
+    'field_block': 'contre', 'field_blocks': 'contre', 'shot_attempt': 'tir', 'shot_attempts': 'tir',
+    # P2-113 : écritures françaises de feuilles de club. « Bloc » = contre (anglicisme courant) ; « But marqué » = but ;
+    # « Exclusion définitive » (faute grave, remplacement après 20 s) = une exclusion (la brutalité, qui donne aussi un
+    # penalty, reste un type à part). « Tir cadré » (but ou arrêt ?), « ballon récupéré » (interception ou rebond ?) et
+    # « remplacement » (entrée ou sortie ?) restent refusés : ambigus.
+    # P2-187 : perte par dépassement des 30 s écrite autrement ; interception « gagnée ».
+    'turnover_30s': 'perte', '30s_turnover': 'perte', '30s_violation': 'perte', '30_second_violation': 'perte',
+    'steal_won': 'interception', 'interception_won': 'interception',
+    # P2-190 : écritures françaises de feuilles de club (faute de penalty = penalty concédé ; perte de balle aux 30 s).
+    'faute_de_penalty': 'penalty_concede', 'faute_penalty': 'penalty_concede', 'perte_de_balle_30s': 'perte',
+    'perte_de_balle_30_s': 'perte', 'perte_30s': 'perte', 'perte_30_s': 'perte', 'interception_reussie': 'interception',
+    'bloc': 'contre', 'blocs': 'contre', 'but_marque': 'but', 'buts_marques': 'but',
+    'exclusion_definitive': 'exclusion', 'exclusions_definitives': 'exclusion',
+    'exclusion_definitive_sans_remplacement': 'exclusion',  # P1-743 (note « exclusion définitive » posée à la lecture)
+    **{k: 'exclusion' for k in ('exclusion_+_penalty', 'exclusion_et_penalty', 'exclusion_avec_penalty',
+                                'exclusion_and_penalty', 'exclusion_+penalty', 'exclusion+penalty', 'exclusion_plus_penalty',
+                                'exclusion_with_penalty', 'exclusion_+_5m', 'exclusion_et_5m', 'exclusion_avec_5m',
+                                'exclusion_et_penalite', 'exclusion_+_penalite', 'exclusion_avec_penalite')},
+    # P2-189 : terminologie américaine (NFHS / NCAA) : « major foul » = faute d'exclusion, « minor foul » = faute ordinaire.
+    'major_foul': 'exclusion', 'major_fouls': 'exclusion', 'minor_foul': 'faute', 'minor_fouls': 'faute',
+    # P2-395 : participes / abréviations des feuilles de club françaises (« Exclu », « TM » = temps mort, « Engagement gagné »
+    # comme « engagement » = sprint). « EX » reste refusé : ailleurs « EX » = extra (supériorité), ambigu.
+    'exclu': 'exclusion', 'exclue': 'exclusion', 'exclus': 'exclusion', 'exclues': 'exclusion',
+    'tm': 'temps_mort', 'tms': 'temps_mort', 'engagement_gagne': 'sprint', 'engagements_gagnes': 'sprint',
+    # P2-396 : autres écritures de feuilles de club françaises. « Faute grave » / « faute de 20 s » = faute d'exclusion
+    # (même lecture que l'issue « faute grave », FOUL_ISSUE_EXCLUSION) ; « Exclusion 20" » ; « Nage gagnée » = sprint ;
+    # « Mauvaise passe » / « Passe ratée » = perte de balle (même lecture que l'événement d'appli bad_pass).
+    'faute_grave': 'exclusion', 'fautes_graves': 'exclusion', 'faute_de_20s': 'exclusion', 'faute_de_20_s': 'exclusion',
+    'faute_20s': 'exclusion', 'exclusion_20"': 'exclusion', "exclusion_20''": 'exclusion', 'exclusion_20_sec': 'exclusion',
+    'nage_gagnee': 'sprint', 'nages_gagnees': 'sprint', 'mauvaise_passe': 'perte', 'mauvaises_passes': 'perte',
+    'passe_ratee': 'perte', 'passes_ratees': 'perte', 'bad_pass': 'perte', 'bad_passes': 'perte',
 }
+# P2-780 : abréviations des colonnes de box score NCAA / USA Water Polo (« Sht », « Stl », « Blk », « Exc ») écrites comme
+# TYPE d'événement : avant « type inconnu 'stl' ». Une seule lecture possible chacune (« Ast » = assist, « Sv » = save
+# ci-dessous). « GA » (goals against ou goal attempt ?), « Int », « SO » restent refusés (ambigus).
+TYPE_SYNONYMS.update({'sht': 'tir', 'shts': 'tir', 'stl': 'interception', 'stls': 'interception', 'blk': 'contre',
+                      'blks': 'contre', 'exc': 'exclusion', 'excl': 'exclusion', 'excls': 'exclusion'})
+# P2-737 : autres écritures de la passe ratée codée comme TYPE (même lecture que « Passe ratée » = perte de balle).
+TYPE_SYNONYMS.update({k: 'perte' for k in (
+    'passe_manquee', 'passes_manquees', 'passe_perdue', 'passes_perdues', 'passe_interceptee', 'passes_interceptees',
+    'passe_loupee', 'passes_loupees', 'passe_rate', 'passe_manque')})
+_SPRINT_LETTER_ISSUES = {'w': 'gagne', 'g': 'gagne', 'l': 'perdu', 'p': 'perdu'}  # P2-782
+# P2-99 : sprint PERDU codé sur la ligne de la perdante = sprint gagné par l'AUTRE équipe (gagnante inconnue : joueur vide).
+SPRINT_LOST_TYPES = {'sprint_lost', 'sprints_lost', 'swim_off_lost', 'swimoff_lost', 'sprint_perdu', 'sprints_perdus',
+                     'nage_perdue', 'nages_perdues', 'engagement_perdu', 'engagements_perdus'}  # P2-396
+# P2-54 : types composés qui disent à la fois le tir, son issue et parfois la situation (« Man up goal »,
+# « Post », « Saved shot »). Appliqués seulement si l'issue et la situation de la ligne sont vides ou identiques ;
+# sinon la ligne garde son type et la validation la rejette (contradiction listée, rien n'est tranché).
+COMPOSITE_TYPES = {
+    'post': ('tir', 'poteau', ''), 'woodwork': ('tir', 'poteau', ''), 'poteau': ('tir', 'poteau', ''),
+    'saved_shot': ('tir', 'arret', ''), 'shot_saved': ('tir', 'arret', ''), 'tir_arrete': ('tir', 'arret', ''),
+    'shot_off_target': ('tir', 'hors_cadre', ''), 'off_target_shot': ('tir', 'hors_cadre', ''),
+    'shot_wide': ('tir', 'hors_cadre', ''), 'tir_hors_cadre': ('tir', 'hors_cadre', ''),
+    'tir_contre': ('tir', 'contre', ''), 'tir_poteau': ('tir', 'poteau', ''), 'tir_cadre_arrete': ('tir', 'arret', ''),
+    'man_up_goal': ('tir', 'but', 'superiorite'), 'power_play_goal': ('tir', 'but', 'superiorite'),
+    'extra_man_goal': ('tir', 'but', 'superiorite'), 'but_en_superiorite': ('tir', 'but', 'superiorite'),
+    'man_down_goal': ('tir', 'but', 'inferiorite'), 'but_en_inferiorite': ('tir', 'but', 'inferiorite'),
+    'penalty_goal': ('tir', 'but', 'penalty'), 'but_sur_penalty': ('tir', 'but', 'penalty'),
+    'counter_attack_goal': ('tir', 'but', 'contre_attaque'), 'counterattack_goal': ('tir', 'but', 'contre_attaque'),
+    'but_en_contre_attaque': ('tir', 'but', 'contre_attaque'),
+    # P2-395 : « Tir réussi » (type) = but ; « Contre-attaque but » / « But contre-attaque ».
+    'tir_reussi': ('tir', 'but', ''), 'tirs_reussis': ('tir', 'but', ''),
+    'contre_attaque_but': ('tir', 'but', 'contre_attaque'), 'but_contre_attaque': ('tir', 'but', 'contre_attaque'),
+    # P2-113 : « Tir non cadré » / « Tir à côté » = tir hors cadre.
+    'tir_non_cadre': ('tir', 'hors_cadre', ''), 'tirs_non_cadres': ('tir', 'hors_cadre', ''),
+    'tir_a_cote': ('tir', 'hors_cadre', ''), 'tir_dehors': ('tir', 'hors_cadre', ''),
+    # P2-115 : catégories de buts des feuilles World Aquatics (« Action », « Extra », « 5m », « Centre », « Counter »).
+    'action_goal': ('tir', 'but', 'jeu_place'), 'action_goals': ('tir', 'but', 'jeu_place'),
+    'drive_goal': ('tir', 'but', 'jeu_place'), 'drive_goals': ('tir', 'but', 'jeu_place'),  # P2-646
+    'extra_player_goal': ('tir', 'but', 'superiorite'), 'extra_goal': ('tir', 'but', 'superiorite'),
+    'extra_goals': ('tir', 'but', 'superiorite'), 'extra_player_goals': ('tir', 'but', 'superiorite'),
+    '5m_goal': ('tir', 'but', 'penalty'), '5_m_goal': ('tir', 'but', 'penalty'), '5m_goals': ('tir', 'but', 'penalty'),
+    'five_meter_goal': ('tir', 'but', 'penalty'), 'five_metre_goal': ('tir', 'but', 'penalty'),
+    'centre_goal': ('tir', 'but', 'centre'), 'center_goal': ('tir', 'but', 'centre'),
+    'centre_forward_goal': ('tir', 'but', 'centre'), 'center_forward_goal': ('tir', 'but', 'centre'),
+    'counter_goal': ('tir', 'but', 'contre_attaque'),
+    # P2-402 : but sur coup franc direct (tir au-delà de 6 m sur coup franc) écrit en type, comme « But coup franc ».
+    'free_throw_goal': ('tir', 'but', 'coup_franc'), 'free_throw_goals': ('tir', 'but', 'coup_franc'),
+    'direct_free_throw_goal': ('tir', 'but', 'coup_franc'), 'free_shot_goal': ('tir', 'but', 'coup_franc'),
+    'coup_franc_but': ('tir', 'but', 'coup_franc'), 'but_sur_coup_franc': ('tir', 'but', 'coup_franc'),
+    'but_coup_franc_direct': ('tir', 'but', 'coup_franc'),
+    # P2-138 : « Miss » / « Missed shot » codé comme TYPE (bouton de timeline) = tir hors cadre, même lecture que l'issue
+    # « Miss » / « Missed » (ISSUE_SYNONYMS) ; avant : « type inconnu 'miss' ».
+    'miss': ('tir', 'hors_cadre', ''), 'missed': ('tir', 'hors_cadre', ''), 'missed_shot': ('tir', 'hors_cadre', ''),
+    'shot_missed': ('tir', 'hors_cadre', ''), 'missed_shots': ('tir', 'hors_cadre', ''),
+    # P2-186 : écritures « tir + issue » d'exports anglophones. « Shot blocked » = tir CONTRÉ de la tireuse (même lecture
+    # que l'événement d'appli shot_blocked) ; « Blocked shot(s) » reste le contre de la défenseuse (TYPE_SYNONYMS).
+    # Barre transversale = poteau (montants et barre : « woodwork »).
+    'shot_blocked': ('tir', 'contre', ''), 'tir_bloque': ('tir', 'contre', ''),
+    'shot_post': ('tir', 'poteau', ''), 'shot_hit_post': ('tir', 'poteau', ''), 'hit_post': ('tir', 'poteau', ''),
+    'shot_woodwork': ('tir', 'poteau', ''), 'crossbar': ('tir', 'poteau', ''), 'shot_crossbar': ('tir', 'poteau', ''),
+    'tir_sur_le_poteau': ('tir', 'poteau', ''), 'barre': ('tir', 'poteau', ''), 'tir_barre': ('tir', 'poteau', ''),
+    # P2-187 : tir de penalty avec son issue dans le type (« Penalty marqué », « Penalty saved », « Missed penalty » :
+    # « miss » = hors cadre, même lecture que P2-138). « Penalty raté / manqué » reste refusé (arrêté ou hors cadre ?).
+    'penalty_marque': ('tir', 'but', 'penalty'), 'goal_penalty': ('tir', 'but', 'penalty'),
+    'penalty_scored': ('tir', 'but', 'penalty'), 'penalty_arrete': ('tir', 'arret', 'penalty'),
+    'penalty_saved': ('tir', 'arret', 'penalty'), 'saved_penalty': ('tir', 'arret', 'penalty'),
+    'penalty_miss': ('tir', 'hors_cadre', 'penalty'), 'penalty_missed': ('tir', 'hors_cadre', 'penalty'),
+    'missed_penalty': ('tir', 'hors_cadre', 'penalty'), 'penalty_poteau': ('tir', 'poteau', 'penalty'),
+    'penalty_post': ('tir', 'poteau', 'penalty'),
+    # P2-187 : autres écritures sans ambiguïté (contre-attaque, centre, arrêt, tir au-dessus).
+    'but_contre_attaque': ('tir', 'but', 'contre_attaque'), 'fast_break_goal': ('tir', 'but', 'contre_attaque'),
+    'goal_from_centre': ('tir', 'but', 'centre'), 'goal_from_center': ('tir', 'but', 'centre'),
+    'but_au_centre': ('tir', 'but', 'centre'), 'shot_saved_by_goalkeeper': ('tir', 'arret', ''),
+    'shot_over': ('tir', 'hors_cadre', ''), 'over_the_bar': ('tir', 'hors_cadre', ''),
+    # P2-396 : « Tir au-dessus », « Transversale », « Tir capté » (ballon capté par la gardienne = arrêt), « But CA »
+    # (abréviation de contre-attaque des feuilles de club). « Tir sauvé / stoppé / repoussé » restent refusés (P2-118 :
+    # sauvé par qui ? gardienne ou défenseuse : arrêt ou contre ?).
+    'tir_au_dessus': ('tir', 'hors_cadre', ''), 'tir_par_dessus': ('tir', 'hors_cadre', ''),
+    'transversale': ('tir', 'poteau', ''), 'tir_capte': ('tir', 'arret', ''), 'penalty_capte': ('tir', 'arret', 'penalty'),
+    'but_ca': ('tir', 'but', 'contre_attaque'), 'but_en_ca': ('tir', 'but', 'contre_attaque'),
+    'buts_ca': ('tir', 'but', 'contre_attaque'),
+    # P2-443 : boutons de timeline anglophones « Wide » (tir à côté, même lecture que « Miss »), « Hit the post / bar ».
+    'wide': ('tir', 'hors_cadre', ''), 'shot_wide_of_goal': ('tir', 'hors_cadre', ''),
+    'hit_the_post': ('tir', 'poteau', ''), 'shot_hit_the_post': ('tir', 'poteau', ''), 'hit_the_bar': ('tir', 'poteau', ''),
+    'hit_the_crossbar': ('tir', 'poteau', ''), 'shot_hit_the_bar': ('tir', 'poteau', ''),
+    # P2-649 : issue de tir seule en TYPE, sans ambiguïté sur la joueuse de la ligne (la tireuse) : « Off target »,
+    # « Scored », « Bar » (même lecture que « Wide », « Missed », « Crossbar »). « Saved » / « Blocked » seuls restent
+    # refusés, avec la raison (UNCOUNTED_TYPES) : la joueuse de la ligne est-elle la tireuse ou la gardienne / défenseuse ?
+    'off_target': ('tir', 'hors_cadre', ''), 'scored': ('tir', 'but', ''), 'bar': ('tir', 'poteau', ''),
+    # P2-445 : mêmes écritures en TYPE (bouton « Post/bar », « Rebound goal », « But sur rebond »).
+    'post/bar': ('tir', 'poteau', ''), 'post_bar': ('tir', 'poteau', ''), 'poteau/barre': ('tir', 'poteau', ''),
+    'rebound_goal': ('tir', 'but', ''), 'goal_rebound': ('tir', 'but', ''), 'goal_(rebound)': ('tir', 'but', ''),
+    'but_sur_rebond': ('tir', 'but', ''), 'but_rebond': ('tir', 'but', ''),
+}
+# P2-186 : « Shot on target » / « Tir cadré » codé comme TYPE : un tir, dont l'issue (but ou arrêt) doit venir de la colonne
+# issue. Sans issue, ou avec une issue non cadrée (hors cadre, contre, poteau), rejeté avec la raison — jamais deviné.
+FAILED_PENALTY_TYPES = {'penalty_rate', 'penalty_manque', 'penalty_non_marque', 'penalty_failed', 'failed_penalty',
+                        # P2-669 : « Rigore sbagliato », « Penalti fallado » (avant « type inconnu »)
+                        'rigore_sbagliato', 'rigore_fallito', 'rigore_mancato', 'penalti_fallado', 'penalti_errado',
+                        'penal_fallado'}
+# P2-396 : « Tir raté / manqué » codé comme TYPE : un tir non marqué, dont l'issue (arrêté, hors cadre, contré, poteau ?)
+# doit venir de la colonne issue ; sinon refusé avec la raison (avant : « type inconnu »). Jamais deviné.
+FAILED_SHOT_TYPES = {'tir_rate', 'tir_manque', 'tirs_rates', 'tirs_manques', 'tir_non_marque', 'tirs_non_marques'}
+ON_TARGET_TYPES = {'shot_on_target', 'shots_on_target', 'on_target_shot', 'tir_cadre', 'tirs_cadres'}
+# P2-189 : TIR qualifié par sa situation, codé comme TYPE (catégories World Aquatics « Action / Extra / 5m / Centre /
+# Counter shot », « Man up shot ») = un tir dans cette situation, dont l'issue vient de la colonne issue. Sans issue de
+# tir, ou situation de la ligne contradictoire : rejeté avec la raison, jamais deviné.
+SITUATION_SHOT_TYPES = {
+    **{k: 'jeu_place' for k in ('action_shot', 'action_shots', 'even_shot', 'tir_jeu_place', 'tir_en_jeu_place')},
+    # P2-646 : « Drive » (tir après une course vers le but en jeu à 6 contre 6, catégorie des feuilles FINA / World
+    # Aquatics à côté de « Action / Centre / Extra / 5m / Counter ») = tir en jeu placé.
+    **{k: 'jeu_place' for k in ('drive_shot', 'drive_shots', 'driving_shot')},
+    **{k: 'superiorite' for k in ('extra_shot', 'extra_shots', 'extra_player_shot', 'extra_man_shot', 'man_up_shot',
+                                  'power_play_shot', 'tir_en_superiorite', 'tir_superiorite')},
+    **{k: 'inferiorite' for k in ('man_down_shot', 'tir_en_inferiorite', 'tir_inferiorite')},
+    **{k: 'penalty' for k in ('5m_shot', '5_m_shot', 'shot_5m', 'five_meter_shot', 'five_metre_shot', 'tir_de_penalty',
+                              'tir_penalty', 'tir_5m')},
+    **{k: 'centre' for k in ('centre_shot', 'center_shot', 'centre_forward_shot', 'center_forward_shot', 'tir_au_centre',
+                             'tir_centre')},
+    **{k: 'contre_attaque' for k in ('counter_shot', 'counter_attack_shot', 'counterattack_shot', 'fast_break_shot',
+                                     'tir_en_contre_attaque', 'tir_contre_attaque', 'tir_ca', 'tir_en_ca')},
+    # P2-238 : tir « à 5 m » = tir de penalty (penalty tiré à 5 m depuis les règles World Aquatics 2019).
+    **{k: 'penalty' for k in ('tir_a_5_m', 'tir_a_5m', 'tir_5_m', 'tir_aux_5_m', 'tir_des_5_m')},
+}
+# P2-238 : SITUATION seule codée comme TYPE (bouton « Contre-attaque », « Supériorité » avec le résultat « But » / « Arrêté »
+# dans la colonne voisine) = un tir dans cette situation, seulement si l'issue est une issue de tir. Sans issue de tir
+# (possession ? perte ?) : rejeté avec la raison, jamais deviné.
+SITUATION_ONLY_TYPES = {
+    **{k: 'contre_attaque' for k in ('contre_attaque', 'contre_attaques', 'counter_attack', 'counterattack',
+                                     'fast_break', 'counter', 'ca')},  # P2-396 : « CA »
+    **{k: 'superiorite' for k in ('superiorite', 'superiorite_numerique', 'man_up', 'extra_man', 'power_play',
+                                  'extra_player', '6c5', '6_contre_5', '6_c_5', '6v5', '6_vs_5',
+                                  '6_on_5', '6on5', '6x5', '6_x_5')},  # P2-361 : « 6 on 5 »
+    **{k: 'inferiorite' for k in ('inferiorite', 'inferiorite_numerique', 'man_down', '5c6', '5_contre_6', '5v6',
+                                  '5_vs_6', '5_on_6', '5on6', '5x6', '5_x_6')},
+}
+SITUATION_SHOT_TYPES.update(SITUATION_ONLY_TYPES)
+# P2-188 : TECHNIQUE de tir codée comme TYPE (bouton de timeline « Lob », « Backhand », « Skip shot ») = un tir dont
+# l'issue vient de la colonne issue ; la technique est gardée dans la note. Sans issue de tir : rejeté avec la raison.
+# « Skip » / « Sweep » seuls (sans « shot ») ne sont pas traduits : sens trop large.
+SHOT_TECHNIQUE_TYPES = {
+    **{k: 'lob' for k in ('lob', 'lobs', 'lob_shot', 'lobe', 'tir_lobe', 'tir_en_lob', 'lob_tir', 'tir_lob',
+                          # P2-665 : feuilles espagnoles / italiennes (« Tiro de vaselina », « Vaselina », « Pallonetto »).
+                          'vaselina', 'tiro_vaselina', 'tiro_de_vaselina', 'tiro_en_vaselina', 'pallonetto',
+                          'tiro_a_pallonetto', 'tiro_pallonetto')},
+    **{k: 'tir dévié' for k in ('tir_devie', 'deflected_shot', 'shot_deflected')},  # P2-396
+    **{k: 'revers' for k in ('backhand', 'backhand_shot', 'back_hand', 'revers', 'tir_en_revers', 'tir_revers',
+                                  'tir_de_revers',  # P2-663 : « But de revers »
+                                  # P2-665 : « Tiro de revés », « Tiro di rovescio », « Rovesciata »
+                                  'reves', 'tiro_de_reves', 'tiro_reves', 'tiro_en_reves', 'rovescio', 'rovesciata',
+                                  'tiro_di_rovescio', 'tiro_rovescio', 'tiro_a_rovesciata', 'tiro_in_rovesciata')},
+    **{k: 'tir à rebond' for k in ('skip_shot', 'bounce_shot', 'tir_a_rebond', 'tir_rebond', 'tir_rebondi')},
+    **{k: 'tir poussé' for k in ('push_shot', 'tir_pousse')},
+    **{k: 'tir balayé' for k in ('sweep_shot', 'tir_balaye')},
+    **{k: 'tir frappé' for k in ('bat_shot', 'tir_frappe')},
+    **{k: 'tir en suspension' for k in ('rear_back_shot', 'tir_en_suspension')},
+}
+# P2-375 : POSTE / ZONE de tir codé comme TYPE (« Tir de l'aile », « Tir pointe », « Tir de loin », « Wing shot ») = un
+# tir dont l'issue vient de la colonne issue ; le poste va dans la zone déclarée (tableau « par zone déclarée » du
+# rapport), seulement si la colonne zone est vide ou dit la même chose. Sans issue de tir : rejeté avec la raison.
+SHOT_ZONE_TYPES = {
+    **{k: 'aile' for k in ("tir_de_l'aile", 'tir_de_laile', "tir_a_l'aile", 'tir_a_laile', 'tir_aile', 'tir_ailier',
+                           'tir_ailiere', 'wing_shot', 'shot_from_wing', 'shot_from_the_wing')},
+    **{k: 'pointe' for k in ('tir_pointe', 'tir_de_pointe', 'tir_en_pointe', 'tir_du_pointe', 'point_shot',
+                             'shot_from_point', 'shot_from_the_point')},
+    **{k: 'extérieur' for k in ('tir_de_loin', 'tir_lointain', 'tir_exterieur', 'tir_de_l_exterieur',
+                                  "tir_de_l'exterieur", 'outside_shot', 'perimeter_shot', 'long_shot', 'long_range_shot',
+                                  'distance_shot',
+                                  # P2-662 : feuilles espagnoles / italiennes (« Tiro exterior », « Tiro - Exterior - Parado »,
+                                  # « Tiro da fuori ») ; « fuera » seul n'en est pas (« Tiro - Fuera » = hors cadre).
+                                  'exterior_shot', 'tiro_exterior', 'tiro_desde_el_exterior', 'tiro_desde_exterior',
+                                  'tiro_lejano', 'tiro_de_lejos', 'tiro_esterno', 'esterno_shot', 'tiro_da_fuori',
+                                  'tiro_dalla_distanza', 'tiro_da_lontano')},
+    **{k: '2 m' for k in ('tir_a_2_m', 'tir_a_2m', 'tir_2m', 'tir_2_m', 'tir_des_2_m', 'tir_aux_2_m')},
+}
+# P2-91 : faute OBTENUE codée comme type (« Penalty obtenu », « Exclusion drawn ») = faute de l'AUTRE équipe, provoquée
+# par la joueuse de la ligne (joueur2) ; la fautive reste inconnue (joueur vide). Seulement si l'équipe est A/B et que
+# joueur2 / issue sont vides (sinon rien n'est réécrit : ligne rejetée et listée).
+EARNED_TYPES = {
+    'exclusion_obtenue': 'exclusion', 'exclusion_provoquee': 'exclusion', 'exclusion_drawn': 'exclusion',
+    'exclusion_earned': 'exclusion', 'earned_exclusion': 'exclusion', 'drawn_exclusion': 'exclusion',
+    'kick_out_drawn': 'exclusion', 'ejection_drawn': 'exclusion', 'exclusion_subie': 'exclusion',
+    'drawn_ejection': 'exclusion', 'earned_ejection': 'exclusion', 'ejection_earned': 'exclusion',
+    'ejections_drawn': 'exclusion', 'ejections_earned': 'exclusion',  # P2-402 : « ejection » = exclusion (anglais US)
+    'penalty_obtenu': 'penalty_concede', 'penalty_provoque': 'penalty_concede', 'penalty_drawn': 'penalty_concede',
+    'penalty_earned': 'penalty_concede', 'earned_penalty': 'penalty_concede', 'drawn_penalty': 'penalty_concede',
+    'penalty_foul_drawn': 'penalty_concede', 'penalty_subi': 'penalty_concede',
+    'penalty_won': 'penalty_concede', 'penalties_won': 'penalty_concede', 'exclusion_won': 'exclusion',
+    'exclusions_drawn': 'exclusion', 'exclusions_earned': 'exclusion', 'penalties_drawn': 'penalty_concede',
+    # P2-190 : faute ORDINAIRE obtenue (même lecture que l'issue « obtenue » de P1-139 sur une faute).
+    'foul_drawn': 'faute', 'fouls_drawn': 'faute', 'drawn_foul': 'faute', 'earned_foul': 'faute', 'foul_earned': 'faute',
+    'ordinary_foul_drawn': 'faute', 'faute_obtenue': 'faute', 'faute_provoquee': 'faute', 'faute_subie': 'faute',
+    # P2-443 : « Kickout drawn » (sans tiret bas), « Drew exclusion / penalty / foul » (verbe au passé, feuilles anglophones).
+    'kickout_drawn': 'exclusion', 'kickouts_drawn': 'exclusion', 'kick_outs_drawn': 'exclusion',
+    'kickout_earned': 'exclusion', 'drew_exclusion': 'exclusion', 'drew_ejection': 'exclusion',
+    'drew_kickout': 'exclusion', 'drew_kick_out': 'exclusion', 'drew_penalty': 'penalty_concede',
+    'drew_5m': 'penalty_concede', 'drew_foul': 'faute',
+}
+# P2-92 : brutalité (règles World Aquatics : exclusion pour le reste du match + penalty pour l'adversaire) = DEUX
+# événements de la même équipe au même instant : exclusion et penalty concédé, chacun noté « brutalité ».
+BRUTALITY_TYPES = {'brutality', 'brutalite', 'brutal', 'exclusion_brutalite', 'brutality_foul'}
+# P2-648 : « Violent Action » (nom de la brutalité dans les règles World Aquatics depuis 2023 : exclusion pour le reste du
+# match avec remplaçante après 4 min + penalty) et formes composées qui nomment explicitement la brutalité / l'acte violent.
+BRUTALITY_TYPES |= {'violent_action_exclusion', 'violent_action', 'violent_actions', 'violent_act', 'brutality_exclusion', 'exclusion_brutality',
+                    'exclusion_for_brutality', 'exclusion_with_substitution_brutality', 'ews_brutality',
+                    'exclusion_with_substitution_violent_action', 'ews_violent_action', 'exclusion_violent_action'}
+# P1-139 : faute (exclusion, penalty concédé, faute ordinaire) dont la colonne issue dit qu'elle a été OBTENUE (« Drawn »,
+# « Earned », « Obtenue »…) : avant, l'issue était gardée telle quelle et la faute comptée COMMISE par l'équipe de la ligne
+# (exactement inversée). Traduite comme P2-91 : faute de l'autre équipe, joueuse de la ligne en provocatrice. Issue
+# « commise » (« Committed »…) = issue vidée. Joueuse provocatrice déjà renseignée = qui est fautive ? ligne rejetée.
+FOUL_TYPES = ('exclusion', 'penalty_concede', 'faute')
+# P1-329 : « faute » dont la colonne issue donne la NATURE de la faute (« Exclusion », « Penalty », « Ordinaire »…) :
+# avant, l'issue était gardée telle quelle et la ligne comptée comme faute ORDINAIRE (une exclusion commise disparaissait
+# des exclusions, de l'infériorité et des contrôles de cohérence). Toute autre issue inconnue était acceptée en silence.
+FOUL_ISSUE_EXCLUSION = {'exclusion', 'exclu', 'exclue', 'exclusions', 'ejection', 'major', 'major_foul', 'kick_out',
+                        'kickout', 'exclusion_20s', 'exclusion_20_s', 'exclusion_temporaire', 'faute_grave',
+                        'faute_d_exclusion', 'exclusion_foul'}
+FOUL_ISSUE_PENALTY = {'penalty', 'penalite', 'penalty_concede', 'penalty_foul', 'penalty_commis', 'penalty_concede_',
+                      '5m', '5_m', 'faute_de_penalty', 'pen', 'penalties'}
+FOUL_ISSUE_ORDINARY = {'ordinaire', 'simple', 'ordinary', 'minor', 'minor_foul', 'faute_ordinaire', 'faute_simple',
+                       'ordinary_foul', 'normale', 'faute', 'free_throw', 'coup_franc'}
+
+
+def _foul_kind_from_issue(clean):
+    issue = clean['issue']
+    if issue in COMMITTED_ISSUES or issue in DRAWN_ISSUES:
+        return
+    kind = _vocab(issue, TYPE_SYNONYMS)
+    if issue in EXCLUSION_PLUS_PENALTY_TYPES:  # P1-743 : faute d'issue « Exclusion + penalty » : les deux fautes
+        clean['type'], clean['issue'], clean['_plus_penalty'] = 'exclusion', '', True
+    elif issue in FOUL_ISSUE_EXCLUSION or kind == 'exclusion':
+        if issue in EXCLUSION_DEFINITIVE_TYPES:  # P1-743 : « faute,Exclusion définitive » (pour le reste du match)
+            _note_head(clean, 'exclusion définitive')
+        clean['type'], clean['issue'] = 'exclusion', ''
+    elif issue in FOUL_ISSUE_PENALTY or kind == 'penalty_concede':
+        clean['type'], clean['issue'] = 'penalty_concede', ''
+    elif issue == 'exclusion_obtenue':
+        clean['type'] = 'exclusion'  # puis traduite comme une exclusion obtenue (P1-139)
+    elif issue == 'penalty_obtenu':
+        clean['type'] = 'penalty_concede'
+    elif issue in FOUL_ISSUE_ORDINARY:
+        clean['issue'] = ''
+    elif issue in BRUTALITY_TYPES or kind in BRUTALITY_TYPES:
+        clean['type'], clean['issue'] = 'brutalite', ''
+    elif issue in OFFENSIVE_FOUL_TYPES or kind in OFFENSIVE_FOUL_TYPES or issue in ('offensive', 'attaque', 'en_attaque'):
+        clean['type'], clean['issue'] = 'faute_offensive', ''
+    elif issue in EWS_TYPES or kind in EWS_TYPES:
+        clean['type'], clean['issue'] = 'ews', ''
+    elif issue in FOUL_ISSUE_CALLED:  # P2-738 : « sifflée », « défensive » = faute ordinaire de la joueuse de la ligne
+        clean['issue'] = ''
+    elif _foul_issue_with_direction(clean):  # P2-738 : « Commise (exclusion) », « Obtenue - penalty »
+        return
+    else:
+        clean['_erreur'] = (f"faute d'issue « {issue} » : nature de la faute inconnue — préciser (attendu : issue vide "
+                            f"ou « ordinaire », « exclusion », « penalty », « obtenue »)")
+
+
+# P2-738 : « Faute | Grave » (= « faute grave », déjà lue comme type, P2-396) ; « Sifflée » / « Défensive » / « Called »
+# = faute ordinaire commise par la joueuse de la ligne (cas par défaut, comme « Defensive Exclusion », P2-659).
+FOUL_ISSUE_EXCLUSION = FOUL_ISSUE_EXCLUSION | {'grave', 'faute_grave_(exclusion)'}
+FOUL_ISSUE_CALLED = frozenset({'sifflee', 'siffle', 'whistled', 'called', 'defensive', 'en_defense', 'defensif',
+                               'defensive_foul', 'faute_defensive'})
+
+
+def _foul_issue_with_direction(clean):
+    """P2-738 : issue de faute qui dit À LA FOIS le sens et la nature (« Commise (exclusion) », « Exclusion commise »,
+    « Obtenue - penalty », « Ordinaire obtenue ») : avant « nature de la faute inconnue ». Lue seulement si elle se coupe
+    en exactement un mot de sens (commise / obtenue…) et une nature connue ; sinon refus inchangé."""
+    tokens = [t for t in re.split(r'[_()\-:/,]+', clean['issue']) if t]
+    if len(tokens) < 2:
+        return False
+    for i, tok in enumerate(tokens):
+        if tok not in COMMITTED_ISSUES and tok not in DRAWN_ISSUES:
+            continue
+        kind_key = '_'.join(tokens[:i] + tokens[i + 1:])
+        if any(t in COMMITTED_ISSUES or t in DRAWN_ISSUES for t in tokens[:i] + tokens[i + 1:]):
+            return False
+        kind = _vocab(kind_key, TYPE_SYNONYMS)
+        if kind_key in FOUL_ISSUE_EXCLUSION or kind == 'exclusion':
+            new_type = 'exclusion'
+        elif kind_key in FOUL_ISSUE_PENALTY or kind == 'penalty_concede':
+            new_type = 'penalty_concede'
+        elif kind_key in FOUL_ISSUE_ORDINARY or kind == 'faute':
+            new_type = 'faute'
+        else:
+            return False
+        clean['type'], clean['issue'] = new_type, ('' if tok in COMMITTED_ISSUES else 'obtenue')
+        return True
+    return False
+DRAWN_ISSUES = {'drawn', 'earned', 'gagne', 'obtenue', 'obtenu', 'obtenues', 'obtenus', 'provoquee', 'provoque',
+                'provoquees', 'subie', 'subi', 'recue', 'recu', 'received', 'won_foul', 'drawn_foul', 'fault_drawn'}
+DRAWN_ISSUE_BY_TYPE = {'exclusion': {'exclusion_obtenue'}, 'penalty_concede': {'penalty_obtenu'}, 'faute': set()}
+COMMITTED_ISSUES = {'committed', 'commise', 'commis', 'commises', 'concede', 'concedee', 'conceded', 'fautive', 'fautif',
+                    'given', 'against'}
+# P2-98 : faute OFFENSIVE (faute ordinaire de l'attaquante : règles World Aquatics, le ballon passe à la défense) = perte
+# de balle de l'équipe de la ligne (« turnover foul » des feuilles de stats). Seule la perte est comptée (jamais une
+# faute ordinaire en plus : un minimum sûr). Exclusion offensive = exclusion de l'équipe de la ligne. Réécrit seulement
+# si l'issue est vide ; la joueuse qui l'a provoquée (joueur2) est gardée dans la note, la type perte n'en ayant pas.
+OFFENSIVE_FOUL_TYPES = {'offensive_foul', 'offensive_fouls', 'turnover_foul', 'turnover_fouls', 'faute_offensive',
+                        'fautes_offensives', 'faute_d_attaque', "faute_d'attaque", 'faute_en_attaque',
+                        'faute_attaquant', 'faute_attaquante', 'offensive_ordinary_foul'}
+# P2-648 : « Contra foul » / « contrafault » = nom réglementaire (World Aquatics) de la faute offensive.
+OFFENSIVE_FOUL_TYPES |= {'contra_foul', 'contra_fouls', 'contrafoul', 'contrafouls', 'contra_fault', 'contrafault',
+                         'offensive_contra_foul'}
+# P2-131 : exclusion avec remplacement (« EWS », règles World Aquatics : inconduite / acte violent pendant le jeu) = une
+# exclusion de l'équipe de la ligne (infériorité numérique) ; notée. « Misconduct » seul n'est PAS traduit (peut survenir
+# hors du jeu, sans infériorité).
+EWS_TYPES = {'exclusion_with_substitution', 'ews', 'exclusion_avec_remplacement', 'exclusion_avec_substitution',
+             'exclusion_definitive_avec_remplacement'}
+# P2-648 : « Ejection with substitution » (vocabulaire américain : ejection = exclusion).
+EWS_TYPES |= {'ejection_with_substitution', 'exclusion_with_sub', 'ejection_with_sub'}
+# P2-133 : mots connus SANS statistique correspondante : rejetés avec la raison au lieu de « type inconnu ».
+UNCOUNTED_TYPES = {
+    **{k: ("carton (avertissement ou expulsion d'un officiel / entraîneur) : non compté dans les statistiques de jeu — "
+           "si une joueuse a été exclue, coder l'exclusion") for k in (
+        'yellow_card', 'red_card', 'card', 'cards', 'carton', 'carton_jaune', 'carton_rouge', 'cartons',
+        # P2-648 : carton de l'entraîneur / du banc écrit en toutes lettres.
+        'coach_yellow_card', 'coach_red_card', 'yellow_card_coach', 'red_card_coach', 'head_coach_yellow_card',
+        'head_coach_red_card', 'bench_yellow_card', 'bench_red_card', 'official_yellow_card', 'official_red_card')},
+    **{k: ("rebond : pas de statistique « rebond » (offensif ou défensif ?) — coder la possession qui suit, ou une "
+           "interception si le ballon change d'équipe") for k in (
+        'rebound', 'rebounds', 'rebond', 'rebonds', 'offensive_rebound', 'defensive_rebound', 'rebond_offensif',
+        'rebond_defensif')},
+    # P2-239 : « ballon récupéré » : interception (pris à l'adversaire) ou rebond / ballon libre ? jamais deviné.
+    **{k: ("ballon récupéré : interception (ballon pris à l'adversaire) ou rebond / ballon libre ? — coder "
+           "« interception » si le ballon a changé d'équipe, sinon la possession qui suit") for k in (
+        'recuperation', 'recuperations', 'ballon_recupere', 'ballons_recuperes', 'balle_recuperee', 'balles_recuperees',
+        'recovery', 'recoveries', 'ball_recovered', 'ball_recovery', 'loose_ball', 'loose_balls',
+        # P2-363 : même ambiguïté en italien / espagnol / allemand / hongrois (P2-137, P2-327 : refusés, sans la raison)
+        'recupero', 'recuperi', 'palla_recuperata', 'recuperacion', 'recuperaciones', 'balon_recuperado',
+        'ballgewinn', 'ballgewinne', 'labdaszerzes')},
+    **{k: ("inconduite : coder « exclusion with substitution » (EWS) si elle a eu lieu pendant le jeu (infériorité), "
+           "sinon elle n'entre pas dans les statistiques de jeu") for k in (
+        'misconduct', 'inconduite',
+        # P2-648 : inconduite écrite avec son exclusion ou sous sa forme réglementaire « disrespect » (World Aquatics).
+        'exclusion_misconduct', 'exclusion_for_misconduct', 'misconduct_exclusion', 'exclusion_pour_inconduite',
+        'disrespect', 'exclusion_disrespect', 'exclusion_for_disrespect')},
+    # P2-649 : issue « arrêté / contré » seule en type : jamais devinée (avant : « type inconnu »).
+    **{k: ("« saved » seul : tir arrêté de la joueuse de la ligne (tireuse) ou arrêt de la gardienne de la ligne ? jamais "
+           "deviné — coder « shot » issue « saved » pour la tireuse, ou « save » pour la gardienne") for k in (
+        'saved', 'shot_was_saved')},
+    **{k: ("« blocked » seul : tir contré de la joueuse de la ligne (tireuse) ou contre de la défenseuse de la ligne ? "
+           "jamais deviné — coder « shot » issue « blocked » pour la tireuse, ou « block » pour la défenseuse") for k in (
+        'blocked', 'shot_was_blocked')},
+    # P2-360 : but contre son camp. L'équipe de la ligne est, selon les exports, celle de la joueuse qui a marqué contre son
+    # camp OU celle qui bénéficie du but : jamais deviné (un but compté du mauvais côté fausse le score de deux buts).
+    **{k: ("but contre son camp : l'équipe de la ligne est-elle celle qui a marqué contre son camp ou celle qui "
+           "bénéficie du but ? jamais deviné — coder « but » pour l'équipe qui bénéficie du but, joueuse vide, note "
+           "« contre son camp » (ce but manque au score tant que la ligne n'est pas recodée)") for k in (
+        'own_goal', 'own_goals', 'og', 'but_contre_son_camp', 'buts_contre_son_camp', 'csc', 'contre_son_camp',
+        'autogoal', 'auto_goal')},
+    # P2-360 : remises en jeu et revue vidéo : aucune statistique de jeu (avant : « type inconnu »).
+    **{k: ("remise en jeu (corner, entre-deux, remise du gardien) : pas de statistique — coder la possession qui suit"
+           ) for k in ('corner', 'corners', 'corner_throw', 'neutral_throw', 'neutral_throws', 'entre_deux',
+                       'balle_a_terre', 'goal_throw', 'goal_throws', 'renvoi_de_but', 'remise_en_jeu',
+                       'mise_en_jeu', 'remises_en_jeu')},
+    **{k: ("demande de revue vidéo (challenge) : non comptée dans les statistiques de jeu — coder la décision finale "
+           "(but, exclusion, penalty…)") for k in (
+        'challenge', 'challenges', 'video_challenge', 'video_review', 'var', 'revue_video', 'demande_de_revue_video')},
+    # P2-361 : repères de timeline (début / fin de période, mi-temps) : pas des actions — les limites de période viennent
+    # de la colonne période et des durées du match, jamais de ces lignes.
+    **{k: ("repère de début / fin de période ou de match : pas une action, rien à compter — la période vient de la "
+           "colonne période et des durées du match") for k in (
+        'start', 'end', 'start_of_period', 'end_of_period', 'period_start', 'period_end', 'start_period', 'end_period',
+        'start_of_quarter', 'end_of_quarter', 'quarter_start', 'quarter_end', 'debut_de_periode', 'fin_de_periode',
+        'debut_periode', 'fin_periode', 'debut_de_quart_temps', 'fin_de_quart_temps', 'half_time', 'halftime',
+        'mi_temps', 'game_start', 'game_end', 'start_of_game', 'end_of_game', 'match_start', 'match_end',
+        'debut_du_match', 'fin_du_match', 'debut_de_match', 'fin_de_match', 'kick_off', 'coup_d_envoi',
+        "coup_d'envoi", 'whistle', 'coup_de_sifflet')},
+    # P2-361 : remplacement sans sens (entrée ou sortie ?) : jamais deviné (P2-113), mais la raison est donnée.
+    **{k: ("remplacement : entrée ou sortie ? — coder une ligne « entrée » pour la joueuse qui entre et une ligne "
+           "« sortie » pour celle qui sort (temps de jeu)") for k in (
+        'substitution', 'substitutions', 'remplacement', 'remplacements', 'changement', 'changements', 'sub', 'subs',
+        'goalkeeper_change', 'goalie_change', 'keeper_change', 'changement_de_gardien', 'changement_de_gardienne',
+        'changement_gardien', 'changement_gardienne')},
+    **{k: ("arrêt de jeu (blessure, bonnet perdu, remise à zéro des 30 s) : pas de statistique de jeu") for k in (
+        'injury', 'injuries', 'blessure', 'blessures', 'lost_cap', 'cap_lost', 'bonnet_perdu', 'shot_clock_reset',
+        'reset_30', 'reset_20', 'remise_a_zero_30_s', 'remise_a_zero_des_30_s', 'stoppage', 'arret_de_jeu')},
+    # P2-361 : séance de tirs au but codée comme TYPE : la période dit TAB (SHOOTOUT_PERIODS), le type « tir ».
+    **{k: ("séance de tirs au but codée comme type : mettre « TAB » (ou « Shootout ») dans la colonne période et coder "
+           "chaque tir « tir » avec son issue (hors score du match)") for k in (
+        'penalty_shootout', 'shootout', 'shoot_out', 'penalty_shoot_out', 'tirs_au_but', 'tir_au_but',
+        'seance_de_tirs_au_but', 'pso')},
+}
+# P2-403 : double exclusion (une joueuse de CHAQUE équipe, égalité numérique) : avant « type inconnu ». Jamais convertie en
+# deux exclusions : chacune ouvrirait une occasion de supériorité qui n'a pas existé.
+UNCOUNTED_TYPES.update({k: (
+    "double exclusion (une joueuse de chaque équipe, pas de supériorité) : non comptée automatiquement — si les fautes "
+    "personnelles doivent être suivies, coder une ligne « exclusion » par joueuse et relire les occasions de supériorité"
+) for k in ('double_exclusion', 'double_exclusions', 'exclusion_double', 'exclusions_doubles', 'double_ejection',
+            'double_ejections', 'double_kick_out', 'double_exclusion_20_s')})
+# P2-775 : abréviations d'une ou deux lettres des feuilles de match, AMBIGUËS d'une feuille à l'autre : avant « type inconnu
+# 'ex' » sans dire pourquoi. Jamais devinées (une exclusion lue comme supériorité, un temps mort lu comme perte de balle,
+# fausseraient les statistiques) : refus motivé, mot entier à écrire. « PEN » (penalty) est lu comme « penalty ».
+_AMBIGUOUS_ABBREVIATIONS = {
+    'ex': "exclusion ou extra (supériorité numérique) ?", 'e': "exclusion, entrée ou extra (supériorité) ?",
+    'to': "temps mort (time-out) ou perte de balle (turnover) ?", 't': "tir, temps mort ou perte de balle (turnover) ?",
+    'p': "penalty, passe, perte ou poteau ?", 's': "tir (shot), arrêt (save), interception (steal) ou sprint ?",
+    'g': "but (goal) ou gardienne (goalkeeper) ?", 'x': "exclusion ou supériorité numérique (extra) ?",
+}
+UNCOUNTED_TYPES.update({k: (f"abréviation « {k.upper()} » ambiguë selon les feuilles : {v} jamais devinée — écrire l'action en "
+                            "toutes lettres (« exclusion », « temps mort », « perte », « tir »…) puis réimporter")
+                        for k, v in _AMBIGUOUS_ABBREVIATIONS.items()})
+# P2-403 : jet neutre (= entre-deux, déjà expliqué) : avant « type inconnu ».
+UNCOUNTED_TYPES.update({k: UNCOUNTED_TYPES['entre_deux'] for k in (
+    'neutre', 'ballon_neutre', 'jet_neutre', 'lancer_neutre', 'remise_neutre', 'neutral', 'neutral_ball')})
+# P2-403 : dépassement des 30 s codé comme TYPE (« 30 secondes », « 30 s », « Shot clock ») = perte de balle de l'équipe de
+# la ligne, comme « Shot clock violation » (P2-99) ; avant « type inconnu ».
+TYPE_SYNONYMS.update({k: 'perte' for k in (
+    '30_s', '30s', '30_sec', '30_secondes', '30_seconds', '30_second_violation', 'violation_30_s', 'violation_30_secondes',
+    'violation_des_30_secondes', 'depassement_30_s', 'depassement_des_30_s', 'depassement_30_secondes',
+    'depassement_des_30_secondes', 'shot_clock', 'shot_clock_expired', 'shot_clock_expiry')})
+# P2-659 : « Fastbreak » en un mot (feuilles US) = « Fast break » ; « Defensive Exclusion » = exclusion ordinaire (faute
+# de la défenseuse, cas par défaut) ; « Simultaneous Exclusion » = double exclusion (même refus expliqué).
+COMPOSITE_TYPES.setdefault('fastbreak_goal', ('tir', 'but', 'contre_attaque'))
+SITUATION_SHOT_TYPES.setdefault('fastbreak_shot', 'contre_attaque')
+SITUATION_ONLY_TYPES.setdefault('fastbreak', 'contre_attaque')
+SITUATION_SHOT_TYPES.setdefault('fastbreak', 'contre_attaque')  # copie faite par SITUATION_SHOT_TYPES.update
+# P2-662 : complément français entre parenthèses (« Interception (balle) », « Temps mort (équipe) ») : lu comme
+# « Steal (Ball) » / « Timeout (Team) » (P2-660).
+for _k, _v in (('interception_balle', 'interception'), ('interception_ballon', 'interception'),
+               ('interception_de_balle', 'interception'), ('interception_du_ballon', 'interception'),
+               ('temps_mort_equipe', 'temps_mort'), ('temps_mort_d_equipe', 'temps_mort'),
+               ("temps_mort_d'equipe", 'temps_mort')):
+    TYPE_SYNONYMS.setdefault(_k, _v)
+for _k in ('defensive_exclusion', 'exclusion_defensive', 'defensive_ejection', 'ejection_defensive',
+           'exclusion_en_defense', 'exclusion_defense'):
+    TYPE_SYNONYMS.setdefault(_k, 'exclusion')
+for _k in ('simultaneous_exclusion', 'simultaneous_exclusions', 'exclusion_simultanee', 'exclusions_simultanees',
+           'simultaneous_ejection', 'simultaneous_ejections'):
+    UNCOUNTED_TYPES.setdefault(_k, UNCOUNTED_TYPES['double_exclusion'])
+OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
+                             'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
+# P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
+# équipe, tireuse inconnue (joueur vide), gardienne = bonnet de la ligne. Si le même fichier contient déjà ce tir arrêté
+# (autre équipe, même période et chrono, sans gardienne), la gardienne y est ajoutée et aucun tir n'est créé (pas de
+# double compte). Supériorité / infériorité sur la ligne de la gardienne : de quel côté ? jamais deviné, ligne rejetée
+# avec l'explication. Réécrit seulement si équipe A/B, issue vide ou « arrêt », joueur2 et gardienne vides ; sinon ligne
+# rejetée et listée.
+SAVE_TYPES = {'save', 'saves', 'arret', 'arrets', 'parade', 'parades', 'goalkeeper_save', 'gk_save', 'keeper_save',
+              'arret_gardienne', 'arret_gardien', 'arret_du_gardien', 'arret_de_la_gardienne',
+              'goalie_save', 'goalie_saves',  # P2-402
+              # P2-662 : arrêt en espagnol / italien (« Parada », « Parada portero », « Parata »).
+              'parada', 'paradas', 'parada_portero', 'parada_del_portero', 'parada_de_portero', 'parata', 'parate',
+              'parata_portiere', 'parata_del_portiere'}
+# P2-107 : BUT ENCAISSÉ codé sur la ligne de l'équipe qui encaisse (« Goal against », souvent sur la ligne de la
+# gardienne) = but de l'AUTRE équipe, joueuse de la ligne en gardienne ; fusionné avec le but déjà codé au même instant
+# (même fichier ou autre fichier, comme les arrêts P2-94 / P1-140) au lieu de compter un second but.
+GOAL_AGAINST_TYPES = {'goal_against', 'goals_against', 'goal_conceded', 'goals_conceded', 'but_encaisse',
+                      'buts_encaisses', 'but_concede', 'buts_concedes', 'but_contre', 'buts_contre'}
+# P2-101 : PASSE DÉCISIVE codée sur sa propre ligne (« Assist ») = passeuse (joueur2) du but de la même équipe au même
+# instant (période + chrono) dans le même fichier. Aucun but correspondant, plusieurs buts possibles, but sur penalty ou
+# but déjà attribué à une autre passeuse : ligne rejetée avec la raison (jamais devinée, jamais comptée seule).
+ASSIST_TYPES = {'assist', 'assists', 'passe_decisive', 'passes_decisives', 'passe_dec', 'assist_goal', 'goal_assist',
+                'derniere_passe'}
 ISSUE_SYNONYMS = {
     'goal': 'but', 'buts': 'but', 'saved': 'arret', 'save': 'arret', 'arrete': 'arret', 'missed': 'hors_cadre',
     'miss': 'hors_cadre', 'out': 'hors_cadre', 'blocked': 'contre', 'post': 'poteau',
+    # P2-118 : issues de tir non ambiguës (« Off », « On target », « Sauvé », « Raté » restent refusées : sens incertain).
+    'scored': 'but', 'over': 'hors_cadre', 'over_the_bar': 'hors_cadre', 'au_dessus': 'hors_cadre',
+    'au_dessus_de_la_barre': 'hors_cadre', 'bar': 'poteau', 'montant': 'poteau', 'block': 'contre',
+    'keeper_save': 'arret', 'goalkeeper_save': 'arret', 'saved_by_keeper': 'arret', 'saved_by_goalkeeper': 'arret',
     'reussi': 'reussie', 'success': 'reussie', 'successful': 'reussie', 'complete': 'reussie',
     'failed': 'ratee', 'won': 'gagne', 'lost': 'perdu', 'perdue': 'perdu',
+    # P2-50 : tirs (« crossbar » / « transversale » = montant du but, codé poteau) et fins de possession.
+    'saves': 'arret', 'arretee': 'arret', 'pare': 'arret', 'wide': 'hors_cadre', 'off_target': 'hors_cadre',
+    'contree': 'contre', 'crossbar': 'poteau', 'transversale': 'poteau', 'barre_transversale': 'poteau',
+    'woodwork': 'poteau', 'turnover': 'perte', 'lost_ball': 'perte', 'missed_shot': 'tir_rate',
+    'shot_missed': 'tir_rate', 'exclusion_drawn': 'exclusion_obtenue', 'exclusion_earned': 'exclusion_obtenue',
+    'earned_exclusion': 'exclusion_obtenue', 'penalty_drawn': 'penalty_obtenu', 'penalty_earned': 'penalty_obtenu',
+    'shot_clock': 'fin_30s', 'shot_clock_violation': 'fin_30s', '30s': 'fin_30s', '30_secondes': 'fin_30s',
+    'end_of_period': 'fin_periode', 'end_period': 'fin_periode',
+    # P2-89 : « dehors », « à côté » = hors cadre ; « sur le poteau », « barre » = montant. « Raté », « manqué » (arrêté
+    # ou hors cadre ?) et « cadré » (arrêté ou but ?) restent refusés : ambigus.
+    'dehors': 'hors_cadre', 'a_cote': 'hors_cadre', 'sur_le_poteau': 'poteau', 'barre': 'poteau',
+    'sur_la_barre': 'poteau',
+    # P2-113 : « non cadré » = hors cadre ; « marqué » = but.
+    'non_cadre': 'hors_cadre', 'marque': 'but',
+    'hit_post': 'poteau', 'hit_the_post': 'poteau', 'hit_bar': 'poteau', 'hit_crossbar': 'poteau', 'goal_post': 'poteau',
+    'post_hit': 'poteau',
+    'saved_by_gk': 'arret', 'saved_by_goalkeeper': 'arret', 'saved_by_goalie': 'arret', 'saved_by_keeper': 'arret',
+    'gk_save': 'arret', 'goalkeeper_save': 'arret',
+    # P2-124 : formulations françaises courantes encore refusées (« bloqué », « parade », « arrêté par la gardienne »).
+    'bloque': 'contre', 'tir_bloque': 'contre', 'tir_contre': 'contre', 'blocked_shot': 'contre',
+    'parade': 'arret', 'parade_gardienne': 'arret', 'parade_du_gardien': 'arret', 'arret_gardienne': 'arret',
+    'arret_gardien': 'arret', 'arret_du_gardien': 'arret', 'arret_de_la_gardienne': 'arret',
+    'arrete_par_la_gardienne': 'arret', 'arrete_par_le_gardien': 'arret', 'tir_arrete': 'arret',
+    'tir_hors_cadre': 'hors_cadre', 'tir_marque': 'but',
+    # P2-396 : « capté » (par la gardienne), « GB » / « gardien(ne) » (tir arrêté par la gardienne de but), « pas cadré »,
+    # « bloqué par la défense ». « Repoussé », « dévié » : refusés avec la raison (AMBIGUOUS_SHOT_ISSUES).
+    'capte': 'arret', 'captee': 'arret', 'gb': 'arret', 'arret_gb': 'arret', 'gardien': 'arret', 'gardienne': 'arret',
+    'arret_gk': 'arret', 'pas_cadre': 'hors_cadre', 'bloque_par_defense': 'contre', 'bloque_par_la_defense': 'contre',
+    'contre_defense': 'contre', 'contre_defenseur': 'contre', 'contre_defenseuse': 'contre',
+    # P2-190 : précisions d'exports anglophones (côté du tir manqué, contre d'une joueuse de champ).
+    'wide_left': 'hors_cadre', 'wide_right': 'hors_cadre', 'missed_left': 'hors_cadre', 'missed_right': 'hors_cadre',
+    'out_left': 'hors_cadre', 'out_right': 'hors_cadre', 'blocked_by_defender': 'contre',
+    'blocked_by_field_player': 'contre', 'contre_par_la_defense': 'contre',
+    # P2-402 : équivalents anglais de « GB » / « gardienne » (tir arrêté par la gardienne de but, P2-396).
+    'goalie_save': 'arret', 'goalie': 'arret', 'goalkeeper': 'arret', 'gk': 'arret', 'keeper': 'arret',
 }
 SITUATION_SYNONYMS = {
-    'jeu_place_6c6': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
+    'jeu_place_6c6': 'jeu_place', 'egalite': 'jeu_place', 'even': 'jeu_place', '6c6': 'jeu_place', '6v6': 'jeu_place',
     'sup': 'superiorite', '6c5': 'superiorite', '6v5': 'superiorite', 'man_up': 'superiorite', 'power_play': 'superiorite',
     'inf': 'inferiorite', '5c6': 'inferiorite', '5v6': 'inferiorite', 'man_down': 'inferiorite',
     'counter': 'contre_attaque', 'counterattack': 'contre_attaque', 'counter_attack': 'contre_attaque',
     'centre_2m': 'centre', 'center': 'centre', 'cfd': 'coup_franc', 'free_throw': 'coup_franc',
+    # P2-70 : écritures « 6x5 » et doubles exclusions (6c4, 5c4 = supériorité ; 4c6, 4c5 = infériorité ; 5c5 = égalité
+    # numérique, jeu placé) — avant rejetées comme situation inconnue.
+    '6x6': 'jeu_place', '5c5': 'jeu_place', '5v5': 'jeu_place', '5x5': 'jeu_place',
+    '6x5': 'superiorite', '6c4': 'superiorite', '6v4': 'superiorite', '6x4': 'superiorite', '5c4': 'superiorite',
+    '5v4': 'superiorite', '5x4': 'superiorite',
+    '5x6': 'inferiorite', '4c6': 'inferiorite', '4v6': 'inferiorite', '4x6': 'inferiorite', '4c5': 'inferiorite',
+    '4v5': 'inferiorite', '4x5': 'inferiorite',
+    # P2-115 : situations des feuilles World Aquatics (« Action / Extra / 5m / Centre / Counter » shots).
+    'action': 'jeu_place', 'extra': 'superiorite', 'extra_player': 'superiorite', '5m': 'penalty', '5_m': 'penalty',
+    'centre_forward': 'centre', 'center_forward': 'centre',
     'tab': SHOOTOUT, 'shootout': SHOOTOUT, 'penalty_shootout': SHOOTOUT, 'seance_de_tirs_au_but': SHOOTOUT,
 }
+# P2-130 : issues de tir au sens incertain, refusées avec la raison (jamais devinées).
+AMBIGUOUS_SHOT_ISSUES = {
+    'rate': 'arrêté ou hors cadre ?', 'manque': 'arrêté ou hors cadre ?', 'missed_or_saved': 'arrêté ou hors cadre ?',
+    'cadre': 'but ou arrêt ?', 'on_target': 'but ou arrêt ?', 'on': 'but ou arrêt ?', 'off': 'hors cadre ou contré ?',
+    'sauve': 'arrêté par la gardienne ou contré ?', 'echec': 'arrêté, hors cadre ou contré ?',
+    'no_goal': 'arrêté, hors cadre ou contré ?', 'non_marque': 'arrêté, hors cadre ou contré ?',
+    'repousse': 'arrêté par la gardienne ou contré ?', 'devie': 'but, arrêté, contré ou hors cadre ?',  # P2-396
+    # P2-403 : « stoppé » = même incertitude que « sauvé » (avant : « issue inconnue », sans la raison).
+    'stoppe': 'arrêté par la gardienne ou contré ?', 'stoppee': 'arrêté par la gardienne ou contré ?',
+    # P2-666 : « raté » des feuilles espagnoles / italiennes (« Tiro - Fallado », « Tiro sbagliato »).
+    'fallado': 'arrêté ou hors cadre ?', 'sbagliato': 'arrêté ou hors cadre ?',
+    # P2-733 : « loupé » / « foiré » = « raté » (avant : « issue de tir inconnue », sans la raison).
+    'loupe': 'arrêté ou hors cadre ?', 'foire': 'arrêté ou hors cadre ?', 'ratee': 'arrêté ou hors cadre ?',
+}
+# P2-774 : « But refusé », « But annulé », « Goal disallowed » : avant, « issue de tir inconnue 'but_refuse' » (sans dire
+# que ce n'est PAS un but au score). Jamais compté but ; l'issue à écrire est demandée (rien n'est deviné).
+_DISALLOWED = 'but refusé / annulé : pas un but au score — issue réelle du tir à écrire (arrêt, hors cadre, contré…) ?'
+AMBIGUOUS_SHOT_ISSUES.update({k: _DISALLOWED for k in (
+    'but_refuse', 'but_annule', 'but_refusee', 'but_annulee', 'but_invalide', 'but_non_valide', 'goal_disallowed',
+    'disallowed_goal', 'disallowed', 'goal_annulled', 'goal_cancelled', 'goal_canceled', 'no_goal_var')})
+# P2-667 : issues ambiguës qui disent seulement « non marqué » (compatibles avec arrêt, hors cadre, contré, poteau).
+_FAILED_SHOT_WORDS = frozenset({'rate', 'manque', 'missed_or_saved', 'echec', 'no_goal', 'non_marque', 'fallado',
+                                'sbagliato', 'loupe', 'foire', 'ratee'})
+# P2-776 : issue de tir écrite en oui / non, 1 / 0, vrai / faux (colonne « marqué ? » de certaines feuilles) : avant
+# « issue de tir inconnue '0' » sans raison. Jamais devinée : « 1 » / « oui » peut dire but OU tir cadré selon la feuille,
+# « 0 » / « non » ne dit pas arrêté, hors cadre ou contré. Les « non » rejetés sont comptés tirs NON marqués (P1-716).
+_BINARY_NO = frozenset({'0', 'non', 'no', 'n', 'false', 'faux'})
+_BINARY_SHOT_ISSUES = {
+    **{k: "réponse oui / non : but, ou seulement tir cadré / réussi ? jamais deviné" for k in (
+        '1', 'oui', 'yes', 'y', 'o', 'true', 'vrai')},
+    **{k: "réponse oui / non : tir non marqué, mais arrêté, hors cadre ou contré ? jamais deviné" for k in _BINARY_NO},
+}
+# P2-781 : issue de tir en UNE lettre (colonne « résultat » G / S / M / B / P de certaines feuilles) : avant « issue de tir
+# inconnue 'b' ». Chaque lettre a plusieurs lectures selon la langue de la feuille : refus motivé, jamais devinée.
+# « M » (missed) = non marqué (compté dans l'alerte P1-716).
+_LETTER_SHOT_ISSUES = {
+    'g': "lettre « G » : but (goal) ? lettre seule", 's': "lettre « S » : arrêté (saved) ou marqué (scored) ?",
+    'm': "lettre « M » (missed) : non marqué, mais arrêté ou hors cadre ?", 'b': "lettre « B » : but ou contré (blocked) ?",
+    'p': "lettre « P » : poteau (post) ou penalty ?", 'h': "lettre « H » : hors cadre ?", 'a': "lettre « A » : arrêt ?",
+    'c': "lettre « C » : contré ou cadré ?",
+}
+_BINARY_SHOT_ISSUES.update({k: v for k, v in _LETTER_SHOT_ISSUES.items() if k not in _BINARY_SHOT_ISSUES})
+# P2-733 : « pas marqué », « pas de but », « non réussi » = « non marqué » (ambigu : arrêté, hors cadre ou contré ?).
+ISSUE_SYNONYMS.update({k: 'non_marque' for k in ('pas_marque', 'pas_de_but', 'non_reussi', 'pas_reussi')})
+PENALTY_KEEPER_ONLY_ISSUES = {'sauve', 'stoppe', 'stoppee', 'repousse'}
+# P2-131 : « 6 on 5 », « 6 vs 5 », « 5 contre 6 », « 4 against 6 » (avant : situation inconnue, ligne rejetée).
+# Même lecture que « 6c5 » / « 6x5 » : plus de joueuses = supériorité, moins = infériorité, autant = égalité (jeu placé).
+SITUATION_SYNONYMS.update({
+    f'{a}{sep}{b}': ('superiorite' if a > b else 'inferiorite' if a < b else 'jeu_place')
+    for a in (4, 5, 6) for b in (4, 5, 6)
+    for sep in ('_on_', 'on', '_vs_', 'vs', '_vs._', '_versus_', '_contre_', '_against_', '_v_', '_c_', '_x_')
+})
+# P2-193 : « poteau rentrant » / « post and in » : le ballon touche le poteau ET entre = but (avant : issue inconnue).
+ISSUE_SYNONYMS.update({k: 'but' for k in ('poteau_rentrant', 'barre_rentrante', 'poteau_et_but', 'post_in', 'post_and_in',
+                                          'off_the_post_in', 'bar_and_in', 'crossbar_and_in')})
+# P2-445 : « Post/bar » (montant ou barre : les deux = poteau), « Rebound goal » / « Goal (rebound) » / « But sur rebond »
+# (but marqué sur rebond = but ; la situation n'est pas déduite). « Stopped » / « High » restent refusés (ambigus).
+ISSUE_SYNONYMS.update({k: 'poteau' for k in ('post/bar', 'bar/post', 'post_bar', 'post_or_bar', 'post_/_bar',
+                                             'poteau/barre', 'poteau_barre', 'poteau_ou_barre', 'poteau_/_barre')})
+ISSUE_SYNONYMS.update({k: 'but' for k in ('rebound_goal', 'goal_rebound', 'goal_(rebound)', 'goal_on_rebound',
+                                          'goal_off_rebound', 'but_sur_rebond', 'but_rebond', 'but_(rebond)')})
+# P1-236 : écritures sans ambiguïté encore rejetées (« situation inconnue ») alors que les mêmes mots sont lus comme
+# drapeaux JSON (FLAG_SITUATIONS) : « Extra man », « Man advantage », « Short handed », « Penalty kill », « Fast break »,
+# « Penalty shot », « 6-5 » / « 6:5 ». Abréviations « PP » / « EV » / « MD » volontairement non lues (non standard).
+SITUATION_SYNONYMS.update({
+    'extra_man': 'superiorite', 'extraman': 'superiorite', 'man_advantage': 'superiorite',
+    'superiorite_numerique': 'superiorite', 'inferiorite_numerique': 'inferiorite', 'short_handed': 'inferiorite',
+    'shorthanded': 'inferiorite', 'penalty_kill': 'inferiorite', 'man_short': 'inferiorite',
+    'fast_break': 'contre_attaque', 'fastbreak': 'contre_attaque',
+    'penalty_shot': 'penalty', 'penalty_throw': 'penalty', '5m_shot': 'penalty', '5_m_shot': 'penalty',
+    **{f'{a}{sep}{b}': ('superiorite' if a > b else 'inferiorite' if a < b else 'jeu_place')
+       for a in (4, 5, 6) for b in (4, 5, 6) for sep in ('_', ':')},
+})
+# P2-402 : « CA » dans la colonne situation (feuilles de club françaises) = contre-attaque, comme en type (« Tir CA »,
+# « But CA », P2-396) ; avant : « situation inconnue 'ca' ». « Contre » seul (contre-attaque ou tir contré ?) reste refusé.
+SITUATION_SYNONYMS.update({'ca': 'contre_attaque', 'c_a': 'contre_attaque', 'c.a': 'contre_attaque'})
+# P2-777 : abréviations de la colonne situation des feuilles anglophones : « MU » / « MD » (man up / man down), « FB » (fast
+# break), « PEN » (penalty) : avant « situation inconnue 'mu' ». « PP » (power play ou penalty ?) et « X » / « EX » (extra
+# = supériorité, ou exclusion subie = infériorité ?) restent refusés, AVEC la raison (_AMBIGUOUS_SITUATIONS).
+SITUATION_SYNONYMS.update({'mu': 'superiorite', 'md': 'inferiorite', 'fb': 'contre_attaque', 'pen': 'penalty'})
+_AMBIGUOUS_SITUATIONS = {
+    'pp': "« PP » : supériorité (power play) ou penalty ?",
+    'x': "« X » : supériorité (extra) ou exclusion subie (infériorité) ?",
+    'ex': "« EX » : supériorité (extra) ou exclusion subie (infériorité) ?",
+}
+# P2-652 : « Drive » (catégorie World Aquatics, P2-646) écrit APRÈS le tir / but (« Goal - Drive », « Shot - Drive -
+# Saved ») ou dans la colonne situation = jeu placé, comme « Drive Goal ».
+SITUATION_SYNONYMS.update({'drive': 'jeu_place', 'drives': 'jeu_place'})
+# P2-447 : « 6/5 » / « 5/6 » (barre oblique, comme « 6-5 » / « 6:5 »), « Even strength » / « Full strength » (= 6 contre 6),
+# « Direct free throw » (coup franc direct), « Numerical advantage / inferiority ». « Advantage » seul (règle de
+# l'avantage ?), « Set play » (jeu placé ou combinaison ?), « PP » restent refusés.
+SITUATION_SYNONYMS.update({
+    **{f'{a}{sep}{b}': ('superiorite' if a > b else 'inferiorite' if a < b else 'jeu_place')
+       for a in (4, 5, 6) for b in (4, 5, 6) for sep in ('/', '_/_')},
+    'even_strength': 'jeu_place', 'full_strength': 'jeu_place', 'direct_free_throw': 'coup_franc',
+    'numerical_advantage': 'superiorite', 'numerical_superiority': 'superiorite',
+    'numerical_inferiority': 'inferiorite', 'numerical_disadvantage': 'inferiorite',
+})
+PENALTY_SHOT_TYPES = {'penalty', 'penalties', 'penalty_shot', 'penalty_shots', 'tir_penalty', 'tir_de_penalty',
+                      'penalty_5m', '5m', '5_m', 'penalty_throw', 'tir_5m', '5m_penalty', '5_m_penalty', 'penalty_5_m',
+                      '5_metre_penalty', '5_meter_penalty', 'penalty_de_5_m', 'penalty_5_metres',
+                      # P2-402 : « 5 meter » / « 5 metre » / « 5 meter shot » écrits en toutes lettres (comme « 5m »).
+                      '5_meter', '5_metre', '5_meters', '5_metres', '5_meter_shot', '5_metre_shot', 'five_meter',
+                      'five_metre', 'five_meter_shot', 'five_metre_shot', 'five_meter_penalty', 'five_metre_penalty'}
+PENALTY_SHOT_TYPES.add('pen')  # P2-775 : « PEN » = abréviation courante de penalty (même lecture)
 # Période libellée « TAB » / « shootout » : séance de tirs au but (numéro interne 9, jamais affiché
 # comme période de jeu, la situation tirs_au_but l'exclut du score du match).
-SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shootout'}
+# P2-117 : « Penalties » / « Shoot-out » / « Séance de tirs au but » écrits dans la colonne période (avant : période illisible).
+SHOOTOUT_PERIODS = {'tab', 'shootout', 'so', 'tirs_au_but', 'pso', 'penalty_shootout', 'penalties', 'penaltys',
+                    'shoot_out', 'penalty_shoot_out', 'seance_de_tirs_au_but', 'seance_tab', 'pens'}
 SHOOTOUT_PERIOD_NUMBER = '9'
 
 
+# P2-442 : abréviation anglaise « Qtr » (« Qtr 2 », « 1st Qtr », « 2nd Qtr. ») : ligne rejetée « période invalide ».
+_PERIOD_PREFIX = re.compile(r'^(?:q|p|qt|qtr|per|period|periode|quarter|quart|quart_temps|periodo)[_\-. ]*(\d{1,2})$')
+_PERIOD_ORDINAL = re.compile(r'^(\d{1,2})[_ ]*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?(?:[_ ]*(?:q|qt|qtr|quarter|period|periode|quart|quart_temps))?$')
+_OVERTIME = re.compile(r'^(?:ot|prol|prolong|prolongation|prolongations|overtime|extra_time|et)[_\-. ]*(\d)?$')
+# P1-307 : rang écrit en toutes lettres (« Deuxième période », « second quarter », « Troisieme ») = numéro de période.
+# Limité aux 4 périodes réglementaires (un « cinquième » est ambigu : prolongation ?) ; « Première mi-temps » reste
+# rejeté (une mi-temps n'est pas une période).
+_PERIOD_WORDS = re.compile(r'^(premier|premiere|first|deuxieme|second|seconde|troisieme|third|quatrieme|fourth)(?=_|$)')
+_PERIOD_WORD_RANK = {'premier': 1, 'premiere': 1, 'first': 1, 'deuxieme': 2, 'second': 2, 'seconde': 2,
+                     'troisieme': 3, 'third': 3, 'quatrieme': 4, 'fourth': 4}
+# P2-330 : libellés de période allemands, hongrois, croates/serbes, néerlandais, espagnols, italiens, russes, grecs
+# (« 1. Viertel », « Viertel 2 », « 2. negyed », « 3. četvrtina », « 2de kwart », « 1er cuarto », « 4° tempo »,
+# « 1-я четверть », « 1η περίοδος », « Erstes Viertel », « Primo tempo ») : avant, lignes rejetées (« période
+# invalide ») et timeline XML / noms de fichier « 2. Viertel.csv » non datés. Toujours AVEC le nom de la période (un rang
+# seul — « cuarto » = quart ou quatrième ? — reste rejeté) ; « mi-temps » / « Halbzeit » / « parte » jamais traduits
+# (une mi-temps n'est pas une période).
+# P2-439 : polonais « 1. kwarta », turc « 2. çeyrek » / « Birinci periyot », tchèque « 1. čtvrtina » / « perioda »,
+# portugais « 3º quarto », italien / espagnol « 1° periodo », allemand / néerlandais « 2. Periode » : lignes rejetées
+# (« période invalide ») alors que l'en-tête de ces langues était lu (P2-431, P2-432) — toujours AVEC le nom de la période.
+_FOREIGN_PERIOD_NOUNS = (r'(?:viertel|negyed|cetvrtina|ctvrtina|kwart|kwarta|cuarto|quarto|tempo|cetvert|periodos|'
+                         r'periodo|periode|perioda|periyot|ceyrek|tetarto)')
+_FOREIGN_PERIOD_PREFIX = re.compile(r'^' + _FOREIGN_PERIOD_NOUNS + r'[_\-. ]*(\d{1,2})$')
+_FOREIGN_PERIOD_ORDINAL = re.compile(r'^(\d{1,2})(?:\.|(?:_?(?:ste|de|e|er|o|a|ja|j|i)))?[_. ]*'
+                                     + _FOREIGN_PERIOD_NOUNS + r'$')
+_FOREIGN_PERIOD_RANK = {
+    'erstes': 1, 'erste': 1, 'erster': 1, 'zweites': 2, 'zweite': 2, 'zweiter': 2, 'drittes': 3, 'dritte': 3,
+    'dritter': 3, 'viertes': 4, 'vierte': 4, 'vierter': 4,  # allemand
+    'eerste': 1, 'tweede': 2, 'derde': 3, 'vierde': 4,  # néerlandais
+    'primer': 1, 'primero': 1, 'segundo': 2, 'tercer': 3, 'tercero': 3,  # espagnol (« cuarto cuarto » ci-dessous)
+    'primo': 1, 'secondo': 2, 'terzo': 3, 'quarto': 4,  # italien
+    'pervaja': 1, 'vtoraja': 2, 'tretja': 3, 'cetvertaja': 4,  # russe
+    'proti': 1, 'defteri': 2, 'triti': 3, 'tetarti': 4,  # grec
+    'cuarto': 4,  # « Cuarto cuarto » ; « Cuarto » seul reste rejeté (quart ou quatrième ?)
+    # P2-439 : rangs en toutes lettres d'autres langues de water-polo (toujours suivis du nom de la période).
+    'primera': 1, 'segunda': 2, 'tercera': 3, 'cuarta': 4,  # espagnol / portugais au féminin
+    'primeiro': 1, 'primeira': 1, 'terceiro': 3, 'terceira': 3, 'quarta': 4,  # portugais
+    'prima': 1, 'seconda': 2, 'terza': 3,  # italien au féminin
+    'elso': 1, 'masodik': 2, 'harmadik': 3, 'negyedik': 4,  # hongrois
+    'prva': 1, 'prvi': 1, 'druga': 2, 'drugi': 2, 'treca': 3, 'treci': 3, 'cetvrta': 4, 'cetvrti': 4,  # croate / serbe
+    'pierwsza': 1, 'pierwszy': 1, 'trzecia': 3, 'trzeci': 3, 'czwarta': 4, 'czwarty': 4,  # polonais
+    'prvni': 1, 'druha': 2, 'druhy': 2, 'treti': 3, 'ctvrta': 4, 'ctvrty': 4,  # tchèque / slovaque
+    'birinci': 1, 'ikinci': 2, 'ucuncu': 3, 'dorduncu': 4,  # turc
+    'ersten': 1, 'zweiten': 2, 'dritten': 3, 'vierten': 4,  # allemand (« im ersten Viertel »)
+    # grec : « Δεύτερη » se translittère « deyteri » (« ευ » lettre par lettre) — « Δεύτερη περίοδος » était rejetée
+    # alors que « Πρώτη / Τρίτη / Τέταρτη περίοδος » étaient lues ; « Πρώτο τέταρτο » (premier quart) au neutre.
+    'deyteri': 2, 'proto': 1, 'deytero': 2, 'trito': 3, 'tetarto': 4,
+}
+_FOREIGN_PERIOD_WORD = re.compile(r'^(' + '|'.join(sorted(_FOREIGN_PERIOD_RANK, key=len, reverse=True))
+                                  + r')_' + _FOREIGN_PERIOD_NOUNS + r'$')
+_FOREIGN_OVERTIME = re.compile(r'^(?:verlangerung|hosszabbitas|produzetak|produzeci|verlenging|prorroga|'
+                               r'supplementare|supplementari|overtajm|paratasi|dogrywka|uzatma|prodlouzeni|prorrogacao|prolongamento|'
+                               r'prelungire)[_\-. ]*(\d)?$')
+
+
+def _period_label(value):
+    """Libellés de période d'autres outils -> numéro : « Q1 », « P2 », « 3rd », « 4e », « OT » / « Prol. 2 » (5, 6).
+
+    Seules des écritures sans ambiguïté sont traduites ; toute autre valeur est conservée et la validation la rejette
+    (ligne listée). La séance de tirs au but est traitée à part (SHOOTOUT_PERIODS)."""
+    raw = (value or '').strip()
+    key = _norm_name(raw).replace(' ', '_').rstrip('.')
+    m = _DEGREE_ORDINAL.match(raw)  # P2-446 : « 4° » (le signe degré disparaît de la clé normalisée)
+    if m:
+        return m.group(1)
+    if not key or key.isdecimal():
+        return raw
+    # P1-149 : « 1.0 » / « 2,0 » (colonne numérique exportée par pandas, LibreOffice…) = période 1 / 2 ; avant, ligne
+    # rejetée avec « invalid literal for int() ». « 1.5 » reste rejeté (jamais arrondi).
+    m = re.fullmatch(r'(\d+)[.,]0+', raw)
+    if m:
+        return str(int(m.group(1)))
+    m = _FOREIGN_PERIOD_WORD.match(key)
+    if m:
+        return str(_FOREIGN_PERIOD_RANK[m.group(1)])
+    m = _FOREIGN_PERIOD_PREFIX.match(key) or _FOREIGN_PERIOD_ORDINAL.match(key)
+    if m:
+        return str(int(m.group(1)))
+    m = _FOREIGN_OVERTIME.match(key)
+    if m:
+        return str(4 + int(m.group(1) or 1))
+    m = _PERIOD_WORDS.match(key)
+    if m:
+        key = str(_PERIOD_WORD_RANK[m.group(1)]) + key[m.end():]
+    m = _PERIOD_PREFIX.match(key) or _PERIOD_ORDINAL.match(key)
+    if m:
+        return str(int(m.group(1)))
+    m = _OVERTIME.match(key)
+    if m:
+        return str(4 + int(m.group(1) or 1))
+    # P2-394 : écritures encore refusées alors que sans ambiguïté : « 1T » / « 2°T » (tempo / tiempo), chiffres romains
+    # « I » à « IV » (feuilles d'Europe centrale, « III. negyed » déjà lu en toutes lettres), « 1re prolongation ».
+    # P1-441 : « 2OT » / « 1 OT » / « 3OT » (2ᵉ prolongation, feuilles nord-américaines) étaient lus comme « 2°T »
+    # (2ᵉ tempo) — les buts de prolongation comptés en 2ᵉ PÉRIODE, sans alerte. La lettre O (et non « ° » / « º »)
+    # désigne la prolongation.
+    m = _OT_SUFFIX.match(raw)
+    if m:
+        return str(4 + int(m.group(1)))
+    m = _TEMPO_SHORT.match(key.replace('°', ''))
+    if m:
+        return m.group(1)
+    m = _ROMAN_PERIOD.match(key)
+    if m:
+        return str(_ROMAN_RANK[m.group(1)])
+    m = _OVERTIME_ORDINAL.match(key)
+    if m:
+        return str(4 + int(m.group(1)))
+    # P2-446 : « Quarter Four » / « Period two » (rang cardinal anglais après le mot), « Q IV » (chiffre romain après Q),
+    # « 4° » / « 3º » (ordinal italien / espagnol seul). Limité aux 4 périodes réglementaires.
+    m = _PERIOD_CARDINAL.match(key) or _PREFIX_ROMAN.match(key)
+    if m:
+        return str(_CARDINAL_RANK.get(m.group(1)) or _ROMAN_RANK[m.group(1)])
+    return raw
+
+
+_CARDINAL_RANK = {'one': 1, 'two': 2, 'three': 3, 'four': 4}
+_PERIOD_CARDINAL = re.compile(r'^(?:q|qt|qtr|quarter|per|period)[_\-. ]*(one|two|three|four)$')
+_PREFIX_ROMAN = re.compile(r'^(?:q|qt|qtr|quarter|per|period|periode|quart|periodo)[_\-. ]*(iv|iii|ii|i)$')
+_DEGREE_ORDINAL = re.compile(r'^\s*([1-4])\s*[°º]\s*$')
+
+
+_TEMPO_SHORT = re.compile(r'^([1-4])_*o?_*t$')
+_OT_SUFFIX = re.compile(r'^\s*([1-9])\s*-?\s*[oO][tT]\.?\s*$')
+_ROMAN_RANK = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4}
+_ROMAN_PERIOD = re.compile(r'^(iv|iii|ii|i)\.?(?:[_. ]*(?:q|qt|quarter|period|periode|quart|quart_temps|periodo|tempo))?$')
+_OVERTIME_ORDINAL = re.compile(r'^([1-9])_*(?:st|nd|rd|th|e|er|re|eme|ere|o|a)?_*(?:prol|prolongation|ot|overtime|'
+                               r'extra_time|tempo_supplementare)\.?$')
+
+
+_CLOCK_MARKS = re.compile(r"^(\d{1,2})\s*(?:'|’|′|m|mn|min)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:''|’’|\"|″|”|s|sec)?$", re.I)
+
+
+# P2-444 : secondes restantes suivies de leur unité (« 465 s », « 45sec », « 30 secondes ») : même lecture que « 465 »
+# (secondes, déjà acceptées sans unité) ; avant, « chrono '465s' illisible ».
+_CLOCK_SECONDS_UNIT = re.compile(r'^(\d{1,3}(?:[.,]\d+)?)\s*(?:s|sec|secs|seconde|secondes|second|seconds)\.?$', re.I)
+
+
+# « h:mm:ss » d'un tableur (Google Sheets, CSV enregistré depuis Excel) (P2-87).
+_CLOCK_HMS = re.compile(r'^(\d{1,2}):([0-5]\d):([0-5]\d(?:\.\d+)?)$')
+
+
+# P2-144 : durées ISO 8601 (« PT5M32S », « PT45.5S », « PT1H2M3S ») des exports JSON / API. Sans ambiguïté.
+_ISO_DURATION = re.compile(r'^PT(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:[.,]\d+)?)S)?$', re.I)
+
+
+def _iso_seconds(raw):
+    """« PT5M32S » -> 332.0 ; None si ce n'est pas une durée ISO 8601 complète."""
+    m = _ISO_DURATION.match(raw)
+    if not m or not any(m.groups()):
+        return None
+    h, mm, ss = m.group(1), m.group(2), m.group(3)
+    return int(h or 0) * 3600 + int(mm or 0) * 60 + float((ss or '0').replace(',', '.'))
+
+
+def _clock_label(value):
+    """Chrono écrit « 7'30 », « 7'30'' », « 7 min 30 » ou « 7m30s » -> « 7:30 » (P2-47). « 7.30 » (minutes décimales
+    ou m.ss ?) n'est PAS traduit : ambigu, la validation le lit comme des secondes et l'erreur est listée."""
+    raw = (value or '').strip()
+    iso = _iso_seconds(raw)
+    if iso is not None:
+        if iso >= 3600:
+            return raw  # une heure de chrono : laissée, la validation la refuse
+        sec = iso % 60
+        return f"{int(iso // 60)}:{f'{sec:04.1f}' if sec % 1 else f'{int(sec):02d}'}"
+    hms = _CLOCK_HMS.match(raw)
+    if hms:
+        h, mm, ss = int(hms.group(1)), hms.group(2), hms.group(3)
+        if h == 0:
+            return f"{int(mm)}:{ss}"  # « 00:07:30 » (h:mm:ss d'un tableur) = 7:30
+        if float(ss) == 0:
+            return f"{h}:{mm}"  # « 7:30:00 » : « 7:30 » tapé m:ss, lu comme 7 h 30 par le tableur (P2-87)
+        return raw  # vraie durée en heures : laissée, la validation la refuse
+    unit = _CLOCK_SECONDS_UNIT.match(raw)
+    if unit:
+        return unit.group(1).replace(',', '.')
+    m = _CLOCK_MARKS.match(raw)
+    if not m:
+        return raw
+    sec = m.group(2).replace(',', '.')
+    return f"{int(m.group(1))}:{sec if '.' in sec else sec.zfill(2)}"
+
+
+# « 7.0 » / « 7,0 » : colonne de bonnets exportée en nombres décimaux (pandas, LibreOffice) = bonnet 7 (P1-151) ; sinon
+# « 7.0 » et « 7 » faisaient deux joueuses distinctes (buts, passes décisives éclatés). « 7.5 » reste tel quel.
+# P2-448 : « Bonnet 7 » (français), « Nr. 7 » / « Nummer 7 » (allemand, néerlandais) aussi.
+# P2-769 : « Joueuse 7 », « Joueur n°7 », « Player 7 », « Gardienne 1 » = bonnet (avant : joueuse « Joueuse 7 » distincte de « 7 »).
+# P2-791 : rôle + mot « bonnet » + marque ensemble, avec « : » / « . » (« Cap #7 », « Bonnet n°7 », « Cap. 7 », « GK: 1 »,
+# « Gardienne : 1 ») : avant, « Cap #7 » / « Bonnet n°7 » donnaient une joueuse 7 NOMMÉE « Cap » / « Bonnet » et « GK: 1 »
+# une joueuse à part. Même préfixe devant un nom (« Joueuse 7 Dupont », « Player #7 Dupont », « Nr. 7 Dupont »).
+_CAP_PREFIX = (r'(?:(?:joueuses?|joueurs?|player|gardiennes?|gardiens?|goalkeeper|goalie|keeper|passeuses?|passeurs?|gk)'
+               r'\s*[:.]?\s*)?(?:(?:num(?:ero|éro)?|cap|bonnet|nr|nummer)\s*[:.]?\s*)?(?:#|n°|n º|no\.?|nº)?\s*')
+_CAP = re.compile(r'^' + _CAP_PREFIX + r'0*(\d{1,2})(?:[.,]0+)?$', re.I)
+
+
+# P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
+# comme quand les colonnes Cap et Player sont séparées (P1-54 : le bonnet l'emporte). Avant, « 7 Dupont » et « 7 »
+# faisaient deux joueuses (buts éclatés, feuille de totaux jamais rapprochée). « Dupont 7 » (sans marque) reste tel quel.
+_CAP_NAME = re.compile(r'^(?:[(\[]\s*)?' + _CAP_PREFIX + r'0*(?P<cap>\d{1,2})\s*(?:[-–.):\]/,|]\s*|\s+)'
+                       r'(?P<name>(?:[^\W\d_][\'’]?[^\W\d_]|[^\W\d_]\.\s*[^\W\d_]{2})[\w\'’ .-]*)$',
+                       re.I)  # P2-764 : « (7) Dupont », « [7] Dupont » aussi ; P2-785 : « 7 O'Neil », « 7 D'Amico »
+# P2-787 : « 7/Dupont », « #7 / Dupont » (barre oblique après le bonnet) = bonnet 7 nommé Dupont, comme « 7 - Dupont ».
+# P2-788 : « 7, Dupont », « 7 | Dupont » (virgule, barre) aussi ; « Dupont, Marie (7) » (nom « Nom, Prénom ») aussi ;
+# « 7 Dupont GK » (marque de gardienne APRÈS le nom) = bonnet 7 nommé Dupont (avant : nom « Dupont GK », autre que « Dupont »).
+_NAME_GOALIE_MARK = re.compile(r'\s+(?:gk|goalie|goalkeeper|gardienne?)$', re.I)
+# P2-790 : « Dupont #07 » (avant : nom « Dupont #0 »), « Dupont (n°7) » (avant : nom « Dupont (n° »), « Dupont n°7 »,
+# « Dupont No.7 », « Dupont [7] », « 7 (Dupont) », « 7 M. Dupont » (initiale du prénom) = bonnet 7 nommé Dupont.
+_NAME_CAP = re.compile(r'^(?P<name>[^\W\d_][\w\'’ .,-]*?)\s*(?:[(\[]\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*[)\]]'
+                       r'|(?:#|(?<!\w)(?:n°|nº|no\.?))\s*0*(?P<cap2>\d{1,2}))$', re.I)
+_CAP_BRACKET_NAME = re.compile(r'^(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})\s*[(\[]\s*'
+                               r'(?P<name>[^\W\d_][\'’]?[^\W\d_][\w\'’ .,-]*?)\s*[)\]]$', re.I)
+
+
+# P1-393 : marque de capitaine / gardienne collée au bonnet (« 7 (C) », « 7C », « 7* », « 1 (GK) », « Dupont (7) (C) ») :
+# avant, « 7 (C) » restait un joueur DISTINCT de « 7 » (stats de la capitaine coupées en deux lignes, sans avertissement).
+# P2-448 : « 1 GK » / « 13 Goalie » (marque de gardienne SANS parenthèses après le bonnet) : avant, joueuse « 1 » nommée « GK ».
+_ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*|(?<=\d)\s*c'
+                        r'|(?:(?<=\d)|(?<=\d[ab]))\s*(?:gk|gb|gdb|goalie|goalkeeper|gardienne?))$', re.I)  # P2-784 : « 13GK » collé aussi
+# P2-786 : « 1A GK » / « 1B (GK) » (bonnet lettré + marque de gardienne) aussi : avant, joueuse « 1A GK » à part de « 1A ».
+
+
+# P2-789 : marque de rôle AVANT le bonnet ou ENTRE bonnet et nom (« (C) 7 Dupont », « GK 1 », « 1 (GK) Dupont ») : avant,
+# joueuse « (C) 7 Dupont » / « GK 1 » à part du bonnet 7 / 1. Retirée seulement si un bonnet la suit / la précède.
+_LEAD_ROLE_MARK = re.compile(r'^(?:\(\s*(?:c|cap|capt|capitaine|captain|k|gk|gb|gdb|gardienne?)\s*\.?\s*\)|gk|gb|gdb)\s*'
+                             r'(?=(?:#|n°|nº|no\.?)?\s*\d)', re.I)
+_MID_ROLE_MARK = re.compile(r'^((?:#|n°|nº|no\.?)?\s*\d{1,2}(?:-?[ab])?)\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|gb|gdb|'
+                            r'gardienne?)\s*\.?\s*\)\s*(?=[^\W\d_])', re.I)
+
+
+def _strip_role_mark(raw):
+    """Retire UNE marque de rôle finale si ce qui reste contient un bonnet (« 7 (C) » -> « 7 ») ; sinon inchangé."""
+    raw = _MID_ROLE_MARK.sub(r'\1 ', _LEAD_ROLE_MARK.sub('', raw))
+    bare = _ROLE_MARK.sub('', raw).strip()
+    return bare if bare != raw and re.search(r'\d', bare) else raw
+
+
+def _note_cap_clash(clean, cap, other, role):
+    """P2-773 : colonne « nom » qui porte un AUTRE bonnet (« 9 » à côté du bonnet 7) : avant, la joueuse 7 s'appelait « 9 »
+    (nom de la passeuse / gardienne : écarté sans mention). Rien n'est tranché : le bonnet de la colonne bonnet reste,
+    la contradiction est notée « à vérifier ». Renvoie True si contradiction."""
+    if not (cap.isdecimal() and other.isdecimal()) or int(cap) == int(other):
+        return False
+    mention = f"bonnet {cap} mais colonne nom « {other} » (autre bonnet) : {role} à vérifier"
+    clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+    return True
+
+
+def split_cap_name(value):
+    """« 7 Dupont » / « Dupont (7) » -> ('7', 'Dupont') ; sinon (_cap_label(value), '')."""
+    raw = _strip_role_mark((value or '').strip())
+    if _CAP.match(raw):  # P2-769 : « Player #7 » = bonnet 7, sans nom « Player »
+        return _cap_label(raw), ''
+    for pattern in (_CAP_NAME, _NAME_CAP, _CAP_BRACKET_NAME):
+        m = pattern.match(raw)
+        if m:
+            cap = m.group('cap') or m.groupdict().get('cap2')
+            name = m.group('name').strip(" -–.):(#[]/,|").strip()
+            return str(int(cap)), (_NAME_GOALIE_MARK.sub('', name).strip() or name)
+    lettered = _lettered_cap_name(raw)
+    if lettered:
+        return lettered
+    return _cap_label(raw), ''
+
+
+# P2-786 : bonnet LETTRÉ + nom dans la même case (« 1A Dupont », « #1-B - Martin », « Dupont (1A) », « Dupont #1b ») = bonnet
+# « 1A » nommé Dupont, comme « 7 Dupont » (P1-153). Avant, joueuse « 1A Dupont » à part de la gardienne « 1A » (P2-783).
+# Lettre collée au bonnet ou après un tiret seulement (« 1 A Dupont » : équipe A ? reste tel quel), suivie d'un séparateur.
+_LETTER_CAP_NAME = re.compile(r'^(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})-?(?P<letter>[ab])(?:\s*[-–.):\]]\s*|\s+)'
+                              r'(?P<name>[^\W\d_][\'’]?[^\W\d_][\w\'’ .-]*)$', re.I)
+_NAME_LETTER_CAP = re.compile(r'^(?P<name>[^\W\d_][\w\'’ .-]*?)\s*(?:\(\s*(?:#|n°|nº|no\.?)?\s*0*(?P<cap>\d{1,2})-?(?P<letter>[ab])\s*\)'
+                              r'|#\s*0*(?P<cap2>\d{1,2})-?(?P<letter2>[ab]))$', re.I)
+
+
+def _lettered_cap_name(raw):
+    """P2-786 : « 1A Dupont » / « Dupont (1A) » -> ('1A', 'Dupont') ; sinon None."""
+    for pattern in (_LETTER_CAP_NAME, _NAME_LETTER_CAP):
+        m = pattern.match(raw)
+        if m:
+            cap = m.group('cap') or m.groupdict().get('cap2')
+            letter = m.group('letter') or m.groupdict().get('letter2')
+            name = m.group('name').strip(" -–.):(#[]").strip()
+            if name:
+                return str(int(cap)) + letter.upper(), name
+    return None
+
+
+# P2-792 : marque de rôle seule dans la colonne NOM (« Dupont (C) », « Dupont GK », « Dupont* », « GK ») à côté d'un bonnet :
+# avant, joueuse nommée « Dupont (C) » / « GK » (deux noms pour une même joueuse entre fichiers, gardienne nommée « GK »).
+_NAME_ROLE_MARK = re.compile(r'(?:\s*\(\s*(?:c|cap|capt|capitaine|captain|k|gk|g|gb|gdb|goal|gardienne?)\s*\.?\s*\)|\s*\*'
+                             r'|\s+(?:gk|goalie|goalkeeper|gardienne?))$', re.I)
+_ROLE_ONLY_NAME = re.compile(r'^\(?\s*(?:c|cap|capt|capitaine|captain|gk|gb|gdb|goalie|goalkeeper|gardienne?)\s*\.?\s*\)?$', re.I)
+
+
+def check_cap_name(cap, name, role='joueuse'):
+    """Nom lu dans une colonne « nom » à côté du bonnet ``cap`` -> (nom retenu, mention à vérifier ou '').
+
+    « (7) Dupont » / « Dupont #7 » à côté du bonnet 7 -> « Dupont » (P2-767) ; bonnet ou nombre CONTRAIRE (« Dupont (9) »,
+    « Dupont 9 » à côté du bonnet 7) ou deux noms (« Dupont / Martin ») -> nom écarté, mention (P2-767, P2-772, P1-766) ;
+    marque de rôle (« Dupont (C) », « GK ») retirée (P2-792). Partagé par l'import d'actions et les feuilles de totaux."""
+    name = ' '.join(str(name or '').split())
+    if not name or not cap:
+        return name, ''
+    if _ROLE_ONLY_NAME.fullmatch(name):
+        return '', ''
+    stripped = _NAME_ROLE_MARK.sub('', name).strip()
+    if stripped and stripped != name and re.search(r'[^\W\d_]', stripped):
+        name = stripped
+    if _two_names(name):
+        return '', f"deux noms « {name[:24]} » pour le bonnet {cap} : nom de la {role} non retenu"
+    split_cap, rest = split_cap_name(name)
+    bare = None if rest or _cap_label(name).isdecimal() else _NAME_NUMBER.match(name)  # « Joueuse 7 » : P2-769
+    if bare:
+        # P2-772 : colonne nom « Dupont 7 » (nom puis nombre sans marque) à côté du bonnet 7 : avant, la joueuse
+        # s'appelait « Dupont 7 » ; à côté du bonnet 9, nom « Dupont 7 » donné au bonnet 9 sans mention.
+        split_cap, rest = str(int(bare.group('cap'))), bare.group('name').strip()
+    if rest and split_cap.isdecimal() and str(cap).isdecimal():
+        if split_cap != str(cap):
+            # P2-767 : bonnet 7 mais nom « (9) Dupont » : contradiction jamais tranchée, le nom est écarté.
+            return '', (f"bonnet {cap} mais nom « {name[:24]} » ({'nombre' if bare else 'bonnet'} {split_cap}) : "
+                        f"nom de la {role} non retenu, à vérifier")
+        return rest, ''  # P2-767 : « (7) Dupont » à côté du bonnet 7 -> « Dupont »
+    return name, ''
+
+
+def _cap_label(value):
+    """Bonnet écrit « #4 », « 04 », « N°4 », « No. 4 », « Cap 4 » -> « 4 » (P1-50) : sinon une même joueuse
+    apparaissait sur deux lignes (« #4 » et « 4 ») quand les fichiers viennent d'outils différents. Un nom ou une
+    autre écriture est conservé tel quel."""
+    raw = (value or '').strip()
+    bare = _strip_role_mark(raw)
+    if bare != raw:
+        label = _cap_label(bare)
+        if label.isdecimal() or _LETTER_CAP.fullmatch(label):  # P2-786 : « 1B (GK) » = « 1B »
+            return label
+    inner = re.fullmatch(r'[(\[]\s*([^()\[\]]+?)\s*[)\]]', raw)
+    if inner:  # P2-764 : bonnet entre parenthèses « (7) », « [#7] » : avant, une joueuse « (7) » à part de « 7 »
+        label = _cap_label(inner.group(1))
+        if label.isdecimal():
+            return label
+    for pattern in (_CAP, _CAP_NAME, _NAME_CAP, _CAP_BRACKET_NAME):
+        m = pattern.match(raw)
+        if m:
+            return str(int(next(g for g in m.groups() if g and g.isdecimal())))
+    named = _lettered_cap_name(raw)
+    if named:  # P2-786 : « 1A Dupont » = bonnet « 1A »
+        return named[0]
+    lettered = _LETTER_CAP.fullmatch(raw)
+    if lettered:  # P2-783 : « 1a » / « 1-A » / « 01A » = bonnet « 1A » (gardienne remplaçante, feuilles US)
+        return str(int(lettered.group(1))) + lettered.group(2).upper()
+    named = _NAME_ROLE_MARK.sub('', raw).strip()
+    if named != raw and not re.search(r'\d', raw) and len(re.findall(r'[^\W\d_]', named)) >= 2:
+        # P2-793 : joueuse désignée par son NOM avec marque de rôle (« Dupont (C) », « Martin GK », « Dupont* ») : avant,
+        # joueuse « Dupont (C) » à part de « Dupont » (buts éclatés sur deux lignes). Marque retirée ; « GK » seul inchangé.
+        return named
+    return raw
+
+
+# P2-783 : bonnet suivi d'une lettre A / B (« 1A », « 1-B » : gardiennes remplaçantes des feuilles US / NFHS). Avant, « 1A »,
+# « 1a » et « 1-A » faisaient trois joueuses (tirs / arrêts éclatés). Une seule écriture « 1A » ; « 1A » reste DISTINCTE de
+# « 1 » (autre joueuse). « 1 A » (espace : équipe A ?) et les autres lettres (« 7C » = capitaine, P1-393) ne sont pas lus ainsi.
+_LETTER_CAP = re.compile(r'(?:#|n°|nº|no\.?)?\s*0*(\d{1,2})-?([ab])', re.I)
+
+
+def _qualified_shot_issue(issue):
+    """P2-240 : issue d'un TIR écrite « Réussi » (= but : « tir réussi ») ou « Raté (arrêt) » / « Raté - hors cadre » /
+    « Manqué : poteau » (l'échec précisé par son issue réelle) -> issue canonique. Toute autre valeur rendue telle quelle
+    (« Raté » seul reste ambigu et refusé, P2-130)."""
+    if issue in ('reussie', 'reussi', 'tir_reussi'):
+        return 'but'
+    if issue == 'ratee':  # P2-733 : « Ratée » sur un TIR (« ratee » = passe ratée ailleurs) : « raté », ambigu
+        return 'rate'
+    m = re.fullmatch(r'(?:rate|manque|missed|miss|echec|non_marque)_*[(:\-]*_*(.+?)[)_]*', issue or '')
+    if m:
+        rest = m.group(1).strip('_()-:')
+        rest = ISSUE_SYNONYMS.get(rest, rest)
+        if rest in SHOT_ISSUES - {'but'}:
+            return rest
+    return issue
+
+
 def _vocab(value, synonyms):
-    key = _norm_name(value).replace(' ', '_')
+    # P2-190 : ponctuation finale d'emphase (« Goal! », « Saved. ») ignorée ; « ? » est gardé (doute = rejet).
+    key = _norm_name(value).rstrip('!. ').replace(' ', '_')
+    if key not in synonyms and synonyms is ISSUE_SYNONYMS:
+        key = _masculine_issue(key)
     return synonyms.get(key, key)
+
+
+# P1-736 : perte « gagnée », « obtenue », « provoquée », « forcée », « récupérée » (« Turnover won », « Turnover drawn »,
+# « Turnover forced ») : sens inverse possible (perte PROVOQUÉE par l'équipe de la ligne = ballon récupéré, la perte est
+# celle de l'adversaire). Avant : comptée en silence comme perte de l'équipe de la ligne. Refusée avec la raison.
+TURNOVER_DIRECTION_WORDS = frozenset({'gagne', 'gagnee', 'won', 'obtenue', 'obtenu', 'provoquee', 'provoque', 'drawn',
+                                      'earned', 'forced', 'forcee', 'force', 'recuperee', 'recupere', 'caused',
+                                      'causee', 'cause'})
+# P2-737 : issues de passe / relance / duel / possession écrites autrement (féminin, synonymes) : avant « issue de passe :
+# ratee ou reussie » sans lecture, alors que le sens est sûr (une passe « manquée », « perdue », « interceptée » est
+# ratée). « Ratée » d'une POSSESSION reste refusée avec sa raison (perte ou tir raté ?).
+# Participe au MASCULIN (« Raté », « Manqué ») sur une passe : non lu (décision de test_analytics_merge_conflicts : accord
+# d'un tir, possible colonne décalée) ; seuls la forme féminine et les mots sans genre sont lus.
+PASS_FAILED_WORDS = frozenset({'manquee', 'loupee', 'foiree', 'perdue', 'interceptee', 'intercepted', 'mauvaise',
+                               'echec', 'echouee', 'incomplete', 'non_reussie', 'contree', 'pas_reussie', 'imprecise',
+                               'inaccurate', 'missed', 'miss', 'failed', 'lost'})
+PASS_OK_WORDS = frozenset({'bonne', 'reussite', 'validee', 'valide', 'completee', 'completed', 'accurate', 'precise',
+                           'good', 'ok'})
+DUEL_WON_WORDS = frozenset({'remporte', 'remportee', 'gagnee'})
+FAILED_ACTION_WORDS = frozenset({'ratee', 'rate', 'manque', 'manquee', 'loupe', 'loupee', 'foire', 'echec', 'echoue',
+                                 'echouee', 'perdu', 'tentee', 'tente', 'tentative', 'attempted', 'attempt', 'non_reussie',
+                                 'non_marque', 'incomplete', 'missed', 'miss'})
+# « but », « non » sur une interception / un contre : possible colonne décalée, gardé et signalé « issue non utilisée »
+# (décision P3-451 / P2-477), pas refusé ici.
+POSSESSION_LOST_WORDS = frozenset({'perdu', 'ballon_perdu', 'balle_perdue'})
+# P2-739 : fin de possession écrite comme sur une feuille de match (« Exclusion provoquée », « Tir arrêté », « Temps
+# écoulé », « Fin de période », « Interception », « Mauvaise passe ») : avant « issue de possession inconnue ». Chaque mot
+# n'a qu'un sens du point de vue de l'équipe en possession ; « Exclusion », « Penalty », « Tir » seuls restent refusés
+# AVEC leur raison (sens ou issue du tir inconnus).
+POSSESSION_ISSUE_VARIANTS = {
+    **{k: 'exclusion_obtenue' for k in ('exclusion_provoquee', 'exclusion_gagnee', 'exclusion_subie', 'exclusion_recue',
+                                       'exclusion_adverse', 'exclu_adverse')},
+    **{k: 'penalty_obtenu' for k in ('penalty_provoque', 'penalty_gagne', 'penalty_subi', 'penalty_recu',
+                                    'penalite_obtenue', 'penalty_adverse', '5m_obtenu', '5_m_obtenu')},
+    **{k: 'tir_rate' for k in ('tir_manque', 'tir_arrete', 'tir_rate_', 'tir_hors_cadre', 'tir_contre', 'tir_sur_poteau',
+                              'tir_poteau', 'tir_non_cadre', 'tir_bloque', 'tir_sans_but', 'arret', 'hors_cadre',
+                              'contre', 'poteau', 'shot_saved', 'shot_blocked', 'saved_shot', 'blocked_shot')},
+    **{k: 'fin_30s' for k in ('temps_ecoule', '30_s', '30s', '30_sec', '30_secondes', 'fin_des_30_s', 'fin_des_30s',
+                             'shot_clock', 'shot_clock_violation', 'violation_30_s', 'depassement_30_s',
+                             'possession_ecoulee')},
+    **{k: 'fin_periode' for k in ('fin_de_periode', 'fin_du_quart', 'fin_de_quart', 'fin_du_quart_temps',
+                                 'fin_de_quart_temps', 'end_of_period', 'end_of_quarter', 'fin_du_temps', 'mi_temps',
+                                 'buzzer', 'sirene', 'fin_de_match', 'fin_du_match')},
+    **{k: 'perte' for k in ('interception', 'interceptee', 'intercepte', 'mauvaise_passe', 'passe_ratee',
+                           'faute_offensive', 'offensive_foul', 'steal', 'ballon_vole', 'balle_volee')},
+}
+POSSESSION_AMBIGUOUS = {'exclusion': "exclusion obtenue par l'équipe en possession ou exclusion offensive (perte) ?",
+                        'penalty': 'penalty obtenu par l\'équipe en possession ?', 'tir': 'tir marqué ou raté ?',
+                        'shot': 'tir marqué ou raté ?', 'exclu': "exclusion obtenue ou exclusion offensive ?"}
+
+
+# P1-743 : issue d'une EXCLUSION qui en précise la nature. Avant : « Définitive », « Avec remplacement » gardés comme
+# issue inutilisée (joueuse encore « en jeu » après son exclusion pour le reste du match : temps de jeu, +/- et contrôles
+# faux) ; « Penalty », « Avec penalty », « + penalty » : penalty concédé PERDU en silence (exclusion seule comptée).
+EXCLUSION_DEFINITIVE_WORDS = frozenset({'definitive', 'definitif', 'exclusion_definitive', 'definitivement',
+                                        'pour_le_reste_du_match', 'reste_du_match', 'sans_remplacement',
+                                        'exclusion_definitive_sans_remplacement', 'for_the_rest_of_the_game',
+                                        'rest_of_game', 'rest_of_the_game', 'game_ejection'})
+EXCLUSION_EWS_WORDS = frozenset({'avec_remplacement', 'ews', 'with_substitution', 'exclusion_avec_remplacement',
+                                 'exclusion_definitive_avec_remplacement', 'exclusion_with_substitution', 'avec_substitution'})
+EXCLUSION_OFFENSIVE_WORDS = frozenset({'offensive', 'en_attaque', 'attaque', 'offensif', 'offense'})
+EXCLUSION_PLUS_PENALTY_WORDS = frozenset({'avec_penalty', '+_penalty', '+penalty', 'et_penalty', 'plus_penalty',
+                                          'and_penalty', 'with_penalty', '+_5m', '+5m', 'avec_5m', 'et_5m', '+_5_m',
+                                          'exclusion_+_penalty', 'exclusion_et_penalty', 'exclusion_avec_penalty',
+                                          'exclusion_and_penalty', '+_penalite', 'avec_penalite', 'et_penalite'})
+# Types « Exclusion + penalty » / « Exclusion définitive » (la case type dit tout) : même lecture.
+EXCLUSION_PLUS_PENALTY_TYPES = frozenset({'exclusion_+_penalty', 'exclusion_et_penalty', 'exclusion_avec_penalty',
+                                          'exclusion_and_penalty', 'exclusion_+penalty', 'exclusion+penalty',
+                                          'exclusion_plus_penalty', 'exclusion_with_penalty', 'exclusion_+_5m',
+                                          'exclusion_et_5m', 'exclusion_avec_5m', 'exclusion_et_penalite',
+                                          'exclusion_+_penalite', 'exclusion_avec_penalite'})
+EXCLUSION_DEFINITIVE_TYPES = frozenset({'exclusion_definitive', 'exclusions_definitives',
+                                        'exclusion_definitive_sans_remplacement'})
+
+
+def _note_head(clean, head):
+    note = str(clean.get('note') or '').strip()
+    if not note.lower().startswith(head):
+        clean['note'] = (head + (' — ' + note if note else ''))[:200]
+
+
+def _exclusion_issue_detail(clean):
+    """P1-743 : nature de l'exclusion écrite en issue -> note lue par les statistiques, ou penalty concédé ajouté, ou refus
+    motivé (« Penalty » seul : exclusion ET penalty, ou penalty à la place ?). Rend True si l'issue a été traitée."""
+    key = _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_')
+    issue = clean['issue']
+    words = {issue, key}
+    if words & EXCLUSION_DEFINITIVE_WORDS:
+        _note_head(clean, 'exclusion définitive')
+    elif words & EXCLUSION_EWS_WORDS:
+        _note_head(clean, 'exclusion avec remplacement')
+    elif words & EXCLUSION_OFFENSIVE_WORDS:
+        _note_head(clean, 'exclusion offensive')
+    elif words & EXCLUSION_PLUS_PENALTY_WORDS:
+        clean['_plus_penalty'] = True
+    elif words & FOUL_ISSUE_PENALTY:
+        clean['_erreur'] = (f"exclusion d'issue « {clean.get('_issue_brute') or issue} » : exclusion ET penalty concédé, "
+                            "ou penalty concédé à la place de l'exclusion ? — coder « exclusion + penalty » (ou deux "
+                            "lignes), ou le type penalty_concede seul")
+        return True
+    else:
+        return False
+    clean['issue'] = ''
+    return True
+
+
+# P1-744 : même lecture pour un PENALTY CONCÉDÉ dont l'issue nomme une exclusion. Avant : « Brutalité » (exclusion pour
+# le reste du match + penalty) et « Avec exclusion » / « + exclusion » comptaient le penalty seul (exclusion perdue).
+PENALTY_PLUS_EXCLUSION_WORDS = frozenset({'avec_exclusion', '+_exclusion', '+exclusion', 'et_exclusion', 'plus_exclusion',
+                                          'and_exclusion', 'with_exclusion', 'penalty_+_exclusion', 'penalty_et_exclusion',
+                                          'penalty_avec_exclusion', 'and_exclusion_foul', '+_exclu', 'avec_exclu'})
+
+
+def _penalty_issue_detail(clean):
+    """P1-744 : nature d'un penalty concédé écrite en issue -> brutalité, exclusion ajoutée, ou refus motivé
+    (« Exclusion » seule : les deux, ou exclusion à la place ?). Rend True si l'issue a été traitée."""
+    key = _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_')
+    words = {clean['issue'], key}
+    if words & BRUTALITY_TYPES:
+        clean['type'], clean['issue'] = 'brutalite', ''  # exclusion (note brutalité) + penalty, comme le type
+    elif words & PENALTY_PLUS_EXCLUSION_WORDS:
+        clean['type'], clean['issue'], clean['_plus_penalty'] = 'exclusion', '', True
+    elif words & (FOUL_ISSUE_EXCLUSION - {'faute_grave'}):
+        clean['_erreur'] = (f"penalty concédé d'issue « {clean.get('_issue_brute') or clean['issue']} » : penalty ET "
+                            "exclusion, ou exclusion à la place du penalty ? — coder « exclusion + penalty » (ou deux "
+                            "lignes), ou le type exclusion seul")
+    else:
+        return False
+    return True
+
+
+def _binary_issue_variants(clean):
+    typ, issue = clean['type'], clean['issue']
+    if typ in ('passe', 'relance'):
+        raw = _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_')
+        if issue != 'ratee' and raw in PASS_FAILED_WORDS:
+            clean['issue'] = 'ratee'
+        elif issue in PASS_OK_WORDS:
+            clean['issue'] = 'reussie'
+    elif (typ in ('interception', 'contre') and not clean.get('_erreur')
+          and (issue in FAILED_ACTION_WORDS
+               or _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_') in FAILED_ACTION_WORDS)):
+        # P1-740 : une ligne interception / contre = ballon récupéré / tir contré (comptée telle quelle) : « Ratée »,
+        # « Manquée », « Tentée », « Échec » la comptaient comme réussie. Refusée avec la raison, jamais inversée.
+        what = 'ballon récupéré' if typ == 'interception' else 'tir contré'
+        clean['_erreur'] = (f"{typ} « {clean.get('_issue_brute') or issue} » : une ligne {typ} compte un {what} réussi "
+                            "— tentative ratée non comptée : supprimer la ligne, ou issue vide si réussie")
+    elif typ == 'exclusion' and issue in BRUTALITY_TYPES:
+        # P1-742 : exclusion d'issue « Brutalité » / « Violent action » = brutalité (exclusion + penalty, comme le type
+        # « Brutalité » ou une faute d'issue « Brutalité ») ; avant, comptée comme simple exclusion (penalty perdu).
+        clean['type'], clean['issue'] = 'brutalite', ''
+    elif (typ == 'exclusion' and issue in ('double', 'doubles', 'mutuelle', 'mutuelles', 'simultanee', 'simultanees',
+                                           'simultaneous', 'reciproque', 'double_exclusion')
+          and not clean.get('_erreur')):
+        # P1-742 : exclusion « double » / « mutuelle » : une joueuse de chaque équipe, aucune supériorité ; avant, comptée
+        # comme exclusion simple de l'équipe de la ligne (supériorité adverse inventée). Même refus que le type.
+        clean['_erreur'] = UNCOUNTED_TYPES['double_exclusion']
+    elif typ == 'exclusion' and not clean.get('_erreur') and _exclusion_issue_detail(clean):
+        pass
+    elif typ == 'penalty_concede' and not clean.get('_erreur') and _penalty_issue_detail(clean):
+        pass
+    elif typ == 'duel' and issue in DUEL_WON_WORDS:
+        clean['issue'] = 'gagne'
+    elif typ == 'possession':
+        if issue in POSSESSION_LOST_WORDS:
+            clean['issue'] = 'perte'
+        elif issue in POSSESSION_ISSUE_VARIANTS:
+            clean['issue'] = POSSESSION_ISSUE_VARIANTS[issue]
+        elif issue in POSSESSION_AMBIGUOUS and not clean.get('_erreur'):
+            clean['_erreur'] = (f"possession « {clean.get('_issue_brute') or issue} » : {POSSESSION_AMBIGUOUS[issue]} — "
+                                "préciser l'issue (but, tir_rate, perte, exclusion_obtenue, penalty_obtenu, fin_30s, "
+                                "fin_periode)")
+        elif issue in ('rate', 'ratee', 'manque', 'loupe', 'echec') and not clean.get('_erreur'):
+            clean['_erreur'] = (f"possession « {clean.get('_issue_brute') or issue} » : perte de balle ou tir raté ? — "
+                                "préciser l'issue (perte, tir_rate)")
+
+
+# P2-741 : action ET issue dans la case type (« Passe réussie », « Duel gagné », « Relance manquée », « Contre réussi ») :
+# avant « type inconnu ». Même lecture que type + issue (contradiction avec la colonne issue listée, P2-54). « Passe
+# ratée / manquée » reste une perte (P2-396 / P2-737).
+for _k, _v in {
+        **{k: ('passe', 'reussie', '') for k in ('passe_reussie', 'passes_reussies', 'passe_completee', 'bonne_passe',
+                                                'bonnes_passes', 'completed_pass', 'completed_passes')},
+        **{k: ('duel', 'gagne', '') for k in ('duel_gagne', 'duels_gagnes', 'duel_remporte', 'duels_remportes', 'duel_won',
+                                             'duels_won')},
+        **{k: ('duel', 'perdu', '') for k in ('duel_perdu', 'duels_perdus', 'duel_lost', 'duels_lost')},
+        **{k: ('relance', 'reussie', '') for k in ('relance_reussie', 'relances_reussies')},
+        **{k: ('relance', 'ratee', '') for k in ('relance_ratee', 'relances_ratees', 'relance_manquee',
+                                                'relances_manquees', 'relance_perdue')},
+        **{k: ('contre', '', '') for k in ('contre_reussi', 'contres_reussis', 'bloc_reussi', 'blocs_reussis')},
+        **{k: ('interception', '', '') for k in ('interception_reussie', 'interceptions_reussies')}}.items():
+    COMPOSITE_TYPES.setdefault(_k, _v)
+# P1-740 : tentative ratée d'interception / de contre écrite comme TYPE : refusée avec la raison (jamais comptée réussie).
+for _k in ('interception_ratee', 'interceptions_ratees', 'interception_manquee', 'interceptions_manquees',
+           "tentative_d'interception", 'tentative_d_interception', 'tentative_interception', 'interception_tentee',
+           'failed_steal', 'steal_attempt', 'contre_rate', 'contres_rates', 'contre_manque', 'bloc_rate', 'blocs_rates',
+           'tentative_de_contre', 'failed_block', 'block_attempt'):
+    UNCOUNTED_TYPES.setdefault(_k, "tentative (ratée ou issue non dite) d'interception / de contre : non comptée — "
+                                   "une ligne interception ou contre compte une action RÉUSSIE ; supprimer la ligne, "
+                                   "ou coder l'action réussie")
+
+
+def _known_issue(key):
+    return (key in ISSUE_SYNONYMS or key in SHOT_ISSUES or key in set(ISSUE_SYNONYMS.values()) or key in AMBIGUOUS_SHOT_ISSUES
+            or _qualified_shot_issue(key) != key)
+
+
+def _masculine_issue(key):
+    """P2-733 : issue accordée au féminin (« balle arrêtée » déjà lue ; « Ratée », « Manquée », « Bloquée », « Parée »,
+    « Marquée », « Sauvée », « Non cadrée »… : avant « issue de tir inconnue », sans la raison du refus ni le compte des
+    tirs non marqués rejetés). Chaque mot en « -ee » est ramené au masculin, retenu SEULEMENT si la forme masculine est une
+    issue connue (canonique, synonyme ou ambiguë) : rien n'est inventé, une issue ambiguë reste refusée avec sa raison."""
+    if key in ISSUE_SYNONYMS or 'ee' not in key or key in set(ISSUE_SYNONYMS.values()):
+        return key  # « ratee » est l'issue canonique d'une PASSE ratée : gardée (lue « rate » sur un tir, voir plus bas)
+    tokens = key.split('_')
+    male = '_'.join(t[:-1] if t.endswith('ee') and len(t) > 3 else t for t in tokens)
+    return male if male != key and _known_issue(male) else key
 
 
 def _video_seconds(value):
     """« 95 », « 1:35 » ou « 1:01:35 » -> secondes (texte) ; valeur illisible laissée telle quelle (rejet ensuite)."""
+    iso = _iso_seconds((value or '').strip())
+    if iso is not None:
+        return f"{iso:.3f}".rstrip('0').rstrip('.')
     value = (value or '').strip().replace(',', '.')
     if ':' not in value:
         return value
@@ -215,30 +1934,94 @@ def _video_seconds(value):
 
 
 PART_COLUMNS = ('partie', 'partie_video', 'part', 'video_part')
+# P2-191 : colonne optionnelle de TECHNIQUE de tir (« Shot type », « Type de tir »…) : gardée dans la note du tir (texte
+# libre, aucune statistique n'en dépend) ; avant, la colonne était ignorée sans le dire.
+# P2-751 : colonne « Sous-type » / « Subtype » / « Qualifier » / « Detail » (exports JSON et CSV : « type: Shot, subtype:
+# Penalty », « type: Exclusion, subtype: Brutality ») : avant, colonne non lue — but de penalty compté en jeu placé,
+# brutalité comptée comme simple exclusion (penalty perdu). Valeur lue comme situation, sinon comme issue / nature, sinon
+# gardée dans la note ; une valeur qui contredit la colonne situation / issue rejette la ligne (jamais tranché).
+SUBTYPE_HEADERS = frozenset({'subtype', 'sub_type', 'sous_type', 'soustype', 'event_subtype', 'action_subtype',
+                             'subcategory', 'sub_category', 'sous_categorie', 'qualifier', 'detail', 'details',
+                             'type_detail'})
 
 
-def _apply_part_offset(row, part_offsets):
+def _apply_subtype(clean, value, column):
+    if not value or clean.get('_erreur_colonnes'):
+        return
+    from analytics.json_events import _tag_groups
+    situations = set(SITUATION_SYNONYMS.values())
+    groups = _tag_groups(value)
+    role = None
+    if 'situation' in groups and _vocab(value, SITUATION_SYNONYMS) in situations:
+        role = 'situation'
+    elif 'issue' in groups:
+        role = 'issue'
+    if role is None:
+        if _norm_name(value) not in _norm_name(clean['note']):
+            clean['note'] = (value[:40] + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        return
+    vocab = SITUATION_SYNONYMS if role == 'situation' else ISSUE_SYNONYMS
+    written = clean[role]
+    if not written:
+        clean[role] = value
+    elif _vocab(written, vocab) != _vocab(value, vocab) and _norm_name(written) != _norm_name(value):
+        clean['_erreur_colonnes'] = (f"colonnes « {role} » et « {column} » contradictoires (« {written[:20]} » / "
+                                     f"« {value[:20]} ») — à corriger")
+
+
+TECHNIQUE_COLUMNS = ('shot_type', 'shottype', 'type_de_tir', 'technique', 'technique_de_tir', 'shot_technique',
+                     'tir_technique', 'technique_tir')
+
+
+def _apply_part_offset(row, part_offsets, part_count=None):
     """Colonne optionnelle « partie » (n° de la partie vidéo, 1 = première) : video_s y est relatif.
 
     Le décalage de la partie dans la vidéo assemblée du match (manifeste) est ajouté. Renvoie un message
     d'erreur si la partie est inconnue (la ligne est alors rejetée, aucun instant n'est deviné), sinon None.
+    P1-317 : ``part_count`` = nombre de parties vidéo du match même non calées (liens YouTube dont les durées des
+    parties précédentes ne sont pas encore relevées). Une partie qui EXISTE mais dont le début est inconnu n'invalide
+    pas l'événement (daté par période / chrono) : seul son instant vidéo est retiré (``_video_non_calee``), jamais deviné.
     """
     raw = (row.pop('_partie', '') or '').strip()
     if not raw:
+        return None
+    if _PLACEHOLDER.fullmatch(raw) or _norm_name(raw) in NO_PLAYER_WORDS:
+        # P1-457 : partie « non relevée » écrite (« - », « ? », « n/a ») : avant, la ligne entière était rejetée
+        # (« partie illisible ») -> le BUT disparaissait du score. L'événement reste daté par période / chrono ; dans un
+        # match en plusieurs parties, son instant vidéo (relatif à une partie inconnue) est retiré, jamais deviné.
+        if (row.get('video_s') or '').strip() and max(len(part_offsets or []), part_count or 0) > 1:
+            row['video_s'] = ''
+            row['_video_partie_inconnue'] = 1
         return None
     try:
         index = int(float(raw.replace(',', '.')))
         if index != float(raw.replace(',', '.')) or index < 1:
             raise ValueError
-    except ValueError:
+    except (ValueError, OverflowError):  # P1-211 : « inf » / « 1e999 » -> OverflowError, avant erreur 500 de l'import
         return f"partie « {raw[:20]} » illisible (numéro 1, 2, 3…)"
     offsets = list(part_offsets or [])
+    if len(offsets) < index <= (part_count or 0):
+        row['video_s'] = ''
+        row['_video_non_calee'] = index
+        return None
     if index > max(len(offsets), 1):
-        return (f"partie {index} inconnue : le match a {len(offsets) or 1} partie(s) vidéo calée(s)"
+        n_off = len(offsets) or 1
+        return (f"partie {index} inconnue : le match a {n_off} {'partie vidéo calée' if n_off < 2 else 'parties vidéo calées'}"
                 f"{'' if offsets else ' (aucune vidéo assemblée en plusieurs parties)'}"
                 " — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée")
     offset = float(offsets[index - 1]) if offsets else 0.0
     video = (row.get('video_s') or '').strip()
+    if video and index < len(offsets):
+        # P1-226 : instant relatif plus long que sa partie (durée = écart au décalage suivant) : il tomberait dans la
+        # partie suivante (lien vers une autre action, tableau lu au mauvais endroit). Ligne rejetée, rien n'est deviné.
+        length = float(offsets[index]) - offset
+        try:
+            relative = float(video)
+        except ValueError:
+            relative = None
+        if relative is not None and length > 0 and relative > length + VIDEO_END_TOLERANCE_S:
+            return (f"instant vidéo {_fmt_video(relative)} au-delà de la durée de la partie {index} "
+                    f"({_fmt_video(length)}) — numéro de partie ou instant à vérifier")
     if video and offset:
         try:
             row['video_s'] = f"{float(video) + offset:.3f}".rstrip('0').rstrip('.')
@@ -253,70 +2036,2237 @@ def _apply_part_offset(row, part_offsets):
 HEADER_SYNONYMS = {
     'period': 'periode', 'quarter': 'periode', 'quart_temps': 'periode', 'qt': 'periode',
     'clock': 'chrono', 'game_clock': 'chrono', 'time_remaining': 'chrono', 'temps_restant': 'chrono',
-    'team': 'equipe', 'player': 'joueur', 'joueuse': 'joueur', 'cap': 'joueur', 'bonnet': 'joueur',
+    'team': 'equipe', 'player': 'joueur', **{h: 'joueur' for h in ('#', 'no', 'num', 'numero', 'cap_number', 'cap_no',
+                                                                   'cap_#', 'numero_de_bonnet', 'n_bonnet', 'n_de_bonnet')}, 'joueuse': 'joueur', 'cap': 'joueur', 'bonnet': 'joueur',
     'action': 'type', 'event': 'type', 'event_type': 'type', 'type_action': 'type',
     'result': 'issue', 'outcome': 'issue', 'resultat': 'issue',
     'game_situation': 'situation',
     'assist': 'joueur2', 'passeuse': 'joueur2', 'passeur': 'joueur2', 'passeuse_decisive': 'joueur2',
     'video_time': 'video_s', 'temps_video': 'video_s', 'video_seconds': 'video_s',
     'comment': 'note', 'commentaire': 'note', 'remarque': 'note',
+    # Temps ÉCOULÉ dans la période (P2-52) : converti en chrono restant avec la durée de période du match.
+    'elapsed': '_ecoule', 'time_elapsed': '_ecoule', 'elapsed_time': '_ecoule', 'temps_ecoule': '_ecoule',
+    'ecoule': '_ecoule', 'chrono_ecoule': '_ecoule',
+    # P2-96 : en-têtes d'exports courants. Avant, une colonne « Phase » (6v5, Even…) était ignorée SANS le dire : tous
+    # les tirs comptaient en jeu placé ; « Q » et « # » faisaient rejeter le fichier entier.
+    'phase': 'situation', 'phase_de_jeu': 'situation', 'situation_de_jeu': 'situation', 'game_phase': 'situation',
+    'man_situation': 'situation', 'strength': 'situation', 'game_state': 'situation', 'numerical_situation': 'situation',
+    'situation_numerique': 'situation',
+    'q': 'periode', 'per': 'periode', 'prd': 'periode', 'qtr': 'periode', 'quart': 'periode',
+    'goalie': 'gardienne', 'keeper': 'gardienne', 'goalkeeper': 'gardienne', 'gardien': 'gardienne',
+    'gardienne_adverse': 'gardienne', 'opposing_goalie': 'gardienne',
+    # P2-102 : avant, « N° » (bonnet), « Assisted by » (passeuse) étaient ignorés SANS le dire (joueuses / passes
+    # décisives perdues) et « Remaining », « Event result » faisaient rejeter le fichier.
+    'remaining': 'chrono', 'time_left': 'chrono', 'remaining_time': 'chrono', 'clock_remaining': 'chrono',
+    'chrono_restant': 'chrono', 'temps_restant_tableau': 'chrono',
+    'event_result': 'issue', 'action_result': 'issue', 'shot_result': 'issue', 'resultat_action': 'issue',
+    'resultat_du_tir': 'issue', 'issue_action': 'issue',
+    'assisted_by': 'joueur2', 'assist_by': 'joueur2', 'assists': 'joueur2', 'assist_cap': 'joueur2',
+    'assist_#': 'joueur2', 'assist_no': 'joueur2', 'passe_decisive': 'joueur2', 'passe_dec': 'joueur2',
+    'passeur_decisif': 'joueur2', 'passeuse_dec': 'joueur2',
+    'stat': 'type', 'statistic': 'type', 'action_type': 'type', 'type_d_action': 'type', 'evenement': 'type',
+    'team_name': 'equipe', 'nom_equipe': 'equipe',
+    # P2-241 : abréviations de feuilles (« Eq », « Éq. », « Res ») ; « Side » / « Play type » en dernier recours (``_CLUB_HEADERS``).
+    'eq': 'equipe', 'eq.': 'equipe', 'equ': 'equipe', 'eqp': 'equipe', 'side': 'equipe', 'team_side': 'equipe',
+    'play_type': 'type', 'res': 'issue', 'res.': 'issue', 'result.': 'issue',
+    # P2-106 : « Club » = équipe seulement en DERNIER recours (traité après « Team » / « Équipe », voir ``_header_map``).
+    'club': 'equipe', 'club_name': 'equipe', 'nom_club': 'equipe', 'nom_du_club': 'equipe',
+    **{h: 'joueur' for h in ('n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n', 'numero_joueuse',
+                             'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap')},
+    # P1-230 : bonnet de la gardienne (JSON « goalkeeper: {cap: 1} » -> « goalkeeper cap ») ; prime sur le nom (P1-54).
+    **{h: 'gardienne' for h in ('goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap',
+                                'keeper_number')},
+    # P2-234 : nom de la gardienne (JSON « goalkeeper: {cap: 1, name: "Martin"} », colonne « Nom gardienne »).
+    **{h: 'nom_gardienne' for h in ('goalkeeper_name', 'goalie_name', 'keeper_name', 'nom_gardien', 'nom_du_gardien',
+                                    'nom_de_la_gardienne', 'gardienne_nom', 'gardien_nom', 'goalkeeper_full_name')},
 }
 
+# P2-449 : en-têtes anglais encore ignorés SANS le dire (« Jersey », « Comments », « Remarks », « Opp GK ») ou qui
+# faisaient rejeter le fichier (« Period # », « Quarter # », « Clock (remaining) »). « Number » seul (bonnet ou numéro
+# de ligne ?), « Event name » (nom de la compétition ?), « Location » (lieu ou zone ?), « Squad » restent non lus.
+HEADER_SYNONYMS.update({
+    **{h: 'joueur' for h in ('jersey', 'jersey_#', 'jersey_number', 'jersey_no', 'shirt_#', 'shirt_no')},
+    **{h: 'periode' for h in ('period_#', 'quarter_#', 'period_no', 'quarter_no', 'period_number', 'quarter_number')},
+    **{h: 'chrono' for h in ('clock_(remaining)', 'time_(remaining)', 'remaining_clock', 'game_clock_remaining')},
+    **{h: 'note' for h in ('comments', 'remarks', 'remark', 'notes', 'commentaires', 'remarques')},
+    **{h: 'gardienne' for h in ('opp_gk', 'opp_goalie', 'opp_goalkeeper', 'opponent_goalkeeper', 'opposing_goalkeeper',
+                                'opponent_goalie')},
+})
 
-def _header_map(fieldnames):
+# P2-137 : exports espagnols / italiens (Nacsport, feuilles de clubs) — uniquement des équivalences sans ambiguïté.
+# « Tiempo » / « Tempo » (restant, écoulé ou vidéo ?), « Penalti » / « Rigore » (tir ou faute ?), « Recuperación » /
+# « Recupero » (interception ou rebond ?) restent refusés.
+HEADER_SYNONYMS.update({
+    'equipo': 'equipe', 'squadra': 'equipe', 'jugador': 'joueur', 'jugadora': 'joueur', 'giocatore': 'joueur',
+    'giocatrice': 'joueur', 'cuarto': 'periode', 'periodo': 'periode',
+    'resultado': 'issue', 'risultato': 'issue', 'esito': 'issue', 'accion': 'type', 'azione': 'type',
+    'asistencia': 'joueur2', 'portero': 'gardienne', 'portera': 'gardienne', 'portiere': 'gardienne',
+    'tiempo_restante': 'chrono', 'tempo_rimanente': 'chrono', 'tempo_restante': 'chrono',
+    'situacion': 'situation', 'situazione': 'situation', 'comentario': 'note', 'commento': 'note',
+})
+TYPE_SYNONYMS.update({
+    'tiro': 'tir', 'tiros': 'tir', 'tiri': 'tir', 'gol': 'but', 'goles': 'but', 'expulsion': 'exclusion',
+    'expulsiones': 'exclusion', 'espulsione': 'exclusion', 'espulsioni': 'exclusion', 'perdida': 'perte',
+    'perdidas': 'perte', 'palla_persa': 'perte', 'palle_perse': 'perte', 'robo': 'interception', 'robos': 'interception',
+    'tiempo_muerto': 'temps_mort', 'tiempos_muertos': 'temps_mort', 'pase': 'passe', 'pases': 'passe',
+    'passaggio': 'passe', 'passaggi': 'passe', 'posesion': 'possession', 'possesso': 'possession',
+})
+ISSUE_SYNONYMS.update({
+    'gol': 'but', 'parada': 'arret', 'parado': 'arret', 'parato': 'arret', 'parata': 'arret', 'fuera': 'hors_cadre',
+    'fuori': 'hors_cadre', 'poste': 'poteau', 'palo': 'poteau', 'bloqueado': 'contre', 'bloqueo': 'contre',
+    'stoppato': 'contre', 'stoppata': 'contre',
+    # P2-363 : « rete » / « reti » = but (vocabulaire italien du water-polo : « 2 reti ») ; « traversa » = barre (poteau).
+    'rete': 'but', 'reti': 'but', 'traversa': 'poteau',
+})
+TYPE_SYNONYMS.update({'rete': 'but', 'reti': 'but'})  # P2-363
+# P2-668 : feuilles espagnoles / italiennes : contre de la défenseuse (« Bloqueo », « Stoppata », comme « Block »), sprint
+# gagné (« Sprint vinto / ganado », comme « Sprint won »), tir sur la barre / le poteau codé comme type (« Larguero »,
+# « Traversa », « Palo », comme « Crossbar »), passe décisive (« Asistencia », « Assistenza », comme « Assist »), issue
+# « bloccato » (= contré, comme « bloqueado ») et situation « controfuga » (= contre-attaque, comme « contropiede »).
+TYPE_SYNONYMS.update({k: 'contre' for k in ('bloqueo', 'bloqueos', 'stoppata', 'stoppate')})
+TYPE_SYNONYMS.update({k: 'sprint' for k in ('sprint_vinto', 'sprint_vinti', 'sprint_ganado', 'sprint_ganados')})
+COMPOSITE_TYPES.update({k: ('tir', 'poteau', '') for k in ('larguero', 'traversa', 'palo', 'tiro_al_larguero',
+                                                           'tiro_alla_traversa', 'tiro_al_poste')})
+ASSIST_TYPES.update({'asistencia', 'asistencias', 'assistenza', 'assistenze'})
+ISSUE_SYNONYMS.update({'bloccato': 'contre', 'bloccata': 'contre', 'larguero': 'poteau'})
+SITUATION_SYNONYMS.update({'controfuga': 'contre_attaque'})
+# P2-672 : perte / balle volée espagnoles et italiennes sans ambiguïté (« Perdita », « Balón perdido », « Palla rubata »
+# = balle volée = interception). « Recupero » / « Recuperación » restent refusés (P2-137).
+TYPE_SYNONYMS.update({
+    'perdita': 'perte', 'perdite': 'perte', 'perdita_di_palla': 'perte', 'perdite_di_palla': 'perte',
+    'balon_perdido': 'perte', 'balones_perdidos': 'perte', 'perdida_de_balon': 'perte', 'perdidas_de_balon': 'perte',
+    'palla_rubata': 'interception', 'palle_rubate': 'interception', 'balon_robado': 'interception',
+    'balones_robados': 'interception',
+})
+SITUATION_SYNONYMS.update({
+    'superioridad': 'superiorite', 'inferioridad': 'inferiorite', 'contraataque': 'contre_attaque',
+    'contra_ataque': 'contre_attaque', 'superiorita': 'superiorite', 'inferiorita': 'inferiorite',
+    'superiorita_numerica': 'superiorite', 'inferiorita_numerica': 'inferiorite', 'contropiede': 'contre_attaque',
+    'superioridad_numerica': 'superiorite', 'inferioridad_numerica': 'inferiorite',
+})
+
+
+# P2-327 : exports allemands, hongrois, croates/serbes, néerlandais (pays majeurs du water-polo) et compléments
+# espagnols / italiens — mêmes règles que P2-137 : uniquement des équivalences sans ambiguïté, jamais à la place d'une
+# entrée existante. « Strafwurf » / « Ötméteres » / « Peterac » / « Strafworp » (tir ou faute ?), « Ballgewinn » /
+# « Labdaszerzés » (interception ou rebond ?), « Zeit » / « Idő » / « Vrijeme » / « Tijd » (restant, écoulé ou vidéo ?)
+# restent refusés, avec la consigne habituelle.
+_P2_327_HEADERS = {
+    # allemand
+    'mannschaft': 'equipe', 'spieler': 'joueur', 'spielerin': 'joueur', 'viertel': 'periode', 'aktion': 'type',
+    'ereignis': 'type', 'ergebnis': 'issue', 'torhuter': 'gardienne', 'torhuterin': 'gardienne',
+    'torwart': 'gardienne', 'torfrau': 'gardienne', 'restzeit': 'chrono', 'kommentar': 'note',
+    # hongrois
+    'csapat': 'equipe', 'jatekos': 'joueur', 'negyed': 'periode', 'esemeny': 'type', 'eredmeny': 'issue',
+    'kapus': 'gardienne', 'hatralevo_ido': 'chrono', 'megjegyzes': 'note',
+    # croate / serbe (latin)
+    'ekipa': 'equipe', 'momcad': 'equipe', 'igrac': 'joueur', 'igracica': 'joueur', 'cetvrtina': 'periode',
+    'akcija': 'type', 'ishod': 'issue', 'vratar': 'gardienne', 'vratarka': 'gardienne', 'golman': 'gardienne',
+    'preostalo_vrijeme': 'chrono', 'preostalo_vreme': 'chrono',
+    # néerlandais
+    'ploeg': 'equipe', 'speler': 'joueur', 'speelster': 'joueur', 'kwart': 'periode', 'actie': 'type',
+    'resultaat': 'issue', 'doelverdediger': 'gardienne', 'resterende_tijd': 'chrono', 'opmerking': 'note',
+    # espagnol / italien : numéro de bonnet
+    'gorro': 'joueur', 'dorsal': 'joueur', 'calottina': 'joueur', 'calotta': 'joueur',
+}
+_P2_327_TYPES = {
+    'schuss': 'tir', 'wurf': 'tir', 'torwurf': 'tir', 'tor': 'but', 'hinausstellung': 'exclusion',
+    'ballverlust': 'perte', 'auszeit': 'temps_mort', 'zuspiel': 'passe', 'abgefangen': 'interception',
+    'loves': 'tir', 'kiallitas': 'exclusion', 'labdavesztes': 'perte', 'idokeres': 'temps_mort', 'passz': 'passe',
+    'sut': 'tir', 'udarac': 'tir', 'iskljucenje': 'exclusion', 'izgubljena_lopta': 'perte', 'dodavanje': 'passe',
+    'schot': 'tir', 'doelpunt': 'but', 'uitsluiting': 'exclusion', 'balverlies': 'perte',
+    'onderschepping': 'interception', 'intercepcion': 'interception', 'intercetto': 'interception',
+    'intercettamento': 'interception',
+}
+_P2_327_ISSUES = {
+    'tor': 'but', 'gehalten': 'arret', 'parade': 'arret', 'daneben': 'hors_cadre', 'vorbei': 'hors_cadre',
+    'pfosten': 'poteau', 'latte': 'poteau', 'geblockt': 'contre',
+    'vedes': 'arret', 'vedett': 'arret', 'melle': 'hors_cadre', 'kapufa': 'poteau', 'blokk': 'contre',
+    'blokkolt': 'contre',
+    'obrana': 'arret', 'odbrana': 'arret', 'obranjen': 'arret', 'odbranjen': 'arret', 'stativa': 'poteau',
+    'precka': 'poteau', 'blokiran': 'contre', 'blokirano': 'contre',
+    'doelpunt': 'but', 'redding': 'arret', 'gered': 'arret', 'naast': 'hors_cadre', 'paal': 'poteau', 'lat': 'poteau',
+    'geblokt': 'contre', 'geblokkeerd': 'contre',
+}
+for _src, _dst in ((_P2_327_HEADERS, HEADER_SYNONYMS), (_P2_327_TYPES, TYPE_SYNONYMS), (_P2_327_ISSUES, ISSUE_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+# P2-368 bis : situations allemandes, hongroises, croates / serbes (supériorité, infériorité, contre-attaque) — termes
+# usuels du water-polo, sans ambiguïté ; jamais à la place d'une entrée existante.
+for _k, _v in {'uberzahl': 'superiorite', 'unterzahl': 'inferiorite', 'konter': 'contre_attaque',
+               'konterangriff': 'contre_attaque', 'emberelony': 'superiorite', 'emberhatrany': 'inferiorite',
+               'igrac_vise': 'superiorite', 'igrac_manje': 'inferiorite', 'kontranapad': 'contre_attaque'}.items():
+    SITUATION_SYNONYMS.setdefault(_k, _v)
+# P2-369 : « penalty » dans les autres langues (espagnol penalti / penal, italien rigore, allemand Strafwurf, hongrois
+# ötös / ötméteres, croate peterac, néerlandais strafworp). Lu EXACTEMENT comme « penalty » : seul, sans issue, il reste refusé (tir, faute
+# concédée ou obtenue ?) ; « Gol de penalti », « Rigore parato », « Strafwurf Tor » deviennent des tirs de penalty.
+_P2_369_PENALTY = ('penalti', 'penal', 'rigore', 'strafwurf', 'otos', 'otmeteres', 'peterac', 'strafworp')
+for _k in _P2_369_PENALTY:
+    TYPE_SYNONYMS.setdefault(_k, 'penalty')
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+PENALTY_SHOT_TYPES.update({'tiro_de_penalti', 'tiro_penalti', 'tiro_di_rigore', 'tiro_rigore'})
+# P2-452 : « Ausschluss » / « Herausstellung » (allemand courant, à côté de « Hinausstellung »), « Pogodak » / « Zgoditak »
+# (but, croate / serbe / slovène), « Gol atılan » (but marqué, turc) ; « Fünfmeter(wurf) » lu exactement comme « penalty »
+# (refusé seul : tir, faute concédée ou obtenue ?).
+for _k, _v in {'ausschluss': 'exclusion', 'ausschlusse': 'exclusion', 'herausstellung': 'exclusion',
+               'herausstellungen': 'exclusion', 'pogodak': 'but', 'pogoci': 'but', 'zgoditak': 'but', 'zgoditek': 'but',
+               'gol_atilan': 'but', 'funfmeter': 'penalty', 'funfmeterwurf': 'penalty', '5_meter_wurf': 'penalty'}.items():
+    TYPE_SYNONYMS.setdefault(_k, _v)
+for _k in ('funfmeter', 'funfmeterwurf'):
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+# P2-673 : hongrois « büntető » / « büntetődobás » (penalty, mot le plus courant des feuilles hongroises) lu exactement
+# comme « penalty » (seul : refusé, tir / faute ?) ; néerlandais « gestopt » / « gehouden » = arrêté ; poteau / barre
+# seuls en TYPE (« Pfosten », « Latte », « Kapufa », « Paal ») = tir sur le poteau, comme « Barre » / « Palo » ;
+# situation hongroise « kontra » / « kontratámadás » (= contre-attaque, comme « Konter »).
+for _k in ('bunteto', 'buntetodobas', 'buntetok'):
+    TYPE_SYNONYMS.setdefault(_k, 'penalty')
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+for _k in ('gestopt', 'gehouden'):
+    ISSUE_SYNONYMS.setdefault(_k, 'arret')
+for _k in ('pfosten', 'latte', 'kapufa', 'paal', 'lattentreffer', 'pfostentreffer'):  # « Lat » seul : latéral ?
+    COMPOSITE_TYPES.setdefault(_k, ('tir', 'poteau', ''))
+for _k in ('kontra', 'kontratamadas', 'kontratamadasbol'):
+    SITUATION_SYNONYMS.setdefault(_k, 'contre_attaque')
+# P2-674 : « Pogodak » / « Zgoditak » (but, croate / serbe / slovène, P2-452) lus en TYPE mais pas en ISSUE : « Peterac » +
+# « Pogodak » refusé (« penalty issue pogodak ») alors que « Peterac » + « Gol » est lu. Portugais (Brésil) : « Roubo de
+# bola » / « Bola roubada » (balle volée = interception, comme « Robo »), « Assistência » (passe décisive, comme
+# « Asistencia »). « Defesa » (arrêt ou défense ?), « Finalização », « Promašaj » (raté : arrêté ou hors cadre ?) non lus.
+for _k in ('pogodak', 'pogoci', 'zgoditak', 'zgoditek'):
+    ISSUE_SYNONYMS.setdefault(_k, 'but')
+for _k in ('roubo_de_bola', 'roubos_de_bola', 'bola_roubada', 'bolas_roubadas', 'roubo', 'roubos'):
+    TYPE_SYNONYMS.setdefault(_k, 'interception')
+ASSIST_TYPES.update({'assistencia', 'assistencias'})
+# P2-675 : grec « Κλέψιμο » / « Κλεψίματα » (balle volée = interception, comme « Steal ») et « Τελική πάσα » / « Ασίστ »
+# (passe décisive, comme « Assist ») refusés « type inconnu » alors que les autres mots grecs (P2-328) étaient lus.
+for _k in ('klepsimo', 'klepsimata'):
+    TYPE_SYNONYMS.setdefault(_k, 'interception')
+ASSIST_TYPES.update({'teliki_pasa', 'telikes_pases', 'asist'})
+ASSIST_TYPES.update({'ast', 'asts'})  # P2-780 : « Ast » (box score NCAA / USA WP)
+SAVE_TYPES.update({'sv', 'svs'})  # P2-780 : « Sv » (save)
+# P2-370 : penalty / exclusion « commis » ou « provoqué » écrits dans la langue de l'export (« Penalti cometido »,
+# « Rigore procurato », « Expulsión provocada », « Strafwurf herausgeholt »). Seuls les participes sans ambiguïté :
+# « recibido » (es) et « subito » (it) disent, selon les feuilles, la faute subie OU la sanction reçue -> jamais lus.
+_P2_370_BASES = {'penalty_concede': ('penalti', 'penal', 'rigore', 'strafwurf', 'peterac', 'strafworp'),
+                 'exclusion': ('expulsion', 'exclusion', 'espulsione', 'hinausstellung', 'iskljucenje', 'uitsluiting')}
+_P2_370_COMMITTED = ('cometido', 'cometida', 'commesso', 'commessa', 'verursacht', 'skrivljen', 'skrivljeno',
+                     'veroorzaakt')
+_P2_370_DRAWN = ('provocado', 'provocada', 'procurato', 'procurata', 'guadagnato', 'guadagnata', 'herausgeholt',
+                 'izboren', 'izborena', 'izboreno', 'gekregen')
+for _dst, _bases in _P2_370_BASES.items():
+    for _b in _bases:
+        for _p in _P2_370_COMMITTED:
+            TYPE_SYNONYMS.setdefault(f'{_b}_{_p}', _dst)
+        for _p in _P2_370_DRAWN:
+            EARNED_TYPES.setdefault(f'{_b}_{_p}', _dst)
+# Colonne période « Penaltis » / « Rigori » : séance de tirs au but, comme « Penalties » (P2-117).
+SHOOTOUT_PERIODS.update({'penaltis', 'rigori', 'tanda_de_penaltis', 'serie_di_rigori'})
+
+
+# P2-328 : exports serbes (cyrillique), russes et grecs, lus après translittération (analytics/translit.py) : le serbe
+# cyrillique retombe sur le vocabulaire latin de P2-327 (« Шут » = « Šut » = sut). Mêmes règles : équivalences sans
+# ambiguïté, jamais à la place d'une entrée existante. Restent refusés : penalty (« пенальти », « πέναλτι » : tir ou
+# faute ?), « время » / « χρόνος » (temps restant, écoulé ou vidéo ?), « отбит » (arrêt ou contre ?).
+_P2_328_HEADERS = {
+    # russe
+    'komanda': 'equipe', 'igrok': 'joueur', 'cetvert': 'periode', 'dejstvie': 'type', 'sobytie': 'type',
+    'rezultat': 'issue', 'vratar': 'gardienne', 'ostavseesja_vremja': 'chrono', 'kommentarij': 'note',
+    # grec
+    'omada': 'equipe', 'paiktis': 'joueur', 'paiktria': 'joueur', 'periodos': 'periode', 'energeia': 'type',
+    'apotelesma': 'issue', 'termatofylakas': 'gardienne', 'sxolio': 'note', 'scholio': 'note',
+    # P2-419 : temps RESTANT en grec (sans ambiguïté, contrairement à « Χρόνος » seul)
+    'chronos_pou_apomenei': 'chrono', 'ypoloipos_chronos': 'chrono', 'enapomeinas_chronos': 'chrono',
+    # serbe cyrillique (forme translittérée absente du latin de P2-327)
+    'rezultat_akcije': 'issue',
+}
+_P2_328_TYPES = {
+    'brosok': 'tir', 'udalenie': 'exclusion', 'poterja': 'perte', 'peredaca': 'passe', 'perehvat': 'interception',
+    'tajm_aut': 'temps_mort', 'tajmaut': 'temps_mort',
+    'sout': 'tir', 'apovoli': 'exclusion', 'apoleia': 'perte', 'pasa': 'passe', 'taim_aout': 'temps_mort',
+}
+_P2_328_ISSUES = {
+    'sejv': 'arret', 'mimo': 'hors_cadre', 'stanga': 'poteau', 'perekladina': 'poteau', 'blok': 'contre',
+    'gkol': 'but', 'apokrousi': 'arret', 'aout': 'hors_cadre', 'dokari': 'poteau', 'mplok': 'contre',
+}
+_P2_328_TYPES['gkol'] = 'but'
+for _src, _dst in ((_P2_328_HEADERS, HEADER_SYNONYMS), (_P2_328_TYPES, TYPE_SYNONYMS), (_P2_328_ISSUES, ISSUE_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+
+
+# P2-426 : exports PORTUGAIS (Brésil, Portugal — « Equipa / Jogador / Ação / Resultado », « Remate », « Golo »,
+# « Defesa ») : fichier entier refusé avant (« colonnes obligatoires absentes : periode, equipe, type »). Mêmes règles
+# que P2-327 : équivalences sans ambiguïté, jamais à la place d'une entrée existante. « Time » (équipe au Brésil, mais
+# « temps » en anglais) n'est pas lu ; « sofrido » (faute subie ou sanction reçue ?) non plus, comme « recibido ».
+_P2_426_HEADERS = {
+    'equipa': 'equipe', 'jogador': 'joueur', 'jogadora': 'joueur', 'touca': 'joueur', 'numero_da_touca': 'joueur',
+    'quarto': 'periode', 'acao': 'type', 'lance': 'type', 'evento': 'type', 'goleiro': 'gardienne',
+    'goleira': 'gardienne', 'guarda_redes': 'gardienne', 'observacao': 'note', 'observacoes': 'note',
+    'situacao': 'situation',
+}
+_P2_426_TYPES = {
+    'remate': 'tir', 'chute': 'tir', 'arremesso': 'tir', 'golo': 'but', 'exclusao': 'exclusion',
+    'perda_de_bola': 'perte', 'perda_de_posse': 'perte', 'intercecao': 'interception', 'intercepcao': 'interception',
+    'interceptacao': 'interception', 'pedido_de_tempo': 'temps_mort', 'tempo_tecnico': 'temps_mort',
+    'exclusao_cometida': 'exclusion',
+}
+_P2_426_ISSUES = {
+    'golo': 'but', 'defesa': 'arret', 'defendido': 'arret', 'defendida': 'arret', 'fora': 'hors_cadre',
+    'para_fora': 'hors_cadre', 'trave': 'poteau', 'travessao': 'poteau', 'bloqueio': 'contre', 'bloqueada': 'contre',
+}
+for _src, _dst in ((_P2_426_HEADERS, HEADER_SYNONYMS), (_P2_426_TYPES, TYPE_SYNONYMS), (_P2_426_ISSUES, ISSUE_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+for _k, _v in {'superioridade': 'superiorite', 'superioridade_numerica': 'superiorite', 'inferioridade': 'inferiorite',
+               'inferioridade_numerica': 'inferiorite', 'contra_ataque': 'contre_attaque',
+               'igualdade_numerica': 'jeu_place', 'ataque_posicional': 'jeu_place'}.items():
+    SITUATION_SYNONYMS.setdefault(_k, _v)
+for _k in ('penalidade', 'penalidade_maxima'):
+    TYPE_SYNONYMS.setdefault(_k, 'penalty')
+    SITUATION_SYNONYMS.setdefault(_k, 'penalty')
+EARNED_TYPES.setdefault('exclusao_provocada', 'exclusion')
+
+# P2-427 : exports TCHÈQUES / SLOVAQUES (« Družstvo / Hráč / Čtvrtina / Akce / Výsledek », « Střela », « Vyloučení »,
+# « Zákrok ») : fichier entier refusé avant. Mêmes règles : sans ambiguïté, jamais à la place d'une entrée existante.
+# « Čas » (restant, écoulé ou vidéo ?) et « penalta » (tir ou faute ?) restent refusés.
+for _src, _dst in (({'tym': 'equipe', 'druzstvo': 'equipe', 'hrac': 'joueur', 'hracka': 'joueur', 'ctvrtina': 'periode',
+                     'akce': 'type', 'udalost': 'type', 'vysledek': 'issue', 'brankar': 'gardienne',
+                     'brankarka': 'gardienne', 'poznamka': 'note', 'zbyvajici_cas': 'chrono', 'situace': 'situation',
+                     'cislo_hrace': 'joueur', 'cislo': 'joueur', 'cepicka': 'joueur', 'broj': 'joueur',
+                     'broj_kape': 'joueur', 'kapa': 'joueur', 'sapka': 'joueur', 'sapkaszam': 'joueur'}, HEADER_SYNONYMS),
+                   ({'strela': 'tir', 'vylouceni': 'exclusion', 'vylucenie': 'exclusion', 'ztrata_mice': 'perte',
+                     'strata_lopty': 'perte', 'prihravka': 'passe', 'oddechovy_cas': 'temps_mort',
+                     'zachyceni': 'interception', 'branka': 'but'}, TYPE_SYNONYMS),
+                   ({'branka': 'but', 'zakrok': 'arret', 'chycena': 'arret', 'chyceno': 'arret', 'vedle': 'hors_cadre',
+                     'tyc': 'poteau', 'brevno': 'poteau', 'zablokovano': 'contre', 'zablokovana': 'contre'},
+                    ISSUE_SYNONYMS),
+                   ({'presilovka': 'superiorite', 'oslabeni': 'inferiorite', 'protiutok': 'contre_attaque'},
+                    SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+# P2-429 : exports ROUMAINS (« Sfert / Echipă / Jucător / Acțiune / Rezultat », « Aruncare », « Apărat », « Pe lângă »,
+# « Bară », « Eliminare », « Superioritate ») : fichier entier refusé avant. Mêmes règles ; « Timp » reste ambigu.
+for _src, _dst in (({'echipa': 'equipe', 'jucator': 'joueur', 'jucatoare': 'joueur', 'casca': 'joueur',
+                     'sfert': 'periode', 'actiune': 'type', 'portar': 'gardienne', 'timp_ramas': 'chrono',
+                     'observatii': 'note', 'situatie': 'situation'}, HEADER_SYNONYMS),
+                   ({'aruncare': 'tir', 'eliminare': 'exclusion', 'minge_pierduta': 'perte', 'interceptie': 'interception',
+                     'minut_de_pauza': 'temps_mort'}, TYPE_SYNONYMS),
+                   ({'aparat': 'arret', 'aparata': 'arret', 'parat': 'arret', 'pe_langa': 'hors_cadre', 'afara': 'hors_cadre',
+                     'bara': 'poteau', 'blocat': 'contre', 'blocata': 'contre'}, ISSUE_SYNONYMS),
+                   ({'superioritate': 'superiorite', 'inferioritate': 'inferiorite', 'contraatac': 'contre_attaque'},
+                    SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+
+# P2-431 : exports POLONAIS (« Kwarta / Drużyna / Zawodniczka / Akcja / Wynik », « Rzut », « Bramka », « Obroniony »,
+# « Słupek », « Wykluczenie », « Przewaga », « Osłabienie ») : fichier entier refusé avant (et « Słupek » plié en
+# « supek » avant P2-430). Mêmes règles que P2-327 ; « Czas » (restant, écoulé ou vidéo ?) reste refusé avec la consigne ;
+# « Obrona » (défense en général) n'est pas lu comme un arrêt.
+for _src, _dst in (({'kwarta': 'periode', 'czesc': 'periode', 'druzyna': 'equipe', 'zespol': 'equipe',
+                     'zawodnik': 'joueur', 'zawodniczka': 'joueur', 'czepek': 'joueur', 'numer_czepka': 'joueur',
+                     'akcja': 'type', 'zdarzenie': 'type', 'wynik': 'issue', 'bramkarz': 'gardienne',
+                     'bramkarka': 'gardienne', 'uwagi': 'note', 'pozostaly_czas': 'chrono', 'sytuacja': 'situation'},
+                    HEADER_SYNONYMS),
+                   ({'rzut': 'tir', 'strzal': 'tir', 'bramka': 'but', 'wykluczenie': 'exclusion', 'strata': 'perte',
+                     'strata_pilki': 'perte', 'przechwyt': 'interception', 'przechwyt_pilki': 'interception',
+                     'czas_dla_druzyny': 'temps_mort', 'podanie': 'passe', 'rzut_karny': 'penalty'}, TYPE_SYNONYMS),
+                   ({'bramka': 'but', 'obroniony': 'arret', 'obroniona': 'arret', 'obronione': 'arret',
+                     'niecelny': 'hors_cadre', 'niecelna': 'hors_cadre', 'obok': 'hors_cadre', 'aut': 'hors_cadre',
+                     'slupek': 'poteau', 'poprzeczka': 'poteau', 'zablokowany': 'contre', 'zablokowana': 'contre'},
+                    ISSUE_SYNONYMS),
+                   ({'przewaga': 'superiorite', 'oslabienie': 'inferiorite', 'kontratak': 'contre_attaque',
+                     'kontra': 'contre_attaque', 'rzut_karny': 'penalty'}, SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+# P2-432 : exports TURCS (« Periyot / Takım / Oyuncu / Bone / Aksiyon / Sonuç », « Şut », « Atış », « Kurtarış »,
+# « Direk », « İhraç », « Top kaybı », « Sayısal üstünlük ») : fichier entier refusé avant (« Takım » plié « takm »
+# avant P2-430). Mêmes règles ; « Süre » (restant, écoulé ou vidéo ?) reste refusé avec la consigne.
+for _src, _dst in (({'periyot': 'periode', 'ceyrek': 'periode', 'takim': 'equipe', 'oyuncu': 'joueur',
+                     'bone': 'joueur', 'bone_no': 'joueur', 'forma_no': 'joueur', 'aksiyon': 'type', 'olay': 'type',
+                     'eylem': 'type', 'sonuc': 'issue', 'kaleci': 'gardienne', 'aciklama': 'note',
+                     'kalan_sure': 'chrono', 'durum': 'situation'}, HEADER_SYNONYMS),
+                   ({'atis': 'tir', 'ihrac': 'exclusion', 'top_kaybi': 'perte', 'top_calma': 'interception',
+                     'mola': 'temps_mort', 'pas': 'passe'}, TYPE_SYNONYMS),
+                   ({'kurtaris': 'arret', 'kurtarildi': 'arret', 'disari': 'hors_cadre', 'auta': 'hors_cadre',
+                     'direk': 'poteau', 'direkten_dondu': 'poteau', 'bloklandi': 'contre'}, ISSUE_SYNONYMS),
+                   ({'sayisal_ustunluk': 'superiorite', 'ustunluk': 'superiorite', 'sayisal_eksiklik': 'inferiorite',
+                     'eksik_oyuncu': 'inferiorite', 'kontra_atak': 'contre_attaque', 'hizli_hucum': 'contre_attaque',
+                     'esit_oyun': 'jeu_place'}, SITUATION_SYNONYMS)):
+    for _k, _v in _src.items():
+        _dst.setdefault(_k, _v)
+
+
+# P2-757 : bonnet de la passeuse décisive (« assist: {number: 8} » -> colonne « assist number ») : avant, colonne non
+# lue et la passe décisive perdue ; à côté d'une colonne « assist » (nom), le bonnet l'emporte (même règle que P1-54).
+ASSIST_CAP_HEADERS = ('assist_number', 'assist_num', 'assist_no', 'assist_cap', 'assist_#', 'assist_shirt',
+                      'assist_jersey', 'assist_cap_number', 'assisted_by_number', 'assisted_by_cap',
+                      'assist_player_number', 'assist_player_cap', 'numero_passeuse', 'numero_passeur',
+                      'bonnet_passeuse', 'bonnet_passeur', 'passeuse_numero', 'passeur_numero', 'passeuse_bonnet',
+                      'passeur_bonnet')
+HEADER_SYNONYMS.update({h: 'joueur2' for h in ASSIST_CAP_HEADERS})
+_CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_no', 'cap_#', 'numero_de_bonnet',
+                'n_bonnet', 'n_de_bonnet', 'n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n',
+                'numero_joueuse', 'numero_joueur', 'n_joueuse', 'n_joueur', 'shirt', 'shirt_number', 'player_cap', 'gorro', 'dorsal', 'calottina', 'calotta', 'touca', 'numero_da_touca',
+                'broj', 'broj_kape', 'kapa', 'sapka', 'sapkaszam', 'cislo', 'cislo_hrace', 'cepicka', 'casca',
+                'czepek', 'numer_czepka', 'bone', 'bone_no', 'forma_no',
+                'goalkeeper_cap', 'goalkeeper_number', 'goalie_cap', 'goalie_number', 'keeper_cap', 'keeper_number',
+                'jersey', 'jersey_#', 'jersey_number', 'jersey_no', 'shirt_#', 'shirt_no',  # P2-449
+                *ASSIST_CAP_HEADERS)  # P2-757
+
+
+# P2-241 : « Side » (équipe) et « Play type » (action) traités aussi en dernier : jamais à la place d'une vraie colonne
+# « Team » / « Action » du même fichier (un « Side » gauche/droite reste alors « colonne non lue »).
+_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club', 'side', 'team_side', 'play_type')
+
+
+_CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
+
+
+def _canon_header(field):
+    """En-tête -> clé normalisée. P2-141 : « gameClock », « teamName », « eventType » (clés camelCase des exports
+    JSON / API) sont lus comme « game_clock »… seulement quand la forme découpée est une colonne ou un synonyme connu."""
+    key = _norm_name(field).replace(' ', '_')
+    if key in HEADER_SYNONYMS or key in COLS:
+        return key
+    split = _norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
+    return split if split != key and (split in HEADER_SYNONYMS or split in COLS or split in NAME_HEADERS) else key
+
+# P2-228 : colonne « receveuse » d'un export (passe : joueur = passeuse, joueur2 = receveuse). Avant : listée « non lue »,
+# réseau de passes et passes reçues perdus. Lue seulement sur les lignes « passe » (une receveuse n'a pas de sens sur un
+# tir, où joueur2 = passeuse décisive) ; ailleurs, la valeur n'est jamais recopiée.
+RECEIVER_HEADERS = {'receveuse', 'receveur', 'receptrice', 'recepteur', 'receiver', 'pass_receiver', 'pass_recipient',
+                    'recipient', 'receveuse_passe', 'receveur_passe'}
+HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
+# P2-237 : nom de la passeuse décisive (« Assist name ») : seule colonne passeuse -> elle l'identifie (« 4 Durand »).
+ASSIST_NAME_HEADERS = ('assist_name', 'assisted_by_name', 'nom_passeuse', 'nom_passeur', 'passeuse_nom', 'passeur_nom',
+                       'assist_player', 'assist_player_name')
+HEADER_SYNONYMS.update({h: 'joueur2' for h in ASSIST_NAME_HEADERS})
+# P2-231 : zone de tir écrite (« Centre », « Aile gauche », « 2 m », « Zone 4 ») : avant, « colonne non lue ». Gardée
+# telle quelle (jamais convertie en position x/y : le découpage varie d'un outil à l'autre).
+HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_tir', 'shot_zone', 'shot_area',
+                                            'shot_location', 'zone_shot', 'zona', 'zona_tiro', 'zona_de_tiro')})
+
+
+# P2-87 : en-têtes de temps qui ne disent pas s'il s'agit du temps restant, écoulé ou de la vidéo (jamais devinés).
+# « Minute » / « Heure » n'en font pas partie : une colonne « Minute » contient le plus souvent des minutes entières
+# (« 5 » = 5 min, lu 5 s comme chrono) et « Heure » l'heure du jour ; elles restent refusées (renommer la colonne).
+AMBIGUOUS_TIME_HEADERS = frozenset({'time', 'temps', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme', 'tijd',
+                                    'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'})  # P2-427 / P2-429 / P2-431 / P2-432
+_TIME_KINDS = {'chrono': 'chrono', 'restant': 'chrono', 'temps_restant': 'chrono', 'remaining': 'chrono',
+               'temps_ecoule': '_ecoule', 'ecoule': '_ecoule', '_ecoule': '_ecoule', 'elapsed': '_ecoule',
+               'video_s': 'video_s', 'video': 'video_s'}
+
+
+def normalize_time_column(value):
+    """P2-357 : sens DÉCLARÉ par l'utilisateur d'une colonne « Temps » / « Time » ambiguë : 'chrono' (temps restant au
+    tableau), '_ecoule' (temps écoulé dans la période) ou 'video_s' (temps de la vidéo) ; None si non précisé. Toute autre
+    valeur est refusée (ValueError) plutôt que devinée."""
+    clean = _norm_name(value).replace(' ', '_')
+    if not clean:
+        return None
+    if clean not in _TIME_KINDS:
+        raise ValueError("Colonne « Temps » des fichiers : choisir temps restant au tableau, temps écoulé dans la "
+                         "période ou temps de la vidéo.")
+    return _TIME_KINDS[clean]
+
+
+def _declared_time(out, time_kind):
+    """P2-357 : une SEULE colonne de temps ambiguë et aucune colonne de temps explicite -> elle prend le sens déclaré.
+    Plusieurs colonnes ambiguës, ou une colonne explicite déjà présente : rien n'est changé (jamais deviné)."""
+    if not time_kind:
+        return out
+    present = set(out.values())
+    if present & {'chrono', '_ecoule'} or time_kind in present:
+        return out
+    ambiguous = [raw for raw, key in out.items() if key in AMBIGUOUS_TIME_HEADERS]
+    if len(ambiguous) != 1:
+        return out
+    return {raw: (time_kind if raw == ambiguous[0] else key) for raw, key in out.items()}
+
+
+# P2-97 bis : minutes et secondes en deux colonnes (« Min » + « Sec »), réunies en m:ss seulement quand le sens du temps
+# est DÉCLARÉ à l'import (P2-357) ; sans déclaration, toujours refusé (restant ou écoulé : jamais deviné).
+MINUTE_HEADERS = frozenset({'min', 'mins', 'minute', 'minutes', 'mn', 'minuto', 'minutos', 'minuti', 'minuut'})
+SECOND_HEADERS = frozenset({'sec', 'secs', 'second', 'seconds', 'seconde', 'secondes', 's', 'segundo', 'segundos',
+                            'secondi', 'seconden'})
+MERGED_TIME_COLUMN = '__min_sec__'
+
+
+def _whole(value):
+    """« 5 », « 5.0 » (case Excel) -> 5 ; None si vide ou non entier positif."""
+    text = str(value or '').strip().replace(',', '.')
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    return int(number) if number >= 0 and number.is_integer() else None
+
+
+def _min_sec_columns(header, time_kind):
+    """(colonne minutes, colonne secondes) à réunir, ou None : sens déclaré, aucune colonne de temps déjà lue, et
+    exactement UNE colonne de chaque."""
+    if not time_kind:
+        return None
+    present = set(header.values())
+    if present & {'chrono', '_ecoule', time_kind}:
+        return None
+    mins = [raw for raw, key in header.items() if key in MINUTE_HEADERS]
+    secs = [raw for raw, key in header.items() if key in SECOND_HEADERS]
+    return (mins[0], secs[0]) if len(mins) == 1 and len(secs) == 1 else None
+
+
+def _merge_min_sec(records, min_raw, sec_raw):
+    """Lignes avec la colonne réunie m:ss (ou None si une valeur n'est pas un nombre entier de minutes / de secondes
+    0–59 : le fichier reste alors refusé, rien n'est arrondi ni deviné)."""
+    merged = []
+    for rec in records:
+        m_raw, s_raw = (rec.get(min_raw) or '').strip(), (rec.get(sec_raw) or '').strip()
+        if not m_raw and not s_raw:
+            merged.append({**rec, MERGED_TIME_COLUMN: ''})
+            continue
+        m, s = _whole(m_raw), _whole(s_raw)
+        if m is None or s is None or s >= 60:
+            return None
+        merged.append({**rec, MERGED_TIME_COLUMN: f'{m}:{s:02d}'})
+    return merged
+
+
+def _header_map(fieldnames, time_kind=None):
     """En-tête brut -> clé normalisée (accents/casse/espaces ignorés, synonymes traduits si la colonne
-    du codage n'est pas déjà présente dans le fichier)."""
-    canon = {f: _norm_name(f).replace(' ', '_') for f in fieldnames if f}
+    du codage n'est pas déjà présente dans le fichier). ``time_kind`` : voir ``_declared_time`` (P2-357)."""
+    canon = {f: _canon_header(f) for f in fieldnames if f}
     present = set(canon.values())
     out = {}
-    for raw, key in canon.items():
+    # P1-54 : « Player » (souvent le nom) ET « Cap » (bonnet) : le bonnet l'emporte, quel que soit l'ordre des colonnes,
+    # pour que la joueuse soit la même qu'au codage et que dans la feuille de totaux (sinon « Martin » ≠ « 5 »).
+    # P2-106 : « Club » ne devient l'équipe que si aucune autre colonne d'équipe n'existe (traité en dernier).
+    # P1-763 : colonne RECEVEUSE placée avant la colonne passeuse (« Receveuse, Passeuse ») : avant, la receveuse prenait
+    # joueur2 et la passeuse était listée non lue (passes décisives PERDUES selon l'ordre des colonnes). La receveuse
+    # passe après : elle complète les lignes « passe » (P2-228), comme dans l'ordre inverse.
+    order = sorted(canon.items(), key=lambda kv: (kv[1] not in _CAP_HEADERS, kv[1] in _CLUB_HEADERS,
+                                                  kv[1] in RECEIVER_HEADERS))
+    for raw, key in order:
         target = HEADER_SYNONYMS.get(key)
         if target and target not in present:
             present.add(target)
             key = target
+        elif target == 'gardienne' and 'nom_gardienne' not in present and key not in _CAP_HEADERS:
+            present.add('nom_gardienne')  # P2-234 : « Goalkeeper » à côté de « Goalkeeper cap » = nom de la gardienne
+            key = 'nom_gardienne'
+        elif key in NAME_HEADERS and key not in COLS and 'nom' not in present and key not in _CAP_HEADERS:
+            present.add('nom')  # P2-230 : « Player » / « Name » à côté du bonnet = nom de la joueuse
+            key = 'nom'
         out[raw] = key
+    if 'joueur' not in present and 'nom' in present:
+        # seule une colonne de noms : elle identifie la joueuse (comme « Player » seul, P1-54)
+        out = {raw: ('joueur' if key == 'nom' else key) for raw, key in out.items()}
+    if 'gardienne' not in present and 'nom_gardienne' in present:
+        # P2-234 : seul le nom de la gardienne est donné : il l'identifie (même règle que pour la joueuse)
+        out = {raw: ('gardienne' if key == 'nom_gardienne' else key) for raw, key in out.items()}
+    return _declared_time(out, time_kind)
+
+
+NAME_HEADERS = {'nom', 'name', 'player', 'joueuse', 'joueur', 'player_name', 'nom_joueuse', 'nom_joueur',
+                'nom_de_la_joueuse', 'nom_du_joueur', 'joueuse_nom', 'athlete', 'athlete_name', 'full_name',
+                'nom_complet', 'nom_prenom', 'prenom_nom', 'surname', 'player_full_name'}
+
+# P2-236 : « Shooter » / « Tireuse » / « Scorer » (exports de tirs) : avant, « colonne non lue » et la tireuse perdue.
+# Seule, la colonne identifie la joueuse ; à côté d'une colonne bonnet, c'est son nom (même règle que « Player », P1-54).
+SHOOTER_HEADERS = ('shooter', 'shot_by', 'tireuse', 'tireur', 'scorer', 'goal_scorer', 'buteuse', 'buteur',
+                   'shooter_name', 'nom_tireuse', 'nom_tireur')
+HEADER_SYNONYMS.update({h: 'joueur' for h in SHOOTER_HEADERS})
+NAME_HEADERS.update(SHOOTER_HEADERS)
+# P2-428 : colonne du NOM dans les autres langues lues (« Nombre », « Nome », « Név », « Ime », « Naam », « Jméno »,
+# « Имя », « Όνομα ») et « Jugador » / « Giocatore » / « Spieler »… À CÔTÉ d'une colonne bonnet : avant, « colonne non
+# lue » et le nom perdu (rapport limité à « #7 ») ; seule, la colonne identifie la joueuse (même règle que « Player »).
+NAME_HEADERS.update({
+    'nombre', 'nombre_jugador', 'nombre_jugadora', 'nombre_y_apellido', 'nombre_completo', 'apellido', 'nome',
+    'nome_giocatore', 'nome_giocatrice', 'nome_atleta', 'nome_e_cognome', 'cognome', 'nome_jogador', 'nome_jogadora',
+    'nome_completo', 'spielername', 'spielerinname', 'nachname', 'nev', 'jatekos_neve', 'ime', 'ime_i_prezime',
+    'prezime', 'ime_igraca', 'ime_igracice', 'naam', 'naam_speler', 'achternaam', 'jmeno', 'jmeno_hrace', 'prijmeni',
+    'imja', 'familija', 'fio', 'onoma', 'onomateponymo', 'eponymo', 'nume', 'nume_jucator', 'prenume',
+    'jugador', 'jugadora', 'giocatore', 'giocatrice', 'spieler', 'spielerin', 'jatekos', 'igrac', 'igracica', 'speler',
+    'speelster', 'igrok', 'paiktis', 'paiktria', 'jogador', 'jogadora', 'hrac', 'hracka', 'jucator', 'jucatoare',
+    # P2-431 / P2-432 : polonais, turc
+    'imie', 'imie_i_nazwisko', 'nazwisko', 'zawodnik', 'zawodniczka', 'isim', 'ad_soyad', 'adi_soyadi',
+    'oyuncu_adi', 'soyad', 'oyuncu'})
+# P2-468 : en-têtes de nom composés encore « colonne non lue » (joueuse perdue, but sans buteuse) : « Nom et prénom »,
+# « Prénom et nom », « Nombre y apellidos » (pluriel), « Name of player », « Joueuse (nom) », « Player (name) »…
+NAME_HEADERS.update({
+    'nom_et_prenom', 'prenom_et_nom', 'nom_prenoms', 'nombre_y_apellidos', 'nombre_apellidos', 'apellidos',
+    'name_of_player', 'player_s_name', "player's_name", 'players_name', 'joueuse_(nom)', 'joueur_(nom)', 'player_(name)',
+    'name_(player)', 'nom_(joueuse)', 'nom_(joueur)', 'first_and_last_name', 'last_name_first_name'})
+
+
+# P2-472 : colonnes « Nom » + « Prénom » séparées (« Last name » + « First name », « Nachname » + « Vorname »,
+# « Apellido » + « Nombre »…) : avant, seul le nom de famille était lu (« Prénom » listée non lue) — deux sœurs de
+# la même équipe confondues en une joueuse. Réunies en « Prénom Nom » (rapprochement insensible à l'ordre, P2-471).
+FIRST_NAME_HEADERS = {'prenom', 'prenoms', 'first_name', 'firstname', 'given_name', 'givenname', 'forename', 'vorname',
+                      'voornaam', 'prenume', 'imie', 'nombre', 'nome', 'ime', 'jmeno', 'imja', 'isim'}
+LAST_NAME_HEADERS = {'nom', 'name', 'last_name', 'lastname', 'surname', 'family_name', 'familyname', 'nachname',
+                     'achternaam', 'nume', 'nazwisko', 'apellido', 'apellidos', 'cognome', 'prezime', 'prijmeni',
+                     'familija', 'soyad', 'nom_de_famille'}
+
+
+JOINED_NAME_COLUMN = 'Nom complet'
+
+
+def first_last_name_columns(canon_by_raw):
+    """(colonne prénom, colonne nom de famille) quand le fichier en a EXACTEMENT une de chaque ; None sinon (rien de
+    deviné). ``canon_by_raw`` : en-tête brut -> en-tête normalisé."""
+    firsts = [raw for raw, key in canon_by_raw.items() if key in FIRST_NAME_HEADERS]
+    lasts = [raw for raw, key in canon_by_raw.items() if key in LAST_NAME_HEADERS]
+    return (firsts[0], lasts[0]) if len(firsts) == 1 and len(lasts) == 1 else None
+
+
+def join_first_last(first, last):
+    """« Marie » + « Dupont » -> « Marie Dupont » ; prénom vide ou déjà écrit dans le nom -> nom inchangé ; nom vide ->
+    prénom seul."""
+    first, last = str(first or '').strip(), str(last or '').strip()
+    if not first or not last:
+        return last or first
+    if set(person_key(first).split()) <= set(person_key(last).split()):
+        return last
+    return f'{first} {last}'
+
+
+# P2-476 : « Prénom gardienne » + « Nom gardienne » séparés (même idée que P2-472 pour la tireuse) : avant, seul le nom
+# de famille de la gardienne était lu (« Prénom gardienne » listée non lue) — deux gardiennes sœurs confondues.
+_KEEPER_WORDS = ('gardienne', 'gardien', 'goalkeeper', 'goalie', 'keeper', 'gk', 'torwart', 'torhueterin', 'torhuterin',
+                 'portera', 'portero', 'portiere', 'golman', 'vratarka')
+KEEPER_FIRST_NAME_HEADERS = frozenset(
+    form for first in FIRST_NAME_HEADERS for kw in _KEEPER_WORDS
+    for form in (f'{first}_{kw}', f'{kw}_{first}', f'{first}_de_la_{kw}', f'{first}_du_{kw}', f'{first}_de_{kw}',
+                 f'{first}_of_{kw}', f'{kw}s_{first}', f'{kw}_s_{first}', f'{kw}_({first})', f'{first}_({kw})'))
+
+
+def keeper_first_name_column(fieldnames, header):
+    """(colonne prénom de la gardienne, colonne nom de la gardienne) quand le fichier en a EXACTEMENT une de chaque ;
+    None sinon (rien de deviné). ``header`` : en-tête brut -> colonne lue (``_header_map``)."""
+    firsts = [f for f in fieldnames if f and _canon_header(f) in KEEPER_FIRST_NAME_HEADERS]
+    lasts = [raw for raw, key in header.items() if key == 'nom_gardienne']
+    return (firsts[0], lasts[0]) if len(firsts) == 1 and len(lasts) == 1 else None
+
+
+REQUIRED_COLUMNS = ('periode', 'chrono', 'equipe', 'type')
+# P2-490 : premier en-tête d'un tableau de totaux par équipe (une ligne par indicateur) ; en-têtes de totaux par période.
+TEAM_TOTALS_FIRST_HEADERS = frozenset({'indicateur', 'indicateurs', 'statistique', 'statistiques',
+                                       'statistic', 'statistics', 'indicator', 'indicators', 'metric', 'metrique'})
+TOTAL_STAT_HEADERS = frozenset({'buts', 'tirs', 'encaisses', 'pct_tir', 'goals', 'shots', 'sup_buts', 'arrets'})
+MAX_PREAMBLE_LINES = 10
+
+
+def _header_line(text, time_kind=None):
+    """Index de la ligne d'en-tête quand un export commence par des lignes de titre (« Feuille de match »,
+    date, lieu…) : première des 10 premières lignes qui contient les colonnes obligatoires ; 0 sinon
+    (l'erreur « colonnes obligatoires absentes » reste alors celle de la 1re ligne) (P2-49)."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines[:MAX_PREAMBLE_LINES]):
+        try:
+            cells = next(csv.reader([line], delimiter=sniff_delimiter(line)), [])
+        except csv.Error:
+            continue
+        line_map = _header_map([c for c in cells if c], time_kind)
+        found = set(line_map.values())
+        if _min_sec_columns(line_map, time_kind):  # P2-97 bis : Min + Sec déclarés = colonne de temps
+            found.add(time_kind)
+        if '_ecoule' in found:  # temps écoulé seul : le chrono en est déduit (voir ``_file_rows``)
+            found.add('chrono')
+        if set(REQUIRED_COLUMNS) <= found:
+            return i
+    return 0
+
+
+# P2-401 : marques de COPIE ajoutées par le système, le navigateur ou le drive à un nom de fichier (« Q2 (1).csv » —
+# fichier téléchargé deux fois —, « Copie de Q2 », « Copy of Nice », « Q2 - copie ») : avant, « Q2 (1).csv » ne donnait
+# plus de période (lignes sans période refusées) ni « Nice (1).csv » d'équipe. Retirées avant de lire le nom.
+_COPY_SUFFIX = re.compile(r'\s*\(\s*\d{1,3}\s*\)$')
+_COPY_PREFIX = re.compile(r'^(copie de|copy of)\s+', re.I)
+
+
+def _file_stem(label):
+    """Nom d'un fichier / d'une feuille sans dossier de classeur, extension ni marque de copie."""
+    name = str(label or '').rsplit(' › ', 1)[-1]
+    # .xlsm / .ods (acceptés depuis P2-335) manquaient : « Q2.ods » à une seule feuille ne donnait pas de période.
+    name = re.sub(r'\.(csv|tsv|txt|xlsx|xlsm|xls|ods|xml|json)$', '', name.strip(), flags=re.I).strip()
+    name = _COPY_PREFIX.sub('', _COPY_SUFFIX.sub('', name)).strip()
+    return name
+
+
+def period_from_name(label):
+    """Numéro de période porté par un nom de fichier / de feuille sans ambiguïté (« Q2.csv »,
+    « match.xlsx › 3rd », « Période 1 ») ; None sinon (« 2.csv », « Feuil1 », « match_q2 ») (P2-51)."""
+    name = _file_stem(label)
+    number = _period_number_label(name)
+    if number:
+        return number
+    # P2-396 : nom en segments séparés par un tiret ENTOURÉ d'espaces (« match - 3e periode.csv », « Nice - Lyon - Q2 ») :
+    # lu seulement si UN SEUL segment est une période sans ambiguïté et n'est pas un nombre nu (« U17 - 2 » : refusé).
+    segments = [seg.strip() for seg in re.split(r'\s+[-–—]\s+', name) if seg.strip()]
+    if len(segments) < 2:
+        return None
+    found = {n for n in (_period_number_label(seg) for seg in segments if not seg.isdecimal()) if n}
+    found_segments = [seg for seg in segments if not seg.isdecimal() and _period_number_label(seg)]
+    return found.pop() if len(found_segments) == 1 else None
+
+
+def period_hint_in_name(label):
+    """P2-805 : période CONTENUE dans un nom de fichier / de feuille sans y être lue (« Joueuses P1 », « match_q2 ») :
+    numéro de la seule période trouvée (même découpage que `_period_name_hint`), None si aucune ou plusieurs. Sert
+    seulement à EXPLIQUER qu'un nom n'est pas lu, jamais à fixer une période (P2-51)."""
+    stem = _file_stem(label.split(' › ')[-1])
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdecimal()]
+    found = {_period_number_label(t) for t in tokens if _period_number_label(t)}
+    return found.pop() if len(found) == 1 else None
+
+
+def _period_name_hint(label, generic=True):
+    """P2-492 : colonne période absente et nom de fichier / de feuille qui CONTIENT une période non lue faute d'être sans
+    ambiguïté (« Q1 Granville.csv », « match_q2.csv », « P3_stats.csv », « Q1-Q2.csv ») : avant, seulement « colonnes
+    obligatoires absentes : periode », sans dire que le nom n'est pas lu ni comment le renommer. La période n'est
+    jamais déduite ici (P2-51) : le refus est seulement expliqué. Sinon : rappel des deux façons de la donner."""
+    stem = _file_stem(label.split(' › ')[-1])
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdecimal()]
+    found = sorted({t for t in tokens if _period_number_label(t)}, key=tokens.index)
+    what = 'la feuille' if ' › ' in label else 'le fichier'
+    if len(found) > 1:
+        shown = ', '.join(f'« {t[:12]} »' for t in found[:3])
+        return (f" (le nom contient plusieurs périodes ({shown}) : ajouter une colonne periode, ou un fichier par période "
+                f"nommé Q1.csv, Q2.csv…)")
+    if found:
+        t = found[0][:12]
+        ext = '' if ' › ' in label else '.csv'
+        return (f" (le nom contient « {t} » mais n'est lu comme période que s'il l'est entièrement ou dans un seul segment "
+                f"séparé par « - » entouré d'espaces : renommer {what} « {t}{ext} » ou « match - {t}{ext} », ou ajouter "
+                f"une colonne periode)")
+    return " (ajouter une colonne periode, ou importer un fichier par période nommé Q1.csv, Q2.csv…)" if generic else ''
+
+
+def _period_number_label(name):
+    number = _period_label(name)
+    if number == name or not number.isdecimal() or int(number) < 1:
+        return None
+    return number
+
+
+def team_from_name(label, aliases=None):
+    """'A'/'B' quand le nom du fichier / de la feuille est EXACTEMENT celui d'une des deux équipes (« Granville.csv »,
+    « match.xlsx › Nice », ou « A », « B ») ; None sinon (P2-53)."""
+    name = _file_stem(label)
+    if name.upper() in ('A', 'B'):
+        return name.upper()
+    return (aliases or {}).get(_norm_name(name))
+
+
+def normalize_file_team(value):
+    """'A' / 'B' (équipe déclarée pour les fichiers sans colonne equipe, P2-326), None si non précisée ;
+    toute autre valeur est refusée (ValueError) plutôt que devinée."""
+    clean = str(value or '').strip().upper()
+    if not clean:
+        return None
+    if clean not in ('A', 'B'):
+        raise ValueError("Équipe des fichiers sans colonne equipe : choisir notre équipe (A) ou l'adversaire (B).")
+    return clean
+
+
+# P2-376 : colonne d'instant VIDÉO des exports (« Timecode », « Video TC », « Temps de la vidéo ») : avant, listée
+# « non lue » et aucun lien vers l'instant de la vidéo / du lien YouTube. Synonymes sans ambiguïté.
+HEADER_SYNONYMS.update({h: 'video_s' for h in (
+    'timecode', 'time_code', 'video_timecode', 'video_tc', 'tc_video', 'temps_de_la_video', 'instant_video',
+    'video_timestamp', 'timestamp_video', 'video_position', 'position_video', 'horodatage_video', 'temps_dans_la_video')})
+# « Video » / « Vidéo » seule peut contenir un instant (0:45, 1:05:10), un numéro de partie (1, 2) ou un nom de fichier :
+# lue comme instant vidéo seulement si TOUTES ses valeurs sont au format h:mm:ss / m:ss.
+LOOSE_VIDEO_HEADERS = ('video', 'videos')
+
+
+def _video_time_column(header, records):
+    if 'video_s' in header.values():
+        return header
+    for raw, key in header.items():
+        if key not in LOOSE_VIDEO_HEADERS:
+            continue
+        values = [(rec.get(raw) or '').strip() for rec in records]
+        values = [v for v in values if v]
+        if values and all(':' in v and _video_seconds(v) != v.replace(',', '.') for v in values):
+            return {**header, raw: 'video_s'}
+    return header
+
+
+# P3-405 : cases « vides » écrites avec un tiret, un point… (jamais lues comme une valeur illisible).
+_PLACEHOLDER = re.compile(r'[-–—_./\\|*?…\s]*')
+# P1-453 : mots d'une case joueuse / passeuse / gardienne « sans valeur » (aucune joueuse, inconnue).
+# P2-779 : mots de RÔLE écrits à la place du bonnet de la gardienne (pas une identité de joueuse).
+_KEEPER_ROLE_WORDS = frozenset({'gk', 'g', 'goalie', 'goalkeeper', 'keeper', 'gardien', 'gardienne', 'gardien de but',
+                                'gardienne de but', 'gb', 'portero', 'portiere', 'torwart', 'torhuterin', 'kapus'})
+NO_PLAYER_WORDS = {'none', 'n/a', 'n.a', 'n.a.', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'aucun', 'aucune',
+                   'nobody', 'personne', 'no assist', 'sans passe', 'pas de passe', 'non renseigne', 'non renseignee'}
+_TOTAL_ROW = re.compile(r'^(total|totaux|totals?|sous[- ]total|grand total|sum|somme|cumul)\b', re.I)
+
+
+def _repeated_headers(records, fieldnames, first_line):
+    """P2-404 : en-tête RÉPÉTÉ au milieu d'un fichier (exports collés bout à bout : Q1 puis Q2… dans un seul CSV).
+
+    Avant : la ligne d'en-tête répétée était rejetée « periode illisible « periode » » et, sur une colonne drapeau
+    (« PowerPlay » 1 / 0), sa valeur « PowerPlay » empêchait de lire la colonne (situations perdues sans le dire) ; un
+    bloc dont les colonnes sont dans un AUTRE ordre était lu avec les valeurs dans les mauvaises colonnes.
+    Renvoie (lignes, refus) : la ligne d'en-tête répétée devient une ligne vide (numéros de ligne inchangés) ; un bloc
+    dont l'en-tête a les mêmes colonnes dans un autre ordre est remis dans l'ordre du premier en-tête ; un bloc dont
+    les colonnes diffèrent est refusé ligne par ligne avec la raison (``refus`` : index -> motif), jamais réaligné au
+    hasard. ``first_line`` : numéro (1-based) de la ligne de la première donnée, pour citer l'en-tête répété.
+    """
+    names = [f for f in (fieldnames or []) if f]
+    canon = [_canon_header(f) for f in names]
+    known = set(canon)
+    if len(names) < 2 or len(known) != len(canon):
+        return records, {}
+    out, refused, order, blocked = [], {}, None, None
+    for i, rec in enumerate(records):
+        vals = [(rec.get(f) or '').strip() for f in names]
+        filled = [(j, _canon_header(v)) for j, v in enumerate(vals) if v]
+        if (len(filled) >= max(2, (len(names) + 1) // 2) and all(c in known for _, c in filled)
+                and len({c for _, c in filled}) == len(filled)):
+            if all(canon[j] == c for j, c in filled):
+                order, blocked = None, None  # même en-tête, même ordre : simple répétition
+            elif len(filled) == len(names):
+                order, blocked = {j: names[canon.index(c)] for j, c in filled}, None
+            else:
+                order, blocked = None, i + first_line
+            out.append({f: '' for f in rec})
+            continue
+        if order is not None:
+            moved = {order[j]: vals[j] for j in range(len(names))}
+            out.append({**{f: moved.get(f, rec.get(f)) for f in rec}})
+            continue
+        first = next((v for v in vals if v), '')
+        if _TOTAL_ROW.match(first):
+            refused[i] = ("ligne de totaux : non lue (les totaux du rapport sont recalculés à partir des actions, "
+                          "jamais repris d'une ligne de total)")
+        elif blocked is not None and any(vals):
+            refused[i] = (f"en-tête répété ligne {blocked} avec des colonnes différentes du premier en-tête : bloc non lu "
+                          "(jamais réaligné au hasard) — mettre ce bloc dans un fichier séparé")
+        out.append(rec)
+    return out, refused
+
+
+# P2-408 : feuille « Bilan » d'un classeur (une ligne par équipe : Équipe, Buts…) — pas une liste d'actions.
+_TEAM_SHEET_TEAM = {'equipe', 'team', 'club', 'equipes', 'teams'}
+_TEAM_SHEET_GOALS = {'buts', 'but', 'goals', 'goal', 'score', 'total_buts', 'buts_marques', 'goals_scored', 'total',
+                     'final', 'score_final', 'final_score'}
+_TEAM_SHEET_ACTION = {'periode', 'chrono', 'type', 'joueur', 'joueuse', 'bonnet', 'cap', 'player', 'temps', 'time',
+                      'action', 'nom', 'name', 'numero', 'no', 'n'}
+
+
+def team_goal_sheet(text, aliases=None):
+    """P2-408 : feuille de totaux PAR ÉQUIPE (« Bilan » : Équipe | Buts [| Tirs…], une ligne par équipe) ->
+    {'A': buts, 'B': buts}, sinon None. Jamais importée comme actions (les totaux sont recalculés à partir des actions) :
+    elle sert seulement à contrôler le score codé. Équipe non reconnue (ni A / B ni un des deux noms du match),
+    buts illisibles, plus de deux lignes d'équipe, colonne de joueuse / chrono / type : None (rien deviné)."""
+    lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
+    try:
+        delim = csv.Sniffer().sniff(lines[0], delimiters=',;\t').delimiter if lines else ','
+    except csv.Error:
+        delim = ','
+    if 2 <= len(lines) <= 80:
+        table = list(csv.reader(lines, delimiter=delim))
+        transposed = _transposed_team_sheet(table, aliases)
+        if transposed is None:
+            transposed = _period_team_sheet(table, aliases)
+        if transposed is not None:
+            return transposed
+    if len(lines) < 2 or len(lines) > 5:
+        return None
+    table = list(csv.reader(lines, delimiter=delim))
+    head = [_canon_header(h) for h in table[0]]
+    if set(head) & _TEAM_SHEET_ACTION:
+        return None
+    t_col = next((i for i, h in enumerate(head) if h in _TEAM_SHEET_TEAM), None)
+    g_col = next((i for i, h in enumerate(head) if h in _TEAM_SHEET_GOALS), None)
+    # Colonnes de période (« Q1 », « P2 », « 3e quart », « Prol. ») : score par période, contrôlé lui aussi.
+    p_cols = {i: period_from_name(h) for i, h in enumerate(table[0]) if i not in (t_col, g_col)}
+    p_cols = {i: int(p) for i, p in p_cols.items() if p and str(p).isdecimal()}
+    if len(set(p_cols.values())) != len(p_cols):
+        p_cols = {}
+    if t_col is None or (g_col is None and not p_cols):
+        return None
+    out, periods = {}, {}
+    for row in table[1:]:
+        if not any(c.strip() for c in row):
+            continue
+        team = (row[t_col] if t_col < len(row) else '').strip()
+        goals = (row[g_col] if g_col is not None and g_col < len(row) else '').strip()
+        if _TOTAL_ROW.match(team):
+            continue
+        side = team.upper() if team.upper() in ('A', 'B') else (
+            (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {}))
+        cells = {p: (row[i] if i < len(row) else '').strip() for i, p in p_cols.items()}
+        if (side not in ('A', 'B') or side in out or (g_col is not None and not re.fullmatch(r'\d{1,2}', goals))
+                or not all(re.fullmatch(r'\d{1,2}', v) for v in cells.values() if v)):
+            return None
+        if g_col is None and any(not v for p, v in cells.items() if p <= 4):
+            return None  # total déduit des périodes : une période régulière vide le fausserait
+        for p, v in cells.items():
+            periods.setdefault(p, {})[side] = int(v) if v else None  # case vide (prolongation non jouée) : non lue
+        out[side] = int(goals) if g_col is not None else sum(int(v) for v in cells.values() if v)
+    if len(out) != 2:
+        return None
+    periods = {p: v for p, v in periods.items() if v.get('A') is not None and v.get('B') is not None}
+    if g_col is None and not periods:
+        return None
+    if periods:
+        out['periodes'] = periods
     return out
 
 
-def _file_rows(text, aliases=None):
+def _transposed_team_sheet(table, aliases=None):
+    """P2-491 : tableau de totaux par équipe TRANSPOSÉ (une ligne par indicateur, une colonne par équipe : export
+    « Tableur équipes » de l'appli, récapitulatif officiel « Statistique | Granville | Lille ») -> même résultat que
+    ``team_goal_sheet`` ({'A': buts, 'B': buts[, 'periodes': …]}), sinon None. Seules la ligne des buts et les lignes de
+    période (« Q1 », « P2 »…) sont lues ; les autres indicateurs (tirs, exclusions…) ne sont jamais importés. En-tête
+    qui n'est pas « indicateur / statistique », deux colonnes d'équipe non reconnues, ligne des buts absente, vide ou
+    illisible, deux lignes de buts : None (rien deviné)."""
+    if not table or len(table[0]) != 3 or _canon_header(table[0][0]) not in TEAM_TOTALS_FIRST_HEADERS:
+        return None
+    sides = []
+    for team in table[0][1:]:
+        team = team.strip()
+        sides.append(team.upper() if team.upper() in ('A', 'B') else (
+            (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})))
+    if sorted(str(s) for s in sides) != ['A', 'B']:
+        return None
+    goals, periods = None, {}
+    for row in table[1:]:
+        label = (row[0] if row else '').strip()
+        cells = [(row[i] if i < len(row) else '').strip() for i in (1, 2)]
+        period = period_from_name(label)
+        key = _canon_header(label)
+        if key in _TEAM_SHEET_GOALS and key not in ('total',):
+            if goals is not None or not all(re.fullmatch(r'\d{1,2}', c) for c in cells):
+                return None
+            goals = {sides[0]: int(cells[0]), sides[1]: int(cells[1])}
+        elif period and str(period).isdecimal() and all(re.fullmatch(r'\d{1,2}', c) for c in cells):
+            if int(period) in periods:
+                return None
+            periods[int(period)] = {sides[0]: int(cells[0]), sides[1]: int(cells[1])}
+    if goals is None:
+        return None
+    if periods:
+        goals['periodes'] = periods
+    return goals
+
+
+_PERIOD_SHEET_OTHER = {'chrono', 'type', 'joueur', 'joueuse', 'bonnet', 'cap', 'player', 'temps', 'time', 'action',
+                       'nom', 'name', 'numero', 'issue'}
+
+
+def _period_team_sheet(table, aliases=None):
+    """P2-491 : totaux par période ET par équipe (une ligne par équipe et par période : export
+    « statistiques_periodes.csv » de l'appli, feuille « Équipe | Période | Buts | Tirs… ») -> même résultat que
+    ``team_goal_sheet`` (buts par période et total = leur somme), sinon None. Seule la colonne des buts est lue. Colonne
+    d'action (chrono, type, joueuse…), équipe non reconnue, période illisible ou en double, buts vides ou illisibles,
+    période sans ses deux équipes : None (rien deviné, jamais converti en actions)."""
+    if not table:
+        return None
+    head = [_canon_header(h) for h in table[0]]
+    if set(head) & _PERIOD_SHEET_OTHER:
+        return None
+    t_col = next((i for i, h in enumerate(head) if h in _TEAM_SHEET_TEAM), None)
+    p_col = next((i for i, h in enumerate(head) if h in ('periode', 'period', 'quart', 'quarter', 'periodo')), None)
+    g_col = next((i for i, h in enumerate(head) if h in ('buts', 'but', 'goals', 'goal')), None)
+    if None in (t_col, p_col, g_col):
+        return None
+    periods = {}
+    for row in table[1:]:
+        if not any(c.strip() for c in row):
+            continue
+        cell = lambda i: (row[i] if i < len(row) else '').strip()
+        team, raw_p, goals = cell(t_col), cell(p_col), cell(g_col)
+        side = team.upper() if team.upper() in ('A', 'B') else (
+            (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {}))
+        p = raw_p if raw_p.isdecimal() else period_from_name(raw_p)
+        if (side not in ('A', 'B') or not p or not str(p).isdecimal() or not re.fullmatch(r'\d{1,2}', goals)
+                or side in periods.get(int(p), {})):
+            return None
+        periods.setdefault(int(p), {})[side] = int(goals)
+    if not periods or any(set(v) != {'A', 'B'} for v in periods.values()):
+        return None
+    return {'A': sum(v['A'] for v in periods.values()), 'B': sum(v['B'] for v in periods.values()), 'periodes': periods}
+
+
+def team_sheet_conflicts(sheets, kept, sheet_periods=None):
+    """P2-408 : écart entre le score d'une feuille « Bilan » par équipe et les buts codés (hors tirs au but).
+    Rien n'est corrigé : l'écart est dit. Aucun tir codé : rien à contrôler. Équipe sans aucune action codée (codage
+    d'une seule équipe) : seule l'autre équipe est contrôlée. P2-798 : feuille d'une période DÉCLARÉE
+    (``sheet_periods`` {nom de fichier: période}) : comparée aux seuls buts codés de cette période."""
+    if not sheets or not any(r.get('_tir') for r in kept if not r.get('_tab')):
+        return []
+    def period(r):
+        try:
+            return int(str(r.get('periode') or '').strip())
+        except ValueError:
+            return None
+
+    coded = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T) for T in ('A', 'B')}
+    active = {T for T in ('A', 'B') if any(r.get('_equipe') == T and not r.get('_tab') for r in kept)}
+    out = []
+    for label, sheet in sheets:
+        only = (sheet_periods or {}).get(str(label)) or (sheet_periods or {}).get(str(label).split(' › ')[0])
+        if only:
+            got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) == only)
+                   for T in ('A', 'B')}
+            gaps = [T for T in sorted(active) if sheet[T] != got[T]]
+            if gaps:
+                name = f'P{only}' if only <= 4 else f'Prol. {only - 4}'
+                out.append(f"{label} : tableau de totaux par équipe déclaré {name} — buts du tableau A {sheet['A']} – "
+                           f"{sheet['B']} B, buts codés en {name} A {got['A']} – {got['B']} B : écart pour l'équipe "
+                           f"{' et '.join(gaps)} (but manquant, en trop ou mal attribué ?) — à vérifier")
+            continue
+        gaps = [T for T in sorted(active) if sheet[T] != coded[T]]
+        details = []
+        for p, score in sorted((sheet.get('periodes') or {}).items()):
+            got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) == p)
+                   for T in ('A', 'B')}
+            if any(score[T] != got[T] for T in active):
+                name = f'P{p}' if p <= 4 else f'Prol. {p - 4}'
+                details.append(f"{name} : feuille A {score['A']} – {score['B']} B, codé A {got['A']} – {got['B']} B")
+        if gaps or details:
+            where = f" ; par période — {' ; '.join(details)}" if details else ''
+            out.append(f"{label} : feuille de totaux par équipe (non importée, les totaux du rapport sont recalculés à "
+                       f"partir des actions) — buts de la feuille A {sheet['A']} – {sheet['B']} B, buts codés "
+                       f"A {coded['A']} – {coded['B']} B"
+                       + (f" : écart pour l'équipe {' et '.join(gaps)} (but manquant, en trop ou mal attribué ?)"
+                          if gaps else " : même score final mais répartition par période différente")
+                       + f"{where} — à vérifier")
+    return out
+
+
+_ASSIST_TRUE_MARKS = {'x', '✓', '✔'}
+
+
+def _assist_flag(value, digits=False):
+    """P1-753 : case passeuse écrite comme un drapeau (« oui », « non », « true », « x », « ✓ ») : True / False ; None
+    si c'est une joueuse (bonnet, nom). « 0 » / « 1 » ne sont des drapeaux que si ``digits`` (colonne entière 0 / 1)."""
+    from analytics.json_events import _as_bool
+    text = (value or '').strip().lower()
+    if not text:
+        return None
+    if text.isdecimal():
+        return (text == '1') if digits and text in ('0', '1') else None
+    if text in _ASSIST_TRUE_MARKS:
+        return True
+    return _as_bool(text)
+
+
+_TWO_CAPS = re.compile(r'\s*#?\d{1,2}\s*(?:[,/&+;|]|-|\bet\b|\band\b|\by\b)\s*#?\d{1,2}\s*', re.I)
+# P1-761 : deux joueuses NOMMÉES dans une case (« Dupont / Martin », « Dupont & Martin », « Dupont et Martin »). La
+# virgule n'en fait pas partie (« Dupont, M. » = nom, initiale) ni « y » (double nom espagnol « García y López »).
+_NAME_SPLIT = re.compile(r'\s*[/&+|;]\s*|\s+(?:et|and)\s+', re.I)
+
+
+def _two_names(value):
+    parts = _NAME_SPLIT.split(value or '')
+    return len(parts) == 2 and all(re.search(r'[^\W\d_]{2}', p) for p in parts)
+
+
+_TEAM_LETTER = re.compile(r'\s*(?:[ée]quipe|team|eq\.?|éq\.?)\s*[-_:]?\s*([ab])\s*', re.I)
+IGNORED_PREFIX = 'colonnes non lues'
+OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
+
+
+def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
+               time_kind=None, swapped=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
+    ``refs`` : références des actions d'un export XML / JSON converti (une par ligne de données) ; P1-279, le numéro de
+    ligne renvoyé devient « 3 (action n° 5, début 12.4 s) » pour que le rejet désigne l'action du fichier d'origine.
+    ``swapped`` (liste) : fichier DÉCLARÉ par l'utilisateur comme codé avec A / B inversées (P2-385) ; seules les lettres
+    A / B écrites dans la colonne equipe sont inversées (un nom d'équipe, Home / Away ou l'équipe du nom de fichier
+    désignent déjà la bonne équipe), ainsi que la colonne de score « x-y » ; une entrée est ajoutée par ligne inversée.
     """
     text = text.lstrip('﻿')
-    head = text.split('\n', 1)[0]
-    delimiter = ';' if head.count(';') > head.count(',') else ','
-    reader = csv.DictReader(io.StringIO(text), delimiter=delimiter)
-    header = _header_map(reader.fieldnames or [])
+    skip = _header_line(text, time_kind)
+    if skip:
+        text = ''.join(text.splitlines(keepends=True)[skip:])
+    reader = csv.DictReader(io.StringIO(text), delimiter=sniff_delimiter(text))
+    fieldnames = list(reader.fieldnames or [])
+    first_last = first_last_name_columns({f: _canon_header(f) for f in fieldnames if f})
+    if first_last:  # P2-472 : « Prénom » + « Nom » réunis dans une colonne « Nom complet » (lue comme le nom)
+        fieldnames = [JOINED_NAME_COLUMN if f == first_last[1] else f for f in fieldnames if f != first_last[0]]
+    header = _header_map(fieldnames, time_kind)
+    keeper_first_last = keeper_first_name_column(fieldnames, header)
+    if keeper_first_last:  # P2-476 : prénom de la gardienne réuni à son nom (colonne nom gardée, prénom retiré)
+        fieldnames = [f for f in fieldnames if f != keeper_first_last[0]]
+        header = _header_map(fieldnames, time_kind)
+    records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
+    from analytics.csv_safe import is_missing_cell, unsafe_cell  # P1-617 : CSV exporté (formules neutralisées) réimporté à l'identique
+    records = [{k: unsafe_cell(v) for k, v in rec.items()} if isinstance(rec, dict) else rec for rec in records]
+    # P1-821 : cases « donnée absente » d'un export pandas / R / Excel (« nan », « NA », « #N/A »…) : avant, joueuse « nan »
+    # comptée (but, passe décisive, gardienne) et ligne entière rejetée pour « x illisible ». Une équipe peut s'écrire « NA ».
+    team_raws = {raw for raw, key in header.items() if key == 'equipe'}
+    records = [{k: '' if is_missing_cell(v) and not (k in team_raws and v.strip() == 'NA') else v for k, v in rec.items()}
+               for rec in records]
+    if first_last:
+        records = [{**rec, JOINED_NAME_COLUMN: join_first_last(rec.get(first_last[0]), rec.get(first_last[1]))}
+                   for rec in records]
+    if keeper_first_last:
+        records = [{**rec, keeper_first_last[1]: join_first_last(rec.get(keeper_first_last[0]),
+                                                                 rec.get(keeper_first_last[1]))} for rec in records]
+    # P2-97 bis : « Min » + « Sec » avec sens du temps déclaré : réunies en une colonne m:ss de ce sens.
+    min_sec, min_sec_raws = _min_sec_columns(header, time_kind), set()
+    if min_sec:
+        merged = _merge_min_sec(records, *min_sec)
+        if merged is not None:
+            records, min_sec_raws = merged, set(min_sec)
+            header = {**header, MERGED_TIME_COLUMN: time_kind}
+    header = _video_time_column(header, records)
     fields = set(header.values())
-    missing = [c for c in ('periode', 'chrono', 'equipe', 'type') if c not in fields]
+    # P2-150 : deuxième colonne pour le type ou l'issue (« Issue » ET « Result », exports fusionnés à la main) : avant
+    # listée « non lue » et ses valeurs perdues (tir sans issue rejeté, contradiction jamais vue). Elle complète
+    # maintenant les cases vides ; deux valeurs différentes sur une ligne = ligne rejetée, jamais tranché.
+    mains = {key: raw for raw, key in header.items()}
+    receiver_only = 'joueur2' in mains and _canon_header(mains['joueur2']) in RECEIVER_HEADERS
+    # P2-228 : colonne passeuse (joueur2 des tirs) ET colonne receveuse : la receveuse complète les lignes « passe ».
+    receiver_extra = None if receiver_only or 'joueur2' not in mains else next(
+        (raw for raw, key in header.items() if key in RECEIVER_HEADERS), None)
+    twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
+             if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
+             and HEADER_SYNONYMS.get(key) in mains}
+    # P1-235 : colonnes drapeaux de situation (« PowerPlay », « Counter attack », « Man down » : 1 / 0, oui / non) ;
+    # avant, listées non lues et les buts de supériorité comptés en jeu placé. Lues seulement si TOUTES leurs valeurs
+    # sont des drapeaux (une colonne « Counter » 1, 2, 3 n'est jamais une contre-attaque) ; contradictions refusées.
+    from analytics.json_events import _apply_flags, _as_bool, _flag_key
+    flag_raws = {raw for raw, key in header.items() if key not in COLS and _flag_key(raw, penalty=True)
+                 and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
+                 and any((rec.get(raw) or '').strip() for rec in records)}
+    subtype_raws = [raw for raw, key in header.items() if key in SUBTYPE_HEADERS]  # P2-751
+    # P1-745 : colonnes drapeaux d'ISSUE (« Goal » / « isGoal » / « Successful » / « Won » : 1 / 0, oui / non, booléens
+    # JSON) : lues sur les types dont l'issue change le compte (voir ``json_events.apply_outcome_flags``).
+    from analytics.json_events import apply_outcome_flags, outcome_flag_kind, outcome_flag_reads
+    outcome_raws = {raw for raw, key in header.items() if key not in COLS and raw not in flag_raws
+                    and outcome_flag_kind(raw)
+                    and all(_as_bool(rec.get(raw)) is not None for rec in records if (rec.get(raw) or '').strip())
+                    and any((rec.get(raw) or '').strip() for rec in records)}
+    # P1-753 : colonne passeuse / receveuse remplie de drapeaux (« Assist: oui / non », « assist: true », « x ») : avant,
+    # « oui » / « non » / « true » devenaient une PASSEUSE (passe décisive créditée à « non » dans le tableau des
+    # joueuses). Un mot drapeau n'est jamais une joueuse ; « 0 » / « 1 » seulement si toute la colonne est 0 / 1.
+    j2_raw = mains.get('joueur2')
+    j2_values = [(rec.get(j2_raw) or '').strip() for rec in records] if j2_raw else []
+    j2_values = [v for v in j2_values if v]
+    # P2-757 : « assist: {name, number} » -> le bonnet identifie la passeuse, le nom est gardé comme nom de la passeuse.
+    # P2-768 : idem pour « Passeur » (bonnets seulement) + « Nom passeur » : avant, « colonne non lue », nom perdu.
+    j2_caps_only = bool(j2_values) and all(_cap_label(v).isdecimal() or _PLACEHOLDER.fullmatch(v) for v in j2_values)
+    j2_name_raw = next((raw for raw, key in header.items() if key not in COLS and HEADER_SYNONYMS.get(key) == 'joueur2'
+                        and key not in RECEIVER_HEADERS and (
+                            _canon_header(j2_raw) in ASSIST_CAP_HEADERS or (j2_caps_only and key in ASSIST_NAME_HEADERS))),
+                       None) if j2_raw and _canon_header(j2_raw) not in RECEIVER_HEADERS else None
+    j2_digit_flags = bool(j2_values) and all(v in ('0', '1') for v in j2_values) and '0' in j2_values
+    j2_flagged = any(_assist_flag(v, j2_digit_flags) is not None for v in j2_values)
+    # P1-756 : même défaut pour la colonne gardienne (« Gardien: oui » -> arrêt crédité à une gardienne « oui »).
+    gk_raw = mains.get('gardienne')
+    gk_values = [v for v in ((rec.get(gk_raw) or '').strip() for rec in records) if v] if gk_raw else []
+    gk_digit_flags = False  # « 1 » est le bonnet habituel de la gardienne : jamais lu comme un drapeau ici
+    gk_flagged = any(_assist_flag(v, gk_digit_flags) is not None for v in gk_values)
+    # P1-759 : même défaut pour la colonne receveuse SECONDAIRE (passeuse ET receveuse dans le fichier) : « Receveuse:
+    # oui / non » devenait une receveuse « oui » (réseau de passes, passes reçues). Mot drapeau jamais copié.
+    rx_values = [v for v in ((rec.get(receiver_extra) or '').strip() for rec in records) if v] if receiver_extra else []
+    rx_digit_flags = bool(rx_values) and all(v in ('0', '1') for v in rx_values) and '0' in rx_values
+    rx_flagged = any(_assist_flag(v, rx_digit_flags) is not None for v in rx_values)
+    if ignored is not None:
+        if j2_flagged:
+            ignored.append(f"{j2_raw.strip()[:20]} (oui / non ≠ joueuse)")
+        if rx_flagged:
+            ignored.append(f"{receiver_extra.strip()[:20]} (oui / non ≠ joueuse)")
+        if gk_flagged:
+            ignored.append(f"{gk_raw.strip()[:20]} (oui / non ≠ gardienne)")
+        # P2-103 : colonnes dont aucune statistique n'est tirée (avant : ignorées sans le dire, ex. « Assisted by »).
+        # P3-69 : colonne de technique de tir (« Shot type ») gardée dans la note des tirs (P2-191) : plus listée non lue.
+        known = (set(COLS) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
+                 | set(TECHNIQUE_COLUMNS))
+        from analytics.json_events import _is_shot
+        type_raw = mains.get('type')
+        # Drapeau « penalty » sur une faute / exclusion (provoqué ou concédé ?) : non lu (P2-143), colonne toujours listée.
+        unread_penalty = {raw for raw in flag_raws if not _flag_key(raw) and any(
+            _as_bool(rec.get(raw)) and not _is_shot({'type': rec.get(type_raw) or ''}) for rec in records)}
+        # Drapeau d'issue sur un type qui ne le lit pas (faute, exclusion…) : colonne toujours listée (P1-745).
+        unread_outcome = {raw for raw in outcome_raws if any(
+            (rec.get(raw) or '').strip() and not outcome_flag_reads(rec.get(type_raw) or '', raw) for rec in records)}
+        ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
+                       and (raw not in flag_raws or raw in unread_penalty)
+                       and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
+                       and raw not in min_sec_raws and key not in SUBTYPE_HEADERS and raw != j2_name_raw)
+    if default_period and 'periode' not in fields:
+        fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
+    else:
+        default_period = None
+    if default_team and 'equipe' not in fields:
+        fields.add('equipe')  # un fichier / une feuille par équipe, nommé exactement comme elle
+    else:
+        default_team = None
+    if aliases and 'equipe' not in fields and 'type' in mains:
+        # P2-367 bis : AUCUNE colonne équipe mais le nom d'équipe du match dans la case de type (« Lille Goal ») pour au
+        # moins la moitié des actions : lignes lues une par une (`_team_in_type`), les autres refusées et listées.
+        named = [rec.get(mains['type']) for rec in records if (rec.get(mains['type']) or '').strip()]
+        if named and 2 * sum(1 for value in named if _team_in_type(value, aliases)[0]) >= len(named):
+            fields.add('equipe')
+    elapsed_only = '_ecoule' in fields and 'chrono' not in fields
+    if elapsed_only:
+        fields.add('chrono')
+    # P2-66 : ni chrono (ni temps écoulé) mais un temps vidéo : période/chrono lus au tableau à cet instant.
+    from_board = bool(scoreboard) and 'chrono' not in fields and 'video_s' in fields
+    if from_board:
+        fields |= {'chrono', 'periode'}
+    missing = [c for c in REQUIRED_COLUMNS if c not in fields]
     if missing:
-        raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing))
+        hint = ''
+        temps_cols = fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme',
+                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'}
+        temps_hint = ("une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
+                      "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
+                      "le temps de la vidéo" + (" — ou choisir à l'import le sens de la colonne « Temps »"
+                                                if fields & AMBIGUOUS_TIME_HEADERS else ""))
+        if 'chrono' in missing and 'video_s' in fields:
+            hint = (" (le fichier a un temps vidéo : une fois l'analyse vidéo du match terminée avec lecture du tableau, "
+                    "la période et le chrono y sont lus à chaque instant" + (
+                        # P3-382 : colonne « Temps » ambiguë À CÔTÉ du temps vidéo : la piste la plus directe était tue.
+                        " ; " + temps_hint if temps_cols else "") + ")")
+        elif 'chrono' in missing and fields & {'min', 'mins', 'minute', 'minutes', 'mn'} and fields & {
+                'sec', 'secs', 'second', 'seconds', 'seconde', 'secondes', 's'}:
+            # P2-97 : minutes et secondes en deux colonnes : temps restant ou écoulé ? jamais deviné.
+            hint = (" (minutes et secondes sont dans deux colonnes : " + (
+                "une valeur n'est pas un nombre entier de minutes ou de secondes 0–59, rien n'est arrondi"
+                if min_sec else "choisir à l'import le sens du temps (restant au tableau ou écoulé dans la période), "
+                "ou les réunir en une colonne « chrono » m:ss si c'est le temps RESTANT au tableau, ou "
+                "« temps_ecoule » si c'est le temps écoulé dans la période") + ")")
+        elif 'chrono' in missing and temps_cols:
+            # P2-87 : « Time » / « Temps » ne dit pas si c'est le temps restant, écoulé ou de la vidéo : jamais deviné.
+            hint = " (" + temps_hint + ")"
+        keys = list(header.values())
+        if not hint and 'type' in missing and keys and keys[0] in TEAM_TOTALS_FIRST_HEADERS:
+            # P2-490 : tableau de totaux PAR ÉQUIPE (une ligne par indicateur, une colonne par équipe), ex. l'export
+            # « Tableur équipes » de l'appli ou un récapitulatif officiel : avant, refus muet sur les colonnes manquantes.
+            hint = (" (tableau de totaux par équipe — une ligne par indicateur, une colonne par équipe — : ce n'est pas "
+                    "un fichier action par action ; l'application importe les actions datées (période, chrono, équipe, "
+                    "type) ou une feuille de totaux par joueuse (une ligne par joueuse : équipe, bonnet, buts, tirs…))")
+        elif not hint and 'type' in missing and 'periode' in keys and 'equipe' in keys and set(keys) & TOTAL_STAT_HEADERS:
+            # P2-490 : totaux par période et par équipe (ex. l'export « statistiques_periodes.csv ») : pas des actions.
+            hint = (" (totaux par période et par équipe (buts, tirs…) : ce n'est pas un fichier action par action ; "
+                    "l'application importe les actions datées (période, chrono, équipe, type) ou une feuille de totaux "
+                    "par joueuse (une ligne par joueuse : équipe, bonnet, buts, tirs…))")
+        if missing == ['equipe'] and not hint:
+            # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
+            hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "
+                    "l'équipe, ex. A.csv)")
+        raise ValueError('colonnes obligatoires absentes : ' + ', '.join(missing) + hint)
+    fieldnames = list(reader.fieldnames or [])
+    read_cols = (set(COLS) - {'note'}) | {'_ecoule', 'goalkeeper', 'gardien'} | set(PART_COLUMNS) | set(SCORE_COLUMNS)
+    free_last = bool(fieldnames) and header.get(fieldnames[-1], fieldnames[-1]) not in read_cols
     out = []
-    for n, r in enumerate(reader, start=2):
-        row = {header.get(k, k): (v or '').strip() for k, v in r.items() if k}
+    for i, r in enumerate(records):
+        n = i + skip + 2
+        if refs and not skip and i < len(refs):
+            n = f'{n} ({refs[i]})'
+        row, doubled = {}, None
+        for k, v in r.items():
+            if not k:
+                continue
+            key, v = header.get(k, k), (v or '').strip()
+            if row.get(key) and v and _norm_name(v) != _norm_name(row[key]):
+                doubled = doubled or (key, row[key], v)
+            if v or key not in row:
+                # P1-232 : deux colonnes du même nom (« joueur » et « Joueur », fichiers recollés) : avant, la DERNIÈRE
+                # écrasait la première, même vide (bonnet perdu sans le dire). Première valeur non vide gardée ; deux
+                # valeurs différentes = ligne rejetée, jamais tranché.
+                row[key] = row.get(key) or v
         if not any(row.get(c) for c in COLS):
             continue  # ligne vide
         clean = {c: row.get(c, '') for c in COLS}
+        if receiver_only and clean['joueur2'] and _vocab(clean['type'], TYPE_SYNONYMS) != 'passe':
+            clean['joueur2'] = ''  # P2-228 : receveuse hors ligne « passe » : jamais prise pour une passeuse décisive
+        if receiver_extra and _vocab(clean['type'], TYPE_SYNONYMS) == 'passe':
+            extra = (r.get(receiver_extra) or '').strip()
+            flag = _assist_flag(extra, rx_digit_flags) if rx_flagged and extra else None
+            if flag is not None:  # P1-759 : drapeau, jamais une receveuse ; « oui » gardé dans la note, non crédité
+                extra = ''
+                if flag:
+                    clean['note'] = ('receveuse signalée (non notée)' + (' — ' + clean['note'] if clean.get('note')
+                                                                        else ''))[:200]
+            if extra and not clean['joueur2']:
+                clean['joueur2'] = extra
+            elif extra and _norm_name(extra) != _norm_name(clean['joueur2']):
+                clean['_erreur_colonnes'] = (f"colonnes « {mains['joueur2'].strip()} » et « {receiver_extra.strip()} » "
+                                             f"contradictoires pour la receveuse de la passe (« {clean['joueur2'][:20]} » / "
+                                             f"« {extra[:20]} ») — à corriger")
+        for raw, role in twins.items():
+            extra = (r.get(raw) or '').strip()
+            if not extra:
+                continue
+            if not clean[role]:
+                clean[role] = extra
+            else:
+                vocab = TYPE_SYNONYMS if role == 'type' else ISSUE_SYNONYMS
+                if _vocab(extra, vocab) != _vocab(clean[role], vocab):
+                    clean['_erreur_colonnes'] = (f"colonnes « {mains[role].strip()} » et « {raw.strip()} » "
+                                                 f"contradictoires (« {clean[role][:20]} » / « {extra[:20]} ») — à corriger")
+        for raw in subtype_raws:
+            _apply_subtype(clean, (r.get(raw) or '').strip(), raw.strip())
+        if flag_raws:
+            probe = {'type': clean['type'], 'situation': clean['situation']}
+            problem = _apply_flags({raw: r.get(raw) for raw in flag_raws}, probe, 'situation', flag_raws)
+            if problem and not clean.get('_erreur_colonnes'):
+                clean['_erreur_colonnes'] = problem + ' — à corriger'
+            elif not problem:
+                clean['situation'] = probe['situation']
+        if outcome_raws and not clean.get('_erreur_colonnes'):
+            issue, problem = apply_outcome_flags({raw: r.get(raw) for raw in outcome_raws}, clean['type'], clean['issue'])
+            if problem:
+                clean['_erreur_colonnes'] = problem + ' — à corriger'
+            else:
+                clean['issue'] = issue
+        if doubled and not clean.get('_erreur_colonnes'):
+            clean['_erreur_colonnes'] = (f"deux colonnes « {doubled[0]} » contradictoires (« {doubled[1][:20]} » / "
+                                         f"« {doubled[2][:20]} ») — à corriger")
+        surplus = [v.strip() for v in (r.get(None) or []) if v and v.strip()]
+        if i in refused_rows:
+            clean['_erreur_colonnes'] = refused_rows[i]  # P2-404 : prime sur tout autre motif (cause première)
+        if surplus and free_last:
+            # Dernière colonne = texte libre (note ou colonne non lue) : le surplus en est la suite (« lob, en extension »),
+            # les colonnes statistiques sont à leur place -> rien de décalé ; la note est recomposée.
+            if header.get(fieldnames[-1]) == 'note':
+                clean['note'] = ', '.join([clean['note'], *surplus]) if clean['note'] else ', '.join(surplus)
+            surplus = []
+        if surplus and not clean.get('_erreur_colonnes'):
+            # P1-229 : plus de valeurs que d'en-têtes (virgule non protégée dans un nom ou une note : « Dupont, M. ») ->
+            # les colonnes suivantes sont décalées (l'issue lue dans la colonne situation…). Avant : surplus ignoré sans le
+            # dire et la ligne comptée telle quelle. Ligne rejetée et listée, jamais réalignée au hasard.
+            clean['_erreur_colonnes'] = (f"{len(surplus)} valeur{'s' if len(surplus) > 1 else ''} de plus que d'en-têtes "
+                                         f"(« {surplus[0][:20]} ») : colonnes décalées (séparateur dans un nom ou une "
+                                         "note ?) — mettre la valeur entre guillemets")
+        if default_period:
+            clean['periode'] = default_period
+        if default_team:
+            clean['equipe'] = default_team
+        # P1-152 : unité écrite (« 3,5 m », « 95 s ») retirée pour stocker un CSV canonique ; seule l'unité attendue.
+        clean['video_s'] = _video_seconds(clean['video_s']) if _iso_seconds(clean['video_s']) is not None else clean['video_s']
+        for key, unit in (('x', 'm'), ('y', 'm'), ('video_s', 's')):
+            clean[key] = re.sub(rf'(?<=\d)\s*{unit}\.?$', '', clean[key] or '', flags=re.I)
         clean['video_s'] = _video_seconds(clean['video_s'])
+        # P1-148 : « 3,5 » (virgule décimale des tableurs français) dans x / y -> 3.5 ; avant, la ligne entière était
+        # rejetée avec un message Python brut (« could not convert string to float »).
+        for key in ('x', 'y'):
+            if re.fullmatch(r'\s*-?\d+,\d+\s*', clean[key] or ''):
+                clean[key] = clean[key].strip().replace(',', '.')
+        if clean.get('situation') and (_norm_name(clean['situation']) in NO_PLAYER_WORDS
+                                       or set(clean['situation'].strip()) == {'?'}):
+            # P2-455 : situation « ? » / « n/a » / « unknown » = non codée (P1-345 : jamais « jeu placé ») ; avant, la
+            # ligne était rejetée « situation inconnue » (but perdu du score). « - » reste lu comme une case vide.
+            clean['situation'] = NOT_CODED
+        if gk_flagged and clean.get('gardienne') and _assist_flag(clean['gardienne'], gk_digit_flags) is not None:
+            clean['gardienne'] = ''  # P1-756 : drapeau, jamais une gardienne (arrêt non crédité, jamais deviné)
+        if j2_flagged and clean.get('joueur2'):
+            assisted = _assist_flag(clean['joueur2'], j2_digit_flags)
+            if assisted is not None:  # P1-753 : drapeau, jamais une joueuse ; « oui » gardé dans la note, non crédité
+                clean['joueur2'] = ''
+                if assisted:
+                    mention = ('receveuse signalée (non notée)' if receiver_only
+                               else 'passe décisive signalée (passeuse non notée)')
+                    clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+        for key in ('joueur', 'joueur2', 'gardienne', 'nom', 'nom_gardienne', 'x', 'y', 'video_s', 'zone'):  # P1-454 / P2-455
+            # P1-453 : case « vide » écrite (« - », « — », « ? », « / », « n/a », « none », « inconnu »…) = joueuse INCONNUE.
+            # Avant, « - » / « none » devenaient une joueuse : passe décisive créditée à « none », buteuse « - » dans le
+            # tableau des joueuses, but « avec passe décisive » alors qu'aucune n'était codée.
+            if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS):
+                clean[key] = ''
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
+        # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme
+        # dans un fichier sans colonne bonnet (avant : le nom était effacé — buteuse perdue, but compté sans joueuse).
+        if not clean['joueur'] and clean['nom']:
+            clean['joueur'], clean['nom'] = clean['nom'], ''
+        if not clean['gardienne'] and clean['nom_gardienne'] and not _cap_label(clean['nom_gardienne']).isdecimal():
+            clean['gardienne'], clean['nom_gardienne'] = clean['nom_gardienne'], ''
+        if not clean['nom']:
+            clean['nom'] = split_cap_name(clean['joueur'])[1]  # P2-230 : « 7 Dupont » -> nom gardé
+        cap_g, name_g = split_cap_name(clean['nom_gardienne'])
+        if cap_g.isdecimal() and name_g:
+            # P2-770 : colonne « nom gardienne » écrite « (13) Martin » : avant, lue comme un bonnet seul (nom perdu, et un
+            # bonnet contradictoire avec la colonne gardienne écarté sans mention). Accord / contradiction : voir P2-767.
+            if not clean['gardienne']:
+                clean['gardienne'], clean['nom_gardienne'] = cap_g, name_g
+        elif _cap_label(clean['nom_gardienne']).isdecimal():
+            # deuxième colonne gardienne qui porte un bonnet, pas un nom : ancien repli (bonnet si absent ailleurs)
+            _note_cap_clash(clean, _cap_label(clean['gardienne']), _cap_label(clean['nom_gardienne']), 'gardienne')
+            clean['gardienne'] = clean['gardienne'] or clean['nom_gardienne']
+            clean['nom_gardienne'] = ''
+        if not clean['nom_gardienne']:
+            clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
+        clean['_nom_joueur2'] = split_cap_name(clean['joueur2'])[1]  # P2-237 : passeuse « Durand (4) » -> nom gardé
+        named = ' '.join(str(r.get(j2_name_raw) or '').split()) if j2_name_raw and clean['joueur2'] else ''
+        if named and not clean['_nom_joueur2'] and not named.isdecimal() and not _PLACEHOLDER.fullmatch(named):
+            clean['_nom_joueur2'] = named  # P2-757
+        elif named and _cap_label(named).isdecimal() and not split_cap_name(named)[1]:
+            _note_cap_clash(clean, _cap_label(clean['joueur2']), _cap_label(named), 'passeuse')
+        if (not _two_names(clean['nom']) and _cap_label(clean['nom']).isdecimal() and not split_cap_name(clean['nom'])[1]
+                and _cap_label(clean['joueur']).isdecimal()):
+            if _note_cap_clash(clean, _cap_label(clean['joueur']), _cap_label(clean['nom']), 'joueuse'):
+                clean['nom'] = ''
+        for key in ('joueur', 'joueur2', 'gardienne'):
+            if (_TWO_CAPS.fullmatch(clean[key] or '') and not re.fullmatch(r'\s*\d{1,2},0+\s*', clean[key])
+                    or _two_names(clean[key])):
+                # P1-758 : deux bonnets dans une case (« 7/8 », « 7, 8 », « 7 et 8 ») : avant, une joueuse « 7/8 »
+                # inventée (buteuse du tableau des joueuses, passe décisive créditée à « 8, 9 »). L'action est gardée
+                # (score juste), la case n'est attribuée à personne (jamais tranché) et la note le dit.
+                role = {'joueur': 'joueuse', 'joueur2': 'passeuse', 'gardienne': 'gardienne'}[key]
+                what = 'deux joueuses' if _two_names(clean[key]) else 'deux bonnets'  # P1-761
+                mention = f"{what} « {clean[key][:24]} » : {role} non attribuée"
+                clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+                clean[key] = ''
+                clean[{'joueur': 'nom', 'joueur2': '_nom_joueur2', 'gardienne': 'nom_gardienne'}[key]] = ''
+                if ignored is not None and mains.get(key):
+                    label = f"{mains[key].strip()[:20]} ({'2 noms' if what == 'deux joueuses' else '2 bonnets'} / case)"
+                    if label not in ignored:
+                        ignored.append(label)
+            clean[key] = _cap_label(clean[key])
+        for cap_key, name_key, role in (('joueur', 'nom', 'joueuse'), ('gardienne', 'nom_gardienne', 'gardienne'),
+                                        ('joueur2', '_nom_joueur2', 'passeuse')):
+            name = ' '.join(str(clean.get(name_key) or '').split())
+            if not name or not clean.get(cap_key):
+                continue
+            kept, mention = check_cap_name(clean[cap_key], name, role)
+            if kept != name:
+                clean[name_key] = kept
+            if mention:
+                clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+        if _cap_label(clean['nom']) == clean['joueur'] or clean['nom'] == clean['joueur']:
+            clean['nom'] = ''  # colonne « nom » qui répète le bonnet : pas un nom
+        if _cap_label(clean['nom_gardienne']) == clean['gardienne'] or clean['nom_gardienne'] == clean['gardienne']:
+            clean['nom_gardienne'] = ''
         clean['_partie'] = next((row[k] for k in PART_COLUMNS if row.get(k)), '')
+        if from_board:
+            clean['_tableau'] = True
+        clean['_score'] = next((row[k] for k in SCORE_COLUMNS if row.get(k)), '')
+        lettered = _TEAM_LETTER.fullmatch(clean['equipe'] or '')
+        # P2-765 : « Équipe A », « Team B », « Eq. A » : avant, ligne rejetée (« ni A / B ni le nom »). Un nom d'équipe
+        # saisi pour le match qui s'écrirait ainsi reste prioritaire (traduit plus bas par ``aliases``).
+        if lettered and _norm_name(clean['equipe']) not in (aliases or {}):
+            clean['equipe'] = lettered.group(1).upper()
+        if swapped is not None and not default_team and clean['equipe'].strip().upper() in ('A', 'B'):
+            clean['equipe'] = {'A': 'B', 'B': 'A'}[clean['equipe'].strip().upper()]  # P2-385 : inversion déclarée
+            pair = _SCORE.match(clean['_score'] or '')
+            if pair:
+                clean['_score'] = f'{pair.group(2)}-{pair.group(1)}'
+            swapped.append(1)
+        if aliases and not clean['equipe'].strip():  # P2-367
+            clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
+        # P2-655 : lieu de la faute lu AVANT la situation entre parenthèses (« Exclusion (Centre) » = « Exclusion - Centre »,
+        # lieu en note ; avant, « centre » / « contre-attaque » était posé comme situation de l'exclusion).
+        clean['type'] = _type_without_brackets(clean['type'])
+        clean['type'], place = _exclusion_place(clean['type'])
+        clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
+        if place:  # P2-651 : « Centre Exclusion », « Exclusion - Centre », « Field Exclusion » (catégories World Aquatics)
+            clean['note'] = (place + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        type_cell, issue_cell = clean['type'], clean['issue']
+        cell_conflicts = []
+        clean['type'], clean['issue'], clean['situation'] = _type_with_issue(  # P2-362 / P2-364
+            clean['type'], clean['issue'], clean['situation'], conflicts=cell_conflicts)
+        if (not str(issue_cell or '').strip() and clean['issue'] and clean['type'] != type_cell
+                and _vocab(clean['type'], TYPE_SYNONYMS) == 'perte'):
+            clean['_raison_case_type'] = True  # P2-650 : raison de la perte lue dans la case type (« Turnover - Steal »)
+        raw_type, raw_issue = clean['type'].strip(), clean['issue'].strip()
+        clean['_issue_brute'] = raw_issue  # P2-477 : raison écrite (« mauvaise passe ») reprise telle quelle en note
         clean['type'] = _vocab(clean['type'], TYPE_SYNONYMS)
         clean['issue'] = _vocab(clean['issue'], ISSUE_SYNONYMS)
         clean['situation'] = _vocab(clean['situation'], SITUATION_SYNONYMS)
+        if clean['situation'] in _AMBIGUOUS_SITUATIONS and not clean.get('_erreur'):  # P2-777 : jamais devinée
+            clean['_erreur'] = (f"situation {_AMBIGUOUS_SITUATIONS[clean['situation']]} jamais devinée — écrire la "
+                                "situation en toutes lettres (superiorite, inferiorite, penalty…) puis réimporter")
+        if clean['type'] == 'perte':  # P2-661 : raison « 30 s » d'une perte toujours lue comme fin_30s
+            clean['issue'] = _turnover_shot_clock(type_cell, clean['issue'])
+            if clean['issue'] in TURNOVER_DIRECTION_WORDS and not clean.get('_erreur'):  # P1-736
+                clean['_erreur'] = (f"perte « {raw_issue or clean['issue']} » : ballon perdu par l'équipe de la ligne ou "
+                                    "récupéré par elle ? — coder « perte » sur l'équipe qui perd le ballon, ou "
+                                    "« interception » sur celle qui le récupère")
+        _binary_issue_variants(clean)  # P2-737
+        type_key = _norm_name(raw_type).rstrip('!. ').replace(' ', '_')
+        if clean['type'] == 'exclusion' and not clean.get('_erreur'):  # P1-743 : nature dite par la case type
+            if type_key in EXCLUSION_PLUS_PENALTY_TYPES:
+                clean['_plus_penalty'] = True
+            elif type_key in EXCLUSION_DEFINITIVE_TYPES:
+                _note_head(clean, 'exclusion définitive')
+        if (clean['type'] in ('faute', 'exclusion') and clean['situation'] == 'penalty' and not clean.get('_plus_penalty')
+                and not clean.get('_erreur')):
+            # P1-746 : faute / exclusion en situation « penalty » (étiquettes JSON « Exclusion, Penalty », colonne
+            # situation) : avant, comptée comme simple faute / exclusion, le penalty perdu sans le dire. Même ambiguïté
+            # que l'issue « Penalty » (P1-743) : refusée avec la raison.
+            clean['_erreur'] = ("exclusion en situation « penalty » : exclusion ET penalty concédé, ou penalty concédé à "
+                                "la place ? — coder « exclusion + penalty » (ou deux lignes), ou le type penalty_concede "
+                                "seul" if clean['type'] == 'exclusion' else
+                                "faute en situation « penalty » : penalty concédé, ou faute ordinaire ? — coder le type "
+                                "penalty_concede, ou la faute sans situation penalty")
+        if raw_type and not clean['type'] and not _PLACEHOLDER.fullmatch(raw_type) and not clean.get('_erreur'):
+            # P3-405 : type écrit en symbole / émoji (« ⚽ », « ✓ ») : avant « type inconnu '' » (valeur effacée du message).
+            clean['_erreur'] = (f"type illisible « {raw_type[:20]} » (symbole : écrire l'action en toutes lettres, "
+                                "ex. tir, exclusion, perte)")
+        goal_shot = _goal_as_shot_type(clean['type'])
+        if goal_shot and clean['issue'] in ('', 'but'):  # P2-402 : « But de loin » = « Tir de loin » + issue but
+            clean['type'], clean['issue'] = goal_shot, 'but'
+        if clean['type'] in ('tir', *SITUATION_SHOT_TYPES, *PENALTY_SHOT_TYPES, *FAILED_PENALTY_TYPES, *FAILED_SHOT_TYPES):
+            # P2-240 (technique de tir exclue : « Lob » + « Réussi » reste refusé, décision P2-188)
+            clean['issue'] = _qualified_shot_issue(clean['issue'])
+            if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-365
+                clean['issue'], clean['situation'] = _issue_with_situation(clean['issue'], clean['situation'])
+            if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-366
+                _issue_with_cap(clean)
+            if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-373 / P2-374
+                _issue_with_blocker_or_technique(clean)
+        if clean['type'] == 'faute' and clean['issue']:
+            _foul_kind_from_issue(clean)
+        if clean['type'] in FAILED_PENALTY_TYPES and clean['situation'] in ('', 'penalty'):
+            # P2-187 : « Penalty raté / manqué » : arrêté, hors cadre, contré ou poteau ? L'issue de la ligne le dit, sinon refus.
+            if clean['issue'] in SHOT_ISSUES - {'but'}:
+                clean['type'], clean['situation'] = 'tir', 'penalty'
+            else:
+                clean['_erreur'] = ("penalty raté : arrêté, hors cadre ou poteau ? — préciser l'issue (attendu : arret, "
+                                    "hors_cadre, contre, poteau)")
+        if clean['type'] in FAILED_SHOT_TYPES:  # P2-396
+            if clean['issue'] in SHOT_ISSUES - {'but'}:
+                clean['type'] = 'tir'
+            else:
+                clean['_erreur'] = ("tir raté : arrêté, hors cadre, contré ou poteau ? — préciser l'issue (attendu : "
+                                    "arret, hors_cadre, contre, poteau)")
+        if clean['type'] in SITUATION_SHOT_TYPES:
+            sit = SITUATION_SHOT_TYPES[clean['type']]
+            label = clean['type'].replace('_', ' ')
+            if clean['situation'] not in ('', sit):
+                clean['_erreur'] = (f"« {label} » ({sit}) contredit la situation « {clean['situation']} » — à corriger")
+            elif clean['issue'] in SHOT_ISSUES:
+                clean['type'], clean['situation'] = 'tir', sit
+            else:
+                got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+                if clean['type'] in SITUATION_ONLY_TYPES:
+                    clean['_erreur'] = (f"« {label} » {got} : situation de jeu sans action — coder le tir (issue : arret, "
+                                        "but, contre, hors_cadre, poteau) ou l'action (perte, possession…) avec cette "
+                                        "situation")
+                else:
+                    clean['_erreur'] = (f"« {label} » {got} — préciser l'issue du tir (attendu : arret, but, contre, "
+                                        "hors_cadre, poteau)")
+        if clean['type'] in SHOT_TECHNIQUE_TYPES:
+            technique = SHOT_TECHNIQUE_TYPES[clean['type']]
+            if clean['issue'] in SHOT_ISSUES:
+                clean['type'] = 'tir'
+                if technique not in (clean['note'] or ''):
+                    clean['note'] = (technique + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+            else:
+                got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+                clean['_erreur'] = (f"tir ({technique}) {got} — préciser l'issue du tir (attendu : arret, but, contre, "
+                                    "hors_cadre, poteau)")
+        if clean['type'] in SHOT_ZONE_TYPES:
+            zone = SHOT_ZONE_TYPES[clean['type']]
+            declared = ' '.join(str(clean.get('zone') or '').split())
+            if declared and _norm_name(declared) != _norm_name(zone):
+                clean['_erreur'] = (f"tir ({zone}) contredit la zone « {declared[:40]} » — à corriger")
+            elif clean['issue'] in SHOT_ISSUES:
+                clean['type'], clean['zone'] = 'tir', declared or zone
+            else:
+                got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+                clean['_erreur'] = (f"tir ({zone}) {got} — préciser l'issue du tir (attendu : arret, but, contre, "
+                                    "hors_cadre, poteau)")
+        if clean['type'] in ON_TARGET_TYPES:
+            if clean['issue'] in ('but', 'arret'):
+                clean['type'] = 'tir'
+            else:
+                got = f"issue « {clean['issue']} » non cadrée" if clean['issue'] else 'sans issue'
+                clean['_erreur'] = (f"tir cadré {got} : but ou arrêt ? — préciser l'issue (attendu : but ou arret)")
+        if clean['type'] in COMPOSITE_TYPES:
+            c_type, c_issue, c_sit = COMPOSITE_TYPES[clean['type']]
+            if clean['issue'] in ('', c_issue) and (not c_sit or clean['situation'] in ('', c_sit)):
+                clean['type'], clean['issue'] = c_type, c_issue
+                clean['situation'] = clean['situation'] or c_sit
+            elif clean['issue'] not in ('', c_issue):  # P2-678 : « Tir - Hors cadre » + « Arrêt » : motif du refus
+                cell_conflicts.append(('issue', c_issue, clean['issue']))
+            else:
+                cell_conflicts.append(('situation', c_sit, clean['situation']))
+        # P2-403 : sur un tir de PENALTY, seule la gardienne défend (règlement : aucune défenseuse entre la tireuse et le
+        # but) : « sauvé », « stoppé », « repoussé » n'y ont qu'un sens, l'arrêt. Ailleurs, toujours refusés (contré ?).
+        if (_qualified_shot_issue(clean['issue']) in PENALTY_KEEPER_ONLY_ISSUES
+                and ((clean['type'] in PENALTY_SHOT_TYPES and clean['situation'] in ('', 'penalty'))
+                     or (clean['type'] == 'tir' and clean['situation'] == 'penalty'))):
+            clean['issue'] = 'arret'
+        # P2-88 : « Penalty » + issue de tir (« Goal », « Saved », « Missed ») = tir de penalty. Sans issue de tir, le mot
+        # reste ambigu (penalty concédé ? obtenu ?) : rejeté et listé, jamais deviné.
+        if (clean['type'] in PENALTY_SHOT_TYPES and clean['issue'] in SHOT_ISSUES
+                and clean['situation'] in ('', 'penalty')):
+            clean['type'], clean['situation'] = 'tir', 'penalty'
+        elif clean['type'] in PENALTY_SHOT_TYPES and clean['issue'] in (
+                COMMITTED_ISSUES | DRAWN_ISSUES | {'penalty_obtenu'}) and not clean['joueur2']:
+            # P2-130 : « Penalty » + « Concédé / Committed » = penalty concédé par l'équipe de la ligne ; + « Obtenu /
+            # Drawn / Won » = penalty obtenu (faute de l'autre équipe, traduite plus bas comme P1-139). Sans ambiguïté.
+            clean['type'] = 'penalty_concede'
+        elif clean['type'] in PENALTY_SHOT_TYPES and _qualified_shot_issue(clean['issue']) in AMBIGUOUS_SHOT_ISSUES:
+            # P2-372 : « Penalty » / « Tir 5m » + « Raté », « Cadré »… : l'issue ne qualifie qu'un tir, c'est donc un tir
+            # de penalty (pas la faute concédée / obtenue) dont l'issue reste ambiguë -> refus avec CETTE raison.
+            issue = _qualified_shot_issue(clean['issue'])
+            clean['_erreur'] = (f"tir de penalty, issue « {issue} » ambiguë ({AMBIGUOUS_SHOT_ISSUES[issue]}) — préciser "
+                                "l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
+        elif clean['type'] in PENALTY_SHOT_TYPES:
+            # P2-130 : avant « type inconnu 'penalty' » alors que le mot est connu : dire pourquoi il est refusé.
+            got = f"issue « {clean['issue']} »" if clean['issue'] else 'sans issue'
+            clean['_erreur'] = (f"« penalty » {got} : tir de penalty, penalty concédé ou obtenu ? — préciser l'issue du "
+                                "tir (attendu : arret, but, contre, hors_cadre, poteau), ou « concede » / « obtenu » pour "
+                                "la faute")
+            # P2-290 : sans issue, le tir de penalty codé au MÊME instant dans les fichiers importés peut trancher
+            # (voir ``_resolve_bare_penalties``) ; sinon la ligne reste rejetée avec ce motif.
+            clean['_penalty_nu'] = not clean['issue'] and not clean['joueur2']
+        technique = next((row[k] for k in TECHNIQUE_COLUMNS if row.get(k)), '')[:40]
+        if clean['type'] == 'tir' and technique and _norm_name(technique) not in _norm_name(clean['note']):
+            clean['note'] = (technique + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        if clean['type'] == 'tir' and not clean.get('_erreur'):
+            clean['issue'] = _qualified_shot_issue(clean['issue'])
+            if clean['issue'] in AMBIGUOUS_SHOT_ISSUES:
+                # P2-130 : « Raté », « Cadré », « Off »… : arrêté ou hors cadre ? but ou arrêt ? jamais deviné, dit clairement.
+                clean['_erreur'] = (f"issue de tir « {clean['issue']} » ambiguë ({AMBIGUOUS_SHOT_ISSUES[clean['issue']]}) — "
+                                    "préciser l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
+            elif clean['issue'] in _BINARY_SHOT_ISSUES:
+                # P2-776 : colonne issue en oui / non, 1 / 0 (« marqué ? ») : avant « issue de tir inconnue '0' ».
+                clean['_erreur'] = (f"issue de tir « {raw_issue[:20]} » ({_BINARY_SHOT_ISSUES[clean['issue']]}) — "
+                                    "préciser l'issue (attendu : arret, but, contre, hors_cadre, poteau)")
+            elif not clean['issue'] and raw_issue and not _PLACEHOLDER.fullmatch(raw_issue):
+                # P3-405 : issue en symbole (« ✓ », « ✗ ») : avant « issue du tir manquante » alors qu'elle est écrite ;
+                # jamais traduite (un ✓ peut vouloir dire but ou tir cadré selon la feuille).
+                clean['_erreur'] = (f"issue du tir illisible « {raw_issue[:20]} » (symbole : écrire l'issue en toutes "
+                                    "lettres — attendu : arret, but, contre, hors_cadre, poteau)")
+            elif not clean['issue']:
+                clean['_erreur'] = "issue du tir manquante (attendu : arret, but, contre, hors_cadre, poteau)"
+        elif (clean['type'] in ('sprint', 'possession') and not clean.get('_erreur') and raw_issue
+              and not _PLACEHOLDER.fullmatch(raw_issue) and not _norm_name(raw_issue)):
+            # P1-450 : issue en symbole (« ✗ », « ❌ », « ✓ ») sur un sprint / une possession : vidée sans le dire, un sprint
+            # PERDU (« ✗ ») était compté GAGNÉ par l'équipe de la ligne. Jamais traduite (comme le tir, P3-405).
+            attendu = ("issue vide ou « gagne » sur la ligne de l'équipe qui GAGNE, « perdu » sur celle qui perd"
+                       if clean['type'] == 'sprint' else 'attendu : ' + ', '.join(sorted(POSSESSION_ISSUES)))
+            quoi = 'du sprint' if clean['type'] == 'sprint' else 'de la possession'
+            clean['_erreur'] = (f"issue {quoi} illisible « {raw_issue[:20]} » (symbole : écrire l'issue en "
+                                f"toutes lettres — {attendu})")
+        clean['periode'] = _period_label(clean['periode'])
+        # Lacune P2-144 : chrono ET temps écoulé en colonnes (JSON aux clés variables selon l'action) : une ligne sans
+        # chrono prend son temps écoulé (avant : « chrono invalide ») ; une ligne qui porte les deux garde le chrono.
+        if elapsed_only or ('_ecoule' in fields and not clean['chrono'] and row.get('_ecoule')):
+            clean['_ecoule'] = _clock_label(row.get('_ecoule', ''))
+        clean['chrono'] = _clock_label(clean['chrono'])
+        # « 7.30 » / « 7,30 » : m.ss ou minutes décimales ? Lu avant comme 7,3 secondes restantes sans le dire (P2-47).
+        clean['_chrono_ambigu'] = bool(re.match(r'^\d{1,2}[.,]\d{2}$', clean['chrono']))
         if _norm_name(clean['periode']).replace(' ', '_') in SHOOTOUT_PERIODS:
             clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
             clean['chrono'] = clean['chrono'] or '0:00'  # pas de chrono pendant la séance
+        elif clean['situation'] == SHOOTOUT and clean['periode'] == SHOOTOUT_PERIOD_NUMBER:
+            # P1-264 : séance écrite « 9 » + situation tirs_au_but (export de l'application) : même règle, pas de chrono.
+            clean['chrono'] = clean['chrono'] or '0:00'
+        if clean['type'] == 'but' and clean['issue'] not in ('', 'but'):
+            # P2-100 : « Goal » + situation écrite dans la colonne issue (« Penalty », « Man up », « 6x5 »…) = but dans cette
+            # situation, seulement si la colonne situation est vide ou dit la même chose (sinon ligne rejetée et listée).
+            sit = _vocab(clean['issue'], SITUATION_SYNONYMS)
+            sit = {'pp': 'superiorite', 'ca': 'contre_attaque', 'pen': 'penalty'}.get(sit, sit)
+            if sit in SITUATIONS and clean['situation'] in ('', sit):
+                clean['issue'], clean['situation'] = '', sit
         if clean['type'] == 'but' and clean['issue'] in ('', 'but'):
             clean['type'], clean['issue'] = 'tir', 'but'  # « but » codé comme type = tir réussi
+        elif clean['type'] == 'but' and not clean.get('_erreur'):
+            # P2-148 : « Goal » + issue contradictoire (« Saved », « Missed »…) ou inconnue : avant « type inconnu 'but' »
+            # (trompeur : le type est connu). Jamais tranché : un but arrêté n'existe pas, la ligne reste rejetée.
+            issue = clean['issue']
+            clean['_erreur'] = (f"but codé avec l'issue de tir « {issue} » contradictoire — coder soit un tir d'issue "
+                                f"{issue}, soit un but sans issue" if issue in SHOT_ISSUES else
+                                f"but codé avec l'issue « {issue} » inconnue — un but n'a pas d'issue (la situation va "
+                                f"dans la colonne situation)")
         if aliases and clean['equipe'].upper() not in ('A', 'B'):
-            clean['equipe'] = aliases.get(_norm_name(clean['equipe']), clean['equipe'])
+            clean['equipe'] = (aliases.get(_norm_name(clean['equipe']))
+                               or short_team_name(clean['equipe'], aliases) or clean['equipe'])
+        if (clean['type'] in EARNED_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['joueur2']
+                and not clean['issue']):
+            clean['type'] = EARNED_TYPES[clean['type']]
+            clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+            clean['joueur'], clean['joueur2'] = '', clean['joueur']
+            clean['_nom_role'] = 'joueur2_adverse'
+            clean['_obtenue'] = True
+        if clean['type'] == 'sprint' and clean['issue'] in _SPRINT_LETTER_ISSUES:
+            # P2-782 : sprint codé « W / L » (won / lost) ou « G / P » (gagné / perdu) : avant, refus « coder l'équipe qui
+            # GAGNE ». Pour un sprint, chaque lettre n'a qu'une lecture (seulement sur le type sprint).
+            clean['issue'] = _SPRINT_LETTER_ISSUES[clean['issue']]
+        # P2-132 : « Sprint » + issue « Lost / Perdu » = sprint perdu par l'équipe de la ligne (avant : rejeté).
+        lost_sprint = clean['type'] == 'sprint' and clean['issue'] == 'perdu'
+        if (clean['type'] in SPRINT_LOST_TYPES and not clean['issue'] or lost_sprint) and clean['equipe'].upper() in ('A', 'B'):
+            clean['issue'] = ''
+            clean['type'] = 'sprint'
+            clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+            clean['note'] = ('sprint perdu par ' + (clean['joueur'] or 'adverse') + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+            clean['joueur'] = ''
+            clean['_nom_role'] = ''
+            clean['_sprint_perdu'] = True
+        if clean['type'] in FOUL_TYPES and clean['equipe'].upper() in ('A', 'B'):
+            if clean['issue'] in COMMITTED_ISSUES:
+                clean['issue'] = ''
+            elif clean['issue'] in DRAWN_ISSUES | DRAWN_ISSUE_BY_TYPE[clean['type']]:
+                if clean['joueur2']:
+                    clean['_erreur'] = (f"{clean['type']} d'issue « {clean['issue']} » (obtenue) avec une provocatrice "
+                                        f"({clean['joueur2']}) : impossible de savoir quelle équipe est fautive — coder la "
+                                        f"faute sur l'équipe FAUTIVE, provocatrice en joueur2, issue vide")
+                else:
+                    clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+                    clean['joueur'], clean['joueur2'], clean['issue'] = '', clean['joueur'], ''
+                    clean['_nom_role'] = 'joueur2_adverse'
+                    clean['_obtenue'] = True
+        keeper_issue = ('arret' if clean['type'] in SAVE_TYPES else 'but' if clean['type'] in GOAL_AGAINST_TYPES else None)
+        if (keeper_issue and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', keeper_issue)
+                and not clean['joueur2'] and not clean['gardienne']):
+            clean['type'], clean['issue'] = 'tir', keeper_issue
+            clean['equipe'] = 'B' if clean['equipe'].upper() == 'A' else 'A'
+            clean['joueur'], clean['gardienne'] = '', clean['joueur']
+            clean['_nom_role'] = 'gardienne_adverse'
+            clean['_arret_gardienne'] = True
+            if clean['situation'] in ('superiorite', 'inferiorite'):
+                what = 'arrêt' if keeper_issue == 'arret' else 'but encaissé'
+                shot = 'le tir arrêté' if keeper_issue == 'arret' else 'le but'
+                clean['_erreur'] = (f"{what} codé avec une situation de supériorité / infériorité : impossible de savoir si "
+                                    f"elle est vue de la gardienne ou de la tireuse — coder {shot} de l'équipe "
+                                    f"tireuse (type tir, issue {keeper_issue}, gardienne) avec sa situation")
+        if _norm_name(clean.get('gardienne')) in _KEEPER_ROLE_WORDS:
+            # P2-779 : « GK » / « Goalie » / « Gardienne » écrit à la place du bonnet de la gardienne : avant, une gardienne
+            # nommée « GK » apparaissait à part de la gardienne 1 (deux gardiennes pour un même poste). Rôle, pas une
+            # identité : gardienne non notée (arrêt compté à l'équipe), mention gardée en note, jamais devinée.
+            role = clean['gardienne'].strip()[:20]
+            clean['gardienne'] = ''
+            clean['note'] = (f"gardienne non identifiée (« {role} » écrit au lieu du bonnet)"
+                             + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+        if clean['type'] in UNCOUNTED_TYPES:
+            clean['_erreur'] = UNCOUNTED_TYPES[clean['type']]
+        if clean['type'] in EWS_TYPES and not clean['issue']:
+            clean['type'] = 'exclusion'
+            clean['note'] = ('exclusion avec remplacement' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        if clean['type'] == 'exclusion' and re.fullmatch(r'20_?(?:s|sec|secs|seconds|secondes)?', clean['issue']):
+            clean['issue'] = ''  # P2-131 : « 20s » dans la colonne issue = durée réglementaire, pas une issue
+        if clean['type'] in OFFENSIVE_FOUL_TYPES and not clean['issue']:
+            extra = f" (provoquée par {clean['joueur2']})" if clean['joueur2'] else ''
+            clean['type'], clean['joueur2'] = 'perte', ''
+            clean['note'] = ('faute offensive' + extra + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        elif clean['type'] in OFFENSIVE_EXCLUSION_TYPES and not clean['issue']:
+            clean['type'] = 'exclusion'
+            clean['note'] = ('exclusion offensive' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+        if cell_conflicts and clean['type'] not in TYPE_LABEL and not clean.get('_erreur'):
+            # P2-678 : « Tir - Hors cadre » + issue « Arrêt », « Tir 6c5 - But » + « Hors cadre », « Shot - Goal - Counter »
+            # + situation « 6c5 » : avant « type inconnu », alors que la ligne est lisible mais contradictoire. Refus motivé,
+            # jamais tranché (seulement si le type reste inconnu à la fin de la lecture).
+            kind, in_cell, in_column = cell_conflicts[0]
+            clean['_erreur'] = (f"case type « {type_cell.strip()[:40]} » ({kind} {in_cell}) contredit la colonne {kind} "
+                                f"« {in_column} » — à corriger")
+        if clean.get('_erreur_colonnes'):
+            clean['_erreur'] = clean.pop('_erreur_colonnes')  # P2-150 : prime sur les autres motifs (cause première)
+        if clean.pop('_plus_penalty', False) and clean['type'] == 'exclusion' and not clean.get('_erreur'):
+            out.append((n, clean))  # P1-743 : « Exclusion + penalty » : les deux fautes comptées
+            clean = dict(clean, type='penalty_concede')
+        if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
+            note = ('brutalité' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+            clean['type'], clean['note'] = 'exclusion', note
+            out.append((n, clean))
+            clean = dict(clean, type='penalty_concede')
         out.append((n, clean))
-    return out
+    return _merge_assists(_merge_saves(out))
 
 
-def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None):
+_TYPE_WITH_SITUATION = re.compile(r'^(.+?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]\s*$')
+_TYPE_WITH_COUNTS = re.compile(r'^([A-Za-zÀ-ÿ][^\d]*?)[\s_-]+(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)\s*$', re.I)
+# P2-402 : effectifs écrits AVANT le type (« 6v5 Goal », « 6x5 Shot », « 5v6 Goal ») : boutons d'applis anglophones.
+_COUNTS_THEN_TYPE = re.compile(r'^(\d\s*(?:x|v|vs|c|on|contre|against)\s*\d)[\s_-]+([A-Za-zÀ-ÿ][^\d]*?)\s*$', re.I)
+
+
+_KEEPER_TYPE_DASH_SITUATION = re.compile(r'^(.+?)\s+[-–—]\s+([^-–—]+?)\s*$')
+_TYPE_CONNECTOR_END = re.compile(r'[\s_-]+(?:à|a|en|in|at|during|pendant)$', re.I)
+_TYPE_CONNECTOR_START = re.compile(r'^(?:à|a|en|in|at|during|pendant)\s+', re.I)
+_TYPE_ISSUE_SEPARATORS = re.compile(r'[:/|>()\[\].–—]+')
+
+
+def _known_type_word(key):
+    """Type déjà compris tel quel (vocabulaire de l'appli ou mots reconnus des exports) : jamais redécoupé."""
+    from analytics.events import TYPE_LABEL
+    return key in TYPE_LABEL or any(key in words for words in (
+        COMPOSITE_TYPES, SITUATION_SHOT_TYPES, SHOT_TECHNIQUE_TYPES, SHOT_ZONE_TYPES, ON_TARGET_TYPES, FAILED_PENALTY_TYPES,
+        FAILED_SHOT_TYPES, PENALTY_SHOT_TYPES, UNCOUNTED_TYPES, SAVE_TYPES, GOAL_AGAINST_TYPES, ASSIST_TYPES, EWS_TYPES, EARNED_TYPES,
+        BRUTALITY_TYPES, OFFENSIVE_FOUL_TYPES, OFFENSIVE_EXCLUSION_TYPES, SPRINT_LOST_TYPES))
+
+
+_SHOOTOUT_TYPE_WORDS = {'shootout', 'shoot_out', 'penalty_shootout', 'penalty_shoot_out', 'pso', 'tirs_au_but',
+                        'tir_au_but', 'tab'}
+# P2-672 : mots qui ne font que redire « perte » après le type (« de balle », « of possession », « di palla »).
+_TURNOVER_BALL_WORDS = {'balle', 'ballon', 'ball', 'balon', 'palla', 'pelota', 'posesion', 'possession', 'possesso'}
+_TYPE_LINK_WORDS = {'en', 'in', 'de', 'di', 'del', 'della', 'al', 'au', 'on', 'sur', 'par', 'from', 'im', 'su', 'da',
+                   'dal', 'with', 'con', 'avec', 'the', 'le', 'la', 'el', 'il', 'alla', 'allo'}  # P2-668 : « Tiro alla traversa »
+
+
+def _zone_after_shot(head, rest, row_issue):
+    """P2-656 : ZONE du tir écrite après le tir / le but (« Goal - Outside », « Shot - Outside - Saved », « Goal -
+    Perimeter », « Shot (Wing) - Missed ») -> tir de zone (« Outside Shot ») + issue. Seulement une zone déjà connue
+    (SHOT_ZONE_TYPES, forme « <zone> shot ») suivie d'une issue de tir connue (ou rien pour un but) ; issue
+    contradictoire avec la colonne = None (rien n'est réécrit). Sinon None."""
+    for n in range(len(rest), 0, -1):
+        words = rest[:n]
+        zone = '_'.join(words) + ('' if words[-1] == 'shot' else '_shot')
+        # P2-659 : technique aussi (« Goal - Lob », « Shot - Skip - Saved », « Goal - Backhand »)
+        if zone not in SHOT_ZONE_TYPES and zone not in SHOT_TECHNIQUE_TYPES:
+            continue
+        tail = [t for t in rest[n:] if t not in _TYPE_LINK_WORDS]
+        found = ''
+        if tail:
+            found = next((f for f, sit in _issue_situation_words(tail) if f and not sit), '')
+            if not found:
+                return None
+        if head == 'but':
+            if found not in ('', 'but'):
+                return None
+            found = 'but'
+        if found and row_issue and row_issue != found:
+            return None
+        if not found and row_issue and row_issue not in SHOT_ISSUES:
+            return None
+        return zone, found or row_issue  # sans issue : refus « tir (extérieur) sans issue » de la validation
+    return None
+
+
+# P2-661 : dépassement des 30 s écrit dans la case type ou comme raison de la perte (« Turnover - 30s », « Perte (30 s) »,
+# « Pérdida - 30 segundos », « Shot clock violation », « 30 secondes ») : avant, la raison était lue comme fin_30s pour
+# certaines écritures (« Turnover (30s) »), gardée en note pour d'autres, perdue pour d'autres encore (« Turnover - 30s »).
+_SHOT_CLOCK_RE = re.compile(r'(?:^|_)(?:30_?(?:s|sec|secs|seconds?|secondes?|segundos?|secondi|sekunden)|shot_?clock'
+                            r'|possession_?time|temps_de_possession|fin_des_30_?s|fin_30_?s)(?:_|$)')
+
+
+def _turnover_shot_clock(type_cell, issue):
+    """Issue d'une PERTE : fin_30s quand la raison (issue) ou, issue vide, la case type ne parle que des 30 s ; sinon
+    l'issue est rendue telle quelle (une autre raison écrite n'est jamais remplacée)."""
+    issue = str(issue or '')
+    if issue == 'fin_30s':
+        return issue
+    norm = lambda v: _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', str(v or ''))).replace(' ', '_')
+    if issue.strip() and _SHOT_CLOCK_RE.search(norm(issue)):
+        return 'fin_30s'
+    if norm(issue) in ('', 'violation', 'violations', 'expired', 'expiry', 'violacion', 'violazione') and \
+            _SHOT_CLOCK_RE.search(norm(type_cell)):
+        return 'fin_30s'  # « 30 sec violation » : « violation » redit le dépassement
+    return issue
+
+
+def _type_with_issue(type_value, issue, situation='', conflicts=None):
+    """P2-362 : tir et issue écrits dans la MÊME case de type (« Shot - Goal », « Shot (Goal) », « Tir : arrêt »,
+    « Shot / Saved », « Penalty - Missed ») -> type + issue, seulement si la 1ʳᵉ partie est un tir (ou un penalty) et la
+    seconde une issue de tir connue, et si la colonne issue est vide ou dit la même chose. Sinon rien n'est réécrit (la
+    ligne garde son type et la validation la rejette, listée).
+
+    P2-364 : la case peut aussi dire la SITUATION (« Shot - Man up » + issue « Goal », « Shot - Goal - Counter »,
+    « Tir / 6c5 / but ») ; colonne situation vide ou identique, sinon rien n'est réécrit."""
+    raw = str(type_value or '')
+    if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
+        return type_value, issue, situation
+    tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).replace(' ', '_').split('_')
+    row_issue = _issue_head(issue) if issue else ''
+    row_sit = _vocab(situation, SITUATION_SYNONYMS) if situation else ''
+    for cut in range(1, len(tokens)):
+        head = _vocab('_'.join(tokens[:cut]), TYPE_SYNONYMS)
+        if head == 'perte' and cut < len(tokens) and not str(issue or '').strip():
+            # P2-646 : perte et sa RAISON dans la même case (« Turnover - Bad Pass », « Perte (mauvaise passe) ») ->
+            # perte + issue (raison gardée en note, P2-477, ou issue reconnue comme fin_30s). Une situation seule après
+            # la perte n'est pas une raison : rien n'est réécrit.
+            rest_words = [t for t in tokens[cut:] if t]
+            # P2-672 : « Perte de balle (mauvaise passe) », « Pérdida de balón », « Perdita di palla » : le complément
+            # « de balle / de posesión » redit l'action, ce n'est pas la raison (avant : note « raison : de balon »).
+            # Le mot « balle » n'est retiré qu'après « de / of / di » ou seul (« Perte - Balle tenue » garde sa raison).
+            filler = 0
+            while filler < len(rest_words) and rest_words[filler] in _TYPE_LINK_WORDS | {'du', 'of'}:
+                filler += 1
+            if filler < len(rest_words) and rest_words[filler] in _TURNOVER_BALL_WORDS and \
+                    (filler or len(rest_words) == 1):
+                rest_words = rest_words[filler + 1:]
+            if not rest_words:
+                return head, '', situation
+            if rest_words and not (_vocab('_'.join(rest_words), SITUATION_SYNONYMS) in SITUATIONS):
+                return head, ' '.join(rest_words), situation
+            continue
+        if head in _SHOOTOUT_TYPE_WORDS:
+            # P1-647 : « Shootout Goal », « PSO Missed », « Tir au but arrêté » = tir de la séance + issue ; la situation
+            # tirs_au_but n'est acceptée qu'avec la période TAB (sinon ligne rejetée par load_events, jamais déplacée).
+            rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
+            found = next((f for f, sit in _issue_situation_words(rest) if f and not sit), '')
+            if found and (not row_issue or row_issue == found) and row_sit in ('', SHOOTOUT):
+                return 'tir', found, SHOOTOUT
+            continue
+        technique_head = head in SHOT_TECHNIQUE_TYPES or head in SHOT_ZONE_TYPES
+        if (head in SITUATION_SHOT_TYPES and head not in PENALTY_SHOT_TYPES) or technique_head:
+            # P2-646 : tir QUALIFIÉ par sa situation et son issue dans la même case (feuilles de match World Aquatics :
+            # « Action Shot Missed », « Centre Shot Saved », « Extra Player Shot - Blocked ») -> type qualifié + issue ;
+            # la situation est ensuite posée (et sa contradiction refusée) par la règle P2-189. Issue de tir obligatoire.
+            rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
+            sit_of_head = SITUATION_SHOT_TYPES.get(head, '')  # technique / poste (« Backhand Shot Saved ») : issue seule
+            for found, sit in _issue_situation_words(rest):
+                if not found or sit not in ('', sit_of_head):
+                    continue
+                if row_issue and row_issue != found:
+                    if conflicts is not None:
+                        conflicts.append(('issue', found, row_issue))  # P2-678 : motif du refus
+                    return type_value, issue, situation  # contradiction : jamais tranchée
+                return head, found, situation
+            ambiguous = _vocab('_'.join(rest), ISSUE_SYNONYMS) if rest else ''
+            if ambiguous in _FAILED_SHOT_WORDS and row_issue:
+                # P2-676 : « Tir (revers) - Raté » + issue : issue non-but = tir de revers avec cette issue (comme P2-667) ;
+                # « But » (contradiction) ou issue ambiguë = refus « tir raté : … préciser l'issue » (avant « type
+                # inconnu »), comme « Tir - Raté » + « But » (P2-396). Jamais tranché.
+                if row_issue in SHOT_ISSUES - {'but'}:
+                    return head, issue, situation
+                return 'tir_rate', issue, situation
+            if ambiguous in AMBIGUOUS_SHOT_ISSUES and not row_issue:
+                # P2-664 : « Tir (revers) - Raté », « Tir de revers raté » : avant « type inconnu », alors que « Tir -
+                # Raté » et « Tir (revers) » + issue « Raté » sont refusés AVEC la raison (arrêté ou hors cadre ?). L'issue
+                # ambiguë est rendue à sa colonne : la ligne reste refusée, motif dit (jamais devinée).
+                return head, ambiguous, situation
+            continue
+        if head != 'tir' and head != 'but' and head not in PENALTY_SHOT_TYPES:
+            continue
+        zoned = _zone_after_shot(head, [t for t in tokens[cut:] if t], row_issue)
+        if zoned is not None:
+            return zoned[0], zoned[1], situation
+        # P2-368 : mots de liaison entre les parties (« Gol en superioridad », « Tiro al palo », « Rete in superiorità »).
+        rest = [t for t in tokens[cut:] if t not in _TYPE_LINK_WORDS]
+        for found, sit in _issue_situation_words(rest):
+            if head == 'but':  # « Goal - Counter » : but + situation seulement (une autre issue serait contradictoire)
+                if found not in ('', 'but') or not sit:
+                    continue
+                head, found = 'tir', 'but'
+            if (found and row_issue and row_issue != found) or (sit and row_sit and row_sit != sit):
+                if conflicts is not None:  # P2-678 : motif du refus (avant : « type inconnu »)
+                    conflicts.append(('issue', found, row_issue) if found and row_issue and row_issue != found
+                                     else ('situation', sit, row_sit))
+                return type_value, issue, situation  # contradiction : jamais tranchée
+            if not (found or row_issue in SHOT_ISSUES):
+                continue  # situation seule sans issue de tir : rien n'est deviné
+            return head, found or issue, sit or situation
+        if head == 'tir' and rest:
+            # P2-666 : « Shot - Missed or saved », « Tir 6c5 - Raté », « Tir - Raté - CA » : avant « type inconnu ». Issue
+            # ambiguë (seule ou avec une situation connue) rendue à sa colonne : refusée ensuite AVEC la raison.
+            for amb_words, sit_words in [(rest, [])] + [(rest[c:], rest[:c]) for c in range(1, len(rest))] + \
+                    [(rest[:c], rest[c:]) for c in range(1, len(rest))]:
+                amb = _vocab('_'.join(amb_words), ISSUE_SYNONYMS)
+                sit = _vocab('_'.join(sit_words), SITUATION_SYNONYMS) if sit_words else ''
+                if amb in AMBIGUOUS_SHOT_ISSUES and (not sit_words or (sit in SITUATIONS and row_sit in ('', sit))):
+                    if not row_issue:
+                        return 'tir', amb, sit or situation
+                    if amb in _FAILED_SHOT_WORDS and row_issue in SHOT_ISSUES - {'but'}:
+                        # P2-667 : « Tir 6c5 - Raté » + issue « Arrêté » = tir arrêté en 6c5, comme « Tir - Raté » +
+                        # « Arrêté » (P2-396). Seulement un « raté » (jamais « cadré », « off »…) et une issue non-but.
+                        return 'tir', issue, sit or situation
+                    if amb in _FAILED_SHOT_WORDS:
+                        # P2-676 : « Tir 6c5 - Raté » + « But » (contradiction) ou + « Raté » (issue ambiguë) : avant « type
+                        # inconnu » ; désormais le refus motivé de « Tir - Raté » + « But » (P2-396), jamais tranché.
+                        return 'tir_rate', issue, sit or situation
+                    break
+    return type_value, issue, situation
+
+
+def _issue_with_situation(issue, situation):
+    """P2-365 : issue ET situation du tir dans la case issue (« Goal - 6x5 », « Goal / Counter », « Saved (man up) »)
+    -> issue + situation, seulement si les deux sont reconnues et que la colonne situation est vide ou identique."""
+    tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', issue)).replace(' ', '_').split('_')
+    for found, sit in _issue_situation_words(tokens):
+        if found and sit and situation in ('', sit):
+            return found, sit
+    return issue, situation
+
+
+_SAVED_BY_CAP = re.compile(r'(?:saved|save|arret|arrete|parade|stopped)_(?:by_|par_)?((?:the_)?(?:gk|goalkeeper|goalie|'
+                           r'keeper|gardien|gardienne|g)_)?(?:n_|no_|nr_)?#?(\d{1,2})')
+GOALKEEPER_CAPS = ('1', '13', '15')  # bonnets réglementaires des gardiennes (World Aquatics : 1 et 13 ; 15 en 15 joueuses)
+_GOAL_ASSIST_CAP = re.compile(r'(?:goal|but|scored)_(?:assist|assisted_by|ast|passe_decisive|passe_de|passeuse|pd)_'
+                              r'(?:by_|de_)?(?:n_|no_|nr_)?#?(\d{1,2})')
+
+
+def _issue_with_cap(clean):
+    """P2-366 : bonnet de la GARDIENNE (« Saved by 1 », « Saved (GK 1) ») ou de la PASSEUSE (« Goal (assist 5) ») écrit
+    dans la case issue -> issue + gardienne / passeuse, seulement si la colonne correspondante est vide ou dit le même
+    bonnet. Sinon rien n'est réécrit (issue inconnue, ligne refusée et listée)."""
+    key = '_'.join(_norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', clean['issue'])).split())
+    for pattern, issue, column in ((_SAVED_BY_CAP, 'arret', 'gardienne'), (_GOAL_ASSIST_CAP, 'but', 'joueur2')):
+        m = pattern.fullmatch(key)
+        if not m:
+            continue
+        cap = m.group(m.lastindex)
+        if column == 'gardienne' and not m.group(1) and cap not in GOALKEEPER_CAPS:
+            return  # « Saved by 7 » sans « GK » : gardienne ou défenseuse qui contre ? jamais deviné
+        if column == 'joueur2' and cap == clean['joueur']:
+            return  # passeuse = tireuse : incohérent, jamais réécrit
+        if clean[column] in ('', cap):
+            clean['issue'], clean[column] = issue, cap
+        return
+
+
+_BLOCKED_BY_CAP = re.compile(r'(?:blocked|block|bloque|bloquee|contre|contree)_(?:by_|par_)?(?:the_|le_|la_)?'
+                             r'(?:defender_|defenseur_|defenseuse_|joueur_|joueuse_)?(?:n_?|no_?|nr_?|num_?)?#?\(?(\d{1,2})\)?')
+
+
+def _issue_with_blocker_or_technique(clean):
+    """P2-373 : tir CONTRÉ avec le bonnet de la défenseuse dans la case issue (« Blocked by 7 », « Contré par le 4 »,
+    « Blocked (7) ») -> issue « contre », le bonnet (équipe adverse) gardé dans la note, sans l'attribuer à personne
+    (aucune colonne de contreuse dans le codage). P2-374 : issue + technique (« But (lob) », « Saved - backhand ») ->
+    issue + technique dans la note, comme le type « Lob » + issue (P2-188). Sinon rien n'est réécrit (refus listé)."""
+    key = '_'.join(_norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', clean['issue'])).split())
+    m = _BLOCKED_BY_CAP.fullmatch(key)
+    if m:
+        clean['issue'] = 'contre'
+        extra = f'contré par le bonnet {m.group(1)} adverse'
+    else:
+        # P2-374 : technique = mots de ``SHOT_TECHNIQUE_TYPES`` seulement (« Skip » seul reste non traduit, P2-188).
+        words = [w for w in key.replace('-', '_').split('_') if w]
+        found = set()
+        for cut in range(1, len(words)):
+            issue = _qualified_shot_issue(_vocab('_'.join(words[:cut]), ISSUE_SYNONYMS))
+            technique = SHOT_TECHNIQUE_TYPES.get('_'.join(words[cut:]))
+            if issue in SHOT_ISSUES and technique:
+                found.add((issue, technique))
+        if len(found) != 1:
+            return
+        clean['issue'], extra = found.pop()
+    if extra not in (clean['note'] or ''):
+        clean['note'] = (extra + (' — ' + clean['note'] if clean['note'] else ''))[:200]
+
+
+def _team_in_type(type_value, aliases):
+    """P2-367 : colonne équipe VIDE (ou absente) et nom d'équipe écrit dans la case de type (« Lille Goal », « Shot -
+    Nice », « Home: Turnover » si le domicile est déclaré) -> équipe + type, comme les boutons de timeline (P2-135),
+    seulement si le début ou la fin de la case est EXACTEMENT le nom d'une des deux équipes du match et que la lecture
+    est unique. « A » / « B » seuls ne sont pas lus ici (« A shot » : article anglais ?). Sinon rien n'est réécrit."""
+    raw = str(type_value or '')
+    if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
+        return '', type_value
+    words = [w for w in _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).split() if w not in ('-', '/')]
+    found = set()
+    for cut in range(1, len(words)):
+        head, tail = ' '.join(words[:cut]), ' '.join(words[cut:])
+        if aliases.get(head) in ('A', 'B') and head not in ('a', 'b'):
+            found.add((aliases[head], tail))
+        if aliases.get(tail) in ('A', 'B') and tail not in ('a', 'b'):
+            found.add((aliases[tail], head))
+    return found.pop() if len(found) == 1 else ('', type_value)
+
+
+def _issue_head(issue):
+    """Issue de tir annoncée en tête de la case issue (« Goal », « Goal (assist 4) », « Saved by 1 », P2-365 / P2-366) ;
+    sinon la valeur normalisée telle quelle."""
+    whole = _vocab(issue, ISSUE_SYNONYMS)
+    if whole in SHOT_ISSUES:
+        return whole
+    tokens = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', str(issue))).split()
+    for cut in range(len(tokens) - 1, 0, -1):
+        head = _vocab(' '.join(tokens[:cut]), ISSUE_SYNONYMS)
+        if head in SHOT_ISSUES:
+            return head
+    return whole
+
+
+def _issue_situation_words(tokens):
+    """Lectures possibles de la fin de la case : issue, situation, ou les deux (dans un ordre ou l'autre)."""
+    def as_issue(words):
+        found = _vocab('_'.join(words), ISSUE_SYNONYMS)
+        return found if found in SHOT_ISSUES else ''
+
+    def as_situation(words):
+        found = _vocab('_'.join(words), SITUATION_SYNONYMS)
+        return found if found in SITUATIONS else ''
+    if as_issue(tokens):
+        yield as_issue(tokens), ''
+    if as_situation(tokens):
+        yield '', as_situation(tokens)
+    for cut in range(1, len(tokens)):
+        first, second = tokens[:cut], tokens[cut:]
+        if as_issue(first) and as_situation(second):
+            yield as_issue(first), as_situation(second)
+        if as_situation(first) and as_issue(second):
+            yield as_issue(second), as_situation(first)
+
+
+# P2-651 : LIEU de l'exclusion écrit avec elle dans la case type (feuilles World Aquatics : « Centre Exclusion », « Field
+# Exclusion », « Exclusion - Centre », « Counterattack Exclusion », « Centre Exclusion Drawn ») : l'exclusion est lue comme
+# sans ce mot (commise, ou obtenue si la forme l'est) et le lieu va dans la note — jamais dans la colonne situation (la
+# situation d'une exclusion n'est pas celle d'un tir).
+_EXCLUSION_PLACES = (('centre_forward', 'exclusion au centre'), ('center_forward', 'exclusion au centre'),
+                     ('centre', 'exclusion au centre'), ('center', 'exclusion au centre'),
+                     ('field', 'exclusion dans le champ'), ('counterattack', 'exclusion en contre-attaque'),
+                     ('counter_attack', 'exclusion en contre-attaque'), ('counter', 'exclusion en contre-attaque'))
+
+
+def _is_exclusion_word(key):
+    return bool(key) and (TYPE_SYNONYMS.get(key, key) == 'exclusion' or EARNED_TYPES.get(key) == 'exclusion')
+
+
+def _type_without_brackets(type_value):
+    """P2-660 : complément entre parenthèses qui, sans elles, forme un type DÉJÀ connu (« Sprint (Won) » = « Sprint
+    Won », « Steal (Ball) » = « Steal Ball », « Exclusion (Drawn) ») : lu comme ce type. Sinon rien n'est réécrit (les
+    règles situation / lieu / issue entre parenthèses s'appliquent ensuite)."""
+    raw = str(type_value or '')
+    if not re.search(r'[(\[]', raw):
+        return type_value
+    key = _norm_name(re.sub(r'[()\[\]]+', ' ', raw)).replace(' ', '_').strip('_')
+    while '__' in key:
+        key = key.replace('__', '_')
+    head = _norm_name(re.split(r'[(\[]', raw, maxsplit=1)[0]).replace(' ', '_').strip('_')
+    if _vocab(head, TYPE_SYNONYMS) == 'perte':
+        return type_value  # « Perte (30 s) », « Turnover (30s) » : raison de la perte lue par P2-646, jamais effacée
+    if key and (key in TYPE_SYNONYMS or _known_type_word(key) or _goal_as_shot_type(key)):
+        return key  # P2-663 : « But (revers) » = « But revers » (but qualifié, P2-402), comme « But (lob) »
+    return type_value
+
+
+def _is_penalty_foul_word(key):
+    """P2-655 : faute de penalty (commise ou obtenue) — jamais « penalty » seul (tir ou faute ? non tranché)."""
+    return bool(key) and (TYPE_SYNONYMS.get(key, key) == 'penalty_concede' or EARNED_TYPES.get(key) == 'penalty_concede')
+
+
+def _exclusion_place(type_value):
+    key = _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', str(type_value or ''))).replace(' ', '_').strip('_')
+    while '__' in key:
+        key = key.replace('__', '_')
+    if not key or _is_exclusion_word(key) or key in TYPE_SYNONYMS or key in COMPOSITE_TYPES:
+        return type_value, ''
+    if _is_penalty_foul_word(key):
+        return type_value, ''
+    for word, label in _EXCLUSION_PLACES:
+        for rest in ((key[len(word) + 1:] if key.startswith(word + '_') else ''),
+                     (key[:-len(word) - 1] if key.endswith('_' + word) else '')):
+            if _is_exclusion_word(rest):
+                return rest, label
+            if _is_penalty_foul_word(rest):  # P2-655 : « Penalty Foul - Centre », « Centre Penalty Foul »
+                return rest, label.replace('exclusion', 'penalty concédé', 1)
+    return type_value, ''
+
+
+def _type_situation(type_value, situation):
+    """P2-95 : situation écrite entre parenthèses dans le type (« Goal (6x5) », « Tir [CA] », « Exclusion (power play) »)
+    -> type + situation, seulement si la parenthèse est une situation connue et que la colonne situation est vide ou dit
+    la même chose ; sinon rien n'est réécrit (la ligne est rejetée et listée comme type inconnu)."""
+    m = _TYPE_WITH_SITUATION.match(str(type_value or ''))
+    if not m:
+        # P2-186 : effectifs écrits à la suite du type, sans parenthèses (« Goal 6x5 », « Shot 5v6 », « But 6c5 ») :
+        # même lecture que « Goal (6x5) ». Seulement un rapport d'effectifs explicite (chiffre-x/v/c/on-chiffre).
+        m = _TYPE_WITH_COUNTS.match(str(type_value or ''))
+        if not m:
+            m = _COUNTS_THEN_TYPE.match(str(type_value or ''))
+            if not m:
+                # P2-654 : arrêt / but encaissé de la gardienne suivi de sa situation après un tiret (« Save - Penalty »,
+                # « GK Save - 5m », « Goal Against - Penalty ») : même lecture que « Save (Penalty) ». Limité aux types de
+                # la gardienne (« Exclusion - Centre » reste lue par P2-651, « Goal - Drive » par P2-364).
+                m = _KEEPER_TYPE_DASH_SITUATION.match(str(type_value or ''))
+                if not m or _vocab(m.group(1), TYPE_SYNONYMS) not in (SAVE_TYPES | GOAL_AGAINST_TYPES):
+                    return type_value, situation
+                head, tail = m.group(1), m.group(2)
+            else:
+                head, tail = m.group(2), m.group(1)  # P2-402 : « 6v5 Goal » = « Goal 6v5 »
+        else:
+            head, tail = m.group(1), m.group(2)
+    else:
+        head, tail = m.group(1), m.group(2)
+    if re.match(r'^20\s*(?:s|sec|secs|seconds|secondes|")?$', tail.strip().lower()):
+        return head, situation  # P2-104 : « Exclusion (20 sec) » = durée réglementaire de l'exclusion, pas une situation
+    # P2-371 : connecteur entre le type et la situation (« Tir à 6 contre 5 », « But en 6c5 », « Goal in 6x5 »,
+    # « Tir (en supériorité) ») : même lecture que « Tir 6c5 ». Seul le petit mot est retiré, le reste doit être connu.
+    base = _TYPE_CONNECTOR_END.sub('', head) or head
+    inner = _vocab(_TYPE_CONNECTOR_START.sub('', tail), SITUATION_SYNONYMS)
+    inner = {'ca': 'contre_attaque', 'pen': 'penalty', 'pp': 'superiorite', 'ex': 'superiorite'}.get(inner, inner)
+    if inner not in SITUATIONS and inner != SHOOTOUT:
+        return type_value, situation
+    if situation and _vocab(situation, SITUATION_SYNONYMS) != inner:
+        return type_value, situation
+    return base, inner
+
+
+def _goal_as_shot_type(type_value):
+    """P2-402 : BUT qualifié par sa zone, sa technique ou sa situation, codé comme TYPE (« But de loin », « But à 2 m »,
+    « But en lob », « Lob goal », « Wing goal ») = le tir qualifié correspondant (« Tir de loin »…) avec l'issue but.
+    Seulement si la forme « tir » / « shot » est déjà connue (SHOT_ZONE_TYPES, SHOT_TECHNIQUE_TYPES,
+    SITUATION_SHOT_TYPES) ; sinon rien (la ligne reste « type inconnu »)."""
+    key = str(type_value or '')
+    if key in TYPE_SYNONYMS or key in COMPOSITE_TYPES:
+        return ''
+    candidates = []
+    if key.startswith('but_'):
+        candidates.append('tir_' + key[4:])
+    for prefix in ('gol_', 'rete_'):  # P2-665 : « Gol de vaselina », « Rete di rovescio » = « Tiro de vaselina »…
+        if key.startswith(prefix):
+            candidates.append('tiro_' + key[len(prefix):])
+    if key.endswith('_goal'):
+        candidates.append(key[:-5] + '_shot')
+    for cand in candidates:
+        if cand in SHOT_ZONE_TYPES or cand in SHOT_TECHNIQUE_TYPES or cand in SITUATION_SHOT_TYPES:
+            return cand
+    return ''
+
+
+def _instant(row):
+    return row.get('chrono') or row.get('_ecoule') or ''
+
+
+def _merge_saves(out):
+    """P2-94 : un arrêt codé sur la ligne de la gardienne complète le tir arrêté déjà présent au même instant
+    (même équipe tireuse, période, chrono, sans gardienne) au lieu de compter un second tir."""
+    if not any(c.get('_arret_gardienne') for _, c in out):
+        return out
+    kept = []
+    for n, clean in out:
+        if clean.pop('_arret_gardienne', False):
+            same = [c for _, c in out if c['type'] == 'tir' and c['issue'] == clean['issue'] and c is not clean
+                    and not c.get('_arret_gardienne') and c['equipe'].upper() == clean['equipe']
+                    and c['periode'] == clean['periode'] and _instant(c) and _instant(c) == _instant(clean)]
+            match = next((c for c in same if c['gardienne'] in ('', clean['gardienne'])), None)
+            if match is not None:
+                match['gardienne'] = clean['gardienne']
+                continue
+            if same:  # tir arrêté déjà attribué à une AUTRE gardienne au même instant : jamais tranché
+                what = ('arrêt', "qu'un tir arrêté") if clean['issue'] == 'arret' else ('but encaissé', "qu'un but")
+                clean['_erreur'] = (f"{what[0]} de la gardienne {clean['gardienne']} au même instant {what[1]} "
+                                    f"attribué à la gardienne {same[0]['gardienne']} — à vérifier")
+            else:
+                clean['_de_gardienne'] = True  # P1-140 : le tir peut être dans un autre fichier importé
+        kept.append((n, clean))
+    return kept
+
+
+def _merge_assists(out):
+    if not any(c['type'] in ASSIST_TYPES for _, c in out):
+        return out
+    kept = []
+    for n, clean in out:
+        if clean['type'] not in ASSIST_TYPES:
+            kept.append((n, clean))
+            continue
+        if clean['issue'] or not clean['joueur'] or clean['equipe'].upper() not in ('A', 'B'):
+            clean['_erreur'] = "passe décisive : renseigner l'équipe (A/B) et la passeuse, sans issue"
+            kept.append((n, clean))
+            continue
+        goals = [c for _, c in out if c['type'] == 'tir' and c['issue'] == 'but' and c['equipe'].upper() == clean['equipe'].upper()
+                 and c['periode'] == clean['periode'] and _instant(c) and _instant(c) == _instant(clean)]
+        if any(c['joueur2'] == clean['joueur'] for c in goals):
+            continue  # passeuse déjà portée par le but : rien à ajouter, jamais comptée deux fois
+        free = [c for c in goals if not c['joueur2'] and c['situation'] != 'penalty' and c['joueur'] != clean['joueur']]
+        if len(free) == 1:
+            free[0]['joueur2'] = clean['joueur']
+            continue
+        if not goals:
+            # P2-105 : le but peut être dans un AUTRE fichier importé (ex. buts.csv + passes.csv) : rattachement tenté
+            # après lecture de tous les fichiers (``_attach_orphan_assists``), mêmes règles, sinon rejet expliqué.
+            clean['_passe_orpheline'] = True
+            kept.append((n, clean))
+            continue
+        clean['_erreur'] = ("passe décisive : plusieurs buts possibles au même instant — la mettre en joueur2 du but"
+                            if len(free) > 1 else
+                            "passe décisive pour un but déjà attribué à une autre passeuse, sur penalty ou de la même joueuse")
+        kept.append((n, clean))
+    return kept
+
+
+def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
+                    scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None,
+                    swapped_files=None, sheet_periods=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
+
+    ``sheet_periods`` (P2-798) : {nom de fichier: période} des tableaux de totaux par équipe d'UNE période déclarée,
+    importés à côté des actions : leur score est contrôlé contre les buts codés de cette période seulement.
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
     lignes analysées, erreurs détaillées par fichier, nombre de doublons ignorés).
@@ -328,57 +4278,1265 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     (rien n'est inventé ni supprimé) mais signalées comme « à vérifier ».
     ``aliases`` : noms d'équipe acceptés dans la colonne equipe à la place de A/B (``team_aliases``).
     ``part_offsets`` : décalages (s) des parties d'une vidéo assemblée ; une colonne « partie » rend alors
-    video_s relatif à sa partie (voir ``_apply_part_offset``).
+    video_s relatif à sa partie (voir ``_apply_part_offset``). ``part_count`` : nombre de parties vidéo du match,
+    calées ou non (liens YouTube) ; une ligne d'une partie existante non calée est gardée sans instant vidéo (P1-317).
+    ``video_duration_s`` : durée (s) de la vidéo du match si connue ; un instant vidéo au-delà est retiré (voir
+    ``_drop_video_beyond``), l'événement restant compté.
+    ``file_team`` ('A'/'B') : équipe DÉCLARÉE par l'utilisateur pour les fichiers sans colonne equipe dont le nom ne
+    désigne pas une équipe (P2-326) ; jamais devinée : sans déclaration, le refus « colonnes obligatoires absentes : equipe » reste.
+    ``time_column`` : sens DÉCLARÉ d'une colonne « Temps » / « Time » ambiguë (voir ``normalize_time_column``, P2-357) ;
+    sans déclaration, le refus « colonnes obligatoires absentes : chrono » reste.
+    ``swapped_files`` : noms des fichiers DÉCLARÉS codés avec A / B inversées (P2-385, ex. fichier du staff adverse où
+    « A » est son équipe) ; leurs lettres A / B sont inversées avant la fusion. Un nom absent de ``files`` est refusé.
     """
+    file_team = normalize_file_team(file_team)
+    swap_names = {str(n) for n in (swapped_files or ()) if str(n or '').strip()}
+    unknown = swap_names - {str(name or 'fichier') for name, _ in (files or ())}
+    if unknown:
+        raise ValueError('Fichier(s) à inverser absent(s) de l\'import : ' + ', '.join(sorted(unknown))[:300])
+    time_kind = normalize_time_column(time_column)
+    readings = None
+    if scoreboard:
+        from analytics.scoreboard_clock import usable_readings
+        readings = usable_readings(scoreboard)
     if not files:
         raise ValueError('Aucun fichier CSV fourni.')
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
-    kept, errors, seen, duplicates = [], [], set(), 0
+    kept, errors, seen, dup, orphans = [], [], set(), [0], []
+    team_sheets = []  # P2-408 : feuilles « Bilan » par équipe (nom, {'A': buts, 'B': buts})
+    bare_penalties = []  # P2-290 : lignes « penalty » sans issue, tranchées par le tir de penalty au même instant
+    roster = {}  # P2-230 : (équipe, bonnet) -> nom lu dans les fichiers
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
+    video_index = {}  # P1-336/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
     for name, raw in files:
         label = str(name or 'fichier')[:80]
         if raw is None or len(raw) > MAX_IMPORT_BYTES:
             errors.append(f'{label} : fichier vide ou trop volumineux (max {MAX_IMPORT_BYTES // 1_000_000} Mo).')
             continue
+        rejects, refs, notices = [], None, []
         try:
-            rows = _file_rows(xlsx_to_csv(raw) if is_xlsx(raw) else _decode(raw), aliases)
-        except (ValueError, csv.Error) as exc:
+            if is_timeline_xml(raw):  # export XML d'un outil de découpage vidéo (Sportscode, Nacsport…)
+                notices, refs = [], []
+                parts = [(label, timeline_to_csv(raw, rejects, aliases, notices, refs=refs))]
+                errors.extend(f'{label}, {r}' for r in rejects)
+                if conflicts is not None:
+                    conflicts.extend(f'{label} : {n}' for n in notices)
+            elif is_json_events(raw) and json_timeline_xml(raw) is not None:
+                # P2-749 : timeline (instances + étiquettes group / text) exportée en JSON : lue comme la timeline XML
+                notices, refs = [], []
+                parts = [(label, timeline_to_csv(json_timeline_xml(raw), rejects, aliases, notices, refs=refs))]
+                errors.extend(f'{label}, {r}' for r in rejects)
+                if conflicts is not None:
+                    conflicts.extend(f'{label} : {n}' for n in notices)
+            elif is_json_events(raw):  # export JSON d'un outil de codage (liste d'objets) — P2-140
+                refs = []
+                parts = [(label, json_to_csv(raw, rejects, refs=refs))]
+                errors.extend(f'{label}, {r}' for r in rejects)
+            else:
+                hidden = []
+                parts = workbook_parts(label, raw, time_kind, hidden=hidden)
+                # P1-391 : feuilles masquées (listes déroulantes, « Exemple » d'un modèle) non lues — dit, jamais compté.
+                errors.extend(f'{label} › {n[:40]} : feuille masquée non lue (listes, exemple…) — l\'afficher dans '
+                              f'le classeur pour l\'importer' for n in hidden)
+        except ValueError as exc:
+            # P1-232 : toutes les actions rejetées -> « aucune action lisible » ; avant, les motifs (valeurs
+            # contradictoires…) étaient perdus et le fichier refusé sans dire pourquoi.
+            errors.extend(f'{label}, {r}' for r in rejects)
             errors.append(f'{label} : {exc}')
             continue
         file_keys = set()
-        for n, row in rows:
-            part_error = _apply_part_offset(row, part_offsets)
-            if part_error:
-                errors.append(f'{label}, ligne {n} : {part_error}')
+        swapped = [] if str(name or 'fichier') in swap_names else None
+        for label, text in parts:
+            try:
+                ignored = []
+                rows = _file_rows(text, aliases, default_period=period_from_name(label),
+                                  default_team=team_from_name(label, aliases) or file_team, scoreboard=bool(readings), ignored=ignored,
+                                  refs=refs, time_kind=time_kind, swapped=swapped)
+                if ignored and conflicts is not None:
+                    conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
+                                     + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
+            except (ValueError, csv.Error) as exc:
+                if (len(parts) > 1 or len(files) > 1) and team_goal_sheet(text, aliases) is not None:
+                    # P2-408 : contrôle du score ; P2-491 : aussi un FICHIER de totaux par équipe importé à côté des
+                    # fichiers d'actions (avant : rejeté « colonnes obligatoires absentes »).
+                    team_sheets.append((label, team_goal_sheet(text, aliases)))
+                elif len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
+                    gone = re.search(r'colonnes obligatoires absentes : ([a-z_, ]+)$', str(exc))
+                    gone = set(gone.group(1).replace(' ', '').split(',')) if gone else set()
+                    # P2-492 : feuille « Q1 Nice » sans colonne période : nom non lu, expliqué (rien de déduit).
+                    tip = _period_name_hint(label, generic=False) if 'periode' in gone and gone <= {'periode', 'equipe'} else ''
+                    errors.append(f'{label} : feuille ignorée — {exc}{tip}')
+                else:
+                    hint = ''
+                    missing = re.search(r'colonnes obligatoires absentes : ([a-z_, ]+)', str(exc))
+                    missing = set(missing.group(1).replace(' ', '').split(',')) if missing else set()
+                    if label.lower().endswith('.xml') and missing and not missing & {'periode', 'chrono'}:
+                        # P2-134 : seule l'équipe (ou le type) manque : la consigne « Period / Clock » était trompeuse.
+                        hint = (" — export XML : ajouter un groupe de libellés « Team » (équipe) dans la timeline, ou "
+                                "nommer les boutons « <équipe> <action> » avec les noms d'équipe saisis pour le match "
+                                "(« Lyon Shot »), ou un fichier par équipe nommé comme elle (Lyon.xml)"
+                                if missing == {'equipe'} else
+                                " — export XML : ajouter un groupe de libellés « Action » (type d'action) dans la timeline")
+                    elif label.lower().endswith('.xml') and 'periode' in missing and any(
+                            n.startswith(UNUSED_MARKERS) for n in notices):
+                        hint = ' — ' + next(n for n in notices if n.startswith(UNUSED_MARKERS))  # P2-692
+                    elif label.lower().endswith('.xml') and 'colonnes obligatoires' in str(exc):
+                        hint = (" — export XML : ajouter des groupes de libellés « Period » et « Clock » (chrono restant "
+                                "au tableau) dans la timeline, ou un fichier par période nommé Q1.xml, Q2.xml…, ou lancer "
+                                "d'abord l'analyse vidéo du match (lecture du tableau) ; la période et le chrono ne sont "
+                                "jamais déduits du temps vidéo par calcul (le chrono s'arrête à chaque sifflet)")
+                    elif 'periode' in missing and missing <= {'periode', 'equipe'} and not hint and '(' not in str(exc):
+                        hint = _period_name_hint(label, generic=missing == {'periode'})
+                    errors.append(f'{label} : {exc}{hint}')
                 continue
-            parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
-            if row_errors:
-                errors.append(f'{label}, ligne {n} : ' + row_errors[0].split(' : ', 1)[-1])
-                continue
-            # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
-            key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't'))
-            if key in seen:
-                duplicates += 1
-                continue
-            file_keys.add(key)
-            e = parsed_row[0]
-            slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
-            first = slots.setdefault(slot, label)
-            if first != label and conflicts is not None:
-                conflicts.append(f"{label}, ligne {n} : même instant que {first} (P{e['periode']} "
-                                 f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
-                                 f"mais détails différents — à vérifier")
-            kept.append(row)
-            if len(kept) > MAX_EVENTS:
-                raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+            rows = list(rows)
+            _collect_names(label, rows, roster, conflicts)
+            hint = _integer_minutes_hint(label, rows, period_s)
+            if hint and conflicts is not None:
+                conflicts.append(hint)
+            hint = _rising_clock_hint(label, rows)
+            if hint and conflicts is not None:
+                conflicts.append(hint)
+            _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
+                        kept, dup, readings, orphans, part_count=part_count, video_index=video_index,
+                        bare_penalties=bare_penalties)
         seen |= file_keys
+        if swapped is not None and not swapped and conflicts is not None:
+            conflicts.append(f"{str(name or 'fichier')[:80]} : inversion A / B demandée mais aucune ligne n'y porte la "
+                             "lettre A ou B dans la colonne équipe (noms d'équipe, domicile / extérieur ou équipe du nom "
+                             "de fichier : déjà attribués) — rien n'a été inversé")
+    _attach_orphan_assists(orphans, kept, errors, conflicts)
+    _resolve_bare_penalties(bare_penalties, kept, errors, conflicts, period_s, overtime_s)
+    _merge_cross_file_saves(kept, conflicts)
+    _merge_drawn_fouls(kept, conflicts)
+    _merge_lost_sprints(kept, conflicts)
+    _drop_video_beyond(kept, video_duration_s, conflicts)
+    _mark_uncoded_situations(kept, conflicts)
+    _flag_unused_issues(kept, conflicts)
+    _flag_swapped_teams(kept, conflicts)
+    if conflicts is not None:
+        conflicts.extend(score_column_conflicts(kept))
+        conflicts.extend(team_sheet_conflicts(team_sheets, kept, sheet_periods))
+    _join_name_only_players(kept, roster, conflicts)
+    for row in kept:
+        team = str(row.get('equipe', '')).upper()
+        row['nom'] = roster.get((team, row.get('joueur', '')), '') if row.get('joueur') else ''
+        # P2-234 : gardienne = équipe ADVERSE de la tireuse
+        keeper_team = {'A': 'B', 'B': 'A'}.get(team)
+        row['nom_gardienne'] = (roster.get((keeper_team, row.get('gardienne', '')), '')
+                                if row.get('gardienne') and keeper_team else '')
+        # P2-237 : passeuse d'un tir / receveuse d'une passe (même équipe)
+        row['nom_joueur2'] = (roster.get((team, row.get('joueur2', '')), '')
+                              if row.get('joueur2') and row.get('type') in ('tir', 'passe') else '')
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
-    return text, parsed, errors, duplicates
+    return text, parsed, errors, dup[0]
 
 
-def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
+# P3-726 : refus de la fusion qui demandent de DÉCLARER le sens d'une colonne de temps (« Temps » / « Time » seule, ou
+# « Min » + « Sec ») ; les mêmes phrases que les refus de `_file_rows`, pour ne signaler que ce que l'import refuserait.
+TIME_QUESTION_MARKERS = ("le sens de la colonne « Temps »", "choisir à l'import le sens du temps")
+
+
+def files_needing_time_column(files):
+    """P3-726 : noms des fichiers que l'import REFUSERAIT faute de sens déclaré pour leur colonne de temps.
+
+    Pré-lecture avant l'envoi du formulaire (pour ouvrir le réglage « Temps » au bon moment) : la fusion réelle
+    (``merge_csv_files``, sans sens déclaré) est exécutée et seuls ses refus « choisir le sens » sont repris ; rien n'est
+    deviné ni enregistré. ``files`` : liste de (nom, contenu bytes|str)."""
+    return import_questions(files)['temps']
+
+
+# P3-727 : refus « fichier d'une seule équipe » (aucune colonne équipe) : l'équipe des fichiers est à déclarer.
+# P2-730 : même refus pour une feuille de totaux par joueuse (`box_score.parse_files`, autre tournure).
+TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers", "choisir l'équipe de ces fichiers à l'import")
+# P2-730 : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe » (`venue_hint`).
+VENUE_QUESTION_MARKERS = ("(champ « Notre équipe »)",)
+
+
+def _box_sheets_for_questions(name, raw):
+    """P2-730 : feuilles de totaux par joueuse d'un fichier, comme le tri de l'import (`_split_box_scores`) ->
+    ([(nom, texte)], le fichier va-t-il AUSSI à la fusion d'actions)."""
+    from analytics import box_score
+    from analytics.xlsx_import import is_workbook, xlsx_sheets
+    try:
+        if is_workbook(raw):
+            sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(',', '').strip()]
+            boxes = [(f"{name} › {n}" if len(sheets) > 1 else name, t) for n, t in sheets if box_score.is_box_score(t)]
+            return boxes, len(boxes) < len(sheets)
+        text = _decode(raw) if isinstance(raw, (bytes, bytearray)) else str(raw or '')
+    except ValueError:
+        return [], True
+    return ([(name, text)], False) if box_score.is_box_score(text) else ([], True)
+
+
+def _box_rows(sheets, aliases):
+    from analytics import box_score
+    try:
+        rows, errors = box_score.parse_files(sheets, aliases or {})
+    except ValueError as exc:
+        return 0, [f"{sheets[0][0]} : {exc}"]
+    return len(rows), errors
+
+
+def import_questions(files, aliases=None, check_team=False, time_column=None):
+    """P3-726 / P3-727 : réglages d'import à DÉCLARER pour que la fusion accepte les fichiers, lus sur ses refus réels.
+
+    Renvoie ``{'temps': [noms], 'equipe': [noms], 'domicile': [noms]}`` : fichiers refusés faute de sens de la colonne de temps, et (si
+    ``check_team``, c.-à-d. noms des deux équipes connus et passés dans ``aliases``) faute d'équipe déclarée. Sans les noms
+    d'équipe, la question d'équipe n'est jamais posée (un fichier nommé comme l'équipe serait signalé à tort).
+    P3-729 : ``time_column`` = sens déjà choisi dans le formulaire ; la fusion le reçoit comme l'import (le refus
+    « équipe » d'un fichier n'apparaît qu'une fois sa colonne de temps comprise).
+    P2-730 : ``'domicile'`` = fichiers dont la colonne équipe dit « Home / Away » ou « Blanc / Bleu » sans réglage
+    « Notre équipe » (refus `venue_hint`, posé même sans les noms d'équipe) ; feuilles de totaux par joueuse lues par
+    ``box_score.parse_files`` comme à l'import (question d'équipe et de domicile)."""
+    out = {'temps': [], 'equipe': [], 'domicile': []}
+    events, errors, box_venue = [], [], set()
+    for name, raw in files or ():
+        sheets, to_merge = _box_sheets_for_questions(str(name or 'fichier'), raw)
+        if to_merge:
+            events.append((name, raw))
+        if sheets:
+            kept, box_errors = _box_rows(sheets, aliases)
+            errors.extend(box_errors)
+            # « Home / Away » d'une feuille de totaux : refus sans `venue_hint` -> essai des réglages déclarables
+            # (jamais retenus : seule la question est posée).
+            if any(_box_rows(sheets, {**(aliases or {}), **team_aliases('', '', venue)})[0] > kept
+                   for venue in VENUES):
+                box_venue.add(str(name or 'fichier')[:80])
+    try:
+        if events:
+            _, _, merge_errors, _ = merge_csv_files(events, aliases=aliases, time_column=time_column)
+            errors.extend(merge_errors)
+    except ValueError:
+        pass
+    checks = ([('temps', TIME_QUESTION_MARKERS)] + ([('equipe', TEAM_QUESTION_MARKERS)] if check_team else [])
+              + [('domicile', VENUE_QUESTION_MARKERS)])
+    for name, _ in files or ():
+        label = str(name or 'fichier')[:80]
+        own = [err for err in errors if err.startswith((label + ' ', label + ','))]
+        for key, markers in checks:
+            if any(m in err for err in own for m in markers) or (key == 'domicile' and label in box_venue):
+                out[key].append(str(name or 'fichier'))
+    return out
+
+
+# P2-732 : même joueuse dans deux feuilles de totaux avec des valeurs différentes (`box_score.parse_files`) : la ligne
+# de la 2e feuille est ignorée à l'import — feuilles d'une période chacune, sans période déclarée ?
+BOX_CLASH_MARKER = "avec des valeurs différentes"
+
+
+def box_sheets_needing_period(files, aliases=None, declared=None):
+    """P2-732 : noms des fichiers de feuilles de totaux PAR JOUEUSE, sans période déclarée (``declared`` : {nom: période}),
+    dont les lignes se contredisent d'un fichier à l'autre (même joueuse, même colonne, valeurs différentes) : l'import
+    ignorerait ces lignes. Même tri et même lecture que l'import (``_box_sheets_for_questions``, ``box_score.parse_files``)
+    ; rien n'est additionné ni choisi : seule la question de la période est posée. Moins de 2 fichiers : rien."""
+    declared = declared or {}
+    named = []
+    for name, raw in files or ():
+        label = str(name or 'fichier')
+        if label in declared:
+            continue
+        sheets, _ = _box_sheets_for_questions(label, raw)
+        if sheets:
+            named.append((label, sheets))
+    if len(named) < 2:
+        return []
+    _, errors = _box_rows([sheet for _, sheets in named for sheet in sheets], aliases)
+    if not any(BOX_CLASH_MARKER in err for err in errors):
+        return []
+    return [label for label, _ in named]
+
+
+# P3-451 : types dont l'issue est lue par les statistiques (tir, passe, duel, relance, possession, sprint : contrôlée par
+# load_events). Sur les autres (exclusion, faute, perte, interception, contre…), une issue écrite n'est utilisée nulle
+# part : l'action est comptée, l'issue seulement affichée. Avant, « exclusion,perte » passait sans un mot.
+ISSUE_TYPES = frozenset({'tir', 'passe', 'duel', 'relance', 'possession', 'sprint'})
+# P2-477 : codes d'issue reconnus (tous types) ; une issue hors de cette liste sur un type sans issue est une raison écrite.
+_KNOWN_ISSUE_CODES = frozenset({'but', 'arret', 'hors_cadre', 'contre', 'poteau', 'tir_rate', 'perte', 'exclusion_obtenue',
+                                'penalty_obtenu', 'fin_30s', 'fin_periode', 'reussie', 'ratee', 'gagne', 'perdu',
+                                'ordinaire', 'exclusion', 'penalty', 'obtenue'}) | frozenset(ISSUE_SYNONYMS.values())
+
+
+def _flag_unused_issues(kept, conflicts):
+    """P3-451 : issue non vide sur un type sans issue -> avertissement groupé (jamais de rejet : l'action reste comptée)."""
+    _issue_reasons_as_note(kept)
+    if conflicts is None:
+        return
+    # « réussie » / « gagné » sur un contre ou une interception redisent l'action : pas d'avertissement.
+    # P2-653 : « fin_30s » sur une perte (« Turnover - shot clock », « perte,fin_30s ») = la raison de la perte (temps de
+    # possession écoulé), pas une colonne décalée : pas d'avertissement.
+    odd = [r for r in kept if str(r.get('issue') or '').strip().lower() not in ('', 'reussie', 'gagne')
+           and str(r.get('type') or '').strip().lower() not in ISSUE_TYPES
+           and not (str(r.get('type') or '').strip().lower() == 'perte'
+                    and str(r.get('issue') or '').strip().lower() == 'fin_30s')]
+    if not odd:
+        return
+    shown = '; '.join(f"{str(r.get('_src') or '').rstrip(' :') or 'ligne ?'} {r.get('type')} « {str(r.get('issue'))[:30]} »"
+                      for r in odd[:5])
+    more = f" (+{len(odd) - 5})" if len(odd) > 5 else ''
+    n = len(odd)
+    conflicts.append(f"issue non utilisée : {n} action{'s' if n > 1 else ''} d'un type sans issue ({shown}{more}) — "
+                     "l'action est comptée, l'issue n'entre dans aucune statistique : à vérifier (type ou colonne décalée ?)")
+
+
+def _issue_reasons_as_note(kept):
+    """P2-477 : sur un type sans issue (perte, faute déjà interprétée, interception…), une issue de PLUSIEURS mots qui
+    n'est aucun code connu (« mauvaise passe », « ballon perdu (marcher) ») est la raison de l'action notée par
+    l'export : reprise telle qu'écrite dans la note (« raison : … ») et retirée de l'issue — plus d'avertissement
+    « issue non utilisée » pour elle. Un seul mot (« perte » sur une exclusion, « but » sur une interception) reste
+    signalé : colonne peut-être décalée."""
+    for r in kept:
+        typ = str(r.get('type') or '').strip().lower()
+        issue = str(r.get('issue') or '').strip().lower()
+        raw = str(r.get('_issue_brute') or '').strip()
+        from_type_cell = r.pop('_raison_case_type', False)
+        if from_type_cell and typ == 'perte' and issue == 'perte':
+            r['issue'] = ''  # P2-650 : « Turnover - Lost Ball » : la raison redit l'action
+            continue
+        if not issue or typ in ISSUE_TYPES or issue in _KNOWN_ISSUE_CODES:
+            continue
+        words = [w for w in re.split(r'[\s_]+', raw or issue.replace('_', ' ')) if re.search(r'[^\W\d_]', w)]
+        if len(words) < 2 and not from_type_cell:
+            # P2-650 : un seul mot reste signalé (colonne issue peut-être décalée) SAUF s'il vient de la case type
+            # (« Turnover - Contrafault », « 30 sec violation ») : c'est alors la raison écrite par la feuille.
+            continue
+        reason = 'raison : ' + (raw or issue.replace('_', ' '))
+        note = str(r.get('note') or '').strip()
+        if reason.lower() not in note.lower():
+            # ajoutée APRÈS une note existante : « brutalité » / « exclusion avec remplacement » doivent rester en tête
+            # (lues par events.personal_foul_out / consistency, P1-239).
+            r['note'] = ((note + ' — ' + reason) if note else reason)[:200]
+        r['issue'] = ''
+
+
+def _mark_uncoded_situations(kept, conflicts):
+    """P1-345 : tirs d'une source qui ne code AUCUNE situation (colonne absente ou toujours vide), alors qu'une autre
+    source du même import en code : situation « non codée », pas « jeu placé » (valeur par défaut d'une cellule vide).
+    Avant : fichier P1-P2 avec situations + fichier P3-P4 sans -> tous les tirs de P3-P4 comptés « Jeu placé (6c6) »
+    (tableau par situation gonflé, buts listés en jeu placé). Aucune source ne code de situation : rien ne change
+    (situations non mesurées dans tout le rapport, P1-315)."""
+    open_rows = [r for r in kept if r.pop('_sit_open', False)]
+    coded = any(str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty') for r in kept
+                if r.get('_tir') or str(r.get('type', '')).lower() == 'possession')
+    marked = [r for r in open_rows if not str(r.get('situation') or '').strip()]
+    if not coded or not marked:
+        return
+    for r in marked:
+        r['situation'] = NOT_CODED
+    if conflicts is not None:
+        # P1-346 : possessions d'une telle source aussi (avant : « jeu placé », contre-attaques comptées comme mesurées).
+        n_shots = sum(1 for r in marked if r.get('_tir'))
+        n_poss = len(marked) - n_shots
+        what = ' et '.join(x for x in (f"{n_shots} tir{'s' if n_shots > 1 else ''}" if n_shots else '',
+                                         f"{n_poss} possession{'s' if n_poss > 1 else ''}" if n_poss else '') if x)
+        sources = sorted({str(r.get('_src', '')).split(', ligne')[0] for r in marked} - {''})
+        conflicts.append(f"situation : {what} sans situation codée "
+                         f"({', '.join(sources[:4])}{'…' if len(sources) > 4 else ''}) alors qu'une autre source en code "
+                         "— comptés « situation non codée » (pas « jeu placé »)")
+
+
+# P2-230 : nom de la joueuse (colonne « Nom » / « Name », « Player » à côté d'une colonne bonnet, ou « 7 Dupont ») :
+# avant, toujours « colonne non lue » (P1-54 : le bonnet l'emporte) et le rapport ne montrait que « #7 ». Le nom est
+# rattaché au bonnet ET à l'équipe ; deux noms différents pour le même bonnet = le premier gardé, l'écart signalé.
+def _collect_names(label, rows, roster, conflicts):
+    for _, row in rows:
+        role = row.pop('_nom_role', 'joueur')
+        name = ' '.join(str(row.get('nom') or '').split())[:60]
+        team = str(row.get('equipe') or '').upper()
+        if team not in ('A', 'B') or row.get('_erreur'):
+            row.pop('_nom_joueur2', None)
+            continue
+        other = 'B' if team == 'A' else 'A'
+        # P2-234 : nom de la gardienne (colonne « gardienne » « 1 Martin » ou « Nom gardienne ») : équipe adverse du tir.
+        keeper_name = ' '.join(str(row.get('nom_gardienne') or '').split())[:60]
+        if keeper_name and row.get('gardienne'):
+            _register_name(label, roster, conflicts, other, row['gardienne'], keeper_name)
+        # P2-237 : passeuse décisive d'un tir / receveuse d'une passe = même équipe (seuls cas sans ambiguïté d'équipe).
+        mate_name = ' '.join(str(row.pop('_nom_joueur2', '') or '').split())[:60]
+        if mate_name and row.get('joueur2') and row.get('type') in ('tir', 'passe') and role == 'joueur':
+            _register_name(label, roster, conflicts, team, row['joueur2'], mate_name)
+        if not name or not role:
+            continue
+        if role in ('gardienne_adverse', 'joueur2_adverse'):  # ligne retournée : la joueuse est de l'AUTRE équipe
+            cap, team = row.get(role.split('_')[0], ''), other
+        else:
+            cap = row.get(role, '')
+        if cap:
+            _register_name(label, roster, conflicts, team, cap, name)
+
+
+def _name_only_fields(row):
+    """(champ, équipe) des joueuses d'un événement : tireuse / auteure, gardienne adverse, 2e joueuse (passeuse de la
+    même équipe, ou joueuse adverse pour une exclusion / un penalty provoqués)."""
+    other = {'A': 'B', 'B': 'A'}
+    team = str(row.get('equipe', '')).upper()
+    if team not in other:
+        return ()
+    mate_team = (team if row.get('type') in ('tir', 'passe')
+                 else other[team] if row.get('type') in ('exclusion', 'penalty_concede') else None)
+    return (('joueur', team), ('gardienne', other[team]), ('joueur2', mate_team))
+
+
+def _unify_name_only_spellings(kept, roster, conflicts):
+    """P2-471 : une joueuse sans bonnet écrite « Marie Dupont » dans un fichier et « DUPONT Marie » (ou « Dupont,
+    Marie ») dans un autre : avant, deux lignes au tableau des joueuses, ses statistiques coupées en deux. Les écritures
+    d'un même nom (mêmes mots, ordre / casse / ponctuation de liste ignorés) sont réunies sous la PREMIÈRE rencontrée ;
+    chaque réunion est listée « à vérifier ». Aucune initiale n'est devinée (« Dupont M. » reste à part)."""
+    first, merged = {}, {}
+    for row in kept:
+        for field, side in _name_only_fields(row):
+            player = str(row.get(field) or '').strip()
+            if not side or not player or any(ch.isdecimal() for ch in player) or (side, player) in roster:
+                continue
+            key = (side, person_key(player))
+            if not key[1]:
+                continue
+            canon = first.setdefault(key, player)
+            if canon != player:
+                row[field] = canon
+                merged.setdefault((side, canon), set()).add(player)
+    if conflicts is None:
+        return
+    for (side, canon), others in sorted(merged.items()):
+        spelled = ', '.join(f'« {o[:40]} »' for o in sorted(others))
+        conflicts.append(f"{spelled} (équipe {side}, nom sans bonnet) réuni avec « {canon[:40]} » — mêmes mots dans un "
+                         "autre ordre ou une autre casse, une seule joueuse, à vérifier")
+
+
+# P2-771 : « Dupont 7 » (nom PUIS nombre, sans marque « # » / parenthèses) : nombre = bonnet ? âge ? rang ? Jamais deviné
+# seul (P1-153). Avant : joueuse « Dupont 7 » comptée à part de « 7 Dupont » sans aucune mention (buts éclatés).
+# P2-787 : « Dupont-7 », « Dupont/7 » (séparateur collé) traités pareil : avant, joueuse à part SANS aucune mention.
+_NAME_NUMBER = re.compile(r'^(?P<name>[^\W\d_][\w\'’ .-]*?)(?:\s+|\s*[-–/]\s*)0*(?P<cap>\d{1,2})$')
+
+
+def _join_name_number_players(kept, roster, conflicts):
+    """P2-771 : « Dupont 7 » relié au bonnet 7 SEULEMENT si le bonnet 7 de la même équipe porte le nom « Dupont »
+    ailleurs dans l'import ; sinon compté à part, signalé « à vérifier » (rien n'est deviné)."""
+    other = {'A': 'B', 'B': 'A'}
+    joined, unread = {}, set()
+    for row in kept:
+        team = str(row.get('equipe', '')).upper()
+        if team not in other:
+            continue
+        mate_team = (team if row.get('type') in ('tir', 'passe')
+                     else other[team] if row.get('type') in ('exclusion', 'penalty_concede') else None)
+        for field, side in (('joueur', team), ('gardienne', other[team]), ('joueur2', mate_team)):
+            player = str(row.get(field) or '').strip()
+            m = _NAME_NUMBER.match(player) if side else None
+            if not m or (side, player) in roster:
+                continue
+            cap = str(int(m.group('cap')))
+            known = roster.get((side, cap))
+            if 1 <= int(cap) <= 15 and known and person_key(known) == person_key(m.group('name')):
+                row[field] = cap
+                joined[(side, player)] = cap
+            else:
+                unread.add((side, player, cap))
+    if conflicts is None:
+        return
+    for (side, player), cap in sorted(joined.items()):
+        conflicts.append(f"« {player[:40]} » (équipe {side}) relié au bonnet {cap}, qui porte ce nom ailleurs dans "
+                         "l'import — une seule joueuse, à vérifier")
+    for side, player, cap in sorted(unread):
+        conflicts.append(f"« {player[:40]} » (équipe {side}) : nom suivi d'un nombre sans marque — bonnet {cap} ? "
+                         "Non deviné, compté comme une joueuse à part, à vérifier (écrire « #" + cap + " » ou "
+                         "« (" + cap + ") » pour le bonnet)")
+
+
+def _join_name_only_players(kept, roster, conflicts):
+    """P1-470 : une joueuse désignée par son NOM seul dans un fichier (journal sans bonnet, P1-153 / P2-464) et par bonnet
+    + même nom dans un autre : avant, deux lignes dans le tableau des joueuses (« Dupont » 1 but, « #7 Dupont » 1 tir),
+    ses statistiques coupées en deux. Le nom est relié au bonnet quand UN SEUL bonnet de l'équipe porte ce nom (sinon
+    rien n'est deviné, signalé) ; chaque rapprochement est listé « à vérifier »."""
+    _unify_name_only_spellings(kept, roster, conflicts)
+    _join_name_number_players(kept, roster, conflicts)
+    by_name = {}
+    for (team, cap), name in roster.items():
+        if name and any(ch.isdecimal() for ch in str(cap)):
+            by_name.setdefault((team, person_key(name)), set()).add(cap)
+    if not by_name:
+        return
+    joined, ambiguous = {}, set()
+    other = {'A': 'B', 'B': 'A'}
+    for row in kept:
+        team = str(row.get('equipe', '')).upper()
+        if team not in other:
+            continue
+        mate_team = (team if row.get('type') in ('tir', 'passe')
+                     else other[team] if row.get('type') in ('exclusion', 'penalty_concede') else None)
+        for field, side in (('joueur', team), ('gardienne', other[team]), ('joueur2', mate_team)):
+            player = str(row.get(field) or '').strip()
+            if not side or not player or any(ch.isdecimal() for ch in player) or (side, player) in roster:
+                continue
+            caps = by_name.get((side, person_key(player)))
+            if not caps:
+                continue
+            if len(caps) > 1:
+                ambiguous.add((side, player, tuple(sorted(caps, key=lambda c: (len(c), c)))))
+                continue
+            cap = next(iter(caps))
+            row[field] = cap
+            joined[(side, player)] = cap
+    if conflicts is None:
+        return
+    for (side, player), cap in sorted(joined.items()):
+        conflicts.append(f"« {player[:40]} » (équipe {side}, nom sans bonnet dans un fichier) relié au bonnet {cap} "
+                         "qui porte ce nom dans un autre fichier — une seule joueuse, à vérifier")
+    for side, player, caps in sorted(ambiguous):
+        conflicts.append(f"« {player[:40]} » (équipe {side}, nom sans bonnet) : nom porté par plusieurs bonnets "
+                         f"({', '.join(caps)}) — non relié, compté à part, à vérifier")
+
+
+def _register_name(label, roster, conflicts, team, cap, name):
+    known = roster.setdefault((team, cap), name)
+    if person_key(known) != person_key(name) and conflicts is not None:
+        message = f"{label} : bonnet {cap} (équipe {team}) nommé « {known} » puis « {name} » — premier nom gardé, à vérifier"
+        if message not in conflicts:
+            conflicts.append(message)
+
+
+def _integer_minutes_hint(label, rows, period_s=None):
+    """P1-265 : chronos tous entiers et ≤ durée de période en minutes (« 7 », « 5 », « 2 ») = probablement des MINUTES.
+
+    Ils restent lus comme des secondes restantes (format documenté, jamais converti d'office) : tous les événements
+    tomberaient alors dans les 8 dernières secondes de chaque période (frise, temps forts, possessions faussés) sans
+    que rien ne le dise. Renvoie un avertissement « à vérifier » (≥ 3 lignes, ≥ 2 valeurs distinctes), sinon None."""
+    limit = int((period_s or PERIOD_S) // 60)
+    # P2-357 : même contrôle pour un fichier en temps ÉCOULÉ (colonne « temps_ecoule » ou « Temps » déclarée écoulée).
+    elapsed = any(not str(r.get('chrono') or '').strip() and str(r.get('_ecoule') or '').strip() for _, r in rows)
+    vals = [str(r.get('chrono') or r.get('_ecoule') or '').strip() for _, r in rows
+            if r.get('situation') != SHOOTOUT and str(r.get('chrono') or r.get('_ecoule') or '').strip()]
+    if len(vals) < 3 or len(set(vals)) < 2:
+        return None
+    if not all(re.fullmatch(r'\d{1,2}', v) and int(v) <= limit for v in vals):
+        return None
+    if elapsed:
+        return (f"{label} : tous les temps écoulés sont des nombres entiers entre 0 et {limit} — lus comme des "
+                f"SECONDES écoulées (tous les événements dans les {limit} premières secondes de leur période). S'il "
+                f"s'agit de minutes, écrire m:ss (ex. 1:00 ou 1:30) et réimporter ; rien n'a été converti.")
+    return (f"{label} : tous les chronos sont des nombres entiers entre 0 et {limit} — lus comme des SECONDES "
+            f"restantes (tous les événements dans les {limit} dernières secondes de leur période). S'il s'agit de "
+            f"minutes, écrire m:ss (ex. 7:00 ou 7:30) et réimporter ; rien n'a été converti.")
+
+
+RISING_CLOCK_MIN_PAIRS = 6
+RISING_CLOCK_SHARE = 0.85
+
+
+def _rising_clock_hint(label, rows):
+    """P1-389 : colonne « chrono » (temps RESTANT au tableau) qui AUGMENTE d'une ligne à l'autre dans chaque période d'un
+    fichier rangé dans l'ordre du match = probablement un temps ÉCOULÉ nommé « chrono » (« Clock », « Time » déclaré
+    restant…). Lu comme restant, chaque période est jouée À L'ENVERS : déroulé du score, temps en tête, buts de fin de
+    période, suites d'exclusion et de temps mort, contre-attaques faussés, sans rien dire. Jamais converti d'office
+    (un fichier trié par période puis chrono croissant est aussi possible) : avertissement « à vérifier ».
+
+    Lignes considérées : chrono lu (pas un temps écoulé, pas la séance de tirs au but), période entière. Fichier rangé
+    dans l'ordre du match : périodes jamais décroissantes d'une ligne à l'autre, et instants vidéo (s'il y en a) jamais
+    décroissants. Il faut ≥ RISING_CLOCK_MIN_PAIRS paires consécutives de même période à chronos différents, dont
+    ≥ RISING_CLOCK_SHARE croissantes ; sinon None."""
+    from analytics.events import parse_clock
+    seq = []
+    for _, r in rows:
+        if r.get('_erreur') or r.get('_erreur_colonnes') or r.get('situation') == SHOOTOUT:
+            continue
+        raw = str(r.get('chrono') or '').strip()
+        sign = 1
+        if not raw:
+            # Temps ÉCOULÉ (colonne « temps_ecoule » ou « Temps » déclarée écoulée) qui DIMINUE : chrono restant mal
+            # nommé, même défaut dans l'autre sens (valeur négée : le même contrôle « croissant » s'applique).
+            raw, sign = str(r.get('_ecoule') or '').strip(), -1
+        if not raw:
+            continue
+        try:
+            period = int(float(str(r.get('periode') or '').strip().replace(',', '.')))
+            clock = parse_clock(raw)
+        except (TypeError, ValueError, OverflowError):  # P1-582 : période « 1e309 » / « inf » -> erreur 500 de l'import
+            continue
+        if clock is None:
+            continue
+        try:
+            video = float(str(r.get('video_s') or '').strip().replace(',', '.'))
+        except ValueError:
+            video = None
+        seq.append((period, sign * clock, video, sign))
+    if len(seq) < RISING_CLOCK_MIN_PAIRS + 1:
+        return None
+    if any(b[0] < a[0] for a, b in zip(seq, seq[1:])):
+        return None  # périodes non rangées dans l'ordre du match : l'ordre des lignes ne dit rien du temps
+    if len({x[3] for x in seq}) > 1:
+        return None  # chronos restants et temps écoulés mêlés dans le fichier : pas de sens unique à contrôler
+    elapsed_file = seq[0][3] < 0
+    videos = [x[2] for x in seq if x[2] is not None]
+    if any(b < a for a, b in zip(videos, videos[1:])):
+        return None  # fichier non rangé par instant vidéo croissant
+    pairs = [(a, b) for a, b in zip(seq, seq[1:]) if a[0] == b[0] and a[1] != b[1]]
+    if len(pairs) < RISING_CLOCK_MIN_PAIRS:
+        return None
+    rising = sum(1 for a, b in pairs if b[1] > a[1])
+    if rising < RISING_CLOCK_SHARE * len(pairs):
+        return None
+    periods = sorted({a[0] for a, _ in pairs})
+    from analytics.events import period_label
+    where = ', '.join(period_label(p) for p in periods[:6]) + ('…' if len(periods) > 6 else '')
+    proof = " et les instants vidéo avancent dans le même sens" if len(videos) >= 2 else ""
+    if elapsed_file:
+        return (f"{label} : les temps écoulés DIMINUENT d'une ligne à l'autre ({rising} fois sur {len(pairs)}, {where})"
+                f"{proof} — le temps écoulé augmente pendant la période : s'il s'agit du temps RESTANT au tableau, "
+                "chaque période est rangée à l'envers (déroulé du score, temps en tête, fins de période faux). Renommer "
+                "alors la colonne « chrono » (ou choisir « temps restant » à l'import de la colonne « Temps ») et "
+                "réimporter ; rien n'a été converti.")
+    return (f"{label} : les chronos AUGMENTENT d'une ligne à l'autre ({rising} fois sur {len(pairs)}, {where}){proof} — "
+            "le chrono est lu comme le temps RESTANT au tableau (il diminue pendant la période) : s'il s'agit du temps "
+            "ÉCOULÉ, chaque période est rangée à l'envers (déroulé du score, temps en tête, fins de période faux). "
+            "Renommer alors la colonne « temps_ecoule » (ou choisir « temps écoulé » à l'import de la colonne « Temps ») "
+            "et réimporter ; rien n'a été converti.")
+
+
+VIDEO_END_TOLERANCE_S = 2.0
+
+
+def _fmt_video(seconds):
+    seconds = int(seconds)
+    h, rest = divmod(seconds, 3600)
+    return f"{h}:{rest // 60:02d}:{rest % 60:02d}" if h else f"{rest // 60}:{rest % 60:02d}"
+
+
+# P1-587 : plafond absolu d'un instant vidéo quand la durée de la vidéo du match est inconnue (aucun match filmé ne dure
+# 24 h) : « 1e300 », des millisecondes ou un horodatage collés dans video_s donnaient un lien « ▶ » et un instant de
+# 300 chiffres dans le rapport et la chronologie.
+MAX_VIDEO_S = 24 * 3600
+
+
+def _drop_video_beyond(kept, duration, conflicts=None, limit=5):
+    """P1-225 : instant vidéo au-delà de la fin de la vidéo du match (mauvaise vidéo, partie oubliée, décalage) :
+    le lien « ▶ » mènerait dans le vide. L'instant est retiré (l'événement, daté par période/chrono, reste compté) et
+    chaque retrait est signalé « à vérifier » — aucun instant n'est deviné. Durée inconnue : seul un instant au-delà de
+    24 h (P1-587, impossible pour un match) est retiré ; les autres ne sont pas touchés."""
+    try:
+        duration = float(duration)
+    except (TypeError, ValueError):
+        duration = None
+    known = duration is not None and math.isfinite(duration) and duration > 0
+    ceiling = duration + VIDEO_END_TOLERANCE_S if known else MAX_VIDEO_S
+    dropped = []
+    for r in kept:
+        raw = str(r.get('video_s') or '').strip()
+        if not raw:
+            continue
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        if value > ceiling:
+            r['video_s'] = ''
+            dropped.append((r, value))
+    end = (f"au-delà de la fin de la vidéo du match ({_fmt_video(duration)})" if known
+           else "au-delà de 24 h (aucune vidéo de match n'est aussi longue : millisecondes ?)")
+    if conflicts is not None:
+        for r, value in dropped[:limit]:
+            shown = _fmt_video(value) if value <= 10 * MAX_VIDEO_S else f"« {str(value)[:20]} s »"
+            conflicts.append(f"instant vidéo P{r.get('periode')} {r.get('chrono')} {r.get('type')} : {shown} "
+                             f"{end} — lien vidéo retiré, événement gardé : vidéo, partie ou décalage à vérifier")
+        if len(dropped) > limit:
+            n_more = len(dropped) - limit
+            conflicts.append(f"instant vidéo : {n_more} {'autre ligne' if n_more < 2 else 'autres lignes'} "
+                             f"{'au-delà de la fin de la vidéo' if known else 'au-delà de 24 h'} — lien vidéo retiré, à vérifier")
+    return len(dropped)
+
+
+# Colonne de score courant d'un export (« 3-2 ») : jamais utilisée pour compter, seulement pour contrôler (P1-53).
+SCORE_COLUMNS = ('score', 'marque', 'running_score', 'score_courant', 'current_score')
+_SCORE = re.compile(r'^\s*(\d{1,2})\s*[-–—:/]\s*(\d{1,2})\s*$')
+
+
+def score_column_conflicts(kept, limit=5):
+    """Compare la colonne « score » d'un export aux buts codés (tirs issue « but », hors tirs au but).
+
+    Le score affiché par l'autre outil ne remplace jamais le comptage : un écart dit qu'un but manque, est en trop
+    ou mal attribué. Ordre des équipes inconnu (domicile/extérieur ?) : on retient l'ordre qui explique le plus de
+    lignes, et on l'écrit. Une ligne au même instant qu'un but est acceptée avant ou après ce but."""
+    goals = sorted((r['_t'], r['_equipe']) for r in kept if r.get('_but'))
+    checks = []
+    for r in kept:
+        m = _SCORE.match(r.get('_score') or '')
+        if m and not r.get('_tab') and r.get('_t') is not None:
+            checks.append((r, int(m.group(1)), int(m.group(2))))
+    # P1-248 : mêmes règles que le rapport (P1-244 / P1-245) — aucun tir codé : buts inconnus, rien à contrôler ;
+    # équipe sans aucune action (codage d'une seule équipe) : seule la part du score de l'équipe codée est contrôlée
+    # (avant, chaque ligne « 5-3 » sortait en écart parce que les 3 buts adverses ne sont pas codés).
+    if not checks or not any(r.get('_tir') for r in kept if not r.get('_tab')):
+        return []
+    from collections import Counter
+    from analytics.events import ONE_TEAM_MIN_EVENTS
+    teams = Counter(r.get('_equipe') for r in kept if not r.get('_tab'))
+    play = Counter(r.get('_equipe') for r in kept if not r.get('_tab') and r.get('_jeu', True))  # P1-301
+    uncoded = next((T for T, O in (('A', 'B'), ('B', 'A')) if not play[T] and teams[O] >= ONE_TEAM_MIN_EVENTS), None)
+
+    def counts(t, inclusive):
+        a = sum(1 for gt, eq in goals if (gt <= t if inclusive else gt < t) and eq == 'A')
+        b = sum(1 for gt, eq in goals if (gt <= t if inclusive else gt < t) and eq == 'B')
+        return a, b
+
+    def fits(pair, ok):
+        if uncoded == 'B':
+            return pair[0] in {a for a, _ in ok}
+        if uncoded == 'A':
+            return pair[1] in {b for _, b in ok}
+        return pair in ok
+
+    expected = [(r, x, y, {counts(r['_t'], False), counts(r['_t'], True)}) for r, x, y in checks]
+    direct = sum(1 for _, x, y, ok in expected if fits((x, y), ok))
+    swapped = sum(1 for _, x, y, ok in expected if fits((y, x), ok))
+    flip = swapped > direct
+    order = 'équipe B en premier' if flip else 'équipe A en premier'
+    if uncoded:
+        order += f', équipe {uncoded} non codée'
+    bad = [(r, x, y, ok) for r, x, y, ok in expected if not fits((y, x) if flip else (x, y), ok)]
+    out = []
+    for r, x, y, ok in bad[:limit]:
+        a, b = max(ok)
+        a, b = ('?' if uncoded == 'A' else a), ('?' if uncoded == 'B' else b)
+        coded = f'{b}-{a}' if flip else f'{a}-{b}'
+        out.append(f"colonne score : P{r.get('periode')} {r.get('chrono')} « {x}-{y} » dans le fichier, buts codés "
+                   f"{coded} ({order}) — but manquant, en trop ou mal attribué : à vérifier")
+    if len(bad) > limit:
+        n_more = len(bad) - limit
+        out.append(f'colonne score : {n_more} {"autre ligne" if n_more < 2 else "autres lignes"} en écart avec les buts codés — à vérifier')
+    return out
+
+
+def workbook_parts(label, raw, time_kind=None, hidden=None):
+    """(nom, contenu) -> [(libellé, texte)] : un classeur Excel donne une entrée par feuille non vide
+    (« fichier.xlsx › Q2 » s'il y en a plusieurs), et les feuilles de totaux par joueuse en sont exclues
+    (elles sont lues à part, voir ``box_score``). Un CSV donne une seule entrée. ValueError si illisible."""
+    if not is_workbook(raw):  # P2-420 : .xls (Excel 97-2003) lu comme les classeurs .xlsx / .ods
+        return [(label, _decode(raw))]
+    from analytics import box_score
+    sheets = [(n, t) for n, t in xlsx_sheets(raw, time_kind, hidden) if t.replace(',', '').strip()]
+    if not sheets:
+        raise ValueError('feuille Excel vide')
+    events = [(n, t) for n, t in sheets if not box_score.is_box_score(t)]
+    if not events:
+        raise ValueError('aucune feuille d\'événements (seulement des feuilles de totaux)')
+    if len(sheets) == 1:
+        return [(label, events[0][1])]
+    return [(f'{label} › {n}'[:120], t) for n, t in events]
+
+
+def _elapsed_to_clock(row, period_s=None, overtime_s=None):
+    """Temps écoulé dans la période -> chrono restant (m:ss) ; message d'erreur ou None (P2-52)."""
+    from analytics.events import parse_clock, period_length
+    raw = row.pop('_ecoule', '')
+    if row.get('situation') == SHOOTOUT:
+        return None  # séance de tirs au but : chrono déjà mis à 0:00
+    if re.search(r'\b(?:rest|reste|restante?s?|remaining|left)\b', raw, re.I):
+        # P2-399 : parse_clock retire « restant » d'un chrono ; ici la colonne est un temps ÉCOULÉ : contradiction.
+        return f"temps écoulé « {raw[:20]} » marqué « restant » — le mettre dans une colonne chrono (temps restant)"
+    if re.match(r'^\d{1,2}[.,]\d{2}$', raw):
+        return f"temps écoulé « {raw} » ambigu (minutes.secondes ou minutes décimales ?) — écrire m:ss, ex. 0:30"
+    try:
+        spent = parse_clock(raw)
+        period = int(row.get('periode') or 0)
+    except ValueError as exc:
+        if 'non relevé' in str(exc):  # P2-456 : « - » / « ? » / « n/a » = temps non noté, pas une valeur illisible
+            return (f"temps écoulé « {raw[:20]} » non relevé : sans temps de jeu l'action ne peut pas être placée dans "
+                    "le match — écrire m:ss, ex. 0:30")
+        return f"temps écoulé « {raw[:20]} » illisible — écrire m:ss, ex. 0:30"
+    if spent is None or period < 1:
+        return 'temps écoulé ou période manquant'
+    length = period_length(period, period_s or PERIOD_S, overtime_s)
+    if not 0 <= spent <= length:
+        return (f"temps écoulé « {raw} » hors de la période ({int(length) // 60}:{int(length) % 60:02d}) — durée de "
+                f"période du match à régler ou instant à vérifier")
+    # Arrondi au dixième AVANT de découper minutes/secondes : 1:00.03 écoulé -> 6:60.0 sinon (ligne rejetée, P1-110).
+    left = round(length - spent, 1)
+    secs = f"{left % 60:04.1f}" if left % 1 else f"{int(left % 60):02d}"
+    row['chrono'] = f"{int(left // 60)}:{secs}"
+    row['_chrono_ambigu'] = False
+    return None
+
+
+def _board_clock(row, readings):
+    """Période/chrono lus au tableau à l'instant video_s de la ligne (P2-66) ; message d'erreur ou None."""
+    from analytics.scoreboard_clock import clock_at, clock_label
+    video = (row.get('video_s') or '').strip()
+    if not video:
+        return 'ni chrono ni temps vidéo : instant inconnu'
+    period, clock, reason = clock_at(video, readings)
+    if reason:
+        return f'période/chrono non lus au tableau — {reason}'
+    given = (row.get('periode') or '').strip()
+    if given and given != str(period):
+        return f'période {given} du fichier ≠ période {period} lue au tableau à {video} s — à vérifier'
+    row['periode'], row['chrono'] = str(period), clock_label(clock)
+    note = (row.get('note') or '').strip()
+    row['note'] = ((note + ' · ') if note else '') + 'période/chrono lus au tableau (vidéo)'
+    return None
+
+
+COMPLEMENTARY = ('video_s', 'x', 'y', 'joueur2', 'gardienne', 'note', 'zone')
+
+
+def _blank(value):
+    return value is None or value == ''
+
+
+def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
+                readings=None, orphans=None, part_count=None, video_index=None, bare_penalties=None):
+    """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés).
+
+    P1-336 : la même action dans deux fichiers (ou codage existant + fichier en « Ajouter »), l'une SANS instant vidéo
+    et l'autre avec, est une seule action : l'instant complète la ligne gardée (avant : deux lignes, but compté deux fois)."""
+    unknown_part = []  # P1-457 : lignes gardées sans instant vidéo (partie « - » / « ? » non relevée)
+    uncalibrated = []  # P1-317 : (ligne, partie) gardées sans instant vidéo (début de partie non calé)
+    rows = list(rows)
+    # P1-320 : plusieurs lignes de CE fichier au même instant pour la même équipe et le même type (ex. tir puis
+    # rebond) = fusion ambiguë avec l'autre source, quel que soit l'ordre des fichiers : aucune n'est fusionnée.
+    raw_slots = [tuple(str(r.get(k, '')).strip().lower() for k in ('periode', 'chrono', 'equipe', 'type'))
+                 for _, r in rows]
+    from collections import Counter
+    crowded = {slot for slot, k in Counter(raw_slots).items() if k > 1}
+    # P1-322 : source qui ne code AUCUNE situation (colonne absente ou toujours vide) : sa situation vide veut dire
+    # « non codée », pas « jeu placé » -> complémentaire d'une situation codée dans l'autre source (tirs seulement).
+    # Une source qui code des situations ailleurs : vide = jeu placé, donc contradiction avec « supériorité ».
+    # P1-376 : un penalty (situation tirée du type d'action) ne dit pas que la source code les situations de jeu.
+    sit_open = not any(str(r.get('situation') or '').strip().lower() not in ('', 'penalty', SHOOTOUT)
+                       for _, r in rows if not r.get('_erreur'))
+    sink = REJECTED_ROWS.get()
+    if sink is not None:
+        for n, r in rows:
+            sink.setdefault(f'{label}, ligne {n} :', {k: str(r.get(k) or '').strip()[:40] for k in REJECTED_ROW_FIELDS})
+    for index, (n, row) in enumerate(rows):
+        board = row.pop('_tableau', False)
+        if row.pop('_penalty_nu', False) and bare_penalties is not None and row.get('_erreur'):
+            reason = row.pop('_erreur')
+            errors.append(f"{label}, ligne {n} : {reason}")  # retiré si le tir de penalty tranche (ordre des rejets gardé)
+            _defer_bare_penalty(label, n, row, len(errors) - 1, period_s, overtime_s, bare_penalties)
+            continue
+        if row.get('_erreur'):
+            errors.append(f"{label}, ligne {n} : {row.pop('_erreur')}")
+            continue
+        if '_ecoule' in row:
+            elapsed_error = _elapsed_to_clock(row, period_s, overtime_s)
+            if elapsed_error:
+                errors.append(f'{label}, ligne {n} : {elapsed_error}')
+                continue
+        if row.pop('_chrono_ambigu', False):
+            errors.append(f"{label}, ligne {n} : chrono « {row['chrono']} » ambigu (minutes.secondes ou minutes "
+                          f"décimales ?) — écrire m:ss, ex. 7:30")
+            continue
+        part_error = _apply_part_offset(row, part_offsets, part_count)
+        if part_error:
+            errors.append(f'{label}, ligne {n} : {part_error}')
+            continue
+        if board and row.get('situation') != SHOOTOUT:
+            board_error = _board_clock(row, readings)
+            if board_error:
+                errors.append(f'{label}, ligne {n} : {board_error}')
+                continue
+        if row.pop('_passe_orpheline', False):
+            orphan_error = _orphan_assist(label, n, row, period_s, overtime_s, orphans)
+            if orphan_error:
+                errors.append(f'{label}, ligne {n} : {orphan_error}')
+            continue
+        parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
+        if row_errors:
+            hint = ((venue_hint(row.get('equipe', '')) or unknown_team_hint(row.get('equipe', '')))
+                    if 'equipe' in row_errors[0] else '')
+            errors.append(f'{label}, ligne {n} : ' + (hint or row_errors[0].split(' : ', 1)[-1]))
+            continue
+        # Clé normalisée : « 05:00 » et « 5:00 », « a » et « A » désignent le même événement.
+        key = tuple((k, v) for k, v in sorted(parsed_row[0].items()) if k not in ('note', 't', 'nom', 'nom_gardienne', 'nom_joueur2'))
+        if key in seen:
+            dup[0] += 1
+            continue
+        e = parsed_row[0]
+        if video_index is not None:
+            # P1-320 (généralise P1-336) : même action dans deux sources dont les colonnes se COMPLÈTENT (instant
+            # vidéo, position x/y, passeuse, gardienne présents d'un seul côté, aucune valeur contradictoire) = une
+            # seule action, complétée. Plusieurs candidates ou une valeur différente = rien n'est fusionné.
+            # P1-321 : tireuse absente d'un côté (feuille par équipe) = même tir (deux tirs d'une équipe dans la même
+            # seconde n'existent pas en pratique) ; pour les autres actions la joueuse reste dans l'identité.
+            shot = e.get('type') == 'tir'
+            fields = COMPLEMENTARY + (('joueur',) if shot else ())
+            bare = tuple(kv for kv in key if kv[0] not in fields and not (shot and kv[0] == 'situation'))
+
+            def _sit_ok(entry):
+                if not shot or entry[2].get('situation') == e.get('situation'):
+                    return True
+                if SHOOTOUT in (entry[2].get('situation'), e.get('situation')):
+                    return False  # séance de tirs au but : jamais complétée (hors score du match)
+                return (entry[2].get('situation') == e.get('situation') or entry[2].get('_sit_open')
+                        or (sit_open and e.get('situation') == 'jeu_place'))
+
+            candidates = [entry for entry in video_index.get(bare, ()) if entry[0] != label and _sit_ok(entry)
+                          and all(_blank(entry[2].get(f)) or _blank(e.get(f)) or entry[2].get(f) == e.get(f)
+                                  for f in fields if f != 'note')]
+            if len(candidates) == 1 and raw_slots[index] not in crowded:
+                _, kept_row, kept_parsed = candidates[0]
+                for f in fields:
+                    if _blank(kept_parsed.get(f)) and not _blank(e.get(f)):
+                        kept_row[f] = row.get(f)
+                        kept_parsed[f] = e.get(f)
+                if shot and kept_parsed.get('_sit_open') and not sit_open:
+                    kept_row['situation'] = row.get('situation')  # situation codée d'un seul côté : elle complète
+                    kept_row['_sit_open'] = False
+                    kept_parsed['situation'], kept_parsed['_sit_open'] = e.get('situation'), False
+                dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
+                continue
+            video_index.setdefault(bare, []).append((label, row, dict(e, _sit_open=shot and sit_open)))
+        file_keys.add(key)
+        slot = (e['periode'], e['chrono'], e['equipe'], e['type'])
+        first = slots.setdefault(slot, label)
+        if first != label and conflicts is not None:
+            conflicts.append(f"{label}, ligne {n}{OVERLAP_MARK}{first} (P{e['periode']} "
+                             f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, {e['type']} {e['equipe']}) "
+                             f"mais détails différents — à vérifier")
+        row['_t'], row['_equipe'], row['_src'] = e['t'], e['equipe'], f'{label}, ligne {n} :'
+        row['_but'] = e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != SHOOTOUT
+        row['_tab'] = e['situation'] == SHOOTOUT
+        row['_tir'] = e['type'] == 'tir'
+        # P1-345 (tirs) / P1-346 (possessions) : source sans aucune situation codée.
+        row['_sit_open'] = e['type'] in ('tir', 'possession') and sit_open and e['situation'] != SHOOTOUT
+        row['_jeu'] = e['type'] not in OPPONENT_LOGGED_TYPES  # P1-301 : action de jeu (pas une faute / un temps mort)
+        if row.get('_video_non_calee'):
+            uncalibrated.append((n, row.pop('_video_non_calee')))
+        if row.pop('_video_partie_inconnue', None):
+            unknown_part.append(n)
+        kept.append(row)
+        if len(kept) > MAX_EVENTS:
+            raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+    if unknown_part and conflicts is not None:
+        k = len(unknown_part)
+        lines = ', '.join(str(n) for n in unknown_part[:4]) + ('…' if k > 4 else '')
+        conflicts.append(f"instant vidéo : {label}, {k} {'ligne' if k < 2 else 'lignes'} ({lines}) sans numéro de partie "
+                         "vidéo (« - » / « ? ») dans un match en plusieurs parties — événements gardés, lien vidéo retiré ; "
+                         "écrire le numéro de partie puis réimporter en « Remplacer »")
+    if uncalibrated and conflicts is not None:
+        parts = sorted({p for _, p in uncalibrated})
+        lines = ', '.join(str(n) for n, _ in uncalibrated[:4]) + ('…' if len(uncalibrated) > 4 else '')
+        k = len(uncalibrated)
+        conflicts.append(f"instant vidéo : {label}, {k} {'ligne' if k < 2 else 'lignes'} ({lines}) en "
+                         f"{'partie' if len(parts) < 2 else 'parties'} {', '.join(map(str, parts))} non calée"
+                         f"{'' if len(parts) < 2 else 's'} — événements gardés, lien vidéo retiré ; ouvrir les parties "
+                         "précédentes dans « Coder le match » (durée relevée) puis réimporter en « Remplacer »")
+
+
+def group_rejections(errors, min_group=3, shown=4):
+    """P3-53 : rejets identiques d'un même fichier regroupés pour l'AFFICHAGE (le compte des lignes rejetées reste
+    ``len(errors)``) : « m.csv, 12 lignes (2, 3, 4, 5…) : motif » au lieu de 12 fois le même motif (ex. Home/Away sans
+    « Notre équipe »). Ordre de première apparition conservé ; moins de ``min_group`` occurrences = inchangé."""
+    import re
+    pat = re.compile(r'^(.*), ligne (\d+)(?: \([^)]*\))? : (.*)$', re.S)
+    groups, order = {}, []
+    for e in errors:
+        m = pat.match(e)
+        key = (m.group(1), m.group(3)) if m else (None, e)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append((m.group(2) if m else None, e))
+    out = []
+    for key in order:
+        items = groups[key]
+        if key[0] is None or len(items) < min_group:
+            out.extend(e for _, e in items)
+            continue
+        nums = [n for n, _ in items]
+        listed = ', '.join(nums[:shown]) + ('…' if len(nums) > shown else '')
+        out.append(f"{key[0]}, {len(nums)} lignes ({listed}) : {key[1]}")
+    return out
+
+
+def _orphan_assist(label, n, row, period_s, overtime_s, orphans):
+    """Passe décisive sans but au même instant dans son fichier : instant calculé puis mise de côté (P2-105)."""
+    from analytics.events import elapsed, parse_clock
+    try:
+        period, clock = int(row.get('periode') or 0), parse_clock(row.get('chrono') or '')
+    except ValueError:
+        return 'passe décisive : période ou chrono illisible'
+    if period < 1 or clock is None:
+        return 'passe décisive : période ou chrono manquant'
+    t = elapsed(period, clock, period_s or PERIOD_S, overtime_s)
+    if orphans is None:
+        return "passe décisive sans but de la même équipe au même instant dans ce fichier"
+    orphans.append((label, n, row, t))
+    return None
+
+
+def _defer_bare_penalty(label, n, row, error_index, period_s, overtime_s, pending):
+    """P2-290 : ligne « penalty » sans issue mise de côté avec son instant (période réglementaire ou prolongation,
+    jamais la séance de tirs au but). Faux = instant ou équipe illisible : la ligne reste rejetée avec son motif."""
+    from analytics.events import elapsed, parse_clock
+    if str(row.get('equipe', '')).upper() not in ('A', 'B') or row.get('situation') == SHOOTOUT:
+        return False
+    try:
+        period, clock = int(row.get('periode') or 0), parse_clock(row.get('chrono') or '')
+    except ValueError:
+        return False
+    if period < 1 or period >= int(SHOOTOUT_PERIOD_NUMBER) or clock is None:
+        return False
+    pending.append((label, n, row, elapsed(period, clock, period_s or PERIOD_S, overtime_s), error_index))
+    return True
+
+
+def _resolve_bare_penalties(pending, kept, errors, conflicts, period_s=None, overtime_s=None):
+    """P2-290 : « penalty » sans issue (concédé ? obtenu ? tir ?) — avant, toujours rejeté (P2-130), même quand le tir
+    de penalty est codé au même instant (feuilles de club : une ligne « Penalty » pour la faute, une ligne pour le tir).
+    Exactement UN tir de penalty (hors tirs au but) au même instant dans les fichiers importés tranche : tiré par
+    l'AUTRE équipe -> penalty concédé par l'équipe de la ligne (joueuse = fautive) ; tiré par la MÊME équipe -> penalty
+    obtenu (faute de l'adversaire, joueuse de la ligne = provocatrice). La faute déjà codée au même instant n'est pas
+    doublée (fautive / provocatrice complétées si vides). Aucun ou plusieurs tirs : rejet avec le motif d'origine.
+    La lecture est toujours signalée « à vérifier »."""
+    solved = set()
+    for label, n, row, t, index in pending or []:
+        team = row['equipe'].upper()
+        shots = [r for r in kept if r.get('_tir') and not r.get('_tab') and r.get('situation') == 'penalty'
+                 and r.get('_t') is not None and abs(r['_t'] - t) < 0.05]
+        if len(shots) != 1:
+            why = ('aucun tir de penalty au même instant dans les fichiers importés' if not shots else
+                   'plusieurs tirs de penalty au même instant')
+            errors[index] += f" ({why})"
+            continue
+        drawn = shots[0]['_equipe'] == team
+        fault_team = ('B' if team == 'A' else 'A') if drawn else team
+        new = dict(row, type='penalty_concede', issue='', situation='', equipe=fault_team)
+        if drawn:
+            new['joueur'], new['joueur2'], new['_nom_role'] = '', row.get('joueur', ''), 'joueur2_adverse'
+        parsed, row_errors = load_events(rows_to_csv([new]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
+        if row_errors:
+            continue
+        solved.add(index)
+        who = ('provoqué par ' if drawn else 'fautive ') + (cap_ref(row['joueur']) if row.get('joueur') else 'inconnue')
+        what = ('penalty obtenu (tir de penalty de la même équipe au même instant)' if drawn else
+                'penalty concédé (tir de penalty adverse au même instant)')
+        same = [r for r in kept if r.get('type') == 'penalty_concede' and r.get('_equipe') == fault_team
+                and r.get('_t') is not None and abs(r['_t'] - t) < 0.05]
+        if same:
+            target = same[0]
+            for f in ('joueur', 'joueur2'):
+                if new.get(f) and not target.get(f):
+                    target[f] = new[f]
+            if conflicts is not None:
+                conflicts.append(f"{label}, ligne {n} : « penalty » sans issue = la faute de penalty déjà codée au même "
+                                 f"instant ({what}, {who}) — comptée une seule fois, à vérifier")
+            continue
+        e = parsed[0]
+        new['_t'], new['_equipe'], new['_src'] = e['t'], e['equipe'], f'{label}, ligne {n} :'
+        new['_but'] = new['_tab'] = new['_tir'] = False
+        new['_jeu'] = False
+        kept.append(new)
+        if conflicts is not None:
+            conflicts.append(f"{label}, ligne {n} : « penalty » sans issue lu comme {what}, {who} — à vérifier")
+    if solved:
+        errors[:] = [e for i, e in enumerate(errors) if i not in solved]
+
+
+MIRROR_MIN = 3  # P1-384 : actions « miroir » minimales pour signaler deux fichiers aux équipes A / B inversées
+
+
+def _flag_swapped_teams(kept, conflicts):
+    """P1-384 : deux fichiers du MÊME match codés chacun avec « A = notre équipe » (staff de chaque club) : les mêmes
+    actions (même instant, bonnet, action, issue) y portent des équipes opposées. Avant, rien ne le signalait : aucune
+    ligne n'était un doublon (l'équipe diffère), tout était compté deux fois — score, tirs, exclusions doublés pour les
+    deux équipes. Signalé en tête des points à vérifier ; rien n'est inversé ni retiré d'office (le sens n'est jamais
+    deviné). Seuil : au moins ``MIRROR_MIN`` actions miroir ET la moitié des actions du plus petit des deux fichiers
+    (une double exclusion de deux n° 5 dans des fichiers par équipe reste une coïncidence isolée)."""
+    if conflicts is None:
+        return
+    by_file = {}
+    for row in kept:
+        if row.get('_t') is None or row.get('_equipe') not in ('A', 'B'):
+            continue
+        label = str(row.get('_src', '')).split(', ligne')[0]
+        key = (round(float(row['_t']), 1), row.get('type'), row.get('issue') or '', str(row.get('joueur') or ''))
+        by_file.setdefault(label, set()).add(key + (row['_equipe'],))
+    labels = list(by_file)
+    flags = []
+    for i, first in enumerate(labels):
+        for second in labels[i + 1:]:
+            a, b = by_file[first], by_file[second]
+            mirrored = sum(1 for k in b if k[:-1] + ({'A': 'B', 'B': 'A'}[k[-1]],) in a and k not in a)
+            if mirrored >= MIRROR_MIN and 2 * mirrored >= min(len(a), len(b)):
+                flags.append(f"équipes A / B probablement inversées entre « {first} » et « {second} » : {mirrored} "
+                             f"actions identiques (même instant, bonnet, action, issue) y sont attribuées à l'équipe "
+                             f"opposée et sont donc comptées deux fois (score et statistiques doublés) — corriger la "
+                             f"colonne équipe d'un des fichiers (ou écrire le nom des équipes) puis réimporter, réimporter "
+                             f"en cochant « A / B inversées » pour l'un des deux fichiers, ou n'importer qu'un des deux "
+                             f"fichiers")
+    conflicts[:0] = flags
+
+
+def _merge_cross_file_saves(kept, conflicts):
+    """P1-140 : arrêt codé sur la ligne de la gardienne dans un fichier (ex. `gardiennes.csv`) et tir arrêté de la
+    tireuse dans un AUTRE (`tirs.csv`) : avant, deux tirs étaient comptés (tirs, cadrés et arrêts doublés). Le tir arrêté
+    sans gardienne, même équipe tireuse, même instant, reçoit la gardienne ; même gardienne déjà portée = doublon
+    ignoré ; plusieurs tirs possibles ou autre gardienne = rien n'est fusionné (recouvrement « à vérifier » gardé)."""
+    saves = [r for r in kept if r.pop('_de_gardienne', False)]
+    drop = set()
+    for save in saves:
+        shots = [r for r in kept if r is not save and id(r) not in drop and r.get('type') == 'tir'
+                 and r.get('issue') == save.get('issue') and r.get('_equipe') == save.get('_equipe') and not r.get('_tab')
+                 and r.get('_t') is not None and save.get('_t') is not None and abs(r['_t'] - save['_t']) < 0.05]
+        if any(r.get('gardienne') == save['gardienne'] for r in shots):
+            target = None
+        else:
+            free = [r for r in shots if not r.get('gardienne')]
+            if len(free) != 1:
+                continue
+            target = free[0]
+            target['gardienne'] = save['gardienne']
+        drop.add(id(save))
+        if conflicts is not None:  # recouvrement résolu : plus « à vérifier »
+            stale = [c for c in conflicts if c.startswith(save['_src']) or (target is not None and c.startswith(target['_src'])
+                                                                              and 'tir ' + save['_equipe'] in c)]
+            for c in stale:
+                conflicts.remove(c)
+    if drop:
+        kept[:] = [r for r in kept if id(r) not in drop]
+
+
+def _merge_drawn_fouls(kept, conflicts):
+    """P1-141 : faute codée « obtenue » par la provocatrice (« Exclusion drawn ») ET la même faute codée commise par la
+    fautive au même instant (même fichier ou autre fichier) : avant, DEUX exclusions / penalties / fautes étaient comptés.
+    Une seule faute commise du même type, même équipe fautive, même instant, sans provocatrice (ou la même) = une seule
+    faute (fautive + provocatrice). Plusieurs candidates (double exclusion ?) ou autre provocatrice = rien n'est fusionné."""
+    drawn = [r for r in kept if r.pop('_obtenue', False)]
+    drop = set()
+    for d in drawn:
+        if d.get('_t') is None:
+            continue
+        same = [r for r in kept if r is not d and id(r) not in drop and r.get('type') == d.get('type')
+                and r.get('_equipe') == d.get('_equipe') and r.get('_t') is not None and abs(r['_t'] - d['_t']) < 0.05
+                and r.get('joueur') and r.get('joueur2') in ('', d['joueur2'])]
+        if len(same) != 1:
+            continue
+        target = same[0]
+        target['joueur2'] = d['joueur2']
+        drop.add(id(d))
+        if conflicts is not None:  # recouvrement résolu
+            tag = f"{d['type']} {d['_equipe']})"
+            for c in [c for c in conflicts if (c.startswith(d['_src']) or c.startswith(target['_src'])) and tag in c]:
+                conflicts.remove(c)
+    if drop:
+        kept[:] = [r for r in kept if id(r) not in drop]
+
+
+def _merge_lost_sprints(kept, conflicts):
+    """P1-143 : sprint codé « perdu » par une équipe ET gagné par l'autre au même instant (même fichier ou une feuille par
+    équipe) : avant, DEUX sprints gagnés étaient comptés. Un seul sprint gagné de la même équipe au même instant = un
+    seul sprint (la mention « sprint perdu par … » rejoint sa note) ; sinon rien n'est fusionné."""
+    lost = [r for r in kept if r.pop('_sprint_perdu', False)]
+    drop = set()
+    for d in lost:
+        same = [r for r in kept if r is not d and id(r) not in drop and r.get('type') == 'sprint'
+                and r.get('_equipe') == d.get('_equipe') and r.get('_t') is not None and d.get('_t') is not None
+                and abs(r['_t'] - d['_t']) < 0.05]
+        if len(same) != 1:
+            continue
+        target = same[0]
+        mention = d['note'].split(' — ', 1)[0]
+        if mention not in (target.get('note') or ''):
+            target['note'] = (mention + (' — ' + target['note'] if target.get('note') else ''))[:200]
+        drop.add(id(d))
+        if conflicts is not None:
+            tag = f"sprint {d['_equipe']})"
+            for c in [c for c in conflicts if (c.startswith(d['_src']) or c.startswith(target['_src'])) and tag in c]:
+                conflicts.remove(c)
+    if drop:
+        kept[:] = [r for r in kept if id(r) not in drop]
+
+
+ASSIST_LEAD_S = 3.0
+
+
+def _attach_orphan_assists(orphans, kept, errors, conflicts=None):
+    """P2-105 : passe décisive d'un fichier rattachée au but d'un AUTRE fichier importé (même équipe, même instant).
+
+    Mêmes règles que dans un seul fichier (P2-101) : passeuse déjà portée = ignorée, un seul but libre (hors penalty,
+    autre joueuse) = rattachée, sinon rejet expliqué. Jamais devinée.
+    P1-330 : ligne « passe décisive » codée à l'instant de la PASSE, 1 à 3 s de chrono avant le but (avant : rejetée).
+    Aucun but au même instant -> le seul but de l'équipe dans les ASSIST_LEAD_S secondes qui SUIVENT, s'il n'y en a
+    qu'un (et sans autre but de l'équipe dans cette fenêtre), reçoit la passeuse ; le rattachement est signalé."""
+    for label, n, row, t in orphans or []:
+        team, who = row['equipe'].upper(), row['joueur']
+        goals = [r for r in kept if r.get('_but') and r.get('_equipe') == team and r.get('_t') is not None
+                 and abs(r['_t'] - t) < 0.05]
+        lead = None
+        if not goals:
+            later = [r for r in kept if r.get('_but') and r.get('_equipe') == team and r.get('_t') is not None
+                     and 0.05 <= r['_t'] - t <= ASSIST_LEAD_S + 0.05]
+            if len(later) == 1:
+                goals, lead = later, later[0]['_t'] - t
+        if any(r.get('joueur2') == who for r in goals):
+            continue
+        free = [r for r in goals if not r.get('joueur2') and r.get('situation') != 'penalty' and r.get('joueur') != who]
+        if len(free) == 1:
+            free[0]['joueur2'] = who
+            if lead is not None and conflicts is not None:
+                conflicts.append(f"{label}, ligne {n} : passe décisive de {who or 'joueuse inconnue'} codée {lead:.0f} s "
+                                 f"avant le seul but de l'équipe qui suit (P{free[0].get('periode')} "
+                                 f"{free[0].get('chrono')}) — rattachée à ce but, à vérifier")
+            continue
+        if lead is not None:
+            goals = []  # but suivant déjà attribué / penalty : même message que sans but
+        errors.append(f"{label}, ligne {n} : " + (
+            "passe décisive sans but de la même équipe au même instant (ni dans les 3 s qui suivent) dans les "
+            "fichiers importés" if not goals else
+            "passe décisive : plusieurs buts possibles au même instant — la mettre en joueur2 du but" if len(free) > 1
+            else "passe décisive pour un but déjà attribué à une autre passeuse, sur penalty ou de la même joueuse"))
+
+
+def _board_checks(rows, readings, names):
+    """P1-64 : chrono codé contre le tableau lu par la vidéo (lectures OCR brutes de l'analyse, ou rien)."""
+    if not readings:
+        return []
+    from analytics.scoreboard_clock import coding_vs_board, usable_readings
+    return coding_vs_board(rows, usable_readings(readings), names)
+
+
+import threading as _threading
+from collections import OrderedDict as _OrderedDict
+
+_SUMMARY_CACHE = _OrderedDict()
+_SUMMARY_CACHE_SIZE = 32
+_SUMMARY_LOCK = _threading.Lock()
+
+
+def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None):
+    """Résumé du codage (voir ``_coding_summary``), mis en cache par contenu.
+
+    P2-293 : « Vos matchs », le tableau de bord et chaque page d'un match recalculaient le résumé complet (lecture,
+    contrôles de cohérence, couverture) de CHAQUE match codé à chaque affichage : ~0,4 s par match de 3 000 lignes,
+    plusieurs secondes pour la liste d'un club. Le résultat ne dépend que des arguments : clé = empreinte du texte codé
+    + réglages ; une modification du codage change l'empreinte, jamais de résumé périmé. Copie profonde rendue (les
+    appelants complètent le dictionnaire).
+    """
+    import copy
+    import hashlib
+    import json
+    try:
+        key = (hashlib.sha256((csv_text or '').encode('utf-8', 'surrogatepass')).hexdigest(),
+               json.dumps(names or {}, sort_keys=True, default=str), repr(period_s), repr(overtime_s),
+               json.dumps(readings or [], sort_keys=True, default=str), repr(pool))
+    except Exception:
+        return _coding_summary(csv_text, names, period_s, overtime_s, readings, pool)
+    with _SUMMARY_LOCK:
+        hit = _SUMMARY_CACHE.get(key)
+        if hit is not None:
+            _SUMMARY_CACHE.move_to_end(key)
+            return copy.deepcopy(hit[0])
+    summary = _coding_summary(csv_text, names, period_s, overtime_s, readings, pool)
+    with _SUMMARY_LOCK:
+        _SUMMARY_CACHE[key] = (copy.deepcopy(summary),)
+        while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_SIZE:
+            _SUMMARY_CACHE.popitem(last=False)
+    return summary
+
+
+def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None):
     """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
 
     Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).
@@ -393,33 +5551,103 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None):
         return None
     timeline_rows = rows
     rows, shootout = split_shootout(rows)
+    # P1-333 : mêmes règles que le rapport complet (cli.generate_report) — un tir saisi hors du bassin n'est pas
+    # localisé. Avant : « Tirs, cadrage, conversion ● Mesuré » ici et « ◐ Partiel » dans le rapport du même match,
+    # et l'alerte de cohérence « tirs hors du bassin » absente de la page résultat.
+    from analytics.pool import Pool
+    pool = pool or Pool()
+    coherence_rows = rows
+    rows = drop_outside_positions(rows, pool)
     shots = [e for e in rows if e['type'] == 'tir']
     coverage = advanced.coverage(rows)
+    # P1-246 : mêmes règles que le rapport complet (P1-244, P1-245) pour le résumé de la page résultat et le contrôle
+    # du tableau : aucun tir codé -> buts inconnus (jamais « 0 – 0 ») ; équipe sans aucune action alors que l'autre en
+    # a au moins ONE_TEAM_MIN_EVENTS -> ses buts / tirs inconnus (jamais « 5 – 0 »). Inconnu = None (pas de contrôle
+    # avec le tableau, affiché « ? »).
+    from analytics.events import ONE_TEAM_MIN_EVENTS, OPPONENT_LOGGED_TYPES as _LOGGED
+    uncoded = [T for T in ('A', 'B') if not any(e['equipe'] == T and e['type'] not in _LOGGED for e in rows)  # P1-301
+               and sum(e['equipe'] == ('B' if T == 'A' else 'A') for e in rows) >= ONE_TEAM_MIN_EVENTS]
+    goals_known = bool(shots)
+    misses_known = any(e['issue'] != 'but' for e in shots)  # P1-243 : feuille de buteuses -> nombre de tirs inconnu
+
+    from analytics.events import _goals_only_team
+    goals_only = {T: _goals_only_team(shots, T) for T in ('A', 'B')}  # P1-251 : feuille de buteuses d'une équipe
+
+    def _count(T, goals):
+        if T in uncoded or (goals and not goals_known) or (not goals and (not misses_known or goals_only[T])):
+            return None
+        return sum(1 for e in shots if e['equipe'] == T and (not goals or e['issue'] == 'but'))
+
     return dict(
         events=len(rows),
-        score={T: sum(1 for e in shots if e['equipe'] == T and e['issue'] == 'but') for T in ('A', 'B')},
-        shots={T: sum(1 for e in shots if e['equipe'] == T) for T in ('A', 'B')},
+        shootout_events=len(shootout),  # P2-291 : tirs au but, hors « événements » du match mais listés dans la chronologie
+        score={T: _count(T, True) for T in ('A', 'B')},
+        shots={T: _count(T, False) for T in ('A', 'B')},
+        score_known=goals_known and not uncoded,
+        goals_known=goals_known,
+        shots_known=misses_known,
+        uncoded_teams=uncoded,
+        # P1-318 : équipe sans AUCUNE action propre codée, quel que soit le nombre d'actions de l'autre (extrait court
+        # d'une seule équipe : son « 0 » n'est pas un score mesuré -> hors bilans d'équipe).
+        silent_teams=[T for T in ('A', 'B') if not any(e['equipe'] == T and e['type'] not in _LOGGED for e in rows)],
         periods=sorted({e['periode'] for e in rows}),
+        missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
-        coherence=consistency_checks(rows, names=names),
+        coherence=consistency_checks(coherence_rows, pool=pool, names=names, shootout=shootout) + _board_checks(rows, readings, names),
         coverage=coverage,
         timeline=[dict(periode='TAB' if e['situation'] == SHOOTOUT else e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
-                       equipe=e['equipe'], joueur=e['joueur'], type=e['type'], issue=e['issue'],
-                       situation=e['situation'] if e['situation'] != 'jeu_place' else '', video_s=e['video_s'])
+                       equipe=e['equipe'], joueur=e['joueur'], nom=e.get('nom', ''), type=e['type'], issue=e['issue'],
+                       joueur2=e.get('joueur2', ''), nom_joueur2=e.get('nom_joueur2', ''), passeuse_deduite=bool(e.get('passeuse_deduite')),  # P2-244
+                       gardienne=e.get('gardienne', ''), nom_gardienne=e.get('nom_gardienne', ''),
+                       situation=e['situation'] if e['situation'] != 'jeu_place' else '', video_s=e['video_s'],
+                       type_label=coded_label(e['type'], TYPE_LABEL), issue_label=coded_label(e['issue'], ISSUE_LABEL),
+                       situation_label=coded_label(e['situation'] or 'jeu_place', SITUATION_LABEL))
                   for e in timeline_rows[:MAX_TIMELINE]],
         timeline_truncated=len(timeline_rows) > MAX_TIMELINE,
         measured=sum(1 for r in coverage if r['statut'] == 'Mesuré'),
         partial=sum(1 for r in coverage if r['statut'] == 'Partiel'),
+        situations=_coded_situations(rows, shots, uncoded, misses_known, goals_only),
+        situations_coded=any(e['type'] in ('tir', 'possession')  # P1-376 : penalty = type d'action, pas situation codée
+                             and e['situation'] not in ('jeu_place', 'non_codee', 'penalty')
+                             for e in rows),
     )
 
 
-def score_check(coded_score, ocr_score, shootout=None):
+def _coded_situations(rows, shots, uncoded, misses_known, goals_only):
+    """P2-208 : tirs / buts CODÉS par situation de jeu et par équipe, pour la lecture tactique d'un match analysé par
+    fichier de stats ou codage (sans événement vidéo vérifié, elle affichait « Données insuffisantes »). Mêmes règles
+    d'inconnu que le score : équipe non codée -> None ; tirs manqués non codés (feuille de buteuses) -> tirs None.
+    Possessions codées dans la situation comptées à part (supériorités jouées). Jamais fusionné avec la vidéo."""
+    out = []
+    for s in SITUATIONS + [NOT_CODED]:  # P1-346 : tirs / possessions « non codée » listés (somme = tirs codés)
+        teams = {}
+        for T in ('A', 'B'):
+            if T in uncoded:
+                teams[T] = None
+                continue
+            ts = [e for e in shots if e['equipe'] == T and e['situation'] == s]
+            poss = sum(1 for e in rows if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == s)
+            goals = sum(1 for e in ts if e['issue'] == 'but')
+            tirs = None if (not misses_known or goals_only[T]) else len(ts)
+            teams[T] = dict(tirs=tirs, buts=goals, possessions=poss,
+                            pct=round(100 * goals / tirs, 1) if tirs else None)
+        if any(v and (v['buts'] or v['tirs'] or v['possessions']) for v in teams.values()):
+            out.append(dict(situation=s, label=SITUATION_LABEL.get(s, s), teams=teams))
+    return out
+
+
+def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
     comparée. Le dernier score relu n'est pas forcément le score final : un écart est un signal
     « à vérifier », jamais une correction automatique. Renvoie None si une des deux sources manque.
+    ``source="feuille"`` : mêmes règles pour les buts d'une feuille de totaux importée (P1-61).
+    P2-577 : ``a_side`` (« left » / « right ») = côté du bandeau de l'équipe A, PROUVÉ par les noms lus sur le bandeau ;
+    la paire est alors comparée dans l'ordre (un score inversé devient un écart à vérifier).
     """
+    lab = "total de la feuille importée" if source == "feuille" else "score codé"
+    where = "dans la feuille de totaux" if source == "feuille" else "dans le codage"
     if not coded_score or not ocr_score:
         return None
     try:
@@ -435,16 +5663,60 @@ def score_check(coded_score, ocr_score, shootout=None):
                               int(coded_score['B']) + int(shootout['B']['buts'])))
         except (KeyError, TypeError, ValueError):
             with_so = None
+        if with_so == read and a_side in ("left", "right"):
+            # P2-578 : côtés prouvés par les noms lus → la paire tirs au but inclus est comparée dans l'ordre.
+            l, r = int(ocr_score['left']), int(ocr_score['right'])
+            read_a, read_b = (l, r) if a_side == "left" else (r, l)
+            so_a = int(coded_score['A']) + int(shootout['A']['buts'])
+            so_b = int(coded_score['B']) + int(shootout['B']['buts'])
+            if (read_a, read_b) == (so_a, so_b):
+                return dict(status='concordant', message=f"Le tableau ({l}–{r}{at}) correspond au score codé tirs au but "
+                                                         f"inclus ; score du match codé : {coded_score['A']}–{coded_score['B']} "
+                                                         f"(équipes placées d'après leurs noms lus sur le bandeau).")
+            return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; d'après les noms lus "
+                                                f"sur le bandeau, cela fait {read_a}–{read_b} dans l'ordre du {lab} tirs au but "
+                                                f"inclus ({so_a}–{so_b}) : les buts semblent attribués à l'équipe inverse {where}.")
         if with_so == read:
             return dict(status='concordant', message=f"Le tableau ({read[0]}–{read[1]}{at}) correspond au score codé "
                                                      f"tirs au but inclus ; score du match codé : {coded_score['A']}–{coded_score['B']} "
                                                      f"(ordre des équipes à confirmer).")
+    if coded == read and a_side in ("left", "right"):
+        l, r, a, b = int(ocr_score['left']), int(ocr_score['right']), int(coded_score['A']), int(coded_score['B'])
+        read_a, read_b = (l, r) if a_side == "left" else (r, l)
+        if (read_a, read_b) == (a, b):
+            return dict(status='concordant', message=f"Le {lab} correspond au dernier score relu au tableau{at} "
+                                                     f"({l}–{r}, équipes placées d'après leurs noms lus sur le bandeau).")
+        return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; d'après les noms lus "
+                                            f"sur le bandeau, cela fait {read_a}–{read_b} dans l'ordre du {lab} "
+                                            f"({a}–{b}) : les buts semblent attribués à l'équipe inverse {where}.")
     if coded == read:
-        return dict(status='concordant', message=f"Le score codé correspond au dernier score relu au tableau{at} "
+        return dict(status='concordant', message=f"Le {lab} correspond au dernier score relu au tableau{at} "
                                                  f"({read[0]}–{read[1]}, ordre des équipes à confirmer).")
     l, r, a, b = int(ocr_score['left']), int(ocr_score['right']), int(coded_score['A']), int(coded_score['B'])
+    if a_side in ("left", "right"):
+        # P2-578 : côtés prouvés par les noms lus → « partiel » / « au-dessus » jugés dans l'ordre des équipes : un score
+        # lu sous le score codé mais pour l'équipe inverse n'est pas une lecture arrêtée tôt, c'est un écart.
+        read_a, read_b = (l, r) if a_side == "left" else (r, l)
+        placed = (f"d'après les noms lus sur le bandeau, cela fait {read_a}–{read_b} dans l'ordre du {lab} ({a}–{b})")
+        if read_a <= a and read_b <= b:
+            return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r} ; {placed}, en dessous "
+                                                  f"pour chaque équipe : la lecture du tableau peut s'arrêter avant la fin du match.")
+        if missing_periods and read_a >= a and read_b >= b:
+            periods = ', '.join(map(str, missing_periods))
+            return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed}, au-dessus "
+                                                f"pour chaque équipe ; {'période' if len(missing_periods) < 2 else 'périodes'} "
+                                                f"{periods} sans événement codé : le codage incomplet peut l'expliquer.")
+        return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed} : des buts "
+                                            f"manquent ou sont attribués à la mauvaise équipe {where}.")
     if (l <= a and r <= b) or (l <= b and r <= a):
-        return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r}, en dessous du score codé "
+        return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r}, en dessous du {lab} "
                                               f"({a}–{b}) : la lecture du tableau peut s'arrêter avant la fin du match.")
-    return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le score "
-                                        f"codé ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe dans le codage.")
+    if missing_periods and ((l >= a and r >= b) or (l >= b and r >= a)):
+        # P1-60 : tableau au-dessus du score codé alors que des périodes ne sont pas codées — l'écart reste à vérifier,
+        # mais la cause probable est le codage incomplet, pas une erreur d'attribution.
+        periods = ', '.join(map(str, missing_periods))
+        return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, au-dessus du score codé "
+                                            f"({a}–{b}) ; {'période' if len(missing_periods) < 2 else 'périodes'} {periods} sans événement codé : le codage incomplet "
+                                            f"peut l'expliquer.")
+    return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le "
+                                        f"{lab} ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe {where}.")

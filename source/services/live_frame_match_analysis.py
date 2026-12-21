@@ -27,9 +27,10 @@ import numpy as np
 
 from models import AnalysisJob, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
-from services.mosaic_match_analysis import _pane, _signal
+from services.mosaic_match_analysis import _pane, _signal, spread_order
 from services.rapid_match_analysis import RapidAnalysisError, _map_times
-from services.scoreboard_ocr import ScoreboardObservation, ocr_image, parse_scoreboard_text, ocr_available, _roi
+from services.rating_labels import dec
+from services.scoreboard_ocr import ScoreboardObservation, known_team_names, match_team_names, ocr_image, parse_scoreboard_text, ocr_available, _roi
 from services.vision_baseline import (
     VisionBaselineError,
     _classify_video_type,
@@ -110,6 +111,11 @@ def _ocr_plan(source_duration: float, moments: list[dict], max_samples: int) -> 
     return [float(x) for x in np.linspace(0.0, end, cap)]
 
 
+MAX_REFINED_FRAMES = 8  # par changement de score
+MAX_REFINED_TOTAL = 120  # lectures d'affinage : un tableau illisible (scores qui sautent) ne double pas le travail
+MAX_REPLAY_CHECKS = 120  # P0-871 : lectures de plus, juste avant chaque but, pour écarter les ralentis sans mention
+
+
 def _focused_ocr_from_live_frames(
     records: list[dict],
     rois,
@@ -125,11 +131,15 @@ def _focused_ocr_from_live_frames(
     if reason:
         log.warning("scoreboard_pass_skipped reason=%s", reason)
         return [], {"targets": 0, "elapsed_seconds": 0.0, "budget_seconds": 0.0, "budget_exhausted": False, "reason": reason}
-    targets = _ocr_plan(source_duration, moments, max_samples)
     started = time.monotonic()
     budget = max(3.0, min(180.0, float(budget_seconds)))
     deadline = started + budget
     segment_span = source_duration / max(1, segments)
+    # P2-861 : capture arrêtée avant la fin : lectures réparties sur la durée VUE de chaque partie. Avant, réparties sur tout
+    # le match, elles retombaient presque toutes sur la dernière image (60 lectures sur 240 pour un quart du match).
+    seen_span = max((float(row.get("wall_second") or 0.0) for row in records), default=0.0) * max(1.0, playback_rate)
+    seen_span = min(segment_span, seen_span) if seen_span > 0 else segment_span
+    targets = _ocr_plan(seen_span * max(1, segments), moments, max_samples)
     # Dense OCR must not retain every full-resolution composite in RAM on the
     # small web instance. Two decoded frames are enough for adjacent targets.
     cache: OrderedDict[int, np.ndarray] = OrderedDict()
@@ -138,39 +148,34 @@ def _focused_ocr_from_live_frames(
     seen_frames: set[tuple[int, int]] = set()
     attempted = 0
     exhausted = False
+    frame_walls: dict[int, float] = {}
 
-    for rel_second in targets:
-        if time.monotonic() >= deadline:
-            exhausted = True
-            break
-        seg = min(segments - 1, max(0, int(rel_second / max(segment_span, 0.001))))
-        seg_rel = rel_second - seg * segment_span
-        target_wall = seg_rel / max(1.0, playback_rate)
-        record = _nearest_record(records, target_wall)
-        if not record:
-            continue
+    def read(record: dict, seg: int) -> None:
+        """Lecture du tableau d'UNE image (partie ``seg``), une seule fois par image."""
+        nonlocal attempted, exhausted
         idx = int(record["index"])
         frame_key = (idx, seg)
         if frame_key in seen_frames:
-            continue
+            return
         seen_frames.add(frame_key)
+        frame_walls[idx] = float(record["wall_second"])
         # Use the actual captured time, never the requested seek time. Reusing
         # one image must not create artificial evidence of score persistence.
         actual_second = seg * segment_span + float(record["wall_second"]) * playback_rate
         if actual_second >= min(source_duration, (seg + 1) * segment_span):
-            continue
+            return
         image = cache.get(idx)
         if image is None:
             image = cv2.imread(str(record["path"]), cv2.IMREAD_COLOR)
             if image is None:
-                continue
+                return
             cache[idx] = image
             if len(cache) > 2:
                 cache.popitem(last=False)
         cache.move_to_end(idx)
         pane = _pane(image, seg, segments)
         if pane.size == 0:
-            continue
+            return
         best = None
         attempted += 1
         for roi_info in list(rois)[:3]:
@@ -211,8 +216,61 @@ def _focused_ocr_from_live_frames(
             observation["segment"] = seg
             observations.append(observation)
 
+    for rel_second in spread_order(targets):  # P1-856 : temps épuisé = lectures plus espacées, jamais la fin du match absente
+        if time.monotonic() >= deadline:
+            exhausted = True
+            break
+        seg = min(segments - 1, max(0, int(rel_second / max(seen_span, 0.001))))
+        record = _nearest_record(records, (rel_second - seg * seen_span) / max(1.0, playback_rate))
+        if record:
+            read(record, seg)
+
+    # P1-859 : autour de chaque changement de score, les images gardées entre les deux lectures sont lues aussi : fenêtre
+    # du but plus étroite (~20 s -> ~6 s en lecture 4 vues x2) et nouveau score confirmé par plusieurs images.
+    refined = attempted
+    observations.sort(key=lambda row: float(row["second"]))
+    # P0-870 : un ralenti sans mention (ancien score) ne borne jamais l'écart à relire, le but est avant lui.
+    from services.scoreboard_refine import hidden_replay_checks, with_replays_marked
+
+    def full(limit: int) -> bool:
+        return time.monotonic() >= deadline or attempted - refined >= limit
+
+    def read_between_scores(limit: int) -> None:
+        scored = [row for row in with_replays_marked(observations)
+                  if row["home_score"] is not None and row["away_score"] is not None and not row.get("is_replay")]
+        for before, after in zip(scored, scored[1:]):
+            if (before["home_score"], before["away_score"]) == (after["home_score"], after["away_score"]):
+                continue
+            if before["segment"] != after["segment"]:
+                continue
+            lo, hi = sorted((frame_walls[before["frame_index"]], frame_walls[after["frame_index"]]))
+            between = [row for row in records if lo < float(row["wall_second"]) < hi]
+            for record in spread_order(between)[:MAX_REFINED_FRAMES]:
+                if full(limit):
+                    return
+                read(record, before["segment"])
+
+    read_between_scores(MAX_REFINED_TOTAL)
+    # P0-871 : la dernière lecture d'avant le but est peut-être la fin d'un ralenti : images gardées juste avant relues.
+    for _round in range(3):
+        done = attempted
+        limit = MAX_REFINED_TOTAL + MAX_REPLAY_CHECKS
+        for at, probes in hidden_replay_checks(with_replays_marked(observations)):
+            seg = min(segments - 1, max(0, int(at / max(segment_span, 0.001))))
+            for probe in probes:
+                if full(limit):
+                    break
+                record = _nearest_record(records, (probe - seg * segment_span) / max(1.0, playback_rate))
+                if record and probe >= seg * segment_span:
+                    read(record, seg)
+        if attempted == done:
+            break
+        read_between_scores(limit)
+
+    observations.sort(key=lambda row: float(row["second"]))
     return observations, {
         "targets": attempted,
+        "refined_targets": attempted - refined,
         "planned_targets": len(targets),
         "elapsed_seconds": round(time.monotonic() - started, 2),
         "budget_seconds": round(budget, 2),
@@ -236,16 +294,16 @@ def run_live_frame_analysis(
     root = Path(root)
     state_path = root / "progress.json"
     if not state_path.exists():
-        raise RapidAnalysisError("Live-frame session state is missing.")
+        raise RapidAnalysisError("État de la session d'images en direct introuvable.")
     try:
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except Exception as exc:
-        raise RapidAnalysisError(f"Live-frame session state cannot be read: {exc}") from exc
+        raise RapidAnalysisError(f"État de la session d'images en direct illisible : {exc}") from exc
 
     coverage = live_frame_coverage(root, state)
     records = _timeline_records(root, state)
     if not coverage["eligible"]:
-        raise RapidAnalysisError("Retained live frames do not have enough near-complete coverage for fast finalization.")
+        raise RapidAnalysisError("Les images en direct conservées ne couvrent pas assez le match pour une finalisation rapide.")
 
     segments = 4 if int(parallel_segments or 1) >= 4 else (2 if int(parallel_segments or 1) >= 2 else 1)
     rate = max(1.0, min(4.0, float(playback_rate or 1.0)))
@@ -259,7 +317,7 @@ def run_live_frame_analysis(
         stage="live_frame_final_analysis",
         progress=8,
         status="running",
-        message=f"Fast finalization from {len(records)} retained live frames.",
+        message=f"Finalisation rapide à partir de {len(records)} images capturées conservées.",
     )
     db.add(job)
     db.commit()
@@ -297,31 +355,32 @@ def run_live_frame_analysis(
             raise VisionBaselineError("No retained live frame could be decoded.")
         signals.sort(key=lambda row: row.second)
         interval = source_duration / max(1, len(signals))
-        windows_rel = _group_windows(signals, interval)
+        windows_rel = _group_windows(signals, interval, duration=source_duration)
         moments_rel = _interesting_moments(signals, limit=24, separation=4.0)
         rois = _scoreboard_candidates(raw_frames)
 
         job.progress = 62
-        job.message = f"Live-frame visual pass complete: {len(signals)} source-timeline samples."
+        job.message = f"Passage visuel des images capturées terminé : {len(signals)} échantillons sur la chronologie de la vidéo."
         db.commit()
 
-        observations_rel, ocr_meta = _focused_ocr_from_live_frames(
-            records,
-            rois,
-            source_duration=source_duration,
-            playback_rate=rate,
-            segments=segments,
-            moments=moments_rel,
-            max_samples=ocr_samples,
-            budget_seconds=180.0,
-        )
+        with known_team_names(*match_team_names(match)):  # P1-576
+            observations_rel, ocr_meta = _focused_ocr_from_live_frames(
+                records,
+                rois,
+                source_duration=source_duration,
+                playback_rate=rate,
+                segments=segments,
+                moments=moments_rel,
+                max_samples=ocr_samples,
+                budget_seconds=180.0,
+            )
         periods_rel = infer_periods(observations_rel, source_duration)
         candidates_rel = infer_candidates(observations_rel, moments_rel)
 
         job.progress = 84
         job.message = (
-            f"Targeted OCR verification complete: {len(observations_rel)} useful observations; "
-            f"{ocr_meta.get('elapsed_seconds', 0)} s OCR."
+            f"Lecture ciblée du tableau terminée : {len(observations_rel)} lectures utiles ; "
+            f"{dec(ocr_meta.get('elapsed_seconds', 0))} s de lecture."
         )
         db.commit()
 
@@ -443,7 +502,8 @@ def run_live_frame_analysis(
         return {"job": job, "vision": vision, "autonomy": autonomy, "summary": summary, "candidates": candidates}
     except Exception as exc:
         job.status = "failed"
-        job.message = str(exc)
+        from services.analysis_failure import unreadable_video_message
+        job.message = unreadable_video_message(exc) or str(exc)  # P1-344
         match.status = "browser_capture_failed"
         db.commit()
         if isinstance(exc, RapidAnalysisError):

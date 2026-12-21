@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from services.video import youtube_video_id
+from services.video import youtube_links, youtube_video_id
 
 MAX_PARTS = 12
 MAX_DURATION_S = 6 * 3600
@@ -24,18 +24,20 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
     """
     parts, errors, seen = [], [], set()
     for number, line in enumerate((text or "").splitlines(), start=1):
-        url = line.strip()
-        if not url:
+        line = line.strip()
+        if not line:
             continue
-        video_id = youtube_video_id(url)
-        if not video_id:
-            errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
-            continue
-        if video_id in seen:
-            errors.append(f"ligne {number} : vidéo {video_id} déjà listée")
-            continue
-        seen.add(video_id)
-        parts.append({"url": url[:500], "video_id": video_id, "duration_s": None})
+        # « Q1 : https://youtu.be/… », « www.youtube.com/watch?v=… » sans https:// : lien extrait et complété (P2-56).
+        for url in youtube_links(line) or [line]:
+            video_id = youtube_video_id(url)
+            if not video_id:
+                errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
+                continue
+            if video_id in seen:
+                errors.append(f"ligne {number} : vidéo {video_id} déjà listée")
+                continue
+            seen.add(video_id)
+            parts.append({"url": url[:500], "video_id": video_id, "duration_s": None})
     if len(parts) > MAX_PARTS:
         errors.append(f"trop de liens ({len(parts)}, max {MAX_PARTS})")
     if not parts and not errors:
@@ -84,6 +86,130 @@ def locate(parts: list[dict], global_s: float) -> tuple[int, float] | None:
                 return None
             return index, round(local, 3)
     return None
+
+
+def remap(old_parts: list[dict], new_parts: list[dict], global_s: float) -> tuple[float, bool]:
+    """Instant de l'ancienne chronologie -> instant de la nouvelle, quand la liste des parties change.
+
+    L'action reste dans la MÊME vidéo au même instant local ; seul le décalage de sa partie change
+    (partie ajoutée avant, retirée, réordonnée). Renvoie (instant, ok) :
+    - instant non calé dans l'ancienne liste (décalage inconnu) : inchangé, ok (rien à recaler) ;
+    - vidéo toujours présente et décalage connu dans la nouvelle liste : nouvel instant, ok ;
+    - vidéo retirée ou nouveau décalage inconnu : inchangé, ``ok=False`` (l'appelant ne doit pas le
+      garder en silence : il pointerait sur une autre action).
+    """
+    found = locate(old_parts, global_s)
+    if found is None:
+        return global_s, True
+    index, local = found
+    video_id = old_parts[index].get("video_id")
+    known = offsets(new_parts)
+    for number, part in enumerate(new_parts or []):
+        if part.get("video_id") == video_id:
+            if number < len(known):
+                return round(known[number] + local, 3), True
+            return global_s, False
+    return global_s, False
+
+
+def remap_capture(old_parts: list[dict], new_parts: list[dict], part: int) -> tuple[int, float | None]:
+    """P1-125 : capture d'onglet de la partie ``part`` (numéro dans l'ancienne liste) -> nouvelle liste.
+
+    Renvoie (nouveau numéro, nouveau décalage). Numéro 0 = vidéo retirée de la liste (ou partie inconnue de
+    l'ancienne liste) : la capture est détachée, elle ne doit plus compter dans le rapport du match.
+    Décalage None = la vidéo est toujours là mais son début n'est pas calé (durée d'une vidéo précédente
+    jamais relevée) : il sera recalculé quand ce sera possible, jamais deviné.
+    """
+    index = int(part or 0) - 1
+    if index < 0 or index >= len(old_parts or []):
+        return 0, None
+    video_id = old_parts[index].get("video_id")
+    known = offsets(new_parts)
+    for number, item in enumerate(new_parts or []):
+        if item.get("video_id") == video_id:
+            return number + 1, (known[number] if number < len(known) else None)
+    return 0, None
+
+
+def capture_offset(parts: list[dict], part: int, stored) -> float | None:
+    """Décalage à appliquer à une capture de partie : celui enregistré s'il est connu (>= 0), sinon celui de
+    la liste actuelle s'il est calé ; None si la capture est détachée (partie 0) ou pas encore placée."""
+    if int(part or 0) <= 0:
+        return None
+    try:
+        value = float(stored)
+    except (TypeError, ValueError):
+        value = -1.0
+    if value >= 0:
+        return value
+    known = offsets(parts)
+    index = int(part) - 1
+    return known[index] if index < len(known) else None
+
+
+def remap_video_seconds(csv_text: str, old_parts: list[dict], new_parts: list[dict],
+                        drop_lost: bool = False) -> tuple[str, int, int]:
+    """Recale la colonne ``video_s`` d'un codage CSV sur la nouvelle liste de parties.
+
+    Renvoie (CSV, lignes recalées, lignes perdues). Ligne perdue (vidéo retirée / décalage inconnu) :
+    instant vidé si ``drop_lost`` (l'événement reste, sans instant vidéo), sinon inchangé.
+    """
+    import csv
+    import io
+    if not csv_text:
+        return csv_text, 0, 0
+    reader = csv.DictReader(io.StringIO(csv_text))
+    fields = reader.fieldnames or []
+    if "video_s" not in fields:
+        return csv_text, 0, 0
+    rows, moved, lost = list(reader), 0, 0
+    for row in rows:
+        raw = str(row.get("video_s") or "").strip().replace(",", ".")
+        try:
+            value = float(raw)
+        except ValueError:
+            continue
+        new_value, ok = remap(old_parts, new_parts, value)
+        if not ok:
+            lost += 1
+            if drop_lost:
+                row["video_s"] = ""
+        elif abs(new_value - value) > 1e-6:
+            row["video_s"] = f"{new_value:g}"
+            moved += 1
+    if not moved and not (lost and drop_lost):
+        return csv_text, 0, lost
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=fields, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buf.getvalue(), moved, lost
+
+
+def part_window(parts: list[dict], start_s: float, end_s: float) -> tuple[str, float, float] | None:
+    """Fenêtre [start_s, end_s] de la chronologie du match -> (lien de la partie, début local, fin locale).
+
+    None si l'instant de début n'est dans aucune partie calée (décalage inconnu) : mieux vaut aucun lien
+    qu'un lien vers le mauvais moment. La fin est bornée à la durée relevée de la partie.
+    """
+    try:
+        start = float(start_s)
+        end = float(end_s)
+    except (TypeError, ValueError):
+        return None
+    found = locate(parts, start)
+    if found is None:
+        return None
+    index, local = found
+    part = parts[index]
+    url = str(part.get("url") or "")
+    if not url.lower().startswith(("http://", "https://")):
+        url = f"https://www.youtube.com/watch?v={part.get('video_id')}"
+    local_end = local + max(0.5, end - start)
+    duration = valid_duration(part.get("duration_s"))
+    if duration is not None:
+        local_end = min(local_end, duration)
+    return url, local, round(max(local_end, local + 0.5), 3)
 
 
 def dumps(parts: list[dict]) -> str:
@@ -157,6 +283,45 @@ def _label(items, part: int) -> list:
     return rows
 
 
+def junction_candidates(before: list[dict], after: list[dict], start_after: float, parts: tuple[int, int],
+                        known: list[dict]) -> list[dict]:
+    """P1-865 : buts et changements de période vus DE PART ET D'AUTRE de la jonction de deux vidéos qui se suivent.
+
+    Chaque partie est analysée seule : une vidéo finie à 3–2 et la suivante commencée à 4–2 ne donnaient aucun candidat,
+    le but disparaissait sans trace (une vidéo par période : tous les changements de période et les buts à la sirène).
+    Mêmes règles que pour une vidéo unique (``infer_candidates``), instants déjà recalés sur le match ; seuls les
+    candidats à cheval sur la jonction sont gardés, et jamais un but déjà proposé dans une partie (``known``)."""
+    if not before or not after:
+        return []
+    from services.autonomous_engine import infer_candidates
+
+    def key(event_type, evidence):
+        if event_type == "period_change_candidate":
+            return "period", str(evidence.get("before_period")), str(evidence.get("after_period"))
+        return str(event_type).rsplit("_", 1)[-1], str(evidence.get("before")), str(evidence.get("after"))
+
+    seen = {key(c.get("event_type"), c.get("evidence") or {}) for c in known}
+    out = []
+    for cand in infer_candidates(list(before) + list(after), []):
+        ev = cand.evidence
+        start, end = ev.get("bracket_start_second"), ev.get("bracket_end_second")
+        if start is None or end is None or not float(start) < start_after:
+            continue
+        # Fin de fenêtre dans la 1re vidéo : seulement l'écran de pause qui montrait déjà le nouveau score.
+        if float(end) < start_after and ev.get("bracket_end_source", "live_scoreboard") == "live_scoreboard":
+            continue
+        if key(cand.event_type, ev) in seen:
+            continue
+        out.append({
+            "id": None, "second": round(float(cand.second), 3), "event_type": cand.event_type,
+            "confidence": float(cand.confidence), "confidence_label": cand.confidence_label,
+            "summary": f"{cand.summary} Vu entre la fin de la vidéo {parts[0]} et le début de la vidéo {parts[1]}.",
+            "evidence": dict(ev, across_parts=list(parts)), "source": "youtube-parts-junction",
+            "partie": parts[1] if float(cand.second) >= start_after else parts[0],
+        })
+    return out
+
+
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 
@@ -171,7 +336,10 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     auto_parts = [c for c in captures if (c.get("automatic") or {}).get("available")]
     captured = sorted({int(c["part"]) for c in captures})
     missing = [n for n in range(1, int(total_parts or 0) + 1) if n not in captured]
-    head = (f"Rapport automatique agrégé de {len(captured)} partie(s) YouTube capturée(s) séparément "
+    from services.accords import pl
+    n_cap = len(captured)
+    head = (f"Rapport automatique agrégé de {n_cap} {pl(n_cap, 'partie YouTube capturée', 'parties YouTube capturées')} "
+            f"séparément "
             f"({', '.join(str(n) for n in captured)}) ; instants recalés sur la chronologie du match.")
     if missing:
         head += f" Parties non capturées : {', '.join(str(n) for n in missing)} — non mesurées, pas zéro."
@@ -210,6 +378,7 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
         "candidates": [],
     }
     reasons = []
+    readings: dict[int, tuple[float, list[dict]]] = {}
     for c in auto_parts:
         a, part, offset = c["automatic"], int(c["part"]), float(c.get("offset_s") or 0)
         periods = _shift(a.get("periods") or [], offset, part)
@@ -218,12 +387,17 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
                 name = p.get("label") or p.get("period") or p.get("name")
                 p["label"] = f"Partie {part} · {name}" if name not in (None, "") else f"Partie {part}"
         automatic["periods"] += periods
-        automatic["observations"] += _shift(a.get("observations") or [], offset, part)
+        readings[part] = (offset, _shift(a.get("observations") or [], offset, part))
+        automatic["observations"] += readings[part][1]
         automatic["candidates"] += _shift(a.get("candidates") or [], offset, part)
         automatic["limitations"] += _label(a.get("limitations"), part)
         reason = (a.get("summary") or {}).get("ocr_reason")
         if reason:
             reasons.append(reason)
+    for part, (offset, rows) in readings.items():  # P1-865
+        if part - 1 in readings:
+            automatic["candidates"] += junction_candidates(readings[part - 1][1], rows, offset, (part - 1, part),
+                                                           automatic["candidates"])
     for key in ("periods", "observations", "candidates"):
         automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
     automatic["summary"] = {
