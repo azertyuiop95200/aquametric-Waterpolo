@@ -584,6 +584,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-980 TEMPS DE JEU « 24'35 » : LIGNE ENTIÈRE REFUSÉE, BUTS COMPRIS** (passage 441, entrées 1/2) « 24'35 », « 24'35'' », « 24 min 35 », « 24m35s », « 24' », heure de
   tableur « 0:24:35 » : la joueuse disparaissait (score « – – – »). Lus ; « 7:75 », « 24h35 », « 1:02:00 » refusés comme avant (règle P2-69 : case illisible = ligne refusée,
   testée). `box_score._playing_minutes`. `tests/test_playing_time_formats_p1_980.py`.
+- [x] **P1-981 EXCEL : TEMPS DE JEU AU FORMAT HEURE LU 0,017 MINUTE, SANS UN MOT** (passage 441, entrées 1/2) Seul l'en-tête « Min » était converti ; « Temps de jeu »,
+  « Temps joué », « Minutes jouées », « Playing time » (normalisés par `_header_map`) et les colonnes par quart restaient en fraction de jour. Convertis (xlsx, ods, xls : même
+  `_table_to_csv`) ; colonne de temps du journal inchangée. `xlsx_import._table_to_csv`. `tests/test_xlsx_playing_time_cells_p1_981.py`.
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.

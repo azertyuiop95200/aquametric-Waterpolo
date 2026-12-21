@@ -394,11 +394,18 @@ def _table_to_csv(table, overflow, time_kind=None, merges=()) -> str:
     # P0-905 : en-tête non reconnu ou plus court que les données (cases fusionnées) : aucune colonne n'est retirée.
     width = max((i + 1 for cells in table[hidx:] for i, (text, *_) in enumerate(cells) if str(text).strip()), default=0)
     headers += [''] * (width - len(headers))
-    from analytics.app_bridge import _header_map
+    from analytics.app_bridge import _canon_header, _header_map
     mapping = _header_map(headers, time_kind)  # P2-357 : colonne « Time » déclarée -> case heure convertie
     keys = [mapping.get(h, h) for h in headers]  # « Clock », « Time code »… reconnus pour la conversion d'heure
     from analytics.box_score import _column as box_column
-    keys = ["minutes" if box_column(h) == "minutes" and k == h else k for k, h in zip(keys, headers)]
+    # P1-981 : « Temps de jeu » (normalisé « temps_de_jeu » par _header_map, pas une colonne de journal) aussi : avant, la case heure « 24:35 » devenait
+    # 0,017 minute sans un mot. Une colonne de temps du journal (chrono, minute du match…) n'est jamais lue comme temps de jeu.
+    from analytics.quarter_columns import _when
+
+    def playing_time(h):  # « Temps de jeu », et par quart : « Temps de jeu Q1 », « Q1 Temps de jeu » (P1-976)
+        when, rest = _when(h) if h else (None, '')
+        return box_column(h) == "minutes" or bool(when and rest and box_column(rest) == "minutes")
+    keys = ["minutes" if playing_time(h) and k in (h, _canon_header(h)) else k for k, h in zip(keys, headers)]
     for first, last, col in merges[:MAX_MERGES]:
         if not hidx < first < len(table) or col >= len(headers) or col >= len(table[first]):
             continue
