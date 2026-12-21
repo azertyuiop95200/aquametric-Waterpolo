@@ -1972,6 +1972,11 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
     from analytics.structured import flatten_unread
     sources = flatten_unread(sources, aliases)  # P1-927 : JSON / XML rangés (équipes > joueuses, quarts > actions…)
+    from analytics import bundle
+    from analytics.app_bridge import BOX_CLASH_MARKER
+    bundle_notes: list[str] = []
+    if not declared_periods and not any((n or "").strip() for n in (fichiers_inverses if isinstance(fichiers_inverses, (list, tuple)) else [])):
+        sources = bundle.prepare(sources, aliases, bundle_notes, time_column)  # P0-944 / P1-945 : mi-temps, onglets d'un classeur
     # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
     sources, box_files = _split_box_scores(sources, aliases)
     # P2-385 : fichiers DÉCLARÉS codés avec A / B inversées (staff adverse : « A » = son équipe) ; jamais deviné.
@@ -1989,7 +1994,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         from analytics import untimed_journal
         # P1-929 : à côté d'une feuille par joueuse ou d'un tableau d'équipes, lus chacun à leur façon puis réunis.
         beside = [(n, raw) for n, raw in sources if _read_team_sheet_source(raw, aliases) is not None]
-        untimed = untimed_journal.read([s for s in sources if s not in beside], aliases, file_team) if len(beside) < len(sources) else None
+        untimed = untimed_journal.read([s for s in sources if s not in beside], aliases, file_team,
+                                       ("minute",) if _scoreboard_readings(db, match) else ("minute", "video")) if len(beside) < len(sources) else None
         if untimed and not untimed["actions"]:
             raise HTTPException(400, detail=("Aucune action lisible dans le(s) fichier(s). " + " · ".join(untimed["erreurs"][:5]))[:1500])
         if untimed:
@@ -2026,7 +2032,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # P2-805 : feuilles par joueuse qui ressemblent à des feuilles de PÉRIODE mais dont la période n'est pas lue (nom
     # ambigu « Joueuses P1 », ou Q1–Q3 sans Q4) : avant, réunies sans un mot comme LA feuille du match (écarts faux
     # avec le codage, sans dire pourquoi). Rien n'est additionné ni deviné : le point à vérifier dit comment faire.
-    box_period_hints: list[str] = []
+    box_period_hints: list[str] = list(bundle_notes)
     from analytics.app_bridge import period_hint_in_name
     hinted: dict[str, list] = {}
     for n, _ in box_files:
@@ -2050,6 +2056,17 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             + " ; les quatre périodes sont nécessaires"
             + (f" ({', '.join(missing)} absente(s))" if missing else "") + ".")
 
+    halves = bundle.half_pairs([n for n, _ in box_files]) if not declared_periods and not box_sheet_periods else {}
+    if halves:  # P0-944 : « MT1 » + « MT2 » : avant, la 1re mi-temps était prise pour le match
+        summed, box_period_errors, box_period_unread = box_score.sum_halves(
+            [(n, halves[n], t) for n, t in box_files if n in halves], aliases,
+            names={"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"},
+            file_team=file_team, absent_is_zero=absent_zero)
+        if summed is None:
+            raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
+        box_period_hints.append("totaux du match = somme des feuilles des deux mi-temps.")
+        box_files = [(("feuilles par mi-temps (" + ", ".join(sorted(halves)) + ")")[:100], box_score.to_csv(summed))] + [
+            (n, t) for n, t in box_files if n not in halves]
     if (declared_periods or box_sheet_periods) and box_files:
         period_boxes = [(n, _box_period(n), t) for n, t in box_files if _box_period(n)]
         if period_boxes:
@@ -2072,18 +2089,25 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         read = [(name, _read_team_sheet_source(raw, aliases)) for name, raw in sources]
         if all(sheet is not None for _, sheet in read):
             label = " + ".join(name for name, _ in read)
-            if declared_periods:
+            sheet_periods = declared_periods or bundle.quarters_by_name([n for n, _ in read])  # P0-944
+            if sheet_periods:
                 # P2-513 : tableaux d'équipes PAR PÉRIODE déclarée : additionnés seulement si P1–P4 sont toutes là.
-                summed, why = team_sheet_mod.sum_periods([(n, declared_periods[n], s) for n, s in read
-                                                          if n in declared_periods])
+                summed, why = team_sheet_mod.sum_periods([(n, sheet_periods[n], s) for n, s in read
+                                                          if n in sheet_periods])
                 if summed is None:
+                    if not declared_periods:  # quarts lus dans les noms, incomplets : scores différents = refus habituel (période à déclarer)
+                        why = team_sheet_mod.merge(read)[1] or why
                     raise HTTPException(400, detail=why[:1500])
                 read = ([("tableaux par période", summed)]
-                        + [(n, s) for n, s in read if n not in declared_periods])
+                        + [(n, s) for n, s in read if n not in sheet_periods])
             if mode == "ajouter" and _team_sheet(db, match):
                 read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
             if len(read) == 1:
                 team_sheet = read[0][1]
+                from analytics.app_bridge import period_from_name
+                if not sheet_periods and period_from_name(read[0][0]) and not team_sheet.get("periodes"):
+                    team_sheet.setdefault("verifier", []).insert(0, f"« {read[0][0][:60]} » : tableau d'un seul quart, d'après son nom ? Lu comme "
+                                                                    "le match entier — sinon importer les quatre quarts ensemble (Q1 à Q4)")
             else:
                 team_sheet, why = team_sheet_mod.merge(read)
                 if team_sheet is None:
@@ -2129,6 +2153,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         try:
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
                                                          names=box_names, file_team=file_team, warnings=box_warnings)
+            clashes = [e for e in box_errors if BOX_CLASH_MARKER in e]
+            if not existing_box and not hinted and len(box_files) > 1 and len(clashes) >= 4 and 2 * len(clashes) >= len(box_rows):
+                # P2-948 : deux matchs (ou deux périodes) : garder la 1re feuille en ignorant l'autre donnerait un faux match
+                raise HTTPException(400, detail=(f"Feuilles par joueuse contradictoires ({', '.join(n for n, _ in box_files)[:200]}) : {len(clashes)} joueuses y ont des valeurs "
+                                                 "différentes — plusieurs matchs, ou une feuille par période ? Rien n'est additionné ni choisi : importer un match à la fois, "
+                                                 "ou les quatre quarts / les deux mi-temps (noms Q1 à Q4, MT1 et MT2). " + " · ".join(clashes[:2]))[:1500])
             box_errors = box_period_errors + box_errors
             if untimed:
                 box_ignored = untimed["colonnes"] + box_ignored
@@ -2166,6 +2196,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                         "points_a_verifier_feuille": box_warnings[:4], **archive_info}
             return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if team_sheet is not None and not box_files:
+        team_sheet["non_lus"] = bundle_notes + list(team_sheet.get("non_lus") or [])
         _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
         if equipe_a.strip() or equipe_b.strip():
             if not coding:
@@ -2230,7 +2261,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             side_sheet, side_sheet_why = team_sheet_mod.merge(read)
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
-    conflicts: list[str] = []
+    conflicts: list[str] = [] if box_files else list(bundle_notes)
     from analytics.app_bridge import REJECTED_ROWS, rejected_row_for
     raw_rows: dict = {}
     _sink = REJECTED_ROWS.set(raw_rows)  # P2-689 : champs bruts des lignes rejetées (pré-remplir le codage)
@@ -2396,7 +2427,9 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         if raw and len(raw) <= MAX_IMPORT_BYTES:
             sources.append((name, raw))
     from analytics.structured import flatten_unread
+    from analytics import bundle
     sources = await run_in_threadpool(flatten_unread, sources, aliases)
+    sources = await run_in_threadpool(bundle.prepare, sources, aliases, None, time_column)
     found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column) if sources
              else {"temps": [], "equipe": [], "domicile": []})
     # P2-730 : « domicile_a_preciser » : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe ».

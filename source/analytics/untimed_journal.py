@@ -17,14 +17,54 @@ class _SeveralMatches(Exception):
     pass
 
 
-def _parts(name, raw):
-    from analytics.app_bridge import is_json_events, is_timeline_xml, json_timeline_xml, json_to_csv, workbook_parts
+def _parts(name, raw, loose=(), aliases=None, rejects=None):
+    from analytics.app_bridge import is_json_events, is_timeline_xml, json_timeline_xml, json_to_csv, timeline_to_csv, workbook_parts
+    if 'video' in loose:  # P1-941 : export de découpage vidéo sans quart ni chrono
+        xml = raw if is_timeline_xml(raw) else json_timeline_xml(raw) if is_json_events(raw) else None
+        if xml is not None:
+            left = []
+            text = timeline_to_csv(xml, left, aliases, [])
+            if rejects is not None:
+                rejects += [f'{name}, {r}' for r in left]
+            return [(name, text)]
     if is_timeline_xml(raw) or is_json_events(raw) and json_timeline_xml(raw) is not None:
         return None
     return [(name, json_to_csv(raw))] if is_json_events(raw) else workbook_parts(name, raw)
 
 
-def _clocked(label, text, counters, aliases=None):
+def _coarse_time(table, head, kinds, loose, said):
+    """Colonnes de temps que rien ne permet de placer dans un quart, à laisser de côté si l'import le permet (``loose``) : P1-940 « Minute » en minutes
+    entières ; P1-941 temps vidéo seul, sans quart ni chrono et sans lecture du tableau. Toute autre colonne de temps : rien n'est laissé de côté."""
+    from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, _canon_header
+    columns = {j: _canon_header(table[head][j]) for j in kinds}
+    timed = [j for j, k in kinds.items() if k in _TIME_KEYS or columns[j] in _TIME_KEYS | AMBIGUOUS_TIME_HEADERS]
+    if not timed:
+        return []
+    if 'minute' in loose and len(timed) == 1 and columns[timed[0]] in ('minute', 'minutes', 'min', 'mins', 'mn'):
+        cells = [r[timed[0]] for r in table[head + 1:] if timed[0] < len(r) and r[timed[0]] and r != table[head]]
+        if cells and all(re.fullmatch(r"\d{1,2}\s*(?:'|’|e|min)?", c) for c in cells):
+            said.add('minute')
+            return timed
+    if 'video' in loose and 'video_s' in kinds.values() and all(kinds[j] == 'video_s' or columns[j] in ('debut', 'fin', 'start', 'end') for j in timed):
+        said.add('video')
+        return timed
+    if 'video' in loose and all(columns[j] in ('debut', 'fin', 'start', 'end') for j in timed):
+        cells = [r[j] for r in table[head + 1:] if r != table[head] for j in timed if j < len(r) and r[j]]
+        seconds = [_seconds(c) for c in cells]
+        if cells and None not in seconds and max(seconds) > 600:  # au-delà d'une période : jamais un chrono du tableau
+            said.add('video')
+            return timed
+    return []
+
+
+def _seconds(cell):
+    if re.fullmatch(r'\d{1,5}(?:[.,]\d+)?', cell):
+        return float(cell.replace(',', '.'))
+    m = re.fullmatch(r'(\d{1,2}):(\d{2}):(\d{2})(?:[.,]\d+)?', cell)
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + int(m.group(3)) if m else None
+
+
+def _clocked(label, text, counters, aliases=None, loose=(), said=None):
     """Texte avec une colonne « chrono » provisoire (et « periode » si rien ne la donne) -> (texte, quart connu), ou None si ce n'est pas un
     journal sans temps."""
     from analytics import journal_layout
@@ -52,6 +92,14 @@ def _clocked(label, text, counters, aliases=None):
     if head is None:
         return None
     raw_keys = {_canon_header(c) for c in table[head] if c}
+    dropped = _coarse_time(table, head, kinds, loose, said)
+    if dropped:
+        for j in dropped:
+            for r in table[head:]:
+                if j < len(r):
+                    r[j] = ''
+            kinds.pop(j)
+        raw_keys = {_canon_header(c) for c in table[head] if c}
     if set(kinds.values()) & _TIME_KEYS or raw_keys & (_TIME_KEYS | AMBIGUOUS_TIME_HEADERS):
         return None  # un temps existe : son sens est à dire, il n'est pas jeté
     if not {'equipe', 'joueur', 'nom'} & set(kinds.values()) and not player_in_name(label)[0]:
@@ -63,6 +111,11 @@ def _clocked(label, text, counters, aliases=None):
         raise _SeveralMatches(f'{label} : {several}')
     times = next((j for j, c in enumerate(table[head]) if _canon_header(c) in _COUNTS and kinds.get(j) != 'periode'
                   and all(re.fullmatch(r'\d{1,2}', r[j]) for r in body if j < len(r) and r != table[head])), None)
+    ranks = [r[times] for r in body if r != table[head]] if times is not None else []
+    if len(ranks) > 2 and ranks[0].isdecimal() and ranks == [str(int(ranks[0]) + k) for k in range(len(ranks))]:
+        for r in table[head + 1:]:  # « Nb ; 1, 2, 3… » : numéro de ligne, pas un nombre d'actions
+            if times < len(r):
+                r[times] = ''
     heads = [c for c in table[head] if c]
     repeated = []  # « But ; 3 » : trois actions ; les copies vont en fin de texte pour garder les numéros de ligne
 
@@ -118,16 +171,16 @@ def _clocked(label, text, counters, aliases=None):
     return buf.getvalue(), known
 
 
-def with_clock(files, aliases=None, strict=False):
+def with_clock(files, aliases=None, strict=False, loose=(), said=None, rejects=None):
     """[(nom, contenu)] -> ([(nom, texte à repère provisoire)], quarts connus) si TOUS les fichiers sont des journaux sans temps, sinon None."""
     out, counters, known = [], {}, True
     try:
         for name, raw in files:
-            parts = None if raw is None else _parts(str(name or 'fichier'), raw)
+            parts = None if raw is None else _parts(str(name or 'fichier'), raw, loose, aliases, rejects)
             if not parts:
                 return None
             for label, text in parts:
-                done = _clocked(label, text, counters, aliases)
+                done = _clocked(label, text, counters, aliases, loose, said)
                 if done is None:
                     return None
                 out.append((label, done[0]))
@@ -173,7 +226,28 @@ def _join_mirrors(rows):
                  "peut-être une action déjà écrite ailleurs dans la liste : comptée à part, à vérifier"] if doubt else []
 
 
-def read(files, aliases=None, file_team=None):
+def _same_actions(sources, aliases, file_team):
+    """P1-947 : deux fichiers sans temps qui notent en grande partie les mêmes actions (deux observatrices) : comptées deux fois, dit. Un fichier par quart, par
+    mi-temps ou par équipe n'est pas concerné."""
+    from collections import Counter
+    from analytics.app_bridge import merge_csv_files, period_from_name
+    from analytics.bundle import half_of
+    seen, out = [], []
+    for label, text in sources:
+        if period_from_name(label) or half_of(label)[0]:
+            continue
+        rows = merge_csv_files([(label, text)], aliases=aliases, file_team=file_team, period_s=_MAX_ROWS)[1]
+        keys = Counter((e['periode'], e['equipe'], e.get('joueur') or e.get('nom') or '', e['type'], e.get('issue') or '') for e in rows)
+        for other, found in seen:
+            common = sum((keys & found).values())
+            if common >= 2 and 2 * common >= min(sum(keys.values()), sum(found.values())):
+                out.append(f"« {other[:40]} » et « {label[:40]} » notent {common} actions identiques (quart, équipe, joueuse, action) : comptées deux fois — si c'est le "
+                           "même match noté par deux personnes, n'importer qu'un des deux fichiers")
+        seen.append((label, keys))
+    return out
+
+
+def read(files, aliases=None, file_team=None, loose=()):
     """-> None (pas un journal sans temps) ou {'joueuses': feuille CSV ou '', 'equipes': tableau d'équipes ou None, 'actions': n,
     'erreurs': [...], 'notes': [...]}. Mêmes refus de ligne que l'import habituel."""
     from analytics import box_score
@@ -181,8 +255,9 @@ def read(files, aliases=None, file_team=None):
     from analytics.app_bridge import IGNORED_PREFIX, merge_csv_files
     from analytics.stats_export import players_csv, teams_csv
     from analytics.team_sheet import TEAM_STATS
+    left_out, rejects = set(), []
     try:
-        found = with_clock(files, aliases, strict=True)
+        found = with_clock(files, aliases, strict=True, loose=loose, said=left_out, rejects=rejects)
     except _SeveralMatches as exc:
         return {'joueuses': '', 'equipes': None, 'actions': 0, 'erreurs': [str(exc)], 'notes': [], 'colonnes': []}
     if not found:
@@ -191,7 +266,7 @@ def read(files, aliases=None, file_team=None):
     said = []
     _text, rows, errors, _dup = merge_csv_files(sources, conflicts=said, aliases=aliases, file_team=file_team, period_s=_MAX_ROWS)
     out = {'joueuses': '', 'equipes': None, 'actions': len(rows),
-           'erreurs': [re.sub(r' au même instant \(.*?\)', ' juste à côté dans la liste', e) for e in errors],
+           'erreurs': rejects + [re.sub(r' au même instant \(.*?\)', ' juste à côté dans la liste', e) for e in errors],
            'notes': [], 'colonnes': [c for c in said if c.startswith(IGNORED_PREFIX)]}
     if not rows:
         return out
@@ -221,9 +296,13 @@ def read(files, aliases=None, file_team=None):
             sheet['periodes'] = {p: {T: sum(e['equipe'] == T and e['periode'] == p for e in goals) for T in 'AB'} for p in periods}
         out['equipes'] = {**sheet, 'non_lus': [], 'verifier': []}
     n = len(rows)
-    out['notes'].append(f"journal sans temps : {n} action{'s' if n > 1 else ''} comptée{'s' if n > 1 else ''} par joueuse et par équipe, aucune datée — "
-                        "ajouter une colonne « chrono » (temps restant au tableau) pour la chronologie, les supériorités et les séquences")
-    out['notes'] += doubts
+    why, how = "journal sans temps", "ajouter"
+    if 'video' in left_out:
+        why, how = "temps vidéo seul, sans quart ni chrono", "lancer l'analyse vidéo du match (lecture du tableau) puis réimporter ce fichier, ou ajouter"
+    elif 'minute' in left_out:
+        why, how = "colonne « Minute » en minutes entières, trop peu précise pour placer une action", "ajouter"
+    out['notes'].append(f"{why} : {n} action{'s' if n > 1 else ''} comptée{'s' if n > 1 else ''} par joueuse et par équipe, aucune datée — {how} une colonne « chrono » (temps restant au tableau) pour la chronologie, les supériorités et les séquences")
+    out['notes'] += (_same_actions(sources, aliases, file_team) if 1 < len(sources) <= 12 else []) + doubts
     unnamed = sum(not e.get('joueur') and not e.get('nom') for e in goals)
     if unnamed:
         out['notes'].append(f"{unnamed} but{'s' if unnamed > 1 else ''} sans joueuse : dans le score de l'équipe, dans aucune ligne de joueuse")

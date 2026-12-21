@@ -311,3 +311,111 @@ def named_action(text, word, time_kind=None):
         if i >= head and any(c.strip() for c in row):
             table[i] = row + [''] * (width - len(row)) + ['type' if i == head else word]
     return _csv(table, delimiter)
+
+
+_COUNT_HEADS = {'nombre', 'nb', 'nbre', 'quantite', 'qte', 'count', 'fois', 'combien', 'occurrences', 'nombre_de_fois'}
+
+
+def counted(text, time_kind=None, said=None):
+    """P2-935 : journal AVEC temps et colonne « Nombre » (« Perte ; 2 ») -> une ligne par action (copies en fin de texte : numéros de ligne gardés).
+    Avant : comptée une fois, et « 2 » lu comme un nom de joueuse. Une suite 1, 2, 3… est un numéro de ligne, pas un nombre d'actions."""
+    from analytics.app_bridge import _canon_header
+    table, delimiter = _table(text)
+    head, kinds = _header(table, time_kind) if table else (None, {})
+    if head is None or 'type' not in kinds.values():
+        return text
+    col = next((j for j, c in enumerate(table[head]) if _canon_header(c) in _COUNT_HEADS), None)
+    body = [r for r in table[head + 1:] if len([c for c in r if c.strip()]) > 1 and r != table[head]]
+    values = [r[col].strip() if col is not None and col < len(r) else '' for r in body]
+    if col is None or not any(values) or not all(re.fullmatch(r'\d{1,2}|', v) for v in values):
+        return text
+    ranks = len(values) > 2 and values == [str(int(values[0] or 0) + k) for k in range(len(values))]
+    copies, extra, zero = [], 0, 0
+    for i, r in enumerate(table):
+        if i < head or col >= len(r):
+            continue
+        times, r[col] = r[col].strip(), ''
+        if i == head or r not in body and len([c for c in r if c.strip()]) < 2 or ranks or not times.isdecimal():
+            continue
+        if times == '0':
+            table[i], zero = [], zero + 1
+        copies += [list(r)] * (int(times) - 1)
+    if said is not None and copies:
+        said.append(f"colonne « Nombre » : {len(copies)} action{'s' if len(copies) > 1 else ''} de plus que de lignes (« Perte ; 2 » = deux actions au même instant)")
+    return _csv(table + copies, delimiter)
+
+
+def match_elapsed(text, time_kind=None, period_s=None, said=None):
+    """P1-939 : temps écoulé DEPUIS LE DÉBUT DU MATCH (« 17:00 » = 3e quart) -> temps écoulé dans la période. Avant : toutes les actions après le 1er quart
+    refusées (« hors de la période »), ou le fichier entier sans colonne période. Exigé : colonne de temps écoulé (nommée ou déclarée), aucun temps hors du
+    quart écrit sur sa ligne ; sans colonne période, temps qui ne baisse jamais et va jusqu'au 4e quart."""
+    from analytics.app_bridge import _period_label
+    table, delimiter = _table(text)
+    head, kinds = _header(table, time_kind) if table else (None, {})
+    if head is None or '_ecoule' not in kinds.values() or 'chrono' in kinds.values():
+        return text
+    length = int(period_s or 480)
+    clock = next(j for j, k in kinds.items() if k == '_ecoule')
+    col = next((j for j, k in kinds.items() if k == 'periode'), None)
+    rows = [(i, r) for i, r in enumerate(table) if i > head and len([c for c in r if c.strip()]) > 1 and r != table[head]]
+    times = [_seconds(r[clock]) if clock < len(r) and ':' in r[clock] else None for _, r in rows]
+    if not rows or None in times or max(times) > 4 * length:
+        return text
+    if col is not None:
+        quarters = [_period_label(r[col].strip()) if col < len(r) else '' for _, r in rows]
+        if not all(q in ('1', '2', '3', '4') for q in quarters):
+            return text
+        quarters = [int(q) for q in quarters]
+        if not all((q - 1) * length <= t <= q * length for q, t in zip(quarters, times)) or not any(t > length for t in times):
+            return text
+    else:
+        if any(b < a for a, b in zip(times, times[1:])) or max(times) <= 3 * length:
+            return text
+        quarters = [max(1, -(-t // length)) for t in times]
+    width = max(len(r) for r in table)
+    for (i, r), q, t in zip(rows, quarters, times):
+        left = t - (q - 1) * length
+        r = r + [''] * (width - len(r))
+        r[clock] = f'{left // 60}:{left % 60:02d}'
+        table[i] = r + ([str(q)] if col is None else [])
+    if col is None:
+        for i, r in enumerate(table):
+            if i == head or i > head and r == table[head]:
+                table[i] = r + [''] * (width - len(r)) + ['periode']
+    if said is not None:
+        said.append(f"temps écoulé depuis le début du match (jusqu'à {max(times) // 60}:{max(times) % 60:02d}) : ramené à chaque quart de {length // 60}:{length % 60:02d}"
+                    + ('' if col is not None else ', quart déduit de ce temps — à vérifier'))
+    return _csv(table, delimiter)
+
+
+def score_pair(text, time_kind=None, aliases=None):
+    """P2-950 : score courant en DEUX colonnes (« Score A ; Score B », « Score Granville ; Score Cherbourg ») -> une colonne « score », contrôlée contre les
+    buts codés. Avant : « colonnes non lues », un but manquant n'était pas signalé."""
+    from analytics.app_bridge import SCORE_COLUMNS, _canon_header, _norm_name
+    from analytics.team_layout import side
+    table, delimiter = _table(text)
+    head, kinds = _header(table, time_kind) if table else (None, {})
+    if head is None or {_canon_header(c) for c in table[head]} & set(SCORE_COLUMNS):
+        return text
+    found = {}
+    for j, name in enumerate(table[head]):
+        words = re.split(r'[\s_\-]+', _norm_name(name))
+        if kinds.get(j) in ('periode', 'chrono', 'equipe', 'type', 'joueur') or not {'score', 'marque'} & set(words):
+            continue
+        rest = ' '.join(w for w in words if w not in ('score', 'marque', 'equipe', 'team', 'de', 'du', 'courant'))
+        order = side(rest, aliases) or {'home': 'A', 'domicile': 'A', 'local': 'A', 'away': 'B', 'exterieur': 'B', 'visiteur': 'B', '1': 'A', '2': 'B'}.get(rest)
+        if not order or order in found:
+            return text
+        found[order] = j
+    if set(found) != {'A', 'B'}:
+        return text
+    a, b = found['A'], found['B']
+    body = [r for r in table[head + 1:] if r != table[head] and max(a, b) < len(r)]
+    if not body or not all(re.fullmatch(r'\d{1,2}|', r[j].strip()) for r in body for j in (a, b)):
+        return text
+    title = list(table[head])
+    for i, r in enumerate(table):
+        if i >= head and max(a, b) < len(r):
+            r[a] = 'score' if r == title or i == head else f'{r[a].strip()}-{r[b].strip()}' if r[a].strip() and r[b].strip() else ''
+            r[b] = ''
+    return _csv(table, delimiter)

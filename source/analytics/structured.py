@@ -215,5 +215,13 @@ def flatten_unread(files, aliases=None):
                 kept = []
             flat = None if kept else convert(raw, aliases)
             raw = flat.encode('utf-8') if flat else raw
+        elif isinstance(raw, (bytes, bytearray)) and len(raw) < 60_000 and str(name).lower().endswith(('.txt', '.csv', '.tsv')):
+            from analytics import free_text  # P2-936 : notes de téléphone, sans tableau
+            from analytics.app_bridge import _decode
+            try:
+                flat = free_text.convert(_decode(raw), aliases)
+            except (ValueError, UnicodeError):
+                flat = None
+            raw = flat.encode('utf-8') if flat else raw
         out.append((name, raw))
     return out

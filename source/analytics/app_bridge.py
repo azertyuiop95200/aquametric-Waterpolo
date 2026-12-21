@@ -2506,7 +2506,9 @@ _CAP_HEADERS = ('cap', 'bonnet', '#', 'no', 'num', 'numero', 'cap_number', 'cap_
 
 # P2-241 : « Side » (équipe) et « Play type » (action) traités aussi en dernier : jamais à la place d'une vraie colonne
 # « Team » / « Action » du même fichier (un « Side » gauche/droite reste alors « colonne non lue »).
-_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club', 'side', 'team_side', 'play_type')
+_COLOUR_HEADERS = ('couleur', 'couleurs', 'couleur_bonnet', 'couleur_du_bonnet', 'couleur_de_bonnet', 'couleur_des_bonnets', 'bonnet_couleur', 'cap_color', 'cap_colour')
+_CLUB_HEADERS = ('club', 'club_name', 'nom_club', 'nom_du_club', 'side', 'team_side', 'play_type') + _COLOUR_HEADERS  # P2-951 : « Blanc / Bleu »
+HEADER_SYNONYMS.update({h: 'equipe' for h in _COLOUR_HEADERS})
 
 
 _CAMEL = re.compile(r'(?<=[a-z0-9])(?=[A-Z])')
@@ -3046,7 +3048,7 @@ def team_goal_sheet(text, aliases=None):
     from analytics import team_layout, team_periods
     by_period = team_periods.read(text, aliases)  # P0-922 : une colonne, une ligne ou un bloc par quart
     if by_period:
-        return {'A': by_period['A']['buts'], 'B': by_period['B']['buts'], 'periodes': by_period['periodes']}
+        return {'A': by_period['A']['buts'], 'B': by_period['B']['buts'], **({'periodes': by_period['periodes']} if 'periodes' in by_period else {})}
     text = team_layout.normalize(text, aliases)  # P1-917
     lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
     try:
@@ -3399,7 +3401,7 @@ def type_from_name(label):
 
 
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
-               time_kind=None, swapped=None, default_type=None, label=''):
+               time_kind=None, swapped=None, default_type=None, label='', period_s=None, said=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -3421,6 +3423,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         text = journal_layout.normalize(journal_layout.split_period_clock(text), bool(default_period), time_kind)
         if default_type:
             text = journal_layout.named_action(text, default_type, time_kind)
+        text = journal_layout.score_pair(journal_layout.counted(text, time_kind, said), time_kind, aliases)
+        text = text if default_period else journal_layout.match_elapsed(text, time_kind, period_s, said)
         if label:  # P1-925 : « 5 Ana.csv »
             from analytics import player_file
             text = player_file.in_journal(text, label, aliases, time_kind)
@@ -3516,6 +3520,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     rx_values = [v for v in ((rec.get(receiver_extra) or '').strip() for rec in records) if v] if receiver_extra else []
     rx_digit_flags = bool(rx_values) and all(v in ('0', '1') for v in rx_values) and '0' in rx_values
     rx_flagged = any(_assist_flag(v, rx_digit_flags) is not None for v in rx_values)
+    status_raws, cancelled_rows = _cancelled_columns(header, records)
     if ignored is not None:
         if j2_flagged:
             ignored.append(f"{j2_raw.strip()[:20]} (oui / non ≠ joueuse)")
@@ -3538,7 +3543,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
                        and (raw not in flag_raws or raw in unread_penalty)
                        and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
-                       and raw not in min_sec_raws and key not in SUBTYPE_HEADERS and raw != j2_name_raw)
+                       and raw not in min_sec_raws and raw not in status_raws and key not in SUBTYPE_HEADERS and raw != j2_name_raw)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
     else:
@@ -3597,6 +3602,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             hint = (" (totaux par période et par équipe (buts, tirs…) : ce n'est pas un fichier action par action ; "
                     "l'application importe les actions datées (période, chrono, équipe, type) ou une feuille de totaux "
                     "par joueuse (une ligne par joueuse : équipe, bonnet, buts, tirs…))")
+        if 'periode' in missing and not hint and {'mi_temps', 'mi-temps', 'mitemps', 'mt', 'half'} & set(keys):  # P2-949
+            hint = (" (la mi-temps ne dit pas le quart : ajouter une colonne « quart » de 1 à 4 ; ou retirer la colonne de temps pour que les actions soient "
+                    "comptées sans être datées)")
         if missing == ['equipe'] and not hint:
             # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
             hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "
@@ -3671,6 +3679,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['_erreur_colonnes'] = (f"deux colonnes « {doubled[0]} » contradictoires (« {doubled[1][:20]} » / "
                                          f"« {doubled[2][:20]} ») — à corriger")
         surplus = [v.strip() for v in (r.get(None) or []) if v and v.strip()]
+        if i in cancelled_rows:
+            clean['_erreur_colonnes'] = cancelled_rows[i]
         if i in refused_rows:
             clean['_erreur_colonnes'] = refused_rows[i]  # P2-404 : prime sur tout autre motif (cause première)
         if surplus and free_last:
@@ -4702,12 +4712,14 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         swapped = [] if str(name or 'fichier') in swap_names else None
         for label, text in parts:
             try:
-                ignored = []
+                ignored, said = [], []
                 name_team, name_period = team_and_period_in_name(label, aliases)
                 rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
                                   default_team=team_from_name(label, aliases) or name_team or file_team,
                                   default_type=type_from_name(label), scoreboard=bool(readings), ignored=ignored,
-                                  refs=refs, time_kind=time_kind, swapped=swapped, label=label)
+                                  refs=refs, time_kind=time_kind, swapped=swapped, label=label, period_s=period_s, said=said)
+                if said and conflicts is not None:
+                    conflicts.extend(f'{label} : {s}' for s in said)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
@@ -4894,11 +4906,13 @@ def box_sheets_needing_period(files, aliases=None, declared=None):
     dont les lignes se contredisent d'un fichier à l'autre (même joueuse, même colonne, valeurs différentes) : l'import
     ignorerait ces lignes. Même tri et même lecture que l'import (``_box_sheets_for_questions``, ``box_score.parse_files``)
     ; rien n'est additionné ni choisi : seule la question de la période est posée. Moins de 2 fichiers : rien."""
+    from analytics.bundle import half_pairs
     declared = declared or {}
     named = []
+    halves = half_pairs([str(name or 'fichier') for name, _ in files or ()]) if not declared else {}
     for name, raw in files or ():
         label = str(name or 'fichier')
-        if label in declared:
+        if label in declared or label in halves:
             continue
         sheets, _ = _box_sheets_for_questions(label, raw, aliases)
         if sheets:
@@ -5447,6 +5461,55 @@ def _blank(value):
     return value is None or value == ''
 
 
+_CANCELLED = re.compile(r'(?:action |but |tir |penalty |ligne )?(?:annule|invalide|non valide|pas valide|hors match|erreur de saisie|saisie par erreur|a supprimer|a effacer|a ignorer|'
+                        r'ne pas compter|cancelled|canceled|disallowed|deleted|anulado|anulada|annullato|annullata|aberkannt)(?:e|s|es)?(?: par (?:l )?arbitre| var)?')
+_REFUSED_GOAL = re.compile(r'(?:but |goal )?(?:refuse|non accorde|pas accorde)(?:s)?(?: par (?:l )?arbitre)?|no goal|pas but|pas de but')
+
+
+_STATUS_HEADS = {'statut', 'status', 'etat', 'decision', 'decision_arbitre', 'validation', 'estado', 'stato'}
+_VALID_HEADS = {'valide', 'validee', 'valid', 'is_valid', 'isvalid', 'comptabilise', 'compte'}
+_VOID_HEADS = {'annule', 'annulee', 'cancelled', 'canceled', 'disallowed', 'is_cancelled', 'void', 'invalide'}
+
+
+def _cancelled_columns(header, records):
+    """P1-942 : colonne « Statut » (« Annulé »), « Validé » (non) ou « Annulé » (oui) -> ({colonnes lues}, {indice de ligne: raison}). Avant : colonne listée
+    « non lue », but annulé compté. Colonne entière à « non validé » : elle dit autre chose (relecture à faire), rien n'est écarté."""
+    from analytics.json_events import _as_bool
+    used, out = set(), {}
+    for raw, key in header.items():
+        kind = 'statut' if key in _STATUS_HEADS else 'valide' if key in _VALID_HEADS else 'annule' if key in _VOID_HEADS else ''
+        if not kind:
+            continue
+        values = [(i, (rec.get(raw) or '').strip()) for i, rec in enumerate(records)]
+        if kind != 'statut' and any(v and _as_bool(v) is None and v.lower() not in ('x', 'o', 'n') for _, v in values):
+            continue
+
+        def void(v):
+            if kind == 'statut':
+                word = ' '.join(_norm_name(v).replace('-', ' ').split())
+                return bool(v) and bool(_CANCELLED.fullmatch(word) or _REFUSED_GOAL.fullmatch(word))
+            flag = True if v.lower() in ('x', 'o') else False if v.lower() == 'n' else _as_bool(v) if v else None
+            return flag is (kind == 'annule')
+        gone = {i: v for i, v in values if void(v)}
+        if kind != 'statut' or gone:
+            used.add(raw)
+        if len(gone) < len([v for _, v in values]):
+            out.update({i: f"colonne « {raw.strip()[:20]} » : « {v[:20]} » — action annulée, non comptée" for i, v in gone.items()})
+        else:
+            used.discard(raw)
+    return used, out
+
+
+def _cancelled_note(row):
+    """P1-938 : « But » avec la note « annulé » / « refusé » : avant, compté comme un but, sans un mot. La note entière doit le dire."""
+    note = _norm_name(row.get('note') or '').replace("'", ' ').replace('’', ' ').replace('-', ' ')
+    note = ' '.join(note.split())
+    goal = _vocab(row.get('issue') or '', ISSUE_SYNONYMS) == 'but'
+    if note and (_CANCELLED.fullmatch(note) or goal and _REFUSED_GOAL.fullmatch(note)):
+        return f"action notée « {row['note'][:40]} » : non comptée — effacer cette note si l'action a bien eu lieu"
+    return ''
+
+
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
                 readings=None, orphans=None, part_count=None, video_index=None, bare_penalties=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés).
@@ -5481,6 +5544,10 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             continue
         if row.get('_erreur'):
             errors.append(f"{label}, ligne {n} : {row.pop('_erreur')}")
+            continue
+        cancelled = _cancelled_note(row)
+        if cancelled:
+            errors.append(f'{label}, ligne {n} : {cancelled}')
             continue
         if '_ecoule' in row:
             elapsed_error = _elapsed_to_clock(row, period_s, overtime_s)

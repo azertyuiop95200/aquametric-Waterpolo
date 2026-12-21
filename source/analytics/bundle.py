@@ -1,0 +1,151 @@
+"""Import de PLUSIEURS feuilles qui forment un seul match : onglets d'un classeur et fichiers par mi-temps.
+
+P1-945 : classeur « Joueuses » + « Bilan » ou « Infos » sans onglet d'actions datées : refusé en entier (« Aucun événement valide »).
+P0-944 : « MT1.csv » + « MT2.csv » : la 1re mi-temps prise pour le match, ou les quarts 1 et 2 de la 2e mi-temps confondus avec ceux de la 1re (buts
+identiques jetés comme doublons)."""
+import csv
+import io
+import re
+
+
+def half_of(label):
+    """('1' ou '2', nom sans la mi-temps) si le nom du fichier ou de l'onglet dit UNE mi-temps, sinon (None, '')."""
+    from analytics.app_bridge import _file_stem
+    from analytics.team_periods import _HALF
+    book, _, sheet = str(label or '').rpartition(' › ')
+    stem = re.sub(r'[\s_.\-–—]+', ' ', sheet if book else _file_stem(str(label or '')))
+    found = list(_HALF.finditer(stem))
+    if len(found) != 1:
+        return None, ''
+    rest = ' '.join((stem[:found[0].start()] + ' ' + stem[found[0].end():]).split()).lower()
+    return ('1' if found[0].group(1) or found[0].group(2) else '2'), f'{book}|{rest}'
+
+
+def half_pairs(labels):
+    """{nom: 1 ou 2} des seules paires complètes (même nom à la mi-temps près, une 1re et une 2e)."""
+    groups = {}
+    for label in labels:
+        half, rest = half_of(label)
+        if half:
+            groups.setdefault(rest, []).append((half, label))
+    return {label: int(half) for items in groups.values() if sorted(h for h, _ in items) == ['1', '2'] for half, label in items}
+
+
+def _kind(label, text, aliases):
+    """'joueuses', 'equipes', 'compte' (actions sans temps), 'actions' (temps présent, ou à déclarer) ou 'annexe'."""
+    from analytics import box_score, team_sheet, untimed_journal
+    from analytics.app_bridge import _header_map
+    from analytics.journal_layout import _header, _table
+    if box_score.is_box_score(text):
+        return 'joueuses'
+    if team_sheet.read_team_sheet(text, aliases) is not None:
+        return 'equipes'
+    if untimed_journal.with_clock([(label, text)], aliases):
+        return 'compte'
+    table, _delimiter = _table(text)
+    if table and (_header(table)[0] is not None or any({'type', 'issue'} & set(_header_map([c for c in r if c.strip()]).values()) for r in table[:12])):
+        return 'actions'
+    return 'annexe'
+
+
+def unpack(files, aliases=None, said=None, time_kind=None):
+    """Classeur à plusieurs onglets SANS onglet d'actions datées -> un fichier par onglet lisible ; les onglets annexes sont dits. Tout autre fichier : inchangé."""
+    from analytics.xlsx_import import is_workbook, xlsx_sheets
+    out = []
+    for name, raw in files:
+        if not isinstance(raw, (bytes, bytearray)) or not is_workbook(raw):
+            out.append((name, raw))
+            continue
+        try:
+            sheets = [(f'{name} › {n}'[:120], t) for n, t in xlsx_sheets(raw, time_kind) if t.replace(',', '').strip()]
+        except ValueError:
+            sheets = []
+        if len(sheets) == 1 and not re.search(r'[;\t]', sheets[0][1]):  # notes tapées dans une seule colonne : lues comme un texte (P2-936)
+            from analytics import free_text
+            rows = list(csv.reader(io.StringIO(sheets[0][1])))
+            flat = free_text.convert('\n'.join(next(iter(c for c in r if c.strip()), '') for r in rows), aliases) if all(
+                sum(bool(c.strip()) for c in r) < 2 for r in rows) else None
+            if flat:
+                out.append((name, flat.encode('utf-8')))
+                continue
+        kinds = {label: _kind(label, t, aliases) for label, t in sheets} if 1 < len(sheets) <= 20 else {}
+        found = set(kinds.values())
+        pairs = half_pairs([label for label, k in kinds.items() if k == 'actions'])
+        restarts = bool(pairs) and all(set((_quarters(t) or (0, 0, 0, {0: '9'}))[3].values()) <= {'1', '2'} for label, t in sheets if label in pairs)
+        if len(kinds) < 2 or 'actions' in found and not restarts or found in ({'annexe'}, {'joueuses'}, {'compte'}):
+            out.append((name, raw))
+            continue
+        out += [(label, t.encode('utf-8')) for label, t in sheets if kinds[label] != 'annexe']
+        left = [label.split(' › ')[-1] for label, k in kinds.items() if k == 'annexe']
+        if left and said is not None:
+            said.append(f"{name} : onglet{'s' if len(left) > 1 else ''} sans statistique lisible, non lu{'s' if len(left) > 1 else ''} : "
+                        + ', '.join(f'« {n[:30]} »' for n in left[:8]))
+    return out
+
+
+def _quarters(text):
+    """(table, séparateur, colonne du quart, {quarts}) d'un journal à colonne période, sinon None."""
+    from analytics.app_bridge import _header_map, _period_label
+    from analytics.journal_layout import _table
+    table, delimiter = _table(text)
+    for i, row in enumerate((table or [])[:12]):
+        names = [c for c in row if c.strip()]
+        kinds = _header_map(names) if len(names) >= 3 and len(set(names)) == len(names) else {}
+        if not {'periode', 'type'} <= set(kinds.values()):
+            continue
+        col = next(j for j, c in enumerate(row) if kinds.get(c) == 'periode')
+        cells = {n: _period_label(r[col].strip()) for n, r in enumerate(table) if n > i and col < len(r) and r[col].strip() and r != row}
+        return table, delimiter, col, cells
+    return None
+
+
+def join_halves(files, aliases=None, said=None):
+    """« MT1 » + « MT2 » : tableaux d'équipes réunis en un seul (somme) ; journaux où la 2e mi-temps recompte ses quarts 1 et 2 : quarts 3 et 4.
+    Les feuilles par joueuse sont additionnées par l'import (``box_score.sum_halves``)."""
+    from analytics import box_score, team_sheet
+    from analytics.app_bridge import _decode
+    from analytics.xlsx_import import is_workbook
+    texts = {}
+    for name, raw in files:
+        if isinstance(raw, (bytes, bytearray)) and not is_workbook(raw) and raw.lstrip()[:1] not in (b'{', b'[', b'<'):
+            texts[name] = _decode(raw)
+    halves = half_pairs(list(texts))
+    out, done = [], set()
+    for name, raw in files:
+        if name in done:
+            continue
+        if halves.get(name) is None or box_score.is_box_score(texts[name]):
+            out.append((name, raw))
+            continue
+        key = half_of(name)[1]
+        first, second = sorted((n for n in halves if half_of(n)[1] == key), key=halves.get)
+        if all(team_sheet.read_team_sheet(texts[n], aliases) is not None for n in (first, second)):
+            joined = f'1re mi-temps\n{texts[first].strip()}\n2e mi-temps\n{texts[second].strip()}\n'
+            if team_sheet.read_team_sheet(joined, aliases) is not None:
+                out.append((f'{first} + {second}'[:120], joined.encode('utf-8')))
+                done |= {first, second}
+                continue
+        if name == second:
+            one, two = _quarters(texts[first]), _quarters(texts[second])
+            if one and two and set(two[3].values()) and set(one[3].values()) | set(two[3].values()) <= {'1', '2'}:
+                table, delimiter, col, cells = two
+                for n, quarter in cells.items():
+                    table[n][col] = str(int(quarter) + 2)
+                buf = io.StringIO()
+                csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(table)
+                raw = buf.getvalue().encode('utf-8')
+                if said is not None:
+                    said.append(f"{second} : 2e mi-temps dont les quarts recommencent à 1 : quarts 1 et 2 lus comme les quarts 3 et 4 du match")
+        out.append((name, raw))
+    return out
+
+
+def quarters_by_name(labels):
+    """{nom: quart} si au moins deux noms (« Q1.csv », onglets « Q1 », « Q2 »…) donnent des quarts tous différents ; sinon {}."""
+    from analytics.app_bridge import period_from_name
+    found = {label: int(period_from_name(label)) for label in labels if period_from_name(label)}
+    return found if len(set(found.values())) == len(found) >= 2 else {}
+
+
+def prepare(files, aliases=None, said=None, time_kind=None):
+    return join_halves(unpack(files, aliases, said, time_kind), aliases, said)
