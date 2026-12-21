@@ -225,6 +225,30 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-904 UNE COLONNE PAR ÉQUIPE** (passage 435, entrées 1/2) Feuille de marque officielle (« Temps ; Blancs ; Bleus ; Action », bonnet sous son équipe) et tableau de
   club (« Nous ; Adversaire », « But 5 » dans la colonne) : fichier entier refusé. Lus (`app_bridge._two_team_columns`) ; blancs / bleus seulement avec la couleur de
   bonnet déclarée ; deux bonnets pour une action = ligne refusée ; colonnes de score courant jamais prises pour des bonnets. `tests/test_two_team_columns_p1_904.py`.
+- [x] **P0-922 UN SEUL QUART PRIS POUR LE MATCH** (passage 437, entrées 1/2) Tableau PAR ÉQUIPE avec « Granville » et « Cherbourg » au-dessus de Q1…Q4 : le 1er quart
+  devenait le match entier, sans un mot ; une ligne par équipe et par quart : buts additionnés, mais tirs, exclusions… du DERNIER quart. `analytics/team_periods.py` :
+  somme P1–P4 et score par quart (en-têtes sur 1 ou 2 lignes, lignes, petits tableaux empilés). Case de buts vide ou quart absent : non lu.
+  `tests/test_team_totals_by_quarter_p0_922.py`.
+- [x] **P1-923** « Quart ; Granville ; Cherbourg » puis une ligne par quart : refusé. Score cumulé ou par quart : décidé par le total ou par un score qui baisse,
+  sinon non lu. Ligne « TAB » : jamais dans le score.
+- [x] **P1-924** Bonnet écrit sur la seule ligne du 1er quart (cases fusionnées enregistrées en CSV) : feuille refusée. Lu si le quart avance.
+- [x] **P1-925 UN FICHIER (OU UNE FEUILLE) PAR JOUEUSE** « 5 Ana.csv » : totaux refusés, journal importé avec tous les buts « sans joueuse ».
+  `analytics/player_file.py` : bonnet lu seulement en tête du nom et suivi d'un nom, ou annoncé (« n°5 »). `tests/test_player_files_p1_925.py`.
+- [x] **P0-926 JOURNAL D'ACTIONS SANS AUCUN TEMPS : REFUSÉ, BUTS COMPRIS** (passage 437, entrées 1/2) La feuille la plus simple tenue au bord du bassin (« Quart ; Équipe ; Bonnet ;
+  Action »). `analytics/untimed_journal.py` : actions COMPTÉES (feuille par joueuse + tableau d'équipes + score par quart), jamais datées, dit dans le
+  rapport. « Tir arrêté » puis « Arrêt » sur deux lignes voisines = un seul tir ; non voisines : dit, à vérifier. Buts sans joueuse gardés dans le score
+  (`team_sheet.complete_goals`, aussi dans les listes et le cumul de saison). `tests/test_untimed_journal_p0_926.py`.
+- [x] **P1-927 EXPORTS JSON / XML RANGÉS** (passage 437, entrées 1/2) équipes > joueuses, quarts > actions, une clé par équipe, score par quart, JSON ligne à ligne, XML sans
+  `<instance>` : tous refusés. `analytics/structured.py`, appelé SEULEMENT si la lecture habituelle ne garde aucune action. `tests/test_structured_exports_p1_927.py`.
+- [x] **P1-928 à P1-931** Liste de buts (« Buteuse » sans colonne action) ; « Q1 7:30 » dans une seule case ; journal sans temps à côté d'une feuille de totaux ; grille à
+  croix et colonne par équipe sans temps ; colonne « Nombre » (« But ; 3 »). `tests/test_simple_lists_p1_928.py`.
+- [x] **P0-932 PLUSIEURS MATCHS DANS UN FICHIER : ADDITIONNÉS EN UN SEUL** (passage 437, entrées 1/2) Journal avec colonne « Adversaire » / « Date » / « Match » : toutes les actions
+  réunies sans un mot ; feuille de SAISON (« Matchs ; 10 ; Buts ; 23 ») prise pour un match. Refusés avec la raison. `journal_layout.several_matches`.
+- [ ] **P1-933** Totaux par joueuse et par MI-TEMPS (colonne « Mi-temps » 1 / 2) : seule la 1re est gardée, la 2e est listée « déjà présente — ligne ignorée ». À faire : somme des deux
+  si les deux y sont, sinon refus. De même, tableau d'équipes par mi-temps : refusé, sans explication utile.
+- [ ] **P1-934** Feuille de totaux avec colonne « Match » / « Adversaire » à plusieurs valeurs : seul le 1er match est gardé, le reste listé « déjà présente ». À refuser comme P0-932.
+- [ ] **P2-935** Journal AVEC temps et colonne « Nombre » (« Perte ; 2 ») : compté une fois, et « 2 » lu comme un nom de joueuse (note « à vérifier »). Lire comme P1-931.
+- [ ] **P2-936** Texte libre recopié d'un téléphone (« 5 Ana : 3 buts, 5 tirs », « Q1 7:30 Granville 5 But ») : refusé ; à lire si chaque ligne suit la même forme.
 - [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
   Cherbourg » : titre non reconnu, donc ses joueuses et ses buts allaient à la PREMIÈRE équipe, sans un mot. Ces titres sont lus ; un titre vraiment inconnu fait refuser son bloc avec
   la raison. `box_score._title_words_team`. Tests P0-918 à P1-921 : `tests/test_teams_and_files_p0_918.py`.
@@ -799,3 +823,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; à défaut : même sonde sur les JSON / XML d'autres logiciels et sur un fichier par joueuse (« 5 Ana.csv » :
   importé, mais sans joueuse), tableau d'équipes avec une colonne par équipe ET par période, journal sans chrono (aujourd'hui refusé), règle FFN des prolongations.
 - `agent/fusion-match-complet` (P0-887) : `main` de ce passage y est fusionné sans conflit (c80636f), 2 874 tests ciblés verts en local, CI complète lancée, à lire au prochain passage.
+
+
+### 2026-12-21 ~16:40–17:20 UTC (passage 437)
+- Audit : CI de main verte (2eca896). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : suite des sondes de mises en page (passages 435 et 436), par la vraie route d'import, en cherchant d'abord les chiffres FAUX sans avertissement.
+- **P0-922** à **P0-932** : voir les items. Les plus graves : P0-922 (un quart pris pour le match), P0-932 (plusieurs matchs additionnés), P0-926 (journal sans temps refusé).
+- LEÇON : après chaque nouvelle lecture permissive, relancer une sonde « faux silencieux » sur les fichiers VOISINS (saison, plusieurs matchs, mi-temps, colonne « Nombre ») :
+  la première version de P0-926 comptait « But ; 3 » pour un seul but et lisait « 3 » comme un bonnet ; trouvé par la sonde, pas par les tests.
+- Tests : 5 fichiers ajoutés, aucun test existant modifié. Suites locales ciblées : 3 298 passés, 22 ignorés ; seuls échecs, ceux de l'environnement (moteur de lecture absent).
+  CI GitHub VERTE sur `agent/p0-922` (8a9fd6c) avant la 1re avance de main ; la suite n'est poussée sur main qu'après une CI verte.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % (inchangé : chaque sonde trouve encore des cas) · YouTube ~96 % (images SYNTHÉTIQUES ; en
+  ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-933, P1-934 ; puis refaire la fusion de `main` dans `agent/fusion-match-complet` (non faite à ce passage).

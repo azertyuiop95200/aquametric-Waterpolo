@@ -45,6 +45,34 @@ def _header(table, time_kind=None):
     return None, {}
 
 
+_MATCH_COLUMNS = {'match', 'date', 'adversaire', 'journee', 'rencontre', 'opponent', 'game', 'matchday', 'match_id', 'game_id', 'match_date', 'date_match'}
+
+
+def several_matches(table, head, kinds):
+    """P0-932 : raison du refus d'un journal qui contient PLUSIEURS MATCHS (colonne « Adversaire », « Match », « Date »), sinon ''. Avant : les actions de
+    tous les matchs réunies en un seul, sans un mot. Exigé : chaque valeur sur des lignes qui se suivent, et le quart qui recommence à chaque changement
+    (une colonne « Adversaire » qui nomme la joueuse adverse, ou une heure de saisie, n'est pas un match)."""
+    from analytics.app_bridge import _canon_header, _period_label
+    period = next((j for j, k in kinds.items() if k == 'periode'), None)
+    body = [r for r in table[head + 1:] if len([c for c in r if c.strip()]) > 1 and r != table[head]]
+    for j, name in enumerate(table[head]):
+        if _canon_header(name) not in _MATCH_COLUMNS or kinds.get(j) in ('periode', 'equipe', 'type', 'joueur', 'joueur2'):
+            continue
+        runs = []
+        for r in body:
+            value = r[j].strip() if j < len(r) else ''
+            quarter = _period_label(r[period].strip()) if period is not None and period < len(r) and r[period].strip() else ''
+            if value and (not runs or runs[-1][0] != value):
+                runs.append((value, quarter, quarter))
+            elif runs:
+                runs[-1] = (runs[-1][0], runs[-1][1], quarter or runs[-1][2])
+        values = [v for v, _, _ in runs]
+        if len(runs) > 1 and len(set(values)) == len(values) and all(b[1] <= a[2] for a, b in zip(runs, runs[1:])) \
+                and not any(re.search(r'\d[:h]\d', v) for v in values) and (period is not None or len(body) > len(runs)):
+            return (f"plusieurs matchs dans le même fichier (« {name.strip()[:30]} » : {', '.join(values[:3])[:80]}) : importer un fichier par match")
+    return ''
+
+
 def _seconds(cell):
     m = re.fullmatch(r'(?:0?0:)?(\d{1,2}):(\d{2})(?:[.,]\d+)?', cell.strip())
     if m:

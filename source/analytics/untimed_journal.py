@@ -10,6 +10,11 @@ import re
 _TIME_KEYS = {'chrono', '_ecoule', 'video_s', 'minute', 'minutes', 'min', 'mins', 'sec', 'secs', 'seconde', 'secondes', 'heure', 'horaire', 'timestamp', 'debut',
               'fin', 'start', 'end', 'instant'}
 _MAX_ROWS = 480
+_COUNTS = {'nombre', 'nb', 'nbre', 'quantite', 'qte', 'count', 'fois', 'combien', 'occurrences', 'nombre_de_fois', 'total'}
+
+
+class _SeveralMatches(Exception):
+    pass
 
 
 def _parts(name, raw):
@@ -52,6 +57,15 @@ def _clocked(label, text, counters, aliases=None):
     if not {'equipe', 'joueur', 'nom'} & set(kinds.values()) and not player_in_name(label)[0]:
         return None
 
+    body = [r for r in table[head + 1:] if len([c for c in r if c]) > 1]
+    several = journal_layout.several_matches(table, head, kinds)
+    if several:
+        raise _SeveralMatches(f'{label} : {several}')
+    times = next((j for j, c in enumerate(table[head]) if _canon_header(c) in _COUNTS and kinds.get(j) != 'periode'
+                  and all(re.fullmatch(r'\d{1,2}', r[j]) for r in body if j < len(r) and r != table[head])), None)
+    heads = [c for c in table[head] if c]
+    repeated = []  # « But ; 3 » : trois actions ; les copies vont en fin de texte pour garder les numéros de ligne
+
     def period_line(row):
         cells = [c.strip(' :') for c in row if c]
         return _period_number_label(cells[0]) if len(cells) == 1 else None
@@ -69,7 +83,9 @@ def _clocked(label, text, counters, aliases=None):
             out.append(row if not (titled and period_line(row)) else [])
             continue
         row = row + [''] * (width - len(row))
-        if [c for c in row if c] == [c for c in table[head] if c]:
+        if [c for c in row if c] == heads:
+            if times is not None:
+                row[times] = ''
             out.append(row + ['chrono'] + (['periode'] if titled or not known else []))
             continue
         if column is not None:
@@ -77,6 +93,12 @@ def _clocked(label, text, counters, aliases=None):
         when = row[column] if column is not None else current if titled else period_from_name(label) or '1'
         if when is None:
             return None  # actions avant la 1re ligne « Quart 1 »
+        copies = int(row[times] or 1) if times is not None else 1
+        if times is not None:
+            row[times] = ''
+        if copies == 0:
+            out.append([])
+            continue
         word = row[action]
         kind, issue, _sit = _type_with_issue(word, '', '')
         follows = _vocab(kind, TYPE_SYNONYMS) in ASSIST_TYPES and scored == when  # « But » puis « Passe décisive » : la même action
@@ -85,12 +107,18 @@ def _clocked(label, text, counters, aliases=None):
         if n > _MAX_ROWS:
             return None
         out.append(row + [f'{(_MAX_ROWS - n) // 60}:{(_MAX_ROWS - n) % 60:02d}'] + ([when] if titled or not known else []))
+        repeated += [(row, when)] * (copies - 1)
+    for row, when in repeated:
+        counters[when] = n = counters[when] + 2
+        if n > _MAX_ROWS:
+            return None
+        out.append(row + [f'{(_MAX_ROWS - n) // 60}:{(_MAX_ROWS - n) % 60:02d}'] + ([when] if titled or not known else []))
     buf = io.StringIO()
     csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(out)
     return buf.getvalue(), known
 
 
-def with_clock(files, aliases=None):
+def with_clock(files, aliases=None, strict=False):
     """[(nom, contenu)] -> ([(nom, texte à repère provisoire)], quarts connus) si TOUS les fichiers sont des journaux sans temps, sinon None."""
     out, counters, known = [], {}, True
     try:
@@ -105,6 +133,10 @@ def with_clock(files, aliases=None):
                 out.append((label, done[0]))
                 known = known and done[1]
     except (ValueError, csv.Error):
+        return None
+    except _SeveralMatches:
+        if strict:
+            raise
         return None
     return (out, known) if out else None
 
@@ -149,7 +181,10 @@ def read(files, aliases=None, file_team=None):
     from analytics.app_bridge import IGNORED_PREFIX, merge_csv_files
     from analytics.stats_export import players_csv, teams_csv
     from analytics.team_sheet import TEAM_STATS
-    found = with_clock(files, aliases)
+    try:
+        found = with_clock(files, aliases, strict=True)
+    except _SeveralMatches as exc:
+        return {'joueuses': '', 'equipes': None, 'actions': 0, 'erreurs': [str(exc)], 'notes': [], 'colonnes': []}
     if not found:
         return None
     sources, known = found

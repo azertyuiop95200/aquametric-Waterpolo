@@ -79,3 +79,32 @@ def test_untimed_journal_beside_totals(other, score, said):
     assert r.status_code == 303, r.text
     page = client.get(r.headers["location"]).text
     assert score in page and said in page
+
+
+MATCHES = 'Date;Adversaire;Quart;{c}Équipe;Bonnet;Action\n20/12;Cherbourg;1;{x}Granville;5;But\n20/12;Cherbourg;4;{x}Granville;5;But\n27/12;Lille;1;{x}Granville;5;But\n'
+
+
+def test_several_matches_in_one_file_are_never_added_up():
+    timed = MATCHES.format(c='Chrono;', x='7:30;')
+    rows, errors = _events(timed)
+    assert rows == [] and 'plusieurs matchs' in errors[0] and '20/12, 27/12' in errors[0]
+    found = read([('j.csv', MATCHES.format(c='', x=''))], ALIASES)
+    assert found['actions'] == 0 and 'plusieurs matchs' in found['erreurs'][0]
+
+
+@pytest.mark.parametrize('text', [
+    'Date;Quart;Chrono;Équipe;Bonnet;Action\n20/12;1;7:30;A;5;But\n20/12;2;7:30;A;5;But\n',
+    'Date;Quart;Chrono;Équipe;Bonnet;Action\n20/12 20:01;1;7:30;A;5;But\n20/12 20:02;1;7:10;A;5;But\n',
+    'Adversaire;Quart;Chrono;Équipe;Bonnet;Action\nLéa;1;7:30;A;5;But\nEva;1;7:10;A;5;But\nLéa;2;7:10;A;5;But\n'])
+def test_one_match_with_a_date_or_an_opposing_player(text):
+    assert len(_events(text)[0]) >= 2
+
+
+def test_count_column_and_season_totals():
+    found = read([('j.csv', 'Équipe;Bonnet;Action;Nombre\nGranville;5;But;3\nGranville;5;Perte;2\nCherbourg;4;But;1\nCherbourg;4;Perte;0\n')], ALIASES)
+    assert (found['actions'], found['equipes']['A']['buts'], found['equipes']['B']['buts']) == (6, 3, 1)
+    spanish = read([('j.csv', 'Equipo;Gorro;Nombre;Acción\nGranville;5;Ana;Gol\n')], ALIASES)
+    assert spanish['actions'] == 1 and 'Ana' in spanish['joueuses']
+    rows, errors = box_score.parse_files([('s.csv', 'Joueuse;Matchs;Buts\nAna;10;23\n')], ALIASES, file_team='A')
+    assert rows == [] and 'SAISON' in errors[0]
+    assert box_score.parse_files([('s.csv', 'Joueuse;Matchs;Buts\nAna;1;3\n')], ALIASES, file_team='A')[0]

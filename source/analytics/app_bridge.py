@@ -3342,6 +3342,8 @@ def _two_team_columns(text, aliases, timeless=False):
         pair = _team_columns_header(head, aliases)
         if not pair:
             continue
+        if timeless and any(c.strip()[:1].isdigit() for c in head):
+            continue  # ligne d'action (« 20/12 ; Cherbourg ; 1 ; Granville ; 5 ; But »), pas un en-tête
         others = [_canon_header(c) for i, c in enumerate(head) if i not in (pair[0][0], pair[1][0])]
         kinds = {HEADER_SYNONYMS.get(k, k) for k in others}
         has_type = 'type' in kinds  # ``timeless`` (P1-931) : journal sans temps, reconnu à sa colonne action ou à ses mots d'action
@@ -3355,6 +3357,9 @@ def _two_team_columns(text, aliases, timeless=False):
         cells = [r[i].strip() for r in body for i in (left, right) if i < len(r) and r[i].strip()]
         if not has_type and not any(re.search(r'[^\W\d_]{2,}', c) for c in cells):
             return text
+        if timeless and (not has_type and not all(re.search(r'[^\W\d_]{2,}', c) for c in cells)
+                         or 'equipe' in {HEADER_SYNONYMS.get(_canon_header(head[i]), _canon_header(head[i])) for i in (pair[0][0], pair[1][0])}):
+            return text  # tableau de nombres, ou vraie colonne équipe à côté d'une colonne « Adversaire »
         both = sum(1 for r in body if len(r) > max(left, right) and r[left].strip() and r[right].strip())
         if has_type and both * 2 > sum(1 for r in body if any(c.strip() for c in r)):
             return text  # deux nombres sur presque toutes les lignes : score courant, pas des bonnets
@@ -3405,7 +3410,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     désignent déjà la bonne équipe), ainsi que la colonne de score « x-y » ; une entrée est ajoutée par ligne inversée.
     """
     from analytics import journal_layout
-    text = _two_team_columns(text.lstrip('﻿'), aliases)
+    text = text.lstrip('﻿')
+    table, _delimiter = journal_layout._table(text)
+    head, kinds = journal_layout._header(table, time_kind) if table else (None, {})
+    several = journal_layout.several_matches(table, head, kinds) if head is not None else ''
+    if several:
+        raise ValueError(several)
+    text = _two_team_columns(text, aliases)
     if refs is None:  # mises en page de tableur ; jamais un export XML / JSON (sa période vide a sa propre explication)
         text = journal_layout.normalize(journal_layout.split_period_clock(text), bool(default_period), time_kind)
         if default_type:

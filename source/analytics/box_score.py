@@ -1099,6 +1099,9 @@ def _period_sums(table):
     return None
 
 
+_SEASON_COLUMNS = {'matchs', 'matches', 'matchs_joues', 'nb_matchs', 'nombre_de_matchs', 'mj', 'games', 'games_played', 'gp', 'partidos', 'partite', 'spiele'}
+
+
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
     if _split_by_period(text):
@@ -1178,6 +1181,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             if unread:
                 ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c} »' for c in unread[:12])
                                + (f' (+{len(unread) - 12})' if len(unread) > 12 else ''))
+        played = next((i for i, c in enumerate(raw_cols) if _norm(c) in _SEASON_COLUMNS), None)
+        if played is not None and any(played < len(r) and re.fullmatch(r'\d{1,3}', r[played].strip()) and int(r[played]) > 1
+                                      for r in csv.reader(io.StringIO(text), delimiter=delimiter)):
+            errors.append(f"{label} : totaux de SAISON (colonne « {str(raw_cols[played]).strip()[:30]} » supérieure à 1), pas ceux d'un match : non importé.")
+            continue
         if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
             # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
             header = ['' if h == GOALS_SHOTS else h for h in header]
