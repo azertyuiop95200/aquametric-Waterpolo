@@ -4,6 +4,7 @@ complet exporté par AquaMetric) : ses fichiers sont importés comme s'ils avaie
 Rien n'est écrit sur le disque et aucun chemin de l'archive n'est utilisé (seul le nom du fichier l'est). Chaque fichier
 est lu avec la même limite de taille qu'un import direct (la taille annoncée par l'archive n'est jamais crue). Ce qui
 n'est pas un fichier de stats (vidéo, PDF, image, notice) n'est pas lu, et c'est dit."""
+import io
 import re
 import zipfile
 import zlib
@@ -24,13 +25,13 @@ class ArchiveMember:
 
     def __init__(self, filename: str, data: bytes):
         self.filename = filename
-        self._data = data
+        self.file = io.BytesIO(data)
 
     async def read(self, size: int = -1) -> bytes:
-        return self._data if size is None or size < 0 else self._data[:size]
+        return self.file.read(-1 if size is None else size)
 
     async def close(self) -> None:
-        return None
+        self.file.close()
 
 
 def is_archive(filename) -> bool:
