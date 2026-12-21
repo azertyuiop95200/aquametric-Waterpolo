@@ -896,6 +896,62 @@ def _unread_between(observations: list[dict], prev: dict, row: dict, time_scale:
     return [longest[1], longest[2]]
 
 
+def disproved_spike_pairs(rows: list[dict], items: list[tuple[str, dict, float]]) -> list[tuple[int, int, float, int]]:
+    """P1-990 : une lecture isolée plus haute (« 1-4 » lu « 2-4 » sur UNE image) reste une fenêtre à vérifier ; mais quand
+    le tableau relit ensuite l'ancien score de cette équipe au moins deux fois en jeu, puis passe VRAIMENT au même
+    nombre de buts, il y avait deux candidats pour le même but (un match sur trois avec 3 % de lectures bruitées ; plus
+    encore pour un match en plusieurs vidéos, où la fin de la vidéo coupe le démenti de 60 s de ``_drop_scattered_highs``).
+
+    ``items`` : (type, preuves, instant) dans l'ordre chronologique ; ``rows`` : lectures retenues, triées. Renvoie
+    (fenêtre démentie, candidat gardé, instant de la lecture isolée, lectures contraires)."""
+    pairs = []
+    used: set[int] = set()
+    for i, (kind, ev, second) in enumerate(items):
+        if (not str(kind).startswith("score_change_window_") or ev.get("score_state_confirmed")
+                or ev.get("time_precision") != "score_bracket_only" or ev.get("unfilmed_gap") or ev.get("across_parts")):
+            continue
+        side = ev.get("side")
+        before, after = ev.get("before") or (), ev.get("after") or ()
+        if side not in ("home", "away") or len(before) != 2 or len(after) != 2:
+            continue
+        k = 0 if side == "home" else 1
+        if after[1 - k] != before[1 - k]:
+            continue
+        end = float(ev.get("bracket_end_second") or second)
+        for j in range(i + 1, len(items)):
+            kind2, ev2, second2 = items[j]
+            b2, a2 = ev2.get("before") or (), ev2.get("after") or ()
+            if (j in used or not str(kind2).startswith(("goal_candidate_", "score_change_window_")) or ev2.get("side") != side
+                    or len(b2) != 2 or len(a2) != 2 or (b2[k], a2[k]) != (before[k], after[k])):
+                continue
+            start = float(ev2.get("bracket_start_second") or second2)
+            between = [int(r["home_score" if k == 0 else "away_score"]) for r in rows
+                       if end < float(r.get("second", 0) or 0) <= start and not _status_blocked(r)]
+            low = sum(1 for v in between if v == before[k])
+            high = sum(1 for v in between if v >= after[k])
+            # Démenti : l'ancien score relu au moins deux fois et deux fois plus souvent que le score du pic (d'autres
+            # lectures isolées peuvent tomber entre les deux sur un long intervalle).
+            if low >= max(2, 2 * high) and low + high >= len(between) - max(1, len(between) // 10):
+                pairs.append((i, j, end, low))
+                used.add(j)
+            break
+    return pairs
+
+
+def spike_note(second: float, count: int) -> str:
+    return (f" Une lecture isolée de ce score à {_sec(second)}, démentie ensuite {count} fois par le tableau, "
+            "a été écartée.")
+
+
+def _drop_disproved_spike_windows(stable: list[dict], candidates: list[AutoCandidate]) -> list[AutoCandidate]:
+    pairs = disproved_spike_pairs(stable, [(c.event_type, c.evidence, c.second) for c in candidates])
+    for _i, j, second, count in pairs:
+        candidates[j].evidence["earlier_disproved_reading"] = {"second": round(second, 2), "disproved_by": count}
+        candidates[j].summary += spike_note(second, count)
+    drop = {i for i, *_ in pairs}
+    return [c for i, c in enumerate(candidates) if i not in drop]
+
+
 def infer_candidates(observations: list[dict], interesting_moments: list[dict], *,
                      time_scale: float = 1.0) -> list[AutoCandidate]:
     """``time_scale`` : secondes de la source par seconde de ``second`` (capture accélérée ×2 lue avant remise à
@@ -915,6 +971,15 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
             continue
         # P1-538 : un écran de pause / temps mort / ralenti qui affiche DÉJÀ le nouveau score borne la fenêtre plus tôt
         # que la reprise du jeu (but à la sirène : « END OF Q1 4-2 » lu bien avant le début de Q2).
+        if (prev is not None and not _status_blocked(row) and not prev.get("score_state_confirmed")
+                and (int(row["home_score"]) < int(prev["home_score"]) or int(row["away_score"]) < int(prev["away_score"]))):
+            # P1-990 : la lecture précédente était un pic isolé (gardé comme fenêtre à vérifier) et celle-ci le dément :
+            # comparer à la dernière lecture sûre. Avant, « 0-0, 1-0 (pic), 0-1 » ne donnait rien : le but adverse marqué
+            # juste après le pic disparaissait sans trace.
+            for back in range(prev_index - 1, -1, -1):
+                if not _status_blocked(stable[back]) and stable[back].get("score_state_confirmed"):
+                    prev, prev_index = stable[back], back
+                    break
         narrowed = _narrow_bracket_end(prev, row, skipped_status_rows) if prev is not None else row
         skipped_status_rows = []
         if prev is not None:
@@ -1029,6 +1094,7 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                 candidates.append(cand)
         prev, prev_index = row, index
 
+    candidates = _drop_disproved_spike_windows(stable, candidates)
     from services.scoreboard_refine import replay_doubts
     doubts = replay_doubts(stable)
     for cand in candidates:
