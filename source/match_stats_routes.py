@@ -27,6 +27,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, app_events_to_rows, group_rejections, merge_csv_files, normalize_file_team, normalize_time_column,
                                   parse_venue, team_aliases,
@@ -570,10 +571,15 @@ def coding_get(match_id: int, request: Request, db: Session = Depends(get_db)):
 
 @router.post("/api/matches/{match_id}/codage")
 async def coding_save(match_id: int, request: Request, db: Session = Depends(get_db)):
-    user, match = _owned_match(match_id, request, db)
+    _owned_match(match_id, request, db)
     raw = await request.body()
     if len(raw) > MAX_BODY:
         raise HTTPException(413, detail="Codage trop volumineux.")
+    return await run_in_threadpool(_coding_locked, _coding_save, match_id, request, db, raw=raw)
+
+
+def _coding_save(match_id: int, request: Request, db: Session, *, raw: bytes):
+    user, match = _owned_match(match_id, request, db)
     try:
         payload = load_json(raw or b"{}")
         text, parsed, errors, names = validate_payload(payload, *_period_settings(db, match.id))
@@ -1842,6 +1848,26 @@ async def coding_import(
     mode=remplacer : le codage existant est remplacé ; mode=ajouter : les lignes importées sont fusionnées
     au codage existant (doublons exacts entre sources ignorés). Seules les lignes valides sont enregistrées.
     """
+    # P1-828 : lecture et calculs dans un fil à part. Sur la boucle d'événements, un gros fichier (2 Mo de lignes
+    # rejetées : 13 s) figeait le site pour tout le monde. Verrou par match : deux envois simultanés restent l'un après l'autre.
+    return await run_in_threadpool(
+        _coding_locked, _coding_import, match_id, request, db, files=files, mode=mode, equipe_a=equipe_a, equipe_b=equipe_b,
+        categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
+        fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
+        periodes_absentes_zero=periodes_absentes_zero)
+
+
+def _coding_locked(work, match_id: int, request: Request, db: Session, **options):
+    """Écriture du codage d'un match, exécutée dans un fil : jamais deux à la fois pour un même match (sans cela, deux
+    enregistrements simultanés se croiseraient et la vérification de révision ne protégerait plus rien)."""
+    from services.match_write_lock import match_write_lock
+    with match_write_lock("codage", match_id, db):
+        return work(match_id, request, db, **options)
+
+
+def _coding_import(match_id: int, request: Request, db: Session, *, files, mode, equipe_a, equipe_b, categorie,
+                   notre_equipe, equipe_fichiers, colonne_temps, fichiers_inverses, periodes_fichiers,
+                   periodes_absentes_zero):
     user, match = _owned_match(match_id, request, db)
     try:  # P2-90 : notre équipe (A) à domicile / à l'extérieur -> colonne « Home / Away » traduite
         venue = parse_venue(notre_equipe)
@@ -1897,8 +1923,8 @@ async def coding_import(
             raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx / .xlsm / .xls (Excel), "
                                             ".ods (LibreOffice), .zip (dossier compressé), .xml "
                                             "(timeline Sportscode / Nacsport) ou .json (liste d'actions) sont acceptés.")
-        raw = await upload.read(MAX_IMPORT_BYTES + 1)
-        await upload.close()
+        raw = upload.file.read(MAX_IMPORT_BYTES + 1)
+        upload.file.close()
         if Path(name).suffix.lower() == ".ods" and len(raw) <= MAX_IMPORT_BYTES:
             from analytics.xlsx_import import is_ods
             if not is_ods(raw):  # P2-335 : extension .ods mais pas un classeur OpenDocument (fichier renommé, abîmé)
@@ -2276,7 +2302,6 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     les lirait comme tableaux d'équipes (tous les fichiers en sont, match sans action codée).
     P2-732 : même clé pour des feuilles de totaux PAR JOUEUSE qui se contredisent d'un fichier à l'autre (lignes que
     l'import ignorerait : « valeurs différentes »)."""
-    from starlette.concurrency import run_in_threadpool
     from analytics.app_bridge import import_questions, team_aliases
     uid = request.session.get("user_id")
     if not uid or not db.get(User, uid):
@@ -2419,7 +2444,6 @@ async def create_match_from_stats_files(
         # était envoyée en entier puis perdue sans un mot (match « sans vidéo »). Même chemin que « Importer et
         # analyser » : vidéo gardée et analysée, fichiers de stats importés dans le même match.
         from premium_ingest_routes import premium_create_match
-        from starlette.concurrency import run_in_threadpool
         return await run_in_threadpool(
             premium_create_match, request=request, background_tasks=background_tasks, team_id=team_id,
             team_name=team_name, category=category, opponent=opponent, competition=competition, match_date=match_date,

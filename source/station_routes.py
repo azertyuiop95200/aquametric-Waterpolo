@@ -28,6 +28,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
+from starlette.concurrency import run_in_threadpool
 
 from db import Base, get_db
 from models import Match, User
@@ -227,6 +228,18 @@ async def station_import(request: Request, db: Session = Depends(get_db)):
     body = await request.body()
     if len(body) > MAX_IMPORT_BYTES:
         raise HTTPException(status_code=413, detail="Résultats trop volumineux (la vidéo ne doit pas être envoyée).")
+    # P1-828 : lecture et enregistrement (suivi vidéo de plusieurs Mo) dans un fil, jamais sur la boucle d'événements ;
+    # un envoi à la fois par compte (deux envois simultanés du même match local ne créent pas deux matchs en ligne).
+    return await run_in_threadpool(_station_save, request, db, user, body)
+
+
+def _station_save(request: Request, db: Session, user: User, body: bytes) -> JSONResponse:
+    from services.match_write_lock import match_write_lock
+    with match_write_lock("station", user.id):  # sans vider la session : ``last_used_at`` de la clé y est en attente
+        return _station_save_locked(request, db, user, body)
+
+
+def _station_save_locked(request: Request, db: Session, user: User, body: bytes) -> JSONResponse:
     from analytics.csv_safe import load_json
     try:
         data = validate_payload(load_json(body or b"{}"))
