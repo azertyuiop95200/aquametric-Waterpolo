@@ -3644,6 +3644,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-805** (passage 420, entrées 1/2) Feuilles PAR JOUEUSE qui ressemblent à des feuilles de période sans que la
+  période soit lue (classeur « Joueuses P1 »…« P4 », ou « Q1 »…« Q3 » sans Q4 ; CSV « joueuses_q1.csv »… sans période
+  déclarée) : réunies SANS UN MOT comme la feuille du match (écarts « 1 but sur la feuille, 4 dans le codage » sans
+  cause). Maintenant point à vérifier de la feuille : noms concernés, « nommer chaque feuille Q1…Q4 » (classeur) ou
+  « déclarer la période de chaque fichier » (CSV), période(s) absente(s). Rien deviné ni additionné (P2-51).
+  `analytics/app_bridge.period_hint_in_name`, `match_stats_routes.py`, `tests/test_box_period_name_hint_p2_805.py` (5).
 - [x] **P2-804** (passage 419, entrées 1/2) Classeur actions + feuilles PAR JOUEUSE « Q1 »…« Q4 » : 4 feuilles de période
   réunies comme LA feuille du match (Dupont 1 but, 4 codés : écarts faux), période non déclarable par feuille. Maintenant
   période lue dans le nom strict de la feuille SI les feuilles du classeur couvrent P1–P4 sans doublon, puis somme P2-516 ;
@@ -13867,3 +13873,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   à défaut : relecture Chromium du formulaire « Nouvelle analyse » avec la question de période (P2-800/803) affichée
   pour des fichiers d'actions + tableaux, feuilles de classeur au nom ambigu (« Equipes P1 ») pour les feuilles par
   joueuse (aucune consigne dite aujourd'hui), P3-1.
+
+
+### 2026-12-20 ~23:40 – 2026-12-21 ~00:25 UTC (passage 420)
+- Audit : CI de main verte (d64038f). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Sonde suggérée au passage 419 (feuilles de classeur au nom ambigu pour les feuilles par joueuse). VRAI défaut : 4 feuilles
+  par joueuse « Joueuses P1…P4 » (ou Q1–Q3 sans Q4, ou CSV joueuses_q1…q4 sans période déclarée) réunies sans un mot
+  comme la feuille du match → écarts « 1 but sur la feuille, 4 codés » sans cause.
+- **P2-805** point à vérifier de la feuille : noms, consigne (nommer Q1…Q4 / déclarer la période), période(s) absente(s).
+- Tests : 5 ajoutés (1 fichier) ; ciblés locaux (feuilles / périodes / classeurs, 76 fichiers) : 563 passés, 0 échec ; la
+  suite complète locale dépasse 10 min dans cette session (coupée) → CI GitHub VERTE sur `agent/p2-805` (86162df) -> main.
+  NB : la CI a pris ~25 min ce passage (au lieu de 2–3) : prévoir l'attente.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : relecture Chromium du formulaire « Nouvelle analyse » avec la question de période (P2-800/803) pour des
+  fichiers d'actions + tableaux, même sonde de nom ambigu pour les feuilles d'ACTIONS par période d'un classeur
+  (« Actions P1 »… : message P2-492 visible ?), P3-1.
