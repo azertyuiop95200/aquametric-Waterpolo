@@ -1046,9 +1046,10 @@ def _finish_capture_locked(
         )
 
     _record_part_analyses_safely(match_id, root)
+    from services.capture_report_progress import in_analysis_slot
     from services.match_activity import tracked
     background_tasks.add_task(
-        tracked(match_id, _verify_after_publish),
+        tracked(match_id, in_analysis_slot(root, _verify_after_publish)),
         match_id,
         str(root),
         start,
@@ -1058,7 +1059,7 @@ def _finish_capture_locked(
     )
     from video_action_routes import run_capture_actions
     background_tasks.add_task(tracked(match_id, run_capture_actions), match_id, str(root))
-    background_tasks.add_task(tracked(match_id, v14._enrich_after_report), match_id, str(root))
+    background_tasks.add_task(tracked(match_id, in_analysis_slot(root, v14._enrich_after_report)), match_id, str(root))
     return JSONResponse(_finish_payload(match_id, session_id, published))
 
 

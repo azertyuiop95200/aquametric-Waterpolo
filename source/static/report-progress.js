@@ -27,6 +27,7 @@
       const actions = state.actions || {};
       // P1-845 : le serveur confirme que l'analyse attend ou tourne : jamais « ne répond plus » après 20 minutes.
       if (state.workflow_active) deadline = Date.now() + 20 * 60 * 1000;
+      if (state.workflow_message) deadline = Date.now() + 20 * 60 * 1000;  // P1-847 : capture en attente
       label.textContent = state.workflow_message || `${state.media_clips} extrait(s) prêt(s)${state.media_targets ? ' sur ' + state.media_targets : ''}. ${actions.active ? 'Actions : ' + actions.completed + '/' + actions.total + ' séquences traitées.' : (actions.message || (state.enrichment_status === 'complete' ? 'Lectures du score consolidées.' : 'Lecture vidéo en cours.'))}`;
       const changed = !state.active || state.enrichment_status !== initialEnrichment || (!initialClips && state.media_clips > 0) || (actions.revision || '') !== initialActions;
       const playing = [...document.querySelectorAll('video')].some(video => !video.paused && !video.ended);

@@ -259,8 +259,9 @@ def regenerate_capture_clips(match_id: int, request: Request, background_tasks: 
         state = _capture_base._read_state(root)
         state.update(media_status="queued", media_updated_at=time.time())
         write_state_atomic(root, state)
+        from services.capture_report_progress import in_analysis_slot  # P1-847
         from services.match_activity import tracked  # P2-346 : suppression du match refusée pendant la tâche
-        background_tasks.add_task(tracked(match.id, _enrich_after_report), match.id, str(root))
+        background_tasks.add_task(tracked(match.id, in_analysis_slot(root, _enrich_after_report)), match.id, str(root))
     return RedirectResponse(f"/matches/{match_id}/analysis/result#sequences", status_code=303)
 
 
