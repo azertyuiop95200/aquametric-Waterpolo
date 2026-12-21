@@ -99,9 +99,23 @@ def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None)
                 unidentified.append(m.id)
             continue
         vals = _box_values(rows, side)
+        sheet = _sheet_with_more_goals(db, m, rows, side)
+        if vals and sheet:  # P0-926 : buts sans joueuse comptés par le tableau d'équipes du même import
+            for key in ("tirs", "cadres", "pct_tir"):
+                vals.pop(key, None)
+            vals.update(sheet)
         if vals:
             out.append(vals)
     return out
+
+
+def _sheet_with_more_goals(db, match, rows, side):
+    from match_stats_models import MatchTeamSheet
+    from analytics import team_sheet as team_sheet_mod
+    row = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+    sheet = team_sheet_mod.from_json(row.sheet_json) if row else None
+    named = sum(r.get("buts", 0) for r in rows if r.get("equipe") == side)
+    return _sheet_values(sheet, side) if sheet and sheet[side]["buts"] > named else None
 
 
 # P2-510 : indicateurs d'un tableau de totaux PAR ÉQUIPE importé seul (analytics.team_sheet) -> indicateurs d'équipe.

@@ -58,7 +58,10 @@ def read_team_sheet(text, aliases=None):
     """Texte d'un tableau de totaux par équipe -> {'A': {stat: n}, 'B': {...}, 'periodes': {p: {'A', 'B'}},
     'non_lus': [...], 'verifier': [...]}, ou None si ce n'est pas un tel tableau (score illisible, équipes non
     reconnues, colonnes d'actions…). ``buts`` est toujours présent pour les deux équipes."""
-    from analytics import team_layout
+    from analytics import team_layout, team_periods
+    by_period = team_periods.read(text, aliases)
+    if by_period:
+        return by_period
     text = team_layout.normalize(text, aliases)
     goals = team_goal_sheet(text, aliases)
     if goals is None:
@@ -99,6 +102,10 @@ def read_team_sheet(text, aliases=None):
                     continue
                 cols[i] = stat
         if t_col is not None:
+            sides = [_side(row[t_col] if t_col < len(row) else '', aliases) for row in table[1:]]
+            if cols and max(sides.count('A'), sides.count('B')) > 1:  # P0-922 : avant, la DERNIÈRE ligne (dernier quart) = le match
+                unread.append("plusieurs lignes par équipe (une par quart ?) sans les quatre quarts : seuls les buts sont lus")
+                cols = {}
             for row in table[1:]:
                 team = row[t_col] if t_col < len(row) else ''
                 if not any(c.strip() for c in row) or _TOTAL_ROW.match(team.strip()):
@@ -191,6 +198,14 @@ def comparison_html(sheet, names):
     return ('<div id="cmpTableauEquipes"><p class="sub">D\'après le tableau de totaux par équipe importé (tel qu\'importé, '
             'sans chronologie ni joueuses) — « – » : indicateur absent du tableau pour cette équipe, jamais remplacé '
             'par zéro.</p>' + ''.join(rows) + '</div>')
+
+
+def complete_goals(goals, sheet):
+    """P0-926 : buts par équipe de la feuille par joueuse ({'A', 'B'}), complétés par le tableau d'équipes du même import quand il en compte
+    DAVANTAGE (buts codés sans joueuse) ; avant, le score perdait ces buts. Tableau plus petit : la feuille est gardée."""
+    if not sheet:
+        return goals
+    return {T: sheet[T]['buts'] if goals.get(T) is None or sheet[T]['buts'] > goals[T] else goals[T] for T in ('A', 'B')}
 
 
 def periods_text(sheet, names):

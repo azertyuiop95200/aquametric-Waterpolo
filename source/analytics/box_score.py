@@ -229,7 +229,7 @@ for _k in ('exclusions', 'exclusion', 'excl', 'expulsions'):  # durée écrite d
 # P1-902 : autres en-têtes français de club non lus (sonde de 80 en-têtes). « Fautes », « Engagements », « Exclusions subies »,
 # « Penalties » seuls, « BP », « BE », tirs ratés / arrêtés / contrés restent non lus (sens incertain ou partie d'un total).
 for _v, _words in {
-        'joueur': ('maillot', 'num_bonnet', 'bonnets'), 'equipe': ('camp', 'nom_equipe', "nom_de_l'equipe"),
+        'joueur': ('maillot', 'num_bonnet', 'bonnets', 'buteuse', 'buteur', 'buteuses', 'buteurs', 'marqueuse', 'marqueur'), 'equipe': ('camp', 'nom_equipe', "nom_de_l'equipe"),
         'passes_dec': ('pde',), 'arrets': ('arrets_gb', 'arrets_gk', 'arrets_de_la_gardienne', 'arrets_du_gardien'),
         'interceptions': ('interc', 'inter', 'ballons_interceptes', 'ballons_voles', 'balles_volees', 'balles_interceptees'),
         'pertes': ('pertes_de_balles', 'pertes_balle', 'pertes_balles', 'pertes_de_ballon', 'pertes_de_ballons'),
@@ -908,7 +908,7 @@ def _split_by_period(text):
         return None
     ids = [j for j, c in enumerate(table[head]) if c and _column(c) in ('equipe', 'joueur', 'nom')]
     players = [j for j in ids if _column(table[head][j]) != 'equipe']
-    current, title, seen, kept, shared = None, '', set(), {}, set()
+    current, title, seen, kept, shared, above = None, '', set(), {}, set(), None
     for i, row in enumerate(table):
         cells = [c for c in row if c]
         if len(cells) == 1 and col is None and not cells[0].isdecimal() and number(cells[0]) is not None:
@@ -922,6 +922,10 @@ def _split_by_period(text):
             continue
         if col is not None:
             cell = row[col] if col < len(row) else ''
+            if number(cell) and not any(row[j] for j in ids if j < len(row)) and above is not None and number(cell) > above[1]:
+                for j in ids:  # P1-924 : bonnet et nom écrits (ou fusionnés) sur la seule ligne du 1er quart
+                    row[j] = above[0][j]
+            above = ([*row], number(cell)) if number(cell) else None
             if any(_norm(row[j]) in TOTAL_LABELS for j in ids if j < len(row)):
                 continue
             if cell:
@@ -1095,6 +1099,80 @@ def _period_sums(table):
     return None
 
 
+def _several_matches(raw_cols, header, body):
+    """P1-934 : raison du refus d'une feuille de totaux de PLUSIEURS MATCHS (« Adversaire » : Cherbourg, Lille), sinon ''. Avant : seul le premier match
+    était gardé, les lignes des autres dites « déjà présentes ». Exigé : une même joueuse sur les lignes de deux matchs."""
+    from analytics.journal_layout import _MATCH_COLUMNS
+    ids = [i for i, h in enumerate(header) if h in ('equipe', 'joueur', 'nom', _FIRST_NAME_KEY)]
+    for j, name in enumerate(raw_cols):
+        if _norm(name) not in _MATCH_COLUMNS:
+            continue
+        seen = {}
+        for r in body:
+            who = tuple(r[i].strip() for i in ids if i < len(r))
+            if j < len(r) and r[j].strip() and any(who):
+                seen.setdefault(who, []).append(r[j].strip())
+        values = list(dict.fromkeys(v for vs in seen.values() for v in vs))
+        if len(values) > 1 and any(len(set(vs)) > 1 for vs in seen.values()):
+            return f"plusieurs matchs dans la même feuille (« {str(name).strip()[:30]} » : {', '.join(values[:3])[:80]}) : importer une feuille par match"
+    return ''
+
+
+def _sum_halves(text, notes=None):
+    """P1-933 : une ligne par joueuse et par MI-TEMPS -> une ligne par joueuse (somme). Avant : seule la 1re mi-temps gardée. Les deux mi-temps doivent
+    être dans la feuille ; une case vide ou illisible dans une des deux laisse la statistique vide (jamais 0)."""
+    source = _LONE_CR_BOX.sub('\n', str(text or '').lstrip('\ufeff'))
+    first = next((ln for ln in source.split('\n')[:10] if ln.count(sniff_delimiter(ln)) >= 2), '')
+    if not first:
+        return text
+    delimiter = sniff_delimiter(first)
+    try:
+        table = [[c.strip() for c in r] for r in csv.reader(io.StringIO(source), delimiter=delimiter)]
+    except csv.Error:
+        return text
+    for i, head in enumerate(table[:10]):
+        kinds = [_column(c) if c else '' for c in head]
+        col = next((j for j, c in enumerate(head) if _norm(c).replace('-', '_') in ('mi_temps', 'mitemps', 'half', 'mt')), None)
+        if col is None or not _is_box_header(set(kinds)):
+            continue
+        ids = [j for j, k in enumerate(kinds) if k in ('equipe', 'joueur', 'nom')]
+        halves, order = {}, []
+        for r in table[i + 1:]:
+            if len([c for c in r if c]) < 2 or any(_norm(r[j]) in TOTAL_LABELS for j in ids if j < len(r)):
+                continue
+            r = r + [''] * (len(head) - len(r))
+            m = re.fullmatch(r'(?:mt|mi[- ]?temps)?\s*([12])\s*(?:e|er|ere|ère|[èe]me|re|nde?)?\s*(?:mt|mi[- ]?temps|half)?', r[col].lower())
+            who = tuple(r[j] for j in ids)
+            if not m or m.group(1) in halves.get(who, {}):
+                return text
+            if who not in halves:
+                order.append(who)
+            halves.setdefault(who, {})[m.group(1)] = r
+        if {h for v in halves.values() for h in v} != {'1', '2'}:
+            return text
+        out = table[:i] + [[c for j, c in enumerate(head) if j != col]]
+        for who in order:
+            rows = list(halves[who].values())
+            line = list(rows[0])
+            for j in range(len(head)):
+                if j not in ids and len(rows) == 2:
+                    cells = [r[j] for r in rows]
+                    line[j] = str(sum(map(int, cells))) if all(c.isdecimal() for c in cells) else ''
+                    parts = [re.fullmatch(r'(\d{1,3})\s*/\s*(\d{1,3})', c) for c in cells]
+                    if all(parts):  # « 2/5 » buts / tirs
+                        line[j] = '/'.join(str(sum(int(m.group(g)) for m in parts)) for g in (1, 2))
+            out.append([c for j, c in enumerate(line) if j != col])
+        if notes is not None:
+            notes.append('totaux du match = somme des deux mi-temps de la feuille')
+        buf = io.StringIO()
+        csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(out)
+        return buf.getvalue()
+    return text
+
+
+_SEASON_COLUMNS = {'matchs', 'matches', 'matchs_joues', 'nb_matchs', 'nombre_de_matchs', 'mj', 'games', 'games_played', 'gp', 'partidos', 'partite', 'spiele'}
+
+
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
     if _split_by_period(text):
@@ -1132,6 +1210,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
     expanded = []
     for name, text in files:
         short, notes = str(name or 'fichier')[:80], []
+        text = _sum_halves(text, notes)
         periods = _split_by_period(text)
         if periods:
             text = _read_period_blocks(short, periods, aliases, names, file_team, errors, ignored, warnings)
@@ -1174,6 +1253,15 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             if unread:
                 ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c} »' for c in unread[:12])
                                + (f' (+{len(unread) - 12})' if len(unread) > 12 else ''))
+        played = next((i for i, c in enumerate(raw_cols) if _norm(c) in _SEASON_COLUMNS), None)
+        if played is not None and any(played < len(r) and re.fullmatch(r'\d{1,3}', r[played].strip()) and int(r[played]) > 1
+                                      for r in csv.reader(io.StringIO(text), delimiter=delimiter)):
+            errors.append(f"{label} : totaux de SAISON (colonne « {str(raw_cols[played]).strip()[:30]} » supérieure à 1), pas ceux d'un match : non importé.")
+            continue
+        several = _several_matches(raw_cols, header, list(csv.reader(io.StringIO(text), delimiter=delimiter))[1:])
+        if several:
+            errors.append(f'{label} : {several}')
+            continue
         if GOALS_SHOTS in header and ({'buts', 'tirs'} & set(header)):
             # Colonnes séparées présentes : elles priment, la colonne combinée n'est pas relue (pas de double source).
             header = ['' if h == GOALS_SHOTS else h for h in header]

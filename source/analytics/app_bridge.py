@@ -3043,7 +3043,10 @@ def team_goal_sheet(text, aliases=None):
     {'A': buts, 'B': buts}, sinon None. Jamais importée comme actions (les totaux sont recalculés à partir des actions) :
     elle sert seulement à contrôler le score codé. Équipe non reconnue (ni A / B ni un des deux noms du match),
     buts illisibles, plus de deux lignes d'équipe, colonne de joueuse / chrono / type : None (rien deviné)."""
-    from analytics import team_layout
+    from analytics import team_layout, team_periods
+    by_period = team_periods.read(text, aliases)  # P0-922 : une colonne, une ligne ou un bloc par quart
+    if by_period:
+        return {'A': by_period['A']['buts'], 'B': by_period['B']['buts'], 'periodes': by_period['periodes']}
     text = team_layout.normalize(text, aliases)  # P1-917
     lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
     try:
@@ -3324,7 +3327,7 @@ def _team_columns_header(cells, aliases):
     return None
 
 
-def _two_team_columns(text, aliases):
+def _two_team_columns(text, aliases, timeless=False):
     """P1-904 : journal avec UNE COLONNE PAR ÉQUIPE au lieu d'une colonne équipe — feuille de marque officielle (« Temps ; Blancs ;
     Bleus ; Action ; Score », bonnet dans la colonne de l'équipe) ou tableau de club (« Chrono ; Nous ; Adversaire », « But 5 »
     dans la colonne) -> même texte avec les colonnes equipe / bonnet (/ type). Avant : fichier entier refusé. Texte rendu tel
@@ -3339,11 +3342,13 @@ def _two_team_columns(text, aliases):
         pair = _team_columns_header(head, aliases)
         if not pair:
             continue
+        if timeless and any(c.strip()[:1].isdigit() for c in head):
+            continue  # ligne d'action (« 20/12 ; Cherbourg ; 1 ; Granville ; 5 ; But »), pas un en-tête
         others = [_canon_header(c) for i, c in enumerate(head) if i not in (pair[0][0], pair[1][0])]
         kinds = {HEADER_SYNONYMS.get(k, k) for k in others}
-        if kinds & {'equipe', 'joueur'} or not (kinds & {'chrono', '_ecoule'} or set(others) & AMBIGUOUS_TIME_HEADERS):
+        has_type = 'type' in kinds  # ``timeless`` (P1-931) : journal sans temps, reconnu à sa colonne action ou à ses mots d'action
+        if kinds & {'equipe', 'joueur'} or not (timeless or kinds & {'chrono', '_ecoule'} or set(others) & AMBIGUOUS_TIME_HEADERS):
             return text
-        has_type = 'type' in kinds
         try:
             body = list(csv.reader(io.StringIO('\n'.join(lines[index + 1:])), delimiter=delimiter))
         except csv.Error:
@@ -3352,6 +3357,9 @@ def _two_team_columns(text, aliases):
         cells = [r[i].strip() for r in body for i in (left, right) if i < len(r) and r[i].strip()]
         if not has_type and not any(re.search(r'[^\W\d_]{2,}', c) for c in cells):
             return text
+        if timeless and (not has_type and not all(re.search(r'[^\W\d_]{2,}', c) for c in cells)
+                         or 'equipe' in {HEADER_SYNONYMS.get(_canon_header(head[i]), _canon_header(head[i])) for i in (pair[0][0], pair[1][0])}):
+            return text  # tableau de nombres, ou vraie colonne équipe à côté d'une colonne « Adversaire »
         both = sum(1 for r in body if len(r) > max(left, right) and r[left].strip() and r[right].strip())
         if has_type and both * 2 > sum(1 for r in body if any(c.strip() for c in r)):
             return text  # deux nombres sur presque toutes les lignes : score courant, pas des bonnets
@@ -3391,7 +3399,7 @@ def type_from_name(label):
 
 
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
-               time_kind=None, swapped=None, default_type=None):
+               time_kind=None, swapped=None, default_type=None, label=''):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -3402,11 +3410,20 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     désignent déjà la bonne équipe), ainsi que la colonne de score « x-y » ; une entrée est ajoutée par ligne inversée.
     """
     from analytics import journal_layout
-    text = _two_team_columns(text.lstrip('﻿'), aliases)
+    text = text.lstrip('﻿')
+    table, _delimiter = journal_layout._table(text)
+    head, kinds = journal_layout._header(table, time_kind) if table else (None, {})
+    several = journal_layout.several_matches(table, head, kinds) if head is not None else ''
+    if several:
+        raise ValueError(several)
+    text = _two_team_columns(text, aliases)
     if refs is None:  # mises en page de tableur ; jamais un export XML / JSON (sa période vide a sa propre explication)
-        text = journal_layout.normalize(text, bool(default_period), time_kind)
+        text = journal_layout.normalize(journal_layout.split_period_clock(text), bool(default_period), time_kind)
         if default_type:
             text = journal_layout.named_action(text, default_type, time_kind)
+        if label:  # P1-925 : « 5 Ana.csv »
+            from analytics import player_file
+            text = player_file.in_journal(text, label, aliases, time_kind)
     skip = _header_line(text, time_kind)
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
@@ -4690,7 +4707,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
                                   default_team=team_from_name(label, aliases) or name_team or file_team,
                                   default_type=type_from_name(label), scoreboard=bool(readings), ignored=ignored,
-                                  refs=refs, time_kind=time_kind, swapped=swapped)
+                                  refs=refs, time_kind=time_kind, swapped=swapped, label=label)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
@@ -4794,17 +4811,21 @@ TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers", "chois
 VENUE_QUESTION_MARKERS = ("(champ « Notre équipe »)",)
 
 
-def _box_sheets_for_questions(name, raw):
+def _box_sheets_for_questions(name, raw, aliases=None):
     """P2-730 : feuilles de totaux par joueuse d'un fichier, comme le tri de l'import (`_split_box_scores`) ->
     ([(nom, texte)], le fichier va-t-il AUSSI à la fusion d'actions)."""
-    from analytics import box_score
+    from analytics import box_score, journal_layout, player_file
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     try:
         if is_workbook(raw):
             sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(',', '').strip()]
+            sheets = [(n, player_file.as_box(n if len(sheets) > 1 else name, t, aliases) or t) for n, t in sheets]
             boxes = [(f"{name} › {n}" if len(sheets) > 1 else name, t) for n, t in sheets if box_score.is_box_score(t)]
             return boxes, len(boxes) < len(sheets)
         text = _decode(raw) if isinstance(raw, (bytes, bytearray)) else str(raw or '')
+        text = player_file.as_box(name, text, aliases) or text
+        if journal_layout.marks_to_actions(text):  # P1-931 : croix, pas des totaux
+            return [], True
     except ValueError:
         return [], True
     return ([(name, text)], False) if box_score.is_box_score(text) else ([], True)
@@ -4833,7 +4854,7 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
     out = {'temps': [], 'equipe': [], 'domicile': []}
     events, errors, box_venue = [], [], set()
     for name, raw in files or ():
-        sheets, to_merge = _box_sheets_for_questions(str(name or 'fichier'), raw)
+        sheets, to_merge = _box_sheets_for_questions(str(name or 'fichier'), raw, aliases)
         if to_merge:
             events.append((name, raw))
         if sheets:
@@ -4846,6 +4867,8 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
                 box_venue.add(str(name or 'fichier')[:80])
     try:
         if events:
+            from analytics import untimed_journal  # P0-926 : journal sans temps : mêmes questions (équipe, domicile)
+            events = (untimed_journal.with_clock(events, aliases) or (events,))[0]
             _, _, merge_errors, _ = merge_csv_files(events, aliases=aliases, time_column=time_column)
             errors.extend(merge_errors)
     except ValueError:
@@ -4877,7 +4900,7 @@ def box_sheets_needing_period(files, aliases=None, declared=None):
         label = str(name or 'fichier')
         if label in declared:
             continue
-        sheets, _ = _box_sheets_for_questions(label, raw)
+        sheets, _ = _box_sheets_for_questions(label, raw, aliases)
         if sheets:
             named.append((label, sheets))
     if len(named) < 2:

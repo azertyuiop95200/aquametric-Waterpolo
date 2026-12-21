@@ -20,7 +20,7 @@ def side(cell, aliases):
 
 
 def normalize(text, aliases=None):
-    from analytics.app_bridge import _PERIOD_SHEET_OTHER, _TEAM_SHEET_GOALS, _TEAM_SHEET_TEAM, _canon_header, sniff_delimiter
+    from analytics.app_bridge import _PERIOD_SHEET_OTHER, _TEAM_SHEET_GOALS, _TEAM_SHEET_TEAM, _canon_header, period_from_name, sniff_delimiter
     from analytics.box_score import GOALS_SHOTS, _column, _norm
     source = re.sub(r'\r\n?', '\n', str(text or '').lstrip('\ufeff'))
     first = next((ln for ln in source.split('\n')[:12] if ln.count(sniff_delimiter(ln)) >= 1), '')
@@ -46,6 +46,8 @@ def normalize(text, aliases=None):
             continue
         (left, a), (right, b) = sides
         body = table[i + 1:]
+        if any(period_from_name(c) for r in table[max(0, i - 1):i + 2] for c in r[1:]):
+            return text  # P0-922 : quarts au-dessus ou au-dessous des équipes, lus par ``team_periods`` ou pas du tout
         labels = [j for j in range(max(len(r) for r in table)) if j not in (left, right)
                   and any(j < len(r) and re.search(r'[^\W\d_]{2}', r[j]) for r in body)]
         if len(labels) != 1:
