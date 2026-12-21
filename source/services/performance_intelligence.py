@@ -143,7 +143,7 @@ def _loss_reason(event) -> str:
         return "counterattack"
     if any(k in text for k in ("offensive foul", "faute offensive", "push off")):
         return "offensive_foul"
-    if any(k in text for k in ("shot clock", "30s", "30 s", "possession clock")):
+    if any(k in text for k in ("shot clock", "30s", "30 s", "28s", "28 s", "possession clock")):
         return "shot_clock"
     if any(k in text for k in ("steal", "stolen", "interception adverse", "ballon vol")):
         return "steal"

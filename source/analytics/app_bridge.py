@@ -3739,7 +3739,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if clean['type'] in EWS_TYPES and not clean['issue']:
             clean['type'] = 'exclusion'
             clean['note'] = ('exclusion avec remplacement' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
-        if clean['type'] == 'exclusion' and re.fullmatch(r'20_?(?:s|sec|secs|seconds|secondes)?', clean['issue']):
+        if clean['type'] == 'exclusion' and re.fullmatch(r'(?:20|18)_?(?:s|sec|secs|seconds|secondes)?', clean['issue']):
             clean['issue'] = ''  # P2-131 : « 20s » dans la colonne issue = durée réglementaire, pas une issue
         if clean['type'] in OFFENSIVE_FOUL_TYPES and not clean['issue']:
             extra = f" (provoquée par {clean['joueur2']})" if clean['joueur2'] else ''
@@ -3830,8 +3830,8 @@ def _zone_after_shot(head, rest, row_issue):
 # P2-661 : dépassement des 30 s écrit dans la case type ou comme raison de la perte (« Turnover - 30s », « Perte (30 s) »,
 # « Pérdida - 30 segundos », « Shot clock violation », « 30 secondes ») : avant, la raison était lue comme fin_30s pour
 # certaines écritures (« Turnover (30s) »), gardée en note pour d'autres, perdue pour d'autres encore (« Turnover - 30s »).
-_SHOT_CLOCK_RE = re.compile(r'(?:^|_)(?:30_?(?:s|sec|secs|seconds?|secondes?|segundos?|secondi|sekunden)|shot_?clock'
-                            r'|possession_?time|temps_de_possession|fin_des_30_?s|fin_30_?s)(?:_|$)')
+_SHOT_CLOCK_RE = re.compile(r'(?:^|_)(?:(?:30|28)_?(?:s|sec|secs|seconds?|secondes?|segundos?|secondi|sekunden)|shot_?clock'
+                            r'|possession_?time|temps_de_possession|fin_des_(?:30|28)_?s|fin_(?:30|28)_?s)(?:_|$)')
 
 
 def _turnover_shot_clock(type_cell, issue):
@@ -4163,7 +4163,7 @@ def _type_situation(type_value, situation):
             head, tail = m.group(1), m.group(2)
     else:
         head, tail = m.group(1), m.group(2)
-    if re.match(r'^20\s*(?:s|sec|secs|seconds|secondes|")?$', tail.strip().lower()):
+    if re.match(r'^(?:20|18)\s*(?:s|sec|secs|seconds|secondes|")?$', tail.strip().lower()):
         return head, situation  # P2-104 : « Exclusion (20 sec) » = durée réglementaire de l'exclusion, pas une situation
     # P2-371 : connecteur entre le type et la situation (« Tir à 6 contre 5 », « But en 6c5 », « Goal in 6x5 »,
     # « Tir (en supériorité) ») : même lecture que « Tir 6c5 ». Seul le petit mot est retiré, le reste doit être connu.
@@ -5721,3 +5721,24 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
                                             f"peut l'expliquer.")
     return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at}, incompatible avec le "
                                         f"{lab} ({a}–{b}) : des buts manquent ou sont attribués à la mauvaise équipe {where}.")
+
+
+def _season_2025_words():
+    """P1-893 : depuis juillet 2025, la possession dure 28 s (30 s avant) et l'exclusion 18 s (20 s avant) : chaque mot connu
+    avec l'ancienne durée (« 30s violation », « Exclusion 20 s ») est lu de même avec la nouvelle. Avant, « 28 s » ou
+    « Exclusion 18 s » étaient « type inconnu » : pertes et exclusions des matchs récents rejetées. L'ancienne écriture reste
+    lue. La remise à 18 s du temps de possession (« reset 18 ») n'est pas une statistique, comme « reset 20 »."""
+    pairs = ((re.compile(r'(?<!\d)30(?!\d)'), '28'), (re.compile(r'(?<!\d)20(?!\d)'), '18'))
+    for words in (TYPE_SYNONYMS, UNCOUNTED_TYPES, ISSUE_SYNONYMS, POSSESSION_ISSUE_VARIANTS, FOUL_ISSUE_EXCLUSION):
+        for word in list(words):
+            for old, new in pairs:
+                other = old.sub(new, word)
+                if other == word or word == 'fin_30s':
+                    continue
+                if isinstance(words, dict):
+                    words.setdefault(other, words[word])
+                else:
+                    words.add(other)
+
+
+_season_2025_words()

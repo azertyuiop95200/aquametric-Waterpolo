@@ -185,6 +185,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   suivante (World Aquatics, art. 2.3.8.1 et 10.5.2.1) ; le moteur exigeait la même période : un but à 6 contre 5 juste après la pause comptait 2 occasions
   (« ≥ », % non mesuré), avec une fausse alerte « exclusions non codées ». `advanced.carried_exclusions` : exclusion comptée dans la période de l'attaque,
   SEULEMENT si le codage dit « superiorite » dans le délai, sans but ni autre exclusion entre les deux. `tests/test_exclusion_over_period_break_p1_892.py`.
+- [x] **P1-893 « 28 s » ET « EXCLUSION 18 s » REFUSÉS À L'IMPORT** (passage 434, entrées 1/2) Tout le vocabulaire d'import ne connaissait que les anciennes durées :
+  « 28s violation », « Dépassement des 28 s », « Exclusion 18 s » = « type inconnu » (pertes et exclusions rejetées), « Turnover - 28s » = raison perdue. Sur
+  1 100 écritures comparées (30/20 contre 28/18), 335 étaient lues autrement, 0 maintenant. `app_bridge._season_2025_words` (en FIN de module) décline chaque
+  mot connu : tout nouveau mot avec « 30 s » / « 20 s » est couvert tout seul. `tests/test_shot_clock_28_words_p1_893.py`.
 - [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
   aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
   « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».
