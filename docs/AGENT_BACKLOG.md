@@ -14211,7 +14211,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Méthode : `route.fulfill` de Playwright se bloque après ~16 Mo de corps interceptés : pour tester un envoi, vrai serveur uvicorn dans un fil et
   `route.abort()` / `continue_()` seulement.
 - Tests : 32 ajoutés (3 fichiers). CI GitHub VERTE sur `agent/p1-846` puis sur la branche finale avant chaque avance de main. En local (conteneur de ce
-  passage), 4 tests de lecture d'image échouent AUSSI sur main sans mes changements (`test_competition_stage_labels_p1_561`, `test_overlay_crop_keeps_clock_p1_810`,
-  `test_inline_band_no_dash_p1_551` ×2) : environnement (Tesseract / polices), verts en CI.
+  passage), 5 tests de lecture d'image échouent AUSSI sur main sans mes changements (`test_competition_stage_labels_p1_561`, `test_overlay_crop_keeps_clock_p1_810`,
+  `test_inline_band_no_dash_p1_551` ×2, `test_secondary_score_labels_p1_567`) : environnement (Tesseract / polices), verts en CI.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de la capture sous 512 Mo, quota de disque par compte.
