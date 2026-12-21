@@ -497,7 +497,8 @@ def _accent_score(text):
 
 
 def _norm_name(value):
-    text = fold_ascii(value)  # P2-328 : cyrillique / grec translittérés, plus effacés
+    # P1-901 : apostrophe typographique (Word, téléphone : « Faute d’attaque ») = apostrophe droite, plus effacée.
+    text = fold_ascii(re.sub('[’‘ʼ´]', "'", str(value or '')))  # P2-328 : cyrillique / grec translittérés, plus effacés
     return ' '.join(text.replace('-', ' ').replace('_', ' ').split())
 
 
@@ -1350,6 +1351,7 @@ SITUATION_SYNONYMS.update({'ca': 'contre_attaque', 'c_a': 'contre_attaque', 'c.a
 # = supériorité, ou exclusion subie = infériorité ?) restent refusés, AVEC la raison (_AMBIGUOUS_SITUATIONS).
 SITUATION_SYNONYMS.update({'mu': 'superiorite', 'md': 'inferiorite', 'fb': 'contre_attaque', 'pen': 'penalty'})
 _AMBIGUOUS_SITUATIONS = {
+    'contra': "« Contra » : contre-attaque, ou but / tir de l'adversaire (« en contra ») ?",
     'pp': "« PP » : supériorité (power play) ou penalty ?",
     'x': "« X » : supériorité (extra) ou exclusion subie (infériorité) ?",
     'ex': "« EX » : supériorité (extra) ou exclusion subie (infériorité) ?",
@@ -2513,9 +2515,39 @@ def _canon_header(field):
     key = _norm_name(field).replace(' ', '_')
     if key in HEADER_SYNONYMS or key in COLS:
         return key
+    # P1-901 : ponctuation d'un en-tête français connu (« Type d'action », « Per. », « Chrono (restant) », « Bonnet n° ») : avant,
+    # fichier entier refusé (« colonnes obligatoires absentes : type ») alors que « Type action » était lu.
+    plain = re.sub(r'_+', '_', re.sub(r"[()\[\]'’.:?*]", '_', key)).strip('_')
+    for variant in (plain, re.sub(r'^(?:n|no|numero)_(?:de_|du_|de_la_)?|_(?:n|no|numero)$', '', plain)):
+        if variant and variant != key and (variant in HEADER_SYNONYMS or variant in COLS):
+            return variant
     split = _norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
     return split if split != key and (split in HEADER_SYNONYMS or split in COLS or split in NAME_HEADERS) else key
 
+# P1-901 : en-têtes français courants encore non lus (« Issue du tir » : tous les tirs rejetés ; « Actions », « Fait de jeu »,
+# « 1/4 temps » : fichier entier refusé). « Temps de jeu », « Position », « Poste », « Supériorité » (oui / non ?) restent non lus.
+for _dst, _words in {
+        'periode': ('1/4_temps', '1/4_tps', '1/4', 'quart_tps', 'periode_de_jeu', 'periodes', 'quarts_temps'),
+        'chrono': ('chronometre', 'horloge', 'tps_restant', 'temps_au_tableau', 'chrono_tableau', 'temps_tableau'),
+        '_ecoule': ('tps_ecoule',),
+        'equipe': ('equipes', 'camp', 'equipe_concernee', 'nom_de_l_equipe'),
+        'joueur': ('maillot', 'auteur', 'auteure', 'autrice', 'joueuse_concernee', 'joueur_concerne', 'bonnets', 'joueuses'),
+        'type': ('actions', 'evenements', 'type_d_evenement', 'type_evenement', 'type_de_l_action', 'fait_de_jeu', 'faits_de_jeu',
+                 'nature', 'nature_de_l_action', 'libelle', 'libelle_action', 'action_de_jeu'),
+        'issue': ('issue_du_tir', 'issue_tir', 'issue_de_l_action', 'resultat_tir', 'resultat_de_l_action', 'finalite', 'conclusion',
+                  'resultats'),
+        'situation': ('contexte', 'type_d_attaque', 'type_attaque', 'rapport_numerique', 'sup/inf', 'situation_du_tir',
+                      'configuration'),
+        'gardienne': ('gardien_adverse', 'gardienne_n', 'n_gardienne'),
+        'video_s': ('minutage_video', 'temps_de_la_video', 'chrono_video'),
+        'note': ('observation', 'observations', 'precision', 'precisions', 'details', 'detail')}.items():
+    for _k in _words:
+        HEADER_SYNONYMS.setdefault(_k, _dst)
+_CAP_HEADERS += ('maillot', 'bonnets')
+# Mots vagues : dernier recours, jamais comparés à une vraie colonne « Type » / « Résultat » déjà présente.
+WEAK_HEADERS = ('nature', 'nature_de_l_action', 'libelle', 'libelle_action', 'conclusion', 'finalite', 'resultats', 'contexte',
+                'configuration', 'type_d_attaque', 'type_attaque', 'camp', 'auteur', 'auteure', 'autrice', 'actions',
+                'evenements', 'fait_de_jeu', 'faits_de_jeu', 'action_de_jeu', 'type_d_evenement', 'type_evenement')
 # P2-228 : colonne « receveuse » d'un export (passe : joueur = passeuse, joueur2 = receveuse). Avant : listée « non lue »,
 # réseau de passes et passes reçues perdus. Lue seulement sur les lignes « passe » (une receveuse n'a pas de sens sur un
 # tir, où joueur2 = passeuse décisive) ; ailleurs, la valeur n'est jamais recopiée.
@@ -2535,7 +2567,7 @@ HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_
 # P2-87 : en-têtes de temps qui ne disent pas s'il s'agit du temps restant, écoulé ou de la vidéo (jamais devinés).
 # « Minute » / « Heure » n'en font pas partie : une colonne « Minute » contient le plus souvent des minutes entières
 # (« 5 » = 5 min, lu 5 s comme chrono) et « Heure » l'heure du jour ; elles restent refusées (renommer la colonne).
-AMBIGUOUS_TIME_HEADERS = frozenset({'time', 'temps', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme', 'tijd',
+AMBIGUOUS_TIME_HEADERS = frozenset({'time', 'temps', 'tps', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme', 'tijd',
                                     'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'})  # P2-427 / P2-429 / P2-431 / P2-432
 _TIME_KINDS = {'chrono': 'chrono', 'restant': 'chrono', 'temps_restant': 'chrono', 'remaining': 'chrono',
                'temps_ecoule': '_ecoule', 'ecoule': '_ecoule', '_ecoule': '_ecoule', 'elapsed': '_ecoule',
@@ -2628,7 +2660,7 @@ def _header_map(fieldnames, time_kind=None):
     # P1-763 : colonne RECEVEUSE placée avant la colonne passeuse (« Receveuse, Passeuse ») : avant, la receveuse prenait
     # joueur2 et la passeuse était listée non lue (passes décisives PERDUES selon l'ordre des colonnes). La receveuse
     # passe après : elle complète les lignes « passe » (P2-228), comme dans l'ordre inverse.
-    order = sorted(canon.items(), key=lambda kv: (kv[1] not in _CAP_HEADERS, kv[1] in _CLUB_HEADERS,
+    order = sorted(canon.items(), key=lambda kv: (kv[1] not in _CAP_HEADERS, kv[1] in _CLUB_HEADERS or kv[1] in WEAK_HEADERS,
                                                   kv[1] in RECEIVER_HEADERS))
     for raw, key in order:
         target = HEADER_SYNONYMS.get(key)
@@ -2795,11 +2827,18 @@ def period_from_name(label):
     return found.pop() if len(found_segments) == 1 else None
 
 
+# P1-900 : « 1ère mi-temps.csv » contient les périodes 1 ET 2 : avant, l'explication conseillait de le renommer « 1ère.csv » (tout en
+# période 1).
+_HALF_TIME_NAME = re.compile(r'\b(?:mi ?temps|half|halftime|mt ?[12])\b')
+
+
 def period_hint_in_name(label):
     """P2-805 : période CONTENUE dans un nom de fichier / de feuille sans y être lue (« Joueuses P1 », « match_q2 ») :
     numéro de la seule période trouvée (même découpage que `_period_name_hint`), None si aucune ou plusieurs. Sert
     seulement à EXPLIQUER qu'un nom n'est pas lu, jamais à fixer une période (P2-51)."""
     stem = _file_stem(label.split(' › ')[-1])
+    if _HALF_TIME_NAME.search(_norm_name(stem)):
+        return None
     tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdecimal()]
     found = {_period_number_label(t) for t in tokens if _period_number_label(t)}
     return found.pop() if len(found) == 1 else None
@@ -2811,6 +2850,9 @@ def _period_name_hint(label, generic=True):
     obligatoires absentes : periode », sans dire que le nom n'est pas lu ni comment le renommer. La période n'est
     jamais déduite ici (P2-51) : le refus est seulement expliqué. Sinon : rappel des deux façons de la donner."""
     stem = _file_stem(label.split(' › ')[-1])
+    if _HALF_TIME_NAME.search(_norm_name(stem)):
+        return (" (une mi-temps contient deux périodes : ajouter une colonne periode, ou un fichier par période nommé Q1.csv, "
+                "Q2.csv…)")
     tokens = [t for t in re.split(r'[\s_\-–—.,;+&/]+', stem) if t and not t.isdecimal()]
     found = sorted({t for t in tokens if _period_number_label(t)}, key=tokens.index)
     what = 'la feuille' if ' › ' in label else 'le fichier'
@@ -2840,7 +2882,10 @@ def team_from_name(label, aliases=None):
     name = _file_stem(label)
     if name.upper() in ('A', 'B'):
         return name.upper()
-    return (aliases or {}).get(_norm_name(name))
+    key = _norm_name(name)
+    # P1-900 : « nous.csv » + « adversaire.csv », « équipe A.csv » (un fichier par équipe).
+    return (aliases or {}).get(key) or ('A' if key in OUR_WORDS or key == 'equipe a' else
+                                        'B' if key in THEIR_WORDS or key == 'equipe b' else None)
 
 
 def normalize_file_team(value):
@@ -3215,6 +3260,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         (raw for raw, key in header.items() if key in RECEIVER_HEADERS), None)
     twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
              if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
+             and key not in WEAK_HEADERS
              and HEADER_SYNONYMS.get(key) in mains}
     # P1-235 : colonnes drapeaux de situation (« PowerPlay », « Counter attack », « Man down » : 1 / 0, oui / non) ;
     # avant, listées non lues et les buts de supériorité comptés en jeu placé. Lues seulement si TOUTES leurs valeurs
@@ -5858,7 +5904,7 @@ def _romance_words_p1_897():
                     SITUATION_SHOT_TYPES.setdefault(f'{shot}{link}{w}', sit)
     for w in ('tir_direct', 'tir_sur_faute_directe'):
         SITUATION_SHOT_TYPES.setdefault(w, 'coup_franc')
-    for words, sit in ((('contra',), 'contre_attaque'), (('sur_penalty',), 'penalty'),
+    for words, sit in ((('sur_penalty',), 'penalty'),
                        (('igualdad', 'igualdad_numerica', 'parita', 'parita_numerica', 'posicional'), 'jeu_place')):
         for w in words:
             SITUATION_SYNONYMS.setdefault(w, sit)
@@ -5867,8 +5913,6 @@ def _romance_words_p1_897():
         COMPOSITE_TYPES.setdefault(w, ('tir', 'but', ''))
     for w in ('barre_transversale', 'poste'):
         COMPOSITE_TYPES.setdefault(w, ('tir', 'poteau', ''))
-    for w in ('but_sur_lob', 'but_lob', 'gol_de_vaselina', 'gol_di_palombella'):
-        COMPOSITE_TYPES.setdefault(w, ('tir', 'but', ''))
 
     types = {
         'tir': ('lanzamiento', 'lanzamientos'),
@@ -5904,7 +5948,8 @@ def _romance_words_p1_897():
     SAVE_TYPES.update({'parada_portera', 'parada_de_portera', 'parada_de_la_portera', 'parata_portiere'})
     ASSIST_TYPES.update({'passe_de', 'vorlage'})
     PENALTY_SHOT_TYPES.update({'lanzamiento_de_penalti', 'lanzamiento_penalti'})
-    for w in ('chandelle', 'tir_en_chandelle', 'palombella', 'tiro_a_palombella', 'lanzamiento_de_vaselina'):
+    for w in ('chandelle', 'tir_en_chandelle', 'palombella', 'tiro_a_palombella', 'tiro_di_palombella', 'tir_sur_lob',
+              'lanzamiento_de_vaselina'):
         SHOT_TECHNIQUE_TYPES.setdefault(w, 'lob')
     for w in ('tiro_de_boya', 'tiro_boya', 'boya_shot', 'lanzamiento_de_boya', 'tiro_dal_centroboa', 'tiro_centroboa',
               'centroboa_shot'):

@@ -88,3 +88,19 @@ def test_team_really_named_adversaire_keeps_priority():
 @pytest.mark.parametrize('cap', ['N5', 'B5', 'n 05'])
 def test_cap_with_a_letter_is_the_same_player(cap):
     assert _read(cap=cap)[0][0]['joueur'] == '5'
+
+
+def test_goal_on_a_lob_keeps_the_technique():
+    row = _read('But sur lob')[0][0]
+    assert (row['issue'], row['note']) == ('but', 'lob')
+
+
+def test_one_file_per_team_named_from_the_club():
+    files = [(n, b'periode;chrono;bonnet;type\n1;7:00;5;But\n') for n in ('nous.csv', 'Adversaire.csv')]
+    _csv, rows, errors, _dup = merge_csv_files(files, aliases=ALIASES)[:4]
+    assert sorted(r['equipe'] for r in rows) == ['A', 'B'], errors
+
+
+def test_a_half_is_never_called_period_one():
+    out = merge_csv_files([('1ère mi-temps.csv', b'chrono;equipe;bonnet;type\n7:00;A;5;But\n')], aliases=ALIASES)
+    assert not out[1] and 'deux périodes' in str(out[2]) and 'renommer' not in str(out[2])

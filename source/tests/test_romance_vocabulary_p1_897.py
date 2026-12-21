@@ -56,7 +56,7 @@ def test_brutality_and_definitive_exclusion():
     ('Expulsión recibida', 'obtenue sur'), ('Espulsione subita', 'obtenue sur'), ('Fallo', 'tir raté (espagnol)'),
     ('Falta grave', 'exclusion ou penalty'), ('Autogol', 'contre son camp'), ('Rimbalzo', 'rebond'),
     ('Tarjeta roja', 'carton'), ('Fin de possession', 'sans sa cause'), ('Gol annullato', 'but refusé'),
-    ('Tiro,Sbagliata', 'arrêté ou hors cadre'), ('Rigore,Fallito', 'arrêté ou hors cadre'), ('Uomo in più', 'sans issue')])
+    ('Gol en contra', 'type inconnu'), ('Tiro,Gol,Contra', 'contre-attaque, ou'), ('Tiro,Sbagliata', 'arrêté ou hors cadre'), ('Rigore,Fallito', 'arrêté ou hors cadre'), ('Uomo in più', 'sans issue')])
 def test_unclear_words_are_refused_with_the_reason(cells, why):
     rows, errors = _read(cells)
     assert not rows and why in errors
