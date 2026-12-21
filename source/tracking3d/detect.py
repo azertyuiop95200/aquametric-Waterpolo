@@ -301,10 +301,13 @@ class Detector:
     def warmup(self, frames, cams=None):
         """Repère les objets jaunes fixes (plots, pubs) sur un échantillon d'images réparties
         dans la vidéo : présents à la même place sur > 40 % des images -> jamais le ballon.
-        ``cams`` (caméra mobile) : la caméra de chaque image ; à utiliser avec ``use_static_reference``."""
+        ``cams`` (caméra mobile) : la caméra de chaque image ; à utiliser avec ``use_static_reference``.
+        ``frames`` peut être un générateur (P1-833 : une image en mémoire à la fois), ``cams`` rempli au fil de l'eau."""
+        seen = 0
         cnt = np.zeros_like(self.static_map)
         cam0 = self.cam
         for idx, fr in enumerate(frames):
+            seen += 1
             if cams is not None:
                 self.set_camera_if_moved(cams[idx])
             hsv = cv2.cvtColor(fr, cv2.COLOR_BGR2HSV)
@@ -317,10 +320,10 @@ class Detector:
             cnt += hit
         if cams is not None:
             self.set_camera_if_moved(cam0)
-        if len(frames):
-            perm = cnt > 0.4 * len(frames)
+        if seen:
+            perm = cnt > 0.4 * seen
             self.static_map[perm] = 1e6
-        return int(perm.sum()) if len(frames) else 0
+        return int(perm.sum()) if seen else 0
 
     # ----------------------------------------------------------------------------
     def _blobs(self, mask, cls, z, radius_m, max_n, x0=0, y0=0):

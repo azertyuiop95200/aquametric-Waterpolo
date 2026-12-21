@@ -1114,7 +1114,8 @@ def auto_calibrate_long(video, start_s=0.0, end_s=None, length=25.0, width=20.0,
     import os
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or min(3, max(1, (os.cpu_count() or 2) // 2))
+    from services.media import small_server
+    workers = int(os.getenv("AQUAMETRIC_CALIB_WORKERS", "0") or 0) or (1 if small_server() else 0) or min(3, max(1, (os.cpu_count() or 2) // 2))
     done = {i: 0.0 for i in range(len(bounds))}
     lock = threading.Lock()
 

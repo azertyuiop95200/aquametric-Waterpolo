@@ -94,24 +94,30 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     # caméra mobile : le ballon est suivi dans une caméra « virtuelle » fixe (même centre optique),
     # où ses positions d'une image à l'autre restent comparables.
     vcam = _virtual_camera(track, start_s, (f_end - 1) / fps_src) if track is not None else cam
-    samples, sample_cams = [], []
+    sample_cams = []
     if track is not None:
         det.use_static_reference(vcam)    # P2-310 : objets jaunes fixes repérés malgré le panoramique / zoom
-    for f in np.linspace(f_start, f_end - 1, max(4, int(getattr(cfg, "warmup_samples", 40)))).astype(int):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
-        ok, fr = cap.read()
-        if ok:
-            samples.append(fr)
-            sample_cams.append(track.camera_at(f / fps_src) if track is not None else None)
-    n_static = det.warmup(samples, sample_cams if track is not None else None)
-    del samples
+
+    def samples():
+        # P1-833 : une image à la fois (40 images 1080p gardées ensemble = 250 Mo)
+        for f in np.linspace(f_start, f_end - 1, max(4, int(getattr(cfg, "warmup_samples", 40)))).astype(int):
+            cap.set(cv2.CAP_PROP_POS_FRAMES, int(f))
+            ok, fr = cap.read()
+            if ok:
+                sample_cams.append(track.camera_at(f / fps_src) if track is not None else None)
+                yield fr
+
+    n_static = det.warmup(samples(), sample_cams if track is not None else None)
     cap.set(cv2.CAP_PROP_POS_FRAMES, f_start)
     log(f"      {n_static} zones jaunes fixes ignorées pour le ballon")
     trk = MultiTracker(cfg, fps)
     ball_dets = []
     t0 = time.time()
     n_ocr = 0
-    cpu = os.cpu_count() or 2
+    from services.media import small_server
+    # P1-833 : chaque fil garde ses images en attente ; un conteneur de 512 Mo voit les cœurs de toute la machine hôte
+    # (8 fils = 1,6 Go en 1080p). Le nombre de fils ne change pas le résultat.
+    cpu = 1 if small_server() else os.cpu_count() or 2
     workers = int(getattr(cfg, "detect_workers", 0) or min(8, max(1, cpu - 1)))
     if det.yolo is not None:
         workers = 1                      # modèle réseau : un seul fil (non partagé entre fils)
@@ -125,7 +131,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
         f"sur {fps_src:.2f}, {workers} fil(s) de détection, {ocr_workers} fil(s) OCR)")
 
     # Lecture dans un fil séparé (le décodage chevauche la détection), une image sur `stride`.
-    frames_q: queue.Queue = queue.Queue(maxsize=max(4, 3 * workers))
+    frames_q: queue.Queue = queue.Queue(maxsize=2 if cpu == 1 else max(4, 3 * workers))
     stop = threading.Event()
 
     def reader():
@@ -233,7 +239,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     ocr_pending.append((t, k, ocr_pool.submit(read_number, frame, u, v, r, t.cls, cfg.roster_numbers)))
                     n_ocr += 1
                 harvest()
-                if len(ocr_pending) > 8 * ocr_workers:
+                if len(ocr_pending) > (2 if cpu == 1 else 8 * ocr_workers):
                     t_, k_, fut_ = ocr_pending.popleft()   # l'OCR ne doit pas accumuler des images en mémoire
                     res_ = fut_.result()
                     if res_:

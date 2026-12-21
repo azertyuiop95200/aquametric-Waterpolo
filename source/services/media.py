@@ -46,6 +46,23 @@ def encoder_threads() -> list[str]:
     return ["-threads", "2"] if small_server() else []
 
 
+def shrink_filter() -> list[str]:
+    """Vidéos dérivées (extraits, vidéo annotée) : 1280 de large au plus sur un petit serveur, inchangées ailleurs."""
+    return ["-vf", f"scale='trunc(min({CLIP_MAX_WIDTH_SMALL_SERVER},iw)/2)*2':-2"] if small_server() else []
+
+
+def tune_allocator() -> bool:
+    """P1-833 : au démarrage d'un petit serveur, les images (6 Mo en 1080p) sont rendues au système dès leur libération
+    au lieu d'être gardées par glibc dans une réserve par fil (Tracking 3D : -90 Mo). Sans effet ailleurs."""
+    if not small_server():
+        return False
+    try:
+        libc = ctypes.CDLL("libc.so.6")
+        return bool(libc.mallopt(-8, 2) and libc.mallopt(-3, 1024 * 1024))  # M_ARENA_MAX, M_MMAP_THRESHOLD
+    except (OSError, AttributeError):  # macOS, Windows, musl
+        return False
+
+
 def release_memory() -> None:
     """Rend au système la mémoire libérée par Python (images échantillonnées) : glibc la garde sinon pour toujours."""
     gc.collect()
@@ -133,14 +150,13 @@ def create_clip(
     filename = f"clip_{uuid.uuid4().hex}.mp4"
     target = output_dir / filename
     # Petit serveur : extrait en 1280 de large au plus (la vidéo importée, elle, reste entière et lisible au même instant).
-    shrink = ["-vf", f"scale='trunc(min({CLIP_MAX_WIDTH_SMALL_SERVER},iw)/2)*2':-2"] if small_server() else []
     _run_ffmpeg([
         "-ss", f"{start:.3f}",
         "-i", str(video_path),
         "-t", f"{duration:.3f}",
         "-map", "0:v:0",
         "-map", "0:a?",
-        *shrink,
+        *shrink_filter(),
         "-c:v", "libx264",
         *encoder_threads(),
         "-preset", "veryfast",

@@ -1235,7 +1235,10 @@ def _transcode_for_web(src: Path, dst: Path):
         except Exception:
             ff = None
     if ff:
-        r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(src), "-c:v", "libx264", "-preset", "veryfast",
+        from services.media import encoder_threads, shrink_filter, small_server
+        light = ["-filter_threads", "1", "-threads", "1"] if small_server() else []
+        r = subprocess.run([ff, "-y", "-loglevel", "error", *light, "-i", str(src), *shrink_filter(), "-c:v", "libx264",
+                            *encoder_threads(), "-preset", "veryfast",
                             "-crf", "27", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst)],
                            capture_output=True, timeout=1800)
         if r.returncode == 0 and dst.exists():
