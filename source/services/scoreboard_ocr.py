@@ -564,6 +564,9 @@ def _canonical_numeric_tokens(text: str) -> str:
         glued = _GLUED_TEAM_PAIR_RE.fullmatch(token)
         if glued and re.search(r"[Oo]", glued.group(2) + glued.group(4)):
             left, home, dash, away, right = glued.groups()
+            teams = _KNOWN_TEAMS.get()
+            if teams and away[1:] in ("O", "o") and "O" + _ascii_fold(right) in teams[0] | teams[1]:
+                away, right = away[0], away[1] + right  # P1-839 : « RECCO13-2OLYMPIACOS » était lu 13–20
             out.extend([left, f"{home}{dash}{away}".upper().replace("O", "0"), right])
             continue
         # P1-835 : « ROUEN O- O NICE » (tiret collé d'un seul côté) : le O de « O- » n'était pas un 0.
@@ -790,7 +793,15 @@ _CLOCK_GLUED_SCORE_RE = re.compile(
 _WORD_PERIOD = r"(?:P[EÉ]RI[O0]D[EO0]?|QUART(?:ER)?|QTR|CUARTO|VIERTEL|NEGYED)"
 _QUART_TEMPS_RE = re.compile(r"QUART\s*[-–—.]?\s*TEMPS", re.I)
 _GLUED_WORD_CLOCK_RE = re.compile(
-    _WORD_PERIOD + r"\s*(?!10\s*[:.]\s*00)([1-4])\s*(\d)\s*[:.]\s*([0-5]\d)(?!\d)", re.I)
+    r"(?:" + _WORD_PERIOD + r"|(?<![A-Za-z])(?:QT|PER))\s*(?!10\s*[:.]\s*00)([1-4])\s*(\d)\s*[:.]\s*([0-5]\d)(?!\d)", re.I)
+# P1-839 : score collé DEVANT un libellé qui a son propre numéro et son chrono (« DOUAI7QT 3 1:47 », « NICE 3P15:48 »), et
+# score nu devant ce libellé (« ROUEN 1 QT 2 4:46 5 NICE » était lu période 1, score 2–5) : le numéro APRÈS le libellé compte.
+_SCORE_THEN_PERIOD_RE = re.compile(
+    r"(?<![\d:.,])(\d{1,2})\s*(" + _WORD_PERIOD + r"|QT|PER|P)\s*(?!10\s*[:.]\s*00)([1-4])\s*(\d)\s*[:.]\s*([0-5]\d)(?!\d)", re.I)
+_CLOCK_THEN_LABEL_RE = re.compile(r"(?<![\d:.,])(\d{1,2}:[0-5]\d)(?=(?:" + _WORD_PERIOD + r"|QT|Q|PER|P)\s*[1-4](?!\d))", re.I)
+_TEAM_THEN_ORDINAL_RE = re.compile(
+    r"(?<![A-Za-z])([^\W\d_]{3,})(?=[1-4]\s*(?:[ÈEÉ]RE|ER|[ÈEÉ]ME|ND|RD|ST|TH|E|[º°.])\s*(?:" + _WORD_PERIOD + r"|QT)(?![A-Za-z]))", re.I)
+_TEAM_THEN_LABEL_RE = re.compile(r"(?<![A-Za-z])([^\W\d_]{3,}?)(QT|PER|P)(?=\s*[1-4]\s*\d?\s*[:.\s]\s*\d)", re.I)
 _ORDINAL_JUST_BEFORE_RE = re.compile(r"[1-4]\s*(?:[ÈEÉ]RE|ER|[ÈEÉ]ME|ND|RD|ST|TH|E|[º°.])?\s*$", re.I)
 _GLUED_ORDINAL_WORD_RE = re.compile(
     r"(?:(?<![A-Za-z0-9.,:])([1-4])\s*(?:E|[º°.])|(?<![0-9.,:])([1-4])\s*(?:[ÈEÉ]RE|ER|[ÈEÉ]ME|ND|RD|ST|TH))\s*"
@@ -803,7 +814,21 @@ _OVERTIME_WORD_RE = re.compile(r"OVER\s*-?\s*TIME|EXTRA\s*-?\s*TIME|PR[O0]L|(?<!
 def _unglue_word_period(text: str) -> str:
     if _OVERTIME_WORD_RE.search(text):
         return text  # « OVERTIME PERIOD 1 2:00 » : jamais la période 1
-    text = _GLUED_ORDINAL_WORD_RE.sub(lambda m: f" Q{m.group(1) or m.group(2)} ", _QUART_TEMPS_RE.sub("QUART ", text))
+    text = _CLOCK_THEN_LABEL_RE.sub(r"\1 ", _QUART_TEMPS_RE.sub("QUART ", text))
+    teams = _KNOWN_TEAMS.get()
+    if teams is not None:  # « TOULONPER 13:09 » : le libellé collé au nom d'une équipe du match (jamais à un mot inconnu)
+        aliases = teams[0] | teams[1]
+
+        def after_team(m):
+            name = _ascii_fold(m[1])
+            whole = _ascii_fold(m[1] + m[2])
+            return f"{m[1]} {m[2]}" if name in aliases and not any(a.startswith(whole) for a in aliases) else m[0]
+        text = _TEAM_THEN_LABEL_RE.sub(after_team, text)
+        # « SETE1. VIERTEL », « NICE4E PERIODE » : ordinal de la période collé au nom d'une équipe du match.
+        text = _TEAM_THEN_ORDINAL_RE.sub(
+            lambda m: f"{m[1]} " if _ascii_fold(m[1]) in aliases else m[0], text)
+    text = _SCORE_THEN_PERIOD_RE.sub(lambda m: f"{m[1]} Q{m[3]} {m[4]}:{m[5]} ", text)
+    text = _GLUED_ORDINAL_WORD_RE.sub(lambda m: f" Q{m.group(1) or m.group(2)} ", text)
 
     def split(m):
         before = _ORDINAL_JUST_BEFORE_RE.search(text[:m.start()])
@@ -865,7 +890,7 @@ def _unglue_known_zero(text: str) -> str:
             out += [token[:-1], "0"]
             continue
         period = re.fullmatch(r"([A-Z]{3,})(Q[1-4])", word)
-        if period and known(period.group(1)):
+        if period and known(period.group(1)) and not known(period.group(1) + "Q"):  # « IRAQ2 » : Q du nom
             out += [period.group(1), period.group(2)]
             continue
         half = re.fullmatch(r"([A-Z]{3,}?)O([-–—]+)", word)

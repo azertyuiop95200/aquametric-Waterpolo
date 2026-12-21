@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-839** (passage 425, entrées 1/2/3) Garde-fou permanent de la lecture du TEXTE du bandeau : 14 écritures de la période × 5
+  dispositions × 8 paires de clubs, espaces supprimés au hasard (comme RapidOCR), vérité connue. 60 000 tirages : 5 290 valeurs FAUSSES et
+  25 085 perdues avant ce passage → 5 fausses (toutes « 10:00 » : période 1 à 0:00 ou 10 min, indécidable) et 13 perdues. Corrigé en
+  plus de P1-835 : « ROUEN 1 QT 2 4:46 5 » (période 1, score 2–5), « 7QT 3 1:47 », « PER 13:09 », « 3P15:48 », « 4:19Q1 », « NICE1. VIERTEL »,
+  « 13-2OLYMPIACOS » (13–20). `tests/test_scoreboard_text_fuzz_p1_839.py` (21). Ajouter ici toute nouvelle écriture rencontrée.
 - [x] **P1-837** (passage 425, entrées 1/2/3, moteur du site en 720p) « 0 » isolé entre deux textes jamais détecté (« ROUEN 0 Q1 7:59
   NICE ») : ni 0–0 ni 1–0 lus au début, donc premier but perdu ou fenêtre trop large. `_onnx_with_rescale` relit l'image à une autre
   échelle si les deux équipes et un chrono / une période sont lus avec moins de deux nombres ; retenu seulement avec même période,
@@ -223,7 +228,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (prolongation, « 10:00 » ambigu et numéro perdu : rien deviné) ; 0–0 à deux-points ou tiret décollé lu « O:O » / « O- O »
   (équipes connues exigées). Banc `bench_scoreboard_styles.py` porté à 25 présentations (BENCH_MANQUES=1 affiche les lectures
   manquées, zone par zone) : 1 000 lectures par largeur, RapidOCR, 0 FAUX ; période 993 / 998, score 988 / 979 (960 / 1280).
-  `tests/test_word_period_labels_p1_835.py` (29).
+  `tests/test_word_period_labels_p1_835.py` (27).
 - [x] **P1-834** (passage 424, entrées 1/2/3, serveur réel + vidéo 1080p en 3 fichiers) TOUTE UNE PÉRIODE PERDUE : période au centre
   du bandeau collée au score de droite par le moteur du site (« ROUEN 1 Q2ONICE », « ROUEN 1 Q21 NICE ») → ni période ni score, but de
   Q2 manqué, et le rapport AFFIRMAIT « Période Q2 absente de la vidéo » alors qu'elle y est. (a) `scoreboard_ocr._unglue_centre` :
@@ -14118,7 +14123,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - **P2-838** temps de jeu des candidats, trouvé en relisant la page résultat du parcours réel.
 - Parcours réel (vidéo synthétique 720p de 3 min, « 1ÈRE PÉRIODE m:ss », RapidOCR, formulaire → page résultat) : 3 buts sur 3, aucun
   faux, fenêtres de 3 s (22 s pour le premier but avant ce passage), Q1 → Q2 exact (toujours « à vérifier »).
-- Tests : 48 ajoutés (3 fichiers). CI GitHub VERTE sur `agent/p1-835` puis sur la branche finale avant l'avance de main.
+- **P1-839** lecture du texte tirée au sort (14 écritures de période) : 5 290 valeurs fausses → 5.
+- Tests : 67 ajoutés (4 fichiers). Banc RapidOCR final en 1280 : période 999, score 999 sur 1 000, 0 faux. CI GitHub VERTE sur `agent/p1-835` puis sur la branche finale avant l'avance de main.
 - Méthode : une suite complète locale en parallèle ralentit tout (2 cœurs) : préférer la CI de branche.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : banc
