@@ -2247,9 +2247,11 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
     fmt = lambda v: '–' if v is None else (f'{v:g}'.replace('.', ',') if isinstance(v, float) else str(v))
     cell = lambda s, v: (fmt_minutes(v) if s == 'minutes' else ('–' if v is None else f'{v:+d}'.replace('+0', '0'))
                          if s in SIGNED else fmt(v))
+    # P2-968 : « 12:45 » et « 0,5 » triés sur leur valeur exacte (le tri lisait 12 et 0).
+    sort_key = lambda s, v: f' data-v="{v:g}"' if v is not None and (s == 'minutes' or isinstance(v, float)) else ''
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
-        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}{" ⛔" if s == "fautes_perso" and (r.get(s) or 0) >= 3 else ""}</td>' for s in cols) + '</tr>'
+        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td{sort_key(s, r.get(s))}>{cell(s, r.get(s))}{" ⛔" if s == "fautes_perso" and (r.get(s) or 0) >= 3 else ""}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
     foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{"" if s in SIGNED or s in FOUL_PERIODS else cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
@@ -2272,4 +2274,4 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
                '(exclue pour le reste du match).' if 'fautes_perso' in cols else '')
             + '</p>' + disc +
             '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
-            + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')
+            + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}</tbody><tfoot>{foot}</tfoot></table></div></section>')  # totaux hors du tri

@@ -119,13 +119,14 @@ h2,h3{break-after:avoid}tr,.tile,.cmp,svg,.insights li,.warn{break-inside:avoid}
 
 # P3-638 : en-têtes atteignables et activables au clavier (Tab puis Entrée / Espace), sens annoncé (aria-sort) ;
 # valeurs non mesurées (« – », vide) toujours en fin de tableau, dans les deux sens (avant : comparées comme du texte
-# aux nombres, ordre incohérent).
-SORT_JS = """document.querySelectorAll('table.sortable th').forEach((th,i)=>{th.tabIndex=0;th.title=th.title||'Trier';
+# aux nombres, ordre incohérent). P2-968 : la cellule « – » porte data-v="-999" : elle passait encore en tête du tri croissant ;
+# colonne prise dans SON tableau (l'indice comptait les en-têtes de tous les tableaux triables) ; « #2 » avant « #10 ».
+SORT_JS = """document.querySelectorAll('table.sortable th').forEach(th=>{const i=th.cellIndex;th.tabIndex=0;th.title=th.title||'Trier';
 const sort=()=>{const tb=th.closest('table').tBodies[0];const rows=[...tb.rows];const dir=th.dataset.d=th.dataset.d==='1'?'-1':'1';
 th.closest('tr').querySelectorAll('th').forEach(h=>h.removeAttribute('aria-sort'));th.setAttribute('aria-sort',dir==='1'?'ascending':'descending');
-const val=r=>{const c=r.cells[i];const v=c?(c.dataset.v??c.innerText).trim():'';return v===''||v==='–'||v==='-'?null:v};
+const val=r=>{const c=r.cells[i];const v=c?(c.dataset.v??c.innerText).trim():'';return v===''||v==='–'||v==='-'||v==='-999'?null:v};
 rows.sort((a,b)=>{const x=val(a),y=val(b);if(x===null||y===null)return (x===null)-(y===null);const nx=parseFloat(x),ny=parseFloat(y);
-return (isNaN(nx)||isNaN(ny)?x.localeCompare(y,'fr'):nx-ny)*dir});rows.forEach(r=>tb.appendChild(r))};
+return (isNaN(nx)||isNaN(ny)?x.localeCompare(y,'fr',{numeric:true}):nx-ny)*dir});rows.forEach(r=>tb.appendChild(r))};
 th.onclick=sort;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sort()}}});"""
 
 
