@@ -3043,7 +3043,10 @@ def team_goal_sheet(text, aliases=None):
     {'A': buts, 'B': buts}, sinon None. Jamais importée comme actions (les totaux sont recalculés à partir des actions) :
     elle sert seulement à contrôler le score codé. Équipe non reconnue (ni A / B ni un des deux noms du match),
     buts illisibles, plus de deux lignes d'équipe, colonne de joueuse / chrono / type : None (rien deviné)."""
-    from analytics import team_layout
+    from analytics import team_layout, team_periods
+    by_period = team_periods.read(text, aliases)  # P0-922 : une colonne, une ligne ou un bloc par quart
+    if by_period:
+        return {'A': by_period['A']['buts'], 'B': by_period['B']['buts'], 'periodes': by_period['periodes']}
     text = team_layout.normalize(text, aliases)  # P1-917
     lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
     try:
