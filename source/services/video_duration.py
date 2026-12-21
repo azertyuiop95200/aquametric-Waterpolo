@@ -12,6 +12,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from services.media import encoder_threads
+
 MAX_DURATION_S = 24 * 3600
 
 
@@ -138,7 +140,7 @@ def ensure_constant_frame_rate(path: Path, timeout: float = 3600) -> dict:
     err = None
     try:
         subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(path), "-map", "0:v:0",
-                        "-map", "0:a:0?", "-fps_mode", "cfr", "-r", f"{rate:g}", "-c:v", "libx264", "-preset",
+                        "-map", "0:a:0?", "-fps_mode", "cfr", "-r", f"{rate:g}", "-c:v", "libx264", *encoder_threads(), "-preset",
                         "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart",
                         str(fixed)], capture_output=True, timeout=timeout, check=True)
     except (subprocess.SubprocessError, OSError, TypeError) as e:
@@ -236,7 +238,7 @@ def ensure_square_pixels(path: Path, timeout: float = 3600) -> dict:
     try:
         subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", str(path), "-map", "0:v:0",
                         "-map", "0:a:0?", "-vf", "scale=trunc(iw*sar/2)*2:ih,setsar=1", "-fps_mode", "passthrough",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                        "-c:v", "libx264", *encoder_threads(), "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac",
                         "-movflags", "+faststart", str(fixed)], capture_output=True, timeout=timeout, check=True)
     except (subprocess.SubprocessError, OSError, TypeError):
         fixed.unlink(missing_ok=True)
@@ -269,7 +271,7 @@ def square_pixel_window(video, start_s: float, end_s: float, workdir) -> tuple:
     try:
         subprocess.run([ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{float(start_s):.3f}",
                         "-i", str(video), "-t", f"{max(0.0, float(end_s) - float(start_s)):.3f}", "-map", "0:v:0", "-an",
-                        "-vf", "scale=trunc(iw*sar/2)*2:ih,setsar=1", "-c:v", "libx264", "-preset", "veryfast",
+                        "-vf", "scale=trunc(iw*sar/2)*2:ih,setsar=1", "-c:v", "libx264", *encoder_threads(), "-preset", "veryfast",
                         "-crf", "18", "-pix_fmt", "yuv420p", str(out)], capture_output=True, timeout=1800, check=True)
     except (subprocess.SubprocessError, OSError, TypeError):
         out = None

@@ -19,6 +19,8 @@ from pathlib import Path
 
 from services.browser_capture_media import ffprobe_video
 
+from services.media import encoder_threads
+
 MAX_PARTS = 12
 DURATION_TOLERANCE_S = 2.0
 
@@ -177,12 +179,12 @@ def _reencode(inputs: list[str], video_chains: list[str], audio_chains: list[str
         graph = ";".join(video_chains + audio_chains) + ";" + "".join(f"[s{i}v][s{i}a]" for i in range(n)) + \
             f"concat=n={n}:v=1:a=1[v][a]"
         if _run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
-                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                 "-map", "[v]", "-map", "[a]", "-c:v", "libx264", *encoder_threads(), "-preset", "veryfast", "-crf", "23",
                  "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(target)], timeout):
             return True
     graph = ";".join(video_chains) + ";" + "".join(f"[s{i}v]" for i in range(n)) + f"concat=n={n}:v=1:a=0[v]"
     return _run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
-                 "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
+                 "-map", "[v]", "-c:v", "libx264", *encoder_threads(), "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
                  str(target)], timeout)
 
 

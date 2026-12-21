@@ -17,6 +17,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from services.media import encoder_threads
+
 CONVERT_EXTENSIONS = {".mkv", ".avi", ".wmv", ".flv", ".mpg", ".mpeg", ".ts", ".mts", ".m2ts", ".3gp"}
 MP4_VIDEO_CODECS = {"h264", "hevc", "vp9", "av1"}
 MP4_AUDIO_CODECS = {"aac", "mp3", "opus"}
@@ -188,7 +190,7 @@ def convert_to_mp4(source: Path, *, timeout: float = 3600, remove_source: bool =
     if not method:
         deinterlace = DEINTERLACE if interlaced else []
         # Un match entier se réencode en plusieurs dizaines de minutes : délai proportionnel à la durée.
-        if _run([*base, *deinterlace, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+        if _run([*base, *deinterlace, "-c:v", "libx264", *encoder_threads(), "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
                  "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(target)],
                 max(timeout, 3 * float(info.get("duration") or 0)), float(info.get("duration") or 0), progress):
             method = "reencode"

@@ -163,6 +163,8 @@ def run_rapid_analysis(
                    f"{dec(source_duration_seconds / 60)} min de vidéo ; lecture du tableau de score en cours.")
     db.commit()
 
+    from services.media import release_memory
+    release_memory()  # P1-831 : ~50 images échantillonnées (80 Mo) rendues avant l'OCR et le découpage des extraits
     rois = [asdict(c) for c in result.scoreboard_candidates]
     # P1-576 : noms des équipes du match pour lever les ambiguïtés de lecture du bandeau (libellé intercalé).
     with known_team_names(*match_team_names(match)):
@@ -180,6 +182,7 @@ def run_rapid_analysis(
         # quelques secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
         observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget())
     refined_count = len(observations) - first_pass_count
+    release_memory()
     periods = infer_periods(observations, result.duration_seconds)
     candidates = infer_candidates(observations, result.interesting_moments, time_scale=time_scale)
 

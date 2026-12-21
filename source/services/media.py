@@ -1,10 +1,58 @@
 from __future__ import annotations
 
+import ctypes
+import gc
+import os
 import shutil
 import subprocess
 import uuid
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
+
+SMALL_SERVER_MB = 1024
+CLIP_MAX_WIDTH_SMALL_SERVER = 1280
+
+
+@lru_cache(maxsize=1)
+def server_memory_mb() -> int | None:
+    """Mémoire accordée au conteneur (cgroup v2 puis v1), en Mo ; None = pas de limite connue."""
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            value = Path(path).read_text(encoding="ascii").strip()
+        except OSError:
+            continue
+        if value.isdigit() and int(value) < 1 << 50:  # « max » / valeur géante = sans limite
+            return int(value) // (1024 * 1024)
+    return None
+
+
+def small_server() -> bool:
+    """P1-831 : serveur à petite mémoire (hébergement gratuit : 512 Mo). Une analyse 1080p y montait à ~560 Mo (Python
+    + ffmpeg) : processus tué, site redémarré, base temporaire perdue. ``AQUAMETRIC_SMALL_SERVER`` = 1 / 0 force le choix ;
+    sinon limite du conteneur, ou mode démonstration en ligne quand elle est inconnue."""
+    forced = os.getenv("AQUAMETRIC_SMALL_SERVER", "").strip()
+    if forced in {"0", "1"}:
+        return forced == "1"
+    memory = server_memory_mb()
+    if memory is not None:
+        return memory <= SMALL_SERVER_MB
+    return os.getenv("WEB_DEMO_MODE", "0") == "1"
+
+
+def encoder_threads() -> list[str]:
+    """Options ffmpeg de l'encodeur. x264 prend sinon 1,5 fil par cœur VISIBLE (ceux de la machine hôte, pas ceux
+    accordés au conteneur) et garde plusieurs images entières par fil. Ordinateur ou grand serveur : réglage d'origine."""
+    return ["-threads", "2"] if small_server() else []
+
+
+def release_memory() -> None:
+    """Rend au système la mémoire libérée par Python (images échantillonnées) : glibc la garde sinon pour toujours."""
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):  # macOS, Windows, musl : rien à faire
+        pass
 
 
 class MediaGenerationError(RuntimeError):
@@ -84,13 +132,17 @@ def create_clip(
     end = start + duration
     filename = f"clip_{uuid.uuid4().hex}.mp4"
     target = output_dir / filename
+    # Petit serveur : extrait en 1280 de large au plus (la vidéo importée, elle, reste entière et lisible au même instant).
+    shrink = ["-vf", f"scale='trunc(min({CLIP_MAX_WIDTH_SMALL_SERVER},iw)/2)*2':-2"] if small_server() else []
     _run_ffmpeg([
         "-ss", f"{start:.3f}",
         "-i", str(video_path),
         "-t", f"{duration:.3f}",
         "-map", "0:v:0",
         "-map", "0:a?",
+        *shrink,
         "-c:v", "libx264",
+        *encoder_threads(),
         "-preset", "veryfast",
         "-crf", "24",
         "-pix_fmt", "yuv420p",
