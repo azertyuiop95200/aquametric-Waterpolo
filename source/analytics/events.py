@@ -1201,11 +1201,14 @@ def after_timeouts(events):
         return None
     out = {T: {'temps_morts': 0, 'suivis_tir': 0, 'suivis_but': 0, 'sans_tir_fin_periode': 0} for T in ('A', 'B')}
     shots = sorted((e for e in events if e['type'] == 'tir'), key=lambda e: e['t'])
+    rank = {id(e): i for i, e in enumerate(events)}
     for to in timeouts:
         rec = out[to['equipe']]
         rec['temps_morts'] += 1
         nxt = next((e for e in shots if e['equipe'] == to['equipe'] and e['periode'] == to['periode']
-                    and 0 <= e['t'] - to['t'] <= TIMEOUT_WINDOW_S), None)
+                    and 0 <= e['t'] - to['t'] <= TIMEOUT_WINDOW_S
+                    # P1-966 : tir écrit AVANT le temps mort au même instant (tir, corner, puis temps mort) : il ne le suit pas.
+                    and (e['t'] > to['t'] or rank[id(e)] > rank[id(to)])), None)
         # P1-79 : possession ADVERSE codée entre le temps mort et ce tir = ballon perdu entre-temps ; le tir appartient à
         # une possession ultérieure, il ne « suit » pas le temps mort (une possession adverse au même instant que le tir
         # est celle qui suit le tir).

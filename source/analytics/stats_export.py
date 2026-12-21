@@ -8,6 +8,7 @@ import io
 
 from analytics.csv_safe import safe_row
 from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_measured, shots_measured
+from analytics.rounding import fixed
 from analytics.rules import possession_s
 
 # (colonne, clé dans S['joueuses'][k], types d'événements nécessaires ; None = toujours mesuré si la joueuse apparaît)
@@ -46,11 +47,16 @@ TEAM_ROWS = [
 ]
 
 
-def _fmt(v):
+# P1-965 : buts par possession (0,15 à 0,35 en pratique) : une seule décimale écrivait « 0.2 » pour 0,15 comme pour 0,24,
+# alors que la page affiche « 0,15 » et « 0,24 ».
+TWO_DECIMALS = {'buts_par_possession'}
+
+
+def _fmt(v, nd=1):
     if v is None:
         return ''
     if isinstance(v, float):
-        return f'{v:.1f}' if abs(v - round(v)) > 1e-9 else str(int(round(v)))
+        return fixed(v, nd) if abs(v - round(v)) > 1e-9 else str(int(round(v)))
     return str(v)
 
 
@@ -154,7 +160,7 @@ def _cell(row, key):
     if flag and row.get(flag) and v is not None:
         # P1-314 : plancher nul (aucune occasion relevée : exclusions non codées) = non mesuré, cellule vide, pas « ≥0 ».
         return f'≥{_fmt(v)}' if v else ''
-    return _fmt(v)
+    return _fmt(v, 2 if key in TWO_DECIMALS else 1)
 
 
 def _any_surplus_unknown(S):
