@@ -1860,6 +1860,33 @@ EXCLUSION_DEFINITIVE_TYPES = frozenset({'exclusion_definitive', 'exclusions_defi
                                         'exclusion_definitive_sans_remplacement'})
 
 
+def _described_shot(clean):
+    """P0-956 : but ou tir suivi de mots descriptifs tous connus (``shot_words.describe``) ; sinon, pour un but, refus qui dit qu'il ne compte pas."""
+    key = clean['type']
+    if not key.startswith(('but_', 'tir_')) or _goal_as_shot_type(key) or any(key in known for known in (
+            TYPES, TYPE_SYNONYMS, COMPOSITE_TYPES, SITUATION_SHOT_TYPES, SHOT_ZONE_TYPES, SHOT_TECHNIQUE_TYPES, FAILED_SHOT_TYPES, FAILED_PENALTY_TYPES,
+            PENALTY_SHOT_TYPES, ON_TARGET_TYPES, GOAL_AGAINST_TYPES, SAVE_TYPES, UNCOUNTED_TYPES, ASSIST_TYPES, EARNED_TYPES)):
+        return
+    from analytics.shot_words import describe
+    issue = clean['issue']
+    found = describe(key, has_issue=issue in SHOT_ISSUES)
+    if found is None or issue and found['issue'] and issue != found['issue'] or any(
+            clean.get(f) and found[f] and str(clean[f]).lower() != found[f] for f in ('situation', 'zone')):
+        if key.startswith('but_') and found is None:
+            clean['_erreur'] = (f"but suivi d'une précision non comprise (« {key[4:].replace('_', ' ')[:30]} ») : ce but N'EST PAS compté — écrire « But » seul et "
+                                "mettre la précision dans une colonne note")
+        elif key.startswith('tir_') and not issue and describe(key, has_issue=True) is not None:
+            clean['_erreur'] = (f"tir ({key[4:].replace('_', ' ')[:30]}) sans issue — préciser l'issue du tir (attendu : arret, but, contre, hors_cadre, "
+                                "poteau)")
+        return
+    clean['type'], clean['issue'] = 'tir', found['issue'] or issue
+    for field in ('situation', 'zone'):
+        if found[field]:
+            clean[field] = found[field]
+    if found['note']:
+        _note_head(clean, found['note'])
+
+
 def _note_head(clean, head):
     note = str(clean.get('note') or '').strip()
     if not note.lower().startswith(head):
@@ -3862,6 +3889,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P3-405 : type écrit en symbole / émoji (« ⚽ », « ✓ ») : avant « type inconnu '' » (valeur effacée du message).
             clean['_erreur'] = (f"type illisible « {raw_type[:20]} » (symbole : écrire l'action en toutes lettres, "
                                 "ex. tir, exclusion, perte)")
+        if not clean.get('_erreur'):
+            _described_shot(clean)  # P0-956 : « But 6m », « But poste 2 », « Tir pivot hors cadre »
         goal_shot = _goal_as_shot_type(clean['type'])
         if goal_shot and clean['issue'] in ('', 'but'):  # P2-402 : « But de loin » = « Tir de loin » + issue but
             clean['type'], clean['issue'] = goal_shot, 'but'
@@ -4625,7 +4654,7 @@ def _merge_assists(out):
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
                     scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None,
-                    swapped_files=None, sheet_periods=None):
+                    swapped_files=None, sheet_periods=None, known_names=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``sheet_periods`` (P2-798) : {nom de fichier: période} des tableaux de totaux par équipe d'UNE période déclarée,
@@ -4633,6 +4662,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
 
     ``files`` : liste de (nom, contenu bytes|str). Renvoie (texte CSV des seules lignes valides,
     lignes analysées, erreurs détaillées par fichier, nombre de doublons ignorés).
+    ``known_names`` (P1-952) : {(équipe, bonnet): nom} d'un effectif importé à côté ; un nom écrit dans les actions prime.
     Une ligne invalide n'est jamais comptée : elle est rejetée et signalée. Une ligne strictement
     identique déjà présente dans un AUTRE fichier (même période, chrono, équipe, joueur, type,
     issue…) est comptée une seule fois, pour qu'un recouvrement entre exports ne double pas les stats.
@@ -4666,6 +4696,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         raise ValueError('Aucun fichier CSV fourni.')
     if len(files) > MAX_IMPORT_FILES:
         raise ValueError(f'Trop de fichiers (max {MAX_IMPORT_FILES}).')
+    from analytics.roster_sheet import read as read_roster
     kept, errors, seen, dup, orphans = [], [], set(), [0], []
     team_sheets = []  # P2-408 : feuilles « Bilan » par équipe (nom, {'A': buts, 'B': buts})
     bare_penalties = []  # P2-290 : lignes « penalty » sans issue, tranchées par le tir de penalty au même instant
@@ -4728,6 +4759,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     # P2-408 : contrôle du score ; P2-491 : aussi un FICHIER de totaux par équipe importé à côté des
                     # fichiers d'actions (avant : rejeté « colonnes obligatoires absentes »).
                     team_sheets.append((label, team_goal_sheet(text, aliases)))
+                elif known_names is not None and len(parts) > 1 and read_roster(label, text, aliases, file_team) is not None:
+                    pass  # P1-952 : onglet « Effectif » déjà lu (noms), pas une feuille ignorée
                 elif len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
                     gone = re.search(r'colonnes obligatoires absentes : ([a-z_, ]+)$', str(exc))
                     gone = set(gone.group(1).replace(' ', '').split(',')) if gone else set()
@@ -4773,6 +4806,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             conflicts.append(f"{str(name or 'fichier')[:80]} : inversion A / B demandée mais aucune ligne n'y porte la "
                              "lettre A ou B dans la colonne équipe (noms d'équipe, domicile / extérieur ou équipe du nom "
                              "de fichier : déjà attribués) — rien n'a été inversé")
+    for key, known in (known_names or {}).items():
+        roster.setdefault(key, known)
     _attach_orphan_assists(orphans, kept, errors, conflicts)
     _resolve_bare_penalties(bare_penalties, kept, errors, conflicts, period_s, overtime_s)
     _merge_cross_file_saves(kept, conflicts)
@@ -4843,10 +4878,10 @@ def _box_sheets_for_questions(name, raw, aliases=None):
     return ([(name, text)], False) if box_score.is_box_score(text) else ([], True)
 
 
-def _box_rows(sheets, aliases):
+def _box_rows(sheets, aliases, timed=False):
     from analytics import box_score
     try:
-        rows, errors = box_score.parse_files(sheets, aliases or {})
+        rows, errors = box_score.parse_files(sheets, aliases or {}, timed=timed)
     except ValueError as exc:
         return 0, [f"{sheets[0][0]} : {exc}"]
     return len(rows), errors
@@ -4865,16 +4900,18 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
     ``box_score.parse_files`` comme à l'import (question d'équipe et de domicile)."""
     out = {'temps': [], 'equipe': [], 'domicile': []}
     events, errors, box_venue = [], [], set()
+    several = len(files or ()) > 1
     for name, raw in files or ():
         sheets, to_merge = _box_sheets_for_questions(str(name or 'fichier'), raw, aliases)
         if to_merge:
             events.append((name, raw))
         if sheets:
-            kept, box_errors = _box_rows(sheets, aliases)
+            timed = several or len(sheets) > 1  # P0-953 : « Granville Q1 », « Granville MT2 » : l'équipe est dans le nom
+            kept, box_errors = _box_rows(sheets, aliases, timed)
             errors.extend(box_errors)
             # « Home / Away » d'une feuille de totaux : refus sans `venue_hint` -> essai des réglages déclarables
             # (jamais retenus : seule la question est posée).
-            if any(_box_rows(sheets, {**(aliases or {}), **team_aliases('', '', venue)})[0] > kept
+            if any(_box_rows(sheets, {**(aliases or {}), **team_aliases('', '', venue)}, timed)[0] > kept
                    for venue in VENUES):
                 box_venue.add(str(name or 'fichier')[:80])
     try:
@@ -4919,6 +4956,9 @@ def box_sheets_needing_period(files, aliases=None, declared=None):
             named.append((label, sheets))
     if len(named) < 2:
         return []
+    timed = [label for label, _ in named if ' › ' not in label and all(team_and_period_in_name(label, aliases))]
+    if len(timed) > 1:  # P0-953 : « Granville_Q1.csv », « Cherbourg_Q1.csv »… : une feuille par équipe et par quart
+        return timed
     _, errors = _box_rows([sheet for _, sheets in named for sheet in sheets], aliases)
     if not any(BOX_CLASH_MARKER in err for err in errors):
         return []
@@ -6370,6 +6410,28 @@ def _club_words_p1_899():
         UNCOUNTED_TYPES.setdefault(w, UNCOUNTED_TYPES['carton'])
 
 
+def _club_words_p0_956():
+    """P0-956 : autres écritures courtes, avant « type inconnu »."""
+    for w in ('a_cote', 'au_dessus', 'par_dessus'):
+        COMPOSITE_TYPES.setdefault(w, ('tir', 'hors_cadre', ''))
+    FAILED_SHOT_TYPES.update({'manque', 'manquee', 'rate', 'ratee', 'loupe', 'tir_loupe'})
+    for w in ('excl._20s', 'excl_20s', 'excl', 'excl.', 'ex_20s', 'ex._20s'):
+        TYPE_SYNONYMS.setdefault(w, 'exclusion')
+    global EXCLUSION_DEFINITIVE_TYPES
+    EXCLUSION_DEFINITIVE_TYPES = EXCLUSION_DEFINITIVE_TYPES | {'ex_def', 'ex._def', 'excl_def', 'excl._def'}
+    for w in ('ex_def', 'ex._def', 'excl_def', 'excl._def'):
+        TYPE_SYNONYMS.setdefault(w, 'exclusion')
+    for w in ('jaune', 'rouge'):
+        UNCOUNTED_TYPES.setdefault(w, UNCOUNTED_TYPES['carton'])
+    for w in ('recup', 'recups', 'recup_balle'):
+        UNCOUNTED_TYPES.setdefault(w, UNCOUNTED_TYPES['recuperation'])
+    for w in ('fin', 'debut', 'fin_du_match', 'coup_d_envoi', "coup_d'envoi"):
+        UNCOUNTED_TYPES.setdefault(w, UNCOUNTED_TYPES['mi_temps'])
+    UNCOUNTED_TYPES.setdefault('coin', UNCOUNTED_TYPES['corner'])
+    UNCOUNTED_TYPES.setdefault('bp', "abréviation « BP » : ballon perdu ou ballon pris ? — jamais devinée, écrire « perte » ou « interception »")
+
+
+_club_words_p0_956()
 _romance_words_p1_897()
 _club_words_p1_899()
 _season_2025_words()

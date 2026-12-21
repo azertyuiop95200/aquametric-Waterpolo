@@ -686,8 +686,9 @@ def _title_team(line, delimiter, aliases):
     return _cells_team(cells, aliases)
 
 
-def _name_team(label, aliases):
-    """Équipe donnée par le nom du fichier (« A.csv », « Equipe_B.csv », « Granville.csv ») ou de la feuille Excel
+def _name_team(label, aliases, timed=False):
+    """``timed`` (P0-953) : la période de la feuille est déjà connue : « Granville Q1 », « Granville MT2 » donnent aussi l'équipe.
+    Équipe donnée par le nom du fichier (« A.csv », « Equipe_B.csv », « Granville.csv ») ou de la feuille Excel
     (« match.xlsx › Granville »)."""
     import os
     part = str(label).split('›')[-1].strip()
@@ -696,7 +697,10 @@ def _name_team(label, aliases):
     if found is None:
         from analytics.app_bridge import team_and_period_in_name
         team, period = team_and_period_in_name(label, aliases)
-        found = team if not period else None  # P1-919 ; « Granville Q1 » : un quart, jamais les totaux du match
+        found = team if not period or timed else None  # P1-919 ; « Granville Q1 » : un quart, jamais les totaux du match
+        if found is None and timed:
+            from analytics.bundle import half_of
+            found = _label_team(half_of(label)[1].rpartition('|')[2], aliases) if half_of(label)[0] else None
     return found
 
 
@@ -1189,7 +1193,7 @@ def is_box_score(text):
     return _is_box_header(_line_columns(head))
 
 
-def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None, warnings=None):
+def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None, warnings=None, timed=False):
     """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
 
     ``ignored`` (liste) reçoit, par fichier, les colonnes dont aucune statistique n'est tirée (« colonnes non lues — … »,
@@ -1285,7 +1289,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
         if 'equipe' not in header:
             titles = [_title_team(ln, delimiter, aliases) for ln in original.splitlines()[:skip]]
             titles = [t for t in titles if t]
-            context = titles[-1] if titles else _name_team(label, aliases)
+            context = titles[-1] if titles else _name_team(label, aliases, timed)
             if context is None and not any(
                     _title_team(ln, delimiter, aliases) for ln in text.splitlines()[1:]):
                 if file_team and '› tableau ' not in label:
@@ -1695,7 +1699,7 @@ def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_ze
                       "période, ou une seule feuille du match complet."], []
     errors, per = [], {}
     for p, files in sorted(by_period.items()):
-        rows, errs = parse_files(files, aliases, names=names, file_team=file_team)
+        rows, errs = parse_files(files, aliases, names=names, file_team=file_team, timed=True)
         errors += [f"{_PERIOD_NAMES[p]} — {e}" for e in errs]
         for r in rows:
             other = [s for s in FOUL_PERIODS if s in r and s != f'fautes_perso_p{p}']

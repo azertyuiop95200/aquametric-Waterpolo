@@ -76,7 +76,8 @@ def unpack(files, aliases=None, said=None, time_kind=None):
             out.append((name, raw))
             continue
         out += [(label, t.encode('utf-8')) for label, t in sheets if kinds[label] != 'annexe']
-        left = [label.split(' › ')[-1] for label, k in kinds.items() if k == 'annexe']
+        from analytics.roster_sheet import read as read_roster  # P1-952 : lu à part
+        left = [label.split(' › ')[-1] for label, t in sheets if kinds[label] == 'annexe' and read_roster(label, t, aliases) is None]
         if left and said is not None:
             said.append(f"{name} : onglet{'s' if len(left) > 1 else ''} sans statistique lisible, non lu{'s' if len(left) > 1 else ''} : "
                         + ', '.join(f'« {n[:30]} »' for n in left[:8]))
@@ -145,6 +146,14 @@ def quarters_by_name(labels):
     from analytics.app_bridge import period_from_name
     found = {label: int(period_from_name(label)) for label in labels if period_from_name(label)}
     return found if len(set(found.values())) == len(found) >= 2 else {}
+
+
+def missing_results(files):
+    """P1-954 : une phrase par onglet dont des formules n'ont pas de résultat enregistré."""
+    from analytics.xlsx_import import formulas_without_value
+    return [f"{name} › {sheet} : {len(cells)} formule{'s' if len(cells) > 1 else ''} sans résultat enregistré ({', '.join(cells[:6])}{'…' if len(cells) > 6 else ''}) : "
+            "cases lues comme vides, jamais comme 0 — ouvrir le classeur dans un tableur, l'enregistrer, puis réimporter"
+            for name, raw in files if isinstance(raw, (bytes, bytearray)) for sheet, cells in formulas_without_value(raw)]
 
 
 def prepare(files, aliases=None, said=None, time_kind=None):
