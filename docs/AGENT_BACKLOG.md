@@ -246,9 +246,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réunies sans un mot ; feuille de SAISON (« Matchs ; 10 ; Buts ; 23 ») prise pour un match. Refusés avec la raison. `journal_layout.several_matches`.
 - [x] **P1-933** Totaux par joueuse et par MI-TEMPS : seule la 1re était gardée. Somme des deux (case vide dans l'une : statistique vide). `box_score._sum_halves`.
 - [x] **P1-934** Feuille de totaux de plusieurs matchs (« Adversaire » : Cherbourg, Lille) : seul le 1er était gardé. Refusée avec la raison.
-- [ ] **P2-937** Tableau d'ÉQUIPES par mi-temps : refusé sans explication utile (rien de faux). À lire par `team_periods` (deux mi-temps = match, score par quart inconnu).
-- [ ] **P2-935** Journal AVEC temps et colonne « Nombre » (« Perte ; 2 ») : compté une fois, et « 2 » lu comme un nom de joueuse (note « à vérifier »). Lire comme P1-931.
-- [ ] **P2-936** Texte libre recopié d'un téléphone (« 5 Ana : 3 buts, 5 tirs », « Q1 7:30 Granville 5 But ») : refusé ; à lire si chaque ligne suit la même forme.
+- [ ] **P2-937** EN COURS 2026-12-21 17:41 UTC (passage 438) Tableau d'ÉQUIPES par mi-temps : refusé sans explication utile (rien de faux). À lire par `team_periods` (deux mi-temps = match, score par quart inconnu).
+- [ ] **P2-935** EN COURS 2026-12-21 17:41 UTC (passage 438) Journal AVEC temps et colonne « Nombre » (« Perte ; 2 ») : compté une fois, et « 2 » lu comme un nom de joueuse (note « à vérifier »). Lire comme P1-931.
+- [ ] **P2-936** EN COURS 2026-12-21 17:41 UTC (passage 438) Texte libre recopié d'un téléphone (« 5 Ana : 3 buts, 5 tirs », « Q1 7:30 Granville 5 But ») : refusé ; à lire si chaque ligne suit la même forme.
 - [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
   Cherbourg » : titre non reconnu, donc ses joueuses et ses buts allaient à la PREMIÈRE équipe, sans un mot. Ces titres sont lus ; un titre vraiment inconnu fait refuser son bloc avec
   la raison. `box_score._title_words_team`. Tests P0-918 à P1-921 : `tests/test_teams_and_files_p0_918.py`.
