@@ -14298,3 +14298,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : même mesure de bout en bout
   (buts connus, match LONG) pour un match en plusieurs liens YouTube; images manquantes (onglet masqué).
+
+
+### 2026-12-21 ~08:40–09:25 UTC (passage 429)
+- Audit : CI de main verte (f1b56d2), passage 428 en fin de course au départ. Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Angle : COMPTER les buts retrouvés et vérifier que leur fenêtre CONTIENT le but (leçon du passage 428), sur des cas difficiles : jonction de vidéos, erreur
+  de lecture répétée, ralenti sans mention, tableau masqué.
+- **P1-865**, **P1-866**, **P0-867**, **P1-868**, **P1-869**, **P0-870** : voir les items.
+- LEÇON : « but trouvé » ne suffit pas, la fenêtre doit contenir l'instant vrai. Les vidéos d'essai précédentes n'avaient pas de ralenti : 9 fenêtres
+  sur 17 étaient APRÈS le but. Toute prochaine vidéo d'essai doit en avoir (générateur : décrit dans P0-870, tableau ancien score + ancien chrono 7 s après le but).
+- Tests : 101 cas (4 fichiers). CI GitHub VERTE sur `agent/p1-865` (1abab42) puis `agent/p0-870` (219fff9) avant chaque avance de main. Suite locale complète : 5 455 passés, 63 ignorés,
+  5 échecs de lecture d'image propres à ce conteneur (les mêmes qu'au passage 427 : Tesseract / polices), verts en CI
+- Avancement estimé (dépôt) : fichier unique ~96 % · multi-fichiers ~96 % · YouTube ~95 % (réévalués : mesures sur images SYNTHÉTIQUES seulement,
+  aucune vraie vidéo diffusée ; en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : ralenti pendant la pause (chrono
+  arrêté) ; écart abandonné après un ralenti étiqueté « REPLAY » (P1-559) ; ralenti placé avant la première lecture du nouveau score sans chrono (P1-868).
