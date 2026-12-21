@@ -14164,7 +14164,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Angle : ce qui arrive à un envoi AVANT et PENDANT le traitement (visiteur non connecté, disque plein, deux analyses à la fois).
 - **P1-840**, **P1-841**, **P1-842**, **P2-843**, **P1-844**, **P1-845** : voir les items. Chaque défaut reproduit d'abord sur un vrai
   serveur (uvicorn) ou un vrai disque plein (`mount -t tmpfs -o size=30M` : root disponible dans la session).
-- Tests : 25 ajoutés (3 fichiers). TESTS_FINAUX
+- Tests : 25 ajoutés (3 fichiers). Suite locale complète (Python 3.12 + RapidOCR, deux moitiés) : 5 261 passés, 62 ignorés, 1 échec (ordre des attributs HTML du champ vidéo,
+  attendu par `test_agent_match_new_desktop_file`), corrigé dans les gabarits, test inchangé ; 339 tests des pages concernées relancés : 0 échec.
+  CI GitHub VERTE sur `agent/p1-845` avant l’avance de main (CI ~13–15 min par branche).
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : fin de capture
   YouTube dans la file de P1-845 (et sa mémoire sous 512 Mo), envoi vidéo interrompu (réseau mobile) sans reprise, quota de disque par compte.
