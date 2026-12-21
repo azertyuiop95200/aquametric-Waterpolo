@@ -19,11 +19,14 @@ def _stat(words, aliases=None):
     text = _norm_name(words)
     for team in sorted((a for a in (aliases or {}) if len(a) > 2), key=len, reverse=True):
         text = re.sub(rf'(?<!\w){re.escape(team)}(?!\w)', ' ', text)
-    key = re.sub('_+', '_', _FILLERS.sub('', _norm(re.sub(r"[-–—_:.'’\s]+", ' ', text)))).strip('_')
+    key = _norm(re.sub(r"[-–—_:.'’\s]+", ' ', text))
+    key = _PLAYING_TIME.sub(r'\1minutes\2', key)  # P1-977 : « temps » est aussi un mot de « quart-temps », retiré plus bas
+    key = re.sub('_+', '_', _FILLERS.sub('', key)).strip('_')
     found = _column(key) if key else ''
-    return found if found in {*STATS, GOALS_SHOTS} - {'minutes'} else ''
+    return found if found in {*STATS, GOALS_SHOTS} else ''
 
 
+_PLAYING_TIME = re.compile(r'(^|_)(?:temps_de_jeu|temps_joues?|tps_de_jeu|tps_jeu|temps_jeu|minutes_jouees|playing_time|time_played|minutes_played)(_|$)')
 _QUARTER = re.compile(r'(?:^|_)(?:(?:q|qt|p|t|quart|periode|quart_temps)_?([1-6])|([1-4])(?:er|ere|e|eme|nd|rd|st|th)?_(?:quart_temps|quart|periode|qt|q))(?=_|$)')
 _HALF = re.compile(r'(?:^|_)(?:(?:mt|mi_temps|half)_?([12])|([12])(?:er|re|ere|e|eme|nd|nde|st)?_(?:mt|mi_temps|half))(?=_|$)')
 _FRACTIONS = [(re.compile(r'passes?_\(?(?:reussies|ok|r|bonnes)/(?:tentees|total|totales|t|passes)\)?'), ('passes_reussies', 'passes_tot')),
@@ -187,6 +190,13 @@ def _find(text):
     return None
 
 
+def playing_time(label, text, aliases=None):
+    """P1-977 : vrai si la feuille sans statistique en colonne est dite « Temps de jeu » (nom ou titre) : temps de jeu seul, non lu (une feuille de totaux
+    porte au moins une statistique comptée) ; sert à dire comment l'écrire au lieu de « la feuille ne dit pas de quelle statistique il s'agit »."""
+    found = _find(text)
+    return bool(found) and _named(label, found[0][:found[2]], aliases)[0] == 'minutes'
+
+
 def unnamed(text):
     """En-têtes « Q1 », …, « Total » d'une feuille par joueuse qui portent des nombres sans dire lesquels ; [] sinon."""
     found = _find(text)
@@ -209,9 +219,18 @@ def _named(label, above, aliases):
 def missing_quarters(label, text, aliases=None):
     """Quarts absents (« Q1 ; Q2 ; Q3 » sans « Total ») d'une feuille dont la statistique est dite ; [] sinon."""
     found = _find(text)
-    if not found or not found[3] or found[4] is not None or not _named(label, found[0][:found[2]], aliases)[0]:
+    if not found or not found[3] or found[4] is not None or _named(label, found[0][:found[2]], aliases)[0] in ('', 'minutes'):
         return []
     return [] if min(found[3]) < 0 else sorted({1, 2, 3, 4} - set(found[3]))
+
+
+def unreadable(label, text, aliases=None):
+    """P1-977 : statistique dite et quarts complets (ou « Total »), mais une case n'est pas un nombre (« x », « 7h ») : la feuille n'est pas lue ;
+    vrai pour le dire (avant : « la feuille ne dit pas de quelle statistique il s'agit », faux)."""
+    found = _find(text)
+    if not found or _named(label, found[0][:found[2]], aliases)[0] in ('', 'minutes') or found[4] is None and not _whole(found[3]):
+        return False
+    return convert(label, text, aliases) is None
 
 
 def convert(label, text, aliases=None):
@@ -223,7 +242,7 @@ def convert(label, text, aliases=None):
         return None
     table, delimiter, i, periods, total = found
     stat, place = _named(label, table[:i], aliases)
-    if not stat or total is None and not _whole(periods):
+    if not stat or stat == 'minutes' or total is None and not _whole(periods):  # temps de jeu seul : jamais une feuille de totaux (dit par l'effectif)
         return None
     def sides_in(words):
         return {side for a, side in (aliases or {}).items() if len(a) > 2 and re.search(rf'(?<!\w){re.escape(a)}(?!\w)', _norm_name(words))}
@@ -309,13 +328,19 @@ def split(label, text, aliases=None):
     if len({s for _, s in starts}) < 2:
         found = convert(label, text, aliases)
         return [(label, *found)] if found else []
-    out = []
+    out, skipped = [], []
     for (i, stat), (end, _next) in zip(starts, starts[1:] + [(len(table), '')]):
+        if stat == 'minutes':  # P1-977 : temps de jeu seul, jamais une feuille de totaux : dit, les autres tableaux lus
+            skipped.append(f"{label} : tableau « {next(c for c in table[i] if c)[:40]} » : temps de jeu par quart-temps seul, non lu — l'écrire en colonnes "
+                           "« Temps de jeu Q1 » … « Temps de jeu Q4 » (additionnées) ou « Temps de jeu » dans la feuille des statistiques")
+            continue
         name = f"{label} › {LABELS.get(stat, 'Buts/Tirs')}"
         found = convert(name, _write(table[i:end], delimiter), aliases)
         if not found:
             return []  # un des tableaux n'est pas lisible ainsi : rien n'est choisi
         out.append((name if stat not in [s for _, s in starts[:starts.index((i, stat))]] else f'{name} {i + 1}', *found))
+    if out and skipped:
+        out[0] = (out[0][0], out[0][1], out[0][2] + skipped)
     return out
 
 

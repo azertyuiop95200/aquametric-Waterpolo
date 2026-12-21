@@ -52,7 +52,7 @@ def unpack(files, aliases=None, said=None, time_kind=None):
     """Classeur à plusieurs onglets SANS onglet d'actions datées -> un fichier par onglet lisible ; les onglets annexes sont dits. Tout autre fichier : inchangé."""
     from analytics.app_bridge import _decode
     from analytics.player_file import names_in_columns, player_in_name
-    from analytics.quarter_columns import missing_quarters, split, tidy  # P0-969
+    from analytics.quarter_columns import missing_quarters, split, tidy, unreadable  # P0-969
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     out = []
 
@@ -63,6 +63,8 @@ def unpack(files, aliases=None, said=None, time_kind=None):
         if not found and said is not None and missing_quarters(label, text, aliases):
             said.append(f"{label} : nombres par quart-temps non lus : quart {', '.join(map(str, missing_quarters(label, text, aliases)))} absent et aucune colonne "
                         "« Total » — ajouter la colonne du quart (vide si non noté) ou « Total »")
+        elif not found and said is not None and unreadable(label, text, aliases):
+            said.append(f"{label} : nombres par quart-temps non lus : une case n'est ni un nombre ni un temps (7, 7,5 ou 7:30) — la corriger ou la laisser vide")
         return found
     for name, raw in files:
         if not isinstance(raw, (bytes, bytearray)) or not is_workbook(raw):
