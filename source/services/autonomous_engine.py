@@ -938,6 +938,12 @@ def disproved_spike_pairs(rows: list[dict], items: list[tuple[str, dict, float]]
             if low >= max(2, 2 * high) and low + high >= len(between) - max(1, len(between) // 10):
                 pairs.append((i, j, end, low))
                 used.add(j)
+            elif between == [before[k]]:
+                # P2-992 : « 0-2, 1-2, 0-2, 1-2 » : une seule lecture contraire ne départage pas (règle « truth gate v7 » :
+                # la fenêtre reste à vérifier) ; elle renvoie au but suivant pour qu'il ne soit pas compté deux fois
+                # (instant négatif = fenêtre gardée, liée au candidat ``j``).
+                pairs.append((i, j, -float(second2), 1))
+                used.add(j)
             break
     return pairs
 
@@ -947,13 +953,33 @@ def spike_note(second: float, count: int) -> str:
             "a été écartée.")
 
 
+def same_goal_note(second: float) -> str:
+    return (f" Même changement de score que le but proposé à {_sec(second)} (une seule lecture contraire entre les deux) : "
+            "un seul but au plus, à ne pas compter deux fois.")
+
+
+def apply_spike_pairs(candidates: list, pairs: list, *, get, put) -> list:
+    """Applique ``disproved_spike_pairs`` : pic démenti retiré (trace gardée dans le candidat suivant), ou fenêtre gardée
+    et liée au but suivant (P2-992, instant négatif). ``get``/``put`` : lire / remplacer (preuves, résumé) d'un candidat."""
+    drop = set()
+    for i, j, second, count in pairs:
+        if second < 0:
+            ev, summary = get(candidates[i])
+            put(candidates, i, dict(ev, same_score_change_as_second=round(-second, 2)), summary + same_goal_note(-second))
+        else:
+            ev, summary = get(candidates[j])
+            put(candidates, j, dict(ev, earlier_disproved_reading={"second": round(second, 2), "disproved_by": count}),
+                summary + spike_note(second, count))
+            drop.add(i)
+    return [c for n, c in enumerate(candidates) if n not in drop]
+
+
 def _drop_disproved_spike_windows(stable: list[dict], candidates: list[AutoCandidate]) -> list[AutoCandidate]:
+    def put(items, n, evidence, summary):
+        items[n].evidence, items[n].summary = evidence, summary
+
     pairs = disproved_spike_pairs(stable, [(c.event_type, c.evidence, c.second) for c in candidates])
-    for _i, j, second, count in pairs:
-        candidates[j].evidence["earlier_disproved_reading"] = {"second": round(second, 2), "disproved_by": count}
-        candidates[j].summary += spike_note(second, count)
-    drop = {i for i, *_ in pairs}
-    return [c for i, c in enumerate(candidates) if i not in drop]
+    return apply_spike_pairs(candidates, pairs, get=lambda c: (c.evidence, c.summary), put=put)
 
 
 def infer_candidates(observations: list[dict], interesting_moments: list[dict], *,
