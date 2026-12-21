@@ -250,7 +250,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   dit dans les points à vérifier ; une suite 1, 2, 3… est un numéro de ligne. `journal_layout.counted`. Tests du passage : `tests/test_notes_and_match_time_p1_938.py`.
 - [x] **P2-936 NOTES DE TÉLÉPHONE** « Q1 7:30 Granville 5 But », « 5 Ana : 3 buts, 5 tirs » : fichier refusé. `analytics/free_text.py` (appelé par `flatten_unread`, .txt / .csv / .tsv) :
   journal ou totaux ; une ligne de journal non comprise est refusée et listée à son numéro ; un total dont une ligne n'est pas comprise : rien n'est lu.
-  RESTE : ligne « Mi-temps 5-3 » au milieu de totaux (tout refusé), « 5 Ana : 3/5 », texte collé dans une cellule Excel.
+  Messages WhatsApp recopiés, « (passe de 7) », tableau aligné avec des espaces : lus ; « Score final 4-2 » au milieu de totaux : listé, non lu.
+  RESTE : « 5 Ana : 3/5 », « 1-0 Granville 5 » (but sans le mot), « Buts : Ana 3, Léa 2 ».
 - [x] **P2-937 TOTAUX D'ÉQUIPES PAR MI-TEMPS** : somme des deux, score par quart dit inconnu ; « 3-2 puis 5-4 » sans total (cumulé ou non ?) : non lu. `team_periods._halves_as_quarters`.
 - [x] **P1-938 / P1-942 ACTION ANNULÉE COMPTÉE** (passage 438, entrées 1/2) « But » avec la note « annulé » / « refusé », ou une colonne « Statut : Annulé », « Validé : non »,
   « Annulé : x » : le but comptait, sans un mot (ou colonne « non lue »). Ligne refusée et listée. Une colonne « Validé » entière à « non » n'écarte rien.

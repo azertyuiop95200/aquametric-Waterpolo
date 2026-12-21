@@ -12,6 +12,10 @@ _PERIOD = re.compile(r"(?:(?:q|p|qt|quart(?:[- ]temps)?|p[ée]riode)\s?\.?\s?([1
 _CAP = re.compile(r"(?<![\w:/.,])(?:n\s?[°ºo]\s?|#)?(\d{1,2})(?![\w:/%]|[.,]\d)", re.I)
 _BULLET = re.compile(r"^\s*(?:[-–—•*·▪●>]+\s+)?")
 _DATE = re.compile(r"\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?")
+# Messagerie recopiée : « [20/12/2026 18:03] Marie: », « 20/12/2026 18:03 - Marie: »
+_CHAT = re.compile(r"^\u200e?\[?\d{1,2}[/.]\d{1,2}[/.]\d{2,4},?(?: à)? \d{1,2}:\d{2}(?::\d{2})?\]?(?: -)? [^:]{1,40}: ")
+_ASSIST = re.compile(r"[\s,;(–-]+(?:sur\s+)?(?:passe(?:\s+d[ée]cisive)?|passeuse|assist)\s*(?:de|du|par|:)?\s*(?:n\s?[°ºo]\s?|#)?(\d{1,2})\s*\)?$", re.I)
+_SCORE_LINE = re.compile(r"(?:score|r[ée]sultat|final|mi[- ]?temps|fin d[eu]|q[1-4]\b)[^\d]*(?:[1-4]\b[^\d]*)?\d{1,2}\s*[-–à]\s*\d{1,2}", re.I)
 _NAME = re.compile(r"[A-ZÀ-ÖØ-Þ][\w'’.-]*(?: [A-ZÀ-ÖØ-Þ][\w'’.-]*){0,2}")
 # Mots qui changent le sens de l'action : jamais pris pour un nom de joueuse.
 _NOT_A_NAME = re.compile(r"\b(?:annul|refus|non|pas|sans|faux|fausse|presque|manqu|rat[ée]|invalid|contest|hors|erreur|aucun|no|not|avec|sur|apr[èe]s|avant)", re.I)
@@ -74,6 +78,9 @@ def _journal(lines, aliases):
     rows, period, team, good, started = [], '', '', 0, False
     from analytics.team_layout import side
     for line in lines:
+        written = sum(1 for r in rows if r)
+        if written >= 25 and 2 * good < written:
+            return None  # un texte, pas un journal
         rest = _BULLET.sub('', line).strip()
         if not rest:
             rows.append([])
@@ -94,21 +101,24 @@ def _journal(lines, aliases):
         clocks = _CLOCK.findall(rest)
         clock = f'{int(clocks[0][0])}:{clocks[0][1]}' if len(clocks) == 1 and int(clocks[0][1]) < 60 else ''
         rest = _CLOCK.sub(' ', rest) if clock else rest
-        rest, named = _team_out(' '.join(rest.split()), aliases)
+        rest = ' '.join(rest.split())
+        given = _ASSIST.search(rest)
+        helper = given.group(1) if given and _CAP.search(rest[:given.start()]) else ''  # « But 5 passe 7 » ; « Passe 7 » seule reste une action
+        rest, named = _team_out(rest[:given.start()] if helper else rest, aliases)
         caps = _CAP.findall(rest)
         cap = caps[0] if len(caps) == 1 else ''
         action, name = _split_name(' '.join(_CAP.sub(' ', rest).split())) if len(caps) <= 1 else ('', '')
         if action and (cap or name or named or team):
             good, started = good + 1, True
-            rows.append([own, clock, named or team, cap, name, action])
+            rows.append([own, clock, named or team, cap, name, action, helper])
         elif not started and not caps and not clocks:
             rows.append([])  # titre au-dessus des notes
         else:
-            rows.append([own, clock, named or team, '', '', line.strip()])  # refusée et listée par l'import
+            rows.append([own, clock, named or team, '', '', line.strip(), ''])  # refusée et listée par l'import
     body = [r for r in rows if r]
     if good < 2 or good < 0.6 * len(body):
         return None
-    return _table(['Quart', 'Temps', 'Équipe', 'Bonnet', 'Nom', 'Action'], rows)
+    return _table(['Quart', 'Temps', 'Équipe', 'Bonnet', 'Nom', 'Action', 'Passeuse'], rows)
 
 
 def _stats(text):
@@ -128,7 +138,7 @@ def _totals(lines, aliases):
     """Une ligne par joueuse : toutes doivent être comprises (un total amputé d'une joueuse serait faux)."""
     from analytics.box_score import LABELS
     from analytics.team_layout import side
-    players, teams, team, started = [], [], '', False
+    players, teams, scores, team, started = [], [], [], '', False
     for line in lines:
         rest = _BULLET.sub('', line).strip()
         title = rest.strip(' :-–=*')
@@ -136,6 +146,9 @@ def _totals(lines, aliases):
             continue
         if side(title, aliases) and len(title) > 1:
             team, started = title, True
+            continue
+        if _SCORE_LINE.match(title):
+            scores.append(title)
             continue
         m = _PLAYER.fullmatch(rest)
         found = _stats(m.group(3)) if m else None
@@ -156,10 +169,13 @@ def _totals(lines, aliases):
         return None
     if any(t for t, *_ in players) and not all(t for t, *_ in players):
         return None
+    if scores and not (players and players[0][0]):
+        return None  # sans équipe écrite, une ligne de score ne peut pas être listée à part
     cols = [s for s in LABELS if any(s in f for *_, f in players + teams)]
     if players:
         rows = [[t, c, n] + [f.get(s, '') for s in cols] for t, c, n, f in players]
         rows += [[t, '', 'Total'] + [f.get(s, '') for s in cols] for t, f in teams]
+        rows += [[f'{s[:40]} (score non lu)', '', '-'] + [''] * len(cols) for s in scores]  # refusée et listée par l'import
         return _table(['Équipe', 'Bonnet', 'Nom'] + [LABELS[s] for s in cols], rows)
     return _table(['Équipe'] + [LABELS[s] for s in cols], [[t] + [f.get(s, '') for s in cols] for t, f in teams])
 
@@ -177,9 +193,17 @@ def convert(text, aliases=None):
     from analytics.app_bridge import COLS, _header_map
     from analytics.box_score import is_box_score
     lines = str(text or '').lstrip('\ufeff').replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    if sum(bool(_CHAT.match(ln)) for ln in lines) >= 2:
+        lines = [_CHAT.sub('', ln) for ln in lines]
+        text = '\n'.join(lines)
+    while lines and not lines[-1].strip():
+        lines.pop()
     full = [ln for ln in lines if ln.strip()]
     if not 2 <= len(full) <= 600 or any('\t' in ln or ';' in ln or len(ln) > 160 for ln in full) or is_box_score(text):
         return None
     if any(len(set(_header_map([c for c in ln.split(',') if c.strip()]).values()) & set(COLS)) >= 2 for ln in full[:12] if ',' in ln):
         return None  # un vrai tableau à virgules
+    cells = [re.split(r'\s{2,}', ln.strip()) for ln in full]
+    if len(cells[0]) >= 3 and all(len(c) == len(cells[0]) for c in cells):  # tableau aligné avec des espaces
+        return _table(cells[0], [c for ln in lines[lines.index(full[0]) + 1:] for c in [re.split(r'\s{2,}', ln.strip()) if ln.strip() else []]])
     return _totals(lines, aliases) or _journal(lines, aliases)

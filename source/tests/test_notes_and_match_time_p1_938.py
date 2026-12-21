@@ -177,3 +177,13 @@ def test_cap_colour_as_team_and_half_instead_of_quarter():
     both = _merge('Quart;Chrono;Équipe;Couleur;Bonnet;Action\n1;7:00;Granville;Blanc;5;But\n')
     assert len(both[0]) == 1 and not both[1]
     assert 'mi-temps ne dit pas le quart' in _merge('Mi-temps;Chrono;Équipe;Bonnet;Action\n1;7:00;Granville;5;But\n')[1][0]
+
+
+def test_more_phone_notes():
+    chat = '[20/12/2026 18:03] Marie: Q1 7:30 but Granville 5 (passe de 7)\n[20/12/2026 18:05] Marie: Q1 6:30 but Cherbourg 4\n[20/12/2026 18:07] Marie: Q2 5:30 passe 7 Granville\n'
+    flat = free_text.convert(chat, ALIASES).split('\n')
+    assert flat[1] == '1;7:30;Granville;5;but;7' and flat[2] == '1;6:30;Cherbourg;4;but;'
+    assert flat[3].endswith('Q2 5:30 passe 7 Granville;')  # passe sans issue : refusée et listée, jamais comptée comme une passe décisive
+    scored = free_text.convert('Mi-temps 5-3\nGranville\n5 Ana : 3 buts\n7 Léa : 1 but\nCherbourg\n4 Eva : 2 buts\nScore final 4-2\n', ALIASES)
+    assert 'Granville;5;Ana;3' in scored and 'Score final 4-2 (score non lu)' in scored
+    assert free_text.convert('Équipe   Bonnet  Buts\nGranville   5   3\nCherbourg   4   2\n', ALIASES) == 'Équipe;Bonnet;Buts\nGranville;5;3\nCherbourg;4;2\n'
