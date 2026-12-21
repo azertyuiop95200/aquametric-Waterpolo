@@ -12,6 +12,7 @@ erreur explicite, jamais un match tronqué présenté comme complet.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from services.browser_capture_media import ffprobe_video
 
-from services.media import encoder_threads
+from services.media import encoder_threads, small_server
 
 MAX_PARTS = 12
 DURATION_TOLERANCE_S = 2.0
@@ -175,6 +176,9 @@ def _reencode(inputs: list[str], video_chains: list[str], audio_chains: list[str
     """Concatène les segments normalisés. Avec ``audio_chains`` (une par segment vidéo), la piste son est
     gardée (détection des sifflets) ; si ce réencodage échoue, nouvel essai sans le son."""
     n = len(video_chains)
+    if small_server():
+        return any(_reencode_one_by_one(inputs, video_chains, sound, target, timeout)
+                   for sound in ([audio_chains, None] if audio_chains else [None]))
     if audio_chains:
         graph = ";".join(video_chains + audio_chains) + ";" + "".join(f"[s{i}v][s{i}a]" for i in range(n)) + \
             f"concat=n={n}:v=1:a=1[v][a]"
@@ -186,6 +190,35 @@ def _reencode(inputs: list[str], video_chains: list[str], audio_chains: list[str
     return _run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y", *inputs, "-filter_complex", graph,
                  "-map", "[v]", "-c:v", "libx264", *encoder_threads(), "-preset", "veryfast", "-crf", "23", "-movflags", "+faststart",
                  str(target)], timeout)
+
+
+def _reencode_one_by_one(inputs: list[str], video_chains: list[str], audio_chains: list[str] | None, target: Path,
+                         timeout: float) -> bool:
+    """P1-832 : même résultat que le graphe unique, un segment à la fois, puis jonction par copie de l'image.
+
+    Le graphe unique garde un décodeur ouvert par partie : 8 parties 1080p = 504 Mo pour ffmpeg seul (295 pour 2),
+    au-delà de l'hébergement gratuit (512 Mo, application comprise). Ici la mémoire ne dépend plus du nombre de
+    parties. Son intermédiaire non compressé : aucun silence d'amorce AAC ajouté à chaque jonction."""
+    ffmpeg = _ffmpeg()
+    light = ["-filter_complex_threads", "1", "-threads", "1"]  # avant -i : fils du décodeur
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        lines = []
+        for k, chain in enumerate(video_chains):
+            index = int(re.match(r"\[(\d+):", chain).group(1))
+            graph = ";".join([chain, *([audio_chains[k]] if audio_chains else [])]).replace(f"[{index}:", "[0:")
+            piece = Path(tmp) / f"s{k:03d}.mkv"
+            sound = ["-map", f"[s{k}a]", "-c:a", "pcm_s16le"] if audio_chains else []
+            if not _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *light, "-i", inputs[2 * index + 1],
+                         "-filter_complex", graph, "-map", f"[s{k}v]", *sound, "-c:v", "libx264", *encoder_threads(),
+                         "-preset", "veryfast", "-crf", "23", str(piece)], timeout):
+                return False
+            lines.append(f"file '{piece.name}'\n")
+        listing = Path(tmp) / "segments.txt"
+        listing.write_text("".join(lines), encoding="utf-8")
+        # async : un segment dont le son finit avant l'image est complété par du silence (comme le filtre concat).
+        sound = ["-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-c:a", "aac", "-b:a", "128k"] if audio_chains else []
+        return _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+                     "-map", "0:v:0", "-c:v", "copy", *sound, "-movflags", "+faststart", str(target)], timeout)
 
 
 def _target_size(metas: list[dict]) -> tuple[int, int]:
