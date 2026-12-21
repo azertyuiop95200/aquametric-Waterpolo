@@ -208,7 +208,6 @@
     <p class="evidence-note">Les nouvelles données apparaissent automatiquement. Une vidéo en cours de lecture ne sera pas interrompue.</p>
   </section>
   <script src="/static/report-progress.js" defer></script>
-  <script src="/static/upload-size-check.js" defer></script>
   {% elif capture_progress.stale %}
   <section class="report-card status-warn"><h2>Traitement interrompu</h2><p>La dernière consolidation n’a pas terminé. Les données déjà enregistrées restent consultables ; tu peux relancer les extraits si la capture est encore disponible.</p></section>
   {% endif %}
@@ -381,4 +380,6 @@
   {% endif %}
   </details>
 </div>
+<script src="/static/upload-size-check.js" defer></script>
+<script src="/static/resumable-upload.js" defer></script>
 {% endblock %}

@@ -159,6 +159,7 @@ def install_security(app):
     from scorer_routes import router as scorer_router
     from premium_ingest_routes import router as premium_ingest_router
     from premium_status_routes import router as premium_status_router
+    from resumable_upload_routes import router as resumable_upload_router  # P1-846
     from premium_product_routes import router as premium_product_router, premium_match_brief
     from premium_national_routes import router as premium_national_router
     from player_metrics_routes import router as player_metrics_router
@@ -171,6 +172,7 @@ def install_security(app):
     app.include_router(player_metrics_router)
     app.include_router(video_session_router)
     app.include_router(premium_ingest_router)
+    app.include_router(resumable_upload_router)
     app.include_router(premium_status_router)
     app.include_router(premium_national_router)
     app.include_router(rapid_analysis_router)

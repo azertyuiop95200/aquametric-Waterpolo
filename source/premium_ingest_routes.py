@@ -13,6 +13,7 @@ from db import SessionLocal, get_db
 from models import Club, Match, ScoutingTeam, Team, User
 from services.analysis_product import run_product_analysis
 from services.deep_analysis_sequences import materialize_deep_sequence_pack
+from services import resumable_upload
 from services.video import is_http_url, youtube_embed
 
 router = APIRouter()
@@ -101,16 +102,26 @@ def _resolve_team(db: Session, user: User, team_id: int | None, team_name: str, 
     return team
 
 
+def video_format_message(suffix: str) -> str:
+    return (f"Format vidéo non accepté : « {suffix or 'sans extension'} » — formats acceptés : "
+            + ", ".join(sorted(ALLOWED_VIDEO_EXTENSIONS)))
+
+
 def _save_upload(file: UploadFile, user_id: int, team_id: int):
     original = Path(file.filename or "video").name
     suffix = Path(original).suffix.lower()
     if suffix not in ALLOWED_VIDEO_EXTENSIONS:
-        raise HTTPException(status_code=400, detail=(f"Format vidéo non accepté : « {suffix or 'sans extension'} » — formats acceptés : "
-                                    + ", ".join(sorted(ALLOWED_VIDEO_EXTENSIONS))))
+        raise HTTPException(status_code=400, detail=video_format_message(suffix))
     if file.content_type and not (file.content_type.startswith("video/") or file.content_type == "application/octet-stream"):
         raise HTTPException(status_code=400, detail="Le fichier importé n'est pas reconnu comme une vidéo.")
     safe = f"u{user_id}_t{team_id}_{uuid.uuid4().hex}{suffix}"
     target = UPLOAD_DIR / safe
+    if isinstance(file, resumable_upload.ReceivedFile):  # P1-846 : déjà sur le disque, déplacé sans recopie
+        try:
+            file.move_to(target)
+        except resumable_upload.UploadProblem as problem:
+            raise HTTPException(status_code=problem.status, detail=problem.message)
+        return safe
     total = 0
     try:
         with target.open("wb") as out:
@@ -133,7 +144,8 @@ def _save_upload(file: UploadFile, user_id: int, team_id: int):
     return safe
 
 
-def _video_uploads(video_file) -> list:
+def _video_uploads(video_file, user_id: int = 0, envois=()) -> list:
+    """Fichiers vidéo du formulaire, plus ceux déjà reçus par morceaux (P1-846 : ``video_envois``)."""
     uploads = [f for f in (video_file or []) if f is not None and (f.filename or "")]
     from match_stats_routes import STATS_FILE_EXTENSIONS
     stats = [Path(f.filename).name for f in uploads if Path(f.filename).suffix.lower() in STATS_FILE_EXTENSIONS]
@@ -141,9 +153,26 @@ def _video_uploads(video_file) -> list:
         raise HTTPException(status_code=400, detail=f"{', '.join(stats[:3])} : fichier de statistiques, pas une vidéo. "
                                                     "Importe-le avec « Importer un fichier de stats » de la page "
                                                     "résultat du match.")
+    try:
+        uploads += resumable_upload.received_files(UPLOAD_DIR, user_id, envois)
+    except resumable_upload.UploadProblem as problem:
+        raise HTTPException(status_code=problem.status, detail=problem.message)
     if len(uploads) > MAX_VIDEO_PARTS:
         raise HTTPException(status_code=400, detail=f"Trop de fichiers vidéo (max {MAX_VIDEO_PARTS} parties).")
     return uploads
+
+
+def _undo_stored(uploads: list, stored: list) -> None:
+    """Import refusé : copies effacées ; un fichier envoyé par morceaux est remis de côté (P1-846)."""
+    for upload, name in zip(uploads, stored):
+        target = UPLOAD_DIR / name
+        if isinstance(upload, resumable_upload.ReceivedFile) and target.is_file():
+            try:
+                upload.put_back(target)
+                continue
+            except OSError:
+                pass
+        target.unlink(missing_ok=True)
 
 
 def _store_uploads(uploads: list, user_id: int, team_id: int):
@@ -152,7 +181,7 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
     if len(uploads) == 1:
         stored = _save_upload(uploads[0], user_id, team_id)
         if audio_only(UPLOAD_DIR / stored):  # P3-412 : fichier son seul → refus clair avant de créer le match
-            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+            _undo_stored(uploads, [stored])
             raise HTTPException(status_code=400, detail=audio_only_message([Path(uploads[0].filename or "fichier").name]))
         return stored, []
     # Plusieurs parties du même match : l'ordre de sélection d'un navigateur n'est pas fiable,
@@ -165,19 +194,16 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
         for upload in uploads:
             parts.append((_save_upload(upload, user_id, team_id), Path(upload.filename or "video").name))
     except Exception:
-        for stored, _ in parts:
-            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+        _undo_stored(uploads, [stored for stored, _ in parts])
         raise
     sound = [name for stored, name in parts if audio_only(UPLOAD_DIR / stored)]
     if sound:  # P3-412 : une partie « son seul » faisait échouer l'assemblage en tâche de fond, match déjà créé
-        for stored, _ in parts:
-            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+        _undo_stored(uploads, [stored for stored, _ in parts])
         raise HTTPException(status_code=400, detail=audio_only_message(sound))
     from services.video_parts import duplicate_message, duplicate_parts
     found = duplicate_parts([(UPLOAD_DIR / stored, name) for stored, name in parts])
     if found:  # P1-295 : même fichier sélectionné deux fois → durée et actions doublées
-        for stored, _ in parts:
-            (UPLOAD_DIR / stored).unlink(missing_ok=True)
+        _undo_stored(uploads, [stored for stored, _ in parts])
         raise HTTPException(status_code=400, detail=duplicate_message(found))
     return "", parts
 
@@ -209,6 +235,7 @@ def append_match_video(
     background_tasks: BackgroundTasks,
     request: Request,
     video_file: list[UploadFile] | None = File(None),
+    video_envois: list[str] = Form([]),
     position: str = Form("fin"),
     db: Session = Depends(get_db),
 ):
@@ -229,7 +256,7 @@ def append_match_video(
         raise HTTPException(status_code=409, detail="Ce match n’a pas encore de vidéo importée : utilise « Importer la vidéo ».")
     if workflow_active(db, match.id):
         raise HTTPException(status_code=409, detail="Une analyse vidéo est déjà en cours pour ce match.")
-    uploads = _video_uploads(video_file)
+    uploads = _video_uploads(video_file, user.id, video_envois)
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo à ajouter.")
     current = len((read_manifest(UPLOAD_DIR / Path(match.video_path).name) or {}).get("parts") or []) or 1
@@ -248,8 +275,7 @@ def append_match_video(
         for upload in uploads:
             stored.append((_save_upload(upload, user.id, match.team_id), Path(upload.filename or "video").name))
     except Exception:
-        for name, _ in stored:
-            (UPLOAD_DIR / name).unlink(missing_ok=True)
+        _undo_stored(uploads, [name for name, _ in stored])
         raise
     from services.video_parts import duplicate_message, duplicate_of_manifest, duplicate_parts
     current_video = UPLOAD_DIR / Path(match.video_path).name
@@ -257,8 +283,7 @@ def append_match_video(
     found = duplicate_parts([(current_video, "la vidéo déjà importée")] + new_files)
     found += duplicate_of_manifest(read_manifest(current_video), new_files)
     if found:  # P1-295 : partie déjà importée ou sélectionnée deux fois → durée et actions doublées
-        for name, _ in stored:
-            (UPLOAD_DIR / name).unlink(missing_ok=True)
+        _undo_stored(uploads, [name for name, _ in stored])
         raise HTTPException(status_code=400, detail=duplicate_message(found))
     from video_action_routes import workflow_start_guard
     try:  # P1-351 : double envoi = parties ajoutées une seule fois, pas d'assemblage concurrent
@@ -305,6 +330,7 @@ def premium_create_match(
     match_date: str = Form(""),
     video_url: str = Form(""),
     video_file: list[UploadFile] | None = File(None),
+    video_envois: list[str] = Form([]),
     files: list[UploadFile] | None = File(None),
     duree_periode: str = Form(""),
     longueur_terrain: str = Form(""),
@@ -360,7 +386,7 @@ def premium_create_match(
         stats_settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain))
                           if (v or "").strip()}
 
-    uploads = _video_uploads(video_file)
+    uploads = _video_uploads(video_file, user.id, video_envois)
     video_source = "none"; video_path = ""; parts = []
     if uploads:
         video_path, parts = _store_uploads(uploads, user.id, team.id)
@@ -444,6 +470,7 @@ def replace_unreadable_match_video(
     background_tasks: BackgroundTasks,
     request: Request,
     video_file: list[UploadFile] | None = File(None),
+    video_envois: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """P1-359 : remplace le fichier vidéo importé d'un match quand il est ILLISIBLE (aucune image décodable).
@@ -466,7 +493,7 @@ def replace_unreadable_match_video(
             "La vidéo importée de ce match est lisible : elle n’est pas remplacée (les instants codés et analysés s’y "
             "rapportent). Pour compléter le match, utilise « Ajouter des parties » ; pour un autre match, crée une "
             "nouvelle analyse."))
-    uploads = _video_uploads(video_file)
+    uploads = _video_uploads(video_file, user.id, video_envois)
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)
@@ -505,6 +532,7 @@ def attach_match_video(
     background_tasks: BackgroundTasks,
     request: Request,
     video_file: list[UploadFile] | None = File(None),
+    video_envois: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Ajoute le(s) fichier(s) vidéo d'un match enregistré par lien (YouTube) ou sans vidéo.
@@ -519,7 +547,7 @@ def attach_match_video(
         raise HTTPException(status_code=409, detail="Ce match a déjà une vidéo importée : utilise « Lancer / relancer l’analyse ».")
     if workflow_active(db, match.id):
         raise HTTPException(status_code=409, detail="Une analyse vidéo est déjà en cours pour ce match.")
-    uploads = _video_uploads(video_file)
+    uploads = _video_uploads(video_file, user.id, video_envois)
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)

@@ -50,7 +50,7 @@ Ordre d'enregistrement des routes (FastAPI : la PREMIÈRE route qui correspond g
 | Étape | Fichier |
 |---|---|
 | Formulaire nouvelle analyse | `templates/match_new.html`, `static/analysis-input-mobile.js` |
-| Import fichier vidéo | `premium_ingest_routes.py` (`premium_create_match`, `_save_upload`) |
+| Import fichier vidéo | `premium_ingest_routes.py` (`premium_create_match`, `_save_upload`) ; envoi par morceaux `static/resumable-upload.js` → `resumable_upload_routes.py` (champ `video_envois`) |
 | Lien YouTube | `analysis_input_routes_v3.py` → `/matches/{id}/analysis/browser-capture` (partage d'onglet, `capture_turbo_routes_v16.py` + bases v5/v13…) |
 | Analyse vidéo fichier | `video_action_routes.upload_analysis_background` → `services/complete_analysis_runner.py` + `services/deep_analysis_sequences.py` ; actions IA `services/video_action_runner.py` (fournisseur Gemini optionnel) |
 | Rapport principal | `analysis_result_clean_v2.py` + `templates/analysis_result_clean_v2.html` (+ `analysis_all_measurements.html`, `analysis_scoreboard_evidence.html`) ; snapshot `services/analysis_product.py` |
@@ -207,8 +207,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
-- [ ] **P1-846 — EN COURS 2026-12-21 06:55 UTC (passage 427)** Envoi d'une vidéo interrompu (réseau mobile) = tout à recommencer ; aucune progression.
-- [ ] **P1-847 — EN COURS 2026-12-21 06:55 UTC (passage 427)** Fin de capture YouTube hors de la file d'attente P1-845.
+- [x] **P1-847** (passage 427, entrée 3) Fin de capture YouTube (vérification des images, découpe des extraits) hors de la file de P1-845 : elle
+  pouvait tourner en même temps qu'une analyse de fichier sur 512 Mo. `services/capture_report_progress.in_analysis_slot` : même file, un tour par
+  tâche ; l'attente est écrite dans l'état de la capture, la page dit « En attente : … » et une attente de plus de 10 min ne passe plus pour un
+  « Traitement interrompu ». Le rapport initial reste publié tout de suite. Actions IA (fournisseur distant) volontairement hors file.
+  `tests/test_capture_in_analysis_queue_p1_847.py` (3).
+- [x] **P1-846** (passage 427, entrées 1/2) VIDÉO DE PLUSIEURS Go ENVOYÉE EN UNE SEULE REQUÊTE : une coupure du réseau à 95 % faisait tout recommencer, et
+  la page n'affichait aucune progression. Maintenant (vidéos ≥ 20 Mo au total, formulaires « Nouvelle analyse », importer / remplacer / ajouter des
+  parties) : morceaux de 4 Mo (`static/resumable-upload.js`, `resumable_upload_routes.py` : `POST /api/envois`, `PUT /api/envois/{clé}?offset=`,
+  `services/resumable_upload.py`), pourcentage et temps restant, reprise automatique à l'octet près, aussi après rechargement de la page, session
+  expirée ou redémarrage du serveur (24 h, même disque). Le formulaire envoie ensuite `video_envois` à la place des fichiers ; le fichier est DÉPLACÉ
+  (une seule copie sur le disque au lieu de deux). Import refusé (partie en double) : fichiers gardés, pas à renvoyer. Sans JavaScript et sous 20 Mo :
+  inchangé. RESTE : le formulaire Tracking 3D envoie encore en une requête. `tests/test_resumable_upload_p1_846.py` (14, dont un vrai navigateur).
+  Trouvé au passage : le contrôle de taille de P2-843 n'était chargé sur la page résultat QUE pendant une analyse, quand ses formulaires sont cachés ; corrigé.
 - [x] **P1-845** (passage 426, entrées 1/2, serveur) AUCUNE LIMITE au nombre d'analyses vidéo simultanées : deux matchs importés à peu de
   temps d'écart (même compte ou non) tournaient ensemble ; sur 512 Mo, serveur tué et toutes les analyses perdues. `services/analysis_slots.py` :
   file d'attente premier arrivé, premier servi, commune à l'analyse d'un fichier, à l'assemblage, au suivi vidéo et au Tracking 3D (1 à la fois sur un
