@@ -49,3 +49,14 @@ def test_json_existant():
     raw = (Path(fi.__file__).parent / "data" / "ffn_gwp_cnm_145313867.json").read_text(encoding="utf-8")
     s, _ = fi.parse(raw, "json")
     assert len(s["evenements"]) == 56 and json.dumps(s)
+
+
+def test_texte_noms_courts_donnes():
+    txt = "GRANVILLE WATERPOLO - CERCLE DES NAGEURS DE MARSEILLE\n1ère période\n07:38 GRANVILLE WATERPOLO n°11 Clara DOROBANTU Exclusion\n" \
+          "07:35 CERCLE DES NAGEURS DE MARSEILLE n°5 Erica HARDY But\n"
+    s, _ = fi.parse(txt, "", {"A": "Granville", "B": "CNM"})
+    s = fi.orient(s, "Granville", "CNM")
+    assert [e["equipe"] for e in s["evenements"]] == ["A", "B"] and s["score_final"] == {"A": 0, "B": 1}
+    s2, _ = fi.parse(txt, "", {"A": "CNM", "B": "Granville"})
+    s2 = fi.orient(s2, "CNM", "Granville")
+    assert [e["equipe"] for e in s2["evenements"]] == ["B", "A"]

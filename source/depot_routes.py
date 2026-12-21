@@ -73,7 +73,7 @@ def _fetch(url: str) -> tuple[str, str]:
         raise ValueError("Le lien doit commencer par http:// ou https://")
     try:
         r = httpx.get(u, follow_redirects=True, timeout=25,
-                      headers={"User-Agent": "AquaMetric (analyse de match, lecture d'une feuille demandée par l'utilisatrice)"})
+                      headers={"User-Agent": "Mozilla/5.0 AquaMetric (lecture d'une feuille demandee par l'utilisatrice)"})
     except httpx.HTTPError as e:
         raise ValueError(f"Lien injoignable : {e}") from None
     body = r.text

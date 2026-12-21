@@ -179,13 +179,16 @@ def from_text(text, names=None):
         return from_wps_summary(text, names)
     per, evs, warn = 1, [], []
     lines = [l for l in text.splitlines() if l.strip()]
-    if not names.get("A"):                           # « Équipe A – Équipe B » / « A vs B » dans les premières lignes
+    given = dict(names)
+    names = {}
+    if True:                                         # « Équipe A – Équipe B » / « A vs B » dans les premières lignes
         for l in lines[:15]:
             m = re.match(r"\s*(.+?)\s+(?:-|–|vs\.?|contre)\s+(.+?)\s*$", l, re.I)
             if m and not _LINE_CLOCK.search(l) and len(m.group(1)) > 2 and len(m.group(2)) > 2 \
                     and not re.search(r"\d+\s*$", m.group(1)):
                 names = {"A": m.group(1).strip(), "B": m.group(2).strip()}
                 break
+    names = names or given
     for l in lines:
         p = _plain(l)
         mp = _PER.search(p)
@@ -205,10 +208,11 @@ def from_text(text, names=None):
                   "jaune", "rouge", "ejection", "5m", "concede", "concédé", "provoqué", "définitive", "temporaire"):
             name = re.sub(rf"(?i)\b{re.escape(w)}\b", " ", name)
         team = None
-        for T in ("A", "B"):
-            if names.get(T) and _plain(names[T]) in p:
-                team = T
-                name = re.sub(re.escape(names[T]), " ", name, flags=re.I)
+        for nm in (names, given):
+            for T in ("A", "B"):
+                if team is None and nm.get(T) and re.search(rf"\b{re.escape(_plain(nm[T]))}\b", p):
+                    team = T if nm is names or names is given else (_team_of(nm[T], names) or T)
+                    name = re.sub(re.escape(nm[T]), " ", name, flags=re.I)
         name = " ".join(w for w in name.split() if re.search(r"[A-Za-zÀ-ÿ]", w) and w not in ("-", "–"))
         evs.append(_ev(per, sec, False, team or "?", num, name, typ))
     if not evs:
