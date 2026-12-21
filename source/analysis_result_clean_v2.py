@@ -388,6 +388,16 @@ def _media_preparing(match_id: int) -> bool:
         return False
 
 
+def _disk_note(match, sequences) -> str:
+    """P1-844 : séquences sans extrait ni image d'une vidéo importée ALORS QUE le disque des extraits est plein."""
+    if not (match.video_source == "upload" and match.video_path) or not any(
+            not s.get("clip_id") and not s.get("screenshot_ids") for s in sequences or []):
+        return ""
+    from analysis_product_routes import EVIDENCE_DIR
+    from services.upload_guard import low_disk_note
+    return low_disk_note(EVIDENCE_DIR)
+
+
 def _video_unreadable(match, snapshot: dict) -> bool:
     """P1-359 : dernière analyse de la vidéo importée en échec « fichier illisible » → proposer de remplacer le fichier."""
     from services.analysis_failure import UNREADABLE_VIDEO_FR
@@ -443,6 +453,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "youtube_next_capture": next_capture_step(youtube_parts),
             "unsaved_coding_notice": __import__("match_stats_routes").unsaved_coding_notice(db, match),  # P2-525
             "local_mode": __import__("os").getenv("AQUAMETRIC_LOCAL", "0") == "1",
+            "disk_note": _disk_note(match, sequences),  # P1-844
             "max_upload_mb": __import__("premium_ingest_routes").MAX_UPLOAD_MB,  # P2-843
         },
     )

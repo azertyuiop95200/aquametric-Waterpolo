@@ -47,7 +47,13 @@ def _run(cmd: list[str], timeout: float) -> bool:
     try:
         subprocess.run(cmd, capture_output=True, timeout=timeout, check=True)
         return True
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+    except subprocess.CalledProcessError as exc:
+        from services.upload_guard import DISK_FULL_MESSAGE, ffmpeg_disk_full
+        if ffmpeg_disk_full(exc.stderr):  # P1-844 : disait « Assemblage incomplet : 0,0 s obtenues »
+            Path(cmd[-1]).unlink(missing_ok=True)
+            raise VideoPartsError(DISK_FULL_MESSAGE) from None
+        return False
+    except (subprocess.TimeoutExpired, OSError):
         return False
 
 
