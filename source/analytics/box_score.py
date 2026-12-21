@@ -386,10 +386,15 @@ NOT_NOTED_WORDS = {'none', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'non
                    'nc', 'n_c', 'nr', 'n_r', 'non_communique', 'dns', 'abs', 'absent', 'absente', 'n_a'}
 
 
+_MARK_SYMBOLS = re.compile(r'[✓✔✗✘×☑☒✅❌](?:\s*[✓✔✗✘×☑☒✅❌]){0,39}')
+
+
 def _empty_cell(value):
     """Case sans valeur écrite (tiret, « DNP », « ? », « n.c. »…) : non renseignée, jamais 0."""
     # P1-821 : « NaN », « <NA> », « #N/D »… ; « nan » minuscule dans une statistique reste refusé et signalé (P1-286).
     text = str(value or '').strip()
+    if _MARK_SYMBOLS.fullmatch(text):
+        return False  # P1-982 : « ✓✓ » effacé par la translittération : lu comme case vide, les buts perdus sans un mot
     return bool(_PLACEHOLDER_CELL.fullmatch(text)) or (is_missing_cell(text) and text != 'nan') or _norm(text) in EMPTY_CELLS or _norm(text) in NOT_NOTED_WORDS
 
 
