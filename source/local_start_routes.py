@@ -788,14 +788,12 @@ et sert à entraîner la détection. Commencer par les tirs arrêtés, puis les 
     return HTMLResponse(html)
 
 
-@router.get("/analyser/match/{match_id}/rapport-complet", response_class=HTMLResponse)
-def match_full_report(match_id: int, request: Request, db: Session = Depends(get_db)):
-    """R82 : rapport complet (moteur statistique `analytics`) alimenté automatiquement par l'analyse vidéo."""
+def _full_report_html(db, m, offline=False) -> str:
+    """R82 / R114 : rapport complet (moteur statistique `analytics`) alimenté automatiquement par l'analyse vidéo.
+    offline=True : version à télécharger (fichier autonome, sans liens vers le logiciel)."""
     from analytics.cli import generate_report
-    user = local_user(request, db)
-    m = _match_or_404(db, user, match_id)
     text, rows = _coding_for_match(db, m)
-    n_feuille = sum(1 for r in rows if r.get("note") == "feuille")
+    n_feuille = sum(1 for r in rows if str(r.get("note") or "").startswith("feuille"))
     banner = (f"Rapport alimenté automatiquement par l'analyse vidéo des quart-temps ({len(rows)} actions codées, "
               f"dont {n_feuille} de la feuille de match officielle). Buts, exclusions et penalties viennent de la feuille ; "
               "passes, tirs, pertes, arrêts et contres de la vidéo (candidats vérifiés en partie).")
@@ -813,17 +811,27 @@ def match_full_report(match_id: int, request: Request, db: Session = Depends(get
                 noms[T][str(p["numero"])] = p["nom"]
     except Exception:  # noqa: BLE001
         pass
+    meta = {"noms_joueuses": noms}
+    if not offline:
+        meta.update(verifier=f"/analyser/match/{m.id}/verifier", reconstitution_3d=f"/analyser/match/{m.id}/reconstitution-3d",
+                    telecharger=f"/analyser/match/{m.id}/rapport.html", enregistrer=f"/analyser/match/{m.id}/enregistrer-rapport")
     try:
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name), title=m.title or "Rapport de match",
                                        banner=banner, tracking=tracking if tracking and tracking.get("frames") else None,
-                                       fiabilite=fiab, meta={"verifier": f"/analyser/match/{m.id}/verifier", "noms_joueuses": noms,
-                                             "reconstitution_3d": f"/analyser/match/{m.id}/reconstitution-3d"})
+                                       fiabilite=fiab, meta=meta)
     except Exception as exc:  # noqa: BLE001  (le suivi ne doit pas empêcher le rapport)
         html, errors = generate_report(text, team_names=(m.team_a_name, m.team_b_name),
                                        title=m.title or "Rapport de match", banner=banner + f" (suivi non branché : {exc})")
     if errors:
         html = html.replace("</body>", "<!-- lignes refusées : " + str(len(errors)) + " -->" + "</body>")
-    return HTMLResponse(html)
+    return html
+
+
+@router.get("/analyser/match/{match_id}/rapport-complet", response_class=HTMLResponse)
+def match_full_report(match_id: int, request: Request, db: Session = Depends(get_db)):
+    user = local_user(request, db)
+    m = _match_or_404(db, user, match_id)
+    return HTMLResponse(_full_report_html(db, m))
 
 
 def _quarter_jobs(db, m):
@@ -1140,6 +1148,10 @@ def ensure_export(db, m, jobs, quarters, data, force=False) -> dict:
             request=None, app_name="AquaMetric", web_demo_mode=False, match=m, data=md, export=True, folder=True,
             color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
         mc.mkdir(parents=True, exist_ok=True)
+        try:      # R114 : le dossier du match reçoit le rapport complet ; l'ancien rapport n'est plus proposé
+            page = _full_report_html(db, m, offline=True)
+        except Exception:  # noqa: BLE001
+            pass
         (mc / "rapport.html").write_text(page, encoding="utf-8")
     rows.append({"dossier": "Match_complet",
                  "etat": "fait" if (mc / "rapport.html").exists() else "après les 4 quarts",
@@ -1235,49 +1247,34 @@ def _jobs_quarters(db, m):
 
 @router.get("/analyser/match/{match_id}/rapport.html")
 def match_report_download(match_id: int, request: Request, db: Session = Depends(get_db)):
-    """Rapport du match en un fichier HTML autonome (s'ouvre partout, s'imprime en PDF)."""
+    """R114 : le téléchargement donne le rapport complet (un fichier HTML autonome, s'ouvre partout, s'imprime en PDF)."""
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
-    data = match_data(db, m)
-    import base64                                     # cartes intégrées : le fichier se suffit à lui-même
-    for key, name in (("img_equipes", "cartes_equipes.png"), ("img_joueuses", "cartes_joueuses.png")):
-        f = chain_dir(m) / name
-        data[key] = base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
-    resp = _render(request, "local_match_report.html", match=m, data=data, export=True,
-                   color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS)
     safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
-    resp.headers["Content-Disposition"] = f'attachment; filename="rapport_{safe}.html"'
-    return resp
+    return HTMLResponse(_full_report_html(db, m, offline=True),
+                        headers={"Content-Disposition": f'attachment; filename="rapport_complet_{safe}.html"'})
 
 
 @router.post("/analyser/match/{match_id}/enregistrer-rapport")
 def match_report_save(match_id: int, request: Request, db: Session = Depends(get_db)):
-    """R51 : la fenêtre du logiciel ne permet pas toujours de télécharger : le rapport complet (HTML autonome)
-    et les tableaux CSV sont écrits directement dans le dossier Téléchargements de l'ordinateur."""
-    import base64
+    """R51 / R114 : la fenêtre du logiciel ne permet pas toujours de télécharger : le rapport complet (HTML autonome)
+    et le codage du match (CSV) sont écrits directement dans le dossier Téléchargements de l'ordinateur."""
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
-    data = match_data(db, m)
-    for key, name in (("img_equipes", "cartes_equipes.png"), ("img_joueuses", "cartes_joueuses.png")):
-        f = chain_dir(m) / name
-        data[key] = base64.b64encode(f.read_bytes()).decode() if f.exists() else ""
-    page = _render(request, "local_match_report.html", match=m, data=data, export=True,
-                   color_labels=tracking.COLOR_LABELS, ball_labels=tracking.BALL_LABELS).body
     safe = re.sub(r"[^A-Za-z0-9_-]+", "_", m.title)[:60] or "match"
     dl = Path.home() / "Downloads"
     if not dl.exists():
         dl = Path.home()
-    out = dl / f"rapport_{safe}.html"
-    out.write_bytes(page)
+    out = dl / f"rapport_complet_{safe}.html"
+    out.write_text(_full_report_html(db, m, offline=True), encoding="utf-8")
     files = [str(out)]
-    for kind in ("joueuses", "chronologie"):
-        try:
-            r = match_csv(match_id, kind, request, db)
-            f = dl / f"{kind}_{safe}.csv"
-            f.write_bytes(r.body)
-            files.append(str(f))
-        except Exception:  # noqa: BLE001
-            pass
+    try:
+        text, _rows = _coding_for_match(db, m)
+        f = dl / f"codage_{safe}.csv"
+        f.write_text(text, encoding="utf-8-sig")
+        files.append(str(f))
+    except Exception:  # noqa: BLE001
+        pass
     return {"ok": True, "fichiers": files}
 
 

@@ -58,14 +58,11 @@
   {% endif %}
   {% if not export %}
   <div class="dl">
-    <a href="/analyser/match/{{ match.id }}/rapport-complet" style="font-weight:700">Rapport complet (12 familles statistiques)</a> ·
-    <a href="/analyser/match/{{ match.id }}/codage.csv">Codage du match (CSV)</a> · <a href="/analyser/match/{{ match.id }}/verifier">Vérifier les stats</a> ·
-    <a href="/analyser/match/{{ match.id }}/rapport.html">Télécharger le rapport du match</a>
-    <a href="#" onclick="fetch('/analyser/match/{{ match.id }}/enregistrer-rapport',{method:'POST'}).then(r=>r.json()).then(j=>alert('Enregistré dans :\n'+j.fichiers.join('\n'))).catch(e=>alert('Échec : '+e));return false;">Enregistrer dans Téléchargements</a>
-    <a class="sec" href="javascript:window.print()">Imprimer / PDF</a>
-    <span class="muted" style="align-self:center;font-size:13px">Données :
-      <a href="/analyser/match/{{ match.id }}/joueuses.csv">joueuses</a> ·
-      <a href="/analyser/match/{{ match.id }}/chronologie.csv">chronologie</a> ·
+    <a href="/analyser/match/{{ match.id }}/rapport-complet" style="font-weight:700">Ouvrir le rapport complet</a> ·
+    <a href="/analyser/match/{{ match.id }}/rapport.html">Télécharger le rapport complet</a>
+    <a href="#" onclick="fetch('/analyser/match/{{ match.id }}/enregistrer-rapport',{method:'POST'}).then(r=>r.json()).then(j=>alert('Enregistré dans :\n'+j.fichiers.join('\n'))).catch(e=>alert('Échec : '+e));return false;">Enregistrer le rapport complet dans Téléchargements</a>
+    <span class="muted" style="align-self:center;font-size:13px">
+      <a href="/analyser/match/{{ match.id }}/verifier">Vérifier les stats</a> · Données : <a href="/analyser/match/{{ match.id }}/codage.csv">codage du match (CSV)</a> ·
       <a href="/analyser/match/{{ match.id }}/donnees.json">brutes</a></span>
   </div>
   {% endif %}
