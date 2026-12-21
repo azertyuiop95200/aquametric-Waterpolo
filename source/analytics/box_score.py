@@ -197,6 +197,35 @@ for _k, _v in {'passes_totales': 'passes_tot', 'total_passes': 'passes_tot', 'pa
     SYNONYMS.setdefault(_k, _v)
 
 
+# P1-896 : en-têtes français de club, avant « colonnes non lues » (statistique perdue). « Zone plus » = supériorité numérique
+# (FFN : « un bon travail en zone plus (4/8) »). Restent non lus : « contre-fautes » et « balles coulées » (une PARTIE des
+# pertes), « ballons récupérés », « BP », « tirs ratés », « engagements » seul (gagnés ou disputés ?).
+for _what in ('buts', 'tirs'):
+    for _k in ('zone_plus', 'zone_+', 'en_zone_plus', 'en_zone_+', 'homme_en_plus', 'en_homme_en_plus', 'sup_num',
+               'superiorite_numerique', 'en_superiorite', 'en_superiorite_numerique'):
+        SYNONYMS.setdefault(f'{_what}_{_k}', f'{_what}_sup')
+    for _k in ('5m', '5_m', 'a_5m', 'a_5_m', 'sur_penalty', 'penaltys', 'penalties'):
+        SYNONYMS.setdefault(f'{_what}_{_k}', f'{_what}_pen')
+    for _k in ('en_contre_attaque', 'en_ca', 'contre_attaques'):
+        SYNONYMS.setdefault(f'{_what}_{_k}', f'{_what}_ca')
+for _k, _v in {'penalties_marques': 'buts_pen', 'penaltys_marques': 'buts_pen', 'penalty_marques': 'buts_pen',
+               'penalties_tires': 'tirs_pen', 'penaltys_tires': 'tirs_pen', 'penalty_tires': 'tirs_pen',
+               'pdb': 'pertes', 'int': 'interceptions', 'passes_d': 'passes_dec', 'passe_d': 'passes_dec',
+               'p_dec': 'passes_dec', 'passes_de': 'passes_dec', 'passe_decisive': 'passes_dec',
+               'expulsions': 'exclusions', 'expulsion': 'exclusions', 'expulsions_temporaires': 'exclusions',
+               'excl_prov': 'excl_provoquees', 'exclusions_prov': 'excl_provoquees', 'excl_provoquees': 'excl_provoquees',
+               'exclusion_provoquee': 'excl_provoquees', 'expulsions_provoquees': 'excl_provoquees',
+               'penalty_provoques': 'penalties_obtenus', 'parades': 'arrets', 'parade': 'arrets',
+               'engagements_gagnes': 'sprints', 'engagement_gagne': 'sprints'}.items():
+    SYNONYMS.setdefault(_k, _v)
+for _k in ('zone_+', 'zone_plus', 'superiorite', 'homme_en_plus'):  # colonne combinée ANNONCÉE comme « buts/tirs » seulement
+    for _s in ('_(buts/tirs)', '_buts/tirs', '_(b/t)', '_b/t'):
+        SYNONYMS.setdefault(_k + _s, '_sit_sup')
+for _k in ('exclusions', 'exclusion', 'excl', 'expulsions'):  # durée écrite dans l'en-tête : 20 s, 18 s depuis juillet 2025
+    for _s in ('20s', '20_s', '18s', '18_s', '20"', '18"', "20''", "18''", '20', '18'):
+        SYNONYMS.setdefault(f'{_k}_{_s}', 'exclusions')
+
+
 for _k in ('+/', '+_/', 'plus/minus', 'plus_minus', 'plus/moins', 'plusminus', 'plus_/_minus', 'plus_/_moins'):
     SYNONYMS.setdefault(_k, 'plus_moins')
 _SIGNED_CELL = re.compile(r'^([+\-−–]?)\s*(\d{1,3})$')
@@ -284,7 +313,12 @@ _WA_EXCLUSION_PREFIX = '_excl_'
 _WA_SITUATIONS = {'x': 'sup', 'ps': 'pen', 'ca': 'ca'}
 _WA_SITUATION_PREFIX = '_sit_'
 _SITUATION_NAMES = {'sup': 'supériorité', 'pen': 'penalty', 'ca': 'contre-attaque'}
-_UNREAD_HINTS = {'ex': 'exclusion définitive S/N, pas le total des exclusions', 'rb': 'rebonds'}
+_UNREAD_HINTS = {'ex': 'exclusion définitive S/N, pas le total des exclusions', 'rb': 'rebonds',
+                 'pd': 'passes décisives ou penalties obtenus ? écrire le mot entier'}
+# P1-896 : « PD » = « penalties drawn » sur une feuille World Aquatics, « passes décisives » sur une feuille française. Avant,
+# les passes décisives d'une feuille « Buts ; Tirs ; PD » étaient comptées comme des penalties obtenus, sans rien signaler.
+_FRENCH_STAT_KEYS = {'buts', 'but', 'tirs', 'tir', 'arrets', 'pertes', 'contres', 'fautes', 'joueuse', 'bonnet', 'equipe'}
+_WA_STAT_KEYS = {'ed', 'ef', 'pf', 'sv', 'st', 'to', 'bl', 'as', 'goals', 'shots', 'g', 'sh', 'ps', 'cp', 'fp'}
 
 
 def _wa_fouls(raw_cols, header):
@@ -348,6 +382,8 @@ def _box_header(raw_cols):
         for i, k in enumerate(keys):
             if header[i] == 'joueur' and k not in _CAP_KEYS:
                 header[i] = 'nom' if 'nom' not in header else ''
+    if 'pd' in keys and 'passes_dec' not in header and _FRENCH_STAT_KEYS & set(keys) and not _WA_STAT_KEYS & set(keys):
+        header[keys.index('pd')] = 'pd'  # P1-896 : non lue, avec la question
     if _PASSES_AMBIGUOUS in header and ({'passes_reussies', 'passes_dec'} & set(header)) and 'passes_tot' not in header:
         header = ['passes_tot' if h == _PASSES_AMBIGUOUS else h for h in header]  # P2-503 : levée d'ambiguïté
     return header
