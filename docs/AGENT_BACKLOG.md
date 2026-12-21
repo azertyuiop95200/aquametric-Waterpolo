@@ -65,6 +65,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [~] **P0-886 LE TRAVAIL FAIT SUR `main` N'ARRIVE PROBABLEMENT PAS À L'UTILISATRICE — décision humaine** (passage 431) D'après le document de projet Claude
+  « 08_tracking_aquametric_README » (3/12/2026), le site utilisé est `aquametric-ultimate-guest.onrender.com`, construit depuis la branche
+  **`feature/elite-performance-2026`**, et le logiciel du PC vient de `auto-calib-local` (puis `match-complet`, active le 21/12). P1-530 surveille un AUTRE service
+  (`aquametric-polo-coach`). Mesuré le 21/12 : `main` a 1 724 commits absents de `feature/elite-performance-2026` (dernier commit 3/12), qui en a 497 absents de
+  `main` ; 1 575 / 287 avec `match-complet`. **À décider par un humain** : (a) déployer `main` sur le site utilisé, après y avoir fusionné ce qui manque (PR
+  #104/#105 : fiches joueuses), ou (b) dire à l'agent sur quelle branche travailler. L'agent ne change ni Render ni la branche déployée (règle).
+  PISTE pour l'agent, sans déploiement : préparer sur une branche `agent/…` la fusion de `feature/elite-performance-2026` dans `main`, testée, SANS la pousser sur main.
+
+
 - [x] **P0-857** (passage 428, entrée 3) LIEN YOUTUBE : PRESQUE AUCUN BUT REPÉRÉ. `priority_analysis_routes` remplaçait les 240 lectures du tableau
   demandées après la capture par **10** pour tout le match (réglage de latence d'avant « rapport d'abord », caché dans une enveloppe : invisible en
   lisant V16). Enveloppe retirée ; le rapport initial sort toujours tout de suite, ce travail passe par la file (P1-847), borné à 180 s. Relecture
@@ -1751,7 +1760,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ratée / vers une autre joueuse / plus tard ignorée. `tests/test_analytics_assist_same_second_p1_214.py` (4 tests, 2
   échouent sans le correctif).
 
-- [ ] **P1-530 SITE EN LIGNE FIGÉ DEPUIS 3 MOIS — action humaine Render** (passage 307) Le contrôle « Verify live
+- [ ] **P1-530 SITE EN LIGNE FIGÉ DEPUIS 3 MOIS — action humaine Render** (voir d'abord P0-886 : ce n'est peut-être plus le site utilisé) (passage 307) Le contrôle « Verify live
   AquaMetric V12.2 Render » (`live-render.yml`) lit `https://aquametric-polo-coach.onrender.com/health` : le site sert
   `git_commit` = **bb1b3ce** (« Persist truthful V16 report publication latency », 15/09/2026), **1 328 commits derrière
   main** (bc6b14f, 16/12). Dernier succès du contrôle : 04/09/2026. Aucune correction des ~300 passages de l'agent
@@ -14386,3 +14395,4 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   avec le moteur du site : seuls les 5 échecs d'environnement connus (Tesseract / polices), identiques sur l'ancienne version.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES, aucune vraie diffusion mesurée ; en ligne : bloqué
   par P1-530).
+- Découverte en fin de passage : **P0-886** (branche déployée ≠ `main`), utilisatrice prévenue par notification.
