@@ -1516,7 +1516,7 @@ def _box_score(db: Session, match_id: int) -> MatchBoxScore | None:
 
 def _split_box_scores(sources: list, aliases=None) -> tuple[list, list]:
     """Sépare les journaux d'événements des feuilles de totaux par joueuse (détectées à l'en-tête)."""
-    from analytics import player_file
+    from analytics import journal_layout, player_file
     from analytics.app_bridge import _decode
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     events, boxes = [], []
@@ -1542,6 +1542,10 @@ def _split_box_scores(sources: list, aliases=None) -> tuple[list, list]:
             continue
         text = _decode(raw)
         text = player_file.as_box(name, text, aliases) or text  # P1-925 : « 5 Ana.csv »
+        grid = journal_layout.marks_to_actions(text)
+        if grid:  # P1-931 : grille d'actions cochées, sans temps
+            events.append((name, grid.encode("utf-8")))
+            continue
         (boxes if box_score.is_box_score(text) else events).append((name, text if box_score.is_box_score(text) else raw))
     return events, boxes
 
@@ -1981,14 +1985,18 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                         "corriger sa colonne équipe ou écrire le nom des équipes.")
     # P0-926 : journaux d'actions sans aucune colonne de temps (et rien d'autre) : actions comptées, jamais datées.
     untimed = None
-    if sources and not box_files and not swap_names and not declared_periods and not (coding and coding.event_count):
+    if sources and not swap_names and not declared_periods and not (coding and coding.event_count):
         from analytics import untimed_journal
-        untimed = untimed_journal.read(sources, aliases, file_team)
+        # P1-929 : à côté d'une feuille par joueuse ou d'un tableau d'équipes, lus chacun à leur façon puis réunis.
+        beside = [(n, raw) for n, raw in sources if _read_team_sheet_source(raw, aliases) is not None]
+        untimed = untimed_journal.read([s for s in sources if s not in beside], aliases, file_team) if len(beside) < len(sources) else None
         if untimed and not untimed["actions"]:
             raise HTTPException(400, detail=("Aucune action lisible dans le(s) fichier(s). " + " · ".join(untimed["erreurs"][:5]))[:1500])
         if untimed:
-            untimed_label, sources = " + ".join(n for n, _ in sources)[:90], []
-            box_files = [(untimed_label, untimed["joueuses"])] if untimed["joueuses"] else []
+            untimed_label, sources = " + ".join(n for n, _ in sources if (n, _) not in beside)[:90], beside
+            if box_files:
+                untimed["equipes"] = None  # la feuille de totaux de l'utilisateur donne déjà les buts
+            box_files += [(untimed_label, untimed["joueuses"])] if untimed["joueuses"] else []
     unknown = [n for n in swap_names if n not in {name for name, _ in sources}]
     if unknown:
         raise HTTPException(400, detail="Inversion A / B demandée pour un fichier absent de l'import : "
@@ -2082,7 +2090,14 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     raise HTTPException(400, detail=why[:1500])
             team_sheet_label, sources = label, []
     if untimed:
-        team_sheet, team_sheet_label = untimed["equipes"], untimed_label
+        if team_sheet is not None and untimed["equipes"]:
+            joined, why = team_sheet_mod.merge([(team_sheet_label, team_sheet), (untimed_label, untimed["equipes"])])
+            if joined is None:  # scores différents : le tableau écrit par l'utilisateur est gardé, l'écart est dit
+                box_period_hints.append(f"score du tableau {team_sheet_label} ({team_sheet_mod.score(team_sheet)}) différent des buts du journal "
+                                        f"{untimed_label} ({team_sheet_mod.score(untimed['equipes'])}) : tableau gardé, à vérifier.")
+            team_sheet = joined or team_sheet
+        elif team_sheet is None:
+            team_sheet, team_sheet_label = untimed["equipes"], untimed_label
         box_period_errors += untimed["erreurs"]
         box_period_hints += [f"{untimed_label} : {n}." for n in untimed["notes"]]
         if team_sheet is None and not box_files:

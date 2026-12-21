@@ -229,7 +229,7 @@ for _k in ('exclusions', 'exclusion', 'excl', 'expulsions'):  # durée écrite d
 # P1-902 : autres en-têtes français de club non lus (sonde de 80 en-têtes). « Fautes », « Engagements », « Exclusions subies »,
 # « Penalties » seuls, « BP », « BE », tirs ratés / arrêtés / contrés restent non lus (sens incertain ou partie d'un total).
 for _v, _words in {
-        'joueur': ('maillot', 'num_bonnet', 'bonnets'), 'equipe': ('camp', 'nom_equipe', "nom_de_l'equipe"),
+        'joueur': ('maillot', 'num_bonnet', 'bonnets', 'buteuse', 'buteur', 'buteuses', 'buteurs', 'marqueuse', 'marqueur'), 'equipe': ('camp', 'nom_equipe', "nom_de_l'equipe"),
         'passes_dec': ('pde',), 'arrets': ('arrets_gb', 'arrets_gk', 'arrets_de_la_gardienne', 'arrets_du_gardien'),
         'interceptions': ('interc', 'inter', 'ballons_interceptes', 'ballons_voles', 'balles_volees', 'balles_interceptees'),
         'pertes': ('pertes_de_balles', 'pertes_balle', 'pertes_balles', 'pertes_de_ballon', 'pertes_de_ballons'),

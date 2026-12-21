@@ -176,8 +176,99 @@ def action_columns(text, time_kind=None):
     return _csv(table, delimiter)
 
 
+_SCORERS = {'buteuse', 'buteuses', 'buteur', 'buteurs', 'scorer', 'goal_scorer', 'goalscorer', 'marqueuse', 'marqueur', 'marcatore', 'marcatrice', 'goleadora',
+            'goleador', 'torschutze', 'torschutzin'}
+
+
+def scorers(text, time_kind=None):
+    """P1-928 : liste de buts (« Quart ; Chrono ; Équipe ; Buteuse ») sans colonne d'action : chaque ligne qui nomme une buteuse est un but.
+    Avant : « colonnes obligatoires absentes : type »."""
+    from analytics.app_bridge import _canon_header, _header_map
+    from analytics.box_score import STATS, _column
+    table, delimiter = _table(text)
+    for i, row in enumerate((table or [])[:12]):
+        names = [c for c in row if c.strip()]
+        who = next((j for j, c in enumerate(row) if _canon_header(c) in _SCORERS), None)
+        if len(names) < 2 or who is None:
+            continue
+        if {'type', 'issue'} & set(_header_map(names, time_kind).values()) or any(_column(c) in STATS and _column(c) != 'minutes' for c in names):
+            return text  # une action est écrite, ou des nombres de buts par joueuse
+        width = max(len(r) for r in table)
+        for n, r in enumerate(table):
+            if n >= i and any(c.strip() for c in r):
+                table[n] = r + [''] * (width - len(r)) + ['type' if n == i or r == row else 'but' if who < len(r) and r[who].strip() else '']
+        return _csv(table, delimiter)
+    return text
+
+
+_QUARTER_CLOCK = re.compile(r"((?:q|p|qt|quart|p[ée]riode|period|quarter)\s*\.?\s*[1-6]|[1-6]\s*(?:e|er|[èe]re|[èe]me|st|nd|rd|th)?(?:\s*(?:quart(?:-temps)?|qt|p[ée]riode|quarter|period))?)"
+                            r"\s*[-–/|,: ]\s*(\d{1,2}[:'’]\d{2})", re.I)
+
+
+def split_period_clock(text):
+    """P1-930 : quart et chrono dans la MÊME case (« Q1 7:30 », « 1 - 7:30 », « 2e quart 5:00 ») -> deux colonnes. Toutes les cases de la colonne doivent
+    s'écrire ainsi. Un en-tête qui ne dit pas le sens du temps devient « Temps » (sens à déclarer, jamais deviné)."""
+    from analytics.app_bridge import _canon_header, _header_map, AMBIGUOUS_TIME_HEADERS
+    table, delimiter = _table(text)
+    for i, row in enumerate((table or [])[:12]):
+        names = [c for c in row if c.strip()]
+        if len(names) < 3 or len(set(names)) < len(names):
+            continue
+        body = [r for r in table[i + 1:] if len([c for c in r if c.strip()]) > 1]
+        for j, name in enumerate(row):
+            cells = [r[j].strip() for r in body if j < len(r) and r[j].strip()]
+            found = [_QUARTER_CLOCK.fullmatch(c) for c in cells]
+            if not cells or not all(found):
+                continue
+            kinds = _header_map(names)
+            if 'periode' in [k for c, k in kinds.items() if c != name] or not {'type', 'equipe'} & set(kinds.values()):
+                return text
+            timed = kinds.get(name) in ('chrono', '_ecoule', 'video_s') or _canon_header(name) in AMBIGUOUS_TIME_HEADERS
+            width = max(len(r) for r in table)
+            for n, r in enumerate(table):
+                m = _QUARTER_CLOCK.fullmatch(r[j].strip()) if n > i and j < len(r) else None
+                if n == i or m:
+                    r = r + [''] * (width - len(r))
+                    r[j] = (name if timed else 'Temps') if n == i else re.sub("['’]", ':', m.group(2))
+                    table[n] = r + ['periode' if n == i else re.search(r'[1-6]', m.group(1)).group()]
+            return _csv(table, delimiter)
+        break
+    return text
+
+
+def marks_to_actions(text):
+    """P1-931 : grille SANS temps, une colonne par action, des croix dans les cases (« Quart ; Équipe ; Bonnet ; But ; Tir raté ; Perte ») -> une ligne par
+    croix, colonne « Action ». None si une seule case contient autre chose (nombres = feuille de totaux)."""
+    from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, ISSUE_SYNONYMS, TYPE_SYNONYMS, _canon_header, _header_map, _known_type_word, _type_with_issue, _vocab
+    from analytics.events import TYPES
+    table, delimiter = _table(text)
+    for i, row in enumerate((table or [])[:12]):
+        names = [c for c in row if c.strip()]
+        kinds = _header_map(names) if len(names) >= 3 and len(set(names)) == len(names) else {}
+        if not {'joueur', 'nom', 'equipe'} & set(kinds.values()):
+            continue
+        if {'type', 'chrono', '_ecoule', 'video_s'} & set(kinds.values()) or {_canon_header(c) for c in names} & AMBIGUOUS_TIME_HEADERS:
+            return None
+
+        def action(name):
+            kind, _issue, _sit = _type_with_issue(name, '', '')
+            return _vocab(kind, TYPE_SYNONYMS) in TYPES or _known_type_word(_vocab(name, TYPE_SYNONYMS)) or _vocab(name, ISSUE_SYNONYMS) == 'but'
+        cols = [j for j, c in enumerate(row) if c.strip() and kinds.get(c) not in ('periode', 'equipe', 'joueur', 'nom', 'note') and action(c.strip())]
+        cells = [r[j].strip().lower() for r in table[i + 1:] for j in cols if j < len(r) and r[j].strip()]
+        if len(cols) < 2 or not cells or not set(cells) <= _MARKS - {'1'} or 'tir' in [row[j].strip().lower() for j in cols]:
+            return None  # « Tir » + « But » cochés : un tir ou deux ? jamais deviné ici
+        out = table[:i] + [['' if j in cols else c for j, c in enumerate(row)] + ['Action']]
+        for r in table[i + 1:]:
+            r = r + [''] * (len(row) - len(r))
+            marked = [row[j].strip() for j in cols if r[j].strip()]
+            rest = ['' if j in cols else c for j, c in enumerate(r)]
+            out += [rest + [word] for word in marked] or [r if len([c for c in r if c.strip()]) == 1 else []]
+        return _csv(out, delimiter)
+    return None
+
+
 def normalize(text, period_known=False, time_kind=None):
-    text = action_columns(text, time_kind)
+    text = scorers(action_columns(text, time_kind), time_kind)
     return merged_periods(text if period_known else period_lines(text, time_kind), time_kind)
 
 

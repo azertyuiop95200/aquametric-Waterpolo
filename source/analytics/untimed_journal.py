@@ -19,12 +19,16 @@ def _parts(name, raw):
     return [(name, json_to_csv(raw))] if is_json_events(raw) else workbook_parts(name, raw)
 
 
-def _clocked(label, text, counters):
+def _clocked(label, text, counters, aliases=None):
     """Texte avec une colonne « chrono » provisoire (et « periode » si rien ne la donne) -> (texte, quart connu), ou None si ce n'est pas un
     journal sans temps."""
+    from analytics import journal_layout
     from analytics.app_bridge import (AMBIGUOUS_TIME_HEADERS, ASSIST_TYPES, ISSUE_SYNONYMS, TYPE_SYNONYMS, _canon_header, _header_map,
-                                      _period_number_label, _type_with_issue, _vocab, period_from_name, sniff_delimiter)
+                                      _period_number_label, _two_team_columns, _type_with_issue, _vocab, period_from_name, sniff_delimiter)
     from analytics.player_file import player_in_name
+    text = _two_team_columns(journal_layout.scorers(str(text or '').lstrip('\ufeff')), aliases, timeless=True)
+    if journal_layout.split_period_clock(text) != text:
+        return None
     lines = str(text or '').lstrip('\ufeff').replace('\r\n', '\n').replace('\r', '\n').split('\n')
     first = next((ln for ln in lines[:12] if ln.count(sniff_delimiter(ln)) >= 1), '')
     if not first:
@@ -86,7 +90,7 @@ def _clocked(label, text, counters):
     return buf.getvalue(), known
 
 
-def with_clock(files):
+def with_clock(files, aliases=None):
     """[(nom, contenu)] -> ([(nom, texte à repère provisoire)], quarts connus) si TOUS les fichiers sont des journaux sans temps, sinon None."""
     out, counters, known = [], {}, True
     try:
@@ -95,7 +99,7 @@ def with_clock(files):
             if not parts:
                 return None
             for label, text in parts:
-                done = _clocked(label, text, counters)
+                done = _clocked(label, text, counters, aliases)
                 if done is None:
                     return None
                 out.append((label, done[0]))
@@ -145,7 +149,7 @@ def read(files, aliases=None, file_team=None):
     from analytics.app_bridge import IGNORED_PREFIX, merge_csv_files
     from analytics.stats_export import players_csv, teams_csv
     from analytics.team_sheet import TEAM_STATS
-    found = with_clock(files)
+    found = with_clock(files, aliases)
     if not found:
         return None
     sources, known = found
