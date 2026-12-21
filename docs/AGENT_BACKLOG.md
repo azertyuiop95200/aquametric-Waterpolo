@@ -993,8 +993,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - LEÇON : un test existant (`is_box_score("equipe,joueur,minutes")` faux) interdit une feuille de temps de jeu SEULE ; l'avoir autorisée cassait aussi la lecture de tableaux empilés
   (exclusions perdues, trouvé par sonde avant le test). Temps de jeu seul : dit, jamais lu.
 - Tests : 8 fichiers ajoutés, aucun test existant modifié. Suites ciblées locales (2 254 tests) vertes ; suite complète locale : seuls les échecs d'environnement connus.
-  CI GitHub VERTE sur `agent/p1-976` (a4621bb) et `agent/p1-977` (ca87b4e), poussés sur main par identifiant ; `agent/p1-981`, `agent/p1-982`, `agent/p1-983` (e57a3a7) lancées :
-  le passage suivant pousse e57a3a7 sur main si la CI de `agent/p1-983` est verte (sinon lire les `FAILED`).
+  CI GitHub VERTE sur `agent/p1-976` (a4621bb) et `agent/p1-977` (ca87b4e), puis `agent/p1-981` (d52d145), `agent/p1-982` (b293c98) et `agent/p1-983` (e57a3a7) : chacun poussé sur main par identifiant après sa CI verte.
+  Suite complète locale : 6 347 passés, 56 ignorés, 4 échecs d'environnement connus (moteur de lecture absent).
 - `agent/fusion-match-complet` (P0-887) : e57a3a7 y est fusionné sans conflit (53735cf), 99 tests ciblés verts, CI lancée.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; décision Q1.csv … Q4.csv ci-dessus ; « Tirs subis Q1 … » et « Penalties Q1 » (non lus, dits) ; même sonde de formats de
