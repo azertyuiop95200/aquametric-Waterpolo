@@ -207,6 +207,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-834** (passage 424, entrées 1/2/3, serveur réel + vidéo 1080p en 3 fichiers) TOUTE UNE PÉRIODE PERDUE : période au centre
+  du bandeau collée au score de droite par le moteur du site (« ROUEN 1 Q2ONICE », « ROUEN 1 Q21 NICE ») → ni période ni score, but de
+  Q2 manqué, et le rapport AFFIRMAIT « Période Q2 absente de la vidéo » alors qu'elle y est. (a) `scoreboard_ocr._unglue_centre` :
+  ligne entière « NOM score période [chrono] score NOM » seulement ; chrono collé au score (« 6:331 NICE ») aussi ; rien deviné
+  (« Q2ORLEANS », « IRAQ2 », « 0:453 »). (b) `autonomous_engine._unread_between` : ≥ 60 s de vidéo sans lecture entre deux périodes →
+  « jamais lue … à vérifier », plus « absente » (`unread_periods` du diagnostic). Même vidéo après : Q1/Q2/Q3 et 3 buts sur 3
+  (toujours « à vérifier »). `tests/test_glued_centre_period_p1_834.py` (15).
+- [x] **P1-833** (passage 424, Tracking 3D, hébergement à 512 Mo) Suivi d'une vidéo 1080p = 1 651 Mo avec 8 cœurs visibles : arrêt certain
+  du site. 40 images d'étalonnage gardées ensemble (lues au fil de l'eau désormais, partout), un fil par cœur de la machine
+  HÔTE avec ses images en attente (petit serveur : 1 fil, 2 images), réserve mémoire de glibc (`media.tune_allocator` au
+  démarrage), vidéo annotée en 1280. Après : ~290 Mo (340 pendant la conversion), fichiers CSV identiques octet pour octet, 70 s
+  au lieu de 52. Ordinateur local inchangé. `tests/test_tracking3d_memory_p1_833.py` (4).
+- [x] **P1-832** (passage 424, entrée 2, hébergement à 512 Mo) Assemblage de parties de formats différents : un décodeur ouvert par
+  partie, 504 Mo pour 8 parties 1080p (ffmpeg seul). Petit serveur : un segment à la fois puis copie de flux
+  (`video_parts._reencode_one_by_one`, assemblage et insertion) : 245 Mo quel que soit le nombre, même durée, même chronologie,
+  sifflets alignés. `tests/test_parts_one_by_one_p1_832.py` (4).
 - [x] **P1-831** (passage 423, entrées 1/2, hébergement gratuit à 512 Mo) MÉMOIRE JAMAIS MESURÉE : analyse d'une vidéo 1080p de
   3 min = 559 Mo (Python 301 + ffmpeg 258) → processus tué par l'hébergeur, base et vidéos de `/tmp` perdues. Images
   échantillonnées rendues au système après la lecture (`media.release_memory`), et sur un petit serveur (`media.small_server` :
@@ -14056,3 +14072,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render ; une base PostgreSQL y est maintenant possible, décision humaine : `DATABASE_URL`),
   PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de l'assemblage de parties 1080p, de
   la capture YouTube et du Tracking 3D sous 512 Mo ; tableau RapidOCR semi-transparent, 0 isolé non lu en 720p.
+
+
+### 2026-12-21 ~03:40–04:50 UTC (passage 424)
+- Audit : CI de main en cours (1114a9d) au départ, précédentes vertes. Aucun item marqué EN COURS. P1-530 (Render), PR #111
+  (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- **P1-832** assemblage, **P1-833** Tracking 3D (mémoire) ; **P1-834** trouvé en rejouant l'import de 3 fichiers 1080p différents sur un
+  vrai serveur (uvicorn, RapidOCR) : 356 Mo au plus pour le parcours entier, `/health` 0,36 s au pire.
+- Méthode : mesurer la mémoire en PSS (`Pss_Anon` de `/proc/<pid>/smaps_rollup`) sur l'arbre de processus ; RssAnon compte deux
+  fois un processus fils juste créé (faux pics). `os.cpu_count` doit être forcé à 8 pour voir ce que voit un hébergement.
+- Tests : 23 ajoutés (3 fichiers). Suite locale complète finale (Python 3.12 + RapidOCR, deux moitiés, dossiers neufs) : 5 170 passés, 62 ignorés,
+  0 échec. CI GitHub VERTE sur `agent/p1-834` -> main en avance rapide (3 correctifs poussés ensemble).
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de
+  la capture YouTube sous 512 Mo ; « NICEQ2 » en fin de bandeau sans chrono (non lu) ; tableau semi-transparent, 0 isolé en 720p.
