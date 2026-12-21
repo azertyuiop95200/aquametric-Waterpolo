@@ -14337,3 +14337,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   aucune vraie vidéo diffusée ; en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : ralenti pendant la pause (chrono
   arrêté) ; écart abandonné après un ralenti étiqueté « REPLAY » (P1-559) ; ralenti placé avant la première lecture du nouveau score sans chrono (P1-868).
+
+
+### 2026-12-21 ~09:40–11:10 UTC (passage 430)
+- Audit : CI de main verte (219fff9). Aucun item marqué EN COURS. P1-530 (Render : `/health` sert toujours bb1b3ce, vérifié dans le journal de `live-render.yml` du
+  21/12 09:28), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Angle : priorité laissée par le passage 429 (ralenti avec chrono arrêté), mesurée sur des matchs ENTIERS tirés au sort.
+- **P0-871**, **P1-872**, **P1-873**, **P1-874**, **P1-875** : voir les items.
+- LEÇON : le chrono de water-polo S'ARRÊTE au but (15–35 s). Les simulations d'avant le laissaient courir : la moitié des fenêtres étaient encore fausses.
+- Méthode : simulateur seconde par seconde (4 périodes, arrêts de jeu, pauses affichées de 4 façons, ralentis de 5 types, masquages, chiffres mal lus pendant 3 s),
+  branché sur `refine_observations` + `infer_candidates` : 330 buts en ~5 s, sans OCR. Version courte réutilisable dans
+  `tests/test_hidden_replay_stopped_clock_p0_871.py` (`_Match`). À étendre avant toute nouvelle règle du moteur de score.
+- Tests : 22 ajoutés (3 fichiers), 1 adapté (`test_video_pipelines_pass_match_team_names` : main.py ne lit plus le tableau, contrôle étendu à tout fichier qui le lit).
+  CI GitHub VERTE sur `agent/p0-871` puis `agent/p1-874` avant chaque avance de main (la CI dure ~21 min, plus 2–3). Suite locale : les 5 échecs
+  d'environnement connus (Tesseract / polices).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (mesures sur images SYNTHÉTIQUES ; en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : capture YouTube sans chrono (5 % des
+  fenêtres encore après le ralenti : images espacées de 6 s), tableau masqué 15 % du temps (fenêtres de ~20 s), bornes de période sans chrono (P1-874).

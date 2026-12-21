@@ -96,8 +96,13 @@ def test_team_aliases_cover_initials_and_words_but_not_stat_labels():
 def test_video_pipelines_pass_match_team_names():
     root = Path(__file__).resolve().parents[1]
     for rel in ("services/rapid_match_analysis.py", "services/live_frame_match_analysis.py",
-                "services/mosaic_match_analysis.py", "main.py"):
+                "services/mosaic_match_analysis.py"):
         assert "with known_team_names(" in (root / rel).read_text(encoding="utf-8"), rel
+    # P1-875 : main.py ne lit plus le tableau lui-même (il lance l'analyse complète). Tout autre fichier qui le lirait
+    # directement doit passer les noms des équipes.
+    readers = [p for p in (*root.glob("*.py"), *(root / "services").glob("*.py"))
+               if p.name != "scoreboard_ocr.py" and "sample_scoreboard_observations(" in p.read_text(encoding="utf-8")]
+    assert readers and all("with known_team_names(" in p.read_text(encoding="utf-8") for p in readers), readers
 
 
 def test_match_team_names_reads_real_match_model():
