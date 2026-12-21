@@ -82,3 +82,21 @@ def test_random_noisy_matches_one_candidate_per_goal_whole_or_split():
     # Avant : 73 candidats en trop sur 120 analyses ; après : 22 (pics jamais suivis du même but, ou démentis par une seule
     # lecture : restent des fenêtres à vérifier, ce qui est voulu).
     assert extra <= 25
+
+
+def test_two_isolated_spikes_are_not_a_replay_p1_991():
+    # « 11-7, 12-7, 11-7 ×6, 12-7, 11-7… » : 36 s de jeu pris pour un ralenti, but de fin de match compté sans avoir été marqué.
+    rows = _rows([(60, "g")], 0, 230, step=6)  # fin de la vidéo : démenti trop court pour ``_drop_scattered_highs``
+    _spike(rows, 152.0, home=2)
+    _spike(rows, 194.0, home=2)
+    assert not [c for c in _cands(rows) if c.event_type.startswith("goal_candidate_home") and c.second > 100]
+
+
+def test_real_replay_of_the_old_score_still_recognised_p1_991():
+    # Vrai ralenti : l'ancien score rediffusé puis le nouveau score qui TIENT : un seul but, pas de second candidat.
+    rows = _rows([(60, "g"), (150, "g")], 0, 300, step=6)
+    for r in rows:
+        if 158 <= r["second"] <= 176:
+            r["home_score"] = 1
+    home = [c for c in _cands(rows) if c.evidence["side"] == "home"]
+    assert len(home) == 2 and home[1].event_type == "goal_candidate_home"

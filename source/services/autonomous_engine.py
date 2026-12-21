@@ -305,7 +305,11 @@ def _mark_old_score_replays(rows: list[dict]) -> None:
             until = float(back.get("second", 0) or 0) if back is not None else limit
             back = next((r for r in rows if last < float(r.get("second", 0) or 0) <= min(until, limit)
                          and _status_kind(r) in {"break", "final"} and score(r) == high), back)
-        if (old and back is not None and score(back) == high and float(back.get("second", 0) or 0) <= limit
+        # P1-991 : le nouveau score relu après le « ralenti » doit tenir : « 11-7, 12-7, 11-7 ×6, 12-7, 11-7… » (deux
+        # lectures isolées) faisait de 36 s de jeu un ralenti et comptait un but jamais marqué en fin de match.
+        held = not (dip < len(live) and back is live[dip] and dip + 1 < len(live)
+                    and any(a < b for a, b in zip(score(live[dip + 1]), high)))
+        if (old and held and back is not None and score(back) == high and float(back.get("second", 0) or 0) <= limit
                 and all(_same_period(live[k], r) for r in old)
                 and not any(_clock(r) is not None and risen is not None and _clock(r) < risen for r in old)):
             for row in old:
