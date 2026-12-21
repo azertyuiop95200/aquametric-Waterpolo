@@ -1989,7 +1989,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         from analytics import untimed_journal
         # P1-929 : à côté d'une feuille par joueuse ou d'un tableau d'équipes, lus chacun à leur façon puis réunis.
         beside = [(n, raw) for n, raw in sources if _read_team_sheet_source(raw, aliases) is not None]
-        untimed = untimed_journal.read([s for s in sources if s not in beside], aliases, file_team) if len(beside) < len(sources) else None
+        untimed = untimed_journal.read([s for s in sources if s not in beside], aliases, file_team,
+                                       ("minute",) if _scoreboard_readings(db, match) else ("minute", "video")) if len(beside) < len(sources) else None
         if untimed and not untimed["actions"]:
             raise HTTPException(400, detail=("Aucune action lisible dans le(s) fichier(s). " + " · ".join(untimed["erreurs"][:5]))[:1500])
         if untimed:

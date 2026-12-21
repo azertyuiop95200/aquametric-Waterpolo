@@ -14,6 +14,45 @@ _SHOOTOUT = re.compile(r"tab|t a b|tirs? au buts?|tirs au but|seance de tirs au 
 _OTHER_STAT = re.compile(r'\b(?:tirs?|arrets?|exclusions?|fautes?|passes?|pertes?|penalt\w*|interceptions?|occasions?|duels?|engagements?)\b')
 
 
+_HALF = re.compile(r"\b(?:(1(?:re|[èe]re|er|e|st)?|premi[èe]re|first)|(?:2(?:e|[èe]me|nde?|de)?|seconde|deuxi[èe]me|second))\s*(?:mi[- ]?temps|half|mt)\b"
+                   r"|\b(?:mi[- ]?temps|half|mt)\s*(?:(1)|2)\b", re.I)
+_HALF_HEAD = re.compile(r"(?:mi[- ]?temps|half|halves|mt)", re.I)
+
+
+def _halves_as_quarters(table):
+    """P2-937 : « 1re mi-temps », « MT2 », en-tête « Mi-temps » écrits comme des quarts 1 et 2 ; None si aucune mi-temps n'est nommée."""
+    seen = False
+    out = []
+    for row in table:
+        cells = []
+        for c in row:
+            new = 'Quart' if _HALF_HEAD.fullmatch(c) else _HALF.sub(lambda m: 'Q1' if m.group(1) or m.group(2) else 'Q2', c)
+            seen = seen or new != c
+            cells.append(new)
+        out.append(cells)
+    return out if seen else None
+
+
+def _add_up(read, need):
+    """Somme des quarts (``team_sheet.sum_periods``) ; deux mi-temps : même somme, score par quart inconnu donc absent."""
+    from analytics import team_sheet
+    if len(need) == 4:
+        return team_sheet.sum_periods(read)[0]
+    if sorted(p for _, p, _s in read) != [1, 2]:
+        return None
+    empty = {T: {s: 0 for _, _p, sheet in read for s in sheet[T]} for T in 'AB'}
+    out, _why = team_sheet.sum_periods(read + [('P3', 3, empty), ('P4', 4, empty)])
+    if out is None:
+        return None
+    out.pop('periodes', None)
+
+    def halves(line):
+        return re.sub(r'\bP([12])\b', lambda m: '1re mi-temps' if m.group(1) == '1' else '2e mi-temps', line)
+    out['non_lus'] = ['totaux du match = somme des deux mi-temps ; score par quart inconnu'] + [halves(x) for x in out['non_lus']]
+    out['verifier'] = [halves(x) for x in out['verifier']]
+    return out
+
+
 def _period(cell, bare=False):
     """1…6, 'total' ou None ; un nombre nu (« 1 ») seulement si ``bare`` (colonne ou ligne qui dit « Quart »)."""
     from analytics.app_bridge import _period_number_label
@@ -50,14 +89,14 @@ def _filled(row):
     return out
 
 
-def _columns(table, aliases):
+def _columns(table, aliases, least=8):
     """(indice de la 1re ligne de chiffres, {colonne: (équipe, période)}) : en-têtes « Granville Q1 », ou équipes et quarts sur deux lignes."""
     from analytics.app_bridge import _canon_header
     from analytics.team_layout import side
     for i, row in enumerate(table[:10]):
         pairs = {j: _pair(c, aliases) for j, c in enumerate(row) if j and c}
         found = {j: p for j, p in pairs.items() if p}
-        if len(found) >= 8:
+        if len(found) >= least:
             return i + 1, found
         if i + 1 >= len(table) or _canon_header(row[0]) not in _NEUTRAL_HEADS or _canon_header(table[i + 1][0]) not in _NEUTRAL_HEADS:
             continue
@@ -65,13 +104,13 @@ def _columns(table, aliases):
             sides = _filled(teams[1:]) if teams is row else teams[1:]
             quarts = _filled(periods[1:]) if periods is row else periods[1:]
             found = {j: (side(t, aliases), _period(q, bare=True)) for j, (t, q) in enumerate(zip(sides, quarts), start=1) if t and q}
-            if len(found) >= 8 and all(t and q for t, q in found.values()):
+            if len(found) >= least and all(t and q for t, q in found.values()):
                 return i + 2, found
     return None, {}
 
 
-def _from_columns(table, aliases):
-    start, cols = _columns(table, aliases)
+def _from_columns(table, aliases, need=(1, 2, 3, 4)):
+    start, cols = _columns(table, aliases, 2 * len(need))
     if start is None or len(set(cols.values())) != len(cols):
         return None
     stats, notes = {}, []
@@ -90,7 +129,7 @@ def _from_columns(table, aliases):
                     stats[name] = {}
             else:
                 stats[name] = values
-    return _sheet(stats, notes)
+    return _sheet(stats, notes, need)
 
 
 def _split(label, cells):
@@ -109,16 +148,16 @@ def _split(label, cells):
     return [(stat if stat == 'buts' or stat in TEAM_STATS else None, cells)]
 
 
-def _sheet(stats, notes):
+def _sheet(stats, notes, need=(1, 2, 3, 4)):
     """{indicateur: {(équipe, période): texte}} -> tableau du match, ou None (buts absents, période absente)."""
-    from analytics import box_score, team_sheet
+    from analytics import box_score
     goals = stats.get('buts')
-    if not goals or not all(re.fullmatch(r'\d{1,2}', goals.get((T, p), '')) for T in 'AB' for p in (1, 2, 3, 4)):
+    if not goals or not all(re.fullmatch(r'\d{1,2}', goals.get((T, p), '')) for T in 'AB' for p in need):
         return None
     periods = [p for p in range(1, 7) if all(re.fullmatch(r'\d{1,2}', goals.get((T, p), '')) for T in 'AB')]
     sheets = [(f'P{p}', p, {T: {s: int(v[T, p]) for s, v in stats.items() if re.fullmatch(r'\d{1,3}', v.get((T, p), ''))} for T in 'AB'})
               for p in periods]
-    out, _why = team_sheet.sum_periods(sheets)
+    out = _add_up(sheets, need)
     if out is None:
         return None
     for stat, values in stats.items():
@@ -130,7 +169,7 @@ def _sheet(stats, notes):
     return out
 
 
-def _score_by_quarter(table, aliases):
+def _score_by_quarter(table, aliases, need=(1, 2, 3, 4)):
     """« Quart ; Granville ; Cherbourg » puis une ligne par quart. Score CUMULÉ (1-0, 3-2, 6-4…) ou par quart : décidé par la ligne de total,
     ou par un score qui baisse ; sinon indécidable, donc non lu."""
     from analytics.app_bridge import _canon_header, _norm_name
@@ -152,7 +191,7 @@ def _score_by_quarter(table, aliases):
             if not p or p in cells:
                 return None
             cells[p] = {T: r[j] for T, j in cols.items()}
-        if not all(re.fullmatch(r'\d{1,2}', v) for c in cells.values() for v in c.values()) or not {1, 2, 3, 4} <= set(cells):
+        if not all(re.fullmatch(r'\d{1,2}', v) for c in cells.values() for v in c.values()) or not set(need) <= set(cells):
             return None
         order = sorted(p for p in cells if p != 'total')
         lines = [{T: int(cells[p][T]) for T in 'AB'} for p in order]
@@ -172,11 +211,11 @@ def _score_by_quarter(table, aliases):
         stats = {'buts': {(T, p): str(x[T]) for p, x in zip(order, lines) for T in 'AB'}}
         if total and not cumulated:
             stats['buts'].update({(T, 'total'): str(total[T]) for T in 'AB'})
-        return _sheet(stats, note)
+        return _sheet(stats, note, need)
     return None
 
 
-def _blocks(table, aliases):
+def _blocks(table, aliases, need=(1, 2, 3, 4)):
     """Un petit tableau par quart, l'un sous l'autre, sous « Quart 1 », « Quart 2 »… (ou « Quart 1 ; Granville ; Cherbourg »)."""
     from analytics import team_sheet
     from analytics.team_layout import side
@@ -191,7 +230,7 @@ def _blocks(table, aliases):
             current = blocks[p] = [['Statistique'] + row[1:]] if header else []
         elif current is not None:
             current.append(row)
-    if not {1, 2, 3, 4} <= set(blocks):
+    if not set(need) <= set(blocks):
         return None
     read = []
     for p, rows in blocks.items():
@@ -200,7 +239,7 @@ def _blocks(table, aliases):
             return None
         if sheet:
             read.append((f'P{p}', p, sheet))
-    return team_sheet.sum_periods(read)[0]
+    return _add_up(read, need)
 
 
 def _text(rows):
@@ -227,9 +266,10 @@ def read(text, aliases=None):
     table = [r + [''] * (width - len(r)) for r in table]
     if any({_canon_header(c) for c in r if c} & _PERIOD_SHEET_OTHER for r in table[:10]):
         return None  # joueuses ou actions : lu ailleurs
-    turned = [list(c) for c in zip(*table)]
-    for reader, rows in ((_from_columns, table), (_from_columns, turned), (_score_by_quarter, table), (_blocks, table)):
-        found = reader(rows, aliases)
-        if found:
-            return found
+    for rows, need in ((table, (1, 2, 3, 4)), (_halves_as_quarters(table), (1, 2))):
+        turned = [list(c) for c in zip(*rows)] if rows else []
+        for reader, source in ((_from_columns, rows), (_from_columns, turned), (_score_by_quarter, rows), (_blocks, rows)):
+            found = reader(source, aliases, need) if source else None
+            if found:
+                return found
     return None

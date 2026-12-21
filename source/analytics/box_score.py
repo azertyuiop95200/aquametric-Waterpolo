@@ -343,6 +343,10 @@ _SECTION_ROW = re.compile(r'(?:titulaires?|remplac(?:ante?|eur|euse)s?|starters?
                           r'legende|date|lieu|mvp|capitaine|delegue|delegation|officiels?|score|resultat)(?:[_:(].*)?')
 
 
+_STAFF_ROW = re.compile(r'(?:head_|assistant_)?(?:coach|coatch|entraineu[rs]e?|entraineurs|selectionneur|selectionneuse|staff|delegue|deleguee|dirigeant|dirigeante|adjoint|adjointe|'
+                        r'medecin|kine|kinesitherapeute|soigneur|manager|allenatore|entrenador|entrenadora|trainer|trainerin)(?:_|:|$)')
+
+
 def _summary_row(raw, aliases):
     """'total' (totaux de l'équipe : contrôle seulement), 'taux' (moyenne, %), 'titre' (« Remplaçantes », « Arbitres : … », sans aucune
     statistique) ou None. Jamais une ligne qui porte un numéro de bonnet, ni un nom inconnu."""
@@ -362,6 +366,8 @@ def _summary_row(raw, aliases):
         if i < 2 and _RATE_ROW.fullmatch(key):
             return 'taux'
     first = cells[0] or cells[1]
+    if first and _STAFF_ROW.match(_norm(first)) and not any(str(raw.get(s) or '0').strip('0 -–') for s in (*STATS, GOALS_SHOTS)):
+        return 'titre'  # P1-943 : « Coach Paul ; 0 ; 0 » : jamais une joueuse de plus
     if first and not any(v for k, v in raw.items() if k not in ('joueur', 'nom', 'equipe')) and len({c for c in cells[:2] if c}) == 1 \
             and (':' in first or _SECTION_ROW.fullmatch(_norm(first))):
         return 'titre'
