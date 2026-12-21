@@ -201,6 +201,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   non lu maintenant, avec la question, sauf sur une feuille World Aquatics (ED, EF, SV… présents) ou à côté d'une colonne « passes décisives ». En-têtes de club
   perdus et maintenant lus : « Buts zone plus », « Zone + (buts/tirs) », « Penalties marqués », « Buts 5m », « PDB », « P. déc. », « Expulsions », « Exclusions 20s /
   18s », « Excl. prov. », « Parades », « Engagements gagnés »… Les parties d'un total (« contre-fautes ») restent listées. `tests/test_french_box_headers_p1_896.py`.
+- [x] **P1-897 JOURNAUX ESPAGNOLS / ITALIENS** (passage 435, entrées 1/2) « Lanzamiento » (mot du règlement espagnol pour « tir »), « Uomo in più » / « Hombre
+  de más » (supériorité), « Falta en ataque », « Fallo semplice », « Expulsión a favor »… : ligne ENTIÈRE rejetée, but compris. Lus ; mots à double sens
+  (« Fallo » : faute en italien, tir raté en espagnol ; « Espulsione subita ») refusés avec la raison. `app_bridge._romance_words_p1_897`.
+- [x] **P1-898 FEUILLES DE TOTAUX ESPAGNOLES / ITALIENNES** (passage 435) La colonne « Gol » d'une feuille italienne n'était pas lue : TOUS les buts de la feuille
+  perdus ; de même « Assist », « Palle rubate », « Robos », « Goles en superioridad », « Rigori segnati »… `tests/test_romance_vocabulary_p1_897.py`.
+- [x] **P1-899 ÉCRITURES DE CLUB FRANÇAISES** (passage 435, entrées 1/2) Sonde de 150 cases réelles : « Buts », « But à égalité », « Penalty transformé », « Arrêt GB »,
+  « Arrêt sur penalty », « PDB », « Hors-jeu », « Temps mort demandé », « Exclusion au centre »… = « type inconnu ». Lus. Chrono « 7 min », « :45 » ; période « T1 ».
+  « PB », « PD », « 3e faute », « Exclusion adverse », « Attaque » : refusés avec la raison. `app_bridge._club_words_p1_899`.
+- [x] **P1-900 COLONNE ÉQUIPE « NOUS / ADVERSAIRE »** (passage 435, entrées 1/2) L'écriture la plus naturelle d'un club faisait refuser TOUT le fichier. Équipe A = équipe
+  du compte, donc « Nous » = A, « Eux / Adversaire / Adv » = B. Nom plus long que celui saisi (« Granville WP » pour « Granville ») lu si le reste est
+  générique (jamais « Granville 2 »). Bonnet « N5 » / « B5 » = 5 (avant : deux joueuses, buts éclatés). `tests/test_club_writings_p1_899.py`.
 - [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
   aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
   « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».

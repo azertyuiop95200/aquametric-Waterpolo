@@ -567,12 +567,25 @@ _GENERIC_TEAM_WORDS = {
     'nuoto', 'natacion', 'pallanuoto', 'waterpolo', 'vk', 'csk', 'cnm', 'ufc'}
 
 
+# P1-900 : colonne équipe écrite du point de vue du club (« Nous / Adversaire », « Nous / Eux ») : l'équipe A est TOUJOURS celle
+# du compte (équipe du match, « Notre équipe »), B l'adversaire. Avant, tout le fichier était refusé (« ni A / B ni le nom exact »).
+# « Us » n'est pas lu (« US … » est un sigle de club), « Elles » non plus.
+OUR_WORDS = frozenset({'nous', 'notre equipe', 'notre club', 'nos joueuses', 'nos joueurs', 'mon equipe', 'mon club', 'we', 'ours',
+                       'our team', 'own team', 'nosotros', 'nosotras', 'nuestro equipo', 'noi', 'nostra squadra'})
+THEIR_WORDS = frozenset({'eux', 'adversaire', 'adversaires', 'adverse', 'adv', 'adv.', 'equipe adverse', 'l\'adversaire', 'them',
+                         'opponent', 'opponents', 'opp', 'opp.', 'opposition', 'rival', 'rivales', 'avversario', 'avversari',
+                         'avversarie', 'gegner'})
+
+
 def short_team_name(value, aliases):
     """P2-397 : colonne équipe écrite avec un nom COURT du club (« Nice » pour un match « OGC Nice Natation – Lyon
     Natation Métropole ») -> 'A'/'B', seulement si les mots de la case forment une suite consécutive des mots du nom
     complet d'UNE SEULE des deux équipes, dont au moins un mot distinctif (≥ 4 lettres, pas « Natation », « Club »…).
     « Natation » (commun aux deux), « Lyon » si les deux noms le contiennent, un sigle (« LNM ») : None, jamais deviné."""
-    words = _norm_name(value).split()
+    name_key = _norm_name(value)
+    if name_key in OUR_WORDS or name_key in THEIR_WORDS:  # P1-900 (un nom d'équipe exact est déjà lu avant)
+        return 'A' if name_key in OUR_WORDS else 'B'
+    words = name_key.split()
     if not words or not any(len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal() for w in words):
         return None
     venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
@@ -583,6 +596,13 @@ def short_team_name(value, aliases):
         parts = name.split()
         n = len(words)
         if n < len(parts) and any(parts[i:i + n] == words for i in range(len(parts) - n + 1)):
+            sides.add(side)
+        # P1-900 : l'inverse, case plus LONGUE que le nom saisi (« Granville WP », « Nice Natation Féminines » pour « Granville »,
+        # « Nice ») : seulement si ce qui dépasse n'est fait que de mots génériques (jamais un numéro : « Nice 2 » est une réserve).
+        k = len(parts)
+        if k < n and any(len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal() for w in parts) and any(
+                parts == words[i:i + k] and all(w in _GENERIC_TEAM_WORDS or w in ('f', 'h', 'fem') for w in words[:i] + words[i + k:])
+                for i in range(n - k + 1)):
             sides.add(side)
     return sides.pop() if len(sides) == 1 else None
 
@@ -1176,6 +1196,9 @@ SAVE_TYPES = {'save', 'saves', 'arret', 'arrets', 'parade', 'parades', 'goalkeep
 # P2-107 : BUT ENCAISSÉ codé sur la ligne de l'équipe qui encaisse (« Goal against », souvent sur la ligne de la
 # gardienne) = but de l'AUTRE équipe, joueuse de la ligne en gardienne ; fusionné avec le but déjà codé au même instant
 # (même fichier ou autre fichier, comme les arrêts P2-94 / P1-140) au lieu de compter un second but.
+# P1-899 : « Arrêt sur penalty », « Penalty save » : arrêt de la gardienne de la ligne sur un penalty adverse.
+PENALTY_SAVE_TYPES = frozenset({'arret_penalty', 'arret_sur_penalty', 'arret_de_penalty', 'arrets_penalty', 'arret_du_penalty',
+                                'penalty_save', 'penalty_saves', 'save_penalty', 'parata_su_rigore', 'parada_de_penalti'})
 GOAL_AGAINST_TYPES = {'goal_against', 'goals_against', 'goal_conceded', 'goals_conceded', 'but_encaisse',
                       'buts_encaisses', 'but_concede', 'buts_concedes', 'but_contre', 'buts_contre'}
 # P2-101 : PASSE DÉCISIVE codée sur sa propre ligne (« Assist ») = passeuse (joueur2) du but de la même équipe au même
@@ -1484,7 +1507,7 @@ _PREFIX_ROMAN = re.compile(r'^(?:q|qt|qtr|quarter|per|period|periode|quart|perio
 _DEGREE_ORDINAL = re.compile(r'^\s*([1-4])\s*[°º]\s*$')
 
 
-_TEMPO_SHORT = re.compile(r'^([1-4])_*o?_*t$')
+_TEMPO_SHORT = re.compile(r'^(?=t[1-4]$|[1-4]_*o?_*t$)t?([1-4])(?:_*o?_*t)?$')  # P1-899 : « T1 » comme « 1T »
 _OT_SUFFIX = re.compile(r'^\s*([1-9])\s*-?\s*[oO][tT]\.?\s*$')
 _ROMAN_RANK = {'i': 1, 'ii': 2, 'iii': 3, 'iv': 4}
 _ROMAN_PERIOD = re.compile(r'^(iv|iii|ii|i)\.?(?:[_. ]*(?:q|qt|quarter|period|periode|quart|quart_temps|periodo|tempo))?$')
@@ -1538,6 +1561,9 @@ def _clock_label(value):
     unit = _CLOCK_SECONDS_UNIT.match(raw)
     if unit:
         return unit.group(1).replace(',', '.')
+    whole = re.fullmatch(r'(\d{1,2})\s*(?:min|mn|minutes?|\'|’)|:([0-5]\d)', raw, re.I)
+    if whole:  # P1-899 : « 7 min » = 7:00, « :45 » = 0:45 (avant : « chrono illisible », ligne rejetée)
+        return f"{int(whole.group(1))}:00" if whole.group(1) else f"0:{whole.group(2)}"
     m = _CLOCK_MARKS.match(raw)
     if not m:
         return raw
@@ -1555,6 +1581,9 @@ def _clock_label(value):
 _CAP_PREFIX = (r'(?:(?:joueuses?|joueurs?|player|gardiennes?|gardiens?|goalkeeper|goalie|keeper|passeuses?|passeurs?|gk)'
                r'\s*[:.]?\s*)?(?:(?:num(?:ero|éro)?|cap|bonnet|nr|nummer)\s*[:.]?\s*)?(?:#|n°|n º|no\.?|nº)?\s*')
 _CAP = re.compile(r'^' + _CAP_PREFIX + r'0*(\d{1,2})(?:[.,]0+)?$', re.I)
+# P1-900 : « N5 » (n° 5), « B5 » (bonnet, blanc ou bleu 5) : le bonnet 5 dans toutes les lectures ; avant, une joueuse « N5 » à part
+# de « 5 » dans le même match (buts éclatés).
+_CAP_LETTER = re.compile(r'^[nb]\s*0*([1-9]\d?)$', re.I)
 
 
 # P1-153 : bonnet ET nom dans la même case (« 7 Dupont », « #7 - Dupont », « Dupont (7) », « Dupont #7 ») = bonnet 7,
@@ -1701,7 +1730,7 @@ def _cap_label(value):
         label = _cap_label(inner.group(1))
         if label.isdecimal():
             return label
-    for pattern in (_CAP, _CAP_NAME, _NAME_CAP, _CAP_BRACKET_NAME):
+    for pattern in (_CAP, _CAP_LETTER, _CAP_NAME, _NAME_CAP, _CAP_BRACKET_NAME):
         m = pattern.match(raw)
         if m:
             return str(int(next(g for g in m.groups() if g and g.isdecimal())))
@@ -3731,8 +3760,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                                 f"{issue}, soit un but sans issue" if issue in SHOT_ISSUES else
                                 f"but codé avec l'issue « {issue} » inconnue — un but n'a pas d'issue (la situation va "
                                 f"dans la colonne situation)")
-        if aliases and clean['equipe'].upper() not in ('A', 'B'):
-            clean['equipe'] = (aliases.get(_norm_name(clean['equipe']))
+        if clean['equipe'].upper() not in ('A', 'B'):
+            clean['equipe'] = ((aliases or {}).get(_norm_name(clean['equipe']))
                                or short_team_name(clean['equipe'], aliases) or clean['equipe'])
         if (clean['type'] in EARNED_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['joueur2']
                 and not clean['issue']):
@@ -3768,6 +3797,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                     clean['joueur'], clean['joueur2'], clean['issue'] = '', clean['joueur'], ''
                     clean['_nom_role'] = 'joueur2_adverse'
                     clean['_obtenue'] = True
+        if clean['type'] in PENALTY_SAVE_TYPES and clean['situation'] in ('', 'penalty'):  # P1-899
+            clean['type'], clean['situation'] = 'save', 'penalty'
         keeper_issue = ('arret' if clean['type'] in SAVE_TYPES else 'but' if clean['type'] in GOAL_AGAINST_TYPES else None)
         if (keeper_issue and clean['equipe'].upper() in ('A', 'B') and clean['issue'] in ('', keeper_issue)
                 and not clean['joueur2'] and not clean['gardienne']):
@@ -3887,7 +3918,7 @@ def _zone_after_shot(head, rest, row_issue):
 # « Pérdida - 30 segundos », « Shot clock violation », « 30 secondes ») : avant, la raison était lue comme fin_30s pour
 # certaines écritures (« Turnover (30s) »), gardée en note pour d'autres, perdue pour d'autres encore (« Turnover - 30s »).
 _SHOT_CLOCK_RE = re.compile(r'(?:^|_)(?:(?:30|28)_?(?:s|sec|secs|seconds?|secondes?|segundos?|secondi|sekunden)|shot_?clock'
-                            r'|possession_?time|temps_de_possession|fin_des_(?:30|28)_?s|fin_(?:30|28)_?s)(?:_|$)')
+                            r'|possession_?time|temps_de_possession|trenta_secondi|treinta_segundos|posesion_agotada|fin_des_(?:30|28)_?s(?:econdes)?|fin_(?:30|28)_?s)(?:_|$)')
 
 
 def _turnover_shot_clock(type_cell, issue):
@@ -4143,7 +4174,10 @@ def _issue_situation_words(tokens):
 # Exclusion », « Exclusion - Centre », « Counterattack Exclusion », « Centre Exclusion Drawn ») : l'exclusion est lue comme
 # sans ce mot (commise, ou obtenue si la forme l'est) et le lieu va dans la note — jamais dans la colonne situation (la
 # situation d'une exclusion n'est pas celle d'un tir).
-_EXCLUSION_PLACES = (('centre_forward', 'exclusion au centre'), ('center_forward', 'exclusion au centre'),
+_EXCLUSION_PLACES = (('au_centre', 'exclusion au centre'), ('a_la_pointe', 'exclusion à la pointe'),
+                     ('en_pointe', 'exclusion à la pointe'), ('pointe', 'exclusion à la pointe'),
+                     ('en_contre_attaque', 'exclusion en contre-attaque'), ('contre_attaque', 'exclusion en contre-attaque'),
+                     ('centre_forward', 'exclusion au centre'), ('center_forward', 'exclusion au centre'),
                      ('centre', 'exclusion au centre'), ('center', 'exclusion au centre'),
                      ('field', 'exclusion dans le champ'), ('counterattack', 'exclusion en contre-attaque'),
                      ('counter_attack', 'exclusion en contre-attaque'), ('counter', 'exclusion en contre-attaque'))
@@ -5797,4 +5831,176 @@ def _season_2025_words():
                     words.add(other)
 
 
+def _romance_words_p1_897():
+    """P1-897 : journaux d'actions ESPAGNOLS et ITALIENS (et mots français restants) : « Lanzamiento » (le mot du règlement
+    espagnol pour « tir »), « Uomo in più » / « Hombre de más » (supériorité), « Falta en ataque », « Fallo semplice »… étaient
+    « type inconnu » ou « situation inconnue » : ligne entière rejetée, but compris, alors que l'anglais et le français étaient
+    lus. Mots à double sens refusés AVEC la raison. Jamais à la place d'une entrée existante (setdefault)."""
+    global EXCLUSION_DEFINITIVE_TYPES, _FAILED_SHOT_WORDS
+    up = ('uomo_in_piu', 'uomini_in_piu', 'hombre_de_mas', 'jugador_de_mas', 'jugadora_de_mas', 'superioridad',
+          'superioridad_numerica', 'superiorita', 'superiorita_numerica', 'h+', 'double_sup', 'double_superiorite')
+    down = ('uomo_in_meno', 'hombre_de_menos', 'jugador_de_menos', 'jugadora_de_menos', 'inferioridad',
+            'inferioridad_numerica', 'inferiorita', 'inferiorita_numerica', 'h-', 'homme_-')
+    counter = ('contraataque', 'contra_ataque', 'contropiede', 'controfuga', 'ripartenza')
+    placed = ('ataque_estatico', 'ataque_posicional', 'attacco_schierato', 'attacco_posizionale')
+    direct = ('falta_directa', 'tiro_directo', 'tiro_diretto', 'tiro_libre', 'punizione')
+    for words, sit in ((up, 'superiorite'), (down, 'inferiorite'), (counter, 'contre_attaque'), (placed, 'jeu_place'),
+                       (direct, 'coup_franc')):
+        for w in words:
+            SITUATION_SYNONYMS.setdefault(w, sit)
+            SITUATION_ONLY_TYPES.setdefault(w, sit)
+            SITUATION_SHOT_TYPES.setdefault(w, sit)
+    for words, sit in ((up, 'superiorite'), (down, 'inferiorite')):
+        for w in words[:-2]:
+            for link in ('_', '_en_', '_in_', '_con_'):
+                COMPOSITE_TYPES.setdefault(f'gol{link}{w}', ('tir', 'but', sit))
+                for shot in ('tiro', 'lanzamiento'):
+                    SITUATION_SHOT_TYPES.setdefault(f'{shot}{link}{w}', sit)
+    for w in ('tir_direct', 'tir_sur_faute_directe'):
+        SITUATION_SHOT_TYPES.setdefault(w, 'coup_franc')
+    for words, sit in ((('contra',), 'contre_attaque'), (('sur_penalty',), 'penalty'),
+                       (('igualdad', 'igualdad_numerica', 'parita', 'parita_numerica', 'posicional'), 'jeu_place')):
+        for w in words:
+            SITUATION_SYNONYMS.setdefault(w, sit)
+    COMPOSITE_TYPES.setdefault('gol_de_contra', ('tir', 'but', 'contre_attaque'))
+    for w in ('but_sur_corner', 'gol_de_corner', 'gol_da_corner', 'goal_from_corner'):
+        COMPOSITE_TYPES.setdefault(w, ('tir', 'but', ''))
+    for w in ('barre_transversale', 'poste'):
+        COMPOSITE_TYPES.setdefault(w, ('tir', 'poteau', ''))
+    for w in ('but_sur_lob', 'but_lob', 'gol_de_vaselina', 'gol_di_palombella'):
+        COMPOSITE_TYPES.setdefault(w, ('tir', 'but', ''))
+
+    types = {
+        'tir': ('lanzamiento', 'lanzamientos'),
+        'faute': ('falta', 'faltas', 'falta_ordinaria', 'faltas_ordinarias', 'falta_simple', 'fallo_semplice', 'falli_semplici',
+                  'fallo_ordinario', 'falli_ordinari'),
+        'exclusion': ('falta_de_expulsion', 'fallo_da_espulsione', 'expulsion_en_contra', 'expulsion_temporal',
+                      'espulsione_temporanea', 'expulsion_20', 'expulsion_20s', 'expulsion_20_s', 'expulsion_20_segundos',
+                      'espulsione_20', 'espulsione_20s', 'espulsione_20_s', 'espulsione_20_secondi', 'expulsion_definitiva',
+                      'espulsione_definitiva', 'exclusion_commise', 'exclusions_commises', 'espulsione_causata'),
+        'penalty_concede': ('falta_de_penalti', 'fallo_da_rigore', 'rigore_causato', 'penalti_en_contra', 'penalty_commis'),
+        'perte': ('fuorigioco', 'fuera_de_juego', 'palla_affondata', 'palla_sotto', 'balon_hundido', 'pelota_hundida',
+                  'ballon_enfonce', 'balle_enfoncee', 'mal_pase', 'pase_malo', 'pase_fallado', 'passaggio_sbagliato',
+                  'pase_interceptado', 'passaggio_intercettato',
+                  '30_segundos', '30_secondi', 'treinta_segundos', 'trenta_secondi', 'infrazione_30_secondi',
+                  'violazione_30_secondi', 'violacion_30_segundos', 'violacion_de_30_segundos', 'posesion_agotada'),
+        'interception': ('robo_de_balon', 'robos_de_balon', 'robo_de_pelota', 'vol_de_balle', 'vol_de_ballon'),
+        'contre': ('tapon', 'tapones'),
+        'sprint': ('palla_al_centro_vinta', 'sprint_iniziale_vinto', 'sprint_inicial_ganado'),
+    }
+    for dst, words in types.items():
+        for w in words:
+            TYPE_SYNONYMS.setdefault(w, dst)
+    for w in ('expulsion_a_favor', 'expulsion_forzada', 'espulsione_a_favore'):
+        EARNED_TYPES.setdefault(w, 'exclusion')
+    for w in ('penalti_a_favor', 'penalti_forzado', 'rigore_a_favore'):
+        EARNED_TYPES.setdefault(w, 'penalty_concede')
+    OFFENSIVE_FOUL_TYPES.update({'falta_en_ataque', 'falta_de_ataque', 'falta_ofensiva', 'fallo_in_attacco',
+                                 'fallo_di_attacco', 'fallo_offensivo', 'fallo_di_sfondamento', 'sfondamento',
+                                 'passage_en_force', 'sturmerfoul'})
+    BRUTALITY_TYPES.update({'brutalidad', 'brutalita', 'brutalitat'})
+    EXCLUSION_DEFINITIVE_TYPES = EXCLUSION_DEFINITIVE_TYPES | {'expulsion_definitiva', 'espulsione_definitiva'}
+    SPRINT_LOST_TYPES.update({'sprint_perso', 'sprint_persi', 'sprint_perdido', 'sprints_perdidos', 'palla_al_centro_persa'})
+    SAVE_TYPES.update({'parada_portera', 'parada_de_portera', 'parada_de_la_portera', 'parata_portiere'})
+    ASSIST_TYPES.update({'passe_de', 'vorlage'})
+    PENALTY_SHOT_TYPES.update({'lanzamiento_de_penalti', 'lanzamiento_penalti'})
+    for w in ('chandelle', 'tir_en_chandelle', 'palombella', 'tiro_a_palombella', 'lanzamiento_de_vaselina'):
+        SHOT_TECHNIQUE_TYPES.setdefault(w, 'lob')
+    for w in ('tiro_de_boya', 'tiro_boya', 'boya_shot', 'lanzamiento_de_boya', 'tiro_dal_centroboa', 'tiro_centroboa',
+              'centroboa_shot'):
+        SHOT_ZONE_TYPES.setdefault(w, 'pointe')
+    for w, dst in (('muro', 'contre'), ('murato', 'contre'), ('realizzato', 'but'), ('realizzata', 'but'), ('segnato', 'but'),
+                   ('marcado', 'but'), ('anotado', 'but'), ('convertido', 'but')):
+        ISSUE_SYNONYMS.setdefault(w, dst)
+    failed = {'fallada', 'fallido', 'fallida', 'fallito', 'fallita', 'sbagliata', 'errado', 'errada', 'errato', 'fallo'}
+    for w in failed:
+        AMBIGUOUS_SHOT_ISSUES.setdefault(w, 'arrêté ou hors cadre ?')
+    _FAILED_SHOT_WORDS = _FAILED_SHOT_WORDS | failed
+
+    refused = {
+        'carton': ('tarjeta', 'tarjeta_amarilla', 'tarjeta_roja', 'cartellino', 'cartellino_giallo', 'cartellino_rosso'),
+        'rebond': ('rebote', 'rebotes', 'rebote_ofensivo', 'rebote_defensivo', 'rimbalzo', 'rimbalzi'),
+        'corner': ('saque_de_esquina', "calcio_d'angolo", 'calcio_d_angolo', 'angolo', 'saque_de_puerta', 'saque_neutral'),
+        'own_goal': ('autogol', 'autorete', 'gol_en_propia', 'gol_en_propia_puerta'),
+        'substitution': ('cambio', 'cambios', 'cambi', 'sustitucion', 'sustituciones', 'sostituzione', 'sostituzioni'),
+        'faute_personnelle': ('falta_grave', 'faltas_graves', 'falta_personal', 'faltas_personales', 'fallo_grave',
+                              'falli_gravi', 'fallo_personale', 'falli_personali', 'faute_majeure', 'fautes_majeures'),
+        'but_refuse': ('gol_anulado', 'gol_annullato'),
+    }
+    for like, words in refused.items():
+        for w in words:
+            UNCOUNTED_TYPES.setdefault(w, UNCOUNTED_TYPES[like])
+    for w in ('expulsion_recibida', 'expulsiones_recibidas', 'espulsione_subita', 'espulsioni_subite'):
+        UNCOUNTED_TYPES.setdefault(w, "exclusion « recibida » / « subita » : reçue par la joueuse fautive ou obtenue sur "
+                                      "l'adversaire, selon les feuilles ? — jamais deviné, écrire « exclusion commise » ou "
+                                      "« exclusion obtenue »")
+    for w in ('fallo', 'falli'):
+        UNCOUNTED_TYPES.setdefault(w, "« fallo » : faute (italien) ou tir raté (espagnol) ? — jamais deviné, écrire « faute » "
+                                      "ou « tir » avec son issue")
+    for w in ('fin_de_possession', 'fin_de_posesion', 'fine_possesso'):
+        UNCOUNTED_TYPES.setdefault(w, "fin de possession sans sa cause : tir, perte de balle ou fin du temps de possession ? — "
+                                      "écrire la cause (« perte », « tir », « 28 secondes »…)")
+
+
+def _club_words_p1_899():
+    """P1-899 : écritures de club FRANÇAISES encore refusées « type inconnu » (ligne perdue, buts compris) : « Buts », « But à
+    égalité », « Penalty transformé », « Arrêt GB », « PDB », « Hors-jeu », « Temps mort demandé »… Les mots à double sens
+    (« PB », « Exclusion adverse », « 3e faute », « Attaque ») sont refusés AVEC la raison."""
+    for w in ('buts', 'but_normal', 'but_jeu', 'but_dans_le_jeu', 'tir_converti', 'tir_marque'):
+        COMPOSITE_TYPES.setdefault(w, ('tir', 'but', ''))
+    for w in ('a_egalite', 'a_egalite_numerique', 'en_egalite', 'en_egalite_numerique'):
+        COMPOSITE_TYPES.setdefault(f'but_{w}', ('tir', 'but', 'jeu_place'))
+        SITUATION_SHOT_TYPES.setdefault(f'tir_{w}', 'jeu_place')
+        SITUATION_SYNONYMS.setdefault(w, 'jeu_place')
+    for w in ('but_cf', 'but_cfd'):
+        COMPOSITE_TYPES.setdefault(w, ('tir', 'but', 'coup_franc'))
+    for w in ('penalty_transforme', 'penalty_reussi', 'penalty_converti', 'penalty_inscrit', '5m_transforme', '5m_reussi',
+              'penalite_marquee', 'penalite_transformee'):
+        COMPOSITE_TYPES.setdefault(w, ('tir', 'but', 'penalty'))
+    TYPE_SYNONYMS.setdefault('penalite', 'penalty')
+    SAVE_TYPES.update({'arret_gb', 'arrets_gb', 'arret_gk', 'arret_gardien_de_but', 'parade_gardienne', 'parade_gardien'})
+    ASSIST_TYPES.update({'passe_d', 'passes_d'})
+    OFFENSIVE_FOUL_TYPES.update({'faute_attaque', 'fautes_attaque', 'faute_en_attaque_placee'})
+    for dst, words in {
+            'perte': ('pdb', 'hors_jeu', 'offside', 'fin_30s', 'fin_28s', 'fin_des_30_s', 'fin_des_28_s', 'fin_des_30s',
+                      'fin_des_28s', 'fin_des_30_secondes', 'fin_des_28_secondes', 'fin_de_possession_30s'),
+            'interception': ('interception_defensive', 'interceptions_defensives', 'interception_defense'),
+            'contre': ('contre_defensif', 'contres_defensifs', 'bloc_defensif', 'blocs_defensifs', 'contre_de_tir',
+                       'contre_defense'),
+            'temps_mort': ('temps_mort_demande', 'temps_mort_pris', 'tps_mort', 'temps_morts_demandes'),
+            'faute': ('faute_commise', 'fautes_commises', 'faute_sifflee', 'faute_defensive'),
+            'exclusion': ('exclusion_temp', 'exclu_temporaire', 'exclu_definitif', 'exclue_definitive',
+                          'exclue_definitivement')}.items():
+        for w in words:
+            TYPE_SYNONYMS.setdefault(w, dst)
+    global EXCLUSION_DEFINITIVE_TYPES
+    EXCLUSION_DEFINITIVE_TYPES = EXCLUSION_DEFINITIVE_TYPES | {'exclu_definitif', 'exclue_definitive', 'exclue_definitivement'}
+    for w in ('faute_grave_provoquee', 'faute_grave_obtenue'):
+        EARNED_TYPES.setdefault(w, 'exclusion')
+    for w in ('detourne', 'intercepte'):
+        AMBIGUOUS_SHOT_ISSUES.setdefault(w, 'arrêté par la gardienne, contré ou hors cadre ?')
+    for why, words in (
+            ("abréviation « PB » : perte de balle ou passe ? — jamais devinée, écrire « perte »", ('pb',)),
+            ("abréviation « PD » : passe décisive ou penalty obtenu ? — jamais devinée, écrire le mot entier", ('pd',)),
+            ("abréviation « INT » : interception ? — écrire « interception »", ('int',)),
+            ("« interceptée » seul : tir ou passe interceptés par l'adversaire, ou interception de la joueuse ? — jamais deviné, "
+             "écrire « perte » ou « interception »", ('interceptee', 'intercepte')),
+            ("« exclusion adverse » : bonnet de l'adversaire exclue ou de la joueuse qui l'a provoquée ? — écrire « exclusion » sur "
+             "la ligne de l'adversaire, ou « exclusion obtenue » sur celle de la joueuse qui l'a provoquée",
+             ('exclusion_adverse', 'exclusion_adversaire')),
+            ("« attaque » : une possession, dont l'issue est inconnue — écrire « possession » avec son issue (but, tir, perte…)",
+             ('attaque', 'attaques'))):
+        for w in words:
+            UNCOUNTED_TYPES.setdefault(w, why)
+    for w in ('3e_faute', '3eme_faute', 'troisieme_faute', '3_fautes', '3e_exclusion', '3eme_exclusion', 'troisieme_exclusion'):
+        UNCOUNTED_TYPES.setdefault(w, "troisième faute personnelle : exclusion ou penalty concédé ? — jamais deviné, écrire « "
+                                      "exclusion définitive » ou « penalty concédé »")
+    for w in ('entre_deux_gagne', 'entre_deux_perdu', 'jet_neutre_gagne'):
+        UNCOUNTED_TYPES.setdefault(w, UNCOUNTED_TYPES['entre_deux'])
+    for w in ('carton_jaune_coach', 'carton_rouge_coach', 'carton_jaune_entraineur', 'carton_rouge_entraineur', 'carton_banc'):
+        UNCOUNTED_TYPES.setdefault(w, UNCOUNTED_TYPES['carton'])
+
+
+_romance_words_p1_897()
+_club_words_p1_899()
 _season_2025_words()

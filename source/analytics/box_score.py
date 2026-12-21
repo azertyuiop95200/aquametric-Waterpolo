@@ -226,6 +226,51 @@ for _k in ('exclusions', 'exclusion', 'excl', 'expulsions'):  # durée écrite d
         SYNONYMS.setdefault(f'{_k}_{_s}', 'exclusions')
 
 
+# P1-898 : feuilles de totaux ESPAGNOLES et ITALIENNES. « Gol » (invariable en italien : « Gol ; Tiri ; Parate ») n'était pas
+# lu : tous les buts de la feuille manquaient. Restent non lus : « Recuperi » / « Recuperaciones » (interception ou ballon
+# libre ?), « Expulsiones recibidas » / « Espulsioni subite » (commises ou obtenues ?), « Rigori » / « Penaltis » seuls,
+# « Falli » / « Faltas » seuls, « Controfalli » (une partie des pertes), « Sprint » seul en italien.
+_P1_898_UP = ('superioridad', 'en_superioridad', 'superioridad_numerica', 'en_superioridad_numerica', 'hombre_de_mas',
+              'con_hombre_de_mas', 'superiorita', 'in_superiorita', 'superiorita_numerica', 'in_superiorita_numerica',
+              'uomo_in_piu', 'con_uomo_in_piu')
+for _what, _words in (('buts', ('goles', 'gol', 'reti')), ('tirs', ('tiros', 'lanzamientos', 'tiri'))):
+    for _w in _words:
+        for _k in _P1_898_UP:
+            SYNONYMS.setdefault(f'{_w}_{_k}', f'{_what}_sup')
+        for _k in ('penalti', 'penaltis', 'de_penalti', 'de_penaltis', 'rigore', 'su_rigore', 'di_rigore', 'rigori'):
+            SYNONYMS.setdefault(f'{_w}_{_k}', f'{_what}_pen')
+        for _k in ('contraataque', 'de_contraataque', 'en_contraataque', 'al_contraataque', 'controfuga', 'in_controfuga',
+                   'contropiede', 'in_contropiede'):
+            SYNONYMS.setdefault(f'{_w}_{_k}', f'{_what}_ca')
+for _v, _words in {
+        'buts': ('gol', 'gols', 'gol_segnati', 'gol_fatti', 'reti_segnate', 'goles_marcados', 'goles_anotados'),
+        'tirs': ('lanzamiento', 'tiros_totales', 'tiri_totali'),
+        'buts_pen': ('penaltis_marcados', 'penaltis_anotados', 'rigori_segnati', 'rigori_realizzati'),
+        'tirs_pen': ('penaltis_lanzados', 'penaltis_tirados', 'rigori_tirati', 'rigori_calciati'),
+        'passes_dec': ('assist', 'asist', 'asistencia', 'assistenze', 'assistenza'),
+        'pertes': ('perdidas_de_balon', 'perdida_de_balon', 'balones_perdidos', 'palla_persa', 'perse', 'perdite',
+                   'perdite_di_palla'),
+        'interceptions': ('robos', 'robos_de_balon', 'balones_robados', 'intercepciones', 'palle_rubate', 'rubate',
+                          'intercetti', 'intercettamenti'),
+        'contres': ('bloqueos', 'tapones', 'stoppate', 'stoppata'),
+        'exclusions': ('expulsiones_cometidas', 'expulsiones_en_contra', 'espulsioni_commesse', 'espulsioni_causate'),
+        'excl_provoquees': ('expulsiones_provocadas', 'expulsiones_forzadas', 'expulsiones_a_favor', 'exp_provocadas',
+                            'espulsioni_guadagnate', 'espulsioni_procurate', 'espulsioni_a_favore'),
+        'penalties_concedes': ('penaltis_cometidos', 'penaltis_en_contra', 'rigori_causati', 'rigori_commessi'),
+        'penalties_obtenus': ('penaltis_provocados', 'penaltis_forzados', 'rigori_procurati', 'rigori_guadagnati'),
+        'tirs_cadres': ('tiros_a_puerta', 'lanzamientos_a_puerta', 'tiri_in_porta'),
+        'buts_encaisses': ('goles_encajados', 'goles_recibidos', 'goles_en_contra', 'gol_subiti', 'reti_subite'),
+        'sprints': ('sprints_ganados', 'sprint_ganados', 'sprint_vinti'),
+        'fautes_ord': ('faltas_ordinarias', 'faltas_simples', 'falli_semplici', 'falli_ordinari'),
+        'fautes_perso': ('faltas_personales', 'falli_personali'),
+        'minutes': ('minutos_jugados', 'minuti_giocati', 'tiempo_jugado', 'tempo_giocato')}.items():
+    for _k in _words:
+        SYNONYMS.setdefault(_k, _v)
+for _k in _P1_898_UP:  # colonne combinée ANNONCÉE comme « gol / tiri » seulement
+    for _s in ('(gol/tiri)', 'gol/tiri', '(goles/tiros)', 'goles/tiros', '(g/t)', 'g/t', '(goles/lanzamientos)'):
+        SYNONYMS.setdefault(f'{_k}_{_s}', '_sit_sup')
+
+
 for _k in ('+/', '+_/', 'plus/minus', 'plus_minus', 'plus/moins', 'plusminus', 'plus_/_minus', 'plus_/_moins'):
     SYNONYMS.setdefault(_k, 'plus_moins')
 _SIGNED_CELL = re.compile(r'^([+\-−–]?)\s*(\d{1,3})$')
@@ -314,7 +359,11 @@ _WA_SITUATIONS = {'x': 'sup', 'ps': 'pen', 'ca': 'ca'}
 _WA_SITUATION_PREFIX = '_sit_'
 _SITUATION_NAMES = {'sup': 'supériorité', 'pen': 'penalty', 'ca': 'contre-attaque'}
 _UNREAD_HINTS = {'ex': 'exclusion définitive S/N, pas le total des exclusions', 'rb': 'rebonds',
-                 'pd': 'passes décisives ou penalties obtenus ? écrire le mot entier'}
+                 'pd': 'passes décisives ou penalties obtenus ? écrire le mot entier',
+                 **{k: 'commises ou obtenues ? écrire « exclusions commises » ou « exclusions obtenues »' for k in (
+                     'expulsiones_recibidas', 'espulsioni_subite')},
+                 **{k: "interceptions ou ballons libres ?" for k in ('recuperi', 'recuperaciones', 'palle_recuperate',
+                                                                     'balones_recuperados', 'ballons_recuperes')}}
 # P1-896 : « PD » = « penalties drawn » sur une feuille World Aquatics, « passes décisives » sur une feuille française. Avant,
 # les passes décisives d'une feuille « Buts ; Tirs ; PD » étaient comptées comme des penalties obtenus, sans rien signaler.
 _FRENCH_STAT_KEYS = {'buts', 'but', 'tirs', 'tir', 'arrets', 'pertes', 'contres', 'fautes', 'joueuse', 'bonnet', 'equipe'}
