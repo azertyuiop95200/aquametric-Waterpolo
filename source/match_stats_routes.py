@@ -2019,9 +2019,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     from analytics.app_bridge import period_from_name
     box_sheet_periods: dict[str, int] = {}
     by_book: dict[str, list] = {}
-    for n, _ in box_files:  # P0-944 : aussi des fichiers nommés Q1.csv … Q4.csv (avant : le 1er quart pris pour le match)
-        if n.split(" › ")[0] not in declared_periods and period_from_name(n):
-            by_book.setdefault(n.split(" › ")[0] if " › " in n else "", []).append((n, int(period_from_name(n))))
+    for n, _ in box_files:
+        if " › " in n and n.split(" › ")[0] not in declared_periods and period_from_name(n):
+            by_book.setdefault(n.split(" › ")[0], []).append((n, int(period_from_name(n))))
     for items in by_book.values():
         found = [p for _, p in items]
         if len(found) == len(set(found)) and {1, 2, 3, 4} <= set(found):
@@ -2095,6 +2095,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 summed, why = team_sheet_mod.sum_periods([(n, sheet_periods[n], s) for n, s in read
                                                           if n in sheet_periods])
                 if summed is None:
+                    if not declared_periods:  # quarts lus dans les noms, incomplets : scores différents = refus habituel (période à déclarer)
+                        why = team_sheet_mod.merge(read)[1] or why
                     raise HTTPException(400, detail=why[:1500])
                 read = ([("tableaux par période", summed)]
                         + [(n, s) for n, s in read if n not in sheet_periods])
@@ -2152,7 +2154,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
                                                          names=box_names, file_team=file_team, warnings=box_warnings)
             clashes = [e for e in box_errors if BOX_CLASH_MARKER in e]
-            if not existing_box and len(box_files) > 1 and len(clashes) >= 4 and 2 * len(clashes) >= len(box_rows):
+            if not existing_box and not hinted and len(box_files) > 1 and len(clashes) >= 4 and 2 * len(clashes) >= len(box_rows):
                 # P2-948 : deux matchs (ou deux périodes) : garder la 1re feuille en ignorant l'autre donnerait un faux match
                 raise HTTPException(400, detail=(f"Feuilles par joueuse contradictoires ({', '.join(n for n, _ in box_files)[:200]}) : {len(clashes)} joueuses y ont des valeurs "
                                                  "différentes — plusieurs matchs, ou une feuille par période ? Rien n'est additionné ni choisi : importer un match à la fois, "

@@ -89,7 +89,9 @@ def test_sheets_of_quarters_named_by_their_file(client):
     quarters = [f'Q{q}.csv' for q in (1, 2, 3, 4)]
     found, _ = _import(client, [(n, TEAMS) for n in quarters])
     assert (found['teams']['A']['buts'], len(found['teams']['periodes'])) == (8, 4)
-    assert _players(_import(client, [(n, PLAYERS) for n in quarters])[0]) == {('A', '5'): ('8', '12'), ('B', '4'): ('4', '8')}
+    by_book = _import(client, [('m.xlsx', _book(**{f'Q{q}': PLAYERS for q in (1, 2, 3, 4)}))])[0]
+    assert _players(by_book) == {('A', '5'): ('8', '12'), ('B', '4'): ('4', '8')}
+    assert 'une seule feuille du match' in _import(client, [(n, PLAYERS) for n in quarters])[1]  # fichiers par joueuse : période à déclarer (P2-516), dit
     refused, why = _import(client, [(n, TEAMS) for n in quarters[:3]])
     assert refused is None and 'P4 manquante' in why
     assert "un seul quart" in ' '.join(_import(client, [('Q2.csv', TEAMS)])[0]['teams']['verifier'])
