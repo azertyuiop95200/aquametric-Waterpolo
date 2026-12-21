@@ -213,6 +213,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-880** (passage 431, entrées 1/2/3) ÉCRANS DE PAUSE / FIN / RALENTI MAL LUS PAR RAPIDOCR (moteur du site) : mots collés et « O » lu zéro (« END 0FQ411-5 »,
+  « FINAL11-5 », « FINAL R0UEN 11 - 5 NICE », « REPLAYR0UEN3-2… »). Pause ou ralenti pris pour du jeu, ou score de l'écran perdu : le but de la
+  dernière minute disparaissait. `scoreboard_ocr._unglue_status`, lectures réelles de 25 écrans. « FIN » seul (Finlande), « FINAL 4 » et « Q13-20 » (chrono
+  possible) jamais transformés. `tests/test_glued_status_screens_p1_880.py`.
+- [x] **P1-881** (passage 431, entrées 1/2/3, suite de P0-871) Cas restants du ralenti après un but, 30 matchs simulés par cas : but à la sirène dont le ralenti déborde
+  sur la pause ou la fin (c'est souvent le but DÉCISIF : 98 → 100 %), tableau sans chrono (89 → 100 %), ralenti plein écran sans tableau (fenêtre
+  de 30–40 s → 4 s). Vraie vidéo encodée 720p de 45 min + RapidOCR, 16 buts : 4 (passage 429) → 16 sur 16, fenêtres de 4 s au plus, 27 s de calcul.
+  `tests/test_replay_edge_cases_p1_881.py` (avec P1-882 / P1-883).
+- [x] **P1-882** (passage 431, entrée 3, capture ×2 lue depuis la vidéo) Score calculé en secondes de CAPTURE : chrono deux fois trop rapide (ralentis reconnus à tort),
+  textes des buts dans la mauvaise unité. `rapid_match_analysis` : tout passe en secondes de match avant l'affinage.
+- [x] **P1-883** (passage 431, entrée 3, repli quand trop peu d'images sont gardées, capture en 4 vues) Une lecture du tableau toutes les ~3 min, aucune relecture autour des
+  buts. 96 lectures régulières puis le même affinage qu'un fichier, borné à 60 s ; premier rapport rapide (8 lectures) inchangé.
 - [x] **P0-871** (passage 430, entrées 1/2/3) LE CHRONO S'ARRÊTE AU BUT : UN BUT SUR DEUX AVAIT UNE FENÊTRE PLACÉE APRÈS LE RALENTI. P0-870 reconnaît un ralenti sans
   mention au saut du chrono, mais en water-polo le chrono est arrêté du but à l'engagement : la fin du ralenti rejoint le chrono du but sans saut
   visible (les vidéos d'essai précédentes laissaient le chrono courir). Rien dans les lectures faites ne le distingue : il faut LIRE avant.
@@ -14354,3 +14366,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (mesures sur images SYNTHÉTIQUES ; en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : capture YouTube sans chrono (5 % des
   fenêtres encore après le ralenti : images espacées de 6 s), tableau masqué 15 % du temps (fenêtres de ~20 s), bornes de période sans chrono (P1-874).
+
+
+### 2026-12-21 ~10:40–11:30 UTC (passage 431)
+- Audit : CI de main verte (219fff9). Passage 430 encore en cours au départ, sans marque « EN COURS » : P0-871 a été refait en double (même numéro !), sa version
+  est gardée, seuls les cas qu'elle laissait ont été ajoutés par-dessus. **LEÇON : marquer l'item « EN COURS » ET pousser tout de suite ; au départ,
+  regarder les branches `agent/*` récentes (`git ls-remote`), pas seulement main.**
+- **P1-880**, **P1-881**, **P1-882**, **P1-883** : voir les items.
+- Méthode : `uv venv -p /usr/bin/python3.12` + requirements + `rapidocr-onnxruntime==1.4.4` marche dans ce conteneur : moteur du site testable en local.
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : images d'une capture YouTube espacées de
+  6 s (4 vues ×2) : le nouveau score, visible 4 à 10 s avant le ralenti, peut tomber entre deux images.

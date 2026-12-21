@@ -60,14 +60,24 @@ def _map_times(value, offset: float, scale: float = 1.0):
 REFINE_PER_CHANGE = 5  # 56 s -> 4 s en 4 lectures, plus une image sans lecture
 
 
+def _score_changes(observations: list[dict]) -> int:
+    """Buts à situer : écarts où le score change, comptés double au plus si le total monte davantage (deux buts dans un
+    même écart, P1-883)."""
+    from services.scoreboard_refine import score_gaps
+    gaps = len(score_gaps(list(observations)))
+    totals = [int(r["home_score"]) + int(r["away_score"]) for r in observations
+              if r.get("home_score") is not None and r.get("away_score") is not None]
+    return max(gaps, min(2 * gaps, max(totals) - min(totals))) if totals else gaps
+
+
 def _refine_budget(observations: list[dict] = ()) -> int:
     """P2-860 : 32 images au moins, 5 par changement de score, 120 au plus. Fixe (32), un match entier à 22 buts n'avait
     qu'une ou deux relectures par but : fenêtres de 14 à 28 s. ``AQUAMETRIC_OCR_REFINE_BUDGET`` force le nombre."""
     forced = os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "").strip()
     if forced.isdigit():
         return min(120, int(forced))
-    from services.scoreboard_refine import DEFAULT_BUDGET, score_gaps
-    return max(DEFAULT_BUDGET, min(120, REFINE_PER_CHANGE * len(score_gaps(list(observations)))))
+    from services.scoreboard_refine import DEFAULT_BUDGET
+    return max(DEFAULT_BUDGET, min(120, REFINE_PER_CHANGE * _score_changes(observations)))
 
 
 REPLAY_CHECKS_PER_CHANGE = 7
@@ -77,8 +87,7 @@ def _replay_check_budget(observations: list[dict] = ()) -> int:
     """P0-871 : lectures de plus pour vérifier que la dernière lecture d'avant chaque but n'est pas la fin d'un ralenti.
     Souvent une seule par but (le chrono prouve le direct), sept au plus. Jamais plus que le nombre forcé pour l'affinage."""
     forced = os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "").strip()
-    from services.scoreboard_refine import score_gaps
-    wanted = min(150, REPLAY_CHECKS_PER_CHANGE * len(score_gaps(list(observations))))
+    wanted = min(150, REPLAY_CHECKS_PER_CHANGE * _score_changes(observations))
     return min(wanted, int(forced)) if forced.isdigit() else wanted
 
 
@@ -196,14 +205,19 @@ def run_rapid_analysis(
             )
         ]
         first_pass_count = len(observations)
+        # P1-882 : capture lue en ×2 : tout le calcul du score se fait en secondes de MATCH. Avant, le chrono semblait
+        # avancer deux fois trop vite (ralentis reconnus à tort, lectures de contrôle au mauvais instant) et le texte des
+        # buts citait des secondes de capture.
+        observations = _map_times(observations, time_offset, time_scale)
         # P2-541 : relecture dense (dichotomie) du bandeau dans les écarts où le score change : fenêtres de but de
         # quelques secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
         observations = refine_video_observations(
-            source_path, rois, observations, budget=_refine_budget(observations), replay_budget=_replay_check_budget(observations))
+            source_path, rois, observations, budget=_refine_budget(observations), replay_budget=_replay_check_budget(observations),
+            time_offset=time_offset, time_scale=time_scale)
     refined_count = len(observations) - first_pass_count
     release_memory()
-    periods = infer_periods(observations, result.duration_seconds)
-    candidates = infer_candidates(observations, result.interesting_moments, time_scale=time_scale)
+    periods = infer_periods(observations, result.duration_seconds * time_scale + time_offset)
+    candidates = infer_candidates(observations, interesting_moments)
 
     whistle_rows = []
     audio_state = "skipped_fast_mode"
@@ -214,7 +228,7 @@ def run_rapid_analysis(
             for whistle in whistle_rows:
                 conf = min(0.78, max(0.35, whistle.score * 0.82))
                 candidates.append(AutoCandidate(
-                    whistle.second,
+                    whistle.second * time_scale + time_offset,
                     "whistle_candidate",
                     conf,
                     confidence_label(conf),
@@ -229,21 +243,6 @@ def run_rapid_analysis(
         else:
             audio_state = "ffmpeg_unavailable"
     candidates.sort(key=lambda item: item.second)
-
-    if time_offset or time_scale != 1.0:
-        observations = _map_times(observations, time_offset, time_scale)
-        periods = _map_times(periods, time_offset, time_scale)
-        mapped_candidates = []
-        for candidate in candidates:
-            mapped_candidates.append(AutoCandidate(
-                float(candidate.second) * time_scale + time_offset,
-                candidate.event_type,
-                candidate.confidence,
-                candidate.confidence_label,
-                candidate.summary,
-                _map_times(copy.deepcopy(candidate.evidence), time_offset, time_scale),
-            ))
-        candidates = mapped_candidates
 
     summary = build_auto_summary(observations, periods, candidates)
     summary.update({

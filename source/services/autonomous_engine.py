@@ -278,7 +278,8 @@ def _mark_old_score_replays(rows: list[dict]) -> None:
     « 3-2, 4-2, 3-2, 3-2, 4-2 » : l'ancien score rediffusé juste après le but démentait le nouveau (but gardé comme simple
     fenêtre), puis le but était proposé une seconde fois avec une fenêtre fausse, APRÈS le ralenti. Lecture marquée ralenti
     seulement si elle montre exactement le score d'avant une montée de +1, et si la montée est relue dans les 45 s.
-    Un chrono lu qui continue de descendre prouve du jeu en direct (montée = pic d'OCR) : rien n'est marqué."""
+    Un chrono lu qui continue de descendre prouve du jeu en direct (montée = pic d'OCR) : rien n'est marqué. Chrono arrêté
+    au même instant (P1-881, fin du ralenti) : aucun jeu entre les deux, c'est bien l'ancien score rediffusé."""
     live = [r for r in rows if not _status_blocked(r)]
 
     def score(row):
@@ -298,9 +299,15 @@ def _mark_old_score_replays(rows: list[dict]) -> None:
             dip += 1
         old = live[k + 1:dip]
         risen, limit = _clock(live[k]), float(live[first].get("second", 0) or 0) + REWIND_WINDOW_S
-        if (old and dip < len(live) and score(live[dip]) == high and float(live[dip].get("second", 0) or 0) <= limit
+        back = live[dip] if dip < len(live) else None
+        if old:  # P1-881 : but en fin de période, le nouveau score est relu sur l'écran de pause ou de fin
+            last = float(old[-1].get("second", 0) or 0)
+            until = float(back.get("second", 0) or 0) if back is not None else limit
+            back = next((r for r in rows if last < float(r.get("second", 0) or 0) <= min(until, limit)
+                         and _status_kind(r) in {"break", "final"} and score(r) == high), back)
+        if (old and back is not None and score(back) == high and float(back.get("second", 0) or 0) <= limit
                 and all(_same_period(live[k], r) for r in old)
-                and not any(_clock(r) is not None and risen is not None and _clock(r) <= risen for r in old)):
+                and not any(_clock(r) is not None and risen is not None and _clock(r) < risen for r in old)):
             for row in old:
                 row["is_replay"], row["replay_reason"] = True, "old_score_between_new_score_readings"
             k = dip

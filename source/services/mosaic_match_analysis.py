@@ -139,6 +139,10 @@ def _ocr_target_seconds(source_duration: float, max_samples: int, focus_seconds=
     return sorted(selected)
 
 
+REFINE_MIN_SAMPLES = 24  # premier passage volontairement minimal (4 à 8 lectures) : jamais ralenti par la relecture
+REFINE_SECONDS = 60.0  # relecture autour des buts et des changements de période (repli vidéo d'une capture)
+
+
 def _ocr_observations(
     video_path: Path,
     rois,
@@ -158,63 +162,91 @@ def _ocr_observations(
         return [], {"targets": 0, "elapsed_seconds": 0.0, "budget_exhausted": False}
 
     targets = _ocr_target_seconds(source_duration, max_samples, focus_seconds)
+    if int(max_samples) >= REFINE_MIN_SAMPLES:
+        # P1-883 : 24 lectures régulières au plus, soit une toutes les ~3 min sur un match : plusieurs buts par écart.
+        for second in np.linspace(0.0, max(0.0, source_duration - 0.25), min(96, int(max_samples))):
+            if all(abs(float(second) - other) >= 8.0 for other in targets):
+                targets.append(float(second))
+        targets.sort()
     # Hard wall-clock budget: finalisation must finish even when Tesseract is slow.
     budget_seconds = max(18.0, min(36.0, len(targets) * 0.48))
     started = time.monotonic()
     deadline = started + budget_seconds
     observations = []
     exhausted = False
+    segment_span = source_duration / segments
+
+    def read_at(rel_second: float):
+        """Tableau lu à un instant du match, dans la vue qui le montre ; ``None`` sans lecture utile ou temps épuisé."""
+        nonlocal exhausted
+        if time.monotonic() >= deadline:
+            exhausted = True
+            return None
+        seg = min(segments - 1, max(0, int(rel_second / max(segment_span, 0.001))))
+        seg_rel = rel_second - seg * segment_span
+        capture_second = min(max(0.0, capture_duration - 0.2), seg_rel / playback_rate)
+        frame = _read_at(cap, capture_second)
+        if frame is None:
+            return None
+        pane = _pane(frame, seg, segments)
+        best = None
+        for roi_info in rois[:2]:
+            if time.monotonic() >= deadline:
+                exhausted = True
+                break
+            rect = tuple(float(getattr(roi_info, key)) for key in ("x", "y", "w", "h"))
+            text, confidence = ocr_image(_roi(pane, rect))
+            parsed = parse_scoreboard_text(text)
+            useful = parsed["clock_seconds"] is not None or parsed["period"] is not None or parsed["home_score"] is not None
+            if not useful:
+                continue
+            obs = ScoreboardObservation(
+                second=round(float(rel_second), 2),
+                roi_name=str(getattr(roi_info, "name", "candidate")),
+                raw_text=text,
+                normalized_text=parsed["normalized_text"],
+                ocr_confidence=round(confidence, 3),
+                period=parsed["period"],
+                clock_seconds=parsed["clock_seconds"],
+                numbers=parsed["numbers"],
+                home_score=parsed["home_score"],
+                away_score=parsed["away_score"],
+                is_replay=bool(parsed.get("is_replay")),
+                is_break=bool(parsed.get("is_break")),
+                is_final=bool(parsed.get("is_final")),
+            )
+            if best is None or obs.ocr_confidence > best.ocr_confidence:
+                best = obs
+            if confidence >= 0.45 and parsed["clock_seconds"] is not None:
+                break
+        return best.to_dict() if best else None
+
     try:
-        segment_span = source_duration / segments
         for rel_second in spread_order(targets):
             if time.monotonic() >= deadline:
                 exhausted = True
                 break
-            seg = min(segments - 1, int(rel_second / max(segment_span, 0.001)))
-            seg_rel = rel_second - seg * segment_span
-            capture_second = min(max(0.0, capture_duration - 0.2), seg_rel / playback_rate)
-            frame = _read_at(cap, capture_second)
-            if frame is None:
-                continue
-            pane = _pane(frame, seg, segments)
-            best = None
-            for roi_info in rois[:2]:
-                if time.monotonic() >= deadline:
-                    exhausted = True
-                    break
-                rect = tuple(float(getattr(roi_info, key)) for key in ("x", "y", "w", "h"))
-                text, confidence = ocr_image(_roi(pane, rect))
-                parsed = parse_scoreboard_text(text)
-                useful = parsed["clock_seconds"] is not None or parsed["period"] is not None or parsed["home_score"] is not None
-                if not useful:
-                    continue
-                obs = ScoreboardObservation(
-                    second=round(float(rel_second), 2),
-                    roi_name=str(getattr(roi_info, "name", "candidate")),
-                    raw_text=text,
-                    normalized_text=parsed["normalized_text"],
-                    ocr_confidence=round(confidence, 3),
-                    period=parsed["period"],
-                    clock_seconds=parsed["clock_seconds"],
-                    numbers=parsed["numbers"],
-                    home_score=parsed["home_score"],
-                    away_score=parsed["away_score"],
-                    is_replay=bool(parsed.get("is_replay")),
-                    is_break=bool(parsed.get("is_break")),
-                    is_final=bool(parsed.get("is_final")),
-                )
-                if best is None or obs.ocr_confidence > best.ocr_confidence:
-                    best = obs
-                if confidence >= 0.45 and parsed["clock_seconds"] is not None:
-                    break
+            best = read_at(float(rel_second))
             if best:
-                observations.append(best.to_dict())
+                observations.append(best)
         observations.sort(key=lambda row: float(row["second"]))
+        first_pass, first_exhausted = len(observations), exhausted
+        if int(max_samples) >= REFINE_MIN_SAMPLES:
+            # P1-883 : aucune relecture autour des buts dans ce repli : fenêtres aussi larges que l'écart entre deux
+            # lectures (~55 s sur un match entier). Même relecture que pour un fichier importé, avec son propre temps borné.
+            from services.rapid_match_analysis import _refine_budget, _replay_check_budget
+            from services.scoreboard_refine import refine_observations, refine_period_changes
+            deadline = time.monotonic() + REFINE_SECONDS
+            budget = _refine_budget(observations)
+            observations = refine_observations(
+                observations, read_at, budget=budget, replay_budget=_replay_check_budget(observations))
+            observations = refine_period_changes(observations, read_at, budget=min(18, budget))
         return observations, {
+            "refined_readings": len(observations) - first_pass,
             "targets": len(targets),
             "elapsed_seconds": round(time.monotonic() - started, 2),
             "budget_seconds": round(budget_seconds, 2),
-            "budget_exhausted": exhausted,
+            "budget_exhausted": first_exhausted,
         }
     finally:
         cap.release()

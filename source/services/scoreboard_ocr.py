@@ -930,8 +930,30 @@ def _unglue_known_zero(text: str) -> str:
     return " ".join(out)
 
 
+# P1-880 : mots collés et « O » lu zéro par RapidOCR sur les écrans de statut. Jamais sur un nom d'équipe : « FIN » seul
+# est aussi la Finlande, « FINAL 4 » une phase de compétition ; il faut un score « a-b » juste derrière.
+_PAIR_AHEAD = r"(?=\s*\d{1,2}\s*[-–—]\s*\d{1,2}(?!\d))"
+_STATUS_UNGLUE = (
+    (re.compile(r"\bEND\s*[O0]F(?:\s*THE\b)?\s*Q\s*([1-4])", re.I), r"END OF Q\1 "),
+    (re.compile(r"\bEND\s+[O0]F\b", re.I), "END OF"),
+    (re.compile(r"\bFIN\s*D(U|E)\s*Q\s*([1-4])", re.I), r"FIN D\1 Q\2 "),
+    # « Q13-20 » reste illisible : c'est peut-être le chrono 3:20.
+    (re.compile(r"(?<![A-Z0-9])Q([1-4])(?=(?:\d{1,2}\s*[-–—]\s*\d|\d{2}\s*[-–—]\s*\d{2})(?!\d))", re.I), r"Q\1 "),
+    (re.compile(r"\b(FINAL|HALF\s*TIME|FULL\s*TIME)" + _PAIR_AHEAD, re.I), r"\1 "),
+    (re.compile(r"\b(REPLAY|RALENTI)(?=[A-Z0-9])", re.I), r"\1 "),
+    (re.compile(r"(?<=\d)(REPLAY|RALENTI)\b", re.I), r" \1"),
+)
+_ZERO_IN_WORD_RE = re.compile(r"(?<=[^\W\d_])0(?=[^\W\d_])")
+
+
+def _unglue_status(text: str) -> str:
+    for pattern, replacement in _STATUS_UNGLUE:
+        text = pattern.sub(replacement, text)
+    return " ".join(text.split())
+
+
 def parse_scoreboard_text(text: str) -> dict:
-    normalized = " ".join((text or "").replace("\n", " ").split())
+    normalized = _unglue_status(" ".join((text or "").replace("\n", " ").split()))
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(
         _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", _unglue_known_zero(_unglue_period(normalized))))))
     if _PAREN_PAIR_RE.search(canonical):
@@ -971,6 +993,10 @@ def parse_scoreboard_text(text: str) -> dict:
         status_numbers = _extract_numbers(status_text)
     else:
         status_text, status_numbers = canonical, numbers
+    if (final or break_flag) and period is None and clock is None and _ZERO_IN_WORD_RE.search(status_text):
+        # P1-880 : « FINAL R0UEN 11 - 5 NICE » : le zéro du nom comptait comme un troisième nombre.
+        status_text = _ZERO_IN_WORD_RE.sub("O", status_text)
+        status_numbers = _extract_numbers(status_text)
     home = away = None
     if misread_period:
         # Lecture douteuse : score retenu seulement avec EXACTEMENT deux nombres propres (chiffres isolés) —
