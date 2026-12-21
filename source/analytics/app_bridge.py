@@ -3006,6 +3006,8 @@ def team_goal_sheet(text, aliases=None):
     {'A': buts, 'B': buts}, sinon None. Jamais importée comme actions (les totaux sont recalculés à partir des actions) :
     elle sert seulement à contrôler le score codé. Équipe non reconnue (ni A / B ni un des deux noms du match),
     buts illisibles, plus de deux lignes d'équipe, colonne de joueuse / chrono / type : None (rien deviné)."""
+    from analytics import team_layout
+    text = team_layout.normalize(text, aliases)  # P1-917
     lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
     try:
         delim = csv.Sniffer().sniff(lines[0], delimiters=',;\t').delimiter if lines else ','

@@ -1219,7 +1219,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         box_warn_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("box_warnings") or [])[:4])
         if box_warn_lines:
             # P2-465 : noms sans bonnet dans un fichier, bonnets sans nom dans un autre (double compte possible)
-            conflict_html += (f'<p id="boxNameCapChecks"><b>Feuille de totaux : joueuses à relier</b> (lignes '
+            conflict_html += (f'<p id="boxNameCapChecks"><b>Feuille de totaux : points à vérifier</b> (lignes '
                               f'conservées telles quelles) :</p><ul>{box_warn_lines}</ul>')
         team_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("team_sheet_checks") or [])[:10])
         if team_lines:  # P2-507 : incohérences internes du tableau d'équipes importé, rien n'est corrigé

@@ -225,6 +225,29 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-904 UNE COLONNE PAR ÉQUIPE** (passage 435, entrées 1/2) Feuille de marque officielle (« Temps ; Blancs ; Bleus ; Action », bonnet sous son équipe) et tableau de
   club (« Nous ; Adversaire », « But 5 » dans la colonne) : fichier entier refusé. Lus (`app_bridge._two_team_columns`) ; blancs / bleus seulement avec la couleur de
   bonnet déclarée ; deux bonnets pour une action = ligne refusée ; colonnes de score courant jamais prises pour des bonnets. `tests/test_two_team_columns_p1_904.py`.
+- [x] **P0-914 « TOTAL GRANVILLE » COMPTÉ COMME UNE JOUEUSE** (passage 436, entrées 1/2) Seul « Total » exact était reconnu : « Total Granville », « Total équipe »,
+  « TOTAL : », « Somme », « Granville » en bas de feuille = une joueuse de plus, donc buts et tirs de l'équipe comptés DEUX fois, sans un mot ; « % ; 50 » = une joueuse à
+  50 buts ; « Titulaires », « Remplaçantes », « Entraîneur : … » = joueuses vides. `box_score._summary_row` : jamais une ligne qui porte un numéro de bonnet ; total
+  gardé comme contrôle. Une feuille déjà importée avec cette fausse joueuse est réparée à la relecture. `tests/test_summary_rows_p0_914.py`.
+- [x] **P0-906 TOTAUX PAR JOUEUSE ET PAR PÉRIODE DANS UNE SEULE FEUILLE** (passage 436, entrées 1/2) Blocs « Quart 1 », « Quart 2 »… : SEUL le 1er quart était lu, comme le
+  match entier (avec trois joueuses « Quart 2 »…) ; colonne « Période » : fichier refusé. `box_score._split_by_period` + règles de `sum_periods` (P1–P4 exigées). CHOIX : dans
+  UNE même feuille, une joueuse absente d'un bloc y compte 0, et c'est écrit nom par nom (pour des FICHIERS séparés, l'option à cocher reste nécessaire).
+- [x] **P1-907** Tableau croisé actions × joueuses (« Granville ; 5 - Ana ; 7 - Zoé »), et tirs détaillés par résultat sans colonne « Tirs » (somme dite, seulement si buts,
+  arrêtés ET manqués y sont). « ; 1 ; 2 ; 3 ; 4 » reste refusé : bonnets ou périodes ?
+- [x] **P1-908** Cases tenues à la main : bâtons « III » / « ||| » (« ||| » était effacé SANS le dire), « 3 (dont 1 pen.) », « 3 buts ». « 3 (1) », « IV », « x » restent refusés.
+- [x] **P1-909** « Tirs (buts/total) », « 3/6 (50 %) », sigles à points. « P.D. » était compté comme penalties obtenus (le défaut de P1-896, avec des points). Colonnes « Zone + »,
+  « Penalty » seules : toujours non lues, mais le rapport dit comment les écrire. P1-906 à P1-909 : `tests/test_totals_by_period_p0_906.py`.
+- [x] **P0-910 JOURNAL AVEC DES LIGNES « QUART 1 », « QUART 2 »** (passage 436, entrées 1/2) sans colonne période : fichier entier refusé. `analytics/journal_layout.py`.
+- [x] **P0-911 CASES FUSIONNÉES** (passage 436, entrées 1/2) « 1 » ou « Granville » fusionné sur 20 lignes : seule la 1re action était gardée. Fusions lues dans .xlsx / .ods / .xls /
+  XML 2003 / page web (où un « rowspan » DÉCALAIT toute la ligne), jamais pour une statistique. En CSV (fusion perdue) : période reprise seulement si chacune est écrite une
+  seule fois, dans l'ordre, et que le chrono ne repart jamais ; sinon refus comme avant.
+- [x] **P1-912** Grille à une colonne par action (croix ou bonnet dans la case). Deux croix = ligne refusée, sauf « Tir » + « But ».
+- [x] **P1-913** « But (passe 7) » : BUT rejeté. « 5 (7) » ou « 7->5 » dans la case bonnet : joueuse « 5 (7) » inventée ; but gardé, joueuse non attribuée, dit en note. Au passage : les
+  numéros de ligne des refus étaient décalés dès qu'un CSV avait une ligne vide. P0-910 à P1-913 : `tests/test_journal_layouts_p0_910.py`.
+- [x] **P1-915** Abréviations de l'application elle-même non relues (« Excl. com. », « Pen. concédés », « Buts c-a. ») ; « 6c5 tirs » ; « Buts par quart-temps » en titre ; arrêts « 8/15 ».
+- [x] **P1-916** « Équipe », « Banc », « Coach » dans la case bonnet d'une action : plus une joueuse.
+- [x] **P1-917 TABLEAUX PAR ÉQUIPE TENUS À LA MAIN** (passage 436, entrées 1/2) Titre au-dessus, « Nous ; Adversaire », indicateur au milieu, « Tirs (buts/total) ; 9/25 » : refusés.
+  « Zone + ; 4/8 » disparaissait sans un mot : dit non lu (tirs ou occasions ?). `analytics/team_layout.py`, `tests/test_team_sheet_layouts_p1_917.py`.
 - [x] **P0-905 FEUILLE DE TOTAUX EXCEL AVEC UN TITRE : REFUSÉE** (passage 435, entrées 1/2) « Granville - Cherbourg, 20/12 » en 1re ligne, puis l'en-tête : le titre
   (une case) était pris pour l'en-tête et TOUTES les colonnes sauf la première disparaissaient (.xlsx, .xls, .ods, HTML) ; le même tableau en CSV était lu.
   `xlsx_import._header_row` reconnaît les feuilles de totaux et les journaux sans période, et aucune colonne n'est plus jamais retirée. Aussi en CSV : titre
@@ -753,3 +776,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; à défaut : même sonde de mises en page (une ligne par période et par joueuse, tableau croisé actions × joueuses avec
   bâtons « III », cellules « 3 (dont 1 pen.) »), exports réels de logiciels ; règle FFN des prolongations.
 - `agent/fusion-match-complet` (P0-887) : `main` de ce passage y est fusionné (fcde665), 2 099 tests ciblés verts en local, CI complète lancée, à lire au prochain passage.
+
+
+### 2026-12-21 ~15:40–16:20 UTC (passage 436)
+- Audit : CI de main verte (658a663). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : MISES EN PAGE réelles de tableur (suite du passage 435) : une soixantaine de petites feuilles écrites comme un club les écrit, une ligne imprimée par essai.
+- **P0-906** à **P1-917** : voir les items. Le plus grave : P0-914 (buts d'équipe doublés en silence), puis P0-906 (1er quart pris pour le match) et P0-911 (cases fusionnées).
+- LEÇON : chercher d'abord les résultats FAUX sans avertissement (joueuse en trop, total doublé), pas seulement les refus. Un refus se voit, un double comptage non.
+- LEÇON : 3 régressions du passage attrapées par des tests existants (journal anglais avec « Assist », export XML sans période, passeuse = buteuse) : corrigées, aucun test modifié.
+- Tests : 4 fichiers ajoutés ; @@TESTS@@
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % (inchangé : chaque sonde de mises en page trouve encore des cas) · YouTube ~96 % (images SYNTHÉTIQUES ; en
+  ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; à défaut : même sonde sur les JSON / XML d'autres logiciels et sur plusieurs fichiers à la fois (un fichier par joueuse, un par
+  équipe et par période), tableau d'équipes avec une colonne par équipe ET par période, journal sans chrono (aujourd'hui refusé), règle FFN des prolongations.
