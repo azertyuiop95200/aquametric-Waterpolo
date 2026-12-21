@@ -226,6 +226,68 @@ for _k in ('exclusions', 'exclusion', 'excl', 'expulsions'):  # durée écrite d
         SYNONYMS.setdefault(f'{_k}_{_s}', 'exclusions')
 
 
+# P1-902 : autres en-têtes français de club non lus (sonde de 80 en-têtes). « Fautes », « Engagements », « Exclusions subies »,
+# « Penalties » seuls, « BP », « BE », tirs ratés / arrêtés / contrés restent non lus (sens incertain ou partie d'un total).
+for _v, _words in {
+        'joueur': ('maillot', 'num_bonnet', 'bonnets'), 'equipe': ('camp', 'nom_equipe', "nom_de_l'equipe"),
+        'passes_dec': ('pde',), 'arrets': ('arrets_gb', 'arrets_gk', 'arrets_de_la_gardienne', 'arrets_du_gardien'),
+        'interceptions': ('interc', 'inter', 'ballons_interceptes', 'ballons_voles', 'balles_volees', 'balles_interceptees'),
+        'pertes': ('pertes_de_balles', 'pertes_balle', 'pertes_balles', 'pertes_de_ballon', 'pertes_de_ballons'),
+        'contres': ('contres_defensifs', 'blocs', 'tirs_bloques_en_defense'),
+        'excl_provoquees': ('exclusion_prov', 'exclusion_obtenue', 'excl_obtenues'),
+        'penalties_concedes': ('penalty_concedes', 'penalties_commis', 'penalty_commis', 'penaltys_commis'),
+        'buts_sup': ('buts_en_sup', 'buts_6c5', 'buts_h+', 'buts_6_contre_5'),
+        'tirs_sup': ('tirs_en_sup', 'tirs_6c5', 'tirs_h+', 'tirs_6_contre_5'),
+        'buts_pen': ('buts_sur_pen', 'buts_de_penalty'), 'tirs_pen': ('tirs_sur_pen', 'tirs_de_penalty'),
+        'buts_encaisses': ('buts_encaisse', 'buts_pris', 'buts_concedes'),
+        'minutes': ('tps_de_jeu', 'temps_jeu', 'tps_jeu', 'temps_de_jeu_min')}.items():
+    for _k in _words:
+        SYNONYMS.setdefault(_k, _v)
+# P1-898 : feuilles de totaux ESPAGNOLES et ITALIENNES. « Gol » (invariable en italien : « Gol ; Tiri ; Parate ») n'était pas
+# lu : tous les buts de la feuille manquaient. Restent non lus : « Recuperi » / « Recuperaciones » (interception ou ballon
+# libre ?), « Expulsiones recibidas » / « Espulsioni subite » (commises ou obtenues ?), « Rigori » / « Penaltis » seuls,
+# « Falli » / « Faltas » seuls, « Controfalli » (une partie des pertes), « Sprint » seul en italien.
+_P1_898_UP = ('superioridad', 'en_superioridad', 'superioridad_numerica', 'en_superioridad_numerica', 'hombre_de_mas',
+              'con_hombre_de_mas', 'superiorita', 'in_superiorita', 'superiorita_numerica', 'in_superiorita_numerica',
+              'uomo_in_piu', 'con_uomo_in_piu')
+for _what, _words in (('buts', ('goles', 'gol', 'reti')), ('tirs', ('tiros', 'lanzamientos', 'tiri'))):
+    for _w in _words:
+        for _k in _P1_898_UP:
+            SYNONYMS.setdefault(f'{_w}_{_k}', f'{_what}_sup')
+        for _k in ('penalti', 'penaltis', 'de_penalti', 'de_penaltis', 'rigore', 'su_rigore', 'di_rigore', 'rigori'):
+            SYNONYMS.setdefault(f'{_w}_{_k}', f'{_what}_pen')
+        for _k in ('contraataque', 'de_contraataque', 'en_contraataque', 'al_contraataque', 'controfuga', 'in_controfuga',
+                   'contropiede', 'in_contropiede'):
+            SYNONYMS.setdefault(f'{_w}_{_k}', f'{_what}_ca')
+for _v, _words in {
+        'buts': ('gol', 'gols', 'gol_segnati', 'gol_fatti', 'reti_segnate', 'goles_marcados', 'goles_anotados'),
+        'tirs': ('lanzamiento', 'tiros_totales', 'tiri_totali'),
+        'buts_pen': ('penaltis_marcados', 'penaltis_anotados', 'rigori_segnati', 'rigori_realizzati'),
+        'tirs_pen': ('penaltis_lanzados', 'penaltis_tirados', 'rigori_tirati', 'rigori_calciati'),
+        'passes_dec': ('assist', 'asist', 'asistencia', 'assistenze', 'assistenza'),
+        'pertes': ('perdidas_de_balon', 'perdida_de_balon', 'balones_perdidos', 'palla_persa', 'perse', 'perdite',
+                   'perdite_di_palla'),
+        'interceptions': ('robos', 'robos_de_balon', 'balones_robados', 'intercepciones', 'palle_rubate', 'rubate',
+                          'intercetti', 'intercettamenti'),
+        'contres': ('bloqueos', 'tapones', 'stoppate', 'stoppata'),
+        'exclusions': ('expulsiones_cometidas', 'expulsiones_en_contra', 'espulsioni_commesse', 'espulsioni_causate'),
+        'excl_provoquees': ('expulsiones_provocadas', 'expulsiones_forzadas', 'expulsiones_a_favor', 'exp_provocadas',
+                            'espulsioni_guadagnate', 'espulsioni_procurate', 'espulsioni_a_favore'),
+        'penalties_concedes': ('penaltis_cometidos', 'penaltis_en_contra', 'rigori_causati', 'rigori_commessi'),
+        'penalties_obtenus': ('penaltis_provocados', 'penaltis_forzados', 'rigori_procurati', 'rigori_guadagnati'),
+        'tirs_cadres': ('tiros_a_puerta', 'lanzamientos_a_puerta', 'tiri_in_porta'),
+        'buts_encaisses': ('goles_encajados', 'goles_recibidos', 'goles_en_contra', 'gol_subiti', 'reti_subite'),
+        'sprints': ('sprints_ganados', 'sprint_ganados', 'sprint_vinti'),
+        'fautes_ord': ('faltas_ordinarias', 'faltas_simples', 'falli_semplici', 'falli_ordinari'),
+        'fautes_perso': ('faltas_personales', 'falli_personali'),
+        'minutes': ('minutos_jugados', 'minuti_giocati', 'tiempo_jugado', 'tempo_giocato')}.items():
+    for _k in _words:
+        SYNONYMS.setdefault(_k, _v)
+for _k in _P1_898_UP:  # colonne combinée ANNONCÉE comme « gol / tiri » seulement
+    for _s in ('(gol/tiri)', 'gol/tiri', '(goles/tiros)', 'goles/tiros', '(g/t)', 'g/t', '(goles/lanzamientos)'):
+        SYNONYMS.setdefault(f'{_k}_{_s}', '_sit_sup')
+
+
 for _k in ('+/', '+_/', 'plus/minus', 'plus_minus', 'plus/moins', 'plusminus', 'plus_/_minus', 'plus_/_moins'):
     SYNONYMS.setdefault(_k, 'plus_moins')
 _SIGNED_CELL = re.compile(r'^([+\-−–]?)\s*(\d{1,3})$')
@@ -284,7 +346,7 @@ def _empty_cell(value):
 
 def _norm(value):
     from .translit import fold_ascii
-    text = fold_ascii(value).strip()  # P2-328 : cyrillique / grec translittérés, plus effacés
+    text = fold_ascii(re.sub('[’‘ʼ´]', "'", str(value or ''))).strip()  # P2-328 : cyrillique / grec translittérés, plus effacés
     return '_'.join(text.replace('-', ' ').replace('#', ' ').replace('.', ' ').split())
 
 
@@ -314,7 +376,14 @@ _WA_SITUATIONS = {'x': 'sup', 'ps': 'pen', 'ca': 'ca'}
 _WA_SITUATION_PREFIX = '_sit_'
 _SITUATION_NAMES = {'sup': 'supériorité', 'pen': 'penalty', 'ca': 'contre-attaque'}
 _UNREAD_HINTS = {'ex': 'exclusion définitive S/N, pas le total des exclusions', 'rb': 'rebonds',
-                 'pd': 'passes décisives ou penalties obtenus ? écrire le mot entier'}
+                 'bp': 'ballons perdus ou ballons pris ? écrire le mot entier',
+                 'be': 'buts encaissés ? écrire le mot entier',
+                 'exclusions_subies': 'commises ou obtenues ? écrire « exclusions commises » ou « exclusions obtenues »',
+                 'pd': 'passes décisives ou penalties obtenus ? écrire le mot entier',
+                 **{k: 'commises ou obtenues ? écrire « exclusions commises » ou « exclusions obtenues »' for k in (
+                     'expulsiones_recibidas', 'espulsioni_subite')},
+                 **{k: "interceptions ou ballons libres ?" for k in ('recuperi', 'recuperaciones', 'palle_recuperate',
+                                                                     'balones_recuperados', 'ballons_recuperes')}}
 # P1-896 : « PD » = « penalties drawn » sur une feuille World Aquatics, « passes décisives » sur une feuille française. Avant,
 # les passes décisives d'une feuille « Buts ; Tirs ; PD » étaient comptées comme des penalties obtenus, sans rien signaler.
 _FRENCH_STAT_KEYS = {'buts', 'but', 'tirs', 'tir', 'arrets', 'pertes', 'contres', 'fautes', 'joueuse', 'bonnet', 'equipe'}
@@ -362,12 +431,38 @@ def _column(name):
     key = _norm(name)
     if key.replace('_/_', '/').replace('_/', '/').replace('/_', '/') in _GOALS_SHOTS_KEYS:
         return GOALS_SHOTS
-    return SYNONYMS.get(key, key)
+    return SYNONYMS.get(key) or _header_variant(name) or key
+
+
+_PLAYER_WORDS = ('bonnet', 'joueuse', 'joueur', 'maillot', 'cap')
+
+
+def _header_variant(name):
+    """P1-902 : en-tête connu écrit avec « Nb de… », « Nombre de… », « Total… », une parenthèse, ou « N° de bonnet » / « Bonnet
+    n° » : avant, colonne non lue (buts et tirs perdus, bonnet remplacé par le nom). '' si l'en-tête est déjà connu tel quel
+    ou reste inconnu ; « % », « moyenne » et tout autre mot ne sont jamais retirés."""
+    key = _norm(name)
+    if key in SYNONYMS or key in STATS:
+        return ''
+    plain = re.sub('_+', '_', re.sub(r"[()\[\]':?*°]", '_', key.replace('(s)', 's'))).strip('_')
+    number = re.fullmatch(r'(?:n|no|num|numero)_(?:de_|du_|de_la_)?(\w+)|(\w+)_(?:n|no|num|numero)', plain)
+    if number and (number.group(1) or number.group(2)) in _PLAYER_WORDS:
+        return 'joueur'
+    plain = re.sub(r'^(?:nb|nbr|nbre|nombre|total)_(?:de_|d_|des_)?|_total$', '', plain)
+    if plain == key:
+        return ''
+    found = SYNONYMS.get(plain, plain)
+    return found if found in STATS else ''
+
+
+def _header_keys(raw_cols):
+    """Clés brutes des en-têtes ; « N° de bonnet », « Bonnet n° » = « bonnet » (P1-902)."""
+    return ['bonnet' if _header_variant(c) == 'joueur' else _norm(c) for c in raw_cols]
 
 
 # P2-466 : au moins deux lettres d'affilée (un nom, pas un bonnet « 7 », « 1A », « #4 »)
 _NAME_NOT_CAP = re.compile(r'[^\W\d_]{2,}')
-_CAP_KEYS = {'bonnet', 'cap', 'numero', 'no', 'num', 'n',
+_CAP_KEYS = {'bonnet', 'cap', 'maillot', 'num_bonnet', 'bonnets', 'numero', 'no', 'num', 'n',
              # P2-329 : numéro de bonnet multilingue (« Nr » + « Spieler » : le numéro donne la joueuse, Spieler le nom)
              'nr', 'nummer', 'sapkaszam', 'broj', 'gorro', 'dorsal', 'calottina', 'calotta', 'nomer', 'arithmos'}
 
@@ -375,8 +470,19 @@ _CAP_KEYS = {'bonnet', 'cap', 'numero', 'no', 'num', 'n',
 def _box_header(raw_cols):
     """En-tête brut -> colonnes ; « Player » + « Cap » : le bonnet donne la joueuse, « Player » devient le nom
     (P1-54) — avant, la dernière colonne lue l'emportait et « Martin » remplaçait le bonnet 5."""
-    keys = [_norm(c) for c in raw_cols]
+    keys = _header_keys(raw_cols)
     header = [_column(c) for c in raw_cols]
+    exact = [SYNONYMS.get(_norm(c), _norm(c)) for c in raw_cols]
+    for i, c in enumerate(raw_cols):
+        # P1-902 : « Buts » + « Total buts » : la colonne exacte prime, l'autre reste listée non lue (jamais « en double »).
+        if header[i] == exact[i] or not _header_variant(c):
+            continue
+        if header[i] == 'joueur':  # « Joueuse » à côté est le nom ; un second numéro de bonnet reste non lu
+            clash = any(j != i and k in _CAP_KEYS and (k == _norm(raw_cols[j]) or j < i) for j, k in enumerate(keys))
+        else:
+            clash = header[i] in exact or header[i] in header[:i]
+        if clash:
+            header[i] = keys[i] = exact[i]
     has_cap = any(k in _CAP_KEYS for k in keys)
     if has_cap:
         for i, k in enumerate(keys):
@@ -391,7 +497,13 @@ def _box_header(raw_cols):
 
 def _line_columns(line):
     try:
-        return {_column(c) for c in next(csv.reader([line], delimiter=sniff_delimiter(line)), [])}
+        raw = next(csv.reader([line], delimiter=sniff_delimiter(line)), [])
+        # P1-898 : journal d'actions en une autre langue (« Period, Clock, Event, … Assist ») : une colonne de chrono ET une
+        # colonne d'action ; une colonne « Assist » ou « Gol » n'en fait pas une feuille de totaux.
+        from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, HEADER_SYNONYMS, _canon_header
+        kinds = {HEADER_SYNONYMS.get(k, 'chrono' if k in AMBIGUOUS_TIME_HEADERS else k) for k in map(_canon_header, raw)}
+        return {_column(c) for c in raw} | ({'chrono', 'type'} if {'chrono', 'type'} <= kinds or {'_ecoule', 'type'} <= kinds
+                                            else set())
     except csv.Error:
         return set()
 
@@ -435,7 +547,8 @@ def _label_team(value, aliases):
                 return aliases[short]
     if key in ('a', 'b'):
         return key.upper()
-    return (aliases or {}).get(key)
+    from analytics.app_bridge import OUR_WORDS, THEIR_WORDS  # P1-900 : titre de bloc ou fichier « Nous » / « Adversaire »
+    return (aliases or {}).get(key) or ('A' if key in OUR_WORDS else 'B' if key in THEIR_WORDS else None)
 
 
 def _cells_team(cells, aliases):
@@ -473,7 +586,7 @@ def _block_ranges(raw_cols):
     cols = [_column(c) if (c or '').strip() else '' for c in raw_cols]
     if 'equipe' in cols:
         return None
-    keys = [_norm(c) for c in raw_cols]
+    keys = _header_keys(raw_cols)
     cap_like = [i for i, k in enumerate(keys) if k in _CAP_KEYS] or [i for i, c in enumerate(cols) if c == 'joueur']
     if len(cap_like) < 2:
         return None
@@ -531,8 +644,139 @@ def _split_side_by_side(label, text):
     return out
 
 
+_PERIOD_STAT = re.compile(r'(.+?)_(?:de_la_|du_|en_)?(?:q|qt|p|t|quart|periode|quart_temps)_?([1-6])')
+
+
+def _relayout(text):
+    """P1-903 : mises en page de tableur ramenées à « une ligne par joueuse, une colonne par statistique » (texte rendu tel
+    quel si aucune n'est reconnue) : une COLONNE par joueuse (« Bonnet ; 1 ; 5 ; 7 » puis « Buts ; 0 ; 3 ; 1 »), en-tête sur
+    DEUX lignes (« Buts » fusionné au-dessus de « 6c6 / 6c5 » : avant, « Buts » prenait la seule première sous-colonne, chiffre
+    faux), et statistique découpée par période sans total (« Buts Q1 … Buts Q4 » : additionnés, seulement si Q1 à Q4 y sont)."""
+    source = _LONE_CR_BOX.sub('\n', str(text or '').lstrip('\ufeff'))
+    lines = source.splitlines()
+    first = next((ln for ln in lines[:10] if ln.count(sniff_delimiter(ln)) >= 1), '')
+    if not first:
+        return text
+    delimiter = sniff_delimiter(first)
+    try:
+        table = [[c.strip() for c in row] for row in csv.reader(io.StringIO(source), delimiter=delimiter)]
+    except csv.Error:
+        return text
+    return_table = _transposed_players(table) or _two_line_header(table)
+    summed = _period_sums(return_table or table)
+    if summed is None and return_table is None:
+        return text
+    out = io.StringIO()
+    csv.writer(out, delimiter=delimiter, lineterminator='\n').writerows(summed or return_table)
+    return out.getvalue()
+
+
+_LONE_CR_BOX = re.compile(r'\r\n?')
+
+
+def _transposed_players(table):
+    """Table à une colonne par joueuse -> table à une ligne par joueuse, ou None. Exige une ligne « Bonnet » / « Joueuse » dont les
+    autres cases ne sont pas des statistiques, puis au moins une statistique comptée en première colonne."""
+    counted = set(STATS) - {'minutes'}
+    blocks, block, titles, tail = [], None, [], []
+    for row in table:
+        cells = [c for c in row if c]
+        if not cells:
+            continue
+        kind = _column(row[0]) if row[0] else ''
+        rest = [c for c in row[1:] if c]
+        if kind in ('joueur', 'nom') and rest and (block is None or any(k in counted for k, _ in block['rows'])):
+            if any(_column(c) in counted | {'equipe', 'joueur', 'nom', 'type', 'chrono', 'periode', GOALS_SHOTS} for c in rest):
+                return None
+            block = {'titles': titles, 'rows': [(kind, row)]}
+            blocks.append(block)
+            titles = []
+        elif block is not None and row[0] and rest:
+            block['rows'].append((kind, row))
+        elif len(cells) == 1:
+            titles.append(cells[0])
+        elif block is None:
+            return None
+    if not blocks or not all(any(k in counted for k, _ in b['rows']) for b in blocks):
+        return None
+    labels = []
+    for b in blocks:
+        for _k, row in b['rows']:
+            if row[0] not in labels:
+                labels.append(row[0])
+    out = []
+    for i, b in enumerate(blocks):
+        out.extend([t] for t in b['titles'])
+        if not i:
+            out.append(labels)
+        by_label = {}
+        for _k, row in b['rows']:
+            if row[0] in by_label:
+                return None  # même statistique deux fois : rien n'est choisi
+            by_label[row[0]] = row
+        head = b['rows'][0][1]
+        for col in range(1, len(head)):
+            if head[col]:
+                out.append([(by_label.get(name) or [])[col] if col < len(by_label.get(name) or []) else '' for name in labels])
+    return out
+
+
+def _two_line_header(table):
+    """« Équipe ; Bonnet ; Buts ; ; Tirs ; » au-dessus de « ; ; 6c6 ; 6c5 ; 6c6 ; 6c5 » -> « Buts 6c6 ; Buts 6c5 ; … », ou None."""
+    for i, row in enumerate(table[:10]):
+        kinds = [_column(c) if c else '' for c in row]
+        if not _is_box_header({k for k in kinds if k}):
+            continue
+        if i + 1 >= len(table):
+            return None
+        sub = table[i + 1] + [''] * (len(row) - len(table[i + 1]))
+        ids = [j for j, k in enumerate(kinds) if k in ('equipe', 'joueur', 'nom')]
+        under_blank = [j for j, c in enumerate(row) if not c and j < len(sub) and sub[j]]
+        if not under_blank or any(sub[j] for j in ids) or any(re.fullmatch(r'[\d.,/ %-]+', c) for c in sub if c):
+            return None
+        head, top = [], ''
+        for j in range(max(len(row), len(sub))):
+            cell = row[j] if j < len(row) else ''
+            top = cell or (top if j < len(sub) and sub[j] else '')
+            head.append(' '.join(x for x in (top, sub[j] if j < len(sub) else '') if x))
+        return table[:i] + [[]] + [head] + table[i + 2:]
+    return None
+
+
+def _period_sums(table):
+    """Colonnes « Buts Q1 … Buts Q4 » sans colonne « Buts » : une colonne « Buts » (somme) est ajoutée ; sinon None."""
+    for i, row in enumerate(table[:10]):
+        kinds = [_column(c) if c else '' for c in row]
+        if not {'joueur', 'nom'} & set(kinds) or {'chrono', 'type'} & set(kinds):
+            continue
+        groups = {}
+        for j, cell in enumerate(row):
+            m = _PERIOD_STAT.fullmatch(_norm(cell)) if cell and kinds[j] not in STATS else None
+            stat = _column(m.group(1)) if m else ''
+            if stat in STATS and stat != 'minutes':
+                groups.setdefault(stat, {}).setdefault(int(m.group(2)), j)
+        groups = {k: v for k, v in groups.items() if k not in kinds and {1, 2, 3, 4} <= set(v)}
+        if not groups:
+            return None
+        width = len(row)
+        out = [list(r) for r in table]
+        out[i] += [stat for stat in groups]
+        for r in out[i + 1:]:
+            if len([c for c in r if c]) < 2:
+                continue
+            r += [''] * (width - len(r))
+            for columns in groups.values():
+                cells = [r[j] for j in columns.values() if j < width]
+                filled = [c for c in cells if not _empty_cell(c)]
+                r.append(str(sum(int(c) for c in filled)) if filled and all(c.isdecimal() for c in filled)
+                         else ' + '.join(filled))
+        return out
+    return None
+
+
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
+    text = _relayout(text)
     lines = (text or '').lstrip('\ufeff').splitlines()
     head = lines[_header_index(text)] if lines else ''
     return _is_box_header(_line_columns(head))
@@ -564,7 +808,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
     name_only = []
     expanded = []
     for name, text in files:
-        expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], text))
+        expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], _relayout(text)))
     for name, text in expanded:
         label = str(name or 'fichier')[:100]
         file_totals, file_read = {}, {}
@@ -655,7 +899,9 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             team = raw.get('equipe', '').upper()
             if team not in ('A', 'B'):
                 from analytics.app_bridge import _norm_name
-                team = (aliases or {}).get(_norm_name(raw.get('equipe')), team)
+                from analytics.app_bridge import short_team_name  # P1-900 : « Nous / Adversaire », « Granville WP »
+                cell = raw.get('equipe')
+                team = (aliases or {}).get(_norm_name(cell)) or short_team_name(cell, aliases) or team
             if team not in ('A', 'B'):
                 errors.append(f"{label}, ligne {n} : équipe « {raw.get('equipe', '')[:40]} » inconnue (A/B ou nom exact).")
                 continue
@@ -920,7 +1166,8 @@ def _note_total_row(raw, context, aliases, file_totals):
         team = value.upper() if value.upper() in ('A', 'B') else None
         if team is None and _norm(value) not in TOTAL_LABELS:
             from analytics.app_bridge import _norm_name
-            team = (aliases or {}).get(_norm_name(value))
+            from analytics.app_bridge import short_team_name
+            team = (aliases or {}).get(_norm_name(value)) or short_team_name(value, aliases)
     if team not in ('A', 'B') or team in file_totals:
         return
     values = {}

@@ -201,6 +201,34 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   non lu maintenant, avec la question, sauf sur une feuille World Aquatics (ED, EF, SV… présents) ou à côté d'une colonne « passes décisives ». En-têtes de club
   perdus et maintenant lus : « Buts zone plus », « Zone + (buts/tirs) », « Penalties marqués », « Buts 5m », « PDB », « P. déc. », « Expulsions », « Exclusions 20s /
   18s », « Excl. prov. », « Parades », « Engagements gagnés »… Les parties d'un total (« contre-fautes ») restent listées. `tests/test_french_box_headers_p1_896.py`.
+- [x] **P1-897 JOURNAUX ESPAGNOLS / ITALIENS** (passage 435, entrées 1/2) « Lanzamiento » (mot du règlement espagnol pour « tir »), « Uomo in più » / « Hombre
+  de más » (supériorité), « Falta en ataque », « Fallo semplice », « Expulsión a favor »… : ligne ENTIÈRE rejetée, but compris. Lus ; mots à double sens
+  (« Fallo » : faute en italien, tir raté en espagnol ; « Espulsione subita ») refusés avec la raison. `app_bridge._romance_words_p1_897`.
+- [x] **P1-898 FEUILLES DE TOTAUX ESPAGNOLES / ITALIENNES** (passage 435) La colonne « Gol » d'une feuille italienne n'était pas lue : TOUS les buts de la feuille
+  perdus ; de même « Assist », « Palle rubate », « Robos », « Goles en superioridad », « Rigori segnati »… `tests/test_romance_vocabulary_p1_897.py`.
+- [x] **P1-899 ÉCRITURES DE CLUB FRANÇAISES** (passage 435, entrées 1/2) Sonde de 150 cases réelles : « Buts », « But à égalité », « Penalty transformé », « Arrêt GB »,
+  « Arrêt sur penalty », « PDB », « Hors-jeu », « Temps mort demandé », « Exclusion au centre »… = « type inconnu ». Lus. Chrono « 7 min », « :45 » ; période « T1 ».
+  « PB », « PD », « 3e faute », « Exclusion adverse », « Attaque » : refusés avec la raison. `app_bridge._club_words_p1_899`.
+- [x] **P1-900 COLONNE ÉQUIPE « NOUS / ADVERSAIRE »** (passage 435, entrées 1/2) L'écriture la plus naturelle d'un club faisait refuser TOUT le fichier. Équipe A = équipe
+  du compte, donc « Nous » = A, « Eux / Adversaire / Adv » = B. Nom plus long que celui saisi (« Granville WP » pour « Granville ») lu si le reste est
+  générique (jamais « Granville 2 »). Bonnet « N5 » / « B5 » = 5 (avant : deux joueuses, buts éclatés). `tests/test_club_writings_p1_899.py`.
+- [x] **P1-901 EN-TÊTES FRANÇAIS DU JOURNAL D'ACTIONS** (passage 435, entrées 1/2) « Type d'action », « Actions », « N° période », « Chronomètre » : fichier ENTIER
+  refusé ; « Issue du tir » : tous les tirs rejetés ; « Bonnet n° » : joueuses perdues ; « Type d'attaque » : supériorités comptées en jeu placé. Ponctuation
+  retirée si la forme simple est connue (`_canon_header`), mots vagues (« Libellé », « Conclusion ») en dernier recours (`WEAK_HEADERS`). Apostrophe
+  typographique « ’ » (Word, téléphone) = « ' » partout. « Temps », « Tps », « Temps de jeu » toujours demandés. `tests/test_french_headers_p1_901.py`.
+- [x] **P1-902 EN-TÊTES DES FEUILLES DE TOTAUX** (passage 435, entrées 1/2) « Nb buts », « Nombre de buts », « Total buts » non lus (feuille sans buts ni tirs) ; « N° de
+  bonnet » non lu : la joueuse devenait son nom, jamais rapprochée du codage ; « Nous / Adversaire » refusé. La colonne exacte prime, rien « en double ».
+  `box_score._header_variant`, `tests/test_club_totals_headers_p1_902.py`.
+- [x] **P1-903 MISES EN PAGE DES FEUILLES DE TOTAUX** (passage 435, entrées 1/2) En-tête sur deux lignes (« Buts » fusionné au-dessus de « 6c6 / 6c5 ») : le rapport
+  affichait la SEULE première sous-colonne comme total des buts (chiffre faux) ; maintenant « Buts 6c6 » non lue, « Buts 6c5 » = supériorité. Une colonne par
+  joueuse (« Bonnet ; 1 ; 5 ; 7 ») : lue. « Buts Q1 … Q4 » sans total : additionnés si les 4 y sont. `box_score._relayout`, `tests/test_totals_layouts_p1_903.py`.
+- [x] **P1-904 UNE COLONNE PAR ÉQUIPE** (passage 435, entrées 1/2) Feuille de marque officielle (« Temps ; Blancs ; Bleus ; Action », bonnet sous son équipe) et tableau de
+  club (« Nous ; Adversaire », « But 5 » dans la colonne) : fichier entier refusé. Lus (`app_bridge._two_team_columns`) ; blancs / bleus seulement avec la couleur de
+  bonnet déclarée ; deux bonnets pour une action = ligne refusée ; colonnes de score courant jamais prises pour des bonnets. `tests/test_two_team_columns_p1_904.py`.
+- [x] **P0-905 FEUILLE DE TOTAUX EXCEL AVEC UN TITRE : REFUSÉE** (passage 435, entrées 1/2) « Granville - Cherbourg, 20/12 » en 1re ligne, puis l'en-tête : le titre
+  (une case) était pris pour l'en-tête et TOUTES les colonnes sauf la première disparaissaient (.xlsx, .xls, .ods, HTML) ; le même tableau en CSV était lu.
+  `xlsx_import._header_row` reconnaît les feuilles de totaux et les journaux sans période, et aucune colonne n'est plus jamais retirée. Aussi en CSV : titre
+  au-dessus d'un journal « QT1.csv » sans colonne période ; feuille unique nommée « QT1 » = période 1. `tests/test_excel_title_row_p0_905.py`.
 - [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
   aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
   « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».
@@ -693,3 +721,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (inchangé : images SYNTHÉTIQUES pour la vidéo ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 (décision humaine), P0-887 (P1-888 / P1-889 déjà fusionnés dans `agent/fusion-match-complet`, commit 5de996b, rapport du logiciel local compris ; 1 293 tests ciblés verts en local, CI complète lancée, à lire ; le commit précédent 7916f47 est vert), P1-530, PR #111 ;
   à défaut : autres règles 2025 (prolongations absentes du règlement FFN, tirs au but), P3-890.
+
+
+### 2026-12-21 ~13:40–14:40 UTC (passage 434)
+- Audit : CI de main verte (5cdd532), CI de `agent/fusion-match-complet` verte (5de996b). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : règlement 2026 (World Aquatics 18/02/2026, FFN 2026-2027) contre le moteur, puis contre les MOTS lus à l'import, en français de club.
+- **P1-891** à **P1-896**, **P3-890** : voir les items. P1-894 et P1-896 sont les plus utiles : une feuille française ordinaire perdait des lignes (buts compris) ou, pour « PD »,
+  donnait un chiffre faux sans avertissement.
+- LEÇON : sonder l'import avec une LISTE de mots réels (une ligne par mot, résultat imprimé) trouve plus en 1 min qu'une relecture. 433 passages avaient surtout enrichi l'anglais.
+- Décision laissée ouverte : le +/- d'une joueuse exclue compte le but encaissé pendant son exclusion (elle est hors de l'eau) : convention, aucune règle officielle trouvée.
+- Tests : 5 fichiers ajoutés ; 1 valeur attendue corrigée (P1-895, mauvaise traduction). CI GitHub VERTE sur `agent/p1-891` (da98810) puis `agent/p1-896` (5521a3e) avant chaque avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (inchangé : images SYNTHÉTIQUES pour la vidéo ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain ; ce passage est déjà fusionné dans `agent/fusion-match-complet`, 7aa7546, 1 519 tests ciblés verts en local, CI complète lancée, à lire) ; à défaut : même sonde de mots pour l'espagnol / l'italien des
+  journaux d'actions, et pour la feuille de match FFN (PDF) ; prolongations absentes du règlement FFN.
