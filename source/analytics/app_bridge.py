@@ -5505,7 +5505,7 @@ _SUMMARY_CACHE_SIZE = 32
 _SUMMARY_LOCK = _threading.Lock()
 
 
-def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None):
+def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None, rules=None):
     """Résumé du codage (voir ``_coding_summary``), mis en cache par contenu.
 
     P2-293 : « Vos matchs », le tableau de bord et chaque page d'un match recalculaient le résumé complet (lecture,
@@ -5520,15 +5520,15 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
     try:
         key = (hashlib.sha256((csv_text or '').encode('utf-8', 'surrogatepass')).hexdigest(),
                json.dumps(names or {}, sort_keys=True, default=str), repr(period_s), repr(overtime_s),
-               json.dumps(readings or [], sort_keys=True, default=str), repr(pool))
+               json.dumps(readings or [], sort_keys=True, default=str), repr(pool), repr(rules))
     except Exception:
-        return _coding_summary(csv_text, names, period_s, overtime_s, readings, pool)
+        return _coding_summary(csv_text, names, period_s, overtime_s, readings, pool, rules)
     with _SUMMARY_LOCK:
         hit = _SUMMARY_CACHE.get(key)
         if hit is not None:
             _SUMMARY_CACHE.move_to_end(key)
             return copy.deepcopy(hit[0])
-    summary = _coding_summary(csv_text, names, period_s, overtime_s, readings, pool)
+    summary = _coding_summary(csv_text, names, period_s, overtime_s, readings, pool, rules)
     with _SUMMARY_LOCK:
         _SUMMARY_CACHE[key] = (copy.deepcopy(summary),)
         while len(_SUMMARY_CACHE) > _SUMMARY_CACHE_SIZE:
@@ -5536,7 +5536,7 @@ def coding_summary(csv_text, names=None, period_s=None, overtime_s=None, reading
     return summary
 
 
-def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None):
+def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readings=None, pool=None, rules=None):
     """Résumé du codage pour la page résultat : score, tirs, périodes et couverture des 12 familles.
 
     Renvoie None sans codage valide (la page ne transforme jamais l'absence de codage en zéros).
@@ -5593,7 +5593,7 @@ def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readin
         periods=sorted({e['periode'] for e in rows}),
         missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
-        coherence=consistency_checks(coherence_rows, pool=pool, names=names, shootout=shootout) + _board_checks(rows, readings, names),
+        coherence=consistency_checks(coherence_rows, pool=pool, names=names, shootout=shootout, rules=rules) + _board_checks(rows, readings, names),
         coverage=coverage,
         timeline=[dict(periode='TAB' if e['situation'] == SHOOTOUT else e['periode'], chrono=f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",
                        equipe=e['equipe'], joueur=e['joueur'], nom=e.get('nom', ''), type=e['type'], issue=e['issue'],

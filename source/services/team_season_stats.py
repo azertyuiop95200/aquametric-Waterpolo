@@ -192,6 +192,7 @@ def team_season_stats(db, team, owner_id, scores=None):
     n = len(per_match)
     out = []
     for label, key, _ in TEAM_ROWS:
+        label = label.replace('des 30 s', 'du temps de possession')  # P1-888 : 30 s ou 28 s selon les matchs cumulés
         if key in RATIOS:
             spec = RATIOS[key]
             if spec is None:  # durée moyenne pondérée par le nombre de possessions du match
