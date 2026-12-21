@@ -582,7 +582,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-979** (passage 441) « Q1 B ; Q1 T ; Q1 E … » : colonne « E » (exclusions) non lue. Lue seulement à côté de « B » et « T » ; seule : non lue comme avant.
   `quarter_columns.tidy`. `tests/test_quarter_letter_exclusions_p2_979.py`.
 - [x] **P1-980 TEMPS DE JEU « 24'35 » : LIGNE ENTIÈRE REFUSÉE, BUTS COMPRIS** (passage 441, entrées 1/2) « 24'35 », « 24'35'' », « 24 min 35 », « 24m35s », « 24' », heure de
-  tableur « 0:24:35 » : la joueuse disparaissait (score « – – – »). Lus ; « 7:75 », « 24h35 », « 1:02:00 » refusés comme avant (règle P2-69 : case illisible = ligne refusée,
+  tableur « 0:24:35 » ou « 24:35:00 » (« 24:35 » tapé dans un tableur puis exporté en CSV) : la joueuse disparaissait (score « – – – »). Lus ; « 7:75 », « 24h35 »,
+  « 1:02:30 » refusés comme avant (règle P2-69 : case illisible = ligne refusée,
   testée). `box_score._playing_minutes`. `tests/test_playing_time_formats_p1_980.py`.
 - [x] **P1-981 EXCEL : TEMPS DE JEU AU FORMAT HEURE LU 0,017 MINUTE, SANS UN MOT** (passage 441, entrées 1/2) Seul l'en-tête « Min » était converti ; « Temps de jeu »,
   « Temps joué », « Minutes jouées », « Playing time » (normalisés par `_header_map`) et les colonnes par quart restaient en fraction de jour. Convertis (xlsx, ods, xls : même

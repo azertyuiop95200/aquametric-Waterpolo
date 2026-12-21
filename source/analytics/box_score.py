@@ -505,7 +505,7 @@ def _wa_fouls(raw_cols, header):
 
 
 _MIN_SEC = (re.compile(r'(\d{1,3}):(\d{2})'),
-            re.compile(r'0{1,2}:(\d{1,2}):(\d{2})'),  # P1-980 : heure d'un tableur (« 0:24:35 ») ; une heure entière ou plus : refusé
+            re.compile(r'0{1,2}:(\d{1,2}):(\d{2})'),  # P1-980 : durée d'un tableur (« 0:24:35 »)
             re.compile(r"(\d{1,3}) ?(?:'|m|mn|mins?) ?(?:(\d{1,2}) ?(?:''|\"|s|sec)?)?"))  # P1-980 : « 24'35 », « 24 min 35 », « 24m35s », « 24' »
 
 
@@ -513,7 +513,8 @@ def _playing_minutes(text):
     """Temps de jeu « 24:35 » (min:s, écriture des feuilles officielles) -> minutes décimales (P2-69) ; aussi « 24'35 », « 24'35'' », « 24 min 35 »,
     « 24m35s », « 24' », « 0:24:35 » (P1-980 : avant, la ligne entière était refusée, buts compris) ; ValueError sinon (« 7:75 », « 24h35 »)."""
     t = re.sub(r'\s+', ' ', text.strip().lower().replace('’', "'").replace('′', "'").replace('″', '"'))
-    m = next((found for found in (p.fullmatch(t) for p in _MIN_SEC) if found), None)
+    typed = re.fullmatch(r'([1-9]|[1-5]\d):([0-5]\d):00', t)  # « 24:35 » tapé dans un tableur, lu 24 h 35, exporté « 24:35:00 » (même règle que xlsx_import)
+    m = typed or next((found for found in (p.fullmatch(t) for p in _MIN_SEC) if found), None)
     if not m or int(m.group(2) or 0) >= 60:
         raise ValueError('minutes')
     return round(int(m.group(1)) + int(m.group(2) or 0) / 60, 2)
