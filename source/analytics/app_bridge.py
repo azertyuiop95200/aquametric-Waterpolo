@@ -1529,7 +1529,7 @@ _CLOCK_SECONDS_UNIT = re.compile(r'^(\d{1,3}(?:[.,]\d+)?)\s*(?:s|sec|secs|second
 
 
 # « h:mm:ss » d'un tableur (Google Sheets, CSV enregistré depuis Excel) (P2-87).
-_CLOCK_HMS = re.compile(r'^(\d{1,2}):([0-5]\d):([0-5]\d(?:\.\d+)?)$')
+_CLOCK_HMS = re.compile(r'^(\d{1,2}):([0-5]\d):([0-5]\d(?:[.,]\d+)?)$')  # P1-1000 : « 00:07:15,3 » (virgule française) aussi
 
 
 # P2-144 : durées ISO 8601 (« PT5M32S », « PT45.5S », « PT1H2M3S ») des exports JSON / API. Sans ambiguïté.
@@ -1557,7 +1557,7 @@ def _clock_label(value):
         return f"{int(iso // 60)}:{f'{sec:04.1f}' if sec % 1 else f'{int(sec):02d}'}"
     hms = _CLOCK_HMS.match(raw)
     if hms:
-        h, mm, ss = int(hms.group(1)), hms.group(2), hms.group(3)
+        h, mm, ss = int(hms.group(1)), hms.group(2), hms.group(3).replace(',', '.')
         if h == 0:
             return f"{int(mm)}:{ss}"  # « 00:07:30 » (h:mm:ss d'un tableur) = 7:30
         if float(ss) == 0:
