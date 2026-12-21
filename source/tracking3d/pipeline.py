@@ -669,7 +669,7 @@ def _audio_goals(video, out, events, ball_xy, players, cfg, fps, start_s, log=pr
     log(f"      buts lus au son : {len(goals)} ({len(sw['sifflets_s'])} coups de sifflet)")
     # R58 : feuille de match officielle (si elle existe pour ces équipes) calée sur la vidéo
     from .official_ids import find_reference, official_events, apply_confirmed
-    found = find_reference(cfg, Path(video).name if Path(video).stem != "video" else _job_title(out))
+    found = find_reference(cfg, Path(video).name if Path(video).stem != "video" else _job_title(out), job_dir=Path(out).parent)
     if found:
         ref, per = found
         anchors = {}

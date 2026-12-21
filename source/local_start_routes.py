@@ -259,7 +259,7 @@ def _import_one(db, user, src: Path, a: str, b: str):
 @router.post("/analyser/local")
 def start_local(request: Request, video_path: list[str] = Form([]), other_path: str = Form(""),
                 team_a_name: str = Form("Équipe A"), team_b_name: str = Form("Équipe B"),
-                db: Session = Depends(get_db)):
+                feuille_json: str = Form(""), db: Session = Depends(get_db)):
     """Une ou plusieurs vidéos (ex. les 4 quart-temps) : une analyse par fichier, dans l'ordre des noms."""
     from urllib.parse import quote
     user = local_user(request, db)
@@ -292,6 +292,12 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
             jobs.append(_import_one(db, user, p, a, b))
         except ValueError as e:
             return back(f"Lecture impossible : {e}")
+    if feuille_json.strip():
+        try:      # R116 : feuille de match déposée avec les vidéos, donnée à chaque quart-temps avant l'analyse
+            from depot_routes import attach_sheet
+            attach_sheet(jobs, json.loads(feuille_json), a, b)
+        except (ValueError, OSError, KeyError):
+            pass
     match = launch_match(db, user, jobs, a, b, request)
     try:
         from report_export import default_dest
@@ -452,6 +458,18 @@ def match_data(db, m: LocalMatch) -> dict:
                         "avertissement": (tj.get("qualite_suivi") or {}).get("avertissement", ""),
                         "html": (_dir(job) / "resultats" / "rapport_tactique.html").exists()})
     data["tactics"] = tactics
+    data["feuille"] = ""
+    for job in jobs:      # R116 : feuille utilisée par l'analyse (déposée, ou connue pour ces équipes)
+        f = _dir(job) / "feuille_match.json"
+        if f.exists():
+            try:
+                fj = json.loads(f.read_text(encoding="utf-8"))
+                data["feuille"] = f"déposée ({len(fj.get('evenements') or [])} actions datées)"
+            except (OSError, ValueError):
+                pass
+            break
+    if not data["feuille"] and any(str(e.get("source") or "") == "feuille de match" for q in quarters for e in (q.get("events") or [])):
+        data["feuille"] = "feuille officielle utilisée"
     data["chain"] = ensure_chain(m, jobs, quarters)
     data["colors"] = json.loads(m.colors_json or "{}")
     from official_score import official_score
@@ -1472,3 +1490,9 @@ def match_report_json(match_id: int, request: Request, db: Session = Depends(get
     user = local_user(request, db)
     m = _match_or_404(db, user, match_id)
     return {"id": m.id, "title": m.title, **match_data(db, m)}
+
+
+# R116 : dépôt des vidéos, liens et feuilles de match
+from depot_routes import router as _depot_router  # noqa: E402
+
+router.include_router(_depot_router)

@@ -65,6 +65,13 @@
       <a href="/analyser/match/{{ match.id }}/verifier">Vérifier les stats</a> · Données : <a href="/analyser/match/{{ match.id }}/codage.csv">codage du match (CSV)</a> ·
       <a href="/analyser/match/{{ match.id }}/donnees.json">brutes</a></span>
   </div>
+  <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Feuille de match ou stats minute par minute{% if data.feuille %} · {{ data.feuille }}{% else %} · à ajouter{% endif %}</summary>
+    <p class="muted" style="font-size:13px">Déposez la feuille (PDF, Excel, CSV, page web enregistrée) ou donnez un lien : buts, exclusions, penalties et temps morts sont calés sur la vidéo et intègrent le rapport complet (les quart-temps sont relus, quelques minutes chacun).</p>
+    <input type="hidden" id="equipe-a" value="{{ match.team_a_name }}"><input type="hidden" id="equipe-b" value="{{ match.team_b_name }}">
+    {% include "_depot_feuille.html" %}
+  </details>
+  <script src="/static/depot.js?v=116"></script>
+  <script>AquaDepot.init({matchId: {{ match.id }}});</script>
   {% endif %}
 
   {% if data.synthese %}

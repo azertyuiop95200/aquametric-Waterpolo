@@ -1,0 +1,51 @@
+from tracking3d import feuille_import as fi
+
+
+def test_csv_francais():
+    txt = "Période;Chrono;Équipe;N°;Nom;Action\n1;07:38;Granville;11;DOROBANTU;Exclusion\n1;07:35;CNM;5;HARDY;But\n2;05:44;CNM;7;DI FRAJA;But penalty\n1;06:00;CNM;3;X;Tir arrêté\n"
+    s, w = fi.parse(txt, "csv")
+    ev = s["evenements"]
+    assert [e["type"] for e in ev] == ["exclusion", "but", "but penalty"]
+    assert ev[0]["temps_jeu_s"] == 22 and ev[0]["equipe"] == "A" and ev[1]["equipe"] == "B" and ev[1]["numero"] == 5
+    assert s["score_final"] == {"A": 0, "B": 2} and s["effectifs"]["B"]["joueuses"]["5"] == "HARDY" and w
+
+
+def test_minute_du_match():
+    txt = "minute,team,player,event\n10,A,4 Smith,goal\n"
+    s, _ = fi.parse(txt, "csv")
+    e = s["evenements"][0]
+    assert e["periode"] == 2 and e["temps_jeu_s"] == 120 and e["numero"] == 4 and e["nom"] == "Smith"
+
+
+def test_texte_ffn():
+    txt = "GRANVILLE WATERPOLO - CERCLE DES NAGEURS DE MARSEILLE\n1ère période\n07:38 GRANVILLE WATERPOLO n°11 Clara DOROBANTU Exclusion\n" \
+          "2e période\n05:44 CERCLE DES NAGEURS DE MARSEILLE n°7 Lana DI FRAJA But penalty\n"
+    s, _ = fi.parse(txt, "")
+    a, b = s["evenements"]
+    assert (a["periode"], a["equipe"], a["numero"], a["type"]) == (1, "A", 11, "exclusion")
+    assert (b["periode"], b["equipe"], b["type"], b["chrono_restant"]) == (2, "B", "but penalty", "05:44")
+    assert "DI FRAJA" in b["nom"]
+
+
+def test_codage_aquametric():
+    txt = "periode,chrono,equipe,joueur,type,issue\n3,04:00,B,9,tir,but\n3,03:00,A,2,exclusion,\n3,02:00,A,2,passe,reussie\n"
+    s, _ = fi.parse(txt, "csv", {"A": "Granville", "B": "CNM"})
+    assert [e["type"] for e in s["evenements"]] == ["but", "exclusion"] and s["evenements"][0]["equipe"] == "B"
+
+
+def test_resume_wps_et_orientation():
+    txt = "                  Elite         CERCLE DES NAGEURS DE MARSEILLE\n\n                   6      -                            20\n" \
+          "Quarter Breakdown\n Q1: 0-4       Q2: 3-4\nwater-polo-stats.com\n3     Capucine Pillais     3     3      3\n"
+    s, w = fi.parse(txt, "text")
+    assert s["score_final"] == {"A": 6, "B": 20} and s["score_quarts"][1] == {"periode": 2, "A": 3, "B": 4}
+    assert s["effectifs"]["A"]["joueuses"]["3"] == "Capucine Pillais" and w
+    s = fi.orient(s, "CNM", "Elite")
+    assert s["score_final"] == {"A": 20, "B": 6} and s["score_quarts"][0] == {"periode": 1, "A": 4, "B": 0}
+
+
+def test_json_existant():
+    import json
+    from pathlib import Path
+    raw = (Path(fi.__file__).parent / "data" / "ffn_gwp_cnm_145313867.json").read_text(encoding="utf-8")
+    s, _ = fi.parse(raw, "json")
+    assert len(s["evenements"]) == 56 and json.dumps(s)

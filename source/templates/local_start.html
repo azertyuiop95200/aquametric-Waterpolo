@@ -51,12 +51,15 @@
   details > summary { cursor:pointer; font-weight:700; font-size:17px; padding:4px 0; }
   details.small > summary { font-size:14px; color:var(--muted); font-weight:600; }
   .small-note { color:var(--muted); font-size:12px; }
+  textarea { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:14px; font-family:inherit; }
+  .lienrow { margin:6px 0; } .lienrow a { font-weight:600; margin-left:8px; }
+
 </style>
 </head>
 <body>
 <header>
   <b>AquaMetric</b>
-  <nav><a href="/analyser">Mes matchs</a></nav>
+  <nav><a href="/analyser">Mes matchs</a><a href="/analyser/capturer">Capturer un match</a></nav>
 </header>
 <main>
   {% if error %}<div class="err">{{ error }}</div>{% endif %}
@@ -89,9 +92,20 @@
 
   <form method="post" action="/analyser/local" onsubmit="document.getElementById('wait').style.display='inline'">
   <details class="card" {% if not cards %}open{% endif %}>
-    <summary>Nouveau match : choisir les vidéos</summary>
-    <p class="hint">Cochez les 4 quart-temps (Q1 à Q4) : ils sont analysés l'un après l'autre et regroupés dans un seul rapport.</p>
+    <summary>Nouveau match</summary>
+    <div class="row" style="margin-top:12px">
+      <div><label class="lab" for="equipe-a">Équipe A</label><input type="text" id="equipe-a" name="team_a_name" placeholder="ex. Granville (lue sur la feuille si vous la déposez)"></div>
+      <div><label class="lab" for="equipe-b">Équipe B</label><input type="text" id="equipe-b" name="team_b_name" placeholder="ex. CNM"></div>
+    </div>
+
+    <div class="step" style="margin-top:18px">1 · Les vidéos</div>
+    <p class="hint" style="margin-top:0">Un fichier par quart-temps (Q1 à Q4) ou le match entier : ils sont analysés l'un après l'autre et regroupés dans un seul rapport.</p>
+    <div class="drop" id="zone-videos">Glissez ici les fichiers vidéo du match <span class="small-note">(mp4, mov, mkv…)</span>
+      ou <label class="pick">choisissez-les<input type="file" id="choix-videos" accept="video/*,.mkv" multiple hidden></label>
+      <div class="small-note">Ils sont copiés dans Vidéos › AquaMetric dépôts. Les vidéos déjà sur ce PC sont dans la liste ci-dessous, sans copie.</div></div>
+    <div class="list" id="depot-videos" style="max-height:none;border:0"></div>
     {% if videos %}
+    <details class="small" open><summary>Vidéos déjà sur ce PC</summary>
     <div class="tools"><input type="text" id="flt" placeholder="Rechercher (ex. GWP CNM)" style="flex:1"><button type="button" onclick="selVisible(true)">Cocher les vidéos affichées</button><button type="button" onclick="selVisible(false)">Tout décocher</button></div>
     <div class="list" id="vlist">
       {% for v in videos %}
@@ -102,11 +116,23 @@
       {% endfor %}
     </div>
     <p class="hint"><label><input type="checkbox" id="all" onchange="showAll(this.checked)"> Afficher aussi les petites vidéos (moins de 1 Go)</label> — {{ n_big }} vidéo(s) de match affichée(s).</p>
-    {% endif %}
-    <details class="small"><summary>Vidéo ailleurs sur le PC ?</summary>
-      <textarea name="other_path" rows="3" style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px" placeholder="Coller le chemin de la vidéo (clic droit → Copier en tant que chemin d'accès)"></textarea>
     </details>
-    <p style="margin-top:14px"><button type="submit">Analyser</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute)</span></p>
+    {% endif %}
+    <details class="small"><summary>Vidéo sur YouTube ou un autre site</summary>
+      <textarea id="liens-videos" rows="2" placeholder="Collez le ou les liens (un par quart-temps, dans l'ordre)"></textarea>
+      <div id="liens-captures"></div>
+      <p class="hint">Chaque lien s'ouvre dans « Capturer un match » : la vidéo est enregistrée sur ce PC pendant sa lecture, puis apparaît dans la liste ci-dessus. Seulement pour une vidéo que vous avez le droit d'enregistrer.</p>
+    </details>
+    <details class="small"><summary>Vidéo ailleurs sur le PC ? (coller le chemin)</summary>
+      <textarea name="other_path" rows="3" placeholder="Coller le chemin de la vidéo (clic droit → Copier en tant que chemin d'accès)"></textarea>
+    </details>
+
+    <div class="step" style="margin-top:18px">2 · Feuille de match ou stats minute par minute <span class="small-note" style="text-transform:none;letter-spacing:0">(facultatif, recommandé)</span></div>
+    <p class="hint" style="margin-top:0">Buts, exclusions, penalties et temps morts avec leur chrono : l'analyse les cale sur la vidéo, nomme les joueuses et fiabilise les stats.</p>
+    {% include "_depot_feuille.html" %}
+    <input type="hidden" name="feuille_json" id="feuille_json">
+
+    <p style="margin-top:18px"><button type="submit">Analyser</button><span class="wait" id="wait">Préparation de la vidéo… (jusqu'à une minute)</span></p>
   </details>
   </form>
 
@@ -127,5 +153,7 @@
   function selVisible(on){ document.querySelectorAll('#vlist label.vid').forEach(function(l){ if(l.style.display!=='none') l.querySelector('input').checked=on; }); }
   if (flt) flt.addEventListener('input', applyFilter);
 </script>
+<script src="/static/depot.js?v=116"></script>
+<script>AquaDepot.init();</script>
 </body>
 </html>

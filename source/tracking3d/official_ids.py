@@ -127,13 +127,22 @@ def apply_confirmed(hyps, players):
     return n
 
 
-def find_reference(cfg, video_name):
+def find_reference(cfg, video_name, job_dir=None):
     """Feuille officielle correspondant à ce fichier : équipes reconnues dans les noms officiels (mot ou
-    sigle) et période lue dans le nom du fichier (« Q2 », « période 2 »…). Renvoie (feuille, période) ou None."""
+    sigle) et période lue dans le nom du fichier (« Q2 », « période 2 »…). Renvoie (feuille, période) ou None.
+    R116 : une feuille déposée avec la vidéo (feuille_match.json du dossier de l'analyse) passe en premier."""
     import json
     import re
     from pathlib import Path
     m = re.search(r"(?:\bQ|p[ée]riode\s*|quart\s*)(\d)", str(video_name), re.I)
+    if job_dir is not None and (Path(job_dir) / "feuille_match.json").exists():
+        try:
+            ref = json.loads((Path(job_dir) / "feuille_match.json").read_text(encoding="utf-8"))
+            per = int(ref.get("_periode") or (m.group(1) if m else 0))
+            if per and ref.get("evenements"):
+                return ref, per
+        except (OSError, ValueError):
+            pass
     if not m:
         return None
     per = int(m.group(1))
@@ -146,7 +155,8 @@ def find_reference(cfg, video_name):
             return True
         initials = "".join(w[0] for w in re.findall(r"[A-ZÀ-Ü]+", official) if w not in ("DE", "DES", "DU", "LA", "LE", "LES"))
         return short.replace(".", "") == initials
-    for f in sorted((Path(__file__).resolve().parent / "data").glob("ffn_*.json")):
+    data = Path(__file__).resolve().parent / "data"
+    for f in sorted(data.glob("ffn_*.json")) + sorted((data / "feuilles").glob("*.json")):
         ref = json.loads(f.read_text(encoding="utf-8"))
         eff = ref.get("effectifs") or {}
         if fits(cfg.team_a.name, eff.get("A", {}).get("nom")) and fits(cfg.team_b.name, eff.get("B", {}).get("nom")):

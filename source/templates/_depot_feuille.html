@@ -1,0 +1,21 @@
+<style>
+  .drop { border:2px dashed #9cc7ea; border-radius:12px; padding:18px; text-align:center; background:#f6fafe; margin:6px 0; }
+  .drop.over { background:#e3f0fb; border-color:#0a6ebd; }
+  .pick { color:#0a6ebd; text-decoration:underline; cursor:pointer; }
+  .okbox { background:#e8f5e9; border:1px solid #b7dfb9; color:#1b4d20; border-radius:8px; padding:10px 12px; margin-top:8px; font-size:14px; }
+  #feuille-resume .err { background:#fdecea; color:#b3261e; border:1px solid #f5c2bd; padding:10px 12px; border-radius:8px; margin-top:8px; }
+  #feuille-resume button { font-size:14px; padding:8px 14px; margin-top:8px; }
+  .small-note { color:#5b6b7a; font-size:12px; }
+</style>
+<div class="drop" id="zone-feuille">Glissez ici la feuille de match ou le fichier de stats
+  ou <label class="pick">choisissez-le<input type="file" id="choix-feuille" accept=".pdf,.csv,.tsv,.txt,.json,.html,.htm,.xlsx,.xls,.ods" hidden></label>
+  <div class="small-note">PDF (feuille FFN imprimée, résumé Water Polo Stats…), Excel, CSV, page web enregistrée, JSON</div></div>
+<div class="row" style="align-items:flex-end">
+  <div style="flex:3"><label class="lab" for="lien-feuille">… ou un lien</label><input type="text" id="lien-feuille" placeholder="Lien de la feuille (Google Sheets, fichier en ligne, page de résultats…)"></div>
+  <div style="flex:0;min-width:auto"><button type="button" id="lire-lien-feuille" style="font-size:14px;padding:10px 16px">Lire</button></div>
+</div>
+<details class="small"><summary>… ou coller le texte de la feuille</summary>
+  <textarea id="texte-feuille" rows="5" placeholder="Une ligne par action, par ex. « 1re période » puis « 07:38  CNM  n°5 HARDY  But »"></textarea>
+  <p class="hint">Puis « Lire » ci-dessus (lien vide).</p>
+</details>
+<div id="feuille-resume"></div>

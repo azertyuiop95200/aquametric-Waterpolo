@@ -1488,7 +1488,14 @@ def official_events(job_id: int, request: Request, periode: int = 1, db: Session
     bxy = np.load(f).astype(float)
     c = pickle.loads((d / "resultats" / "etape_ballon.pkl").read_bytes())
     cfg, fps = c["cfg"], c["fps"]
-    ref = load_reference()
+    ref = None
+    try:      # R116 : feuille déposée avec la vidéo, sinon feuille connue pour ces équipes
+        from tracking3d.official_ids import find_reference
+        found = find_reference(cfg, job.title or "", job_dir=d)
+        ref = found[0] if found else None
+    except Exception:  # noqa: BLE001
+        ref = None
+    ref = ref or load_reference()
     evs = [e for e in ref["evenements"] if e["periode"] == periode]
     placed, info = align_period(evs, sw["sifflets_s"], sw.get("sirene_s"), bxy, c["players"], cfg, fps)
     anchors = {}
