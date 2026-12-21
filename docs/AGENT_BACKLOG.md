@@ -693,3 +693,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (inchangé : images SYNTHÉTIQUES pour la vidéo ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 (décision humaine), P0-887 (P1-888 / P1-889 déjà fusionnés dans `agent/fusion-match-complet`, commit 5de996b, rapport du logiciel local compris ; 1 293 tests ciblés verts en local, CI complète lancée, à lire ; le commit précédent 7916f47 est vert), P1-530, PR #111 ;
   à défaut : autres règles 2025 (prolongations absentes du règlement FFN, tirs au but), P3-890.
+
+
+### 2026-12-21 ~13:40–14:40 UTC (passage 434)
+- Audit : CI de main verte (5cdd532), CI de `agent/fusion-match-complet` verte (5de996b). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : règlement 2026 (World Aquatics 18/02/2026, FFN 2026-2027) contre le moteur, puis contre les MOTS lus à l'import, en français de club.
+- **P1-891** à **P1-896**, **P3-890** : voir les items. P1-894 et P1-896 sont les plus utiles : une feuille française ordinaire perdait des lignes (buts compris) ou, pour « PD »,
+  donnait un chiffre faux sans avertissement.
+- LEÇON : sonder l'import avec une LISTE de mots réels (une ligne par mot, résultat imprimé) trouve plus en 1 min qu'une relecture. 433 passages avaient surtout enrichi l'anglais.
+- Décision laissée ouverte : le +/- d'une joueuse exclue compte le but encaissé pendant son exclusion (elle est hors de l'eau) : convention, aucune règle officielle trouvée.
+- Tests : 5 fichiers ajoutés ; 1 valeur attendue corrigée (P1-895, mauvaise traduction). CI GitHub VERTE sur `agent/p1-891` (da98810) puis `agent/p1-896` (5521a3e) avant chaque avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (inchangé : images SYNTHÉTIQUES pour la vidéo ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain ; ce passage est déjà fusionné dans `agent/fusion-match-complet`, 7aa7546, 1 519 tests ciblés verts en local, CI complète lancée, à lire) ; à défaut : même sonde de mots pour l'espagnol / l'italien des
+  journaux d'actions, et pour la feuille de match FFN (PDF) ; prolongations absentes du règlement FFN.
