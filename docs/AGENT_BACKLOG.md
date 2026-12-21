@@ -219,6 +219,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-902 EN-TÊTES DES FEUILLES DE TOTAUX** (passage 435, entrées 1/2) « Nb buts », « Nombre de buts », « Total buts » non lus (feuille sans buts ni tirs) ; « N° de
   bonnet » non lu : la joueuse devenait son nom, jamais rapprochée du codage ; « Nous / Adversaire » refusé. La colonne exacte prime, rien « en double ».
   `box_score._header_variant`, `tests/test_club_totals_headers_p1_902.py`.
+- [x] **P1-903 MISES EN PAGE DES FEUILLES DE TOTAUX** (passage 435, entrées 1/2) En-tête sur deux lignes (« Buts » fusionné au-dessus de « 6c6 / 6c5 ») : le rapport
+  affichait la SEULE première sous-colonne comme total des buts (chiffre faux) ; maintenant « Buts 6c6 » non lue, « Buts 6c5 » = supériorité. Une colonne par
+  joueuse (« Bonnet ; 1 ; 5 ; 7 ») : lue. « Buts Q1 … Q4 » sans total : additionnés si les 4 y sont. `box_score._relayout`, `tests/test_totals_layouts_p1_903.py`.
+- [x] **P1-904 UNE COLONNE PAR ÉQUIPE** (passage 435, entrées 1/2) Feuille de marque officielle (« Temps ; Blancs ; Bleus ; Action », bonnet sous son équipe) et tableau de
+  club (« Nous ; Adversaire », « But 5 » dans la colonne) : fichier entier refusé. Lus (`app_bridge._two_team_columns`) ; blancs / bleus seulement avec la couleur de
+  bonnet déclarée ; deux bonnets pour une action = ligne refusée ; colonnes de score courant jamais prises pour des bonnets. `tests/test_two_team_columns_p1_904.py`.
 - [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
   aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
   « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».

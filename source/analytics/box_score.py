@@ -644,8 +644,139 @@ def _split_side_by_side(label, text):
     return out
 
 
+_PERIOD_STAT = re.compile(r'(.+?)_(?:de_la_|du_|en_)?(?:q|qt|p|t|quart|periode|quart_temps)_?([1-6])')
+
+
+def _relayout(text):
+    """P1-903 : mises en page de tableur ramenées à « une ligne par joueuse, une colonne par statistique » (texte rendu tel
+    quel si aucune n'est reconnue) : une COLONNE par joueuse (« Bonnet ; 1 ; 5 ; 7 » puis « Buts ; 0 ; 3 ; 1 »), en-tête sur
+    DEUX lignes (« Buts » fusionné au-dessus de « 6c6 / 6c5 » : avant, « Buts » prenait la seule première sous-colonne, chiffre
+    faux), et statistique découpée par période sans total (« Buts Q1 … Buts Q4 » : additionnés, seulement si Q1 à Q4 y sont)."""
+    source = _LONE_CR_BOX.sub('\n', str(text or '').lstrip('\ufeff'))
+    lines = source.splitlines()
+    first = next((ln for ln in lines[:10] if ln.count(sniff_delimiter(ln)) >= 1), '')
+    if not first:
+        return text
+    delimiter = sniff_delimiter(first)
+    try:
+        table = [[c.strip() for c in row] for row in csv.reader(io.StringIO(source), delimiter=delimiter)]
+    except csv.Error:
+        return text
+    return_table = _transposed_players(table) or _two_line_header(table)
+    summed = _period_sums(return_table or table)
+    if summed is None and return_table is None:
+        return text
+    out = io.StringIO()
+    csv.writer(out, delimiter=delimiter, lineterminator='\n').writerows(summed or return_table)
+    return out.getvalue()
+
+
+_LONE_CR_BOX = re.compile(r'\r\n?')
+
+
+def _transposed_players(table):
+    """Table à une colonne par joueuse -> table à une ligne par joueuse, ou None. Exige une ligne « Bonnet » / « Joueuse » dont les
+    autres cases ne sont pas des statistiques, puis au moins une statistique comptée en première colonne."""
+    counted = set(STATS) - {'minutes'}
+    blocks, block, titles, tail = [], None, [], []
+    for row in table:
+        cells = [c for c in row if c]
+        if not cells:
+            continue
+        kind = _column(row[0]) if row[0] else ''
+        rest = [c for c in row[1:] if c]
+        if kind in ('joueur', 'nom') and rest and (block is None or any(k in counted for k, _ in block['rows'])):
+            if any(_column(c) in counted | {'equipe', 'joueur', 'nom', 'type', 'chrono', 'periode', GOALS_SHOTS} for c in rest):
+                return None
+            block = {'titles': titles, 'rows': [(kind, row)]}
+            blocks.append(block)
+            titles = []
+        elif block is not None and row[0] and rest:
+            block['rows'].append((kind, row))
+        elif len(cells) == 1:
+            titles.append(cells[0])
+        elif block is None:
+            return None
+    if not blocks or not all(any(k in counted for k, _ in b['rows']) for b in blocks):
+        return None
+    labels = []
+    for b in blocks:
+        for _k, row in b['rows']:
+            if row[0] not in labels:
+                labels.append(row[0])
+    out = []
+    for i, b in enumerate(blocks):
+        out.extend([t] for t in b['titles'])
+        if not i:
+            out.append(labels)
+        by_label = {}
+        for _k, row in b['rows']:
+            if row[0] in by_label:
+                return None  # même statistique deux fois : rien n'est choisi
+            by_label[row[0]] = row
+        head = b['rows'][0][1]
+        for col in range(1, len(head)):
+            if head[col]:
+                out.append([(by_label.get(name) or [])[col] if col < len(by_label.get(name) or []) else '' for name in labels])
+    return out
+
+
+def _two_line_header(table):
+    """« Équipe ; Bonnet ; Buts ; ; Tirs ; » au-dessus de « ; ; 6c6 ; 6c5 ; 6c6 ; 6c5 » -> « Buts 6c6 ; Buts 6c5 ; … », ou None."""
+    for i, row in enumerate(table[:10]):
+        kinds = [_column(c) if c else '' for c in row]
+        if not _is_box_header({k for k in kinds if k}):
+            continue
+        if i + 1 >= len(table):
+            return None
+        sub = table[i + 1] + [''] * (len(row) - len(table[i + 1]))
+        ids = [j for j, k in enumerate(kinds) if k in ('equipe', 'joueur', 'nom')]
+        under_blank = [j for j, c in enumerate(row) if not c and j < len(sub) and sub[j]]
+        if not under_blank or any(sub[j] for j in ids) or any(re.fullmatch(r'[\d.,/ %-]+', c) for c in sub if c):
+            return None
+        head, top = [], ''
+        for j in range(max(len(row), len(sub))):
+            cell = row[j] if j < len(row) else ''
+            top = cell or (top if j < len(sub) and sub[j] else '')
+            head.append(' '.join(x for x in (top, sub[j] if j < len(sub) else '') if x))
+        return table[:i] + [[]] + [head] + table[i + 2:]
+    return None
+
+
+def _period_sums(table):
+    """Colonnes « Buts Q1 … Buts Q4 » sans colonne « Buts » : une colonne « Buts » (somme) est ajoutée ; sinon None."""
+    for i, row in enumerate(table[:10]):
+        kinds = [_column(c) if c else '' for c in row]
+        if not {'joueur', 'nom'} & set(kinds) or {'chrono', 'type'} & set(kinds):
+            continue
+        groups = {}
+        for j, cell in enumerate(row):
+            m = _PERIOD_STAT.fullmatch(_norm(cell)) if cell and kinds[j] not in STATS else None
+            stat = _column(m.group(1)) if m else ''
+            if stat in STATS and stat != 'minutes':
+                groups.setdefault(stat, {}).setdefault(int(m.group(2)), j)
+        groups = {k: v for k, v in groups.items() if k not in kinds and {1, 2, 3, 4} <= set(v)}
+        if not groups:
+            return None
+        width = len(row)
+        out = [list(r) for r in table]
+        out[i] += [stat for stat in groups]
+        for r in out[i + 1:]:
+            if len([c for c in r if c]) < 2:
+                continue
+            r += [''] * (width - len(r))
+            for columns in groups.values():
+                cells = [r[j] for j in columns.values() if j < width]
+                filled = [c for c in cells if not _empty_cell(c)]
+                r.append(str(sum(int(c) for c in filled)) if filled and all(c.isdecimal() for c in filled)
+                         else ' + '.join(filled))
+        return out
+    return None
+
+
 def is_box_score(text):
     """Vrai si l'en-tête décrit une feuille de totaux (buts par joueuse) et non un journal d'événements."""
+    text = _relayout(text)
     lines = (text or '').lstrip('\ufeff').splitlines()
     head = lines[_header_index(text)] if lines else ''
     return _is_box_header(_line_columns(head))
@@ -677,7 +808,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
     name_only = []
     expanded = []
     for name, text in files:
-        expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], text))
+        expanded.extend(_split_side_by_side(str(name or 'fichier')[:80], _relayout(text)))
     for name, text in expanded:
         label = str(name or 'fichier')[:100]
         file_totals, file_read = {}, {}

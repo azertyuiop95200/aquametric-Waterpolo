@@ -627,6 +627,9 @@ def unknown_team_hint(value):
     v = str(value or '').strip()
     if not v or _norm_name(v) in ('a', 'b'):
         return ''
+    if v == BOTH_TEAMS:  # P1-904
+        return ("les deux colonnes d'équipe sont remplies pour une seule action : laquelle l'a faite ? — garder un seul côté, "
+                "ou écrire une ligne par action")
     return (f"équipe « {v[:40]} » : ni A / B ni le nom exact d'une des deux équipes saisies pour le match — corriger "
             "les noms d'équipe du match (ou la colonne équipe du fichier) puis réimporter ; jamais deviné")
 
@@ -3202,6 +3205,105 @@ IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
 
 
+_CELL_CAP_FIRST = re.compile(r'^(?:#|n°|nº)?\s*(\d{1,2})(?:\s*[-–:.)]\s*|\s+)(\D.*)$', re.I)
+_CELL_CAP_LAST = re.compile(r'^(\D.*?)(?:\s+|\s*(?:#|n°|nº|\())(?:#|n°|nº)?\s*(\d{1,2})\s*\)?$', re.I)
+_COUNTS_CELL = re.compile(r'\b\d\s*(?:x|v|vs|c|on|contre|against)\s*\d\b', re.I)
+
+
+BOTH_TEAMS = 'les deux équipes à la fois'
+
+
+def _action_and_cap(value):
+    """« But 5 », « 5 - But », « But 6c5 n°7 » -> (action, bonnet) ; bonnet '' si aucun numéro de 1 à 15 n'est isolé."""
+    value = value.strip()
+    first = None if _COUNTS_CELL.match(value) else _CELL_CAP_FIRST.match(value)
+    if first and 1 <= int(first.group(1)) <= 15:
+        return first.group(2).strip(), first.group(1)
+    last = _CELL_CAP_LAST.match(value)
+    if last and 1 <= int(last.group(2)) <= 15 and all(m.end() < len(value.rstrip(' )')) for m in _COUNTS_CELL.finditer(value)):
+        return last.group(1).strip(' -–:('), last.group(2)
+    return value, ''
+
+
+def _team_columns_header(cells, aliases):
+    """(indice, nom) des DEUX colonnes d'équipe d'une ligne d'en-tête, ou None. Reconnues seulement par paire opposée : noms des
+    deux équipes, « Nous / Adversaire », « Équipe A / Équipe B », « Blancs / Bleus », « Domicile / Extérieur »."""
+    sides = {}
+    for i, cell in enumerate(cells):
+        key = re.sub(r'^(?:(?:n|no|num|numero|bonnets?|joueuses?|joueurs?|action|actions)\s+)+(?:de\s+|des\s+)?', '',
+                     re.sub(r'[°.:()]', ' ', _norm_name(cell))).strip()
+        key = ' '.join(key.split())
+        if len(key) < 2 and _norm_name(cell) == key:
+            continue
+        side = (aliases or {}).get(key) or ('A' if key in OUR_WORDS or key == 'equipe a' else
+                                            'B' if key in THEIR_WORDS or key == 'equipe b' else None)
+        if side in ('A', 'B') and key not in HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS:
+            sides.setdefault('nom', []).append((side, i, side))
+        for pair, (one, two) in (('bonnet', (WHITE_WORDS, DARK_WORDS)), ('lieu', (HOME_WORDS, AWAY_WORDS))):
+            if len(key) > 1 and key in one + two:
+                sides.setdefault(pair, []).append((key in one, i, key))
+    for found in sides.values():
+        if len(found) == 2 and found[0][0] != found[1][0]:
+            return [(i, name) for _side, i, name in found]
+    return None
+
+
+def _two_team_columns(text, aliases):
+    """P1-904 : journal avec UNE COLONNE PAR ÉQUIPE au lieu d'une colonne équipe — feuille de marque officielle (« Temps ; Blancs ;
+    Bleus ; Action ; Score », bonnet dans la colonne de l'équipe) ou tableau de club (« Chrono ; Nous ; Adversaire », « But 5 »
+    dans la colonne) -> même texte avec les colonnes equipe / bonnet (/ type). Avant : fichier entier refusé. Texte rendu tel
+    quel si l'en-tête a déjà une équipe ou une joueuse, ou si les deux colonnes ne contiennent que des nombres sans action
+    (score). Une ligne remplie des deux côtés : deux actions simultanées (sans colonne action), sinon laissée sans équipe."""
+    lines = text.splitlines()
+    for index, line in enumerate(lines[:10]):
+        delimiter = sniff_delimiter(line)
+        if line.count(delimiter) < 2:
+            continue
+        head = next(csv.reader([line], delimiter=delimiter), [])
+        pair = _team_columns_header(head, aliases)
+        if not pair:
+            continue
+        others = [_canon_header(c) for i, c in enumerate(head) if i not in (pair[0][0], pair[1][0])]
+        kinds = {HEADER_SYNONYMS.get(k, k) for k in others}
+        if kinds & {'equipe', 'joueur'} or not (kinds & {'chrono', '_ecoule'} or set(others) & AMBIGUOUS_TIME_HEADERS):
+            return text
+        has_type = 'type' in kinds
+        try:
+            body = list(csv.reader(io.StringIO('\n'.join(lines[index + 1:])), delimiter=delimiter))
+        except csv.Error:
+            return text
+        (left, left_name), (right, right_name) = pair
+        cells = [r[i].strip() for r in body for i in (left, right) if i < len(r) and r[i].strip()]
+        if not has_type and not any(re.search(r'[^\W\d_]{2,}', c) for c in cells):
+            return text
+        both = sum(1 for r in body if len(r) > max(left, right) and r[left].strip() and r[right].strip())
+        if has_type and both * 2 > sum(1 for r in body if any(c.strip() for c in r)):
+            return text  # deux nombres sur presque toutes les lignes : score courant, pas des bonnets
+        head[left], head[right] = 'equipe', 'bonnet'
+        out, extra = [head if has_type else head + ['type']], []
+        for row in body:
+            if not any(c.strip() for c in row):
+                out.append(row)
+                continue
+            row = row + [''] * (len(head) - len(row))
+            sides = [(name, row[i].strip()) for i, name in ((left, left_name), (right, right_name))
+                     if not _PLACEHOLDER.fullmatch(row[i].strip())]
+            made = []
+            if has_type:
+                name, cap = sides[0] if len(sides) == 1 else (BOTH_TEAMS if sides else '', '')
+                made.append((name, '' if cap.lower() in ('x', '✓', '✔') else cap, None))
+            else:
+                made.extend((name, *reversed(_action_and_cap(value))) for name, value in sides)
+            for n, (name, cap, kind) in enumerate(made or [('', '', '')]):
+                new = list(row)
+                new[left], new[right] = name, cap
+                (extra if n else out).append(new if kind is None else new + [kind])
+        buf = io.StringIO()
+        csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(out + extra)
+        return '\n'.join(lines[:index]) + ('\n' if index else '') + buf.getvalue()
+    return text
+
+
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
                time_kind=None, swapped=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
@@ -3213,7 +3315,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     A / B écrites dans la colonne equipe sont inversées (un nom d'équipe, Home / Away ou l'équipe du nom de fichier
     désignent déjà la bonne équipe), ainsi que la colonne de score « x-y » ; une entrée est ajoutée par ligne inversée.
     """
-    text = text.lstrip('﻿')
+    text = _two_team_columns(text.lstrip('﻿'), aliases)
     skip = _header_line(text, time_kind)
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
