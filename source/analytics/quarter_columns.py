@@ -118,7 +118,8 @@ def tidy(text):
         for j, c in enumerate(row):  # « Buts ; dont pen. » -> « Buts ; Buts pen. »
             if j and re.match(r'dont\s', c, re.I) and kinds[j - 1] in ('buts', 'tirs') and _column(f'{kinds[j - 1]} {c[5:]}') in set(STATS) - set(kinds):
                 row = row[:j] + [_column(f'{kinds[j - 1]} {c[5:]}')] + row[j + 1:]
-        letters = {'b': 'Buts', 't': 'Tirs', 'g': 'Buts'} if {'b', 't'} <= {rest for when, rest in parsed if when} else {}
+        # P2-979 : « E » / « Ex » (exclusions), lettre des feuilles de match, seulement à côté de « B » et « T »
+        letters = {'b': 'Buts', 't': 'Tirs', 'g': 'Buts', 'e': 'Exclusions', 'ex': 'Exclusions'} if {'b', 't'} <= {rest for when, rest in parsed if when} else {}
         new = list(row)
         for j, (when, rest) in enumerate(parsed):
             stat = _column(letters.get(rest, rest)) if when and rest else ''

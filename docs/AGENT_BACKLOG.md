@@ -579,6 +579,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-978** (passage 441, trouvé par sonde) Onglet « Buts » d'un classeur « Bonnet ; Nom ; Q1 … Q4 » avec une case « x » (bâton) mêlée aux nombres : la joueuse est rejetée
   pour « buts > tirs » (raison fausse) à côté d'un onglet « Tirs ». Chemin `box_score._period_sums` (titre P1-915) : « 1 + 0 + x + 1 ». FAIT : bâtons comptés comme dans les feuilles par
   quart de P0-969 ; tout autre texte refusé comme avant (« doit être un entier »). `tests/test_tally_marks_by_quarter_p2_978.py`.
+- [x] **P2-979** (passage 441) « Q1 B ; Q1 T ; Q1 E … » : colonne « E » (exclusions) non lue. Lue seulement à côté de « B » et « T » ; seule : non lue comme avant.
+  `quarter_columns.tidy`. `tests/test_quarter_letter_exclusions_p2_979.py`.
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
