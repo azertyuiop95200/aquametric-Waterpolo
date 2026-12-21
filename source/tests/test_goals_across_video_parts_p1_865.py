@@ -135,7 +135,7 @@ def test_result_page_and_report_show_the_junction_goal_and_the_missing_ones():
     page = client.get(f"/matches/{match_id}/analysis/result").text
     assert "fin de la vidéo 1 et le début de la vidéo 2" in page
     assert "Buts du dernier score relu : 5 sur 6 ont une fenêtre vidéo à vérifier." in page
-    assert "droite du bandeau : but n° 1, avant la première lecture du tableau (2,0 s)" in page
+    assert "droite du bandeau : but n° 1, déjà au score à la première lecture du tableau (2,0 s)" in page
     report = client.get(f"/matches/{match_id}/analysis/report.html").text
     assert "5 sur 6 ont une fenêtre vidéo" in report and "/video/at" not in report.split('id="goalsReconciliation"')[1].split("</div>")[0]
     assert client.get(f"/matches/{match_id}/analysis/export.zip").status_code == 200

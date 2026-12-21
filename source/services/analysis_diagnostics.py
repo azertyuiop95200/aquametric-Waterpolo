@@ -209,7 +209,7 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
     for r in ranges:
         who = r["team"] or ("gauche du bandeau" if r["side"] == "left" else "droite du bandeau")
         which = (f"but n° {r['first_goal']}" if r["count"] == 1 else f"buts n° {r['first_goal']} à {r['last_goal']}")
-        when = (f"avant la première lecture du tableau ({_sec_fr(r['end_second'])})" if r["start_second"] is None
+        when = (f"déjà au score à la première lecture du tableau ({_sec_fr(r['end_second'])})" if r["start_second"] is None
                 else f"entre {_sec_fr(r['start_second'])} et {_sec_fr(r['end_second'])}")
         r["label"] = f"{who} : {which}, {when}"
     return {"total": total, "located": total - missing, "missing": missing,
