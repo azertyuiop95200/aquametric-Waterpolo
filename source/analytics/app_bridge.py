@@ -4703,6 +4703,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     team_sheets = []  # P2-408 : feuilles « Bilan » par équipe (nom, {'A': buts, 'B': buts})
     bare_penalties = []  # P2-290 : lignes « penalty » sans issue, tranchées par le tir de penalty au même instant
     roster = {}  # P2-230 : (équipe, bonnet) -> nom lu dans les fichiers
+    forms = {}  # P1-963 : feuille d'un quart -> son en-tête
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
     video_index = {}  # P1-336/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
     for name, raw in files:
@@ -4744,6 +4745,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         file_keys = set()
         swapped = [] if str(name or 'fichier') in swap_names else None
         for label, text in parts:
+            form = _quarter_sheet_form(label, text, time_kind) if refs is None else ''
+            if form:
+                forms[label] = form
             try:
                 ignored, said = [], []
                 name_team, name_period = team_and_period_in_name(label, aliases)
@@ -4817,7 +4821,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_lost_sprints(kept, conflicts)
     _flag_near_duplicates(kept, conflicts)
     _drop_video_beyond(kept, video_duration_s, conflicts)
-    _mark_uncoded_situations(kept, conflicts)
+    _mark_uncoded_situations(kept, conflicts, forms)
     _flag_unused_issues(kept, conflicts)
     _flag_swapped_teams(kept, conflicts)
     if conflicts is not None:
@@ -5029,12 +5033,36 @@ def _issue_reasons_as_note(kept):
         r['issue'] = ''
 
 
-def _mark_uncoded_situations(kept, conflicts):
+def _quarter_sheet_form(label, text, time_kind=None):
+    """P1-963 : en-tête d'une feuille d'UN quart ou d'une mi-temps (d'après son nom), sans colonne situation ; '' sinon. Même en-tête = même feuille découpée."""
+    from analytics.bundle import half_of
+    if not (period_from_name(label) or team_and_period_in_name(label, {'\x00': 'A'})[1] or half_of(label)[0]):
+        return ''
+    lines = text.lstrip('\ufeff').splitlines()
+    head = lines[_header_line(text, time_kind)] if lines else ''
+    try:
+        cells = [c.strip().lower() for c in next(csv.reader([head], delimiter=sniff_delimiter(head)), []) if c.strip()]
+    except csv.Error:
+        return ''
+    return '' if len(cells) < 3 or 'situation' in _header_map(cells, time_kind).values() else '|'.join(cells)
+
+
+def _mark_uncoded_situations(kept, conflicts, forms=None):
     """P1-345 : tirs d'une source qui ne code AUCUNE situation (colonne absente ou toujours vide), alors qu'une autre
     source du même import en code : situation « non codée », pas « jeu placé » (valeur par défaut d'une cellule vide).
     Avant : fichier P1-P2 avec situations + fichier P3-P4 sans -> tous les tirs de P3-P4 comptés « Jeu placé (6c6) »
     (tableau par situation gonflé, buts listés en jeu placé). Aucune source ne code de situation : rien ne change
-    (situations non mesurées dans tout le rapport, P1-315)."""
+    (situations non mesurées dans tout le rapport, P1-315).
+
+    P1-963 : ``forms`` {source: en-tête} des feuilles d'un quart. « Q1.csv » … « Q4.csv » aux mêmes colonnes, situation écrite dans l'action (« But CA ») :
+    c'est UNE feuille découpée ; un quart sans contre-attaque ne rend pas ses tirs « non codés ». Avant, le même match donnait d'autres chiffres selon
+    qu'il était importé en un fichier ou en quatre."""
+    source = lambda r: str(r.get('_src', '')).rsplit(', ligne', 1)[0]
+    told = {forms[source(r)] for r in kept if not r.get('_sit_open') and forms.get(source(r))
+            and str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty')} if forms else set()
+    for r in kept if told else ():
+        if r.get('_sit_open') and forms.get(source(r)) in told:
+            r['_sit_open'] = False
     open_rows = [r for r in kept if r.pop('_sit_open', False)]
     coded = any(str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty') for r in kept
                 if r.get('_tir') or str(r.get('type', '')).lower() == 'possession')
