@@ -39,7 +39,7 @@ from analytics.cli import generate_report
 from db import get_db
 from match_stats_models import (MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchTeamSheet,
                                 MatchYoutubeParts)
-from services import youtube_parts
+from services import stats_archive, youtube_parts
 from services.accords import nb, pl
 from models import Match, User
 
@@ -1204,6 +1204,9 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         if team_lines:  # P2-507 : incohérences internes du tableau d'équipes importé, rien n'est corrigé
             conflict_html += (f'<p id="teamSheetChecks"><b>Tableau de totaux par équipe : à vérifier</b> (valeurs '
                               f'conservées telles quelles) :</p><ul>{team_lines}</ul>')
+        archive_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("archive_notes") or [])[:6])
+        if archive_lines:  # P2-807
+            conflict_html += f'<p id="archiveNotes"><b>Archive .zip</b> :</p><ul>{archive_lines}</ul>'
         ignored_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("ignored_columns") or [])[:10])
         if ignored_lines:
             conflict_html += (f'<p id="ignoredColumns"><b>Colonnes non lues</b> (aucune statistique n\'en est tirée ; '
@@ -1851,6 +1854,12 @@ async def coding_import(
     uploads = [f for f in (files or []) if f is not None and (f.filename or "")]
     if not uploads:
         raise HTTPException(400, detail="Sélectionne au moins un fichier CSV.")
+    try:  # P2-807 : archive .zip de fichiers de stats : ses fichiers importés comme s'ils étaient choisis un par un
+        uploads, archive_notes, _ = stats_archive.expand(uploads, STATS_FILE_EXTENSIONS, MAX_IMPORT_FILES,
+                                                         MAX_IMPORT_BYTES)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc)[:1500])
+    archive_info = {"archive_notes": [n[:400] for n in archive_notes[:6]]} if archive_notes else {}
     absent = [n for n in declared_periods if n not in {Path(f.filename or "").name for f in uploads}]
     if absent:
         raise HTTPException(400, detail="Période déclarée pour un fichier absent de l'import : " + ", ".join(absent)[:300])
@@ -1880,7 +1889,7 @@ async def coding_import(
                                             "de sa page résultat.")
         if Path(name).suffix.lower() not in STATS_FILE_EXTENSIONS:
             raise HTTPException(400, detail=f"{name} : seuls les fichiers .csv, .tsv, .txt, .xlsx / .xlsm / .xls (Excel), "
-                                            ".ods (LibreOffice), .xml "
+                                            ".ods (LibreOffice), .zip (dossier compressé), .xml "
                                             "(timeline Sportscode / Nacsport) ou .json (liste d'actions) sont acceptés.")
         raw = await upload.read(MAX_IMPORT_BYTES + 1)
         await upload.close()
@@ -2058,7 +2067,7 @@ async def coding_import(
                 coding.team_a = equipe_a.strip()[:80] or coding.team_a
                 coding.team_b = equipe_b.strip()[:80] or coding.team_b
             db.commit()
-            request.session["stats_import"] = _remember_import(match, coding, {"files": len(uploads), "kept": 0, "duplicates": 0,
+            request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": 0, "duplicates": 0,
                                                "box_players": len(box_rows), "error_count": len(box_errors),
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
                                                "ignored_columns": [c[:400] for c in box_ignored[:10]],
@@ -2068,7 +2077,7 @@ async def coding_import(
             if "application/json" in (request.headers.get("accept") or ""):
                 return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50],
                         "colonnes_non_lues": box_ignored[:10], "ecarts_ligne_total": box_checks[:6],
-                        "points_a_verifier_feuille": box_warnings[:4]}
+                        "points_a_verifier_feuille": box_warnings[:4], **archive_info}
             return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if team_sheet is not None and not box_files:
         _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
@@ -2080,7 +2089,7 @@ async def coding_import(
             coding.team_a = equipe_a.strip()[:80] or coding.team_a
             coding.team_b = equipe_b.strip()[:80] or coding.team_b
         db.commit()
-        request.session["stats_import"] = _remember_import(match, coding, {"files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
+        request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
                                            "team_sheet": f"{team_sheet_label} : tableau de totaux par équipe importé "
                                                          f"(score {team_sheet_mod.score(team_sheet)})"[:300],
                                            "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
@@ -2093,7 +2102,7 @@ async def coding_import(
                     "tableau_equipes": {"A": team_sheet["A"], "B": team_sheet["B"],
                                         "periodes": team_sheet.get("periodes") or {}},
                     "points_a_verifier_tableau": team_sheet.get("verifier") or [],
-                    "non_lus": team_sheet.get("non_lus") or []}
+                    "non_lus": team_sheet.get("non_lus") or [], **archive_info}
         return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     # P2-794 : tableau de totaux PAR ÉQUIPE importé AVEC un fichier d'actions (ou ajouté à un codage) : avant, il ne
     # servait qu'au contrôle du score puis disparaissait sans un mot (score égal : rien dit), alors qu'importé AVANT les
@@ -2212,7 +2221,7 @@ async def coding_import(
     video_checks = [c for c in conflicts if c.startswith("instant vidéo")]
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
                  and not c.startswith("instant vidéo")]
-    request.session["stats_import"] = _remember_import(match, coding, {"files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
+    request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:400] for c in conflicts[:20]],
@@ -2236,6 +2245,7 @@ async def coding_import(
                 **({"tableau_equipes": {"A": side_sheet["A"], "B": side_sheet["B"],
                                         "periodes": side_sheet.get("periodes") or {}}} if side_sheet is not None else {}),
                 **({"tableau_equipes_note": side_sheet_note} if side_sheet_note else {}),
+                **archive_info,
                 "revision": coding.revision}
     return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
 
@@ -2286,7 +2296,13 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     except ValueError:
         time_column = None
     sources = []
-    for upload in [f for f in (files or []) if f is not None and (f.filename or "")][:MAX_IMPORT_FILES]:
+    chosen, archives = [f for f in (files or []) if f is not None and (f.filename or "")], {}
+    try:  # P2-807 : mêmes noms que l'import (la page propose une période par fichier de l'archive)
+        chosen, _, archives = await run_in_threadpool(stats_archive.expand, chosen, STATS_FILE_EXTENSIONS,
+                                                      MAX_IMPORT_FILES, MAX_IMPORT_BYTES)
+    except ValueError:  # l'import dira pourquoi ; les autres fichiers restent pré-lus
+        chosen = [f for f in chosen if not stats_archive.is_archive(f.filename)]
+    for upload in chosen[:MAX_IMPORT_FILES]:
         name = Path(upload.filename or "fichier.csv").name
         if Path(name).suffix.lower() not in STATS_FILE_EXTENSIONS:
             continue
@@ -2310,7 +2326,8 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
             from analytics.app_bridge import box_sheets_needing_period
             periods = await run_in_threadpool(box_sheets_needing_period, sources, aliases, declared)
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
-                         "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods})
+                         "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods,
+                         **({"fichiers_archives": archives} if archives else {})})
 
 
 def _team_sheets_needing_period(sources, aliases, declared):
@@ -2388,7 +2405,7 @@ async def create_match_from_stats_files(
     if not opponent.strip():
         raise HTTPException(400, detail="Adversaire requis.")
     if not [f for f in (files or []) if f is not None and (f.filename or "")]:
-        raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques (CSV, Excel, XML ou JSON).")
+        raise HTTPException(400, detail="Sélectionne au moins un fichier de statistiques (CSV, Excel, XML ou JSON, ou une archive .zip).")
     from analytics.events import parse_period_length
     from analytics.pool import parse_pool_length
     try:   # réglages vérifiés avant de créer quoi que ce soit

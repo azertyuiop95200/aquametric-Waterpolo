@@ -126,9 +126,9 @@
 
     <section class="analysis-mode" id="statsFilesPanel" style="display:block">
       <h3>📊 Fichier(s) de statistiques (avec ou sans vidéo)</h3>
-      <p class="mode-note">CSV, Excel (.xlsx), timeline XML (Sportscode, Nacsport) ou JSON (liste d’actions) ; classeurs .xlsm, ancien Excel .xls et LibreOffice .ods lus aussi. Un ou plusieurs fichiers (événements ou totaux par joueuse). Les lignes invalides sont listées, rien n’est inventé. Un lien YouTube saisi plus haut (et ses autres parties) est enregistré avec le match pour revoir les actions codées. Avec un fichier vidéo choisi plus haut, le bouton d’analyse de la vidéo importe aussi ces fichiers dans le même match.</p>
+      <p class="mode-note">CSV, Excel (.xlsx), timeline XML (Sportscode, Nacsport) ou JSON (liste d’actions) ; classeurs .xlsm, ancien Excel .xls et LibreOffice .ods lus aussi. Un ou plusieurs fichiers, ou une archive .zip qui les contient (événements ou totaux par joueuse). Les lignes invalides sont listées, rien n’est inventé. Un lien YouTube saisi plus haut (et ses autres parties) est enregistré avec le match pour revoir les actions codées. Avec un fichier vidéo choisi plus haut, le bouton d’analyse de la vidéo importe aussi ces fichiers dans le même match.</p>
       <label>Fichier(s) de stats
-        <input id="statsFilesInput" type="file" name="files" multiple data-swap-target="newSwapFiles" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel">
+        <input id="statsFilesInput" type="file" name="files" multiple data-swap-target="newSwapFiles" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel,.zip">
       </label>
       <div id="newSwapFiles" class="swap-files" hidden></div>
       <details id="statsSettings"><summary>Durée des périodes, longueur du terrain, domicile / extérieur ou bonnet, sens de la colonne « Temps » (facultatif)</summary>

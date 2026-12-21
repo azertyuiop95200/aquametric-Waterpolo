@@ -1,11 +1,17 @@
 // P2-385 : à l'import de fichiers de stats, une case par fichier « A / B inversées » (fichier codé par le staff
 // adverse, où « A » désigne son équipe). Déclaration de l'utilisateur, jamais devinée : envoyée en `fichiers_inverses`.
 (function () {
-  function render(input) {
+  function render(input, archives) {
     var box = document.getElementById(input.getAttribute('data-swap-target'));
     if (!box) return;
     box.textContent = '';
-    var files = Array.prototype.slice.call(input.files || []);
+    // P2-807 : archive .zip : ses fichiers (noms lus par la pré-lecture) remplacent son nom dans la liste.
+    var files = [];
+    Array.prototype.slice.call(input.files || []).forEach(function (f) {
+      var inner = archives && archives[f.name];
+      if (inner) inner.forEach(function (n) { files.push({ name: n }); });
+      else if (!/\.zip$/i.test(f.name)) files.push(f);
+    });
     if (!files.length) { box.hidden = true; return; }
     var intro = document.createElement('small');
     intro.textContent = 'Fichier codé par l’autre équipe (sa colonne équipe met « A » pour elle) ? Coche-le : ses A / B seront inversés. Tableau de totaux par équipe ou feuille par joueuse d’une seule période ? Choisis sa période (additionnée seulement si P1 à P4 sont toutes importées).';
@@ -123,6 +129,12 @@
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (res) {
         if (!res || token !== input._previewToken) return;
+        var archived = Object.keys(res.fichiers_archives || {}).length ? JSON.stringify(res.fichiers_archives) : '';
+        if (box && archived && input._archives !== archived) {
+          input._archives = archived;
+          render(input, res.fichiers_archives);
+          periodNote = null;
+        }
         asked.forEach(function (a) {
           var names = res[a.q.key] || [];
           if (!names.length || a.select.value) return;
@@ -154,7 +166,7 @@
   }
   function init() {
     document.querySelectorAll('input[type=file][data-swap-target]').forEach(function (input) {
-      input.addEventListener('change', function () { render(input); preview(input); });
+      input.addEventListener('change', function () { input._archives = ''; render(input); preview(input); });
       // P3-727 : noms d'équipe saisis après le choix des fichiers (Nouvelle analyse) : pré-lecture refaite.
       // P3-729 : sens de la colonne « Temps » choisi : pré-lecture refaite (question d'équipe éventuelle ensuite).
       ['team_name', 'opponent', 'colonne_temps', 'notre_equipe'].forEach(function (n) {

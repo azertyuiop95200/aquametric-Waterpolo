@@ -330,7 +330,11 @@ def premium_create_match(
     # P2-722 : fichier de stats (.csv, .xlsx…) déposé avec les vidéos (glisser-déposer, « Tous les fichiers ») : avant,
     # refus « Format vidéo non accepté : .csv » et rien n'était créé. Il rejoint désormais les fichiers de stats.
     from match_stats_routes import STATS_FILE_EXTENSIONS
-    moved = [f for f in (video_file or []) if f is not None and Path(f.filename or "").suffix.lower() in STATS_FILE_EXTENSIONS]
+    from services import stats_archive
+    moved = [f for f in (video_file or []) if f is not None
+             and (Path(f.filename or "").suffix.lower() in STATS_FILE_EXTENSIONS
+                  # P2-807 : archive .zip : fichiers de stats seulement si elle en contient (sinon refus vidéo habituel)
+                  or stats_archive.is_archive(f.filename) and stats_archive.contains_stats(f.file, STATS_FILE_EXTENSIONS))]
     if moved:
         video_file = [f for f in video_file if f not in moved]
         stats_files += moved

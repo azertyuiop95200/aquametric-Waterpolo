@@ -3649,6 +3649,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-808** (passage 421, entrées 1/2) Garde-fou de justesse permanent : un même match tiré au sort, écrit de 11 façons
+  (lignes mélangées, un fichier par période / par équipe, archive .zip, JSON, CSV Excel français, intitulés anglais, classeur
+  à une ou quatre feuilles, fichier en double, export réimporté), donne exactement les mêmes 4 exports ; et équipes /
+  joueuses / périodes sont égales à un compte direct des lignes, indépendant du moteur. Sonde sur 8 matchs (formes) et 40
+  matchs (compte direct) : 0 écart. `tests/test_import_same_match_any_shape_p2_808.py` (5 cas, ~4 s).
+- [x] **P2-807** (passage 421, entrées 1/2) Archive .zip de fichiers de stats (dossier compressé reçu par mail) : avant refus
+  « seuls les fichiers .csv… ». Ses fichiers sont importés comme choisis un par un (12 max, 2 Mo chacun, lus en mémoire, taille
+  annoncée jamais crue, noms seuls utilisés) ; même nom dans plusieurs dossiers -> « Q1 - stats.csv » ; vidéos / PDF / notices
+  non lus et dits ; mot de passe, archive abîmée, vide ou classeur renommé .zip : refus expliqué, rien créé. Dossier complet
+  exporté par AquaMetric (`07_statistiques/`) : seules les données d'origine relues (codage, feuille, tableau d'équipes).
+  Pré-lecture : la page liste les fichiers de l'archive (période / inversion déclarables, vérifié dans Chromium). .zip posé
+  parmi les vidéos : rejoint les stats seulement s'il en contient. `services/stats_archive.py` ;
+  `tests/test_stats_zip_archive_p2_807.py` (12).
 - [x] **P2-805** (passage 420, entrées 1/2) Feuilles PAR JOUEUSE qui ressemblent à des feuilles de période sans que la
   période soit lue (classeur « Joueuses P1 »…« P4 », ou « Q1 »…« Q3 » sans Q4 ; CSV « joueuses_q1.csv »… sans période
   déclarée) : réunies SANS UN MOT comme la feuille du match (écarts « 1 but sur la feuille, 4 dans le codage » sans
