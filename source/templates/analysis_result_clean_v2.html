@@ -59,7 +59,7 @@
     {% if match.video_url %}<div class="actions"><a class="btn" id="captureTabLink" href="/matches/{{match.id}}/analysis/browser-capture">Analyser le lien (partage d’onglet, sur ordinateur)</a></div>
     <details class="inline-details" id="attachVideoDetails"><summary>Ou importer le fichier vidéo du même match</summary>{% endif %}
     <form method="post" action="/matches/{{match.id}}/video/attach" enctype="multipart/form-data" class="actions inline-form" id="attachMatchVideo" style="margin-top:12px;align-items:center">
-      <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
+      <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" data-max-mb="{{ max_upload_mb }}" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <button class="btn{{ ' secondary' if match.video_url else '' }}" type="submit">Importer la vidéo et lancer l’analyse</button>
     </form>
     <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.{% if match.video_url %} AquaMetric ne télécharge pas les vidéos YouTube : sans partage d’onglet, le fichier donne l’analyse complète.{% endif %}</p>
@@ -68,7 +68,7 @@
     {% if video_unreadable and not capture_progress.active %}
     <div class="evidence-note" id="unreadableVideoReplace"><b>Le fichier vidéo importé est illisible</b> (aucune image décodable) : relancer l’analyse ou y ajouter des parties ne servirait à rien. Importe une version lisible (MP4 H.264) du même match : elle remplace le fichier illisible, le codage et les fichiers de stats du match sont gardés.</div>
     <form method="post" action="/matches/{{match.id}}/video/replace" enctype="multipart/form-data" class="actions inline-form" id="replaceMatchVideo" style="margin-top:12px;align-items:center">
-      <label>Fichier(s) vidéo lisible(s) de ce match <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
+      <label>Fichier(s) vidéo lisible(s) de ce match <input type="file" name="video_file" data-max-mb="{{ max_upload_mb }}" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <button class="btn" type="submit">Remplacer la vidéo et relancer l’analyse</button>
     </form>
     <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.</p>
@@ -79,7 +79,7 @@
     </form>
     <details class="inline-details" id="appendVideoDetails"><summary>Ajouter des parties à la vidéo (ex. 3ᵉ et 4ᵉ périodes, ou une période oubliée)</summary>
     <form method="post" action="/matches/{{match.id}}/video/append" enctype="multipart/form-data" class="actions inline-form" id="appendMatchVideo" style="margin-top:12px;align-items:center">
-      <label>Fichier(s) à ajouter <input type="file" name="video_file" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
+      <label>Fichier(s) à ajouter <input type="file" name="video_file" data-max-mb="{{ max_upload_mb }}" multiple accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <label>Placer <select name="position" id="appendPosition">
         <option value="fin" selected>à la fin de la vidéo</option>
         {% if video_parts %}{% for part in video_parts %}<option value="{{loop.index}}">avant la partie {{loop.index}} ({{part.name}})</option>{% endfor %}
@@ -208,6 +208,7 @@
     <p class="evidence-note">Les nouvelles données apparaissent automatiquement. Une vidéo en cours de lecture ne sera pas interrompue.</p>
   </section>
   <script src="/static/report-progress.js" defer></script>
+  <script src="/static/upload-size-check.js" defer></script>
   {% elif capture_progress.stale %}
   <section class="report-card status-warn"><h2>Traitement interrompu</h2><p>La dernière consolidation n’a pas terminé. Les données déjà enregistrées restent consultables ; tu peux relancer les extraits si la capture est encore disponible.</p></section>
   {% endif %}
