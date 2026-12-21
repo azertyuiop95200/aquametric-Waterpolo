@@ -71,6 +71,24 @@ def _anchor_gaps(observations: list[dict], min_gap: float) -> list[tuple[float, 
     return gaps
 
 
+def with_replays_marked(observations: list[dict]) -> list[dict]:
+    """P0-870 : copies triées, ralentis sans mention « REPLAY » marqués comme le fera le moteur de score."""
+    from services.autonomous_engine import _valid_score_rows, mark_unlabelled_replays
+    rows = [dict(r) for r in observations]
+    marked = _valid_score_rows([dict(r, _origin=i) for i, r in enumerate(rows)])
+    mark_unlabelled_replays(marked)
+    for row in marked:
+        if row.get("is_replay"):
+            rows[row["_origin"]]["is_replay"] = True
+    return sorted(rows, key=lambda r: float(r.get("second", 0) or 0))
+
+
+def _before_replay(gap: tuple[float, float], rows: list[dict]) -> tuple[float, float]:
+    """Partie de l'écart à relire : le but est AVANT le premier ralenti lu dans l'écart (il montre l'action déjà jouée)."""
+    inside = [float(r.get("second", 0) or 0) for r in rows if _replay(r) and gap[0] < float(r.get("second", 0) or 0) < gap[1]]
+    return gap[0], min(inside, default=gap[1])
+
+
 def refine_observations(
     observations: list[dict],
     read_at: Callable[[float], dict | None],
@@ -84,7 +102,9 @@ def refine_observations(
     failed: set[tuple[float, float]] = set()
     spent = 0
     while spent < max(0, int(budget)):
-        gaps = [g for g in _anchor_gaps(rows, min_gap) if g not in failed]
+        marked = with_replays_marked(rows)
+        gaps = [_before_replay(g, marked) for g in _anchor_gaps(marked, min_gap)]
+        gaps = [g for g in gaps if g[1] - g[0] > min_gap and g not in failed]
         if not gaps:
             break
         start, end = max(gaps, key=lambda g: g[1] - g[0])
@@ -109,9 +129,11 @@ def refine_observations(
         obs = dict(obs)
         obs["refined"] = True
         rows.append(obs)
-        if _blocked(obs) and (_score(obs) is None or _replay(obs)):
-            # Ralenti, ou écran de pause sans score lisible : utile au moteur mais ne réduit pas l'écart.
+        if _blocked(obs) and _score(obs) is None and not _replay(obs):
+            # Écran de pause sans score lisible : utile au moteur mais ne réduit pas l'écart.
             failed.add((start, end))
+        elif _replay(obs):  # ralenti étiqueté : l'écart est abandonné (P1-559), y compris sa partie d'avant le ralenti
+            failed.add((start, float(obs.get("second", 0) or 0)))
         # P1-559 (c) : avec un score lisible, il borne l'écart (la partie en jeu de chaque côté reste à relire) : une
         # pause entre deux lectures n'arrête plus la relecture des buts marqués juste avant ou juste après.
     return sorted(rows, key=lambda r: float(r.get("second", 0) or 0))

@@ -228,7 +228,10 @@ def _focused_ocr_from_live_frames(
     # du but plus étroite (~20 s -> ~6 s en lecture 4 vues x2) et nouveau score confirmé par plusieurs images.
     refined = attempted
     observations.sort(key=lambda row: float(row["second"]))
-    scored = [row for row in observations if row["home_score"] is not None and row["away_score"] is not None]
+    # P0-870 : un ralenti sans mention (ancien score) ne borne jamais l'écart à relire, le but est avant lui.
+    from services.scoreboard_refine import with_replays_marked
+    scored = [row for row in with_replays_marked(observations)
+              if row["home_score"] is not None and row["away_score"] is not None and not row.get("is_replay")]
     for before, after in zip(scored, scored[1:]):
         if (before["home_score"], before["away_score"]) == (after["home_score"], after["away_score"]):
             continue

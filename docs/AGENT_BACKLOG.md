@@ -213,6 +213,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P0-870** (passage 429, entrées 1/2/3) LE CLIP PROPOSÉ POUR UN BUT MONTRAIT LA FIN DU RALENTI, PAS LE BUT : un ralenti sans mention « REPLAY » garde
+  l'ancien score et un chrono plus bas que la dernière lecture (espacées de ~20 s) : jamais reconnu, la relecture serrée resserrait la fenêtre APRÈS lui
+  (but à 230 s, fenêtre 246–249 s). `autonomous_engine._mark_out_of_time_replays` : le chrono saute plus vite que la vidéo au retour au direct, et la
+  lecture d'avant s'accorde avec celle d'après = ralenti (sinon morceau absent, P1-568 inchangé). `scoreboard_refine` et la relecture des images d'une
+  capture cherchent ensuite AVANT le ralenti. Vidéo synthétique 720p de 30 min en 3 fichiers, RapidOCR, 22 buts, ralenti après chacun, tableau masqué 90 s :
+  fenêtres contenant le but 7 → 16 sur les 17 buts lisibles, même durée de calcul (~175 s, 2 cœurs) ; les 5 autres (1 avant la vidéo, 4 tableau masqué) sont listés
+  avec leur intervalle (P1-866). `tests/test_goal_window_not_after_replay_p0_870.py` (16).
+  RESTE : but en fin de période suivi d'un ralenti pendant la pause (chrono arrêté) ; ralenti étiqueté « REPLAY » : l'écart reste abandonné (P1-559).
 - [x] **P1-869** (passage 429, entrées 1/2/3) Période mal lue plusieurs fois DE SUITE (P1-811 ne traitait qu'une lecture isolée) : « Q1 → Q3 »,
   « Q3 → Q1 », période 3 commencée à 195 s, « période Q2 absente de la vidéo ». `without_period_spikes` : suite de 60 s au plus, contredite des deux côtés
   par au moins 2 fois plus de lectures (au début / à la fin de la vidéo : seulement un retour en arrière). `tests/test_false_period_run_p1_869.py` (8).

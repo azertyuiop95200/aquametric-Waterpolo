@@ -188,6 +188,48 @@ def _mark_clock_rewind_replays(rows: list[dict]) -> None:
         ref = row
 
 
+def _mark_out_of_time_replays(rows: list[dict]) -> None:
+    """P0-870 : ralenti repéré quand la vidéo REVIENT au direct : le chrono saute alors plus vite que la vidéo n'avance.
+
+    « Q1 4:35, 3-2 » à 205 s, puis « 4:16, 3-2 » à 246 s (ralenti du but de 230 s) et « 3:51, 4-2 » à 249 s : la lecture de
+    246 s descend, elle n'était donc pas reconnue par ``_mark_clock_rewind_replays``, et la fenêtre du but devenait
+    246–249 s, APRÈS le but. Elle est pourtant impossible en direct (25 s de chrono en 3 s de vidéo) alors que 205 s et
+    249 s s'accordent. Exigé : la lecture de retour au direct est elle-même confirmée par la suivante (pas une erreur de
+    lecture du chrono) et s'accorde avec une lecture d'avant le ralenti (sinon : morceau absent de la vidéo, P1-568)."""
+    live = [r for r in rows if not _status_blocked(r) and _clock(r) is not None]
+
+    def fits(a, b):  # le chrono de période s'arrête souvent, ne remonte pas et n'avance jamais plus vite que la vidéo
+        return _same_period(a, b) and -3 <= _clock(a) - _clock(b) <= float(b.get("second", 0) or 0) - float(a.get("second", 0) or 0) + 3
+
+    for k in range(2, len(live)):
+        back = live[k]
+        if back.get("is_replay") or fits(live[k - 1], back) or not _same_period(live[k - 1], back):
+            continue
+        if k + 1 < len(live) and _same_period(back, live[k + 1]) and not fits(back, live[k + 1]):
+            continue
+        old = []
+        for row in reversed(live[:k]):
+            if row.get("is_replay"):
+                continue
+            late = float(back.get("second", 0) or 0) - float(row.get("second", 0) or 0)
+            if fits(row, back):
+                for replay in old:
+                    replay["is_replay"], replay["replay_reason"] = True, "clock_jump_back_to_live"
+                break
+            ahead = _clock(row) - _clock(back) > late + 3
+            not_higher = int(row["home_score"]) <= int(back["home_score"]) and int(row["away_score"]) <= int(back["away_score"])
+            if late > REWIND_WINDOW_S or not ahead or not not_higher or not _same_period(row, back):
+                break
+            old.append(row)
+
+
+def mark_unlabelled_replays(rows: list[dict]) -> None:
+    """Ralentis reconnus sans la mention « REPLAY » (lignes déjà triées et validées ; marquées sur place)."""
+    _mark_clock_rewind_replays(rows)
+    _mark_out_of_time_replays(rows)
+    _mark_old_score_replays(rows)
+
+
 def _mark_old_score_replays(rows: list[dict]) -> None:
     """P1-868 : même ralenti que ``_mark_clock_rewind_replays`` quand le chrono n'est PAS lisible (tableau sans chrono).
 
@@ -276,8 +318,7 @@ def _drop_disproved_highs(rows: list[dict]) -> list[dict]:
 
 def _stable_score(obs: list[dict]) -> list[dict]:
     rows = _valid_score_rows(obs)
-    _mark_clock_rewind_replays(rows)
-    _mark_old_score_replays(rows)
+    mark_unlabelled_replays(rows)
     rows = _drop_disproved_highs(rows)
     result: list[dict] = []
     last: tuple[int, int] | None = None
