@@ -856,8 +856,18 @@ def _unglue_known_zero(text: str) -> str:
         return f"{m[1]} {m[2]}:{m[3]} {m[4]}".replace(f" {m[2]}:{m[3]} ", f" {m[2]}:{m[3]} ".upper().replace("O", "0"))
     text = _COLON_ZERO_RE.sub(colon, text)
     out = []
-    for token in text.split():
+    for position, token in enumerate(text.split()):
         word = _ascii_fold(token)
+        # P1-837 : nom coupé par le bord gauche de la zone, 0 collé (« OUENO Q1 ONICE ») ; période collée au nom
+        # (« ROUEN 5-3 NICEQ3 », bandeau sans chrono).
+        if (position == 0 and word.endswith("O") and len(word) >= 5 and not known(word)
+                and any(a.endswith(word[:-1]) for a in aliases) and not any(a.endswith(word) for a in aliases)):
+            out += [token[:-1], "0"]
+            continue
+        period = re.fullmatch(r"([A-Z]{3,})(Q[1-4])", word)
+        if period and known(period.group(1)):
+            out += [period.group(1), period.group(2)]
+            continue
         half = re.fullmatch(r"([A-Z]{3,}?)O([-–—]+)", word)
         if half and known(half.group(1)):  # « ROUO- ONIC » : le tiret resté avec l'équipe de gauche
             out += [half.group(1), "0-"]
@@ -866,9 +876,9 @@ def _unglue_known_zero(text: str) -> str:
         if pair and known(pair.group(1)):  # « ROUENO-O NICE » : une seule des deux équipes collée au score
             out += [pair.group(1), f"{pair.group(2)}-{pair.group(4)}".replace("O", "0")]
             continue
-        after = re.fullmatch(r"(\d{1,2}[-–—]+)O([A-Z]{3,})", word)
+        after = re.fullmatch(r"([O\d]\d?[-–—]+)O([A-Z]{3,})", word)
         if after and known(after.group(2)) and not known("O" + after.group(2)):  # « ROUEN 1-ONICE »
-            out += [after.group(1) + "0", after.group(2)]
+            out += [after.group(1).replace("O", "0") + "0", after.group(2)]
             continue
         if re.fullmatch(r"[A-Z]{3,}", word) and not known(word):
             if word.endswith("O") and known(word[:-1]):
@@ -1089,13 +1099,41 @@ def _clean_score_read(text: str) -> bool:
     return len(tokens) == 2 and all(clean for _n, clean in tokens)
 
 
+def _onnx_with_rescale(img: np.ndarray) -> tuple[str, float]:
+    """P1-837 : en 720p, le moteur ne détecte pas un « 0 » isolé entre deux textes (« ROUEN 0 Q1 7:59 NICE ») : le 0–0 et le
+    1–0 du début n'étaient jamais lus, donc ni le premier but. Les DEUX équipes du match, un chrono ou une période, mais moins
+    de deux nombres : l'image est relue à une autre échelle ; retenu seulement avec la même période, le même chrono et
+    exactement deux nombres, dont celui déjà lu."""
+    text, confidence = _onnx_image(img)
+    teams = _KNOWN_TEAMS.get()
+    if not text or teams is None or min(img.shape[:2]) < 24:
+        return text, confidence
+    first = parse_scoreboard_text(text)
+    if first["home_score"] is not None or len(first["numbers"]) >= 2 or (
+            first["clock_seconds"] is None and first["period"] is None):
+        return text, confidence
+    words = re.findall(r"[A-Z]{2,}", _ascii_fold(text))
+    if not all(any(word in side or (len(word) >= 3 and any(a.startswith(word) for a in side)) for word in words)
+               for side in teams):
+        return text, confidence
+    for scale in (0.7, 1.5):
+        again, conf = _onnx_image(cv2.resize(img, None, fx=scale, fy=scale,
+                                             interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC))
+        second = parse_scoreboard_text(again)
+        if (second["home_score"] is not None and len(second["numbers"]) == 2
+                and (second["clock_seconds"], second["period"]) == (first["clock_seconds"], first["period"])
+                and all(n in second["numbers"] for n in first["numbers"])):
+            return again, conf
+    return text, confidence
+
+
 def ocr_image(img: np.ndarray) -> tuple[str, float]:
     # Small hosted instances can use the bounded in-process backend instead of
     # starting many Tesseract subprocesses for every cropped scoreboard.
     if os.getenv("AQUAMETRIC_OCR_BACKEND", "auto").lower() == "rapidocr" and _onnx_engine() is not None:
-        return _onnx_image(img)
+        return _onnx_with_rescale(img)
     if not tesseract_available():
-        return _onnx_image(img)
+        return _onnx_with_rescale(img)
     variants = iter(_iter_variants(img))
     first = next(variants, None)
     if first is None:
