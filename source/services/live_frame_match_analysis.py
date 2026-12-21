@@ -143,7 +143,7 @@ def _focused_ocr_from_live_frames(
     seen_frames: set[tuple[int, int]] = set()
     attempted = 0
     exhausted = False
-    frame_walls = {int(row["index"]): float(row["wall_second"]) for row in records}
+    frame_walls: dict[int, float] = {}
 
     def read(record: dict, seg: int) -> None:
         """Lecture du tableau d'UNE image (partie ``seg``), une seule fois par image."""
@@ -153,6 +153,7 @@ def _focused_ocr_from_live_frames(
         if frame_key in seen_frames:
             return
         seen_frames.add(frame_key)
+        frame_walls[idx] = float(record["wall_second"])
         # Use the actual captured time, never the requested seek time. Reusing
         # one image must not create artificial evidence of score persistence.
         actual_second = seg * segment_span + float(record["wall_second"]) * playback_rate

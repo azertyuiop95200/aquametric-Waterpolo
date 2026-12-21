@@ -57,11 +57,17 @@ def _map_times(value, offset: float, scale: float = 1.0):
     return value
 
 
-def _refine_budget() -> int:
-    try:
-        return max(0, min(96, int(os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "32"))))
-    except ValueError:
-        return 32
+REFINE_PER_CHANGE = 5  # 56 s -> 4 s en 4 lectures, plus une image sans lecture
+
+
+def _refine_budget(observations: list[dict] = ()) -> int:
+    """P2-860 : 32 images au moins, 5 par changement de score, 120 au plus. Fixe (32), un match entier à 22 buts n'avait
+    qu'une ou deux relectures par but : fenêtres de 14 à 28 s. ``AQUAMETRIC_OCR_REFINE_BUDGET`` force le nombre."""
+    forced = os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "").strip()
+    if forced.isdigit():
+        return min(120, int(forced))
+    from services.scoreboard_refine import DEFAULT_BUDGET, score_gaps
+    return max(DEFAULT_BUDGET, min(120, REFINE_PER_CHANGE * len(score_gaps(list(observations)))))
 
 
 def run_rapid_analysis(
@@ -180,7 +186,7 @@ def run_rapid_analysis(
         first_pass_count = len(observations)
         # P2-541 : relecture dense (dichotomie) du bandeau dans les écarts où le score change : fenêtres de but de
         # quelques secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
-        observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget())
+        observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget(observations))
     refined_count = len(observations) - first_pass_count
     release_memory()
     periods = infer_periods(observations, result.duration_seconds)
