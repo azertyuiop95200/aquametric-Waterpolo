@@ -842,8 +842,10 @@ SHOT_TECHNIQUE_TYPES = {
 SHOT_ZONE_TYPES = {
     **{k: 'aile' for k in ("tir_de_l'aile", 'tir_de_laile', "tir_a_l'aile", 'tir_a_laile', 'tir_aile', 'tir_ailier',
                            'tir_ailiere', 'wing_shot', 'shot_from_wing', 'shot_from_the_wing')},
-    **{k: 'pointe' for k in ('tir_pointe', 'tir_de_pointe', 'tir_en_pointe', 'tir_du_pointe', 'point_shot',
-                             'shot_from_point', 'shot_from_the_point')},
+    **{k: 'pointe' for k in ('tir_pointe', 'tir_de_pointe', 'tir_en_pointe', 'tir_du_pointe')},
+    # P1-895 : « point » anglais = poste 3, face au but, le plus LOIN ; « pointe » en français = avant-centre à 2 m. Avant, un
+    # « Point shot » était rangé dans la zone « pointe » : l'opposé de la réalité.
+    **{k: 'extérieur axe' for k in ('point_shot', 'point_shots', 'shot_from_point', 'shot_from_the_point')},
     **{k: 'extérieur' for k in ('tir_de_loin', 'tir_lointain', 'tir_exterieur', 'tir_de_l_exterieur',
                                   "tir_de_l'exterieur", 'outside_shot', 'perimeter_shot', 'long_shot', 'long_range_shot',
                                   'distance_shot',
@@ -1111,6 +1113,52 @@ for _k in ('defensive_exclusion', 'exclusion_defensive', 'defensive_ejection', '
 for _k in ('simultaneous_exclusion', 'simultaneous_exclusions', 'exclusion_simultanee', 'exclusions_simultanees',
            'simultaneous_ejection', 'simultaneous_ejections'):
     UNCOUNTED_TYPES.setdefault(_k, UNCOUNTED_TYPES['double_exclusion'])
+# P1-894 : vocabulaire FRANÇAIS courant, avant « type inconnu » (ligne perdue) alors que l'équivalent anglais était lu.
+# « Contre-faute » (règlement FFN) = « contra foul » : faute de l'attaquante, ballon perdu.
+OFFENSIVE_FOUL_TYPES |= {'contre_faute', 'contre_fautes', 'contrefaute', 'contrefautes', 'contre_faute_offensive',
+                         'counter_foul', 'counterfoul', 'controfallo', 'contrafalta', 'contra_falta'}
+TYPE_SYNONYMS.update({k: 'perte' for k in (
+    'balle_coulee', 'balles_coulees', 'ballon_coule', 'ballons_coules', 'balle_noyee', 'ballon_noye', 'balle_sous_l_eau',
+    "balle_sous_l'eau", 'balle_sous_leau', 'hors_jeu_2m', 'hors_jeu_2_m', 'hors_jeu_des_2_m', 'hors_jeu_aux_2_m',
+    'violation_2m', 'violation_2_m', 'violation_des_2_m', '2m_violation', '2_m_violation', '2_metre_violation',
+    'two_metre_violation', 'two_meter_violation', '2m_offside')})
+TYPE_SYNONYMS.update({'expulsion_temporaire': 'exclusion', 'expulsions_temporaires': 'exclusion'})
+# « Zone plus » / « zone + » (FFN : « un bon travail en zone plus (4/8) »), « homme en plus » = supériorité ; « contre » dans
+# « but en contre » = contre-attaque (un tir contré n'est jamais un but).
+_FR_MAN_UP = ('zone_plus', 'zone_+', 'zone+', 'en_zone_plus', 'en_zone_+', 'homme_en_plus', 'homme_plus', 'homme_+',
+              'joueur_en_plus', 'joueuse_en_plus', 'joueuse_de_plus', 'joueur_de_plus', 'sup_num', 'superiorite_num')
+_FR_MAN_DOWN = ('zone_moins', 'en_zone_moins', 'homme_en_moins', 'homme_moins', 'joueur_en_moins', 'joueuse_en_moins',
+                'joueuse_de_moins', 'joueur_de_moins', 'inf_num', 'inferiorite_num')
+_FR_PLACED = ('attaque_placee', 'attaques_placees', 'attaque_posee', 'jeu_pose', 'place', 'placee')
+for _words, _sit in ((_FR_MAN_UP, 'superiorite'), (_FR_MAN_DOWN, 'inferiorite'), (_FR_PLACED[:4], 'jeu_place')):
+    for _w in _words:
+        SITUATION_ONLY_TYPES.setdefault(_w, _sit)
+        SITUATION_SHOT_TYPES.setdefault(_w, _sit)
+        for _shot in (f'tir_{_w}', f'tir_en_{_w}', f'tir_sur_{_w}'):
+            SITUATION_SHOT_TYPES.setdefault(_shot, _sit)
+        for _goal in (f'but_{_w}', f'but_en_{_w}', f'but_sur_{_w}'):
+            COMPOSITE_TYPES.setdefault(_goal, ('tir', 'but', _sit))
+COMPOSITE_TYPES.setdefault('but_en_contre', ('tir', 'but', 'contre_attaque'))
+# « Direct Shot » : tir sur coup franc joué au-delà de 6 m (World Aquatics 2026, art. 7.5.1.2).
+SITUATION_SHOT_TYPES.update({k: 'coup_franc' for k in ('direct_shot', 'direct_shots', 'coup_franc_direct',
+                                                       'tir_sur_coup_franc', 'tir_sur_coup_franc_direct')})
+COMPOSITE_TYPES.setdefault('direct_shot_goal', ('tir', 'but', 'coup_franc'))
+for _w in ('free_throw', 'free_throws', 'coup_franc', 'lancer_franc'):  # avec une issue de tir seulement, sinon refus motivé
+    SITUATION_ONLY_TYPES.setdefault(_w, 'coup_franc')
+    SITUATION_SHOT_TYPES.setdefault(_w, 'coup_franc')
+UNCOUNTED_TYPES.update({k: UNCOUNTED_TYPES['challenge'] for k in (
+    'var_review', 'video', 'arbitrage_video', "coach's_challenge", 'coachs_challenge', 'coach_challenge', 'challenge_coach')})
+UNCOUNTED_TYPES.update({k: UNCOUNTED_TYPES['substitution'] for k in (
+    'flying_substitution', 'flying_substitutions', 'flying_substitute', 'changement_volant', 'changements_volants',
+    'remplacement_gardien', 'remplacement_gardienne', 'remplacement_volant')})
+UNCOUNTED_TYPES.update({k: ("faute personnelle : exclusion ou penalty concédé ? — jamais deviné, écrire « exclusion » ou "
+                            "« penalty concédé »") for k in ('faute_personnelle', 'fautes_personnelles', 'personal_foul',
+                                                             'personal_fouls')})
+UNCOUNTED_TYPES.update({k: ("but refusé : ne compte pas au score — coder ce que l'arbitre a sifflé (contre-faute, exclusion, "
+                            "hors-jeu 2 m…)") for k in ('but_refuse', 'buts_refuses', 'but_annule', 'buts_annules',
+                                                        'goal_disallowed', 'disallowed_goal', 'no_goal')})
+UNCOUNTED_TYPES.update({k: ("tir « en contre » : tir de contre-attaque ou tir contré par la défense ? — jamais deviné, écrire "
+                            "« tir en contre-attaque » ou « tir contré »") for k in ('tir_en_contre', 'tirs_en_contre')})
 OFFENSIVE_EXCLUSION_TYPES = {'offensive_exclusion', 'offensive_ejection', 'offensive_kick_out', 'exclusion_offensive',
                              'exclusion_en_attaque', 'exclusion_d_attaque', "exclusion_d'attaque"}
 # P2-94 : ARRÊT codé comme type (« Save », « Arrêt », « Parade ») sur la ligne de la GARDIENNE = tir ARRÊTÉ de l'AUTRE
@@ -1286,6 +1334,11 @@ _AMBIGUOUS_SITUATIONS = {
 # P2-652 : « Drive » (catégorie World Aquatics, P2-646) écrit APRÈS le tir / but (« Goal - Drive », « Shot - Drive -
 # Saved ») ou dans la colonne situation = jeu placé, comme « Drive Goal ».
 SITUATION_SYNONYMS.update({'drive': 'jeu_place', 'drives': 'jeu_place'})
+for _words, _sit in ((_FR_MAN_UP, 'superiorite'), (_FR_MAN_DOWN, 'inferiorite'), (_FR_PLACED, 'jeu_place'),
+                     (('en_contre', 'contre_attaque_rapide'), 'contre_attaque'),
+                     (('direct_shot', 'coup_franc_direct', 'sur_coup_franc'), 'coup_franc')):  # P1-894
+    for _w in _words:
+        SITUATION_SYNONYMS.setdefault(_w, _sit)
 # P2-447 : « 6/5 » / « 5/6 » (barre oblique, comme « 6-5 » / « 6:5 »), « Even strength » / « Full strength » (= 6 contre 6),
 # « Direct free throw » (coup franc direct), « Numerical advantage / inferiority ». « Advantage » seul (règle de
 # l'avantage ?), « Set play » (jeu placé ou combinaison ?), « PP » restent refusés.
@@ -1741,6 +1794,9 @@ POSSESSION_ISSUE_VARIANTS = {
     **{k: 'perte' for k in ('interception', 'interceptee', 'intercepte', 'mauvaise_passe', 'passe_ratee',
                            'faute_offensive', 'offensive_foul', 'steal', 'ballon_vole', 'balle_volee')},
 }
+POSSESSION_ISSUE_VARIANTS.update({k: 'perte' for k in (  # P1-894
+    'contre_faute', 'contrefaute', 'contra_foul', 'balle_coulee', 'ballon_coule', "ballon_sous_l'eau", 'ballon_sous_l_eau',
+    'ball_under', 'passe_interceptee', 'hors_jeu_2m', 'hors_jeu_2_m')})
 POSSESSION_AMBIGUOUS = {'exclusion': "exclusion obtenue par l'équipe en possession ou exclusion offensive (perte) ?",
                         'penalty': 'penalty obtenu par l\'équipe en possession ?', 'tir': 'tir marqué ou raté ?',
                         'shot': 'tir marqué ou raté ?', 'exclu': "exclusion obtenue ou exclusion offensive ?"}
