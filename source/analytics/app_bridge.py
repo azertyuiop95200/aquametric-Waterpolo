@@ -23,7 +23,7 @@ def rejected_row_for(error: str, sink: dict | None):
     head, sep, _ = error.partition(' : ')
     return sink.get(head + ' :') if sep else None
 
-from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
+from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import UNUSED_MARKERS, is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_timeline_xml, json_to_csv
@@ -2844,6 +2844,43 @@ def period_from_name(label):
 _HALF_TIME_NAME = re.compile(r'\b(?:mi ?temps|half|halftime|mt ?[12])\b')
 
 
+_NAME_DATE = re.compile(r'(?<!\d)(?:\d{1,4}[-_./ ]\d{1,2}[-_./ ]\d{2,4}|\d{1,2}[-_./ ]\d{1,2})(?!\d)')
+_NAME_FILLERS = frozenset({'stats', 'stat', 'statistique', 'statistiques', 'match', 'feuille', 'joueuses', 'joueurs', 'journal', 'actions',
+                           'codage', 'totaux', 'equipe', 'de', 'du', 'des', 'la', 'le', 'les', 'd', 'l', 'vs', 'contre'})
+
+
+def team_and_period_in_name(label, aliases):
+    """P1-919 : (équipe, période) d'un nom fait UNIQUEMENT d'un nom d'équipe du match, d'une période, d'une date et de mots neutres
+    (« Granville Q1.csv », « Q2_Cherbourg.csv », « Stats Granville 20-12-2026.csv ») ; les deux équipes nommées : période seule. Tout
+    autre mot, un numéro nu (« Granville 2 » : réserve ou 2e quart ?) ou une période sans nom d'équipe (« match_q2 », P2-51) : (None, None)."""
+    stem = _norm_name(_file_stem(label))
+    if not aliases or _HALF_TIME_NAME.search(stem):
+        return None, None
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/()\']+', _NAME_DATE.sub(' ', stem)) if t]
+    periods, rest, i = [], [], 0
+    while i < len(tokens):
+        pair = ' '.join(tokens[i:i + 2])
+        size = 2 if i + 1 < len(tokens) and _period_number_label(pair) else 1 if _period_number_label(tokens[i]) else 0
+        if size:
+            periods.append(_period_number_label(pair if size == 2 else tokens[i]))
+        else:
+            rest.append(tokens[i])
+        i += size or 1
+    if len(periods) > 1:
+        return None, None
+    words = [w for w in rest if w not in _NAME_FILLERS]
+    period = periods[0] if periods else None
+
+    def team(part):
+        name = ' '.join(part)
+        return (aliases or {}).get(name) if name not in ('', 'a', 'b') else None  # nom exact, jamais un nom court (P2-53)
+    if team(words) in ('A', 'B'):
+        return team(words), period
+    if any({team(words[:k]), team(words[k:])} == {'A', 'B'} for k in range(1, len(words))):
+        return None, period
+    return None, None
+
+
 def period_hint_in_name(label):
     """P2-805 : période CONTENUE dans un nom de fichier / de feuille sans y être lue (« Joueuses P1 », « match_q2 ») :
     numéro de la seule période trouvée (même découpage que `_period_name_hint`), None si aucune ou plusieurs. Sert
@@ -2942,6 +2979,9 @@ _KEEPER_ROLE_WORDS = frozenset({'gk', 'g', 'goalie', 'goalkeeper', 'keeper', 'ga
                                 'gardienne de but', 'gb', 'portero', 'portiere', 'torwart', 'torhuterin', 'kapus'})
 NO_PLAYER_WORDS = {'none', 'n/a', 'n.a', 'n.a.', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'aucun', 'aucune',
                    'nobody', 'personne', 'no assist', 'sans passe', 'pas de passe', 'non renseigne', 'non renseignee'}
+# P1-916 : l'équipe ou le banc à la place d'une joueuse (« Équipe » pour un temps mort) : avant, une joueuse « Équipe » au tableau.
+TEAM_AS_PLAYER_WORDS = {'equipe', 'team', 'collectif', 'banc', 'bench', 'coach', 'entraineur', 'entraineuse', 'staff', 'equipo', 'squadra',
+                        'mannschaft', 'panchina', 'banquillo'}
 _TOTAL_ROW = re.compile(r'^(total|totaux|totals?|sous[- ]total|grand total|sum|somme|cumul)\b', re.I)
 
 
@@ -2954,7 +2994,7 @@ def _repeated_headers(records, fieldnames, first_line):
     Renvoie (lignes, refus) : la ligne d'en-tête répétée devient une ligne vide (numéros de ligne inchangés) ; un bloc
     dont l'en-tête a les mêmes colonnes dans un autre ordre est remis dans l'ordre du premier en-tête ; un bloc dont
     les colonnes diffèrent est refusé ligne par ligne avec la raison (``refus`` : index -> motif), jamais réaligné au
-    hasard. ``first_line`` : numéro (1-based) de la ligne de la première donnée, pour citer l'en-tête répété.
+    hasard. ``first_line`` : numéro (1-based) dans le fichier de chaque ligne de ``records``, pour citer l'en-tête répété.
     """
     names = [f for f in (fieldnames or []) if f]
     canon = [_canon_header(f) for f in names]
@@ -2972,7 +3012,7 @@ def _repeated_headers(records, fieldnames, first_line):
             elif len(filled) == len(names):
                 order, blocked = {j: names[canon.index(c)] for j, c in filled}, None
             else:
-                order, blocked = None, i + first_line
+                order, blocked = None, first_line[i]
             out.append({f: '' for f in rec})
             continue
         if order is not None:
@@ -3003,6 +3043,8 @@ def team_goal_sheet(text, aliases=None):
     {'A': buts, 'B': buts}, sinon None. Jamais importée comme actions (les totaux sont recalculés à partir des actions) :
     elle sert seulement à contrôler le score codé. Équipe non reconnue (ni A / B ni un des deux noms du match),
     buts illisibles, plus de deux lignes d'équipe, colonne de joueuse / chrono / type : None (rien deviné)."""
+    from analytics import team_layout
+    text = team_layout.normalize(text, aliases)  # P1-917
     lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
     try:
         delim = csv.Sniffer().sniff(lines[0], delimiters=',;\t').delimiter if lines else ','
@@ -3198,7 +3240,32 @@ def _assist_flag(value, digits=False):
     return _as_bool(text)
 
 
-_TWO_CAPS = re.compile(r'\s*#?\d{1,2}\s*(?:[,/&+;|]|-|\bet\b|\band\b|\by\b)\s*#?\d{1,2}\s*', re.I)
+_TWO_CAPS = re.compile(r'\s*#?\d{1,2}\s*(?:[,/&+;|]|-|\bet\b|\band\b|\by\b)\s*#?\d{1,2}\s*'
+                       # P1-913 : « 5 (7) », « 7 -> 5 » (buteuse et passeuse ? dans quel ordre ?) : avant, une joueuse « 5 (7) » inventée
+                       r'|\s*#?\d{1,2}\s*\(\s*#?\d{1,2}\s*\)\s*|\s*#?\d{1,2}\s*(?:[-=]?>|<[-=]?|[→←])\s*#?\d{1,2}\s*', re.I)
+# P1-913 : passeuse écrite dans la case de l'action (« But (passe 7) », « But, passe décisive n°7 », « Goal (assist #7) »).
+_ASSIST_IN_CELL = re.compile(r"^(.*?[^\W\d_].*?)[\s,;:(\[+/–—-]+(?:sur\s+|avec\s+)?(?:une\s+)?(?:pd|p\.\s?d\.|passe(?:\s+d[ée]c(?:\.|isive)?)?|"
+                             r"passeu(?:se|r)|assist(?:ed|ance)?)\s*(?:de\s+la|du|de|d['’]|par|by|from|:|=)?\s*"
+                             r"(?:bonnet\s*)?(?:n\s*[°ºo]?\s*|#\s*)?(\d{1,2})\s*[)\]]?$", re.I)
+
+
+def _assist_in_cell(clean):
+    """P1-913 : avant, « type inconnu » : le BUT était rejeté. Lu seulement si le reste de la case est un but ; la passeuse d'une autre
+    colonne prime (même bonnet) ou, si elle diffère, la ligne reste refusée."""
+    for key in ('type', 'issue'):
+        m = _ASSIST_IN_CELL.match(clean[key] or '')
+        if not m:
+            continue
+        head = m.group(1).strip()
+        if _vocab(re.split(r'[\s,;:(]', head)[0], ISSUE_SYNONYMS) != 'but' or re.search(
+                r'encaiss|concéd|conced|refus|annul|contra\b|subi|against', head, re.I):
+            continue
+        cap = str(int(m.group(2)))
+        if clean['joueur2'] and clean['joueur2'] != cap or cap == clean['joueur']:  # passeuse = buteuse : incohérent
+            continue
+        clean[key], clean['joueur2'] = head, cap
+
+
 # P1-761 : deux joueuses NOMMÉES dans une case (« Dupont / Martin », « Dupont & Martin », « Dupont et Martin »). La
 # virgule n'en fait pas partie (« Dupont, M. » = nom, initiale) ni « y » (double nom espagnol « García y López »).
 _NAME_SPLIT = re.compile(r'\s*[/&+|;]\s*|\s+(?:et|and)\s+', re.I)
@@ -3313,8 +3380,18 @@ def _two_team_columns(text, aliases):
     return text
 
 
+def type_from_name(label):
+    """P1-920 : « buts.csv », « exclusions.csv » (un fichier par type d'action, sans colonne action) -> le mot, sinon None. Le nom
+    entier doit être UNE action, avec son issue s'il s'agit d'un tir (« tirs.csv » : refusé comme avant)."""
+    name = _norm_name(_file_stem(label))
+    kind, issue, _sit = _type_with_issue(name, '', '')
+    known = _vocab(name, ISSUE_SYNONYMS) == 'but' or _vocab(kind, TYPE_SYNONYMS) in TYPES and (
+        _vocab(kind, TYPE_SYNONYMS) != 'tir' or bool(issue))
+    return name if known else None
+
+
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
-               time_kind=None, swapped=None):
+               time_kind=None, swapped=None, default_type=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -3324,7 +3401,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     A / B écrites dans la colonne equipe sont inversées (un nom d'équipe, Home / Away ou l'équipe du nom de fichier
     désignent déjà la bonne équipe), ainsi que la colonne de score « x-y » ; une entrée est ajoutée par ligne inversée.
     """
+    from analytics import journal_layout
     text = _two_team_columns(text.lstrip('﻿'), aliases)
+    if refs is None:  # mises en page de tableur ; jamais un export XML / JSON (sa période vide a sa propre explication)
+        text = journal_layout.normalize(text, bool(default_period), time_kind)
+        if default_type:
+            text = journal_layout.named_action(text, default_type, time_kind)
     skip = _header_line(text, time_kind)
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
@@ -3338,7 +3420,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     if keeper_first_last:  # P2-476 : prénom de la gardienne réuni à son nom (colonne nom gardée, prénom retiré)
         fieldnames = [f for f in fieldnames if f != keeper_first_last[0]]
         header = _header_map(fieldnames, time_kind)
-    records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
+    records, line_numbers = [], []
+    for rec in reader:  # les lignes entièrement vides sont sautées par le lecteur CSV : n° de ligne du fichier gardé
+        records.append(rec)
+        line_numbers.append(skip + reader.line_num)
+    records, refused_rows = _repeated_headers(records, reader.fieldnames, line_numbers)
     from analytics.csv_safe import is_missing_cell, unsafe_cell  # P1-617 : CSV exporté (formules neutralisées) réimporté à l'identique
     records = [{k: unsafe_cell(v) for k, v in rec.items()} if isinstance(rec, dict) else rec for rec in records]
     # P1-821 : cases « donnée absente » d'un export pandas / R / Excel (« nan », « NA », « #N/A »…) : avant, joueuse « nan »
@@ -3504,7 +3590,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     free_last = bool(fieldnames) and header.get(fieldnames[-1], fieldnames[-1]) not in read_cols
     out = []
     for i, r in enumerate(records):
-        n = i + skip + 2
+        n = line_numbers[i]
         if refs and not skip and i < len(refs):
             n = f'{n} ({refs[i]})'
         row, doubled = {}, None
@@ -3616,7 +3702,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P1-453 : case « vide » écrite (« - », « — », « ? », « / », « n/a », « none », « inconnu »…) = joueuse INCONNUE.
             # Avant, « - » / « none » devenaient une joueuse : passe décisive créditée à « none », buteuse « - » dans le
             # tableau des joueuses, but « avec passe décisive » alors qu'aucune n'était codée.
-            if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS):
+            if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS
+                                   or key in ('joueur', 'joueur2', 'gardienne', 'nom') and _norm_name(clean[key]) in TEAM_AS_PLAYER_WORDS):
                 clean[key] = ''
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme
@@ -3700,6 +3787,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         # P2-655 : lieu de la faute lu AVANT la situation entre parenthèses (« Exclusion (Centre) » = « Exclusion - Centre »,
         # lieu en note ; avant, « centre » / « contre-attaque » était posé comme situation de l'exclusion).
+        _assist_in_cell(clean)
         clean['type'] = _type_without_brackets(clean['type'])
         clean['type'], place = _exclusion_place(clean['type'])
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])
@@ -4598,8 +4686,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         for label, text in parts:
             try:
                 ignored = []
-                rows = _file_rows(text, aliases, default_period=period_from_name(label),
-                                  default_team=team_from_name(label, aliases) or file_team, scoreboard=bool(readings), ignored=ignored,
+                name_team, name_period = team_and_period_in_name(label, aliases)
+                rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
+                                  default_team=team_from_name(label, aliases) or name_team or file_team,
+                                  default_type=type_from_name(label), scoreboard=bool(readings), ignored=ignored,
                                   refs=refs, time_kind=time_kind, swapped=swapped)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
@@ -4659,6 +4749,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_cross_file_saves(kept, conflicts)
     _merge_drawn_fouls(kept, conflicts)
     _merge_lost_sprints(kept, conflicts)
+    _flag_near_duplicates(kept, conflicts)
     _drop_video_beyond(kept, video_duration_s, conflicts)
     _mark_uncoded_situations(kept, conflicts)
     _flag_unused_issues(kept, conflicts)
@@ -5617,6 +5708,36 @@ def _flag_swapped_teams(kept, conflicts):
                              f"en cochant « A / B inversées » pour l'un des deux fichiers, ou n'importer qu'un des deux "
                              f"fichiers")
     conflicts[:0] = flags
+
+
+NEAR_SECONDS = 5
+
+
+def _flag_near_duplicates(kept, conflicts):
+    """P1-921 : deux codeurs du même match, chronos relevés à quelques secondes près (7:30 / 7:28) : même équipe, même action, même
+    joueuse, deux FICHIERS : comptée deux fois (score faux) sans un mot, seul le même instant exact était comparé. Rien n'est retiré."""
+    if conflicts is None:
+        return
+    groups, found = {}, []
+    for r in kept:
+        if r.get('_t') is not None and not r.get('_tab') and r.get('_src'):
+            groups.setdefault((str(r.get('periode')), r['_equipe'], r.get('type'), r.get('issue') or ''), []).append(r)
+    for (period, team, kind, issue), rows in groups.items():
+        rows.sort(key=lambda r: r['_t'])
+        for a, b in zip(rows, rows[1:]):
+            files = {r['_src'].rsplit(', ligne ', 1)[0] for r in (a, b)}
+            who = {r.get('joueur') for r in (a, b) if r.get('joueur')}
+            if len(files) == 2 and 0.05 < b['_t'] - a['_t'] <= NEAR_SECONDS and len(who) <= 1:
+                found.append((period, team, issue if kind == 'tir' and issue else kind, a, b))
+    if not found:
+        return
+    goals = sum(1 for f in found if f[3].get('_but'))
+    shown = ' ; '.join(f"P{p} {a['chrono']} et {b['chrono']}, {what} {team} {a.get('joueur') or b.get('joueur') or ''}".strip()
+                       for p, team, what, a, b in found[:4])
+    conflicts.append(f"{len(found)} action{'s' if len(found) > 1 else ''} codée{'s' if len(found) > 1 else ''} dans deux fichiers à "
+                     f"{NEAR_SECONDS} s d'écart au plus ({shown}{' …' if len(found) > 4 else ''}) : sans doute la même action relevée par deux "
+                     "personnes, comptée deux fois" + (f" — le score compte peut-être {goals} but{'s' if goals > 1 else ''} de trop" if goals else '')
+                     + " ; à vérifier, rien n'est retiré (supprimer la ligne en trop dans un des fichiers puis réimporter)")
 
 
 def _merge_cross_file_saves(kept, conflicts):
