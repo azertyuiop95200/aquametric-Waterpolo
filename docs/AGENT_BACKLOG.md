@@ -14382,3 +14382,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Méthode : `uv venv -p /usr/bin/python3.12` + requirements + `rapidocr-onnxruntime==1.4.4` marche dans ce conteneur : moteur du site testable en local.
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : images d'une capture YouTube espacées de
   6 s (4 vues ×2) : le nouveau score, visible 4 à 10 s avant le ralenti, peut tomber entre deux images.
+- Tests : 54 cas ajoutés (2 fichiers). CI GitHub VERTE sur `agent/p1-881` (e83c93e puis 22143ae) avant chaque avance de main. Suite locale sous Python 3.12
+  avec le moteur du site : seuls les 5 échecs d'environnement connus (Tesseract / polices), identiques sur l'ancienne version.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES, aucune vraie diffusion mesurée ; en ligne : bloqué
+  par P1-530).
