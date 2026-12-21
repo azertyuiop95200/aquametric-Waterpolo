@@ -207,6 +207,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [ ] **P1-846 — EN COURS 2026-12-21 06:55 UTC (passage 427)** Envoi d'une vidéo interrompu (réseau mobile) = tout à recommencer ; aucune progression.
+- [ ] **P1-847 — EN COURS 2026-12-21 06:55 UTC (passage 427)** Fin de capture YouTube hors de la file d'attente P1-845.
 - [x] **P1-845** (passage 426, entrées 1/2, serveur) AUCUNE LIMITE au nombre d'analyses vidéo simultanées : deux matchs importés à peu de
   temps d'écart (même compte ou non) tournaient ensemble ; sur 512 Mo, serveur tué et toutes les analyses perdues. `services/analysis_slots.py` :
   file d'attente premier arrivé, premier servi, commune à l'analyse d'un fichier, à l'assemblage, au suivi vidéo et au Tracking 3D (1 à la fois sur un
