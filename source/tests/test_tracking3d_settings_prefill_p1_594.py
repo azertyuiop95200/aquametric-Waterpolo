@@ -63,10 +63,15 @@ def test_men_match_preselects_30m_pool(tmp_path, monkeypatch):
     match_id, _, job_id = _linked_job(client, tmp_path, monkeypatch)
     with SessionLocal() as db:
         db.get(Match, match_id).team.category = "men"
+        db.get(Match, match_id).match_date = "2024-11-16"   # P1-888 : 30 m avant la saison 2025-2026
         db.commit()
     page = client.get(f"/tracking-3d/jobs/{job_id}/calibrate").text
     assert _selected(page, "t3d-pool") == ["30x20"]
     assert 'id="t3d-pool-note"' in page and "30 × 20 m" in page
+    with SessionLocal() as db:
+        db.get(Match, match_id).match_date = "2025-10-04"
+        db.commit()
+    assert _selected(client.get(f"/tracking-3d/jobs/{job_id}/calibrate").text, "t3d-pool") == ["25x20"]
 
 
 def test_custom_match_length_preselects_other(tmp_path, monkeypatch):

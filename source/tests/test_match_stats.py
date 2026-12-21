@@ -594,6 +594,10 @@ def test_pool_length_setting_saved_and_used_in_report(client):
                         "x": "27", "y": "10"}],
             "equipes": ["Granville", "Lille"], "categorie": "hommes", "revision": 0}
     assert client.post("/api/matches/1/codage", json=body).status_code == 200
+    # P1-888 : 25 m par défaut pour les hommes aussi depuis la saison 2025-2026 ; 30 m pour un match plus ancien.
+    assert "Terrain de 25 × 20 m (défaut de la catégorie" in client.get("/matches/1/statistiques").text
+    assert client.post("/matches/1/modifier", data={"opponent": "Lille", "match_date": "2024-11-16"},
+                       follow_redirects=False).status_code == 303
     rep = client.get("/matches/1/statistiques").text
     assert "Terrain de 30 × 20 m (défaut de la catégorie" in rep and "hors du bassin 30×20" not in rep
     r = client.post("/api/matches/1/codage", json=dict(body, longueur_terrain="25", revision=1))
