@@ -39,6 +39,11 @@ from services.live_frame_match_analysis import live_frame_coverage, run_live_fra
 log = logging.getLogger("aquametric.browser_capture.v16")
 
 _REPORT_MARKER = ".v16-report-ready.json"
+# P0-857 : lectures du tableau APRÈS la publication du rapport. Une ancienne couche (priority_analysis_routes) ramenait 240 à
+# 10 : une lecture toutes les 4 à 9 min de match, donc presque aucun but repéré depuis un lien YouTube (1 sur 8). Le rapport
+# est déjà en ligne, ce travail passe par la file des analyses et reste borné à 180 s.
+ENRICHMENT_LIVE_OCR_SAMPLES = 240
+ENRICHMENT_VIDEO_OCR_SAMPLES = 96  # peu ou pas d'images gardées pendant la lecture : relecture de la capture (4 ou 8 avant)
 
 
 
@@ -557,7 +562,7 @@ def _verify_after_publish(
                 playback_rate=rate,
                 parallel_segments=segments,
                 visual_samples=v14.V14_LIVE_VISUAL_SAMPLES,
-                ocr_samples=240,
+                ocr_samples=ENRICHMENT_LIVE_OCR_SAMPLES,
             )
             engine = "live-frame-enriched-v16"
             quality = "verified_live_evidence"
@@ -583,7 +588,7 @@ def _verify_after_publish(
                     playback_rate=rate,
                     parallel_segments=segments,
                     visual_samples=v14.V14_MOSAIC_VISUAL_SAMPLES,
-                    ocr_samples=v14.V14_MOSAIC_OCR_SAMPLES,
+                    ocr_samples=ENRICHMENT_VIDEO_OCR_SAMPLES,
                 )
             else:
                 encoded_offset = (_FAST_CAPTURE_SENTINEL + start) if rate >= 1.75 else start
@@ -594,7 +599,7 @@ def _verify_after_publish(
                     derived_dir,
                     include_audio=False,
                     visual_samples=v14.V14_VIDEO_VISUAL_SAMPLES,
-                    ocr_samples=v14.V14_VIDEO_OCR_SAMPLES,
+                    ocr_samples=ENRICHMENT_VIDEO_OCR_SAMPLES,
                     source_kind="browser_capture",
                     persist_visual_artifacts=False,
                     time_offset_seconds=encoded_offset,

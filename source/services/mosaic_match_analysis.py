@@ -94,6 +94,20 @@ def _read_at(cap, second: float):
     return frame if ok else None
 
 
+def spread_order(targets: list) -> list:
+    """P1-856 : du plus grossier au plus fin (1re, milieu, quarts, huitièmes…) au lieu de l'ordre du match. Le temps de
+    lecture est limité : épuisé, il laissait jusque-là toute la FIN du match sans lecture du tableau (petit serveur) ;
+    il manque maintenant une lecture sur deux partout, et chaque période reste lue."""
+    size = 1
+    while size < len(targets):
+        size *= 2
+    out, step = list(targets[:1]), size
+    while step > 1:
+        out += targets[step // 2::step]
+        step //= 2
+    return out
+
+
 def _ocr_target_seconds(source_duration: float, max_samples: int, focus_seconds=None) -> list[float]:
     """Return a dense-but-bounded OCR plan biased toward likely actions.
 
@@ -106,23 +120,23 @@ def _ocr_target_seconds(source_duration: float, max_samples: int, focus_seconds=
     cap = max(16, min(int(max_samples or 0), 64))
     uniform_count = max(12, min(24, cap // 2))
     end = max(0.0, duration - 0.25)
-    raw = [float(x) for x in np.linspace(0.0, end, uniform_count)]
+    raw = [float(x) for x in np.linspace(0.0, end, uniform_count)]  # d'abord : jamais sacrifiées au plafond
 
-    for focus in list(focus_seconds or [])[:16]:
-        center = max(0.0, min(end, float(focus or 0.0)))
-        for delta in (-2.0, -0.75, 0.0, 0.75, 2.0):
+    for delta in (0.0, -2.0, 2.0, -0.75, 0.75):  # chaque moment a son image avant les images voisines
+        for focus in list(focus_seconds or [])[:16]:
+            center = max(0.0, min(end, float(focus or 0.0)))
             raw.append(max(0.0, min(end, center + delta)))
 
-    # Chronological dedupe. Closely spaced OCR frames rarely add information and
-    # are the main cause of unnecessarily long finalisation.
+    # Closely spaced OCR frames rarely add information and are the main cause of unnecessarily long finalisation.
+    # P1-856 : plafond appliqué par priorité, pas dans l'ordre du match (la fin du match était coupée).
     selected: list[float] = []
-    for second in sorted(raw):
+    for second in raw:
         if any(abs(second - existing) < 0.65 for existing in selected):
             continue
         selected.append(second)
         if len(selected) >= cap:
             break
-    return selected
+    return sorted(selected)
 
 
 def _ocr_observations(
@@ -152,7 +166,7 @@ def _ocr_observations(
     exhausted = False
     try:
         segment_span = source_duration / segments
-        for rel_second in targets:
+        for rel_second in spread_order(targets):
             if time.monotonic() >= deadline:
                 exhausted = True
                 break
@@ -195,6 +209,7 @@ def _ocr_observations(
                     break
             if best:
                 observations.append(best.to_dict())
+        observations.sort(key=lambda row: float(row["second"]))
         return observations, {
             "targets": len(targets),
             "elapsed_seconds": round(time.monotonic() - started, 2),

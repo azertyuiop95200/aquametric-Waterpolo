@@ -604,16 +604,37 @@ def _quality_metrics(image: np.ndarray, segments: int) -> dict:
     }
 
 
+# P1-855 : au plus ce nombre d'images gardées. Atteint : une image sur deux est effacée et l'écart demandé double, donc
+# les images couvrent TOUJOURS toute la lecture, quelle que soit sa durée.
+MAX_LIVE_FRAMES = 720
+LIVE_FRAME_GAP_S = 2.5
+
+
 def _persist_live_frame(root: Path, data: bytes, state: dict, wall_second: float) -> None:
     last = float(state.get("last_saved_live_frame_second") or -999.0)
-    count = int(state.get("saved_live_frames") or 0)
-    if count >= 240 or wall_second - last < 2.5:
+    count = int(state.get("saved_live_frames") or 0)  # numéro de la prochaine image, jamais réutilisé
+    if wall_second - last < float(state.get("live_frame_gap_seconds") or LIVE_FRAME_GAP_S):
         return
     folder = root / "live_frames"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"frame-{count:04d}.jpg").write_bytes(data)
     state["saved_live_frames"] = count + 1
     state["last_saved_live_frame_second"] = round(float(wall_second), 2)
+
+
+def thin_live_frames(root: Path, state: dict, timeline: list[dict]) -> list[dict]:
+    """P1-855 : une image sur deux effacée quand la réserve est pleine (avant : plus AUCUNE image après la 240e, soit
+    12 min de lecture ; en lecture x1, tout le match après la 12e minute était absent du rapport)."""
+    if len(timeline) <= MAX_LIVE_FRAMES:
+        return timeline
+    kept = timeline[::2]
+    for row in timeline[1::2]:
+        try:
+            (root / "live_frames" / f"frame-{int(row['index']):04d}.jpg").unlink(missing_ok=True)
+        except OSError:
+            pass
+    state["live_frame_gap_seconds"] = 2 * float(state.get("live_frame_gap_seconds") or LIVE_FRAME_GAP_S)
+    return kept
 
 
 def turbo_progress_frame(

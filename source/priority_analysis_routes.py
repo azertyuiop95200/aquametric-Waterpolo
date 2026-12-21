@@ -41,26 +41,6 @@ from capture_turbo_routes_v16 import (
 import capture_turbo_routes_v7 as _capture_v5  # ex-V5 fusionnée dans V7 (P3-1, passage 152) : bandeaux OCR
 
 
-# V13's proven report finalizer used 10 targeted OCR checks. V16 accidentally
-# requested 240, which can hold the only small Render instance in OCR for minutes
-# before any visual candidates or action-engine work become visible. Keep V16's
-# report-first behavior, but bound only its post-publication OCR pass back to the
-# known-fast target count. The original function still owns all evidence rules.
-if not getattr(_capture_v16.run_live_frame_analysis, "_aquametric_v16_bounded_ocr", False):
-    _V16_ORIGINAL_RUN_LIVE_FRAME_ANALYSIS = _capture_v16.run_live_frame_analysis
-
-    def _v16_bounded_live_frame_analysis(*args, **kwargs):
-        try:
-            requested = int(kwargs.get("ocr_samples", 10) or 10)
-        except (TypeError, ValueError):
-            requested = 10
-        kwargs["ocr_samples"] = max(4, min(10, requested))
-        return _V16_ORIGINAL_RUN_LIVE_FRAME_ANALYSIS(*args, **kwargs)
-
-    _v16_bounded_live_frame_analysis._aquametric_v16_bounded_ocr = True
-    _capture_v16.run_live_frame_analysis = _v16_bounded_live_frame_analysis
-
-
 # V16 intentionally publishes before OCR/provider enrichment. The fallback report
 # used to contain only a sample count, so the user could reach a technically valid
 # but visually empty report for several minutes. Add one small provider-free pass

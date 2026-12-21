@@ -27,7 +27,7 @@ import numpy as np
 
 from models import AnalysisJob, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate
 from services.autonomous_engine import infer_periods, infer_candidates, build_auto_summary
-from services.mosaic_match_analysis import _pane, _signal
+from services.mosaic_match_analysis import _pane, _signal, spread_order
 from services.rapid_match_analysis import RapidAnalysisError, _map_times
 from services.rating_labels import dec
 from services.scoreboard_ocr import ScoreboardObservation, known_team_names, match_team_names, ocr_image, parse_scoreboard_text, ocr_available, _roi
@@ -140,7 +140,7 @@ def _focused_ocr_from_live_frames(
     attempted = 0
     exhausted = False
 
-    for rel_second in targets:
+    for rel_second in spread_order(targets):  # P1-856 : temps épuisé = lectures plus espacées, jamais la fin du match absente
         if time.monotonic() >= deadline:
             exhausted = True
             break
@@ -212,6 +212,7 @@ def _focused_ocr_from_live_frames(
             observation["segment"] = seg
             observations.append(observation)
 
+    observations.sort(key=lambda row: float(row["second"]))
     return observations, {
         "targets": attempted,
         "planned_targets": len(targets),

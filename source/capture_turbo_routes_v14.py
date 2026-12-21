@@ -721,7 +721,7 @@ def turbo_progress_frame(
         for idx in range(before_count, after_count):
             if idx not in known:
                 timeline.append({"index": idx, "wall_second": round(max(0.0, float(wall_second or 0.0)), 3)})
-        state["v13_live_frame_timeline"] = timeline[-240:]
+        state["v13_live_frame_timeline"] = v7.thin_live_frames(root, state, timeline)
         state["v13_fast_finalization_ready"] = bool(live_frame_coverage(root, state).get("eligible"))
         _write_state(root, state)
         payload["progress"] = state
