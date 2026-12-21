@@ -594,6 +594,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-983 CASES « ="2" » OU « '2 »** (passage 441, entrées 1/2) Export qui force le texte dans Excel (« ="5" ») ou apostrophe de saisie : feuille de totaux refusée
   ligne à ligne (« doit être un entier »), journal entier refusé (« periode illisible « ="1" » »). Ramenées à leur valeur avant toute lecture (CSV seulement).
   `bundle.excel_text_cells`. `tests/test_excel_text_cells_p1_983.py`.
+- [ ] **P1-990 SONDE DIFFÉRENTIELLE « PLUSIEURS VIDÉOS D'UN MATCH »** EN COURS 2026-12-21 21:45 UTC (passage 442) Matchs tirés au hasard, coupés en 2 à 4 vidéos (YouTube ou fichiers), lectures du tableau bruitées : buts agrégés (`services/youtube_parts.aggregate_captures`) comparés à la vérité. Angle choisi pour ne pas croiser le passage 441 (feuilles par quart), encore en cours au départ.
+- [ ] **P1-1000 SONDE DES CHRONOS DE JOURNAL** EN COURS 2026-12-21 22:45 UTC (passage 443) Formats de cases de chrono d'un journal importé (« 7'15 », « 7 min 15 », « 0:07:15 », « 7h15 », Excel heure…) : lus ou refusés avec la vraie raison. Numéros 1000+ pour ne pas croiser le passage 442 (P1-990/991).
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
@@ -979,3 +981,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; feuilles PAR JOUEUSE « Q1.csv » … « Q4.csv » sans période
   déclarée : la règle P2-516 garde le 1er quart comme score du match, avec un avertissement seulement (à revoir : ne pas afficher de score) ; « Temps de jeu » par quart (minutes) non additionné.
+
+
+### 2026-12-21 ~20:40–21:40 UTC (passage 441)
+- Audit : CI de main verte (b672d94), CI de `agent/fusion-match-complet` verte (d43aa1d). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorité du passage 440 (temps de jeu par quart), puis sonde « faux silencieux » sur le TEMPS DE JEU et les écritures de cases (formats, coches, Excel).
+- **P1-976**, **P1-977**, **P2-978**, **P2-979**, **P1-980** à **P1-983** : voir les items. Les plus graves : P1-981 (Excel : temps de jeu au format heure lu 0,017 min sans un mot),
+  P1-980 (« 24'35 » : joueuse refusée, buts compris), P1-982 (« ✓✓ » lu comme case vide).
+- Décision NON prise (laissée) : feuilles PAR JOUEUSE « Q1.csv » … « Q4.csv » sans période déclarée. Les additionner contredirait 2 tests explicites (P2-516 : « p1.csv » sans
+  déclaration jamais additionné ; P0-944 : « une seule feuille du match » dit) ; refuser l'import les contredirait aussi. Le point à vérifier le dit déjà. À trancher par un humain
+  (piste : additionner seulement les noms stricts « Q1 »…« Q4 », comme les onglets P2-804, et mettre ces deux tests à jour).
+- LEÇON : un test existant (`is_box_score("equipe,joueur,minutes")` faux) interdit une feuille de temps de jeu SEULE ; l'avoir autorisée cassait aussi la lecture de tableaux empilés
+  (exclusions perdues, trouvé par sonde avant le test). Temps de jeu seul : dit, jamais lu.
+- Tests : 8 fichiers ajoutés, aucun test existant modifié. Suites ciblées locales (2 254 tests) vertes ; suite complète locale : seuls les échecs d'environnement connus.
+  CI GitHub VERTE sur `agent/p1-976` (a4621bb) et `agent/p1-977` (ca87b4e), puis `agent/p1-981` (d52d145), `agent/p1-982` (b293c98) et `agent/p1-983` (e57a3a7) : chacun poussé sur main par identifiant après sa CI verte.
+  Suite complète locale : 6 347 passés, 56 ignorés, 4 échecs d'environnement connus (moteur de lecture absent).
+- `agent/fusion-match-complet` (P0-887) : e57a3a7 y est fusionné sans conflit (53735cf), 99 tests ciblés verts, CI lancée.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décision Q1.csv … Q4.csv ci-dessus ; « Tirs subis Q1 … » et « Penalties Q1 » (non lus, dits) ; même sonde de formats de
+  cases sur les JOURNAUX (chrono « 7'15 », « 7 min 15 », heure de tableur « 0:07:15 » en CSV).

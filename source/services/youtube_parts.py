@@ -322,6 +322,34 @@ def junction_candidates(before: list[dict], after: list[dict], start_after: floa
     return out
 
 
+def _drop_spikes_across_parts(observations: list[dict], candidates: list[dict]) -> list[dict]:
+    """P1-990 : lecture isolée plus haute vue près de la fin d'une vidéo : le démenti (lectures suivantes) tombe dans la
+    vidéo suivante, que chaque analyse de partie ne voit pas. Même règle que pour une vidéo unique
+    (``autonomous_engine.disproved_spike_pairs``) sur la chronologie du match reconstituée."""
+    from services.autonomous_engine import disproved_spike_pairs, spike_note
+
+    rows = []
+    for r in observations:
+        try:
+            int(r["home_score"]), int(r["away_score"]), float(r.get("second", 0) or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        rows.append(r)
+    items = [(str(c.get("event_type") or ""), c.get("evidence") or {}, float(c.get("second", 0) or 0)) for c in candidates
+             if isinstance(c, dict)]
+    if len(items) != len(candidates):
+        return candidates
+    pairs = disproved_spike_pairs(rows, items)
+    for _i, j, second, count in pairs:
+        kept = dict(candidates[j])
+        kept["evidence"] = dict(kept.get("evidence") or {}, earlier_disproved_reading={"second": round(second, 2),
+                                                                                         "disproved_by": count})
+        kept["summary"] = str(kept.get("summary") or "") + spike_note(second, count)
+        candidates[j] = kept
+    drop = {i for i, *_ in pairs}
+    return [c for i, c in enumerate(candidates) if i not in drop]
+
+
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 
@@ -400,6 +428,7 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
                                                            automatic["candidates"])
     for key in ("periods", "observations", "candidates"):
         automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
+    automatic["candidates"] = _drop_spikes_across_parts(automatic["observations"], automatic["candidates"])
     automatic["summary"] = {
         "capture_parts": [{"part": int(c["part"]), "offset_s": float(c.get("offset_s") or 0),
                            "summary": (c.get("automatic") or {}).get("summary") or {}} for c in auto_parts],
