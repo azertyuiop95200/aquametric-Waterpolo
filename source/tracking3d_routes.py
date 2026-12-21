@@ -108,10 +108,14 @@ class Tracking3DGeminiRun(Base):
     updated_at: Mapped[float] = mapped_column(Float, default=0.0)
 
 
+TRACKING3D_TABLES = [User.__table__, Tracking3DJob.__table__, Tracking3DGeminiRun.__table__]
+
+
 def _ensure_schema(bind):
     """Crée les tables et ajoute les colonnes apparues après une première version (sans Alembic)."""
-    Tracking3DJob.__table__.create(bind, checkfirst=True)
-    Tracking3DGeminiRun.__table__.create(bind, checkfirst=True)
+    # Clé étrangère vers ``users`` : PostgreSQL refuse la table si ``users`` n'existe pas encore (SQLite l'accepte) et
+    # cette fonction s'exécute à l'import, avant ``create_all`` -> l'application ne démarrait pas sur PostgreSQL.
+    Base.metadata.create_all(bind, tables=TRACKING3D_TABLES)
     have = {c["name"] for c in inspect(bind).get_columns("tracking3d_jobs")}
     extra = {"mode": "VARCHAR(20) DEFAULT 'tracking'", "youtube_url": "VARCHAR(200) DEFAULT ''",
              "yt_start_s": "FLOAT DEFAULT 0", "yt_end_s": "FLOAT DEFAULT 0", "offset_s": "FLOAT",

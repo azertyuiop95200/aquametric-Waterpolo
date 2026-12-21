@@ -78,7 +78,7 @@ def test_unreadable_video_is_replaced_and_reanalysed(monkeypatch, tmp_path):
         new = UPLOAD_DIR / Path(match.video_path).name
         assert new != old and new.is_file() and match.status == "analysis_ready"
         jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id,
-                                                   AnalysisJob.stage == "video_workflow")).all()
+                                                   AnalysisJob.stage == "video_workflow").order_by(AnalysisJob.id)).all()
         assert [j.status for j in jobs] == ["failed", "complete"]
     assert not old.exists()  # le fichier illisible n'encombre plus le stockage
     page = client.get(f"/matches/{match_id}/analysis/result")
