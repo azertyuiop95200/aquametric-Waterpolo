@@ -244,9 +244,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   croix et colonne par équipe sans temps ; colonne « Nombre » (« But ; 3 »). `tests/test_simple_lists_p1_928.py`.
 - [x] **P0-932 PLUSIEURS MATCHS DANS UN FICHIER : ADDITIONNÉS EN UN SEUL** (passage 437, entrées 1/2) Journal avec colonne « Adversaire » / « Date » / « Match » : toutes les actions
   réunies sans un mot ; feuille de SAISON (« Matchs ; 10 ; Buts ; 23 ») prise pour un match. Refusés avec la raison. `journal_layout.several_matches`.
-- [ ] **P1-933** Totaux par joueuse et par MI-TEMPS (colonne « Mi-temps » 1 / 2) : seule la 1re est gardée, la 2e est listée « déjà présente — ligne ignorée ». À faire : somme des deux
-  si les deux y sont, sinon refus. De même, tableau d'équipes par mi-temps : refusé, sans explication utile.
-- [ ] **P1-934** Feuille de totaux avec colonne « Match » / « Adversaire » à plusieurs valeurs : seul le 1er match est gardé, le reste listé « déjà présente ». À refuser comme P0-932.
+- [x] **P1-933** Totaux par joueuse et par MI-TEMPS : seule la 1re était gardée. Somme des deux (case vide dans l'une : statistique vide). `box_score._sum_halves`.
+- [x] **P1-934** Feuille de totaux de plusieurs matchs (« Adversaire » : Cherbourg, Lille) : seul le 1er était gardé. Refusée avec la raison.
+- [ ] **P2-937** Tableau d'ÉQUIPES par mi-temps : refusé sans explication utile (rien de faux). À lire par `team_periods` (deux mi-temps = match, score par quart inconnu).
 - [ ] **P2-935** Journal AVEC temps et colonne « Nombre » (« Perte ; 2 ») : compté une fois, et « 2 » lu comme un nom de joueuse (note « à vérifier »). Lire comme P1-931.
 - [ ] **P2-936** Texte libre recopié d'un téléphone (« 5 Ana : 3 buts, 5 tirs », « Q1 7:30 Granville 5 But ») : refusé ; à lire si chaque ligne suit la même forme.
 - [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
@@ -828,11 +828,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### 2026-12-21 ~16:40–17:20 UTC (passage 437)
 - Audit : CI de main verte (2eca896). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
 - Angle : suite des sondes de mises en page (passages 435 et 436), par la vraie route d'import, en cherchant d'abord les chiffres FAUX sans avertissement.
-- **P0-922** à **P0-932** : voir les items. Les plus graves : P0-922 (un quart pris pour le match), P0-932 (plusieurs matchs additionnés), P0-926 (journal sans temps refusé).
+- **P0-922** à **P1-934** : voir les items. Les plus graves : P0-922 (un quart pris pour le match), P0-932 (plusieurs matchs additionnés), P0-926 (journal sans temps refusé).
 - LEÇON : après chaque nouvelle lecture permissive, relancer une sonde « faux silencieux » sur les fichiers VOISINS (saison, plusieurs matchs, mi-temps, colonne « Nombre ») :
   la première version de P0-926 comptait « But ; 3 » pour un seul but et lisait « 3 » comme un bonnet ; trouvé par la sonde, pas par les tests.
 - Tests : 5 fichiers ajoutés, aucun test existant modifié. Suites locales ciblées : 3 298 passés, 22 ignorés ; seuls échecs, ceux de l'environnement (moteur de lecture absent).
   CI GitHub VERTE sur `agent/p0-922` (8a9fd6c) avant la 1re avance de main ; la suite n'est poussée sur main qu'après une CI verte.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % (inchangé : chaque sonde trouve encore des cas) · YouTube ~96 % (images SYNTHÉTIQUES ; en
   ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-933, P1-934 ; puis refaire la fusion de `main` dans `agent/fusion-match-complet` (non faite à ce passage).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P2-935 à P2-937 ; puis refaire la fusion de `main` dans `agent/fusion-match-complet` (non faite à ce passage).

@@ -108,3 +108,19 @@ def test_count_column_and_season_totals():
     rows, errors = box_score.parse_files([('s.csv', 'Joueuse;Matchs;Buts\nAna;10;23\n')], ALIASES, file_team='A')
     assert rows == [] and 'SAISON' in errors[0]
     assert box_score.parse_files([('s.csv', 'Joueuse;Matchs;Buts\nAna;1;3\n')], ALIASES, file_team='A')[0]
+
+
+def test_totals_by_half_are_added_up():
+    warnings = []
+    text = 'Équipe;Bonnet;Mi-temps;Buts;Tirs\nGranville;5;1;2;3\nGranville;5;2;1;\nGranville;7;2e;1;4\n'
+    rows, errors = box_score.parse_files([('s.csv', text)], ALIASES, warnings=warnings)
+    assert not errors and [(r['joueur'], r.get('buts'), r.get('tirs')) for r in rows] == [('5', 3, None), ('7', 1, 4)]
+    assert any('deux mi-temps' in w for w in warnings)
+    combined = 'Équipe;Bonnet;Mi-temps;Buts/Tirs\nGranville;5;1;2/3\nGranville;5;2;1/4\n'
+    assert [(r['buts'], r['tirs']) for r in box_score.parse_files([('s.csv', combined)], ALIASES)[0]] == [(3, 7)]
+
+
+def test_totals_of_several_matches_are_refused():
+    rows, errors = box_score.parse_files([('s.csv', 'Adversaire;Équipe;Bonnet;Buts\nCherbourg;Granville;5;3\nLille;Granville;5;2\n')], ALIASES)
+    assert rows == [] and 'plusieurs matchs' in errors[0] and 'Cherbourg, Lille' in errors[0]
+    assert len(box_score.parse_files([('s.csv', 'Adversaire;Équipe;Bonnet;Buts\nCherbourg;Granville;5;3\nCherbourg;Granville;7;2\n')], ALIASES)[0]) == 2
