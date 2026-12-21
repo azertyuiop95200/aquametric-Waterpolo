@@ -92,6 +92,13 @@ def _show_wait(job_id):
     return show
 
 
+def _sheet(job_id, match_id, kind, **details):
+    """P1-849 : fiche sur le disque, pour reprendre l'analyse si le serveur redémarre avant la fin."""
+    from analysis_product_routes import UPLOAD_DIR
+    from services.analysis_resume import tracked
+    return tracked(UPLOAD_DIR, job_id, match_id, kind, **details)
+
+
 def _drop_duplicate_run(match_id, job_id, part_names=()) -> None:
     """Demande arrivée pendant une analyse du même match : son job est retiré (la page résultat continue de suivre
     l'analyse en cours) et ses fichiers de parties, jamais assemblés, supprimés. Rien n'est inventé ni écrasé."""
@@ -134,7 +141,7 @@ def upload_analysis_background(match_id, job_id, include_audio):
         _drop_duplicate_run(match_id, job_id)
         return
     try:
-        with analysis_slot(_show_wait(job_id)):
+        with _sheet(job_id, match_id, "analysis", audio=bool(include_audio)), analysis_slot(_show_wait(job_id)):
             _upload_analysis(match_id, job_id, include_audio)
     finally:
         _release_run(match_id)
@@ -258,7 +265,8 @@ def upload_parts_background(match_id, job_id, part_names, original_names, includ
         _drop_duplicate_run(match_id, job_id, part_names)
         return
     try:
-        with analysis_slot(_show_wait(job_id)):
+        with (_sheet(job_id, match_id, "parts", parts=list(part_names), names=list(original_names), audio=bool(include_audio)),
+              analysis_slot(_show_wait(job_id))):
             _assemble_then_analyse(match_id, job_id, part_names, original_names, include_audio)
     finally:
         _release_run(match_id)
@@ -302,7 +310,8 @@ def append_parts_background(match_id, job_id, part_names, original_names, includ
         _drop_duplicate_run(match_id, job_id, part_names)
         return
     try:
-        with analysis_slot(_show_wait(job_id)):
+        with (_sheet(job_id, match_id, "append", parts=list(part_names), names=list(original_names), audio=bool(include_audio),
+                     position=position), analysis_slot(_show_wait(job_id))):
             _append_then_analyse(match_id, job_id, part_names, original_names, include_audio, position)
     finally:
         _release_run(match_id)

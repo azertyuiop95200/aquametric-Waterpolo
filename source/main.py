@@ -81,6 +81,9 @@ EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 async def lifespan(app: FastAPI):
     from services.media import tune_allocator
     tune_allocator()  # P1-833 : petit serveur (512 Mo) seulement
+    from analysis_product_routes import UPLOAD_DIR as videos
+    from services.analysis_resume import resume_in_background
+    resume_in_background(videos)  # P1-849 : analyses coupées par l'arrêt du serveur
     task = None
     if AUTO_REFRESH_OFFICIAL_DATA:
         task = asyncio.create_task(recurring_refresh_loop(SessionLocal, OFFICIAL_REFRESH_LOOP_MINUTES))

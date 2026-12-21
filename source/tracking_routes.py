@@ -233,7 +233,10 @@ def run_tracking(match_id: int) -> None:
         _RUNNING.add(int(match_id))
     try:
         from services.analysis_slots import analysis_slot
-        with analysis_slot(lambda ahead: _show_wait(match_id, ahead)):  # P1-845
+        from analysis_product_routes import UPLOAD_DIR
+        from services.analysis_resume import tracked
+        with (tracked(UPLOAD_DIR, match_id, match_id, "tracking"),  # P2-850 : repris si le serveur redémarre
+              analysis_slot(lambda ahead: _show_wait(match_id, ahead))):  # P1-845
             _run_tracking(match_id)
     finally:
         with _RUNNING_LOCK:
