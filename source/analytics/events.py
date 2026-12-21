@@ -582,7 +582,8 @@ def compute(events, pool=None, team_names=None, rules=None):
                 durs.append(end - e['t'])
         excl_against_opp = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O]
         # P1-891 : exclusions simultanées des deux équipes = égalité numérique, aucune occasion de supériorité.
-        opp_down, own_down = advanced.man_down_exclusions(events, O), advanced.man_down_exclusions(events, T)
+        # P1-892 : exclusion jouée à la période suivante = occasion de cette période.
+        opp_down, own_down = (advanced.man_down_exclusions(events, X, excl_window) for X in (O, T))
         excl_committed = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == T]
         # Supériorité : possessions codées si présentes, sinon exclusions adverses
         mu_poss = [e for e in poss if e['situation'] == 'superiorite']
@@ -752,7 +753,7 @@ def compute(events, pool=None, team_names=None, rules=None):
 
     for T in ('A', 'B'):
         S['equipes'][T].update(passes=advanced.passing(events, T), transitions=advanced.transitions(events, T),
-                               par_periode=advanced.per_period(events, T, periods, other(T) in excl_one_side),
+                               par_periode=advanced.per_period(events, T, periods, other(T) in excl_one_side, excl_window),
                                choix_tir=advanced.shot_selection(events, T, pool), discipline=advanced.discipline(events, T),
                                moment_tir=advanced.shot_timing(events, T))
         # Actions défensives : contres comptés comme le total d'équipe (lignes ou tirs adverses contrés, P1-46).
@@ -860,6 +861,7 @@ def compute(events, pool=None, team_names=None, rules=None):
     S['fautes_graves'] = []
     even_excl = advanced.simultaneous_exclusions(events)  # P1-891
     S['exclusions_simultanees'] = len(even_excl) // 2
+    carried = advanced.carried_exclusions(events, excl_window)  # P1-892
     grave_fouls = Counter()  # P2-478 : exclusion définitive (3e faute, brutalité…) repérée dans l'ordre du jeu
     for e in sorted(events, key=lambda x: x['t']):
         if e['type'] not in ('exclusion', 'penalty_concede'):
@@ -875,7 +877,8 @@ def compute(events, pool=None, team_names=None, rules=None):
             # comme dans « Exclusions adverses suivies d'un but » (after_exclusions). Avant, un but de l'équipe en
             # infériorité suivi d'un but adverse dans les 20 s donnait « oui » ici et « suivie d'un but encaissé » là.
             first = next((g for g in sorted(goals, key=lambda g: g['t'])
-                          if g['periode'] == e['periode'] and 0 <= g['t'] - e['t'] <= excl_window and g['situation'] != 'penalty'),
+                          if g['periode'] == carried.get(id(e), e)['periode'] and 0 <= g['t'] - e['t'] <= excl_window
+                          and g['situation'] != 'penalty'),
                          None)
             if id(e) in even_excl:
                 first = None  # P1-891 : but marqué à égalité numérique, pas la suite d'une infériorité
@@ -1229,7 +1232,7 @@ def after_exclusions(events, window_s=EXCLUSION_WINDOW_S):
     BÉNÉFICIE de l'exclusion (= adversaire de l'équipe codée) : exclusions, suivies d'un but, suivies d'un but encaissé.
     Penalties exclus. None si aucune exclusion n'est codée (non mesuré, pas zéro)."""
     # P1-891 : exclusions simultanées (une par équipe) = égalité numérique, aucune équipe n'en bénéficie.
-    excl = [e for T in ('A', 'B') for e in advanced.man_down_exclusions(events, T)]
+    excl = [e for T in ('A', 'B') for e in advanced.man_down_exclusions(events, T, window_s)]
     if not excl:
         return None
     goals = sorted((e for e in events if e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != 'penalty'),

@@ -181,6 +181,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   supériorité à CHAQUE équipe, une « infériorité défendue », un « but adverse ≤ 18 s » et 18 s de possession en plus. `advanced.simultaneous_exclusions` /
   `man_down_exclusions` : fautes toujours comptées, rien d'autre ; dit dans le rapport (`#exclusionsSimultanees`). Même période et même chrono exigés, une seule
   paire à 2 contre 1, brutalité (4 min) appariée à une brutalité seulement. `tests/test_simultaneous_exclusions_p1_891.py`.
+- [x] **P1-892 EXCLUSION ARRÊTÉE À TORT PAR LA PAUSE** (passage 434, entrées 1/2) La durée d'exclusion est en temps de jeu effectif et continue à la période
+  suivante (World Aquatics, art. 2.3.8.1 et 10.5.2.1) ; le moteur exigeait la même période : un but à 6 contre 5 juste après la pause comptait 2 occasions
+  (« ≥ », % non mesuré), avec une fausse alerte « exclusions non codées ». `advanced.carried_exclusions` : exclusion comptée dans la période de l'attaque,
+  SEULEMENT si le codage dit « superiorite » dans le délai, sans but ni autre exclusion entre les deux. `tests/test_exclusion_over_period_break_p1_892.py`.
 - [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
   aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
   « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».

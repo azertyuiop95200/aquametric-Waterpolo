@@ -402,8 +402,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"période (1er : {_clock(early[0])}, {names[early[0]['equipe']]}) alors que chaque période commence "
                       f"par le sprint — chrono mal saisi (temps écoulé et temps restant inversés ?), à vérifier.")
     # P1-891 : exclusions simultanées des deux équipes = égalité numérique : elles ne justifient aucune situation 6c5 / 5c6.
-    from analytics.advanced import man_down_exclusions, simultaneous_exclusions
-    even_excl = simultaneous_exclusions(events)
+    from analytics.advanced import man_down_exclusions
     # 4b. Buts en supériorité plus nombreux que les supériorités codées (exclusions adverses / possessions 6c5).
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
@@ -413,9 +412,11 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         for e in events:
             k = (1 if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but' and e['situation'] == 'superiorite'
                  else 2 if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite'
-                 else 3 if e['type'] == 'exclusion' and e['equipe'] == opp and id(e) not in even_excl else 0)
+                 else 0)
             if k:
                 by.setdefault(e['periode'], [0, 0, 0, 0])[k] += 1
+        for e in man_down_exclusions(events, opp, excl_s):
+            by.setdefault(e['periode'], [0, 0, 0, 0])[3] += 1
         # P1-161 : le message nomme les périodes en défaut ; avant, « 2 buts pour 6 supériorités » (totaux du match)
         # semblait cohérent alors que la P4 comptait 2 buts pour 1 exclusion.
         # P1-283 : tirs ratés codés « superiorite » aussi (une attaque en surnombre suppose une exclusion adverse).
@@ -435,7 +436,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         if short:
             from analytics.advanced import floor_from_brutality
             mu_poss = [e for e in events if e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite']
-            opp_excl = man_down_exclusions(events, opp)
+            opp_excl = man_down_exclusions(events, opp, excl_s)
             short = [s for s in short if not floor_from_brutality(mu_poss, opp_excl, [
                 e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but'
                 and e['situation'] == 'superiorite' and e['periode'] == s[0]], [e for e in attempts if e['periode'] == s[0]],
@@ -458,7 +459,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #      l'équipe adverse a des exclusions codées (sinon le contrôle 4b suffit) : situation ou exclusion à vérifier.
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
-        excl = man_down_exclusions(events, opp)
+        excl = man_down_exclusions(events, opp, excl_s)
         if not excl:
             continue
         lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'superiorite'
@@ -479,7 +480,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     # 4b3 (P1-42). Symétrique : tir « en infériorité » sans exclusion de l'équipe qui tire codée dans les 20 s de jeu
     #      précédentes (même période), quand cette équipe a des exclusions codées.
     for team in ('A', 'B'):
-        own = man_down_exclusions(events, team)
+        own = man_down_exclusions(events, team, excl_s)
         if not own:
             continue
         lonely = [e for e in events if e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'inferiorite'
@@ -500,7 +501,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #      % de supériorité faussés). Signalé seulement : l'exclusion a pu finir plus tôt (ballon récupéré non codé).
     for team in ('A', 'B'):
         opp = 'B' if team == 'A' else 'A'
-        excl = man_down_exclusions(events, opp)
+        excl = man_down_exclusions(events, opp, excl_s)
         if not excl:
             continue
 
