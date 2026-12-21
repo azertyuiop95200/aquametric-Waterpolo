@@ -14424,6 +14424,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   choix explicite ; prendre un seul côté faisait échouer 10 mesures du banc.
 - Méthode : `git checkout --conflict=diff3`, puis comparer base→main et base→autre pour chaque conflit ; suite complète en 4 lots (2 cœurs : ~19 min).
 - Tests (branche de fusion) : CI GitHub sur aa4fce9 : 5 573 passés, 64 ignorés, 1 échec (décimale avec un point dans un gabarit), corrigé
-  dans 7916f47 ; CI de 7916f47 lancée, résultat à lire (`v12-ci.yml`, branche `agent/fusion-match-complet`).
+  dans 7916f47  ; CI de 7916f47 VERTE (5 574 passés, 64 ignorés).
 - Avancement estimé (dépôt, inchangé) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : décision P0-886 / P0-887 ; P1-530 ; à défaut, étudier la fusion de `feature/elite-performance-2026` dans la branche de fusion.
