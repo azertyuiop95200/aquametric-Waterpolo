@@ -128,6 +128,15 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     }
     missing = missing_periods(candidates)
     message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
+    unread = [q for q in missing if q in unread_periods(candidates)]
+    if unread:
+        # P1-834 : la vidéo continue pendant ce passage : « absente de la vidéo » serait affirmé sans preuve.
+        message += (f" {'Période' if len(unread) < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in unread)} jamais "
+                    f"lue{'s' if len(unread) > 1 else ''} au tableau de score, alors que la vidéo continue (tableau illisible ou "
+                    f"masqué, ou période non filmée) : aucune action de {'cette période' if len(unread) < 2 else 'ces périodes'} "
+                    "n’est comptée, passage à vérifier.")
+    absent, all_missing = [q for q in missing if q not in unread], missing
+    missing = absent
     if missing:
         # Passage 188 : une période jamais filmée (fichiers Q1 + Q3, vidéo commencée en Q3…) se voit en tête du
         # rapport, pas seulement dans le candidat de changement de période.
@@ -149,7 +158,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
         "message": message,
-        "missing_periods": missing,
+        "missing_periods": all_missing,
+        "unread_periods": unread,
         "unfilmed_gaps": gaps,
         "ocr_reason": reason,
         "observations": len(observations),
@@ -195,6 +205,16 @@ def _shootout_read(candidates: list) -> dict | None:
         return None
     return {"match_left": start[0], "match_right": start[1], "shootout_left": left, "shootout_right": right,
             "count": len(shots), "second": float(shots[0].get("second") or 0)}
+
+
+def unread_periods(candidates: list) -> set[int]:
+    """P1-834 : périodes sautées au tableau pendant un long passage de vidéo sans lecture (pas forcément absentes)."""
+    out: set[int] = set()
+    for c in candidates or []:
+        ev = c.get("evidence") or {}
+        if c.get("event_type") == "period_change_candidate" and ev.get("unread_between"):
+            out |= {int(q) for q in ev.get("skipped_periods") or [] if str(q).isdigit()}
+    return out
 
 
 def missing_periods(candidates: list) -> list[int]:

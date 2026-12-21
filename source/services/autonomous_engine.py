@@ -607,6 +607,24 @@ def _relabel_explicit_shootout(rows: list[dict], candidates: list[AutoCandidate]
             _mark_shootout(cand, "libellé de séance de tirs au but lu au bandeau", "penalty_shootout_label", start)
 
 
+# P1-834 : au-delà, la vidéo continue sans lecture du tableau : la période sautée n'est pas forcément absente.
+UNREAD_GAP_S = 60.0
+
+
+def _unread_between(observations: list[dict], prev: dict, row: dict, time_scale: float) -> list[float] | None:
+    """[début, fin] du passage de la VIDÉO sans aucune lecture du tableau entre deux lectures de périodes éloignées ;
+    ``None`` si les lectures se suivent au rythme habituel (la période sautée est alors bien absente de la vidéo)."""
+    start, end = float(prev.get("second", 0) or 0), float(row.get("second", 0) or 0)
+    times = sorted({float(o.get("second", 0) or 0) for o in observations})
+    longest = max(((b - a, a, b) for a, b in zip(times, times[1:]) if a >= start - 0.01 and b <= end + 0.01),
+                  default=(0.0, start, end))
+    steps = sorted(b - a for a, b in zip(times, times[1:]))
+    usual = steps[len(steps) // 2] if steps else 0.0
+    if longest[0] * max(1.0, float(time_scale or 1.0)) < UNREAD_GAP_S or longest[0] <= 4 * usual:
+        return None
+    return [longest[1], longest[2]]
+
+
 def infer_candidates(observations: list[dict], interesting_moments: list[dict], *,
                      time_scale: float = 1.0) -> list[AutoCandidate]:
     """``time_scale`` : secondes de la source par seconde de ``second`` (capture accélérée ×2 lue avant remise à
@@ -638,7 +656,17 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                 conf = min(float(row.get("ocr_confidence", 0.5)), float(prev.get("ocr_confidence", 0.5))) * 0.85
                 summary = f"Changement de période au tableau d'affichage : Q{prev['period']} → Q{row['period']}."
                 skipped = [q for q in range(int(prev["period"]) + 1, int(row["period"]))]
-                if skipped:
+                unread = _unread_between(observations, prev, row, time_scale) if skipped else None
+                if skipped and unread:
+                    names = ", ".join(f"Q{q}" for q in skipped)
+                    summary += (f" {names} jamais lue{'s' if len(skipped) > 1 else ''} : tableau de score non lu pendant "
+                                f"{int(round((unread[1] - unread[0]) * max(1.0, float(time_scale or 1.0))))} s de vidéo (illisible, masqué, ou période non filmée) : "
+                                "ce passage est à vérifier")
+                    if (row["home_score"], row["away_score"]) != (prev["home_score"], prev["away_score"]):
+                        summary += (f" ; bandeau {prev['home_score']}-{prev['away_score']} → "
+                                    f"{row['home_score']}-{row['away_score']}, buts non comptés")
+                    summary += "."
+                elif skipped:
                     # P1-338 : période(s) sautée(s) = partie du match absente de la vidéo ; le score qui a changé
                     # entre-temps n'est pas compté comme des buts vus.
                     summary += (f" {'Période' if len(skipped) < 2 else 'Périodes'} "
@@ -656,6 +684,7 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                         "bracket_end_second": float(row.get("second", 0)),
                         "play_state": "quarter_break_or_period_transition",
                         "skipped_periods": skipped,
+                        "unread_between": unread,
                         "before": [prev["home_score"], prev["away_score"]],
                         "after": [row["home_score"], row["away_score"]],
                     },

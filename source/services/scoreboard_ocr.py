@@ -769,7 +769,30 @@ _GLUED_ORDINAL_QUARTER_RE = re.compile(
     r"(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))", re.I)
 
 
+# P1-834 : période au CENTRE du bandeau, collée au score de droite. Sonde réelle (vidéo 1080p, moteur du site) :
+# « ROUEN 1 Q2ONICE », « ROUEN 1 Q21 NICE » (affiché « ROUEN 1 Q2 1 NICE ») → ni période ni score : toute la 2e période
+# manquait, le rapport l'annonçait « absente de la vidéo ». Une période n'a qu'un chiffre (1 à 4) : ce qui suit est le chrono ou le score.
+# Seulement si la ligne ENTIÈRE est « NOM score période [chrono] score NOM » ; « O » collé à un nom : `_unglue_known_zero`
+# (« Q2ORLEANS » n'est jamais un 0). « IRAQ2 » : le Q d'un nom n'est pas un libellé (chiffre ou espace exigé devant).
+_CENTRE_PERIOD_RE = re.compile(
+    r"(?P<team>[^\W\d_][^\d:]*?)\s*(?P<home>\d{1,2})?\s*(?<=[\d\s])(?:QT?|P)(?P<period>[1-4])\s*"
+    r"(?P<clock>\d{1,2}\s*:\s*[0-5]\d)?\s*(?P<away>\d{1,2}|\d?[Oo](?=\s))?\s*(?P<other>[^\W\d_][^\d:]*)", re.I)
+# Chrono m:ss collé au score de droite (« 6:331 NICE », « 6:33ONICE ») : les secondes n'ont que deux chiffres. « 0:453 » exclu
+# (dixièmes de la dernière minute dont le point est perdu).
+_CLOCK_GLUED_SCORE_RE = re.compile(
+    r"(?<![\d:.,])((?:[1-9]|1\d)\s*:\s*[0-5]\d)(?=(?:\d{1,2}|O)?\s*[^\W\d_]{2,}[^\d:]*$)", re.I)
+
+
+def _unglue_centre(text: str) -> str:
+    m = _CENTRE_PERIOD_RE.fullmatch(text)
+    if m:
+        parts = (m["team"], m["home"], f"Q{m['period']}", m["clock"], m["away"], m["other"])
+        text = " ".join(part for part in parts if part)
+    return _CLOCK_GLUED_SCORE_RE.sub(r"\1 ", text)
+
+
 def _unglue_period(text: str) -> str:
+    text = _unglue_centre(text)
     text = _GLUED_ORDINAL_QUARTER_RE.sub(lambda m: f" Q{m.group(1) or 1} ", text)
 
     def split(m):
@@ -799,6 +822,10 @@ def _unglue_known_zero(text: str) -> str:
         pair = re.fullmatch(r"([A-Z]{3,}?)([O\d]\d?)([-–—]+)([O\d]\d?)", word)
         if pair and known(pair.group(1)):  # « ROUENO-O NICE » : une seule des deux équipes collée au score
             out += [pair.group(1), f"{pair.group(2)}-{pair.group(4)}".replace("O", "0")]
+            continue
+        after = re.fullmatch(r"(\d{1,2}[-–—]+)O([A-Z]{3,})", word)
+        if after and known(after.group(2)) and not known("O" + after.group(2)):  # « ROUEN 1-ONICE »
+            out += [after.group(1) + "0", after.group(2)]
             continue
         if re.fullmatch(r"[A-Z]{3,}", word) and not known(word):
             if word.endswith("O") and known(word[:-1]):
