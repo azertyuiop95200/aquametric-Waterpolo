@@ -95,11 +95,11 @@ def _run(scenario: dict, js: str | None = None) -> dict:
 
 def test_un_lecteur_fige_30_s_ne_decale_pas_la_chronologie():
     res = _run({"segments": 1, "total_ms": 80_000, "stalls": [{"player": 0, "from": 10, "dur": 30}]})
-    assert res["stallPauseCount"] == 1, res
-    assert res["qualityPaused"] is False and res["recorder"] == "recording", res
+    assert res["stallPauseCount"] == 1, json.dumps(res, ensure_ascii=False)
+    assert res["qualityPaused"] is False and res["recorder"] == "recording", json.dumps(res, ensure_ascii=False)
     # décalage borné par le délai de détection pendant le gel, et ~0 après la reprise (jamais 30 s)
-    assert res["maxErr"] < 2.0, res
-    assert abs(res["finalErr"][0]) < 0.3, res  # après la reprise : plus aucun décalage
+    assert res["maxErr"] < 2.0, json.dumps(res, ensure_ascii=False)
+    assert abs(res["finalErr"][0]) < 0.3, json.dumps(res, ensure_ascii=False)  # après la reprise : plus aucun décalage
     assert any("figé ou décalé" in s for s in res["status"])
     assert any("reparti" in s for s in res["status"])
 
@@ -116,8 +116,8 @@ def test_mosaique_seul_le_lecteur_fige_continue_les_autres_attendent():
     res = _run({"segments": 4, "total_ms": 90_000,
                 "stalls": [{"player": 2, "from": 15, "dur": 20}, {"player": 0, "from": 40, "dur": 8}]})
     assert res["stallPauseCount"] == 2
-    assert res["maxErr"] < 2.0, res
-    assert all(abs(e) < 0.3 for e in res["finalErr"]), res
+    assert res["maxErr"] < 2.0, json.dumps(res, ensure_ascii=False)
+    assert all(abs(e) < 0.3 for e in res["finalErr"]), json.dumps(res, ensure_ascii=False)
 
 
 def test_lecture_normale_aucune_pause():
@@ -137,7 +137,7 @@ def test_publicite_qui_remplace_la_video_et_son_temps():
     """Pendant une publicité, le lecteur peut renvoyer le temps et la durée de la publicité (qui avancent)."""
     res = _run({"segments": 1, "total_ms": 80_000, "stalls": [{"player": 0, "from": 12, "dur": 25, "ad": True}]})
     assert res["stallPauseCount"] == 1
-    assert abs(res["finalErr"][0]) < 0.3, res
+    assert abs(res["finalErr"][0]) < 0.3, json.dumps(res, ensure_ascii=False)
 
 
 def test_publicite_temps_avance_sans_correctif_decale():
@@ -150,8 +150,8 @@ def test_micro_coupures_accumulees_restent_bornees():
     """0,4 s perdues toutes les 5 s sans état « buffering » : 7 s de dérive en 90 s sans correctif."""
     scen = {"segments": 2, "total_ms": 90_000, "stalls": [], "micro": [{"player": 1, "every": 5, "lose": 0.4}]}
     res = _run(scen)
-    assert res["maxErr"] < DRIFT_BOUND, res
-    assert all(abs(e) < DRIFT_BOUND for e in res["finalErr"]), res
+    assert res["maxErr"] < DRIFT_BOUND, json.dumps(res, ensure_ascii=False)
+    assert all(abs(e) < DRIFT_BOUND for e in res["finalErr"]), json.dumps(res, ensure_ascii=False)
     js = _quality_js().replace("const stalled=embeddedPlayersStalled();if(stalled.length)enterStallPause(stalled)", "")
     assert _run(scen, js)["maxErr"] > 5.0
 
@@ -163,7 +163,7 @@ def test_retard_de_demarrage_des_lecteurs_rattrape():
     """Le lecteur démarre 1,8 s après l'enregistrement (rappel de playPlayers) : décalage permanent sans correctif."""
     scen = {"segments": 2, "total_ms": 40_000, "stalls": [], "start_delay_ms": 1800}
     res = _run(scen)
-    assert all(abs(e) < 0.3 for e in res["finalErr"]), res
+    assert all(abs(e) < 0.3 for e in res["finalErr"]), json.dumps(res, ensure_ascii=False)
     js = _quality_js().replace("const stalled=embeddedPlayersStalled();if(stalled.length)enterStallPause(stalled)", "")
     assert all(abs(e) > 1.5 for e in _run(scen, js)["finalErr"])
 
@@ -172,6 +172,6 @@ def test_publicite_d_avant_match_rattrapee():
     scen = {"segments": 1, "total_ms": 70_000, "stalls": [], "sourceDuration": 900,
             "preroll": [{"player": 0, "dur": 20}]}
     res = _run(scen)
-    assert abs(res["finalErr"][0]) < 0.3, res
+    assert abs(res["finalErr"][0]) < 0.3, json.dumps(res, ensure_ascii=False)
     js = _quality_js().replace("const stalled=embeddedPlayersStalled();if(stalled.length)enterStallPause(stalled)", "")
     assert abs(_run(scen, js)["finalErr"][0]) > 15

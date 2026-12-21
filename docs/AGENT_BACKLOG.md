@@ -14128,7 +14128,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Suite locale complète finale (Python 3.12 + RapidOCR, deux moitiés) : 5 237 passés, 62 ignorés, 0 échec. CI intermédiaires
   (`agent/p1-837`, `agent/p2-838`) ROUGES, jamais poussées sur main : « IRAQ2 » lu période 2 (défaut du passage, corrigé dans P1-839).
 - À SURVEILLER : `test_youtube_player_stall_p1_296` a échoué UNE fois en CI (`stallPauseCount` 3 au lieu de 1) puis réussi sans
-  modification de ce code : test sensible à la charge du runner, ou vrai défaut intermittent ; non élucidé.
+  modification de ce code : 2e récidive (P3-712,
+  passage 394). 500 exécutions concurrentes locales : toujours 1 ; non élucidé. Le journal CI tronquait le diagnostic (`...`) : les
+  assertions affichent maintenant tout en JSON (attentes inchangées) ; à lire à la prochaine récidive.
 - Méthode : une suite complète locale en parallèle ralentit tout (2 cœurs) : préférer la CI de branche.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : banc
