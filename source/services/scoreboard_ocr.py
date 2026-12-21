@@ -749,6 +749,20 @@ _STATUS_SCORE_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]\s*\d{1,2}(?![\d:
 # P2-550 : paire « a - b » (tirets multiples tolérés : « 3 —-— 1 ») et paire coupée en fin de lecture (« CNM 1 - »).
 _SCORE_DASH_PAIR_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]+\s*\d{1,2}(?![\d:.'])")
 _TRUNCATED_PAIR_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]+\s*$")
+_UNREAD_ZERO_RE = re.compile(r"(?<![\d:.'])\d{1,2}\s*[-–—]+\s*(?:(@)|Q([@A-Z]{2,}))")
+
+
+def _unread_zero_pair(text: str) -> bool:
+    """P1-858 : « 4 ROUEN 1-Q@NICE Q1 6:22 » : le « 0 » du score est lu « Q », « @ » ou « Q@ » et un parasite placé avant le
+    premier nom devenait le score (faux 4–1, puis 7–1). « GWP 1 - QATAR 2 » n'est pas concerné : Q compte seulement s'il est
+    suivi de « @ » ou collé au nom d'une des deux équipes du match."""
+    teams = _KNOWN_TEAMS.get()
+    names = [name for side in teams or () for name in side if len(name) >= 3]
+    for found in _UNREAD_ZERO_RE.finditer(_ascii_fold(text).upper()):
+        rest = found.group(2) or ""
+        if found.group(1) or rest.startswith("@") or any(rest.startswith(name) for name in names if not name.startswith("Q")):
+            return True
+    return False
 
 
 # P1-559 (b) : décompte d'un écran d'attente, entier ou coupé en fin de zone (« 1:30 », « 0:2 », « 0: »).
@@ -992,6 +1006,8 @@ def parse_scoreboard_text(text: str) -> dict:
     # chrono de possession devenait le score à domicile (faux 28–1, 24–1…). Aucun score sur une paire coupée.
     if home is not None and (period is not None or clock is not None) and _TRUNCATED_PAIR_RE.search(canonical):
         home = away = None
+    if home is not None and _unread_zero_pair(normalized):
+        home = away = None
     # P1-576 : équipes du match reconnues sur le bandeau : seul le score qui suit leurs noms est accepté (« CNM 4 PART 7
     # GWP 3 » ne devient jamais 4–7).
     if expected_pair is not None and home is not None and (home, away) != expected_pair:
@@ -1180,7 +1196,7 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
     if layout is not None and _clean_score_read(layout[0]):
         return layout[0], min(1.0, max(0.0, layout[1]))
     if fast:
-        return text, min(1.0, conf)
+        return _second_reading(img, text, min(1.0, conf))
     best_text, best_conf, best_utility = text, conf, conf
     from itertools import islice
     tried = [first]
@@ -1213,7 +1229,23 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
             utility = _ocr_utility(t, c)
             if utility > best_utility:
                 best_text, best_conf, best_utility = t, c, utility
-    return best_text, min(1.0, max(0.0, best_conf))
+    return _second_reading(img, best_text, min(1.0, max(0.0, best_conf)))
+
+
+def _second_reading(img: np.ndarray, text: str, confidence: float) -> tuple[str, float]:
+    """P1-858 : Tesseract a lu un chrono ou une période mais AUCUN score (petits chiffres : « ROUEN @-Q@NICE Q1 7:58 ») :
+    relu par RapidOCR, déjà installé avec le site. Retenu seulement s'il donne un score avec exactement deux
+    nombres et ne contredit ni le chrono ni la période déjà lus."""
+    first = parse_scoreboard_text(text)
+    if first["home_score"] is not None or (first["clock_seconds"] is None and first["period"] is None):
+        return text, confidence
+    if os.getenv("AQUAMETRIC_OCR_BACKEND", "auto").lower() == "tesseract" or _onnx_engine() is None:
+        return text, confidence
+    again, conf = _onnx_with_rescale(img)
+    second = parse_scoreboard_text(again)
+    if second["home_score"] is not None and len(second["numbers"]) == 2 and all(first[key] is None or first[key] == second[key] for key in ("clock_seconds", "period")):
+        return again, conf
+    return text, confidence
 
 
 def _ocr_utility(text: str, conf: float) -> float:

@@ -111,6 +111,10 @@ def _ocr_plan(source_duration: float, moments: list[dict], max_samples: int) -> 
     return [float(x) for x in np.linspace(0.0, end, cap)]
 
 
+MAX_REFINED_FRAMES = 8  # par changement de score
+MAX_REFINED_TOTAL = 120  # lectures d'affinage : un tableau illisible (scores qui sautent) ne double pas le travail
+
+
 def _focused_ocr_from_live_frames(
     records: list[dict],
     rois,
@@ -139,39 +143,33 @@ def _focused_ocr_from_live_frames(
     seen_frames: set[tuple[int, int]] = set()
     attempted = 0
     exhausted = False
+    frame_walls = {int(row["index"]): float(row["wall_second"]) for row in records}
 
-    for rel_second in spread_order(targets):  # P1-856 : temps épuisé = lectures plus espacées, jamais la fin du match absente
-        if time.monotonic() >= deadline:
-            exhausted = True
-            break
-        seg = min(segments - 1, max(0, int(rel_second / max(segment_span, 0.001))))
-        seg_rel = rel_second - seg * segment_span
-        target_wall = seg_rel / max(1.0, playback_rate)
-        record = _nearest_record(records, target_wall)
-        if not record:
-            continue
+    def read(record: dict, seg: int) -> None:
+        """Lecture du tableau d'UNE image (partie ``seg``), une seule fois par image."""
+        nonlocal attempted, exhausted
         idx = int(record["index"])
         frame_key = (idx, seg)
         if frame_key in seen_frames:
-            continue
+            return
         seen_frames.add(frame_key)
         # Use the actual captured time, never the requested seek time. Reusing
         # one image must not create artificial evidence of score persistence.
         actual_second = seg * segment_span + float(record["wall_second"]) * playback_rate
         if actual_second >= min(source_duration, (seg + 1) * segment_span):
-            continue
+            return
         image = cache.get(idx)
         if image is None:
             image = cv2.imread(str(record["path"]), cv2.IMREAD_COLOR)
             if image is None:
-                continue
+                return
             cache[idx] = image
             if len(cache) > 2:
                 cache.popitem(last=False)
         cache.move_to_end(idx)
         pane = _pane(image, seg, segments)
         if pane.size == 0:
-            continue
+            return
         best = None
         attempted += 1
         for roi_info in list(rois)[:3]:
@@ -212,9 +210,36 @@ def _focused_ocr_from_live_frames(
             observation["segment"] = seg
             observations.append(observation)
 
+    for rel_second in spread_order(targets):  # P1-856 : temps épuisé = lectures plus espacées, jamais la fin du match absente
+        if time.monotonic() >= deadline:
+            exhausted = True
+            break
+        seg = min(segments - 1, max(0, int(rel_second / max(segment_span, 0.001))))
+        record = _nearest_record(records, (rel_second - seg * segment_span) / max(1.0, playback_rate))
+        if record:
+            read(record, seg)
+
+    # P1-859 : autour de chaque changement de score, les images gardées entre les deux lectures sont lues aussi : fenêtre
+    # du but plus étroite (~20 s -> ~6 s en lecture 4 vues x2) et nouveau score confirmé par plusieurs images.
+    refined = attempted
+    observations.sort(key=lambda row: float(row["second"]))
+    scored = [row for row in observations if row["home_score"] is not None and row["away_score"] is not None]
+    for before, after in zip(scored, scored[1:]):
+        if (before["home_score"], before["away_score"]) == (after["home_score"], after["away_score"]):
+            continue
+        if before["segment"] != after["segment"]:
+            continue
+        lo, hi = sorted((frame_walls[before["frame_index"]], frame_walls[after["frame_index"]]))
+        between = [row for row in records if lo < float(row["wall_second"]) < hi]
+        for record in spread_order(between)[:MAX_REFINED_FRAMES]:
+            if time.monotonic() >= deadline or attempted - refined >= MAX_REFINED_TOTAL:
+                break
+            read(record, before["segment"])
+
     observations.sort(key=lambda row: float(row["second"]))
     return observations, {
         "targets": attempted,
+        "refined_targets": attempted - refined,
         "planned_targets": len(targets),
         "elapsed_seconds": round(time.monotonic() - started, 2),
         "budget_seconds": round(budget, 2),

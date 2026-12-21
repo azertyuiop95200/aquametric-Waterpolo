@@ -65,6 +65,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P0-857** (passage 428, entrée 3) LIEN YOUTUBE : PRESQUE AUCUN BUT REPÉRÉ. `priority_analysis_routes` remplaçait les 240 lectures du tableau
+  demandées après la capture par **10** pour tout le match (réglage de latence d'avant « rapport d'abord », caché dans une enveloppe : invisible en
+  lisant V16). Enveloppe retirée ; le rapport initial sort toujours tout de suite, ce travail passe par la file (P1-847), borné à 180 s. Relecture
+  d'une capture sans images gardées : 96 au lieu de 4 / 8. Images synthétiques, moteur du site, 80 min en 4 vues x2 : 2 buts candidats sur 8 → 8 sur 8,
+  19 s de calcul, 282 Mo (inchangé). `tests/test_long_capture_whole_match_p1_855.py`.
+
 - [x] **P0-1 Import de fichiers de stats (un ou plusieurs CSV) → rapport statistique.**
   Aucune route n'importe un CSV d'événements (le codage exporte seulement).
   Fichiers : `match_stats_routes.py`, `analytics/app_bridge.py`, `templates/match_coding.html`.
@@ -207,6 +213,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-855** (passage 428, entrée 3) CAPTURE DE PLUS DE 12 MIN DE LECTURE : plus aucune image gardée après la 240e (une toutes les 3 s). En
+  lecture x1 (seul mode possible en partageant un onglet YouTube externe) ou x2 à une vue, tout le match après 12 / 24 min était absent
+  du rapport, présenté pourtant comme vérifié. `capture_turbo_routes_v7.thin_live_frames` : 720 images au plus ; pleine, une sur deux est effacée et
+  l'écart double : toute la lecture reste couverte. 90 min en x1 : 8 buts candidats sur 8, dernière lecture à 5 390 s sur 5 400, 323 Mo.
+- [x] **P1-856** (passage 428, entrée 3) Temps de lecture du tableau épuisé (serveur lent) = FIN DU MATCH jamais lue : images lues dans l'ordre du match.
+  `mosaic_match_analysis.spread_order` : du plus grossier au plus fin (début, milieu, quarts…), puis remises dans l'ordre. Même défaut
+  dans `_ocr_target_seconds` (plafond appliqué dans l'ordre du match), corrigé.
+- [x] **P1-859** (passage 428, entrée 3) Fenêtre des buts d'une capture : images gardées entre deux scores différents lues aussi (8 par but, 120 au plus) :
+  écart au vrai but de 6 à 34 s → 2 à 8 s sur la vidéo d'essai.
+- [x] **P1-858** (passage 428, logiciel local avec Tesseract, toutes entrées) Petits chiffres : « ROUEN 0 - 0 NICE » lu « @-Q@ » : aucun score, ou parasite pris
+  pour le score (« 4 ROUEN 1-Q@NICE » = faux 4–1). (a) chrono ou période lus sans score : seconde lecture par RapidOCR (déjà installé),
+  gardée seulement si elle ne contredit rien ; (b) `_unread_zero_pair` : zéro non lu = pas de score. Moteur du site (RapidOCR) inchangé.
+  `tests/test_second_ocr_reading_p1_858.py` (17). Même vidéo d’essai, 4 vues x2, Tesseract : 2 buts candidats sur 8 → 8, 260 lectures sur 260 justes.
+- [x] **P1-852** (passage 428, entrée 2, suite de P1-849) Serveur arrêté juste après l'assemblage : l'ancienne vidéo et les nouvelles parties étaient
+  effacées AVANT l'enregistrement en base → vidéo entière du match perdue, ou nouvelles parties perdues sans un mot. Base d'abord, ménage ensuite ;
+  la fiche note le fichier assemblé (`target`) et l'ancien (`previous`) : fini = analyse seule (jamais ajouté deux fois), coupé = fichier partiel
+  de plusieurs Go effacé. Panne imprévue (disque plein à l'écriture du manifeste…) = échec expliqué, plus jamais « en cours » à vie.
+  `tests/test_assembly_interrupted_p1_852.py` (13).
 - [x] **P1-849** (passage 427, entrées 1/2) ANALYSE PERDUE SI LE SERVEUR REDÉMARRE (ou si le logiciel local est fermé) : job « en cours » jamais fini, et
   les fichiers d'un match en plusieurs parties, pas encore assemblés, restaient sur le disque sans lien avec le match (tout à renvoyer).
   `services/analysis_resume.py` : fiche `UPLOAD_DIR/.travaux/job_<id>.json` pendant chaque analyse (quoi refaire, fichiers, position d'insertion), reprise
@@ -3815,6 +3839,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-854** (passage 428, entrée 3, disque) Images d'une capture YouTube remplacée (~1 Go par capture, 3,2 Mbit/s) gardées pour toujours alors que le
+  site ne relit que la dernière. `services/disk_cleanup.py` (démarrage puis chaque heure) : effacées après 24 h, SAUF capture relue par une analyse
+  d'actions (extraits découpés à la demande) ou à reprendre. État, rapport et extraits gardés. `tests/test_disk_cleanup_p2_853.py` (7).
+- [x] **P2-853** (passage 428, entrées 1/2, disque) Envois par morceaux abandonnés effacés seulement quand quelqu'un en commençait un autre : même ménage horaire.
 - [x] **P2-838** (passage 425, entrées 1/2/3) Chronologie unifiée : colonne « Temps de jeu » vide pour les buts candidats alors que le
   tableau était lu. `analysis_result_clean_v2._add_board_clock` : « P1 0:50 (tableau) » avec les règles strictes de l'import
   (`scoreboard_clock.clock_at`), sinon vide ; lectures d'une ancienne vidéo ignorées. Parcours réel : 3 buts sur 3 au chrono exact.
@@ -14215,3 +14243,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_inline_band_no_dash_p1_551` ×2, `test_secondary_score_labels_p1_567`) : environnement (Tesseract / polices), verts en CI.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de la capture sous 512 Mo, quota de disque par compte.
+
+
+### 2026-12-21 ~07:40–08:35 UTC (passage 428)
+- Audit : CI de main verte (59ecb61). Aucun item marqué EN COURS. P1-530 (Render : site figé sur bb1b3ce), PR #111 (P1-31), P1-534, P0-10 (e) /
+  P0-14 (b–d) toujours bloqués côté humain.
+- Angle : relecture du code neuf du passage 427 (reprise après arrêt), puis mesure de bout en bout de la capture YouTube (mémoire sous 512 Mo).
+- **P1-852**, **P2-853**, **P2-854**, **P0-857**, **P1-855**, **P1-856**, **P1-858**, **P1-859** : voir les items.
+- LEÇON : les estimations « YouTube ~98 % » des passages précédents étaient fausses : personne n'avait compté les buts trouvés sur une capture
+  LONGUE (tests de moins de 5 min). Le réglage fautif était dans une enveloppe posée à l'exécution. Restent deux enveloppes de ce type dans
+  `priority_analysis_routes` (publication visuelle rapide, métadonnées de fin), relues : sans effet sur les mesures.
+- Méthode : simulation d'une capture (images 1280×720 avec bandeau, une toutes les 3 s de lecture, `_persist_live_frame` + `thin_live_frames`, puis
+  `_verify_after_publish`), buts à instants connus. Images SYNTHÉTIQUES : la lisibilité d'un vrai bandeau en 4 vues (640×360 par vue) reste à mesurer.
+- Tests : TESTS
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~95 % (réévalué : à confirmer sur une vraie capture ; en ligne :
+  bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : même mesure de bout en bout
+  (buts connus, match LONG de 60–90 min) pour un fichier importé, où 96 lectures sont faites pour tout le match, et pour un match en plusieurs liens.

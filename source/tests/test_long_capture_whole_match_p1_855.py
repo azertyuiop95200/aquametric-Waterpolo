@@ -142,4 +142,4 @@ def test_published_capture_finds_the_goals_of_the_whole_match(monkeypatch):
         assert len(json.loads(run.observations_json)) > 200
         found = sorted(c.second for c in db.scalars(select(AutonomousEventCandidate).where(
             AutonomousEventCandidate.match_id == match, AutonomousEventCandidate.event_type == "goal_candidate_home")))
-    assert len(found) == len(goals) and all(0 <= f - g <= 45 for f, g in zip(found, goals))
+    assert len(found) == len(goals) and all(0 <= f - g <= 7 for f, g in zip(found, goals))  # images toutes les 6 s (P1-859)
