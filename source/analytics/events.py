@@ -577,7 +577,8 @@ def compute(events, pool=None, team_names=None, rules=None):
                 continue
             nxt = next((f for f in allposs[i + 1:] if f['periode'] == e['periode']), None)
             end = nxt['t'] if nxt else period_end(e)
-            if 0 < end - e['t'] <= 40:
+            # P1-889 : une exclusion adverse remet le temps de possession à 18 s : attaque de plus de 40 s possible.
+            if 0 < end - e['t'] and end <= advanced.possession_limit(e, events, 40):
                 durs.append(end - e['t'])
         excl_against_opp = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O]
         excl_committed = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == T]
