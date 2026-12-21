@@ -2942,6 +2942,9 @@ _KEEPER_ROLE_WORDS = frozenset({'gk', 'g', 'goalie', 'goalkeeper', 'keeper', 'ga
                                 'gardienne de but', 'gb', 'portero', 'portiere', 'torwart', 'torhuterin', 'kapus'})
 NO_PLAYER_WORDS = {'none', 'n/a', 'n.a', 'n.a.', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'aucun', 'aucune',
                    'nobody', 'personne', 'no assist', 'sans passe', 'pas de passe', 'non renseigne', 'non renseignee'}
+# P1-916 : l'équipe ou le banc à la place d'une joueuse (« Équipe » pour un temps mort) : avant, une joueuse « Équipe » au tableau.
+TEAM_AS_PLAYER_WORDS = {'equipe', 'team', 'collectif', 'banc', 'bench', 'coach', 'entraineur', 'entraineuse', 'staff', 'equipo', 'squadra',
+                        'mannschaft', 'panchina', 'banquillo'}
 _TOTAL_ROW = re.compile(r'^(total|totaux|totals?|sous[- ]total|grand total|sum|somme|cumul)\b', re.I)
 
 
@@ -3648,7 +3651,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P1-453 : case « vide » écrite (« - », « — », « ? », « / », « n/a », « none », « inconnu »…) = joueuse INCONNUE.
             # Avant, « - » / « none » devenaient une joueuse : passe décisive créditée à « none », buteuse « - » dans le
             # tableau des joueuses, but « avec passe décisive » alors qu'aucune n'était codée.
-            if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS):
+            if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS
+                                   or key in ('joueur', 'joueur2', 'gardienne', 'nom') and _norm_name(clean[key]) in TEAM_AS_PLAYER_WORDS):
                 clean[key] = ''
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme

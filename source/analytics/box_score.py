@@ -288,6 +288,16 @@ for _k in _P1_898_UP:  # colonne combinée ANNONCÉE comme « gol / tiri » seul
         SYNONYMS.setdefault(f'{_k}_{_s}', '_sit_sup')
 
 
+# P1-915 : abréviations écrites par l'application elle-même (« Excl. com. », « Pen. concédés », « Buts c-a. », recopiées d'un rapport)
+# et ordre inversé (« 6c5 tirs », « Penalty buts ») : avant, colonnes non lues.
+for _k, _v in {'excl_com': 'exclusions', 'excl_commises': 'exclusions', 'pen_concedes': 'penalties_concedes', 'pen_obtenus': 'penalties_obtenus',
+               'pen_provoques': 'penalties_obtenus', 'pen_marques': 'buts_pen', 'pen_tires': 'tirs_pen', 'buts_c_a': 'buts_ca',
+               'tirs_c_a': 'tirs_ca'}.items():
+    SYNONYMS.setdefault(_k, _v)
+for _k, _v in list(SYNONYMS.items()):
+    _what, _, _rest = _k.partition('_')
+    if _what in ('buts', 'tirs') and _rest and _v == f'{_what}_{_v[5:]}' and _v[5:] in ('sup', 'pen', 'ca'):
+        SYNONYMS.setdefault(f'{_rest}_{_what}', _v)
 for _k in ('+/', '+_/', 'plus/minus', 'plus_minus', 'plus/moins', 'plusminus', 'plus_/_minus', 'plus_/_moins'):
     SYNONYMS.setdefault(_k, 'plus_moins')
 _SIGNED_CELL = re.compile(r'^([+\-−–]?)\s*(\d{1,3})$')
@@ -325,6 +335,39 @@ def _shot_order_error(row):
 TOTAL_LABELS = {'total', 'totaux', 'equipe', 'team', 'totals', 'team_total',
                 # P2-329 : ligne de totaux des feuilles multilingues (sinon lue comme une joueuse « Gesamt »)
                 'gesamt', 'summe', 'osszesen', 'ukupno', 'totaal', 'totale', 'itogo', 'vsego', 'synolo'}
+# P0-914 : lignes de RÉSUMÉ sans numéro de bonnet. Avant, « Total Granville », « TOTAL : », « Sous-total », « Granville » en bas de
+# feuille devenaient une JOUEUSE de plus : buts et tirs de l'équipe comptés DEUX fois ; « % ; 50 » donnait une joueuse à 50 buts.
+_RATE_ROW = re.compile(r'(?:%|pourcentages?|moyennes?|moy|average|avg|mean|efficacites?|taux|ratio|reussite|media|mediane|durchschnitt)(?:[_ %:].*)?')
+_SECTION_ROW = re.compile(r'(?:titulaires?|remplac(?:ante?|eur|euse)s?|starters?|starting|substitutes?|subs|bench|banc|joueu(?:se|r)s?|gardien(?:ne)?s?|staff|'
+                          r'entraineu(?:r|se)s?|coach(?:es)?|observations?|remarques?|notes?|commentaires?|arbitres?|referees?|signatures?|'
+                          r'legende|date|lieu|mvp|capitaine|delegue|delegation|officiels?|score|resultat)(?:[_:(].*)?')
+
+
+def _summary_row(raw, aliases):
+    """'total' (totaux de l'équipe : contrôle seulement), 'taux' (moyenne, %), 'titre' (« Remplaçantes », « Arbitres : … », sans aucune
+    statistique) ou None. Jamais une ligne qui porte un numéro de bonnet, ni un nom inconnu."""
+    from analytics.app_bridge import _TOTAL_ROW
+    cells = [raw.get(k, '').strip() for k in ('joueur', 'nom', 'equipe')]
+    if cells[0].lstrip('#').strip()[:1].isdecimal():
+        return None
+    for i, cell in enumerate(cells):
+        key = _norm(cell).strip(':_ ')
+        if not key:
+            continue
+        if key.startswith(('sous_total', 'subtotal', 'sub_total', 's/total')):
+            return 'taux'  # une partie de l'équipe : jamais comparée au total
+        if key in TOTAL_LABELS or _TOTAL_ROW.match(cell.replace('_', ' ')) or key.startswith('ensemble_') or key == 'ensemble' \
+                or i < 2 and len(key) > 1 and _label_team(cell, aliases):
+            return 'total'
+        if i < 2 and _RATE_ROW.fullmatch(key):
+            return 'taux'
+    first = cells[0] or cells[1]
+    if first and not any(v for k, v in raw.items() if k not in ('joueur', 'nom', 'equipe')) and len({c for c in cells[:2] if c}) == 1 \
+            and (':' in first or _SECTION_ROW.fullmatch(_norm(first))):
+        return 'titre'
+    return None
+
+
 MAX_ROWS = 80
 # Cases sans valeur des feuilles officielles (tiret, « n'a pas joué ») : non renseignées, jamais lues comme 0.
 EMPTY_CELLS = {'', '-', '_', 'dnp', 'n/a', 'na'}
@@ -987,12 +1030,24 @@ def _two_line_header(table):
     return None
 
 
+_BARE_PERIOD = re.compile(r'(?:q|qt|p|t|quart|periode|quart_temps)_?([1-6])')
+
+
 def _period_sums(table):
     """Colonnes « Buts Q1 … Buts Q4 » sans colonne « Buts » : une colonne « Buts » (somme) est ajoutée ; sinon None."""
+    renamed = False
     for i, row in enumerate(table[:10]):
         kinds = [_column(c) if c else '' for c in row]
         if not {'joueur', 'nom'} & set(kinds) or {'chrono', 'type'} & set(kinds):
             continue
+        # P1-915 : « Bonnet ; Q1 ; Q2 ; Q3 ; Q4 ; Total » sous un titre « Buts par quart-temps » : la statistique est celle du titre.
+        above = _norm(' '.join(c for r in table[:i] for c in r))
+        if re.search(r'(?:^|_)(?:buts|goals)(?:_|$)', above) and not re.search(r'(?:^|_)(?:tirs?|shots?|encaisses|exclusions?|pertes?|arrets?|fautes?)(?:_|$)', above) \
+                and not set(kinds) & set(STATS) and {1, 2, 3, 4} <= {int(m.group(1)) for m in (_BARE_PERIOD.fullmatch(_norm(c)) for c in row) if m}:
+            row = [f'Buts Q{_BARE_PERIOD.fullmatch(_norm(c)).group(1)}' if _BARE_PERIOD.fullmatch(_norm(c)) else 'Buts' if _norm(c) == 'total' else c
+                   for c in row]
+            table, renamed = table[:i] + [row] + table[i + 1:], True
+            kinds = [_column(c) if c else '' for c in row]
         groups = {}
         for j, cell in enumerate(row):
             m = _PERIOD_STAT.fullmatch(_norm(cell)) if cell and kinds[j] not in STATS else None
@@ -1001,7 +1056,7 @@ def _period_sums(table):
                 groups.setdefault(stat, {}).setdefault(int(m.group(2)), j)
         groups = {k: v for k, v in groups.items() if k not in kinds and {1, 2, 3, 4} <= set(v)}
         if not groups:
-            return None
+            return table if renamed else None
         width = len(row)
         out = [list(r) for r in table]
         out[i] += [stat for stat in groups]
@@ -1148,6 +1203,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 if total_checks is not None:
                     _note_total_row(raw, context if 'equipe' not in header else None, aliases, file_totals)
                 continue
+            summary = _summary_row(raw, aliases)
+            if summary:
+                if summary == 'total' and total_checks is not None:
+                    _note_total_row(raw, context if 'equipe' not in header else None, aliases, file_totals)
+                continue
             if 'equipe' not in header:
                 if context is None:
                     errors.append(f'{label}, ligne {n} : équipe inconnue (aucun titre de bloc avec le nom exact '
@@ -1207,6 +1267,9 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                     errors.append(f"{label}, ligne {n} : buts/tirs « {combined[:20]} » illisible (écrire buts/tirs, ex. 2/5).")
                     continue
                 raw['buts'], raw['tirs'] = m.group(1), m.group(2)
+            saves = _GOALS_SHOTS_CELL.match(raw.get('arrets', ''))
+            if saves and int(saves.group(1)) <= int(saves.group(2)):  # P1-915 : « 8/15 » (arrêts / tirs reçus) ; avant, ligne rejetée
+                raw['arrets'] = saves.group(1)
             sprint = _GOALS_SHOTS_CELL.match(raw.get('sprints', ''))
             if sprint:  # « 2/3 » : sprints gagnés / disputés (World Aquatics) -> gagnés ; avant, toute la ligne rejetée
                 if int(sprint.group(1)) > int(sprint.group(2)):
@@ -1422,6 +1485,8 @@ def _note_total_row(raw, context, aliases, file_totals):
     team = context
     if team is None:
         value = raw.get('equipe', '')
+        if _norm(value) not in TOTAL_LABELS:  # « Total Granville » dans la colonne équipe
+            value = re.sub(r'^\s*(?:sous[- ]?)?(?:total|totaux)\s*:?\s*(?:équipe|equipe)?\s+(?=\S)', '', value, flags=re.I)
         team = value.upper() if value.upper() in ('A', 'B') else None
         if team is None and _norm(value) not in TOTAL_LABELS:
             from analytics.app_bridge import _norm_name
