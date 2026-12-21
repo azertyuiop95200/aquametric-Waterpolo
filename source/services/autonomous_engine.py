@@ -1029,6 +1029,15 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                 candidates.append(cand)
         prev, prev_index = row, index
 
+    from services.scoreboard_refine import replay_doubts
+    doubts = replay_doubts(stable)
+    for cand in candidates:
+        start = cand.evidence.get("bracket_start_second")
+        if start in doubts and cand.event_type.startswith(("goal_candidate_", "score_change_window_")):
+            cand.evidence["replay_possible_before"] = True
+            cand.summary += (" Images trop espacées juste avant pour écarter un ralenti sans mention : si le but n'est pas "
+                             "dans cette fenêtre, regarder les 25 secondes qui la précèdent.")
+
     trailing = _trailing_status_score_window(prev, skipped_status_rows, interesting_moments)
     if trailing is not None:
         candidates.append(trailing)

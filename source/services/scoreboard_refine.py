@@ -161,6 +161,31 @@ def hidden_replay_checks(marked: list[dict]) -> list[tuple[float, list[float]]]:
     return checks
 
 
+REPLAY_DOUBT_WINDOW_S = 12.0
+
+
+def replay_doubts(marked: list[dict]) -> set[float]:
+    """P1-884 : instants (dernière lecture de l'ancien score) d'où part une fenêtre étroite que rien ne prouve : ni chrono
+    qui suit la vidéo, ni images assez rapprochées juste avant pour voir le nouveau score avant un ralenti (images d'une
+    capture YouTube en 4 vues ×2 espacées de 6 s, par exemple). La fenêtre n'est pas changée : le doute est écrit."""
+    live = [r for r in marked if _score(r) is not None and not _blocked(r)]
+    doubts = set()
+    for i in range(2, len(live)):
+        prev, row = live[i - 1], live[i]
+        old, new = _score(prev), _score(row)
+        at = float(prev.get("second", 0) or 0)
+        if old == new or new[0] < old[0] or new[1] < old[1] or float(row.get("second", 0) or 0) - at > REPLAY_DOUBT_WINDOW_S:
+            continue
+        before = [r for r in live[:i - 1] if at - float(r.get("second", 0) or 0) <= 90 and _score(r) == old]
+        if not before or any(_live_clock_proof(r, prev) for r in before):
+            continue
+        times = [t for t in (float(r.get("second", 0) or 0) for r in marked) if at - 24.0 <= t <= at]
+        times = sorted({*times, at - 24.0})
+        if max((b - a for a, b in zip(times, times[1:])), default=0.0) > HIDDEN_REPLAY_STEP_NO_CLOCK_S + 0.5:
+            doubts.add(round(at, 2))
+    return doubts
+
+
 def _near_known_score(obs: dict, marked: list[dict]) -> bool:
     """Score lu déjà vu ailleurs dans le match (sinon : chiffre probablement mal lu)."""
     return any(_score(r) == _score(obs) for r in marked if not _blocked(r))

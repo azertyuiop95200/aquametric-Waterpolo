@@ -213,6 +213,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-884** (passage 431, entrée 3 surtout) Fenêtre d'un but quand les images sont trop espacées pour écarter un ralenti (4 vues ×2 : une image toutes les 6 s) :
+  le doute est maintenant ÉCRIT (« regarder les 25 secondes qui la précèdent »), la fenêtre n'est pas changée. `scoreboard_refine.replay_doubts` : rien n'est
+  dit si le chrono prouve le direct. Simulation 224 buts : avec chrono 1 doute = la seule fenêtre fausse ; sans chrono presque tous les buts (indécidable).
+- [x] **P3-885** (passage 431, CI) `test_youtube_player_stall_p1_296` a encore échoué sur main (f0a0719 : 3 pauses au lieu d'1), 4e fois. Non reproduit en 1 300 exécutions (Node
+  24.24.0 de la CI et 22, plusieurs options). Tout y est simulé sauf la compilation à la volée de Node : harnais lancé avec `--jitless`, assertions
+  inchangées. HYPOTHÈSE : si l'échec revient, la cause est ailleurs.
 - [x] **P1-880** (passage 431, entrées 1/2/3) ÉCRANS DE PAUSE / FIN / RALENTI MAL LUS PAR RAPIDOCR (moteur du site) : mots collés et « O » lu zéro (« END 0FQ411-5 »,
   « FINAL11-5 », « FINAL R0UEN 11 - 5 NICE », « REPLAYR0UEN3-2… »). Pause ou ralenti pris pour du jeu, ou score de l'écran perdu : le but de la
   dernière minute disparaissait. `scoreboard_ocr._unglue_status`, lectures réelles de 25 écrans. « FIN » seul (Finlande), « FINAL 4 » et « Q13-20 » (chrono
@@ -14372,7 +14378,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (219fff9). Passage 430 encore en cours au départ, sans marque « EN COURS » : P0-871 a été refait en double (même numéro !), sa version
   est gardée, seuls les cas qu'elle laissait ont été ajoutés par-dessus. **LEÇON : marquer l'item « EN COURS » ET pousser tout de suite ; au départ,
   regarder les branches `agent/*` récentes (`git ls-remote`), pas seulement main.**
-- **P1-880**, **P1-881**, **P1-882**, **P1-883** : voir les items.
+- **P1-880** à **P1-884**, **P3-885** : voir les items.
 - Méthode : `uv venv -p /usr/bin/python3.12` + requirements + `rapidocr-onnxruntime==1.4.4` marche dans ce conteneur : moteur du site testable en local.
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : images d'une capture YouTube espacées de
   6 s (4 vues ×2) : le nouveau score, visible 4 à 10 s avant le ralenti, peut tomber entre deux images.

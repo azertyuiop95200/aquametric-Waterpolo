@@ -156,3 +156,25 @@ def test_double_speed_capture_is_refined_in_match_seconds(monkeypatch):
         "x", [{"name": "r"}], first, budget=120, replay_budget=150, time_offset=offset, time_scale=2.0)
     assert max(asked) <= match.end / 2
     assert match.check([{**r, "second": r["second"] - offset} for r in rows]) <= 4
+
+
+def _rows(times, clock_at, goal):
+    return [{"second": float(t), "home_score": int(t >= goal), "away_score": 0, "period": 1, "clock_seconds": clock_at(t),
+             "ocr_confidence": .9, "raw_text": "x"} for t in times]
+
+
+def _goal(rows):
+    goal, = [c for c in infer_candidates(rows, []) if c.event_type.endswith("_home")]
+    return goal
+
+
+def test_doubt_is_written_only_when_nothing_rules_out_a_replay():
+    """P1-884 : images espacées de 6 s, chrono qui s'est arrêté avant la dernière lecture : doute dit, fenêtre inchangée."""
+    times = range(0, 160, 6)
+    stopped = _goal(_rows(times, lambda t: int(400 - t + max(0, min(t, 90) - 75)), 100))
+    assert stopped.evidence["replay_possible_before"] and "25 secondes qui la précèdent" in stopped.summary
+    assert (stopped.evidence["bracket_start_second"], stopped.evidence["bracket_end_second"]) == (96, 102)
+    running = _goal(_rows(times, lambda t: 400 - t, 100))  # chrono qui suit la vidéo : direct prouvé
+    close = _goal(_rows(range(0, 160, 3), lambda t: None, 100))  # images rapprochées : un ralenti aurait été vu
+    for goal in (running, close):
+        assert "replay_possible_before" not in goal.evidence and "ralenti sans mention" not in goal.summary

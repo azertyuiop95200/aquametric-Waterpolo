@@ -84,7 +84,9 @@ console.log(JSON.stringify({maxErr,finalErr:ytPlayers.map(p=>(segmentStarts[p.i]
 
 def _run(scenario: dict, js: str | None = None) -> dict:
     code = HARNESS.replace("__SCEN__", json.dumps(scenario)).replace("__JS__", js if js is not None else _quality_js())
-    out = subprocess.run([NODE, "-e", code], capture_output=True, text=True, timeout=60)
+    # --jitless : quatre échecs ponctuels en CI (stallPauseCount 3 au lieu de 1) alors que tout est simulé ; seule la compilation à
+    # la volée de Node dépend de la charge de la machine. Interpréteur seul = même calcul à chaque exécution.
+    out = subprocess.run([NODE, "--jitless", "-e", code], capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     res = json.loads(out.stdout.strip().splitlines()[-1])
     # diagnostic d'un échec ponctuel vu une fois en CI (passage 394) : version de Node et sortie d'erreur
