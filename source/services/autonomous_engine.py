@@ -317,7 +317,7 @@ def without_period_spikes(observations: list[dict]) -> list[dict]:
     est une erreur de lecture : les périodes d'un match ne reviennent pas en arrière. Avant, elle créait une période
     fabriquée (« Q1 → Q3, période Q2 absente » puis « Q3 → Q2 ») et des bornes qui se chevauchent. La lecture est gardée
     (score, chrono, texte brut) mais sa période devient inconnue (``period_rejected``). Jamais corrigée ni devinée ;
-    deux lectures d'affilée, ou une suite réellement décroissante (parties dans le désordre, deux matchs dans la même
+    une erreur plus longue que 60 s, ou une suite réellement décroissante (parties dans le désordre, deux matchs dans la même
     vidéo), sont laissées telles quelles. Les lignes d'origine ne sont pas modifiées."""
     rows = sorted((dict(r) for r in observations), key=lambda r: float(r.get("second", 0) or 0))
     read = [r for r in rows if r.get("period") in (1, 2, 3, 4) and _status_kind(r) != "replay"]
@@ -332,6 +332,23 @@ def without_period_spikes(observations: list[dict]) -> list[dict]:
         # Chaque voisin relu au moins deux fois : une lecture isolée ne départage pas une autre lecture isolée.
         if len(spike) == 1 and len(before) >= 2 and len(after) >= 2 and a <= b and not a <= p <= b:
             spike[0]["period_rejected"], spike[0]["period"] = p, None
+    # P1-869 : même erreur relue plusieurs fois de suite (relecture serrée : une image toutes les 4 s). Écartée si elle dure
+    # au plus 60 s et si chaque voisin est lu au moins deux fois plus. Au début et à la fin : seulement un retour en arrière.
+    for i, run in enumerate(runs):
+        p, count = values[i], len(run)
+        if run[0].get("period") is None or float(run[-1].get("second", 0) or 0) - float(run[0].get("second", 0) or 0) > 60:
+            continue
+        before, after = (runs[i - 1] if i else None), (runs[i + 1] if i + 1 < len(runs) else None)
+        if not all(len(side) >= max(4, 2 * count) for side in (before, after) if side is not None):
+            continue
+        a, b = (values[i - 1] if before else None), (values[i + 1] if after else None)
+        if before and after:
+            wrong = a <= b and not a <= p <= b
+        else:
+            wrong = (after is not None and p > b) or (before is not None and p < a)
+        if wrong:
+            for row in run:
+                row["period_rejected"], row["period"] = p, None
     return rows
 
 

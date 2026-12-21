@@ -213,6 +213,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-869** (passage 429, entrées 1/2/3) Période mal lue plusieurs fois DE SUITE (P1-811 ne traitait qu'une lecture isolée) : « Q1 → Q3 »,
+  « Q3 → Q1 », période 3 commencée à 195 s, « période Q2 absente de la vidéo ». `without_period_spikes` : suite de 60 s au plus, contredite des deux côtés
+  par au moins 2 fois plus de lectures (au début / à la fin de la vidéo : seulement un retour en arrière). `tests/test_false_period_run_p1_869.py` (8).
 - [x] **P0-867** (passage 429, entrées 1/2/3) UNE ERREUR DE LECTURE DE QUELQUES SECONDES FAISAIT PERDRE TOUS LES BUTS SUIVANTS : « 3 » lu « 8 » trois
   fois de suite (fréquent : la relecture serrée relit la même image toutes les 4 s) devenait la référence ; toutes les vraies lectures, plus basses,
   étaient écartées jusqu'à la fin de la vidéo. À +1, un faux but était compté. `autonomous_engine._drop_disproved_highs` : montée démentie ensuite au
