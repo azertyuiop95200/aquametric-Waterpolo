@@ -233,7 +233,7 @@
     <svg viewBox="0 0 1000 46" style="width:100%;height:46px" role="img" aria-label="Phases de jeu">
       {% for ph in dyn.phases %}
         {% set x0 = 1000 * ph.debut_s / tot %}{% set w = 1000 * (ph.fin_s - ph.debut_s) / tot %}
-        <rect x="{{ '%.1f'|format(x0) }}" y="6" width="{{ '%.1f'|format(w if w > 0.4 else 0.4) }}" height="22"
+        <rect x="{{ x0|round(1) }}" y="6" width="{{ (w if w > 0.4 else 0.4)|round(1) }}" height="22"
               fill="{{ '#0a6ebd' if ph.phase == 'attaque ' ~ A else ('#d9822b' if ph.phase == 'attaque ' ~ B else ('#c9d3dc' if ph.phase == 'transition' else '#f1f4f7')) }}"><title>{{ ph.phase }} · {{ '%d:%02d'|format(ph.debut_s // 60, ph.debut_s % 60) }}</title></rect>
       {% endfor %}
       {% for p in dyn.par_partie %}{% endfor %}
@@ -245,7 +245,7 @@
       <tr><th></th><th class="n">{{ A }}</th><th class="n">{{ B }}</th></tr>
       {% macro row(label, a, b, unit='') %}<tr><td>{{ label }}</td><td class="n">{{ a if a is not none else 'non mesuré' }}{{ unit if a is not none else '' }}</td><td class="n">{{ b if b is not none else 'non mesuré' }}{{ unit if b is not none else '' }}</td></tr>{% endmacro %}
       {{ row("Temps en attaque placée (part du temps d'attaque)", ea.attaque_pct, eb.attaque_pct, ' %') }}
-      {{ row("Temps en attaque (min)", '%.1f'|format(ea.attaque_s / 60), '%.1f'|format(eb.attaque_s / 60)) }}
+      {{ row("Temps en attaque (min)", ('%.1f'|format(ea.attaque_s / 60))|replace('.', ','), ('%.1f'|format(eb.attaque_s / 60))|replace('.', ',')) }}
       {{ row("Récupérations du jeu (passage en attaque)", ea.transitions_gagnees, eb.transitions_gagnees) }}
       {{ row("Contre-attaques rapides (moins de 7 s)", ea.contre_attaques, eb.contre_attaques) }}
       {% if not data.score_feuille %}{{ row("Buts repérés par la remise en jeu au centre (minimum)", ea.buts_probables, eb.buts_probables) }}{% endif %}
