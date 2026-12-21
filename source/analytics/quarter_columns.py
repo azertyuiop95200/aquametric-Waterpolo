@@ -15,13 +15,131 @@ _MARKS = re.compile(r'[xX✓✔×]{1,9}')
 def _stat(words, aliases=None):
     """Statistique (clé de ``box_score.STATS``) qu'un titre ou un nom désigne EN ENTIER, sinon ''."""
     from analytics.app_bridge import _norm_name
-    from analytics.box_score import STATS, _column, _norm
+    from analytics.box_score import GOALS_SHOTS, STATS, _column, _norm
     text = _norm_name(words)
     for team in sorted((a for a in (aliases or {}) if len(a) > 2), key=len, reverse=True):
         text = re.sub(rf'(?<!\w){re.escape(team)}(?!\w)', ' ', text)
     key = re.sub('_+', '_', _FILLERS.sub('', _norm(re.sub(r"[-–—_:.'’\s]+", ' ', text)))).strip('_')
     found = _column(key) if key else ''
-    return found if found in STATS and found != 'minutes' else ''
+    return found if found in {*STATS, GOALS_SHOTS} - {'minutes'} else ''
+
+
+_QUARTER = re.compile(r'(?:^|_)(?:(?:q|qt|p|t|quart|periode|quart_temps)_?([1-6])|([1-4])(?:er|ere|e|eme|nd|rd|st|th)?_(?:quart_temps|quart|periode|qt|q))(?=_|$)')
+_HALF = re.compile(r'(?:^|_)(?:(?:mt|mi_temps|half)_?([12])|([12])(?:er|re|ere|e|eme|nd|nde|st)?_(?:mt|mi_temps|half))(?=_|$)')
+_FRACTIONS = [(re.compile(r'passes?_\(?(?:reussies|ok|r|bonnes)/(?:tentees|total|totales|t|passes)\)?'), ('passes_reussies', 'passes_tot')),
+              (re.compile(r'duels?_\(?(?:gagnes|g)/(?:joues|total|totaux|disputes|j|t|duels)\)?'), ('duels_gagnes', 'duels')),
+              (re.compile(r'relances?_\(?(?:reussies|ok|r)/(?:tentees|total|totales|t|relances)\)?'), ('relances_reussies', 'relances'))]
+_SAVES = re.compile(r'(?:arrets?|saves?)/(?:tirs?|t|shots?)(?:_(?:subis|recus|cadres|contre|total))?')
+
+
+def _plain(cell):
+    from analytics.box_score import _norm
+    return re.sub('_*/_*', '/', re.sub('_+', '_', re.sub(r'[()\[\]:]', '_', _norm(cell))).strip('_'))
+
+
+def _when(cell):
+    """(« Q3 » ou « MT1 », reste de l'en-tête) : « Buts 3e quart » -> ('Q3', 'buts'), « MT1 » -> ('MT1', '') ; (None, texte) sinon."""
+    key = _plain(cell)
+    for prefix, pattern in (('MT', _HALF), ('Q', _QUARTER)):
+        found = list(pattern.finditer(key))
+        if len(found) == 1:
+            m = found[0]
+            rest = re.sub(r'^(?:du|de|la|au|en|d)_|_(?:du|de|de_la|au|en)$', '', re.sub('_+', '_', key[:m.start()] + '_' + key[m.end():]).strip('_'))
+            return prefix + (m.group(1) or m.group(2)), rest
+    return None, key
+
+
+def _added(cells, fractions=False):
+    """Somme écrite (« 3 » ou « 3/5 ») des cases renseignées ; '' si aucune ne l'est ; ValueError si l'une est illisible."""
+    from analytics.box_score import _empty_cell
+    if not fractions:
+        known = [n for n in map(_count, cells) if n is not None]
+        return str(sum(known)) if known else ''
+    pairs = [re.fullmatch(r'(\d{1,3})\s*/\s*(\d{1,3})', c) for c in cells if not _empty_cell(c)]
+    if not all(pairs) or any(int(m.group(1)) > int(m.group(2)) for m in pairs):
+        raise ValueError
+    return '/'.join(str(sum(int(m.group(g)) for m in pairs)) for g in (1, 2)) if pairs else ''
+
+
+def _add_named(table, i):
+    """« Buts MT1 ; Buts MT2 » et « Buts/Tirs Q1 … Q4 » (2/3) -> une colonne pour le match. Les « Buts Q1 … Q4 » simples sont additionnés par ``box_score``."""
+    from analytics.box_score import GOALS_SHOTS, STATS, _column
+    groups = {}
+    for j, c in enumerate(table[i]):
+        m = re.fullmatch(r'(.+) (Q|MT)(\d)', c)
+        stat = _column(m.group(1)) if m else ''
+        if stat in {*STATS, GOALS_SHOTS} and (m.group(2) == 'MT' or stat == GOALS_SHOTS):
+            groups.setdefault((stat, m.group(2)), {})[int(m.group(3))] = j
+    used = set()
+    present = {_column(c) for c in table[i] if c}
+    for (stat, kind), columns in groups.items():
+        if stat in present or not ({1, 2} if kind == 'MT' else {1, 2, 3, 4}) <= set(columns):
+            continue
+        width = max(len(r) for r in table[i:])
+        try:
+            sums = [_added([r[j] for j in columns.values() if j < len(r)], stat == GOALS_SHOTS) if len([c for c in r if c]) > 1 and r != table[i] else
+                    '' if r != table[i] else ('Buts/Tirs' if stat == GOALS_SHOTS else stat) for r in table[i:]]
+        except ValueError:
+            continue
+        table[i:] = [r + [''] * (width - len(r)) + [v] if v else r for r, v in zip(table[i:], sums)]
+        used |= set(columns.values())
+    table[i:] = [[c for j, c in enumerate(r) if j not in used] if len([c for c in r if c]) > 1 else r for r in table[i:]] if used else table[i:]
+    return bool(used)
+
+
+def tidy(text):
+    """P1-973 : en-têtes de feuilles par joueuse ramenés à « Buts Q1 » : « Q1 Buts », « Buts 1er quart », « Buts (Q1) », « Q1 B ; Q1 T », en-tête sur deux
+    lignes dont la 1re porte les quarts ; colonnes « Passes réussies/tentées » (« 7/12 ») séparées en deux. Texte rendu tel quel si rien n'est reconnu."""
+    from analytics.app_bridge import _header_map
+    from analytics.box_score import GOALS_SHOTS, LABELS, ROW_STATS, STATS, _box_header, _column, _empty_cell
+    from analytics.player_file import _table
+    table, delimiter = _table(text)
+    changed, i = False, 0
+    while table and i < len(table):
+        row = table[i]
+        kinds = _box_header(row)
+        if not {'joueur', 'nom'} & set(kinds) or len([c for c in row if c]) < 2 or set(_header_map([c for c in row if c]).values()) & {'type', 'chrono', 'video_s', '_ecoule', 'issue'}:
+            i += 1
+            continue
+        above = table[i - 1] + [''] * (len(row) - len(table[i - 1])) if i else []
+        if len([c for c in above if c]) > 1 and all(_when(c)[0] or _column(c) in STATS for c in above if c) \
+                and not any(above[j] for j, k in enumerate(kinds) if k in ('equipe', 'joueur', 'nom')):
+            top, merged = '', []
+            for j, c in enumerate(row):
+                top = above[j] or (top if c else '')
+                merged.append(f'{top} {c}'.strip() if kinds[j] not in ('equipe', 'joueur', 'nom') and c else c)
+            row, changed = merged, True
+            table[i - 1:i + 1] = [row]
+            i -= 1
+        parsed = [_when(c) if c and _column(c) not in ROW_STATS else (None, '') for c in row]
+        letters = {'b': 'Buts', 't': 'Tirs', 'g': 'Buts'} if {'b', 't'} <= {rest for when, rest in parsed if when} else {}
+        new = list(row)
+        for j, (when, rest) in enumerate(parsed):
+            stat = _column(letters.get(rest, rest)) if when and rest else ''
+            if when and (not rest or stat in {*STATS, GOALS_SHOTS} - {'minutes'}):
+                new[j] = f"{'Buts/Tirs' if stat == GOALS_SHOTS else LABELS[stat] if stat in ('buts', 'tirs') else stat} {when}" if rest else when
+            elif _SAVES.fullmatch(_plain(row[j])):
+                new[j] = 'Arrêts'
+        if len({c for c in new if c}) < len([c for c in new if c]):
+            new = row  # deux colonnes deviendraient la même : rien n'est choisi
+        split = [(j, names) for j, c in enumerate(new) for pattern, names in _FRACTIONS if pattern.fullmatch(_plain(c)) and not set(names) & {_column(x) for x in new}]
+        for j, names in reversed(split):
+            cells = [(r, re.fullmatch(r'(\d{1,3})\s*/\s*(\d{1,3})', r[j] if j < len(r) else '')) for r in table[i + 1:]]
+            if any(not m and j < len(r) and not _empty_cell(r[j]) or m and int(m.group(1)) > int(m.group(2)) for r, m in cells) or not any(m for _, m in cells):
+                continue
+            new[j:j + 1] = names
+            for r, m in cells:
+                if j < len(r):
+                    r[j:j + 1] = m.groups() if m else ['', '']
+        changed = changed or new != table[i]
+        table[i] = new
+        changed = _add_named(table, i) or changed
+        i += 1
+    if not changed:
+        return text
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(table)
+    return buf.getvalue()
 
 
 def _count(cell):
@@ -36,10 +154,15 @@ def _count(cell):
     return int(re.split('[.,]', cell)[0])
 
 
+def _whole(periods):
+    """Vrai si les quarts 1 à 4, ou les deux mi-temps, y sont."""
+    return {1, 2, 3, 4} <= set(periods) or {-1, -2} <= set(periods)
+
+
 def _find(text):
     """(tableau, séparateur, ligne d'en-tête, {période: colonne}, colonne du total) d'une feuille par joueuse sans statistique nommée, sinon None."""
     from analytics.app_bridge import _header_map, _period_label
-    from analytics.box_score import _BARE_PERIOD, ROW_STATS, _box_header, _norm
+    from analytics.box_score import _BARE_PERIOD, GOALS_SHOTS, ROW_STATS, _box_header, _norm
     from analytics.player_file import _table
     table, delimiter = _table(text)
     for i, row in enumerate((table or [])[:10]):
@@ -47,12 +170,15 @@ def _find(text):
         kinds = _box_header(row)
         if len(names) < 2 or not {'joueur', 'nom'} & set(kinds):
             continue
-        if len({_norm(c) for c in names}) < len(names) or set(kinds) & {*ROW_STATS, 'buts_tirs'} \
+        if len({_norm(c) for c in names}) < len(names) or set(kinds) & {*ROW_STATS, GOALS_SHOTS} \
                 or set(_header_map(names).values()) & {'type', 'periode', 'chrono', 'video_s', '_ecoule', 'issue'}:
             return None
         periods = {int(m.group(1)): j for j, m in ((j, _BARE_PERIOD.fullmatch(_norm(c))) for j, c in enumerate(row)) if m}
         if periods:
             periods.update({int(p): j for j, c in enumerate(row) if j not in periods.values() and (p := _period_label(c)) in ('5', '6') and int(p) not in periods})
+        if not periods:  # « MT1 ; MT2 » : clés négatives
+            halves = {-int(m.group(1)): j for j, m in ((j, re.fullmatch(r'mt_?([12])', _norm(c))) for j, c in enumerate(row)) if m}
+            periods = halves
         total = next((j for j, c in enumerate(row) if _norm(c) in (('total', 'totaux', 'match') if periods else ('total', 'totaux'))), None)
         return (table, delimiter, i, periods, total) if periods or total is not None else None
     return None
@@ -82,19 +208,19 @@ def missing_quarters(label, text, aliases=None):
     found = _find(text)
     if not found or not found[3] or found[4] is not None or not _named(label, found[0][:found[2]], aliases)[0]:
         return []
-    return sorted({1, 2, 3, 4} - set(found[3]))
+    return [] if min(found[3]) < 0 else sorted({1, 2, 3, 4} - set(found[3]))
 
 
 def convert(label, text, aliases=None):
     """(même feuille avec une colonne nommée comme la statistique, [points à dire]) ; None si la feuille n'est pas de cette forme."""
     from analytics.app_bridge import _norm_name
-    from analytics.box_score import LABELS, TOTAL_LABELS, _box_header, _cells_team, _norm
+    from analytics.box_score import GOALS_SHOTS, LABELS, TOTAL_LABELS, _box_header, _cells_team, _norm
     found = _find(text)
     if not found:
         return None
     table, delimiter, i, periods, total = found
     stat, place = _named(label, table[:i], aliases)
-    if not stat or total is None and not {1, 2, 3, 4} <= set(periods):
+    if not stat or total is None and not _whole(periods):
         return None
     head, drop = table[i], {*periods.values(), total}
     out, said = [r for r in table[:i]], []
@@ -104,7 +230,7 @@ def convert(label, text, aliases=None):
         i_head = len(out)
     else:
         i_head = i
-    out.append([c for j, c in enumerate(head) if j not in drop] + [stat])
+    out.append([c for j, c in enumerate(head) if j not in drop] + ['Buts/Tirs' if stat == GOALS_SHOTS else stat])
     for row in table[i + 1:]:
         row = row + [''] * (len(head) - len(row))
         if [_norm(c) for c in row[:len(head)]] == [_norm(c) for c in head]:
@@ -114,17 +240,15 @@ def convert(label, text, aliases=None):
             out.append(row)  # titre d'un bloc
             continue
         try:
-            cells = [_count(row[j]) for j in periods.values()]
-            written = _count(row[total]) if total is not None else None
+            quarters = _added([row[j] for j in periods.values()], stat == GOALS_SHOTS) if _whole(periods) else ''
+            written = _added([row[total]], stat == GOALS_SHOTS) if total is not None else ''
         except ValueError:
             return None
-        known = [c for c in cells if c is not None]
-        value = written if written is not None else sum(known) if known and {1, 2, 3, 4} <= set(periods) else None
         kept = [c for j, c in enumerate(row[:len(head)]) if j not in drop]
         who = ' '.join(c for c in kept if c)[:40]
-        if written is not None and known and {1, 2, 3, 4} <= set(periods) and sum(known) != written and not any(_norm(c) in TOTAL_LABELS for c in kept):
-            said.append(f"{label} : {who} : {LABELS[stat].lower()} « Total » {written}, mais {sum(known)} en additionnant les quarts : total écrit gardé, à vérifier")
-        out.append(kept + ['' if value is None else str(value)])
+        if written and quarters and quarters != written and not any(_norm(c) in TOTAL_LABELS for c in kept):
+            said.append(f"{label} : {who} : {LABELS.get(stat, 'buts/tirs').lower()} « Total » {written}, mais {quarters} en additionnant les {'mi-temps' if min(periods) < 0 else 'quarts'} : total écrit gardé, à vérifier")
+        out.append(kept + [written or quarters])
     if len(out) == i_head + 1:
         return None
     buf = io.StringIO()

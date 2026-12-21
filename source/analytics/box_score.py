@@ -1120,6 +1120,9 @@ def _several_matches(raw_cols, header, body):
     était gardé, les lignes des autres dites « déjà présentes ». Exigé : une même joueuse sur les lignes de deux matchs."""
     from analytics.journal_layout import _MATCH_COLUMNS
     ids = [i for i, h in enumerate(header) if h in ('equipe', 'joueur', 'nom', _FIRST_NAME_KEY)]
+    days = [str(c).strip()[:20] for c in raw_cols if re.fullmatch(r'(?:j|journee|match)_?\d{1,2}', _norm(c))]
+    if len(days) > 1:  # P1-974 : « J1 ; J2 ; J3 ; Total » : le total de la saison était pris pour les buts du match
+        return f"une colonne par match ou par journée ({', '.join(f'« {d} »' for d in days[:4])}) : ses totaux ne sont pas ceux d'un match — importer une feuille par match"
     for j, name in enumerate(raw_cols):
         if _norm(name) not in _MATCH_COLUMNS:
             continue

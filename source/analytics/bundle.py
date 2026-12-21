@@ -52,13 +52,13 @@ def unpack(files, aliases=None, said=None, time_kind=None):
     """Classeur à plusieurs onglets SANS onglet d'actions datées -> un fichier par onglet lisible ; les onglets annexes sont dits. Tout autre fichier : inchangé."""
     from analytics.app_bridge import _decode
     from analytics.player_file import names_in_columns, player_in_name
-    from analytics.quarter_columns import convert as by_quarter, missing_quarters  # P0-969
+    from analytics.quarter_columns import convert as by_quarter, missing_quarters, tidy  # P0-969
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     out = []
 
     def relayed(label, text):
-        columns = names_in_columns(text, aliases)
-        found = (columns, []) if columns else by_quarter(label, text, aliases)
+        written, text = text, names_in_columns(text, aliases) or tidy(text)
+        found = by_quarter(label, text, aliases) or ((text, []) if text != written else None)
         if found is None and said is not None and missing_quarters(label, text, aliases):
             said.append(f"{label} : nombres par quart-temps non lus : quart {', '.join(map(str, missing_quarters(label, text, aliases)))} absent et aucune colonne "
                         "« Total » — ajouter la colonne du quart (vide si non noté) ou « Total »")
@@ -92,7 +92,7 @@ def unpack(files, aliases=None, said=None, time_kind=None):
         found = set(kinds.values())
         pairs = half_pairs([label for label, k in kinds.items() if k == 'actions'])
         restarts = bool(pairs) and all(set((_quarters(t) or (0, 0, 0, {0: '9'}))[3].values()) <= {'1', '2'} for label, t in sheets if label in pairs)
-        if 'actions' in found and not restarts or not named and (len(kinds) < 2 or found in ({'annexe'}, {'joueuses'}, {'compte'})):
+        if 'actions' in found and not restarts and not any(kinds.get(label) == 'joueuses' for label in named) or not named and (len(kinds) < 2 or found in ({'annexe'}, {'joueuses'}, {'compte'})):
             out.append((name, raw))
             continue
         if said is not None:
