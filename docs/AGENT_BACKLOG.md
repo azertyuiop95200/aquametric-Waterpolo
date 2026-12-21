@@ -14250,7 +14250,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de la capture sous 512 Mo, quota de disque par compte.
 
 
-### 2026-12-21 ~07:40–08:35 UTC (passage 428)
+### 2026-12-21 ~07:40–08:50 UTC (passage 428)
 - Audit : CI de main verte (59ecb61). Aucun item marqué EN COURS. P1-530 (Render : site figé sur bb1b3ce), PR #111 (P1-31), P1-534, P0-10 (e) /
   P0-14 (b–d) toujours bloqués côté humain.
 - Angle : relecture du code neuf du passage 427 (reprise après arrêt), puis mesure de bout en bout de la capture YouTube (mémoire sous 512 Mo).
@@ -14260,7 +14260,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `priority_analysis_routes` (publication visuelle rapide, métadonnées de fin), relues : sans effet sur les mesures.
 - Méthode : simulation d'une capture (images 1280×720 avec bandeau, une toutes les 3 s de lecture, `_persist_live_frame` + `thin_live_frames`, puis
   `_verify_after_publish`), buts à instants connus. Images SYNTHÉTIQUES : la lisibilité d'un vrai bandeau en 4 vues (640×360 par vue) reste à mesurer.
-- Tests : TESTS
+- Tests : 66 ajoutés (5 fichiers). CI GitHub VERTE sur `agent/p1-852`, `agent/p0-857` puis `agent/p2-861` (branche finale) avant chaque avance de main. En
+  local, 1 530 tests liés au tableau et à la capture : les 5 échecs d'environnement connus (Tesseract / polices, voir passage 427).
+- À SURVEILLER : `test_tracking3d_memory_p1_833::test_one_frame_queue_and_worker_same_results` a échoué UNE fois en local, machine surchargée (CSV
+  différents d'un octet), puis 7 réussites sur 7 et CI verte ; code du Tracking 3D non modifié ce passage. Le suivi n'est peut-être pas
+  déterministe avec plusieurs fils : à lire à la prochaine récidive.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~95 % (réévalué : à confirmer sur une vraie capture ; en ligne :
   bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : même mesure de bout en bout
