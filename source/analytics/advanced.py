@@ -140,6 +140,59 @@ def _goal_in_possession(events, poss, k):
     return _in_possession(events, poss, k, 'tir', 'but')
 
 
+def simultaneous_exclusions(events):
+    """P1-891 : identifiants (``id``) des exclusions qui se compensent : une joueuse de CHAQUE équipe exclue au même instant de
+    jeu (chrono arrêté entre les deux). Égalité numérique : aucune supériorité, et le temps de possession n'est pas remis
+    (World Aquatics, art. 10.9.1 et 10.9.3). À 2 contre 1 au même instant, une seule paire se compense. Une brutalité (4 min)
+    ne compense qu'une brutalité. Exclusion sans instant codé : jamais appariée."""
+    at = defaultdict(lambda: {'A': [], 'B': []})
+    for e in events:
+        if e['type'] == 'exclusion' and e['equipe'] in ('A', 'B') and e.get('t') is not None:
+            brutal = (e.get('note') or '').strip().lower().startswith('brutalité')
+            at[(e['periode'], e['t'], brutal)][e['equipe']].append(id(e))
+    out = set()
+    for g in at.values():
+        n = min(len(g['A']), len(g['B']))
+        out.update(g['A'][:n] + g['B'][:n])
+    return out
+
+
+def carried_exclusions(events, excl_s=20):
+    """P1-892 : {``id`` d'une exclusion: 1re attaque 6c5 qu'elle explique dans la période SUIVANTE}. La durée d'exclusion est en
+    temps de jeu effectif : elle continue après la pause (World Aquatics, art. 2.3.8.1 et 10.5.2.1). Seulement si le codage le
+    dit (tir ou possession adverse « superiorite »), à ``excl_s`` + 2 s de jeu au plus, sans but ni autre exclusion de la même
+    équipe entre les deux. Brutalité (4 min) : traitée à part (``floor_from_brutality``)."""
+    ups = [e for e in events if e['type'] in ('tir', 'possession') and e['situation'] == 'superiorite']
+    out = {}
+    if not ups:
+        return out
+    for x in events:
+        if x['type'] != 'exclusion' or (x.get('note') or '').strip().lower().startswith('brutalité'):
+            continue
+        up = next((e for e in ups if e['equipe'] == _other(x['equipe']) and e['periode'] == x['periode'] + 1
+                   and 0 <= e['t'] - x['t'] <= excl_s + 2), None)
+        if up is None or any(o is not x and o is not up and x['t'] <= o['t'] <= up['t'] and (
+                (o['type'] == 'exclusion' and o['equipe'] == x['equipe'])
+                or (o['type'] == 'tir' and o['issue'] == 'but' and o['t'] < up['t'])
+                or (o in ups and o['equipe'] == up['equipe'] and o['periode'] == x['periode'])) for o in events):
+            continue
+        out[id(x)] = up
+    return out
+
+
+def man_down_exclusions(events, team, excl_s=20):
+    """Exclusions de ``team`` qui l'ont mise en infériorité : toutes, sauf les exclusions simultanées (P1-891). Une exclusion
+    jouée à la période suivante (P1-892) y est comptée : copie avec la période de l'attaque, instant inchangé."""
+    own = [e for e in events if e['type'] == 'exclusion' and e['equipe'] == team]
+    if not own:
+        return own
+    even = (simultaneous_exclusions(events) if any(e['type'] == 'exclusion' and e['equipe'] == _other(team) for e in events)
+            else ())
+    carried = carried_exclusions(events, excl_s)
+    return [dict(e, periode=carried[id(e)]['periode'], fin_periode_t=carried[id(e)].get('fin_periode_t', float('inf')))
+            if id(e) in carried else e for e in own if id(e) not in even]
+
+
 def situation_attempts(events, team, situation):
     """Attaques de l'équipe dans une situation (``contre_attaque``, ``superiorite``) déduites des tirs codés avec cette
     situation — tir raté, arrêté ou contré compris : un tir = une attaque, les tirs d'une même attaque (rebond : même
@@ -216,8 +269,10 @@ def possession_limit(poss, events, base_s):
     par chaque exclusion ou penalty concédé par l'adversaire pendant cette possession : l'attaque garde le ballon et le temps
     de possession est remis à 18 s (WP 8.12). Un rebond offensif, jamais codé comme tel, ne repousse rien (indécidable)."""
     limit = poss['t'] + base_s
-    for r in sorted((r for r in events if r['type'] in ('exclusion', 'penalty_concede') and r['equipe'] == _other(poss['equipe'])
-                     and r['periode'] == poss['periode'] and r['t'] > poss['t']), key=lambda r: r['t']):
+    fouls = [r for r in events if r['type'] in ('exclusion', 'penalty_concede') and r['equipe'] == _other(poss['equipe'])
+             and r['periode'] == poss['periode'] and r['t'] > poss['t']]
+    even = simultaneous_exclusions(events) if fouls else ()  # P1-891 : temps de possession non remis
+    for r in sorted((r for r in fouls if id(r) not in even), key=lambda r: r['t']):
         if r['t'] > limit:
             break
         limit = max(limit, r['t'] + RESET_WINDOW_S)
@@ -297,9 +352,9 @@ def man_up_opportunities_unknown(events):
         e['issue'] == 'exclusion_obtenue' or e['situation'] in ('superiorite', 'inferiorite'))) for e in events)
 
 
-def _powerplay(ev, team):
+def _powerplay(ev, team, excl):
     """Supériorité d'une période, même règle que le total d'équipe (events.compute) : occasions = possessions 6c5
-    codées, sinon exclusions adverses, et jamais moins que les buts marqués en supériorité."""
+    codées, sinon exclusions adverses (``excl`` : nombre, P1-891 / P1-892), et jamais moins que les buts marqués en supériorité."""
     goals = max(sum(e['type'] == 'tir' and e['equipe'] == team and e['situation'] == 'superiorite' and e['issue'] == 'but'
                     for e in ev),
                 sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite'
@@ -307,7 +362,6 @@ def _powerplay(ev, team):
     # P1-154 : jamais plus de buts en supériorité que de buts marqués (tirs « but ») dans la période.
     goals = min(goals, sum(e['type'] == 'tir' and e['equipe'] == team and e['issue'] == 'but' for e in ev))
     poss = sum(e['type'] == 'possession' and e['equipe'] == team and e['situation'] == 'superiorite' for e in ev)
-    excl = sum(e['type'] == 'exclusion' and e['equipe'] != team for e in ev)
     # P1-260 : occasions relevées au nombre de buts (exclusions non codées) = plancher, affiché « ≥ ».
     # P1-283 : … ou au nombre d'attaques en supériorité déduites des tirs codés « superiorite » (ratés compris).
     # P1-284 : … ou aux tirs adverses codés « inferiorite » (l'adversaire attaque à 5 contre 6 : supériorité de l'équipe).
@@ -316,10 +370,11 @@ def _powerplay(ev, team):
     return dict(sup_buts=goals, sup_occasions=max(poss or excl, floor), sup_occasions_plancher=floor > (poss or excl))
 
 
-def per_period(events, team, periods, opps_floored=False):
+def per_period(events, team, periods, opps_floored=False, excl_s=20):
     """P1-458 : ``opps_floored`` = exclusions adverses non codées (P1-335) : occasions de la période = plancher, comme
     le total d'équipe (avant : « 0 » supériorité par période dans le tableur alors que le total était « non mesuré »)."""
     rows = {}
+    down = Counter(e['periode'] for e in man_down_exclusions(events, _other(team), excl_s))
     opps_unknown = man_up_opportunities_unknown(events) or opps_floored  # P1-314, P1-458
     for p in periods:
         ev = [e for e in events if e['periode'] == p]
@@ -338,7 +393,7 @@ def per_period(events, team, periods, opps_floored=False):
                        arrets=sum(e['type'] == 'tir' and e['issue'] == 'arret' and e['equipe'] != team for e in ev),
                        cadres_adverses=sum(e['type'] == 'tir' and e['issue'] in ('arret', 'but') and e['equipe'] != team
                                            for e in ev),
-                       **_powerplay(ev, team))
+                       **_powerplay(ev, team, down[p]))
         if opps_unknown:
             rows[p]['sup_occasions_plancher'] = True
     return rows
@@ -450,7 +505,7 @@ def coverage(events, tracking=False, tracked_shots=0):
                  and e['issue'] == 'but'])
     def _sup_args(T, O):
         return ([e for e in events if e['type'] == 'possession' and e['equipe'] == T and e['situation'] == 'superiorite'],
-                [e for e in events if e['type'] == 'exclusion' and e['equipe'] == O], *_sup_goals(T),
+                man_down_exclusions(events, O), *_sup_goals(T),
                 situation_attempts(events, T, 'superiorite'), situation_attempts(events, O, 'inferiorite'))  # P1-283/284
     floored_args = [_sup_args(T, O) for T, O in (('A', 'B'), ('B', 'A')) if occasions_floored(*_sup_args(T, O))]
     # P1-314 : occasions de surnombre non relevées du tout (aucune exclusion ni possession 6c5) : plancher aussi.

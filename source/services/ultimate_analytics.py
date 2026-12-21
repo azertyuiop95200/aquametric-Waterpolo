@@ -34,7 +34,7 @@ LOSS_LABELS = {
 ZONE_LABELS = {
     "wing_left": "Aile gauche",
     "flat_left": "Flat gauche",
-    "point": "Pointe",
+    "point": "Arrière (face au but)",  # P1-895 : poste 3, le plus loin ; la « pointe » française est à 2 m (« centre »)
     "flat_right": "Flat droite",
     "wing_right": "Aile droite",
     "centre": "Centre / 2 m",
@@ -156,7 +156,7 @@ def _loss_reason(event, tags=None):
     rules = [
         ("counterattack", ("counter", "transition", "contre")),
         ("offensive_foul", ("offensive foul", "faute offensive", "push off")),
-        ("shot_clock", ("shot clock", "30s", "30 s")),
+        ("shot_clock", ("shot clock", "30s", "30 s", "28s", "28 s")),
         ("steal", ("steal", "stolen", "ballon vol")),
         ("handling", ("handling", "drop ball", "contrôle", "control")),
     ]

@@ -329,7 +329,7 @@ def fouls_table(S, video_link=None):
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{("#" + E(f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{("#" + E(f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
-                    f'<td>{"oui" if f["but_adverse_20s"] else "non"}</td><td>{play}</td></tr>')
+                    f'<td>{"–" if f.get("simultanee") else "oui" if f["but_adverse_20s"] else "non"}</td><td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
             f'<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ {exclusion_s(S)} s</th><th>Vidéo</th>'
             '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
