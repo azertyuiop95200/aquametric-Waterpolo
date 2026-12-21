@@ -110,15 +110,11 @@
   }
   function leaving(event) { event.preventDefault(); event.returnValue = ''; }
 
-  async function run(form, button, input, videos, others) {
-    var ui = panel(form, button), total = videos.reduce(function (n, f) { return n + f.size; }, 0);
-    var before = 0, started = null, lock = null, ids = [];
-    form.dataset.envoi = '1';
-    ui.retry.style.display = 'none'; ui.box.hidden = false;
+  // Envoie les fichiers l'un après l'autre ; show(pourcentage, texte) à chaque étape ; renvoie leurs clés.
+  async function sendAll(videos, show) {
+    var total = videos.reduce(function (n, f) { return n + f.size; }, 0);
+    var before = 0, started = null, percent = 0, lock = null, ids = [];
     window.addEventListener('beforeunload', leaving);
-    // Le formulaire doit garder le fichier choisi au moment du clic : plus de changement pendant l'envoi.
-    input.disabled = true; input.dataset.envoiOff = '1';
-    setTimeout(function () { if (form.dataset.envoi === '1') { busy(button, true); button.textContent = 'Envoi en cours…'; } }, 0);
     try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) { lock = null; }
     try {
       for (var i = 0; i < videos.length; i++) {
@@ -127,24 +123,44 @@
           var done = before + sent, now = Date.now();
           if (!started || done < started.done) started = { done: done, at: now };
           var speed = (done - started.done) / Math.max(1, (now - started.at) / 1000);
-          ui.bar.value = 100 * done / total;
-          ui.text.textContent = label + Math.floor(100 * done / total) + ' % (' + size(done) + ' sur ' + size(total) + ')' +
-            (now - started.at > 5000 && speed > 0 ? left((total - done) / speed) : '') + '. Garde cette page ouverte.';
+          percent = 100 * done / total;
+          show(percent, label + Math.floor(percent) + ' % (' + size(done) + ' sur ' + size(total) + ')' +
+            (now - started.at > 5000 && speed > 0 ? left((total - done) / speed) : '') + '. Garde cette page ouverte.');
         }, function () {
           started = null;
-          ui.text.textContent = 'Connexion interrompue à ' + Math.floor(ui.bar.value) + ' % : reprise automatique dès qu’elle revient. Rien n’est perdu.';
+          show(percent, 'Connexion interrompue à ' + Math.floor(percent) + ' % : reprise automatique dès qu’elle revient. Rien n’est perdu.');
         }));
         before += videos[i].size;
       }
     } catch (error) {
-      reset(form); delete form.dataset.sending; busy(button, false);
-      ui.text.textContent = (error instanceof Stop ? error.message : 'Envoi interrompu.');
-      ui.retry.style.display = '';
-      ui.retry.onclick = function () { form.requestSubmit(button); };
-      return;
+      throw error instanceof Stop ? error : new Stop('Envoi interrompu.');
     } finally {
       window.removeEventListener('beforeunload', leaving);
       if (lock) lock.release().catch(function () {});
+    }
+    return ids;
+  }
+  function useful(videos) {  // sous 20 Mo, une seule requête suffit
+    return Boolean(Blob.prototype.arrayBuffer) && videos.every(function (f) { return f.size; }) &&
+      videos.reduce(function (n, f) { return n + f.size; }, 0) >= MIN_BYTES;
+  }
+  window.AquaEnvoi = { sendAll: sendAll, useful: useful };  // formulaire Tracking 3D (tracking3d.js)
+
+  async function run(form, button, input, videos, others) {
+    var ui = panel(form, button), ids;
+    form.dataset.envoi = '1';
+    ui.retry.style.display = 'none'; ui.box.hidden = false;
+    // Le formulaire doit garder le fichier choisi au moment du clic : plus de changement pendant l'envoi.
+    input.disabled = true; input.dataset.envoiOff = '1';
+    setTimeout(function () { if (form.dataset.envoi === '1') { busy(button, true); button.textContent = 'Envoi en cours…'; } }, 0);
+    try {
+      ids = await sendAll(videos, function (percent, text) { ui.bar.value = percent; ui.text.textContent = text; });
+    } catch (error) {
+      reset(form); delete form.dataset.sending; busy(button, false);
+      ui.text.textContent = error.message;
+      ui.retry.style.display = '';
+      ui.retry.onclick = function () { form.requestSubmit(button); };
+      return;
     }
     ui.bar.value = 100;
     ui.text.textContent = 'Vidéo reçue. Ouverture du match…';
@@ -167,12 +183,12 @@
   document.addEventListener('submit', function (event) {
     var form = event.target, button = event.submitter;
     if (form.dataset.envoi === '1') { event.preventDefault(); return; }
-    if (event.defaultPrevented || !button || !window.DataTransfer || !Blob.prototype.arrayBuffer) return;
+    if (event.defaultPrevented || !button || !window.DataTransfer) return;
     if (!TARGET.test(new URL(button.formAction || form.action, location.href).pathname)) return;
     var input = form.querySelector('input[type=file][name=video_file]:not(:disabled)');
     var files = input ? Array.prototype.slice.call(input.files || []) : [];
     var videos = files.filter(function (f) { return !STATS.test(f.name); });
-    if (videos.reduce(function (n, f) { return n + f.size; }, 0) < MIN_BYTES || videos.some(function (f) { return !f.size; })) return;
+    if (!useful(videos)) return;
     event.preventDefault();
     run(form, button, input, videos, files.filter(function (f) { return STATS.test(f.name); }));
   });

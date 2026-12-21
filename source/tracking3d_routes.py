@@ -227,6 +227,15 @@ async def _store_video(video: UploadFile, d: Path):
     d.mkdir(parents=True, exist_ok=True)
     dest = d / f"video{ext}"
     size, limit = 0, MAX_UPLOAD_MB * 1024 * 1024
+    from services.resumable_upload import ReceivedFile, UploadProblem
+    if isinstance(video, ReceivedFile):  # P2-848 : déjà reçu par morceaux, déplacé sans recopie
+        try:
+            video.move_to(dest)
+        except UploadProblem as problem:
+            shutil.rmtree(d, ignore_errors=True)
+            raise HTTPException(status_code=problem.status, detail=problem.message) from None
+        dest = await _convert_if_needed(dest, d)
+        return await _probe_stored_video(dest, d, video.filename)
     try:
         with dest.open("wb") as fh:
             while True:
@@ -495,6 +504,7 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
                        youtube_url: str = Form(""), yt_start: str = Form(""), yt_end: str = Form(""),
                        offset: str = Form(""), team_a_name: str = Form("Blancs"), team_b_name: str = Form("Bleus"),
                        video: list[UploadFile] | None = File(None), match_id: str = Form(""),
+                       video_envois: list[str] = Form([]),
                        db: Session = Depends(get_db)):
     user = _user(request, db)
     from tracking3d.youtube import YouTubeLinkError, normalize_youtube_url, parse_clock
@@ -502,6 +512,11 @@ async def tracking_new(request: Request, mode: str = Form("tracking"), title: st
         raise HTTPException(status_code=400, detail="Chemin d'analyse inconnu.")
     target_match = _match_for_link(db, user, match_id)          # P2-29 : vérifié avant toute création
     files = [f for f in (video or []) if f is not None and f.filename]
+    from services.resumable_upload import UploadProblem, received_files
+    try:  # P2-848 : fichiers reçus par morceaux (liste vide si la fonction est appelée directement)
+        files += received_files(UPLOAD_ROOT.parent, user.id, video_envois)
+    except UploadProblem as problem:
+        raise HTTPException(status_code=problem.status, detail=problem.message) from None
     local_app = os.getenv("AQUAMETRIC_LOCAL", "0") == "1"
     if target_match is not None and len(files) > 1 and not (local_app and mode == "tracking"):
         raise HTTPException(status_code=400, detail="Une analyse rattachée à un match prend un seul fichier vidéo.")

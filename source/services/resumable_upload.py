@@ -159,8 +159,19 @@ class ReceivedFile:
 
     def __init__(self, path: Path, filename: str, size: int):
         self.path, self.filename, self.size = path, filename, size
+        self._handle = None
+
+    @property
+    def file(self):
+        """Lecture seule, pour comparer des fichiers avant de les ranger (``duplicate_streams``)."""
+        if self._handle is None:
+            self._handle = self.path.open("rb")
+        return self._handle
 
     def move_to(self, target: Path) -> None:
+        if self._handle is not None:  # Windows : un fichier ouvert ne se déplace pas
+            self._handle.close()
+            self._handle = None
         try:
             os.replace(self.path, target)
         except FileNotFoundError:

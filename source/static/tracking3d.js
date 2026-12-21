@@ -245,6 +245,17 @@
       e.preventDefault();
       var btn = form.querySelector("button[type=submit]"); btn.disabled = true;
       msg.classList.remove("t3d-err"); msg.textContent = "Envoi en cours…";
+      var data = new FormData(form), videos = data.getAll("video").filter(function (f) { return f.name && f.size; });
+      if (!(window.AquaEnvoi && videos.length && window.AquaEnvoi.useful(videos))) { post(data, btn); return; }
+      // P2-848 : gros fichiers envoyés par morceaux, repris après une coupure du réseau.
+      window.AquaEnvoi.sendAll(videos, function (_, text) { msg.textContent = text; }).then(function (ids) {
+        data.delete("video");
+        ids.forEach(function (id) { data.append("video_envois", id); });
+        msg.textContent = "Vidéo reçue. Préparation de l’analyse…";
+        post(data, btn);
+      }, function (error) { msg.textContent = error.message + " Relance l’envoi : il reprendra où il s’est arrêté."; msg.classList.add("t3d-err"); btn.disabled = false; });
+    });
+    function post(data, btn) {
       var xhr = new XMLHttpRequest();
       xhr.open("POST", form.action);
       xhr.upload.onprogress = function (ev) { if (ev.lengthComputable) msg.textContent = "Envoi de la vidéo : " + Math.round(100 * ev.loaded / ev.total) + " %"; };
@@ -255,8 +266,8 @@
         msg.textContent = d || ("Erreur " + xhr.status); msg.classList.add("t3d-err"); btn.disabled = false;
       };
       xhr.onerror = function () { msg.textContent = "Connexion interrompue."; msg.classList.add("t3d-err"); btn.disabled = false; };
-      xhr.send(new FormData(form));
-    });
+      xhr.send(data);
+    }
     sync();
   }
 

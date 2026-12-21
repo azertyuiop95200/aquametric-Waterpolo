@@ -285,3 +285,24 @@ def test_browser_survives_network_cuts_and_sends_the_exact_file(client, tmp_path
     with SessionLocal() as db:
         stored = db.get(Match, match_id).video_path
     assert (client.uploads / stored).read_bytes() == data
+
+
+def test_tracking3d_form_accepts_a_resumed_file(client, tmp_path, monkeypatch):
+    """P2-848 : formulaire Tracking 3D, même envoi par morceaux ; fichier déplacé, doublons toujours refusés."""
+    import tracking3d_routes as t3d
+    monkeypatch.setattr(t3d, "UPLOAD_ROOT", client.uploads / "tracking3d")
+    data = _video(tmp_path)
+    form = {"mode": "tracking", "title": "M", "team_a_name": "Blancs", "team_b_name": "Bleus"}
+    done = client.post("/tracking-3d/new", data={**form, "video_envois": _send(client, "Q1.mp4", data)})
+    assert done.status_code == 303 and done.headers["location"].endswith("/calibrate"), done.text
+    stored = list((client.uploads / "tracking3d").glob("*/video.mp4"))
+    assert [p.read_bytes() for p in stored] == [data]
+    assert not list(client.uploads.glob(".envois/*/*"))
+    assert client.post("/tracking-3d/new", data={**form, "video_envois": "0" * 40}).status_code == 404
+    monkeypatch.setenv("AQUAMETRIC_LOCAL", "1")
+    keys = [_send(client, "Q1.mp4", data), _send(client, "Q2.mp4", data)]
+    twice = client.post("/tracking-3d/new", data={**form, "video_envois": keys})
+    assert twice.status_code == 400 and "double" in twice.text
+    assert _begin(client, "Q1.mp4", data).json()["received"] == len(data)  # pas à renvoyer
+    page = client.get("/tracking-3d").text
+    assert page.index("resumable-upload.js") < page.index("tracking3d.js")
