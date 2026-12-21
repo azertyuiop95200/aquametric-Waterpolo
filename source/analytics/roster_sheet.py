@@ -8,6 +8,7 @@ import io
 import re
 
 MAX_CAP = 99
+UNNAMED = 'la feuille ne dit pas de quelle statistique il s\'agit'
 
 
 def _cap(cell):
@@ -75,6 +76,9 @@ def read(label, text, aliases=None, file_team=None):
     line = next((ln for ln in text.splitlines() if len(ln.split(sniff_delimiter(ln))) > 1), '')
     if not line or is_box_score(text) or type_from_name(label):  # « buts.csv » (bonnet, nom) : la liste des buteuses, pas un effectif
         return None
+    from analytics import quarter_columns
+    if quarter_columns.convert(label, text, aliases):  # P0-969 : « Exclusions » au-dessus de « Bonnet ; Nom ; Q1 ; … » : une statistique
+        return None
     try:
         table = list(csv.reader(io.StringIO(text), delimiter=sniff_delimiter(line)))
     except csv.Error:
@@ -134,6 +138,10 @@ def read(label, text, aliases=None, file_team=None):
     for key in clash:
         names.pop(key, None)
     said = []
+    numbers = quarter_columns.unnamed(text)
+    if numbers:
+        said.append(f"colonnes {', '.join(f'« {c} »' for c in numbers[:7])} : nombres non lus, {UNNAMED} — écrire « Buts », « Tirs » ou « Exclusions »… "
+                    "au-dessus du tableau, ou nommer ainsi le fichier ou l'onglet")
     if clash:
         said.append('bonnets portés par deux noms, non lus : ' + ', '.join(f'{c} (équipe {t})' for t, c in sorted(clash)[:8]))
     if no_team:

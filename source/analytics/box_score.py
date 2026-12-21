@@ -1330,8 +1330,16 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
         pending = unknown_title = None
         where = label
 
+        quarter_cells = {}  # P0-969 : {statistique: {quart: colonne}} quand la feuille a « Buts Q1 … Buts Q4 » ET « Buts »
+        for i, c in enumerate(raw_cols):
+            if warnings is not None and _summed_period(c, header):
+                m = _PERIOD_STAT.fullmatch(_norm(c))
+                quarter_cells.setdefault(_column(m.group(1)), {})[int(m.group(2))] = i
+        quarter_cells = {s: v for s, v in quarter_cells.items() if {1, 2, 3, 4} <= set(v)}
+
         def next_header(values, n):
             nonlocal header, first_idx, where
+            quarter_cells.clear()
             new, first, twice = _next_block(values, header, first_idx)
             if twice:
                 errors.append(f"{label}, ligne {n} : colonnes en double ({', '.join(twice)}) dans l'en-tête de ce bloc : non lu.")
@@ -1543,6 +1551,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 errors.append(f"{label}, ligne {n} : buts/tirs en {_SITUATION_NAMES[over[0]]} supérieurs "
                               'au total de la joueuse — ligne ignorée.')
                 continue
+            for stat, columns in quarter_cells.items():
+                cells = [values[i].strip() for i in columns.values() if i < len(values) and not _empty_cell(values[i])]
+                if stat in row and cells and all(c.isdecimal() for c in cells) and sum(map(int, cells)) != row[stat]:
+                    warnings.append(f"{label}, ligne {n} : {cap_ref(row['joueur'])} : {LABELS[stat].lower()} {row[stat]} au total, mais "
+                                    f"{sum(map(int, cells))} en additionnant les quarts : total écrit gardé, à vérifier")
             file_read.setdefault(team, []).append(dict(row))
             key = (team, row['joueur'])
             if row['nom'] and row['joueur'] == row['nom'] and not any(c.isdecimal() for c in row['joueur']):

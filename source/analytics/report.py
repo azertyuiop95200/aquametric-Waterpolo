@@ -1201,6 +1201,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                     f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
                     f'{goals_table(S, meta.get("video_link"), meta.get("video_parts"))}</section>')
+    elif meta.get('score_feuille'):  # P2-972 : le score est dans l'en-tête : ne pas écrire ici qu'il est « non mesuré »
+        secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Score final {E(S["noms"]["A"])} {E(meta["score_feuille"])} '
+                    f'{E(S["noms"]["B"])}, d\'après la feuille importée. Déroulé du score (temps en tête, séries, égalisations) non mesuré : la feuille ne donne '
+                    'pas l\'instant de chaque but. Importer un journal des buts avec le quart et le chrono, ou coder les buts, pour l\'obtenir.</p></section>')
+    elif meta.get('buts_feuille'):  # P2-972 : feuille de totaux d'une seule équipe : ses buts SONT importés, seul le score manque
+        secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">{E(meta["buts_feuille"])}</p></section>')
     else:
         secs.append('<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Aucun tir codé dans ce '
                     'match : buts et score non mesurés (« – », pas 0 – 0). Importer aussi la feuille des tirs / buts, ou coder '

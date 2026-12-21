@@ -118,3 +118,34 @@ def in_journal(text, label, aliases=None, time_kind=None):
         if i >= head and any(c.strip() for c in row):
             table[i] = row + [''] * (width - len(row)) + (['bonnet', 'nom'] if i == head else [cap, name])
     return journal_layout._csv(table, delimiter)
+
+
+_STAT_WORD = {'stat', 'stats', 'statistique', 'statistiques', 'action', 'actions', 'indicateur', 'joueuses', 'joueurs'}
+_NOT_A_PLAYER = re.compile(r'\b(?:nous|eux|elles|nos|adversaires?|adv|domicile|exterieur|visiteu\w*|locaux|locales?|home|away|us|them|opponents?|equipe|team|total|totaux|ecart|diff\w*|'
+                           r'moy\w*|average|ratio|remarques?|notes?|commentaires?|saison|season|match|quart|periode|mi temps|ot|prolongations?)\b')
+
+
+def names_in_columns(text, aliases=None):
+    """P2-971 : « Statistique ; Ana ; Léa ; Zoé » puis « Buts ; 3 ; 1 ; 0 » : une colonne par joueuse désignée par son PRÉNOM (avec des bonnets, déjà lu) ->
+    la 1re case devient « Nom ». None au moindre doute : moins de trois noms, un nom d'équipe, un quart, un total, un chiffre."""
+    from analytics.app_bridge import _norm_name, _period_label, short_team_name
+    from analytics.box_score import GOALS_SHOTS, STATS, TOTAL_LABELS, _column, _norm
+    table, delimiter = _table(text)
+    known = set(STATS) - {'minutes'}
+    heads = [i for i, row in enumerate(table or []) if _norm(row[0]) in _STAT_WORD and len([c for c in row[1:] if c]) >= 3]
+    if not heads or heads[0] > 5:
+        return None
+    for i, end in zip(heads, heads[1:] + [len(table)]):  # un bloc par équipe
+        row = table[i]
+        names = [c for c in row[1:] if c and _norm(c) not in TOTAL_LABELS]
+        body = [r for r in table[i + 1:end] if len([c for c in r if c]) > 1]
+        if len(names) < 3 or len({_norm_name(n) for n in names}) < len(names) or len(body) < 2 or sum(_column(r[0]) in known for r in body) < max(2, len(body) / 2):
+            return None
+        for n in names:
+            key = _norm_name(n)
+            if not re.fullmatch(r"[^\W\d_][^\d_%/]*", n) or _column(n) in {*STATS, GOALS_SHOTS} or _NOT_A_PLAYER.search(key) or str(_period_label(n) or '').isdigit() \
+                    or key in (aliases or {}) or short_team_name(n, aliases or {}):
+                return None
+    out = io.StringIO()
+    csv.writer(out, delimiter=delimiter, lineterminator='\n').writerows([['Nom'] + r[1:] if i in heads else r for i, r in enumerate(table)])
+    return out.getvalue()

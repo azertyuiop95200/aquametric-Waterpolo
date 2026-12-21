@@ -68,6 +68,7 @@ def _clocked(label, text, counters, aliases=None, loose=(), said=None):
     """Texte avec une colonne « chrono » provisoire (et « periode » si rien ne la donne) -> (texte, quart connu), ou None si ce n'est pas un
     journal sans temps."""
     from analytics import journal_layout
+    from analytics import quarter_columns
     from analytics.app_bridge import (AMBIGUOUS_TIME_HEADERS, ASSIST_TYPES, ISSUE_SYNONYMS, TYPE_SYNONYMS, _canon_header, _header_map,
                                       _period_number_label, _two_team_columns, _type_with_issue, _vocab, period_from_name, sniff_delimiter, type_from_name)
     from analytics.box_score import STATS
@@ -90,7 +91,7 @@ def _clocked(label, text, counters, aliases=None, loose=(), said=None):
         if 'type' in found.values():
             head, kinds = i, {j: found.get(c, '') for j, c in enumerate(row) if c}
             break
-    if head is None and type_from_name(label):  # P1-959 : « buts.csv », onglet « Exclusions » (un fichier par action), sans colonne action ni temps
+    if head is None and type_from_name(label) and not quarter_columns.unnamed_quarters(text):  # P1-959 : « buts.csv », onglet « Exclusions » (un fichier par action), sans colonne action ni temps
         for i, row in enumerate(table[:12]):
             names = [c for c in row if c]
             found = _header_map(names) if len(names) >= 2 and len(set(names)) == len(names) else {}
