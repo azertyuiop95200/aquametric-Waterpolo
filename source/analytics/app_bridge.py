@@ -2586,6 +2586,10 @@ WEAK_HEADERS = ('nature', 'nature_de_l_action', 'libelle', 'libelle_action', 'co
 RECEIVER_HEADERS = {'receveuse', 'receveur', 'receptrice', 'recepteur', 'receiver', 'pass_receiver', 'pass_recipient',
                     'recipient', 'receveuse_passe', 'receveur_passe'}
 HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
+# P1-964 : joueuse ADVERSE qui a provoqué l'exclusion, le penalty ou la faute de la ligne (« Provoquée par », « Drawn by ») : avant, « colonne non lue ».
+DRAWN_BY_HEADERS = {'provoquee_par', 'provoque_par', 'provoque_e_par', 'obtenue_par', 'obtenu_par', 'subie_par', 'subi_par', 'exclusion_provoquee_par',
+                    'exclusion_obtenue_par', 'faute_provoquee_par', 'penalty_provoque_par', 'drawn_by', 'earned_by', 'won_by', 'exclusion_drawn_by',
+                    'foul_drawn_by', 'kickout_drawn_by', 'ejection_drawn_by'}
 # P2-237 : nom de la passeuse décisive (« Assist name ») : seule colonne passeuse -> elle l'identifie (« 4 Durand »).
 ASSIST_NAME_HEADERS = ('assist_name', 'assisted_by_name', 'nom_passeuse', 'nom_passeur', 'passeuse_nom', 'passeur_nom',
                        'assist_player', 'assist_player_name')
@@ -3505,6 +3509,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     # P2-228 : colonne passeuse (joueur2 des tirs) ET colonne receveuse : la receveuse complète les lignes « passe ».
     receiver_extra = None if receiver_only or 'joueur2' not in mains else next(
         (raw for raw, key in header.items() if key in RECEIVER_HEADERS), None)
+    drawn_by = next((raw for raw, key in header.items() if key in DRAWN_BY_HEADERS), None)  # P1-964
     twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
              if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
              and key not in WEAK_HEADERS
@@ -3571,7 +3576,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             (rec.get(raw) or '').strip() and not outcome_flag_reads(rec.get(type_raw) or '', raw) for rec in records)}
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
                        and (raw not in flag_raws or raw in unread_penalty)
-                       and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
+                       and (raw not in outcome_raws or raw in unread_outcome) and raw not in (receiver_extra, drawn_by)
                        and raw not in min_sec_raws and raw not in status_raws and key not in SUBTYPE_HEADERS and raw != j2_name_raw)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
@@ -3664,6 +3669,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean = {c: row.get(c, '') for c in COLS}
         if receiver_only and clean['joueur2'] and _vocab(clean['type'], TYPE_SYNONYMS) != 'passe':
             clean['joueur2'] = ''  # P2-228 : receveuse hors ligne « passe » : jamais prise pour une passeuse décisive
+        if drawn_by and not clean['joueur2'] and _vocab(clean['type'], TYPE_SYNONYMS) in ('exclusion', 'penalty_concede', 'faute'):
+            extra = (r.get(drawn_by) or '').strip()
+            if extra and _assist_flag(extra, False) is None:  # « oui » / « non » ne désignent personne
+                clean['joueur2'] = extra
         if receiver_extra and _vocab(clean['type'], TYPE_SYNONYMS) == 'passe':
             extra = (r.get(receiver_extra) or '').strip()
             flag = _assist_flag(extra, rx_digit_flags) if rx_flagged and extra else None
