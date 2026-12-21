@@ -225,6 +225,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-904 UNE COLONNE PAR ÉQUIPE** (passage 435, entrées 1/2) Feuille de marque officielle (« Temps ; Blancs ; Bleus ; Action », bonnet sous son équipe) et tableau de
   club (« Nous ; Adversaire », « But 5 » dans la colonne) : fichier entier refusé. Lus (`app_bridge._two_team_columns`) ; blancs / bleus seulement avec la couleur de
   bonnet déclarée ; deux bonnets pour une action = ligne refusée ; colonnes de score courant jamais prises pour des bonnets. `tests/test_two_team_columns_p1_904.py`.
+- [x] **P0-905 FEUILLE DE TOTAUX EXCEL AVEC UN TITRE : REFUSÉE** (passage 435, entrées 1/2) « Granville - Cherbourg, 20/12 » en 1re ligne, puis l'en-tête : le titre
+  (une case) était pris pour l'en-tête et TOUTES les colonnes sauf la première disparaissaient (.xlsx, .xls, .ods, HTML) ; le même tableau en CSV était lu.
+  `xlsx_import._header_row` reconnaît les feuilles de totaux et les journaux sans période, et aucune colonne n'est plus jamais retirée. Aussi en CSV : titre
+  au-dessus d'un journal « QT1.csv » sans colonne période ; feuille unique nommée « QT1 » = période 1. `tests/test_excel_title_row_p0_905.py`.
 - [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
   aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
   « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».

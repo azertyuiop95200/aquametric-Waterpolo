@@ -354,6 +354,9 @@ def _table_to_csv(table, overflow, time_kind=None) -> str:
         raise ValueError(f"en-têtes au-delà de la colonne {MAX_COLS} : non lus — garder les colonnes utiles "
                          f"parmi les {MAX_COLS} premières (ou exporter en CSV)")
     headers = [h.strip().lower() for h, *_ in table[hidx]]
+    # P0-905 : en-tête non reconnu ou plus court que les données (cases fusionnées) : aucune colonne n'est retirée.
+    width = max((i + 1 for cells in table[hidx:] for i, (text, *_) in enumerate(cells) if str(text).strip()), default=0)
+    headers += [''] * (width - len(headers))
     from analytics.app_bridge import _header_map
     mapping = _header_map(headers, time_kind)  # P2-357 : colonne « Time » déclarée -> case heure convertie
     keys = [mapping.get(h, h) for h in headers]  # « Clock », « Time code »… reconnus pour la conversion d'heure
@@ -395,6 +398,19 @@ def _header_row(table, time_kind=None) -> int:
         if '_ecoule' in found:
             found.add('chrono')
         if set(REQUIRED_COLUMNS) <= found:
+            return i
+    # P0-905 : feuille de TOTAUX, ou journal sans colonne période / équipe (données par le nom du fichier), sous une ligne de titre :
+    # avant, la ligne de titre (une seule case) était prise pour l'en-tête et toutes les autres colonnes disparaissaient.
+    from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, _canon_header
+    from analytics.box_score import _column, _is_box_header
+    for i, cells in enumerate(table[:10]):
+        names = [h.strip() for h, *_ in cells]
+        filled = [n for n in names if n]
+        if len(filled) < 2:
+            continue
+        found = set(_header_map([n.lower() for n in filled], time_kind).values())
+        timed = bool({'chrono', '_ecoule'} & found or {_canon_header(n) for n in filled} & AMBIGUOUS_TIME_HEADERS)
+        if _is_box_header({_column(n) for n in filled}) or (timed and ('type' in found or len(filled) >= 3)):
             return i
     return 0
 

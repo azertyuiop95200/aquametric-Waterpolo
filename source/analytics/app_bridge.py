@@ -2781,6 +2781,7 @@ def _header_line(text, time_kind=None):
     date, lieu…) : première des 10 premières lignes qui contient les colonnes obligatoires ; 0 sinon
     (l'erreur « colonnes obligatoires absentes » reste alors celle de la 1re ligne) (P2-49)."""
     lines = text.splitlines(keepends=True)
+    partial = 0  # P0-905 : titre au-dessus d'un journal dont la période / l'équipe est donnée par le nom du fichier (« QT1.csv »)
     for i, line in enumerate(lines[:MAX_PREAMBLE_LINES]):
         try:
             cells = next(csv.reader([line], delimiter=sniff_delimiter(line)), [])
@@ -2794,7 +2795,15 @@ def _header_line(text, time_kind=None):
             found.add('chrono')
         if set(REQUIRED_COLUMNS) <= found:
             return i
-    return 0
+        if not partial and i and 'type' in found and ('chrono' in found or set(line_map) and {
+                _canon_header(c) for c in cells if c} & AMBIGUOUS_TIME_HEADERS):
+            partial = i
+    first = lines[0] if lines else ''
+    try:
+        cells = [c for c in next(csv.reader([first], delimiter=sniff_delimiter(first)), []) if c.strip()]
+    except csv.Error:
+        return 0
+    return partial if len(cells) < 3 else 0  # 1re ligne à trois colonnes ou plus : un en-tête, pas un titre
 
 
 # P2-401 : marques de COPIE ajoutées par le système, le navigateur ou le drive à un nom de fichier (« Q2 (1).csv » —
@@ -5260,6 +5269,8 @@ def workbook_parts(label, raw, time_kind=None, hidden=None):
     if not events:
         raise ValueError('aucune feuille d\'événements (seulement des feuilles de totaux)')
     if len(sheets) == 1:
+        if period_from_name(events[0][0]) and not period_from_name(label):  # P0-905 : seule feuille nommée « QT1 »
+            return [(f'{label} › {events[0][0]}'[:120], events[0][1])]
         return [(label, events[0][1])]
     return [(f'{label} › {n}'[:120], t) for n, t in events]
 
