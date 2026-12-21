@@ -281,6 +281,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-954 FORMULES EXCEL SANS RÉSULTAT ENREGISTRÉ** (passage 439) lues comme vides sans un mot : le nombre et les cases sont dits. `xlsx_import.formulas_without_value`.
 - [x] **P0-956 BUT DÉCRIT EN TOUTES LETTRES PERDU** (passage 439, entrées 1/2) « But 6m », « But poste 2 », « But pivot », « But lucarne », « Tir 6m arrêté » : « type inconnu », donc but
   absent du score. Lus si TOUS les mots sont connus (situation, zone, sinon note) ; sinon refus qui dit que le but n'est pas compté. `analytics/shot_words.py`.
+- [x] **P0-958 BLOC « GARDIENNES » LU AVEC LES COLONNES DES JOUEUSES DE CHAMP** (passage 439, entrées 1/2) Feuille par joueuse dont un bloc suivant a d'autres colonnes (« Arrêts ;
+  Buts encaissés », ou « Tirs ; Buts » dans l'autre ordre) : les arrêts devenaient des BUTS et les buts encaissés des TIRS, sans un mot (existait depuis le début). Chaque
+  en-tête de bloc est relu ; gardienne présente dans deux blocs : colonnes réunies. `box_score._next_block`.
+- [x] **P1-955** Onglet ou fichier d'UNE joueuse avec « Q1 ; Q2 ; Q3 ; Q4 ; Total » : refusé. Lu ; total différent de la somme des quatre quarts : non lu. `player_file.as_box`.
+- [x] **P1-959** Un onglet ou un fichier par action (« Buts », « Exclusions ») SANS temps : refusé alors que le même avec chrono était lu. `untimed_journal._clocked`.
+- [x] **P1-960** Deux journaux côte à côte, un par équipe : refusés. `journal_layout.side_by_side` (les deux titres doivent nommer les deux équipes).
+- [x] **P1-961** Deux tableaux sans titre l'un sous l'autre et une seule équipe déclarée : toutes les joueuses à cette équipe, sans un mot. Dit.
+- [x] **P2-962** « Buts Q1 »… additionnées dans « Buts » n'étaient pas moins listées « colonnes non lues ». Corrigé.
 - [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
   Cherbourg » : titre non reconnu, donc ses joueuses et ses buts allaient à la PREMIÈRE équipe, sans un mot. Ces titres sont lus ; un titre vraiment inconnu fait refuser son bloc avec
   la raison. `box_score._title_words_team`. Tests P0-918 à P1-921 : `tests/test_teams_and_files_p0_918.py`.

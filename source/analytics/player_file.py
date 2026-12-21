@@ -60,7 +60,7 @@ def _stats_columns(table):
 def as_box(label, text, aliases=None):
     """Feuille de totaux d'UNE joueuse (son nom est celui du fichier) -> même feuille avec ses colonnes bonnet et nom ; None sinon."""
     from analytics import box_score
-    from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, HEADER_SYNONYMS, _canon_header
+    from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, HEADER_SYNONYMS, TEAM_TOTALS_FIRST_HEADERS, _canon_header, _period_number_label
     cap, name = player_in_name(label, aliases)
     if not cap:
         return None
@@ -73,9 +73,23 @@ def as_box(label, text, aliases=None):
     heads = [HEADER_SYNONYMS.get(_canon_header(c), _canon_header(c)) for c in rows[0] if c]
     if {'chrono', '_ecoule', 'type', 'video_s'} & set(heads) or set(heads) & AMBIGUOUS_TIME_HEADERS:
         return None  # journal d'actions
-    if not rows[0][0]:
-        rows[0][0] = 'Quart'  # tableau tourné « ; Q1 ; Q2 ; Q3 ; Q4 »
     body = [r for r in rows[1:] if any(r)]
+    quarters = [r for r in body if _period_number_label(r[0])]
+    if not rows[0][0] or quarters and _canon_header(rows[0][0]) in TEAM_TOTALS_FIRST_HEADERS:
+        rows[0][0] = 'Quart'  # tableau tourné « ; Q1 ; Q2 ; Q3 ; Q4 » ou « Statistique ; Q1 ; Q2 ; Q3 ; Q4 »
+        heads[0:1] = ['periode']
+    if quarters and len(body) == len(quarters) + 1 and _canon_header(body[-1][0]) in ('total', 'totaux', 'match'):
+        # P1-955 : colonne « Total » à côté des quarts : jamais additionnée avec eux ; différente de leur somme, rien n'est lu
+        for j in range(1, len(rows[0])):
+            cells = [r[j] if j < len(r) else '' for r in quarters]
+            total = body[-1][j] if j < len(body[-1]) else ''
+            if total and all(c.isdecimal() for c in [total, *cells]) and (
+                    int(total) != sum(map(int, cells)) if len(quarters) >= 4 else int(total) < sum(map(int, cells))):
+                return None
+        if len(quarters) >= 4:
+            body = quarters
+        else:  # un quart manque : le total écrit est la seule valeur du match
+            rows[0][0], body, heads = 'Remarque', [['', *body[-1][1:]]], ['remarque']
     if len(body) > 1 and 'periode' not in heads + [_canon_header(rows[0][0]).replace('quart', 'periode')]:
         return None  # plusieurs lignes sans dire lesquelles : matchs ? quarts ?
     out = io.StringIO()

@@ -65,7 +65,7 @@ def _tables(rows):
 
 def read(label, text, aliases=None, file_team=None):
     """{(équipe, bonnet): nom} et [points à dire] ; ``None`` si la feuille n'est pas un effectif."""
-    from analytics.app_bridge import _file_stem, join_first_last, sniff_delimiter, team_from_name
+    from analytics.app_bridge import _file_stem, join_first_last, sniff_delimiter, team_from_name, type_from_name
     from analytics.box_score import _label_team, _name_team, is_box_score
     text = (text or '').lstrip('\ufeff')
     plain = [re.sub(r'^\s*#?(\d{1,2})\s*(?:[.):\-–]\s*|\s)(?=[^\W\d])', r'\1;', ln) if not re.search(r'[;,\t|\d].*[;,\t|\d]', ln[2:]) else ln
@@ -73,7 +73,7 @@ def read(label, text, aliases=None, file_team=None):
     if sum(bool(ln.strip()) for ln in plain) > 1 and not re.search(r'[;,\t|]', text):  # note de téléphone : « 5 Ana Martin »
         text = '\n'.join(plain)
     line = next((ln for ln in text.splitlines() if len(ln.split(sniff_delimiter(ln))) > 1), '')
-    if not line or is_box_score(text):
+    if not line or is_box_score(text) or type_from_name(label):  # « buts.csv » (bonnet, nom) : la liste des buteuses, pas un effectif
         return None
     try:
         table = list(csv.reader(io.StringIO(text), delimiter=sniff_delimiter(line)))
@@ -81,6 +81,7 @@ def read(label, text, aliases=None, file_team=None):
         return None
     sheet_team = team_from_name(label, aliases) or _name_team(label, aliases) or _team(_file_stem(label), aliases)
     names, clash, no_team, blocks, seen_header = {}, set(), 0, [], False
+    listed = set()
     titles = {}  # colonne -> équipe du dernier titre
     for row in table:
         cells = [c.strip() for c in row]
@@ -121,6 +122,9 @@ def read(label, text, aliases=None, file_team=None):
                     team = _label_team(cell('equipe'), aliases) if 'equipe' in role else title or (sheet_team or file_team if len(blocks) == 1 else None)
                     entries.append((team, cap, name))
         for team, cap, name in entries:
+            if (team, cap, name) in listed:
+                return None  # la même joueuse deux fois : une liste d'actions (buteuses…), pas un effectif
+            listed.add((team, cap, name))
             if team not in ('A', 'B'):
                 no_team += 1
             elif names.setdefault((team, cap), name) != name:

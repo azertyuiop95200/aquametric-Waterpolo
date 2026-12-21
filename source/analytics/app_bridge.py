@@ -3445,6 +3445,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     several = journal_layout.several_matches(table, head, kinds) if head is not None else ''
     if several:
         raise ValueError(several)
+    if refs is None:
+        text = journal_layout.side_by_side(text, aliases)  # P1-960
     text = _two_team_columns(text, aliases)
     if refs is None:  # mises en page de tableur ; jamais un export XML / JSON (sa période vide a sa propre explication)
         text = journal_layout.normalize(journal_layout.split_period_clock(text), bool(default_period), time_kind)
