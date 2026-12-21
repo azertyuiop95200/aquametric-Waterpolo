@@ -347,6 +347,51 @@ def _drop_spikes_across_parts(observations: list[dict], candidates: list[dict]) 
                              get=lambda c: (c.get("evidence") or {}, str(c.get("summary") or "")), put=put)
 
 
+def _drop_disproved_goals_across_parts(observations: list[dict], candidates: list[dict]) -> list[dict]:
+    """P1-1011 : score trop haut relu QUELQUES fois de suite près de la fin d'une vidéo (« 1-2 » lu « 2-2 » sur 3 images),
+    puis démenti : dans une vidéo unique, la règle P0-867 (``_drop_disproved_highs`` : démenti 4 fois, deux fois plus
+    souvent, pendant 60 s) l'écarte ; mais la fin de la vidéo coupait le démenti, la partie comptait un but, et la
+    partie suivante comptait le VRAI but : le même « 1-2 → 2-2 » compté deux fois (5 matchs sur 100 en plusieurs vidéos).
+    Même règle sur la chronologie du match reconstituée ; le but est retiré SEULEMENT si le même changement de score est
+    proposé plus tard (sinon rien ne change), et la trace est gardée dans celui-ci."""
+    from services.autonomous_engine import _drop_disproved_highs, _drop_scattered_highs, _sec, _valid_score_rows
+
+    rows = _valid_score_rows([r for r in observations if isinstance(r, dict)])
+    kept = {id(r) for r in _drop_scattered_highs(_drop_disproved_highs(rows))}
+    dropped = {round(float(r.get("second", 0) or 0), 3) for r in rows if id(r) not in kept}
+    if not dropped:
+        return candidates
+    out, gone = list(candidates), set()
+    for i, cand in enumerate(out):
+        ev = (cand.get("evidence") or {}) if isinstance(cand, dict) else {}
+        if (not str(cand.get("event_type") or "").startswith("goal_candidate_") or ev.get("across_parts")
+                or ev.get("bracket_end_second") is None):
+            continue
+        side, before, after = ev.get("side"), ev.get("before") or (), ev.get("after") or ()
+        if side not in ("home", "away") or len(before) != 2 or len(after) != 2:
+            continue
+        k = 0 if side == "home" else 1
+        end = round(float(ev["bracket_end_second"]), 3)
+        if end not in dropped or after[1 - k] != before[1 - k]:
+            continue
+        for j in range(i + 1, len(out)):
+            ev2 = (out[j].get("evidence") or {}) if isinstance(out[j], dict) else {}
+            b2, a2 = ev2.get("before") or (), ev2.get("after") or ()
+            if (j in gone or not str(out[j].get("event_type") or "").startswith(("goal_candidate_", "score_change_window_"))
+                    or ev2.get("side") != side or len(b2) != 2 or len(a2) != 2 or (b2[k], a2[k]) != (before[k], after[k])):
+                continue
+            start = float(ev2.get("bracket_start_second") or out[j].get("second") or 0)
+            low = sum(1 for r in rows if end < float(r.get("second", 0) or 0) <= start
+                      and int(r["home_score" if k == 0 else "away_score"]) == int(before[k]))
+            out[j] = dict(out[j], evidence=dict(ev2, earlier_disproved_reading={"second": end, "disproved_by": low}),
+                          summary=str(out[j].get("summary") or "") + (
+                              f" Le même score lu plus tôt, à {_sec(end)} (fin de la vidéo {cand.get('partie')}), démenti "
+                              f"ensuite {low} fois par le tableau, a été écarté : un seul but."))
+            gone.add(i)
+            break
+    return [c for n, c in enumerate(out) if n not in gone]
+
+
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 
@@ -426,6 +471,7 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     for key in ("periods", "observations", "candidates"):
         automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
     automatic["candidates"] = _drop_spikes_across_parts(automatic["observations"], automatic["candidates"])
+    automatic["candidates"] = _drop_disproved_goals_across_parts(automatic["observations"], automatic["candidates"])
     automatic["summary"] = {
         "capture_parts": [{"part": int(c["part"]), "offset_s": float(c.get("offset_s") or 0),
                            "summary": (c.get("automatic") or {}).get("summary") or {}} for c in auto_parts],

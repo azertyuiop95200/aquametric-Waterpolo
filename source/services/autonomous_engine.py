@@ -473,8 +473,44 @@ def without_period_spikes(observations: list[dict]) -> list[dict]:
         # Chaque voisin relu au moins deux fois : une lecture isolée ne départage pas une autre lecture isolée.
         if len(spike) == 1 and len(before) >= 2 and len(after) >= 2 and a <= b and not a <= p <= b:
             spike[0]["period_rejected"], spike[0]["period"] = p, None
+    # P1-1010 : plusieurs lectures isolées proches, séparées par une seule bonne lecture (« Q1 ×9, Q4, Q1, Q3, Q1 ×9 ») :
+    # aucune n'avait deux voisins relus deux fois, toutes restaient ; « Q1 → Q3 » était pris pour une période Q2 absente
+    # et le but marqué à ce moment n'était PAS compté (« buts non filmés »). Chaque lecture isolée est comparée aux
+    # périodes relues au moins deux fois de part et d'autre, à moins de 60 s, avec seulement des lectures isolées entre.
+    solid = [i for i, run in enumerate(runs) if len(run) >= 2]
+    for left, right in zip(solid, solid[1:]):
+        a, b = values[left], values[right]
+        gap = float(runs[right][0].get("second", 0) or 0) - float(runs[left][-1].get("second", 0) or 0)
+        if right - left < 3 or a > b or gap > 60:
+            continue
+        for k in range(left + 1, right):
+            if runs[k][0].get("period") is not None and not a <= values[k] <= b:
+                runs[k][0]["period_rejected"], runs[k][0]["period"] = values[k], None
+    # Début et fin de vidéo (une partie d'un match en plusieurs vidéos commence souvent au changement de période :
+    # « Q1, Q3, Q2 ×n ») : seulement une lecture isolée qui ferait revenir la période en arrière, à moins de 60 s.
+    if solid:
+        first, last = solid[0], solid[-1]
+        for k in range(first):
+            late = float(runs[first][0].get("second", 0) or 0) - float(runs[k][0].get("second", 0) or 0)
+            if values[k] > values[first] and late <= 60:
+                runs[k][0]["period_rejected"], runs[k][0]["period"] = values[k], None
+        for k in range(last + 1, len(runs)):
+            late = float(runs[k][0].get("second", 0) or 0) - float(runs[last][-1].get("second", 0) or 0)
+            if len(runs[k]) == 1 and values[k] < values[last] and late <= 60:
+                runs[k][0]["period_rejected"], runs[k][0]["period"] = values[k], None
     # P1-869 : même erreur relue plusieurs fois de suite (relecture serrée : une image toutes les 4 s). Écartée si elle dure
     # au plus 60 s et si chaque voisin est lu au moins deux fois plus. Au début et à la fin : seulement un retour en arrière.
+    # P1-1010 : suites recalculées sans les lectures isolées déjà écartées (sinon « Q3 ×9, Q1, Q1, Q3 ×3, Q2, Q3 ×9 » :
+    # le voisin coupé en deux par le Q2 isolé semblait trop court, et « Q1 → Q3 » faisait encore perdre un but).
+    runs = []
+    for row in read:
+        if row.get("period") is None:
+            continue
+        if runs and int(runs[-1][0]["period"]) == int(row["period"]):
+            runs[-1].append(row)
+        else:
+            runs.append([row])
+    values = [int(run[0]["period"]) for run in runs]
     for i, run in enumerate(runs):
         p, count = values[i], len(run)
         if run[0].get("period") is None or float(run[-1].get("second", 0) or 0) - float(run[0].get("second", 0) or 0) > 60:
