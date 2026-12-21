@@ -2954,7 +2954,7 @@ def _repeated_headers(records, fieldnames, first_line):
     Renvoie (lignes, refus) : la ligne d'en-tête répétée devient une ligne vide (numéros de ligne inchangés) ; un bloc
     dont l'en-tête a les mêmes colonnes dans un autre ordre est remis dans l'ordre du premier en-tête ; un bloc dont
     les colonnes diffèrent est refusé ligne par ligne avec la raison (``refus`` : index -> motif), jamais réaligné au
-    hasard. ``first_line`` : numéro (1-based) de la ligne de la première donnée, pour citer l'en-tête répété.
+    hasard. ``first_line`` : numéro (1-based) dans le fichier de chaque ligne de ``records``, pour citer l'en-tête répété.
     """
     names = [f for f in (fieldnames or []) if f]
     canon = [_canon_header(f) for f in names]
@@ -2972,7 +2972,7 @@ def _repeated_headers(records, fieldnames, first_line):
             elif len(filled) == len(names):
                 order, blocked = {j: names[canon.index(c)] for j, c in filled}, None
             else:
-                order, blocked = None, i + first_line
+                order, blocked = None, first_line[i]
             out.append({f: '' for f in rec})
             continue
         if order is not None:
@@ -3198,7 +3198,32 @@ def _assist_flag(value, digits=False):
     return _as_bool(text)
 
 
-_TWO_CAPS = re.compile(r'\s*#?\d{1,2}\s*(?:[,/&+;|]|-|\bet\b|\band\b|\by\b)\s*#?\d{1,2}\s*', re.I)
+_TWO_CAPS = re.compile(r'\s*#?\d{1,2}\s*(?:[,/&+;|]|-|\bet\b|\band\b|\by\b)\s*#?\d{1,2}\s*'
+                       # P1-913 : « 5 (7) », « 7 -> 5 » (buteuse et passeuse ? dans quel ordre ?) : avant, une joueuse « 5 (7) » inventée
+                       r'|\s*#?\d{1,2}\s*\(\s*#?\d{1,2}\s*\)\s*|\s*#?\d{1,2}\s*(?:[-=]?>|<[-=]?|[→←])\s*#?\d{1,2}\s*', re.I)
+# P1-913 : passeuse écrite dans la case de l'action (« But (passe 7) », « But, passe décisive n°7 », « Goal (assist #7) »).
+_ASSIST_IN_CELL = re.compile(r"^(.*?[^\W\d_].*?)[\s,;:(\[+/–—-]+(?:sur\s+|avec\s+)?(?:une\s+)?(?:pd|p\.\s?d\.|passe(?:\s+d[ée]c(?:\.|isive)?)?|"
+                             r"passeu(?:se|r)|assist(?:ed|ance)?)\s*(?:de\s+la|du|de|d['’]|par|by|from|:|=)?\s*"
+                             r"(?:bonnet\s*)?(?:n\s*[°ºo]?\s*|#\s*)?(\d{1,2})\s*[)\]]?$", re.I)
+
+
+def _assist_in_cell(clean):
+    """P1-913 : avant, « type inconnu » : le BUT était rejeté. Lu seulement si le reste de la case est un but ; la passeuse d'une autre
+    colonne prime (même bonnet) ou, si elle diffère, la ligne reste refusée."""
+    for key in ('type', 'issue'):
+        m = _ASSIST_IN_CELL.match(clean[key] or '')
+        if not m:
+            continue
+        head = m.group(1).strip()
+        if _vocab(re.split(r'[\s,;:(]', head)[0], ISSUE_SYNONYMS) != 'but' or re.search(
+                r'encaiss|concéd|conced|refus|annul|contra\b|subi|against', head, re.I):
+            continue
+        cap = str(int(m.group(2)))
+        if clean['joueur2'] and clean['joueur2'] != cap or cap == clean['joueur']:  # passeuse = buteuse : incohérent
+            continue
+        clean[key], clean['joueur2'] = head, cap
+
+
 # P1-761 : deux joueuses NOMMÉES dans une case (« Dupont / Martin », « Dupont & Martin », « Dupont et Martin »). La
 # virgule n'en fait pas partie (« Dupont, M. » = nom, initiale) ni « y » (double nom espagnol « García y López »).
 _NAME_SPLIT = re.compile(r'\s*[/&+|;]\s*|\s+(?:et|and)\s+', re.I)
@@ -3324,7 +3349,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     A / B écrites dans la colonne equipe sont inversées (un nom d'équipe, Home / Away ou l'équipe du nom de fichier
     désignent déjà la bonne équipe), ainsi que la colonne de score « x-y » ; une entrée est ajoutée par ligne inversée.
     """
+    from analytics import journal_layout
     text = _two_team_columns(text.lstrip('﻿'), aliases)
+    if refs is None:  # mises en page de tableur ; jamais un export XML / JSON (sa période vide a sa propre explication)
+        text = journal_layout.normalize(text, bool(default_period), time_kind)
     skip = _header_line(text, time_kind)
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
@@ -3338,7 +3366,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     if keeper_first_last:  # P2-476 : prénom de la gardienne réuni à son nom (colonne nom gardée, prénom retiré)
         fieldnames = [f for f in fieldnames if f != keeper_first_last[0]]
         header = _header_map(fieldnames, time_kind)
-    records, refused_rows = _repeated_headers(list(reader), reader.fieldnames, skip + 2)
+    records, line_numbers = [], []
+    for rec in reader:  # les lignes entièrement vides sont sautées par le lecteur CSV : n° de ligne du fichier gardé
+        records.append(rec)
+        line_numbers.append(skip + reader.line_num)
+    records, refused_rows = _repeated_headers(records, reader.fieldnames, line_numbers)
     from analytics.csv_safe import is_missing_cell, unsafe_cell  # P1-617 : CSV exporté (formules neutralisées) réimporté à l'identique
     records = [{k: unsafe_cell(v) for k, v in rec.items()} if isinstance(rec, dict) else rec for rec in records]
     # P1-821 : cases « donnée absente » d'un export pandas / R / Excel (« nan », « NA », « #N/A »…) : avant, joueuse « nan »
@@ -3504,7 +3536,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     free_last = bool(fieldnames) and header.get(fieldnames[-1], fieldnames[-1]) not in read_cols
     out = []
     for i, r in enumerate(records):
-        n = i + skip + 2
+        n = line_numbers[i]
         if refs and not skip and i < len(refs):
             n = f'{n} ({refs[i]})'
         row, doubled = {}, None
@@ -3700,6 +3732,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['equipe'], clean['type'] = _team_in_type(clean['type'], aliases)
         # P2-655 : lieu de la faute lu AVANT la situation entre parenthèses (« Exclusion (Centre) » = « Exclusion - Centre »,
         # lieu en note ; avant, « centre » / « contre-attaque » était posé comme situation de l'exclusion).
+        _assist_in_cell(clean)
         clean['type'] = _type_without_brackets(clean['type'])
         clean['type'], place = _exclusion_place(clean['type'])
         clean['type'], clean['situation'] = _type_situation(clean['type'], clean['situation'])

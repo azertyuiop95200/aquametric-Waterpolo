@@ -16,6 +16,7 @@ Heures Excel : une cellule au format heure contient une fraction de jour.
 from __future__ import annotations
 
 import csv
+import bisect
 import io
 import math
 import re
@@ -312,9 +313,11 @@ def xlsx_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]
 def _sheet_to_csv(sheet, shared, time_styles, time_kind=None) -> str:
     table: list[list[tuple[str, bool, bool]]] = []
     overflow: list[bool] = []  # P1-228 : la ligne a une cellule non vide au-delà de MAX_COLS
+    numbers: dict[int, int] = {}  # n° de ligne Excel -> indice dans ``table``
     for row in sheet.iterfind("m:sheetData/m:row", NS):
         if len(table) >= MAX_ROWS:
             raise ValueError(f"trop de lignes dans la feuille Excel (max {MAX_ROWS})")
+        numbers[_int_attr(row.get("r"), len(table) + 1)] = len(table)
         values: dict[int, tuple[str, bool, bool]] = {}
         idx = -1
         beyond = False
@@ -341,11 +344,24 @@ def _sheet_to_csv(sheet, shared, time_styles, time_kind=None) -> str:
         cells = [values.get(i, ("", False, False)) for i in range(width)]
         table.append(cells)
         overflow.append(beyond)
-    return _table_to_csv(table, overflow, time_kind)
+    merges, order = [], sorted(numbers)
+    for ref in sheet.iterfind("m:mergeCells/m:mergeCell", NS):
+        m = re.fullmatch(r"([A-Z]{1,3})(\d{1,7}):([A-Z]{1,3})(\d{1,7})", ref.get("ref") or "")
+        if m and int(m.group(2)) in numbers and int(m.group(4)) > int(m.group(2)):
+            last = order[bisect.bisect_right(order, int(m.group(4))) - 1]
+            merges.append((numbers[int(m.group(2))], numbers[last], _col_index(m.group(1))))
+    return _table_to_csv(table, overflow, time_kind, merges)
 
 
-def _table_to_csv(table, overflow, time_kind=None) -> str:
-    """Table [(texte, case heure, affichée h:mm)] -> CSV du codage (commun .xlsx / .ods, P2-335)."""
+# P0-911 : cases FUSIONNÉES verticalement (« Quart 1 » ou « Granville » sur 20 lignes) : la valeur n'est écrite que dans la première.
+MAX_MERGES = 2000
+_MERGED_COLUMNS = {"periode", "equipe", "chrono", "_ecoule", "video_s", "joueur", "nom"}
+
+
+def _table_to_csv(table, overflow, time_kind=None, merges=()) -> str:
+    """Table [(texte, case heure, affichée h:mm)] -> CSV du codage (commun .xlsx / .ods, P2-335). ``merges`` : fusions verticales
+    [(1re ligne, dernière ligne, colonne)] (indices de ``table``) ; la valeur est reprise sur les lignes couvertes, seulement sous
+    l'en-tête et pour les colonnes qui désignent l'action ou la joueuse (jamais une statistique, qui serait comptée deux fois)."""
     if not table:
         raise ValueError("feuille Excel vide")
     hidx = _header_row(table, time_kind)
@@ -362,6 +378,17 @@ def _table_to_csv(table, overflow, time_kind=None) -> str:
     keys = [mapping.get(h, h) for h in headers]  # « Clock », « Time code »… reconnus pour la conversion d'heure
     from analytics.box_score import _column as box_column
     keys = ["minutes" if box_column(h) == "minutes" and k == h else k for k, h in zip(keys, headers)]
+    for first, last, col in merges[:MAX_MERGES]:
+        if not hidx < first < len(table) or col >= len(headers) or col >= len(table[first]):
+            continue
+        if not {keys[col], box_column(headers[col])} & _MERGED_COLUMNS:
+            continue
+        for r in range(first + 1, min(last, len(table) - 1) + 1):
+            row = table[r]
+            if any(text for text, *_ in row):  # ligne vide : rien n'est créé
+                row.extend([("", False, False)] * (col + 1 - len(row)))
+                if not row[col][0]:
+                    row[col] = table[first][col]
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     for cells in table[:hidx]:  # lignes de titre gardées : sautées ensuite, numéros de ligne conservés (P2-49)
@@ -524,11 +551,11 @@ def ods_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]
     for n_sheet, sheet in enumerate(root.iterfind(".//office:spreadsheet/table:table", ODS), start=1):
         name = _ods_attr(sheet, "table", "name") or f"Feuille {n_sheet}"
         is_hidden = _ods_attr(sheet, "table", "style-name") in hidden_styles
-        table, overflow = [], []
+        table, overflow, merges = [], [], []
         pending_empty = 0  # lignes vides gardées seulement si une ligne non vide suit (numéros de ligne conservés)
         for row in sheet.iter(f"{{{ODS['table']}}}table-row"):
             values: dict[int, tuple[str, bool, bool]] = {}
-            col, beyond = 0, False
+            col, beyond, spans = 0, False, []
             for cell in row:
                 if cell.tag not in (f"{{{ODS['table']}}}table-cell", f"{{{ODS['table']}}}covered-table-cell"):
                     continue
@@ -540,6 +567,8 @@ def ods_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]
                             beyond = True
                             break
                         values[i] = content
+                    if _ods_repeat(cell, "number-rows-spanned") > 1:
+                        spans.append((_ods_repeat(cell, "number-rows-spanned"), col))
                 col += reps
             reps = _ods_repeat(row, "number-rows-repeated")
             if not values and not beyond:
@@ -551,6 +580,7 @@ def ods_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]
                 table.append([])
                 overflow.append(False)
             pending_empty = 0
+            merges.extend((len(table), len(table) + n - 1, c) for n, c in spans)
             width = max(values) + 1 if values else 0
             cells = [values.get(i, ("", False, False)) for i in range(width)]
             for _ in range(reps):
@@ -558,7 +588,7 @@ def ods_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]
                 overflow.append(beyond)
         if not table:
             continue
-        text = _table_to_csv(table, overflow, time_kind)
+        text = _table_to_csv(table, overflow, time_kind, merges)
         if is_hidden:
             if text.replace(",", "").strip():
                 masked.append(name)
@@ -677,7 +707,8 @@ def xls_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]]
             if not table:
                 continue
             try:
-                text = _table_to_csv(table, overflow, time_kind)
+                text = _table_to_csv(table, overflow, time_kind, [
+                    (r0, r1 - 1, c0) for r0, r1, c0, _c1 in getattr(sheet, "merged_cells", ()) if r1 - r0 > 1])
             except ValueError as exc:
                 if "vide" in str(exc):
                     continue
@@ -729,18 +760,29 @@ def html_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
     for n, tbl in enumerate(tables, start=1):
         caption = tbl.find("caption")
         name = (caption.get_text(" ", strip=True) if caption else "") or f"Tableau {n}"
-        table, overflow = [], []
+        table, overflow, merges = [], [], []
+        below: dict[int, int] = {}  # P0-911 : colonne -> lignes encore couvertes par un « rowspan » (sinon la ligne se décale)
         for tr in tbl.find_all("tr"):
             if len(table) >= MAX_ROWS:
                 raise ValueError(f"trop de lignes dans le tableau (max {MAX_ROWS})")
             values: dict[int, tuple[str, bool, bool]] = {}
             col, beyond = 0, False
+            covered, below = below, {c: n - 1 for c, n in below.items() if n > 1}
             for cell in tr.find_all(["td", "th"], recursive=False):
+                while col in covered:
+                    col += 1
                 text = re.sub(r"\s+", " ", cell.get_text(" ", strip=True)).strip()
                 try:
                     span = max(1, min(int(cell.get("colspan", 1)), MAX_COLS + 1))
                 except (TypeError, ValueError):
                     span = 1
+                try:
+                    rows = max(1, min(int(cell.get("rowspan", 1)), MAX_ROWS))
+                except (TypeError, ValueError):
+                    rows = 1
+                if rows > 1:
+                    below.update({c: rows - 1 for c in range(col, min(col + span, MAX_COLS))})
+                    merges.append((len(table), len(table) + rows - 1, col))
                 for i in range(col, col + span):
                     if i >= MAX_COLS:
                         beyond = beyond or bool(text)
@@ -757,7 +799,7 @@ def html_sheets(raw: bytes, time_kind=None) -> list[tuple[str, str]]:
         if not any(table):
             continue
         try:
-            text = _table_to_csv(table, overflow, time_kind)
+            text = _table_to_csv(table, overflow, time_kind, merges)
         except ValueError as exc:
             if "vide" in str(exc):
                 continue
@@ -808,7 +850,7 @@ def spreadsheetml_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[
         name = ws.get(f"{_SS}Name") or f"Feuille {n_sheet}"
         visible = ws.find(".//{urn:schemas-microsoft-com:office:excel}Visible")
         is_hidden = visible is not None and (visible.text or "").strip() in ("SheetHidden", "SheetVeryHidden")
-        table, overflow = [], []
+        table, overflow, merges = [], [], []
         for tbl in ws.iter(f"{_SS}Table"):
             r_index = 0
             for row in tbl.iter(f"{_SS}Row"):
@@ -847,6 +889,8 @@ def spreadsheetml_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[
                         beyond = True
                     elif text:
                         values[col - 1] = (text, is_time, hours_minutes)
+                    if (cell.get(f"{_SS}MergeDown") or "").isdecimal() and text:
+                        merges.append((r_index - 1, r_index - 1 + int(cell.get(f"{_SS}MergeDown")), col - 1))
                     try:
                         col += max(0, int(cell.get(f"{_SS}MergeAcross") or 0))
                     except ValueError:
@@ -860,7 +904,7 @@ def spreadsheetml_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[
         if not any(table):
             continue
         try:
-            text = _table_to_csv(table, overflow, time_kind)
+            text = _table_to_csv(table, overflow, time_kind, merges)
         except ValueError as exc:
             if "vide" in str(exc):
                 continue
