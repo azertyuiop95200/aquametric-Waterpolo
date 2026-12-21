@@ -130,11 +130,15 @@ def _focused_ocr_from_live_frames(
     if reason:
         log.warning("scoreboard_pass_skipped reason=%s", reason)
         return [], {"targets": 0, "elapsed_seconds": 0.0, "budget_seconds": 0.0, "budget_exhausted": False, "reason": reason}
-    targets = _ocr_plan(source_duration, moments, max_samples)
     started = time.monotonic()
     budget = max(3.0, min(180.0, float(budget_seconds)))
     deadline = started + budget
     segment_span = source_duration / max(1, segments)
+    # P2-861 : capture arrêtée avant la fin : lectures réparties sur la durée VUE de chaque partie. Avant, réparties sur tout
+    # le match, elles retombaient presque toutes sur la dernière image (60 lectures sur 240 pour un quart du match).
+    seen_span = max((float(row.get("wall_second") or 0.0) for row in records), default=0.0) * max(1.0, playback_rate)
+    seen_span = min(segment_span, seen_span) if seen_span > 0 else segment_span
+    targets = _ocr_plan(seen_span * max(1, segments), moments, max_samples)
     # Dense OCR must not retain every full-resolution composite in RAM on the
     # small web instance. Two decoded frames are enough for adjacent targets.
     cache: OrderedDict[int, np.ndarray] = OrderedDict()
@@ -215,8 +219,8 @@ def _focused_ocr_from_live_frames(
         if time.monotonic() >= deadline:
             exhausted = True
             break
-        seg = min(segments - 1, max(0, int(rel_second / max(segment_span, 0.001))))
-        record = _nearest_record(records, (rel_second - seg * segment_span) / max(1.0, playback_rate))
+        seg = min(segments - 1, max(0, int(rel_second / max(seen_span, 0.001))))
+        record = _nearest_record(records, (rel_second - seg * seen_span) / max(1.0, playback_rate))
         if record:
             read(record, seg)
 

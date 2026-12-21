@@ -3839,6 +3839,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
+  dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
 - [x] **P2-860** (passage 428, entrées 1/2) Match entier importé : 32 relectures du tableau pour TOUS les buts, soit une ou deux par but (fenêtres de 14 à
   28 s). `rapid_match_analysis._refine_budget` : 5 par changement de score, 32 à 120. Vidéo synthétique 720p de 90 min, 22 buts : 22 trouvés avant comme
   après, fenêtres de 4 s partout, 46 → 61 s de calcul, 308 Mo. `tests/test_refine_budget_p2_860.py` (10).
@@ -14252,7 +14254,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (59ecb61). Aucun item marqué EN COURS. P1-530 (Render : site figé sur bb1b3ce), PR #111 (P1-31), P1-534, P0-10 (e) /
   P0-14 (b–d) toujours bloqués côté humain.
 - Angle : relecture du code neuf du passage 427 (reprise après arrêt), puis mesure de bout en bout de la capture YouTube (mémoire sous 512 Mo).
-- **P1-852**, **P2-853**, **P2-854**, **P0-857**, **P1-855**, **P1-856**, **P1-858**, **P1-859**, **P2-860** : voir les items.
+- **P1-852**, **P2-853**, **P2-854**, **P0-857**, **P1-855**, **P1-856**, **P1-858**, **P1-859**, **P2-860**, **P2-861** : voir les items.
 - LEÇON : les estimations « YouTube ~98 % » des passages précédents étaient fausses : personne n'avait compté les buts trouvés sur une capture
   LONGUE (tests de moins de 5 min). Le réglage fautif était dans une enveloppe posée à l'exécution. Restent deux enveloppes de ce type dans
   `priority_analysis_routes` (publication visuelle rapide, métadonnées de fin), relues : sans effet sur les mesures.
@@ -14262,4 +14264,4 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~95 % (réévalué : à confirmer sur une vraie capture ; en ligne :
   bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : même mesure de bout en bout
-  (buts connus, match LONG) pour un match en plusieurs liens YouTube et pour une capture arrêtée avant la fin ; images manquantes (onglet masqué).
+  (buts connus, match LONG) pour un match en plusieurs liens YouTube; images manquantes (onglet masqué).

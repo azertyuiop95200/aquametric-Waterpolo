@@ -143,3 +143,23 @@ def test_published_capture_finds_the_goals_of_the_whole_match(monkeypatch):
         found = sorted(c.second for c in db.scalars(select(AutonomousEventCandidate).where(
             AutonomousEventCandidate.match_id == match, AutonomousEventCandidate.event_type == "goal_candidate_home")))
     assert len(found) == len(goals) and all(0 <= f - g <= 7 for f, g in zip(found, goals))  # images toutes les 6 s (P1-859)
+
+
+@pytest.mark.parametrize("segments,rate", [(1, 1), (4, 2)])
+def test_capture_stopped_early_uses_every_reading(tmp_path, monkeypatch, segments, rate):
+    """P2-861 : 20 min de lecture sur 80 prévues ; les lectures servent toutes à ce qui a été vu, aux bons instants."""
+    import numpy as np
+    from types import SimpleNamespace
+    state = _play(tmp_path, 20)
+    monkeypatch.setattr(live, "ocr_available", lambda: True)
+    monkeypatch.setattr(live.cv2, "imread", lambda *_a: np.zeros((72, 128, 3), np.uint8))
+    monkeypatch.setattr(live, "ocr_image", lambda _i: ("Q1 7:30 2 1", .9))
+    total = 80 * 60 * segments * rate
+    rows, meta = live._focused_ocr_from_live_frames(
+        live._timeline_records(tmp_path, state), [SimpleNamespace(name="r", x=0, y=0, w=1, h=.2)], source_duration=total,
+        playback_rate=rate, segments=segments, moments=[], max_samples=240)
+    assert meta["targets"] >= 230  # avant : 60
+    span = total / segments
+    for part in range(segments):
+        seen = [row["second"] - part * span for row in rows if row["segment"] == part]
+        assert len(seen) >= 50 and min(seen) >= 0 and 1100 * rate < max(seen) <= 1200 * rate
