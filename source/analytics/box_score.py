@@ -908,7 +908,7 @@ def _split_by_period(text):
         return None
     ids = [j for j, c in enumerate(table[head]) if c and _column(c) in ('equipe', 'joueur', 'nom')]
     players = [j for j in ids if _column(table[head][j]) != 'equipe']
-    current, title, seen, kept, shared = None, '', set(), {}, set()
+    current, title, seen, kept, shared, above = None, '', set(), {}, set(), None
     for i, row in enumerate(table):
         cells = [c for c in row if c]
         if len(cells) == 1 and col is None and not cells[0].isdecimal() and number(cells[0]) is not None:
@@ -922,6 +922,10 @@ def _split_by_period(text):
             continue
         if col is not None:
             cell = row[col] if col < len(row) else ''
+            if number(cell) and not any(row[j] for j in ids if j < len(row)) and above is not None and number(cell) > above[1]:
+                for j in ids:  # P1-924 : bonnet et nom écrits (ou fusionnés) sur la seule ligne du 1er quart
+                    row[j] = above[0][j]
+            above = ([*row], number(cell)) if number(cell) else None
             if any(_norm(row[j]) in TOTAL_LABELS for j in ids if j < len(row)):
                 continue
             if cell:

@@ -1514,8 +1514,9 @@ def _box_score(db: Session, match_id: int) -> MatchBoxScore | None:
     return db.scalar(select(MatchBoxScore).where(MatchBoxScore.match_id == match_id))
 
 
-def _split_box_scores(sources: list) -> tuple[list, list]:
+def _split_box_scores(sources: list, aliases=None) -> tuple[list, list]:
     """Sépare les journaux d'événements des feuilles de totaux par joueuse (détectées à l'en-tête)."""
+    from analytics import player_file
     from analytics.app_bridge import _decode
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     events, boxes = [], []
@@ -1532,6 +1533,7 @@ def _split_box_scores(sources: list) -> tuple[list, list]:
                 events.append((name, raw))
                 continue
             multi = len(sheets) > 1
+            sheets = [(n, player_file.as_box(n if multi else name, t, aliases) or t) for n, t in sheets]  # P1-925
             for sheet_name, text in sheets:
                 if box_score.is_box_score(text):
                     boxes.append((f"{name} › {sheet_name}" if multi else name, text))
@@ -1539,6 +1541,7 @@ def _split_box_scores(sources: list) -> tuple[list, list]:
                 events.append((name, raw))
             continue
         text = _decode(raw)
+        text = player_file.as_box(name, text, aliases) or text  # P1-925 : « 5 Ana.csv »
         (boxes if box_score.is_box_score(text) else events).append((name, text if box_score.is_box_score(text) else raw))
     return events, boxes
 
@@ -1685,10 +1688,13 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
         return ""
     totals = box_score.team_totals(rows)
     goals = {T: totals[T].get("buts") for T in ("A", "B")}
+    full = team_sheet_mod.complete_goals(goals, _team_sheet(db, match))
+    from_sheet, goals = full != goals, full
     known = [T for T in ("A", "B") if goals[T] is not None]
     g = {T: "?" if goals[T] is None else goals[T] for T in ("A", "B")}
-    score = (f" ; buts {names[0]} {g['A']} – {g['B']} {names[1]} (somme des lignes de joueuses de la feuille, "
-             "telle qu'importée" + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
+    score = (f" ; buts {names[0]} {g['A']} – {g['B']} {names[1]} ("
+             + ("tableau d'équipes importé, qui compte aussi des buts sans joueuse" if from_sheet else
+                "somme des lignes de joueuses de la feuille, telle qu'importée") + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
              + ")" if known else "")
     n = len(rows)
     return (f"Aucun codage action par action pour ce match : seule une feuille de totaux par joueuse est importée "
@@ -1739,7 +1745,8 @@ def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtim
         if not mine or not all("buts" in r for r in mine):
             return ""
         goals.append(sum(r["buts"] for r in mine))
-    return f"{goals[0]} – {goals[1]}"
+    full = team_sheet_mod.complete_goals(dict(zip("AB", goals)), _team_sheet(db, match))
+    return f"{full['A']} – {full['B']}"
 
 
 def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str, str], period_s: int,
@@ -1960,7 +1967,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     default_a, default_b = _names(match, coding)
     aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
     # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
-    sources, box_files = _split_box_scores(sources)
+    sources, box_files = _split_box_scores(sources, aliases)
     # P2-385 : fichiers DÉCLARÉS codés avec A / B inversées (staff adverse : « A » = son équipe) ; jamais deviné.
     if not isinstance(fichiers_inverses, (list, tuple)):  # appel direct sans le paramètre (défaut Form)
         fichiers_inverses = []
@@ -1970,6 +1977,16 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         raise HTTPException(400, detail="Inversion A / B : non prise en charge pour une feuille de totaux par joueuse "
                                         "(" + ", ".join(n for n in swap_names if n in box_names_set)[:200] + ") — "
                                         "corriger sa colonne équipe ou écrire le nom des équipes.")
+    # P0-926 : journaux d'actions sans aucune colonne de temps (et rien d'autre) : actions comptées, jamais datées.
+    untimed = None
+    if sources and not box_files and not swap_names and not declared_periods and not (coding and coding.event_count):
+        from analytics import untimed_journal
+        untimed = untimed_journal.read(sources, aliases, file_team)
+        if untimed and not untimed["actions"]:
+            raise HTTPException(400, detail=("Aucune action lisible dans le(s) fichier(s). " + " · ".join(untimed["erreurs"][:5]))[:1500])
+        if untimed:
+            untimed_label, sources = " + ".join(n for n, _ in sources)[:90], []
+            box_files = [(untimed_label, untimed["joueuses"])] if untimed["joueuses"] else []
     unknown = [n for n in swap_names if n not in {name for name, _ in sources}]
     if unknown:
         raise HTTPException(400, detail="Inversion A / B demandée pour un fichier absent de l'import : "
@@ -2062,6 +2079,15 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 if team_sheet is None:
                     raise HTTPException(400, detail=why[:1500])
             team_sheet_label, sources = label, []
+    if untimed:
+        team_sheet, team_sheet_label = untimed["equipes"], untimed_label
+        box_period_errors += untimed["erreurs"]
+        box_period_hints += [f"{untimed_label} : {n}." for n in untimed["notes"]]
+        if team_sheet is None and not box_files:
+            raise HTTPException(400, detail=("Journal sans temps, actions d'une seule équipe et sans joueuse : rien à compter. Ajouter une "
+                                             "colonne « bonnet » ou « chrono ».")[:1500])
+        if not box_files:  # aucune joueuse nommée : tout est dit avec le tableau d'équipes
+            team_sheet["verifier"] = untimed["notes"] + untimed["erreurs"][:5] + untimed["colonnes"]
     # P2-798 : tableau d'équipes d'une période DÉCLARÉE importé AVEC des actions : pris en charge plus bas (somme
     # P1–P4), plus refusé (avant : 400 « seulement sans actions codées », alors que le refus des tableaux aux scores
     # différents conseillait justement de déclarer la période de chaque fichier).
@@ -2087,6 +2113,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
                                                          names=box_names, file_team=file_team, warnings=box_warnings)
             box_errors = box_period_errors + box_errors
+            if untimed:
+                box_ignored = untimed["colonnes"] + box_ignored
             box_warnings[:0] = box_period_hints  # P2-805
             if box_period_unread:
                 box_warnings.insert(0, f"{len(box_period_unread)} joueuse(s) : colonnes non additionnées sur les "

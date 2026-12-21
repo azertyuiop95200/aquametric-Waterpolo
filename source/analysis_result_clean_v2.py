@@ -274,6 +274,9 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         return None
     totals = box_score.team_totals(rows)
     goals = {T: totals[T].get("buts") for T in ("A", "B")}
+    from analytics.team_sheet import complete_goals
+    from match_stats_routes import _team_sheet
+    goals = complete_goals(goals, _team_sheet(db, match))
     check = None
     if goals["A"] is not None and goals["B"] is not None:
         from analytics.app_bridge import score_check

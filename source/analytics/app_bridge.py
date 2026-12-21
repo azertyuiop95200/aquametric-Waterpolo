@@ -3394,7 +3394,7 @@ def type_from_name(label):
 
 
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
-               time_kind=None, swapped=None, default_type=None):
+               time_kind=None, swapped=None, default_type=None, label=''):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -3410,6 +3410,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         text = journal_layout.normalize(text, bool(default_period), time_kind)
         if default_type:
             text = journal_layout.named_action(text, default_type, time_kind)
+        if label:  # P1-925 : « 5 Ana.csv »
+            from analytics import player_file
+            text = player_file.in_journal(text, label, aliases, time_kind)
     skip = _header_line(text, time_kind)
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
@@ -4693,7 +4696,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
                                   default_team=team_from_name(label, aliases) or name_team or file_team,
                                   default_type=type_from_name(label), scoreboard=bool(readings), ignored=ignored,
-                                  refs=refs, time_kind=time_kind, swapped=swapped)
+                                  refs=refs, time_kind=time_kind, swapped=swapped, label=label)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
                                      + (f' (+{len(ignored) - 12})' if len(ignored) > 12 else ''))
@@ -4797,17 +4800,19 @@ TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers", "chois
 VENUE_QUESTION_MARKERS = ("(champ « Notre équipe »)",)
 
 
-def _box_sheets_for_questions(name, raw):
+def _box_sheets_for_questions(name, raw, aliases=None):
     """P2-730 : feuilles de totaux par joueuse d'un fichier, comme le tri de l'import (`_split_box_scores`) ->
     ([(nom, texte)], le fichier va-t-il AUSSI à la fusion d'actions)."""
-    from analytics import box_score
+    from analytics import box_score, player_file
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     try:
         if is_workbook(raw):
             sheets = [(n, t) for n, t in xlsx_sheets(raw) if t.replace(',', '').strip()]
+            sheets = [(n, player_file.as_box(n if len(sheets) > 1 else name, t, aliases) or t) for n, t in sheets]
             boxes = [(f"{name} › {n}" if len(sheets) > 1 else name, t) for n, t in sheets if box_score.is_box_score(t)]
             return boxes, len(boxes) < len(sheets)
         text = _decode(raw) if isinstance(raw, (bytes, bytearray)) else str(raw or '')
+        text = player_file.as_box(name, text, aliases) or text
     except ValueError:
         return [], True
     return ([(name, text)], False) if box_score.is_box_score(text) else ([], True)
@@ -4836,7 +4841,7 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
     out = {'temps': [], 'equipe': [], 'domicile': []}
     events, errors, box_venue = [], [], set()
     for name, raw in files or ():
-        sheets, to_merge = _box_sheets_for_questions(str(name or 'fichier'), raw)
+        sheets, to_merge = _box_sheets_for_questions(str(name or 'fichier'), raw, aliases)
         if to_merge:
             events.append((name, raw))
         if sheets:
@@ -4849,6 +4854,8 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
                 box_venue.add(str(name or 'fichier')[:80])
     try:
         if events:
+            from analytics import untimed_journal  # P0-926 : journal sans temps : mêmes questions (équipe, domicile)
+            events = (untimed_journal.with_clock(events) or (events,))[0]
             _, _, merge_errors, _ = merge_csv_files(events, aliases=aliases, time_column=time_column)
             errors.extend(merge_errors)
     except ValueError:
@@ -4880,7 +4887,7 @@ def box_sheets_needing_period(files, aliases=None, declared=None):
         label = str(name or 'fichier')
         if label in declared:
             continue
-        sheets, _ = _box_sheets_for_questions(label, raw)
+        sheets, _ = _box_sheets_for_questions(label, raw, aliases)
         if sheets:
             named.append((label, sheets))
     if len(named) < 2:

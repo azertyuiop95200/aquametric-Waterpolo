@@ -200,6 +200,14 @@ def comparison_html(sheet, names):
             'par zéro.</p>' + ''.join(rows) + '</div>')
 
 
+def complete_goals(goals, sheet):
+    """P0-926 : buts par équipe de la feuille par joueuse ({'A', 'B'}), complétés par le tableau d'équipes du même import quand il en compte
+    DAVANTAGE (buts codés sans joueuse) ; avant, le score perdait ces buts. Tableau plus petit : la feuille est gardée."""
+    if not sheet:
+        return goals
+    return {T: sheet[T]['buts'] if goals.get(T) is None or sheet[T]['buts'] > goals[T] else goals[T] for T in ('A', 'B')}
+
+
 def periods_text(sheet, names):
     per = sheet.get('periodes') or {}
     if not per:
