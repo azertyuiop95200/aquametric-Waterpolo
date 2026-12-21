@@ -970,6 +970,28 @@ async def identity_policy(job_id: int, request: Request, db: Session = Depends(g
     return {"politique": body}
 
 
+@router.post("/tracking-3d/jobs/{job_id}/essai-lecteur")
+def reader_trial(job_id: int, request: Request, lecteur: str = "lecteur_numeros_v12.npz", db: Session = Depends(get_db)):
+    """R113 : essai sûr d'un lecteur de numéros sur ce quart-temps (mesure avant / après sur les bonnets lus à l'œil,
+    relecture, puis garde ou retour à l'état d'avant). Long : relit les bonnets dans la vidéo (~6 min)."""
+    import traceback
+    from tracking3d import essai_lecteur
+    from tracking3d.pipeline import replay_ball
+    job = _job(db, _user(request, db), job_id)
+    ref = Path(__file__).resolve().parent / "tracking3d" / "data" / "reperes_bonnets_21dec.json"
+    anchors = json.loads(ref.read_text(encoding="utf-8")).get(str(job_id)) if ref.exists() else None
+    if not anchors:
+        raise HTTPException(status_code=404, detail="aucun repère lu à l'œil pour ce quart-temps")
+    res = _dir(job) / "resultats"
+
+    def replay(reread):
+        replay_ball(res, log=lambda *a: None, numbers=None, effectif=True, reread=bool(reread))
+    try:
+        return essai_lecteur.try_reader(_dir(job), Path(lecteur).name, anchors, replay)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=traceback.format_exc()[-1500:]) from exc
+
+
 @router.get("/tracking-3d/jobs/{job_id}/diag-echantillon")
 def identity_sample(job_id: int, request: Request, n: int = 48, graine: int = 1, rmin: float = 14.0,
                     db: Session = Depends(get_db)):
