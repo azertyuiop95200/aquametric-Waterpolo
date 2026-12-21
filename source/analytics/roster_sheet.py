@@ -78,7 +78,7 @@ def read(label, text, aliases=None, file_team=None):
         return None
     from analytics import quarter_columns
     text = quarter_columns.tidy(text)
-    if is_box_score(text) or quarter_columns.convert(label, text, aliases):  # P0-969 : « Exclusions » au-dessus de « Bonnet ; Nom ; Q1 ; … » : une statistique
+    if is_box_score(text) or quarter_columns.split(label, text, aliases):  # P0-969 : « Exclusions » au-dessus de « Bonnet ; Nom ; Q1 ; … » : une statistique
         return None
     try:
         table = list(csv.reader(io.StringIO(text), delimiter=sniff_delimiter(line)))

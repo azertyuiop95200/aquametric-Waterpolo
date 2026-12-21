@@ -52,31 +52,33 @@ def unpack(files, aliases=None, said=None, time_kind=None):
     """Classeur à plusieurs onglets SANS onglet d'actions datées -> un fichier par onglet lisible ; les onglets annexes sont dits. Tout autre fichier : inchangé."""
     from analytics.app_bridge import _decode
     from analytics.player_file import names_in_columns, player_in_name
-    from analytics.quarter_columns import convert as by_quarter, missing_quarters, tidy  # P0-969
+    from analytics.quarter_columns import missing_quarters, split, tidy  # P0-969
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     out = []
 
-    def relayed(label, text):
-        written, text = text, names_in_columns(text, aliases) or tidy(text)
-        found = by_quarter(label, text, aliases) or ((text, []) if text != written else None)
-        if found is None and said is not None and missing_quarters(label, text, aliases):
+    def relayed(label, raw_text):
+        """[(nom, texte, points à dire)] d'une feuille remise en forme ; [] si elle n'en a pas besoin."""
+        text = names_in_columns(raw_text, aliases) or tidy(raw_text)
+        found = split(label, text, aliases) or ([(label, text, [])] if text != raw_text else [])
+        if not found and said is not None and missing_quarters(label, text, aliases):
             said.append(f"{label} : nombres par quart-temps non lus : quart {', '.join(map(str, missing_quarters(label, text, aliases)))} absent et aucune colonne "
                         "« Total » — ajouter la colonne du quart (vide si non noté) ou « Total »")
         return found
     for name, raw in files:
         if not isinstance(raw, (bytes, bytearray)) or not is_workbook(raw):
-            named = relayed(name, _decode(raw)) if isinstance(raw, (bytes, bytearray)) and raw.lstrip()[:1] not in (b'{', b'[', b'<') else None
-            out.append((name, named[0].encode('utf-8') if named else raw))
-            if named and said is not None:
-                said += named[1]
+            parts = relayed(name, _decode(raw)) if isinstance(raw, (bytes, bytearray)) and raw.lstrip()[:1] not in (b'{', b'[', b'<') else []
+            out += [(label, text.encode('utf-8')) for label, text, _lines in parts] or [(name, raw)]
+            if said is not None:
+                said += [line for *_, lines in parts for line in lines]
             continue
         try:
             sheets = [(f'{name} › {n}'[:120], t) for n, t in xlsx_sheets(raw, time_kind) if t.replace(',', '').strip()]
         except ValueError:
             sheets = []
-        named = {label: found for label, t in sheets[:20] if (found := relayed(label, t))}
+        parts = {label: found for label, t in sheets[:20] if (found := relayed(label, t))}
+        named = {label: lines for found in parts.values() for label, _text, lines in found}
         if named:
-            sheets = [(label, named[label][0] if label in named else t) for label, t in sheets]
+            sheets = [x for label, t in sheets for x in ([(n, text) for n, text, _lines in parts[label]] if label in parts else [(label, t)])]
         if len(sheets) == 1 and not named and player_in_name(sheets[0][0].split(' › ', 1)[-1], aliases)[0] and not player_in_name(name, aliases)[0]:
             out.append((sheets[0][0], sheets[0][1].encode('utf-8')))  # P2-970 : « stats.xlsx » à un seul onglet « 5 Ana »
             continue
@@ -96,7 +98,7 @@ def unpack(files, aliases=None, said=None, time_kind=None):
             out.append((name, raw))
             continue
         if said is not None:
-            said += [line for _text, lines in named.values() for line in lines]
+            said += [line for lines in named.values() for line in lines]
         out += [(label, t.encode('utf-8')) for label, t in sheets if kinds[label] != 'annexe']
         from analytics.roster_sheet import read as read_roster  # P1-952 : lu à part
         left = [label.split(' › ')[-1] for label, t in sheets if kinds[label] == 'annexe' and read_roster(label, t, aliases) is None]

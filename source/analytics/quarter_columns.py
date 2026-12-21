@@ -112,6 +112,9 @@ def tidy(text):
             table[i - 1:i + 1] = [row]
             i -= 1
         parsed = [_when(c) if c and _column(c) not in ROW_STATS else (None, '') for c in row]
+        for j, c in enumerate(row):  # « Buts ; dont pen. » -> « Buts ; Buts pen. »
+            if j and re.match(r'dont\s', c, re.I) and kinds[j - 1] in ('buts', 'tirs') and _column(f'{kinds[j - 1]} {c[5:]}') in set(STATS) - set(kinds):
+                row = row[:j] + [_column(f'{kinds[j - 1]} {c[5:]}')] + row[j + 1:]
         letters = {'b': 'Buts', 't': 'Tirs', 'g': 'Buts'} if {'b', 't'} <= {rest for when, rest in parsed if when} else {}
         new = list(row)
         for j, (when, rest) in enumerate(parsed):
@@ -222,9 +225,17 @@ def convert(label, text, aliases=None):
     stat, place = _named(label, table[:i], aliases)
     if not stat or total is None and not _whole(periods):
         return None
+    def sides_in(words):
+        return {side for a, side in (aliases or {}).items() if len(a) > 2 and re.search(rf'(?<!\w){re.escape(a)}(?!\w)', _norm_name(words))}
+
+    def titled(row):
+        """« Buts Granville » au-dessus d'un tableau : le titre de l'équipe."""
+        cells = [c for c in row if c]
+        return [min(sides_in(cells[0]))] if len(cells) == 1 and _stat(cells[0], aliases) == stat and len(sides_in(cells[0])) == 1 else row
     head, drop = table[i], {*periods.values(), total}
+    table = [titled(r) for r in table]
     out, said = [r for r in table[:i]], []
-    sides = {side for a, side in (aliases or {}).items() if len(a) > 2 and re.search(rf'(?<!\w){re.escape(a)}(?!\w)', _norm_name(place))}
+    sides = sides_in(place)
     if 'equipe' not in _box_header(head) and not any(_cells_team([c for c in r if c], aliases) for r in table) and len(sides) == 1:
         out.append([sides.pop()])  # « Buts Granville.csv »
         i_head = len(out)
@@ -254,6 +265,58 @@ def convert(label, text, aliases=None):
     buf = io.StringIO()
     csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(out)
     return buf.getvalue(), said
+
+
+def _write(table, delimiter):
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(table)
+    return buf.getvalue()
+
+
+def _stacked(table):
+    """Deux tableaux côte à côte au même en-tête sans statistique (« Bonnet ; Nom ; Q1… ;; Bonnet ; Nom ; Q1… ») -> l'un sous l'autre, titres compris."""
+    from analytics.box_score import _norm
+    for i, row in enumerate(table[:10]):
+        names = [_norm(c) for c in row]
+        again = [j for j, c in enumerate(names) if c and c == next((x for x in names if x), '')]
+        if len(again) != 2:
+            continue
+        cut, blocks = again[1], []
+        left, right = [c for c in names[:cut] if c], [c for c in names[cut:] if c]
+        if left != right or len(left) < 3 or not any(c in ('q1', 'mt1', 'total') for c in left):
+            return None
+        for a, b in ((again[0], cut), (cut, None)):
+            for r in table:
+                part = r[a:b]
+                blocks.append(part if any(part) else [])
+        return [r for r in blocks if r]
+    return None
+
+
+def split(label, text, aliases=None):
+    """[(nom, feuille à une colonne par statistique, [points à dire])] : une feuille par statistique quand plusieurs tableaux sont empilés sous des titres
+    différents (« Buts », puis « Exclusions ») — avant, les exclusions du second étaient lues comme des buts. [] si la feuille n'est pas de cette forme."""
+    from analytics.box_score import LABELS
+    from analytics.player_file import _table
+    table, delimiter = _table(text)
+    if not table:
+        return []
+    stacked = _stacked(table)
+    if stacked:
+        table, text = stacked, _write(stacked, delimiter)
+    starts = [(i, _stat(next(c for c in r if c), aliases)) for i, r in enumerate(table) if sum(map(bool, r)) == 1]
+    starts = [(i, s) for i, s in starts if s]
+    if len({s for _, s in starts}) < 2:
+        found = convert(label, text, aliases)
+        return [(label, *found)] if found else []
+    out = []
+    for (i, stat), (end, _next) in zip(starts, starts[1:] + [(len(table), '')]):
+        name = f"{label} › {LABELS.get(stat, 'Buts/Tirs')}"
+        found = convert(name, _write(table[i:end], delimiter), aliases)
+        if not found:
+            return []  # un des tableaux n'est pas lisible ainsi : rien n'est choisi
+        out.append((name if stat not in [s for _, s in starts[:starts.index((i, stat))]] else f'{name} {i + 1}', *found))
+    return out
 
 
 def unnamed_quarters(text):

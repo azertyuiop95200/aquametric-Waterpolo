@@ -149,3 +149,22 @@ def test_workbook_with_one_tab_per_statistic_and_single_player_tab():
     lone = _book({'5 Ana': [['Quart', 'Chrono', 'Action'], [1, '7:30', 'But'], [2, '3:00', 'Perte']]})
     page = client.get(_import(client, [('match.xlsx', lone)], equipe_fichiers='A').headers["location"]).text
     assert '#5' in page and 'Ana' in page
+
+
+def test_two_statistics_stacked_in_one_sheet_are_not_mixed():
+    other = HEAD + '\nGranville;9;Eve;1;0;0;1\nCherbourg;4;Zoe;0;0;1;0\n'
+    rows, _ = _rows([('m.csv', f'Buts\n{_sheet()}\nExclusions\n{other}')])  # avant : les 2 exclusions de la n° 9 lues comme 2 buts
+    assert rows == {('A', '5'): {'buts': 3}, ('A', '7'): {'buts': 1}, ('A', '9'): {'exclusions': 2}, ('B', '4'): {'buts': 2, 'exclusions': 1}}
+
+
+def test_team_in_the_title_and_side_by_side_blocks():
+    want = {('A', '5'): {'buts': 3}, ('B', '4'): {'buts': 2}}
+    head = 'Bonnet;Nom;Q1;Q2;Q3;Q4'
+    assert _rows([('m.csv', f'Buts Granville\n{head}\n5;Ana;1;0;2;0\nButs Cherbourg\n{head}\n4;Zoe;1;1;0;0\n')])[0] == want
+    assert _rows([('buts.csv', f'Granville;;;;;;;Cherbourg;;;;;\n{head};;{head}\n5;Ana;1;0;2;0;;4;Zoe;1;1;0;0\n')])[0] == want
+
+
+def test_quarter_tabs_with_fractions_are_still_added():
+    tabs = {f'Q{q}': [['Équipe', 'Bonnet', 'Buts', 'Arrêts/Tirs'], ['Granville', 5, 1, ''], ['Granville', 1, 0, '2/3'], ['Cherbourg', 4, q % 2, '']] for q in range(1, 5)}
+    client = _client()
+    assert "Score final Granville 4 – 2 Cherbourg" in client.get(_import(client, [('m.xlsx', _book(tabs))]).headers["location"]).text

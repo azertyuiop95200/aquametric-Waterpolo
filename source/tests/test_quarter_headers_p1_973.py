@@ -61,6 +61,10 @@ def test_fraction_columns():
     assert _rows(text) == {('A', '1'): {'buts': 0, 'arrets': 7, 'passes_reussies': 3, 'passes_tot': 4}, ('B', '4'): {'buts': 2, 'passes_reussies': 4, 'passes_tot': 10, 'duels_gagnes': 0, 'duels': 3}}
 
 
+def test_of_which_columns():
+    assert _rows('Équipe;Bonnet;Buts;dont pen.;Tirs\nA;5;3;1;6\nB;4;2;0;5\n') == {('A', '5'): {'buts': 3, 'buts_pen': 1, 'tirs': 6}, ('B', '4'): {'buts': 2, 'buts_pen': 0, 'tirs': 5}}
+
+
 @pytest.mark.parametrize('text', ['Équipe;Bonnet;Nom;Q1 B;Q2 B\nA;5;Ana;1;2\n', 'Quart;Chrono;Équipe;Bonnet;Action\n1;7:30;A;5;But\n', 'Équipe;Bonnet;Buts;Tirs\nA;5;1;2\n',
                                   'Équipe;Bonnet;Buts;Passes réussies/tentées\nA;5;1;7/4\n', 'Équipe;Bonnet;Buts;Fautes perso P1;Fautes perso P2\nA;5;1;1;0\n',
                                   'Équipe;Bonnet;Buts Q1;Q1 Buts\nA;5;1;1\n'])
