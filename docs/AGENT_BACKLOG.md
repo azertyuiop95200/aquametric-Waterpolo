@@ -14050,8 +14050,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   **P2-830** début de période.
 - Vidéo de sonde (3 min, 360p et 1080p, RapidOCR) : 3 buts sur 3 dans la bonne fenêtre, aucun faux (toujours « à vérifier »).
 - Tests : 26 ajoutés (5 fichiers) ; un test existant (P1-359) lisait des lignes SQL sans ordre : `order_by` ajouté, attente
-  inchangée. Suite locale complète (Python 3.12 + RapidOCR, deux moitiés) après P1-828 : 5 124 passés ; 3 échecs expliqués (2 :
-  dossiers réutilisés ; 1 : attribut retiré par P1-828, remis). Puis tests ciblés seulement, et CI GitHub avant l'avance de main.
+  inchangée. Suite locale complète finale (Python 3.12 + RapidOCR, deux moitiés, dossiers neufs, 10 min) : 5 147 passés,
+  62 ignorés, 0 échec. CI GitHub VERTE sur `agent/p1-829`, `agent/p2-830`, `agent/p1-831` -> main en avance rapide.
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
 - Prochaines priorités : P1-530 (Render ; une base PostgreSQL y est maintenant possible, décision humaine : `DATABASE_URL`),
   PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de l'assemblage de parties 1080p, de
