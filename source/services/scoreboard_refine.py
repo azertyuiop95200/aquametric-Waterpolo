@@ -17,6 +17,7 @@ from services.broadcast_status import BREAK_RE, REPLAY_RE, fold, is_final_status
 
 DEFAULT_BUDGET = 32
 MIN_GAP_SECONDS = 4.0
+PERIOD_BUDGET = 18  # 3 changements de période × ~4 lectures (50 s -> 4 s), plus quelques images sans lecture
 
 
 def _blocked(row: dict) -> bool:
@@ -116,6 +117,56 @@ def refine_observations(
     return sorted(rows, key=lambda r: float(r.get("second", 0) or 0))
 
 
+def period_gaps(observations: list[dict], min_gap: float = MIN_GAP_SECONDS) -> list[tuple[float, float]]:
+    """P2-830 : écarts entre la dernière lecture d'une période et la première de la suivante, plus larges que
+    ``min_gap``. Une période lue une seule fois et contredite des deux côtés (P1-811) n'ouvre pas d'écart, ni un ralenti,
+    ni un retour en arrière (parties dans le désordre)."""
+    from services.autonomous_engine import without_period_spikes
+    rows = [r for r in without_period_spikes(observations) if r.get("period") in (1, 2, 3, 4) and not _replay(r)]
+    gaps = []
+    for prev, row in zip(rows, rows[1:]):
+        start, end = float(prev.get("second", 0) or 0), float(row.get("second", 0) or 0)
+        if int(row["period"]) > int(prev["period"]) and end - start > min_gap:
+            gaps.append((start, end))
+    return gaps
+
+
+def refine_period_changes(
+    observations: list[dict],
+    read_at: Callable[[float], dict | None],
+    *,
+    budget: int = PERIOD_BUDGET,
+    min_gap: float = MIN_GAP_SECONDS,
+) -> list[dict]:
+    """P2-830 : même dichotomie que les buts, aux changements de période. Avant, le début d'une période était la première
+    lecture qui la montrait, jusqu'à ~50 s trop tard sur un match entier : une action du début de Q2 tombait en Q1.
+    Lectures réelles uniquement ; une image sans période lisible (pause, bandeau masqué) n'est jamais interprétée :
+    on lit alors aux quarts de l'écart, puis on s'arrête (l'écart restant est la pause elle-même)."""
+    rows = [dict(r) for r in observations]
+    failed: set[tuple[float, float]] = set()
+    spent = 0
+    while spent < max(0, int(budget)):
+        gaps = [g for g in period_gaps(rows, min_gap) if g not in failed]
+        if not gaps:
+            break
+        start, end = max(gaps, key=lambda g: g[1] - g[0])
+        found = False
+        for part in (0.5, 0.25, 0.75):
+            if spent >= budget:
+                break
+            spent += 1
+            obs = read_at(round(start + (end - start) * part, 2))
+            if not obs:
+                continue
+            rows.append({**obs, "refined": True})
+            if obs.get("period") in (1, 2, 3, 4) and not _replay(obs):
+                found = True
+                break
+        if not found or (start, end) in period_gaps(rows, min_gap):
+            failed.add((start, end))
+    return sorted(rows, key=lambda r: float(r.get("second", 0) or 0))
+
+
 def refine_video_observations(
     video_path: Path,
     rois: Iterable[dict],
@@ -139,6 +190,7 @@ def refine_video_observations(
             obs = read_frame_observation(cap, second, candidates)
             return obs.to_dict() if obs is not None else None
 
-        return refine_observations(observations, read_at, budget=budget)
+        rows = refine_observations(observations, read_at, budget=budget)
+        return refine_period_changes(rows, read_at, budget=min(PERIOD_BUDGET, max(0, int(budget))))
     finally:
         cap.release()
