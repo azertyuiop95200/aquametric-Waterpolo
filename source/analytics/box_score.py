@@ -1106,7 +1106,8 @@ def _period_sums(table):
             for stat, columns in groups.items():
                 cells = [r[j] for j in columns.values() if j < width]
                 filled = [c.strip() for c in cells if not _empty_cell(c)]
-                r.append(_minutes_sum(filled) if stat == 'minutes' else str(sum(int(c) for c in filled)) if filled and all(c.isdecimal() for c in filled)
+                marks = [len(c) if re.fullmatch(r'[xX✓✔×]{1,9}', c) else int(c) if c.isdecimal() else None for c in filled]  # P2-978 : bâtons « x »
+                r.append(_minutes_sum(filled) if stat == 'minutes' else str(sum(marks)) if filled and None not in marks
                          else ' + '.join(filled))
         return out
     return None
