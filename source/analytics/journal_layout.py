@@ -179,3 +179,16 @@ def action_columns(text, time_kind=None):
 def normalize(text, period_known=False, time_kind=None):
     text = action_columns(text, time_kind)
     return merged_periods(text if period_known else period_lines(text, time_kind), time_kind)
+
+
+def named_action(text, word, time_kind=None):
+    """P1-920 : fichier « buts.csv » sans colonne d'action -> colonne « type » remplie du nom du fichier."""
+    table, delimiter = _table(text)
+    head, kinds = _header(table, time_kind) if table else (None, {})
+    if head is None or {'type', 'issue'} & set(kinds.values()):
+        return text
+    width = max(len(r) for r in table)
+    for i, row in enumerate(table):
+        if i >= head and any(c.strip() for c in row):
+            table[i] = row + [''] * (width - len(row)) + ['type' if i == head else word]
+    return _csv(table, delimiter)

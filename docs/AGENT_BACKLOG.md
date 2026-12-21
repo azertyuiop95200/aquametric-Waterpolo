@@ -225,6 +225,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-904 UNE COLONNE PAR ÉQUIPE** (passage 435, entrées 1/2) Feuille de marque officielle (« Temps ; Blancs ; Bleus ; Action », bonnet sous son équipe) et tableau de
   club (« Nous ; Adversaire », « But 5 » dans la colonne) : fichier entier refusé. Lus (`app_bridge._two_team_columns`) ; blancs / bleus seulement avec la couleur de
   bonnet déclarée ; deux bonnets pour une action = ligne refusée ; colonnes de score courant jamais prises pour des bonnets. `tests/test_two_team_columns_p1_904.py`.
+- [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
+  Cherbourg » : titre non reconnu, donc ses joueuses et ses buts allaient à la PREMIÈRE équipe, sans un mot. Ces titres sont lus ; un titre vraiment inconnu fait refuser son bloc avec
+  la raison. `box_score._title_words_team`. Tests P0-918 à P1-921 : `tests/test_teams_and_files_p0_918.py`.
+- [x] **P1-919** Un fichier par équipe et par quart (« Granville Q1.csv », « Q2_Cherbourg.csv ») : refusé. Lu si le nom ne contient QUE le nom exact d'une équipe, une période, une date et
+  des mots neutres. « match_q2 » et « Granville 2 » restent refusés (P2-51).
+- [x] **P1-920** Un fichier par action (« buts.csv », « exclusions.csv ») sans colonne action : lu. « tirs.csv » non (issue inconnue).
+- [x] **P1-921 DEUX PERSONNES CODENT LE MÊME MATCH** (passage 436, entrée 2) 7:30 dans un fichier, 7:28 dans l'autre : but compté deux fois sans un mot (seul l'instant exact était comparé).
+  Écart de 5 s au plus, même équipe / action / joueuse, deux fichiers : dit, avec le nombre de buts peut-être en trop ; rien n'est retiré.
 - [x] **P0-914 « TOTAL GRANVILLE » COMPTÉ COMME UNE JOUEUSE** (passage 436, entrées 1/2) Seul « Total » exact était reconnu : « Total Granville », « Total équipe »,
   « TOTAL : », « Somme », « Granville » en bas de feuille = une joueuse de plus, donc buts et tirs de l'équipe comptés DEUX fois, sans un mot ; « % ; 50 » = une joueuse à
   50 buts ; « Titulaires », « Remplaçantes », « Entraîneur : … » = joueuses vides. `box_score._summary_row` : jamais une ligne qui porte un numéro de bonnet ; total
@@ -781,11 +789,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### 2026-12-21 ~15:40–16:20 UTC (passage 436)
 - Audit : CI de main verte (658a663). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
 - Angle : MISES EN PAGE réelles de tableur (suite du passage 435) : une soixantaine de petites feuilles écrites comme un club les écrit, une ligne imprimée par essai.
-- **P0-906** à **P1-917** : voir les items. Le plus grave : P0-914 (buts d'équipe doublés en silence), puis P0-906 (1er quart pris pour le match) et P0-911 (cases fusionnées).
+- **P0-906** à **P1-921** : voir les items. Les plus graves : P0-914 (buts d'équipe doublés en silence) et P0-918 (joueuses adverses données à notre équipe), puis P0-906 (1er quart pris pour le match) et P0-911 (cases fusionnées).
 - LEÇON : chercher d'abord les résultats FAUX sans avertissement (joueuse en trop, total doublé), pas seulement les refus. Un refus se voit, un double comptage non.
 - LEÇON : 3 régressions du passage attrapées par des tests existants (journal anglais avec « Assist », export XML sans période, passeuse = buteuse) : corrigées, aucun test modifié.
-- Tests : 4 fichiers ajoutés ; @@TESTS@@
+- Tests : 5 fichiers ajoutés, aucun test existant modifié. CI GitHub VERTE sur `agent/p1-917` (2eca896) avant la 1re avance de main ; P0-918 à P1-921 : CI sur
+  `agent/p0-918`. Suite locale : seuls les échecs d'environnement connus (moteur de lecture / Tesseract).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % (inchangé : chaque sonde de mises en page trouve encore des cas) · YouTube ~96 % (images SYNTHÉTIQUES ; en
   ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; à défaut : même sonde sur les JSON / XML d'autres logiciels et sur plusieurs fichiers à la fois (un fichier par joueuse, un par
-  équipe et par période), tableau d'équipes avec une colonne par équipe ET par période, journal sans chrono (aujourd'hui refusé), règle FFN des prolongations.
+- Prochaines priorités : P0-886 / P0-887 (humain) ; à défaut : même sonde sur les JSON / XML d'autres logiciels et sur un fichier par joueuse (« 5 Ana.csv » :
+  importé, mais sans joueuse), tableau d'équipes avec une colonne par équipe ET par période, journal sans chrono (aujourd'hui refusé), règle FFN des prolongations.

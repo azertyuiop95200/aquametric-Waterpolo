@@ -23,7 +23,7 @@ def rejected_row_for(error: str, sink: dict | None):
     head, sep, _ = error.partition(' : ')
     return sink.get(head + ' :') if sep else None
 
-from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
+from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import UNUSED_MARKERS, is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_timeline_xml, json_to_csv
@@ -2844,6 +2844,43 @@ def period_from_name(label):
 _HALF_TIME_NAME = re.compile(r'\b(?:mi ?temps|half|halftime|mt ?[12])\b')
 
 
+_NAME_DATE = re.compile(r'(?<!\d)(?:\d{1,4}[-_./ ]\d{1,2}[-_./ ]\d{2,4}|\d{1,2}[-_./ ]\d{1,2})(?!\d)')
+_NAME_FILLERS = frozenset({'stats', 'stat', 'statistique', 'statistiques', 'match', 'feuille', 'joueuses', 'joueurs', 'journal', 'actions',
+                           'codage', 'totaux', 'equipe', 'de', 'du', 'des', 'la', 'le', 'les', 'd', 'l', 'vs', 'contre'})
+
+
+def team_and_period_in_name(label, aliases):
+    """P1-919 : (équipe, période) d'un nom fait UNIQUEMENT d'un nom d'équipe du match, d'une période, d'une date et de mots neutres
+    (« Granville Q1.csv », « Q2_Cherbourg.csv », « Stats Granville 20-12-2026.csv ») ; les deux équipes nommées : période seule. Tout
+    autre mot, un numéro nu (« Granville 2 » : réserve ou 2e quart ?) ou une période sans nom d'équipe (« match_q2 », P2-51) : (None, None)."""
+    stem = _norm_name(_file_stem(label))
+    if not aliases or _HALF_TIME_NAME.search(stem):
+        return None, None
+    tokens = [t for t in re.split(r'[\s_\-–—.,;+&/()\']+', _NAME_DATE.sub(' ', stem)) if t]
+    periods, rest, i = [], [], 0
+    while i < len(tokens):
+        pair = ' '.join(tokens[i:i + 2])
+        size = 2 if i + 1 < len(tokens) and _period_number_label(pair) else 1 if _period_number_label(tokens[i]) else 0
+        if size:
+            periods.append(_period_number_label(pair if size == 2 else tokens[i]))
+        else:
+            rest.append(tokens[i])
+        i += size or 1
+    if len(periods) > 1:
+        return None, None
+    words = [w for w in rest if w not in _NAME_FILLERS]
+    period = periods[0] if periods else None
+
+    def team(part):
+        name = ' '.join(part)
+        return (aliases or {}).get(name) if name not in ('', 'a', 'b') else None  # nom exact, jamais un nom court (P2-53)
+    if team(words) in ('A', 'B'):
+        return team(words), period
+    if any({team(words[:k]), team(words[k:])} == {'A', 'B'} for k in range(1, len(words))):
+        return None, period
+    return None, None
+
+
 def period_hint_in_name(label):
     """P2-805 : période CONTENUE dans un nom de fichier / de feuille sans y être lue (« Joueuses P1 », « match_q2 ») :
     numéro de la seule période trouvée (même découpage que `_period_name_hint`), None si aucune ou plusieurs. Sert
@@ -3343,8 +3380,18 @@ def _two_team_columns(text, aliases):
     return text
 
 
+def type_from_name(label):
+    """P1-920 : « buts.csv », « exclusions.csv » (un fichier par type d'action, sans colonne action) -> le mot, sinon None. Le nom
+    entier doit être UNE action, avec son issue s'il s'agit d'un tir (« tirs.csv » : refusé comme avant)."""
+    name = _norm_name(_file_stem(label))
+    kind, issue, _sit = _type_with_issue(name, '', '')
+    known = _vocab(name, ISSUE_SYNONYMS) == 'but' or _vocab(kind, TYPE_SYNONYMS) in TYPES and (
+        _vocab(kind, TYPE_SYNONYMS) != 'tir' or bool(issue))
+    return name if known else None
+
+
 def _file_rows(text, aliases=None, default_period=None, default_team=None, scoreboard=False, ignored=None, refs=None,
-               time_kind=None, swapped=None):
+               time_kind=None, swapped=None, default_type=None):
     """Lignes brutes d'un CSV d'événements (séparateur ',' ou ';'), clés normalisées sur COLS.
 
     ``aliases`` (voir ``team_aliases``) traduit une colonne equipe contenant le nom exact d'une équipe.
@@ -3358,6 +3405,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     text = _two_team_columns(text.lstrip('﻿'), aliases)
     if refs is None:  # mises en page de tableur ; jamais un export XML / JSON (sa période vide a sa propre explication)
         text = journal_layout.normalize(text, bool(default_period), time_kind)
+        if default_type:
+            text = journal_layout.named_action(text, default_type, time_kind)
     skip = _header_line(text, time_kind)
     if skip:
         text = ''.join(text.splitlines(keepends=True)[skip:])
@@ -4637,8 +4686,10 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         for label, text in parts:
             try:
                 ignored = []
-                rows = _file_rows(text, aliases, default_period=period_from_name(label),
-                                  default_team=team_from_name(label, aliases) or file_team, scoreboard=bool(readings), ignored=ignored,
+                name_team, name_period = team_and_period_in_name(label, aliases)
+                rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
+                                  default_team=team_from_name(label, aliases) or name_team or file_team,
+                                  default_type=type_from_name(label), scoreboard=bool(readings), ignored=ignored,
                                   refs=refs, time_kind=time_kind, swapped=swapped)
                 if ignored and conflicts is not None:
                     conflicts.append(f"{IGNORED_PREFIX} — {label} : " + ', '.join(f'« {c[:40]} »' for c in ignored[:12])
@@ -4698,6 +4749,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_cross_file_saves(kept, conflicts)
     _merge_drawn_fouls(kept, conflicts)
     _merge_lost_sprints(kept, conflicts)
+    _flag_near_duplicates(kept, conflicts)
     _drop_video_beyond(kept, video_duration_s, conflicts)
     _mark_uncoded_situations(kept, conflicts)
     _flag_unused_issues(kept, conflicts)
@@ -5656,6 +5708,36 @@ def _flag_swapped_teams(kept, conflicts):
                              f"en cochant « A / B inversées » pour l'un des deux fichiers, ou n'importer qu'un des deux "
                              f"fichiers")
     conflicts[:0] = flags
+
+
+NEAR_SECONDS = 5
+
+
+def _flag_near_duplicates(kept, conflicts):
+    """P1-921 : deux codeurs du même match, chronos relevés à quelques secondes près (7:30 / 7:28) : même équipe, même action, même
+    joueuse, deux FICHIERS : comptée deux fois (score faux) sans un mot, seul le même instant exact était comparé. Rien n'est retiré."""
+    if conflicts is None:
+        return
+    groups, found = {}, []
+    for r in kept:
+        if r.get('_t') is not None and not r.get('_tab') and r.get('_src'):
+            groups.setdefault((str(r.get('periode')), r['_equipe'], r.get('type'), r.get('issue') or ''), []).append(r)
+    for (period, team, kind, issue), rows in groups.items():
+        rows.sort(key=lambda r: r['_t'])
+        for a, b in zip(rows, rows[1:]):
+            files = {r['_src'].rsplit(', ligne ', 1)[0] for r in (a, b)}
+            who = {r.get('joueur') for r in (a, b) if r.get('joueur')}
+            if len(files) == 2 and 0.05 < b['_t'] - a['_t'] <= NEAR_SECONDS and len(who) <= 1:
+                found.append((period, team, issue if kind == 'tir' and issue else kind, a, b))
+    if not found:
+        return
+    goals = sum(1 for f in found if f[3].get('_but'))
+    shown = ' ; '.join(f"P{p} {a['chrono']} et {b['chrono']}, {what} {team} {a.get('joueur') or b.get('joueur') or ''}".strip()
+                       for p, team, what, a, b in found[:4])
+    conflicts.append(f"{len(found)} action{'s' if len(found) > 1 else ''} codée{'s' if len(found) > 1 else ''} dans deux fichiers à "
+                     f"{NEAR_SECONDS} s d'écart au plus ({shown}{' …' if len(found) > 4 else ''}) : sans doute la même action relevée par deux "
+                     "personnes, comptée deux fois" + (f" — le score compte peut-être {goals} but{'s' if goals > 1 else ''} de trop" if goals else '')
+                     + " ; à vérifier, rien n'est retiré (supprimer la ligne en trop dans un des fichiers puis réimporter)")
 
 
 def _merge_cross_file_saves(kept, conflicts):

@@ -652,7 +652,24 @@ def _cells_team(cells, aliases):
     cells = [c.strip() for c in cells if c and c.strip()]
     if len(cells) != 1 or cells[0].lstrip('#').strip().isdecimal():
         return None
-    return _label_team(cells[0], aliases)
+    return _label_team(cells[0], aliases) or _title_words_team(cells[0], aliases)
+
+
+_TITLE_FILLERS = re.compile(r"^(?:(?:statistiques?|stats|feuille|totaux|joueu(?:se|r)s|equipe|club|team|match|bonnets|de|du|des|la|le|l'|d')[ :]+)+")
+
+
+def _title_words_team(cell, aliases):
+    """P0-918 : « Statistiques de Granville », « Équipe : Cherbourg (bleus) », « GRANVILLE - bonnets blancs ». Avant, un titre non reconnu
+    entre deux blocs laissait les joueuses du 2e bloc à la PREMIÈRE équipe, sans un mot. Le reste du titre ne doit nommer aucune autre
+    équipe."""
+    from analytics.app_bridge import _norm_name, short_team_name
+    key = _TITLE_FILLERS.sub('', _norm_name(cell))
+    key = re.sub(r'\s*\([^()]*\)\s*$|\s*[-–:, ]\s*(?:bonnets? )?(?:blancs?|bleus?|fonces?|noirs?|domicile|exterieur|recevant|visiteur|visiteuses?)\s*$', '',
+                 key).strip(' :-–')
+    if len(key) < 2:
+        return None
+    team = (aliases or {}).get(key) or _label_team(key, aliases) or short_team_name(key, aliases or {})
+    return team if team in ('A', 'B') else None
 
 
 def _title_team(line, delimiter, aliases):
@@ -669,7 +686,12 @@ def _name_team(label, aliases):
     import os
     part = str(label).split('›')[-1].strip()
     stem = os.path.splitext(part)[0] if '›' not in str(label) else part
-    return _label_team(stem, aliases)
+    found = _label_team(stem, aliases)
+    if found is None:
+        from analytics.app_bridge import team_and_period_in_name
+        team, period = team_and_period_in_name(label, aliases)
+        found = team if not period else None  # P1-919 ; « Granville Q1 » : un quart, jamais les totaux du match
+    return found
 
 
 def _block_ranges(raw_cols):
@@ -1183,6 +1205,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                                   'colonne equipe, un titre avec le nom exact de l\'équipe, nommer le fichier '
                                   'comme l\'équipe (ex. A.csv), ou choisir l\'équipe de ces fichiers à l\'import.')
                     continue
+        pending = unknown_title = None
         for n, values in enumerate(reader, start=skip + 2):
             # P1-618 : feuille_totaux.csv exportée (formules neutralisées) réimportée à l'identique.
             raw = {h: unsafe_cell((v or '').strip()) for h, v in zip(header, values) if h}
@@ -1190,15 +1213,27 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 if 'equipe' not in header:  # titre d'équipe sous une colonne sans en-tête
                     context = _cells_team([v for v in values if (v or '').strip()], aliases) or context
                 continue
+            only = [v.strip() for v in values if (v or '').strip()]
             if first_idx is not None:
                 raw['nom'] = join_first_last(raw.pop(_FIRST_NAME_KEY, ''), raw.get('nom'))
             if 'equipe' not in header:
                 switch = _cells_team([v for v in values if (v or '').strip()], aliases)
                 if switch:
-                    context = switch  # titre du bloc suivant
+                    context, pending = switch, None  # titre du bloc suivant
                     continue
                 if _is_box_header({_column(v) for v in values if (v or '').strip()} | {'equipe'}):
+                    if pending:  # P0-918 : bloc suivant sous un titre inconnu : jamais attribué à l'équipe d'avant
+                        if rows and rows[-1]['joueur'] == rows[-1]['nom'] == pending[:40]:  # ce titre avait été pris pour une joueuse
+                            false = rows.pop()
+                            seen = {k: v for k, v in seen.items() if v[1] is not false}
+                            name_only = [x for x in name_only if x != (false['equipe'], pending)]
+                            file_read[false['equipe']].pop()
+                        context, unknown_title, pending = None, pending, None
                     continue  # en-tête répété du bloc suivant
+                pending = only[0] if len(only) == 1 and not only[0].isdecimal() and not _SECTION_ROW.fullmatch(_norm(only[0])) \
+                    and not _RATE_ROW.fullmatch(_norm(only[0])) else None
+                if pending and ':' in pending:
+                    continue
             if any(_norm(raw.get(k)) in TOTAL_LABELS for k in ('joueur', 'nom', 'equipe')):
                 if total_checks is not None:
                     _note_total_row(raw, context if 'equipe' not in header else None, aliases, file_totals)
@@ -1211,7 +1246,9 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             if 'equipe' not in header:
                 if context is None:
                     errors.append(f'{label}, ligne {n} : équipe inconnue (aucun titre de bloc avec le nom exact '
-                                  'de l\'équipe avant cette ligne).')
+                                  'de l\'équipe avant cette ligne).' if not unknown_title else
+                                  f'{label}, ligne {n} : équipe inconnue — le titre « {unknown_title[:40]} » de ce bloc n\'est pas le nom d\'une '
+                                  'des deux équipes du match.')
                     continue
                 raw['equipe'] = context
             team = raw.get('equipe', '').upper()
