@@ -221,6 +221,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `calibration_auto.log` prévu ; (c) détection : la plage rouge gardienne capte la peau, régler les plages bonnets sur
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
+- [~] **P0-887 FUSION DE `match-complet` (version active sur le PC, PR #121) AVEC `main`** — EN COURS 2026-12-21 11:55 UTC (passage 432). Branche
+  `agent/fusion-match-complet`, jamais poussée sur `main` ni sur `match-complet` sans décision humaine (suite de P0-886).
+
 ### P1 — justesse / sécurité
 - [x] **P1-884** (passage 431, entrée 3 surtout) Fenêtre d'un but quand les images sont trop espacées pour écarter un ralenti (4 vues ×2 : une image toutes les 6 s) :
   le doute est maintenant ÉCRIT (« regarder les 25 secondes qui la précèdent »), la fenêtre n'est pas changée. `scoreboard_refine.replay_doubts` : rien n'est
