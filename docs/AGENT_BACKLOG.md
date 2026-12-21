@@ -13983,3 +13983,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : enrichir le banc P1-812 (dixièmes « 0:45.3 », chrono des tirs à côté, logos, transparence, 1 seule police
   fine), le rejouer avec RapidOCR (moteur du site), même comparaison un fichier / parties pour la capture YouTube.
+
+
+### 2026-12-21 ~01:40–02:30 UTC (passage 422)
+- Audit : CI de main verte (02aebb4 puis dcfc6bb). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Trois angles : (1) symétrie du rapport (même match, équipes échangées, 30 matchs) et compte indépendant du temps de jeu, du
+  +/-, des passes, duels, relances, possessions (12 matchs) : 0 écart ; (2) fuzz de l'import (CSV, JSON, classeur, feuilles) et du
+  codage avec relecture de toutes les pages : 3 VRAIS défauts (P1-821, P1-822, P1-823) ; (3) banc du tableau de score rejoué
+  avec le moteur DU SITE (RapidOCR, jamais fait) : défauts importants (P1-824, P1-825).
+- Contrôle d'accès : 198 routes appelées par le propriétaire, un autre compte et un anonyme : aucune fuite, aucune erreur 500.
+- **P1-821** cases « nan » / « NA » / « #N/A » ; **P1-822** bonnet en exposant (rapport en erreur 500) ; **P1-823** emoji coupé
+  (codage non sauvegardé) ; **P2-820** durée de prolongation et temps de jeu ; **P1-824 / P1-825** textes collés, petit bandeau.
+- Parcours réel (vidéo synthétique de 2 min, petit bandeau, RapidOCR, formulaire → page résultat) : 4 buts sur 4 trouvés dans la
+  bonne fenêtre, passage Q1 → Q2 exact, aucun faux (toujours « à vérifier »).
+- Tests : 41 ajoutés (3 fichiers neufs + 2 cas) ; ciblés locaux : 1 723 (statistiques, import), 656 (tableau, vision, capture)
+  passés, seuls les 4 échecs d'environnement connus sous Python 3.13 (verts sous 3.12 avec RapidOCR installé).
+- Méthode : deux moitiés de la suite en parallèle avec chacune sa base (`DATABASE_URL`, `UPLOAD_DIR`, `EVIDENCE_DIR`) = 2 fois
+  plus vite. Pour tester la lecture du tableau, TOUJOURS utiliser RapidOCR (voir P1-824), Tesseract n'est pas le moteur du site.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
+  à défaut : banc RapidOCR en 1280×720 / 1920×1080 et bandeau semi-transparent, noms de clubs longs ou à chiffres, texte sans
+  plaque sur un public (chrono 0/20), même parcours réel pour la capture YouTube.
