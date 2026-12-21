@@ -205,12 +205,28 @@ def transitions(events, team):
                 contre_attaques=own_n, contre_attaques_buts=own_goals, pct_contre_attaque=_pct(own_goals, own_n))
 
 
-SHOT_TIMING_BANDS = [(0, 10, '0-10 s'), (10, 20, '10-20 s'), (20, 35.01, '20 s et plus')]
+SHOT_TIMING_BANDS = [(0, 10, '0-10 s'), (10, 20, '10-20 s'), (20, float('inf'), '20 s et plus')]
+
+
+RESET_WINDOW_S = 25  # possession remise à 18 s (20 s avant 2025) après une exclusion adverse, + marge de saisie
+
+
+def possession_limit(poss, events, base_s):
+    """P1-889 : instant au-delà duquel la possession codée ``poss`` ne peut plus durer. ``base_s`` après son début, repoussé
+    par chaque exclusion ou penalty concédé par l'adversaire pendant cette possession : l'attaque garde le ballon et le temps
+    de possession est remis à 18 s (WP 8.12). Un rebond offensif, jamais codé comme tel, ne repousse rien (indécidable)."""
+    limit = poss['t'] + base_s
+    for r in sorted((r for r in events if r['type'] in ('exclusion', 'penalty_concede') and r['equipe'] == _other(poss['equipe'])
+                     and r['periode'] == poss['periode'] and r['t'] > poss['t']), key=lambda r: r['t']):
+        if r['t'] > limit:
+            break
+        limit = max(limit, r['t'] + RESET_WINDOW_S)
+    return limit
 
 
 def shot_timing(events, team):
     """Moment du tir dans la possession (P2-36) : écart entre le tir et le début de la dernière possession codée
-    de la même équipe dans la même période. Écart > 35 s, aucune possession avant ou possession adverse codée entre
+    de la même équipe dans la même période. Écart > 35 s (sauf exclusion adverse entre-temps, ``possession_limit``), aucune possession avant ou possession adverse codée entre
     les deux = « non rattaché » (possession probablement non codée), jamais placé dans une tranche. None si l'équipe n'a aucune possession codée."""
     if not any(e['type'] == 'possession' and e['equipe'] == team for e in events):
         return None
@@ -236,6 +252,8 @@ def shot_timing(events, team):
         # P1-90 : un tir ADVERSE codé entre le début de cette possession et le tir prouve aussi que le ballon a changé
         # de mains (possessions intermédiaires non codées) -> non rattaché, jamais rangé dans « 20 s et plus ».
         if start is not None and any(o['periode'] == e['periode'] and start < o['t'] < e['t'] for o in opp_shots):
+            start = None
+        if start is not None and e['t'] > possession_limit(last, events, 35):
             start = None
         delta = None if start is None else e['t'] - start
         band = next((label for lo, hi, label in SHOT_TIMING_BANDS if delta is not None and lo <= delta < hi), None)

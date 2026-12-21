@@ -360,7 +360,7 @@ def shot_timing_html(S):
     return ('<h3 id="momentTir">Moment du tir dans la possession</h3><div style="overflow-x:auto"><table><thead><tr>'
             f'<th>Équipe</th>{head}<th>Non rattachés</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
             '<p class="sub">Buts/tirs selon le temps écoulé depuis le début de la possession codée (même équipe, même '
-            'période ; penalties exclus). « Non rattachés » : pas de possession codée dans les 35 s précédentes '
+            'période ; penalties exclus). « Non rattachés » : pas de possession codée dans les 35 s précédentes (plus si une exclusion adverse a relancé le temps de possession) '
             '(possession probablement non codée) — jamais placés dans une tranche.'
             + ('' if all(shots_measured(S, T) for T in ('A', 'B')) else
                ' « n/– » : seuls les buts sont codés pour cette équipe (tirs manqués inconnus).') + '</p>')
@@ -1353,7 +1353,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     'possessions, durées, transitions et contre-attaques sont non mesurées (pas zéro). Coder une ligne '
                     '« possession » par attaque pour les obtenir.</p></section>')
     else:
-        secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
+        secs.append('<section id="possessions"><h2>Possessions et transitions</h2><p class="sub">Une possession = une ligne « possession » codée ; durée = écart avec la possession suivante (écarts de plus de 40 s, sans exclusion adverse qui relance le temps de possession, exclus de la moyenne : possession suivante probablement non codée).</p><div class="tiles">'
                 + ''.join(f'<div class="tile"><div class="k">{E(X["nom"])} — possessions</div><div class="v">{X["possessions"] if T not in poss_unknown else "– (non codées)"}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — durée moyenne</div><div class="v">{f1(X["duree_possession_moy"]," s")}</div></div>'
                           f'<div class="tile"><div class="k">{E(X["nom"])} — tirs / possession</div><div class="v">{f1(X["tirs_par_possession"],"",2) if goals_known else "– (tirs non codés)"}</div></div>'
