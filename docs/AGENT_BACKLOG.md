@@ -581,6 +581,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   quart de P0-969 ; tout autre texte refusé comme avant (« doit être un entier »). `tests/test_tally_marks_by_quarter_p2_978.py`.
 - [x] **P2-979** (passage 441) « Q1 B ; Q1 T ; Q1 E … » : colonne « E » (exclusions) non lue. Lue seulement à côté de « B » et « T » ; seule : non lue comme avant.
   `quarter_columns.tidy`. `tests/test_quarter_letter_exclusions_p2_979.py`.
+- [x] **P1-980 TEMPS DE JEU « 24'35 » : LIGNE ENTIÈRE REFUSÉE, BUTS COMPRIS** (passage 441, entrées 1/2) « 24'35 », « 24'35'' », « 24 min 35 », « 24m35s », « 24' », heure de
+  tableur « 0:24:35 » : la joueuse disparaissait (score « – – – »). Lus ; « 7:75 », « 24h35 », « 1:02:00 » refusés comme avant (règle P2-69 : case illisible = ligne refusée,
+  testée). `box_score._playing_minutes`. `tests/test_playing_time_formats_p1_980.py`.
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
