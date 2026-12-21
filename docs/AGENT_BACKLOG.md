@@ -213,6 +213,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P0-871** (passage 430, entrées 1/2/3) LE CHRONO S'ARRÊTE AU BUT : UN BUT SUR DEUX AVAIT UNE FENÊTRE PLACÉE APRÈS LE RALENTI. P0-870 reconnaît un ralenti sans
+  mention au saut du chrono, mais en water-polo le chrono est arrêté du but à l'engagement : la fin du ralenti rejoint le chrono du but sans saut
+  visible (les vidéos d'essai précédentes laissaient le chrono courir). Rien dans les lectures faites ne le distingue : il faut LIRE avant.
+  `scoreboard_refine.hidden_replay_checks` : pour chaque but, relecture 20 s plus tôt (chrono qui suit la vidéo = direct prouvé, fini), sinon de 5 en 5 s
+  jusqu'à 30 s ; image mal lue = une seconde juste à côté. Même recherche dans les images gardées d'une capture YouTube. Suite d'un ralenti reconnu =
+  ralenti (`_continues_replay`). Partie d'avant un ralenti étiqueté « REPLAY » relue (P1-559 l'abandonnait). 15 matchs tirés au sort de ~60 min, 328 buts :
+  fenêtres contenant le but, fichier 51 % → 99,7 % (sans chrono 42 → 99 %, chiffres mal lus 5 % : 53 → 99 %), capture YouTube 77 → 99 %
+  (sans chrono 62 → 95 %). Vraie vidéo encodée 720p de 30 min + RapidOCR, 14 buts : 8 → 14 sur 14, +35 s de calcul. Budget : 7 lectures par but au plus, 150 au total.
+  `tests/test_hidden_replay_stopped_clock_p0_871.py` (10). RESTE : images SYNTHÉTIQUES, à confirmer sur une vraie diffusion.
+- [x] **P1-872** (passage 430, entrées 1/2/3) Un seul chrono lu trop bas (« 1:08, 0:00, 1:08 ») faisait passer tout le jeu suivant pour un ralenti
+  pendant 45 s. `_forget_impossible_low_clocks` : descente plus rapide que la vidéo, démentie par la lecture suivante = chrono oublié, score gardé.
+- [x] **P1-873** (passage 430, entrées 1/2/3) Score trop haut lu plusieurs fois mais SÉPARÉ par des lectures justes (« 5, 6, 5, 5, 6, 6, 5… ») : P0-867 ne le voyait
+  pas, tous les buts étaient perdus jusqu'à ce que le vrai score rattrape l'erreur (3 buts sur 9 min dans un essai). `_drop_scattered_highs` : suite croissante
+  qui contredit le moins de lectures ; seules les lectures au-dessus d'elle, démenties au moins 4 fois, 2 fois plus que lues, pendant 60 s, sont écartées.
 - [x] **P0-870** (passage 429, entrées 1/2/3) LE CLIP PROPOSÉ POUR UN BUT MONTRAIT LA FIN DU RALENTI, PAS LE BUT : un ralenti sans mention « REPLAY » garde
   l'ancien score et un chrono plus bas que la dernière lecture (espacées de ~20 s) : jamais reconnu, la relecture serrée resserrait la fenêtre APRÈS lui
   (but à 230 s, fenêtre 246–249 s). `autonomous_engine._mark_out_of_time_replays` : le chrono saute plus vite que la vidéo au retour au direct, et la

@@ -89,24 +89,104 @@ def _before_replay(gap: tuple[float, float], rows: list[dict]) -> tuple[float, f
     return gap[0], min(inside, default=gap[1])
 
 
+HIDDEN_REPLAY_SPAN_S = 30.0  # but -> début du ralenti (~4-12 s) + durée du ralenti (~8-18 s)
+HIDDEN_REPLAY_STEP_S = 5.0
+HIDDEN_REPLAY_PROOF_S = 18.0  # plus long qu'un ralenti : le chrono suivi seconde par seconde prouve le jeu en direct
+
+
+def _live_clock_proof(before: dict, last: dict) -> bool:
+    """Chrono qui avance EXACTEMENT comme la vidéo entre deux lectures : ni arrêt après un but, ni ralenti entre elles."""
+    a, b = before.get("clock_seconds"), last.get("clock_seconds")
+    if a is None or b is None or (before.get("period") or last.get("period")) != (last.get("period") or before.get("period")):
+        return False
+    elapsed = float(last.get("second", 0) or 0) - float(before.get("second", 0) or 0)
+    return HIDDEN_REPLAY_PROOF_S <= elapsed <= 90 and abs((int(a) - int(b)) - elapsed) <= 1.5
+
+
+def hidden_replay_checks(marked: list[dict]) -> list[tuple[float, list[float]]]:
+    """P0-871 : ralenti sans mention pris pour la dernière lecture en jeu avant un but.
+
+    Le chrono s'arrête à chaque but : au retour du direct, il montre l'instant du but et la fin du ralenti (chrono à peine
+    plus haut, ancien score) s'enchaîne sans saut visible. Rien, dans les lectures déjà faites, ne distingue cette suite
+    d'un but marqué juste après la dernière lecture : la fenêtre proposée était APRÈS le ralenti. Seule une lecture du
+    nouveau score AVANT cette « dernière lecture » le montre. Pour chaque changement de score : (instant de la dernière
+    lecture d'avant, instants à relire en remontant). Vide si le chrono prouve que le jeu était en direct."""
+    live = [r for r in marked if _score(r) is not None and not _blocked(r)]
+    checks = []
+    for i in range(1, len(live)):
+        prev, row = live[i - 1], live[i]
+        old, new = _score(prev), _score(row)
+        if old == new or new[0] < old[0] or new[1] < old[1] or sum(new) - sum(old) > 3:
+            continue
+        at = float(prev.get("second", 0) or 0)
+        floor, seen, proven = at - HIDDEN_REPLAY_SPAN_S, [], False
+        for other in reversed(live[:i - 1]):
+            second = float(other.get("second", 0) or 0)
+            if _score(other) != old:
+                lost = old[0] - _score(other)[0], old[1] - _score(other)[1]
+                if min(lost) < 0 or sum(lost) > 2:
+                    continue  # chiffre mal lu (« 7 » pris pour « 1 ») : pas le score d'avant
+                floor = max(floor, second)
+                break
+            if at - second > 90:
+                break
+            proven = proven or _live_clock_proof(other, prev)
+            seen.append(second)
+        if proven:
+            continue
+        # D'abord 20 s plus tôt (preuve par le chrono en une lecture), puis en remontant ; jamais à côté d'une lecture faite.
+        offsets = [20.0] + [k * HIDDEN_REPLAY_STEP_S for k in range(1, 7) if k != 4]
+        if prev.get("clock_seconds") is None:
+            offsets = [k * HIDDEN_REPLAY_STEP_S for k in range(1, 7)]
+        probes = [round(at - d, 2) for d in offsets if at - d > max(0.0, floor)]
+        probes = [p for p in probes if all(abs(p - s) > 1.5 for s in seen)]
+        if probes:
+            checks.append((at, probes))
+    return checks
+
+
+def _near_known_score(obs: dict, marked: list[dict]) -> bool:
+    """Score lu déjà vu ailleurs dans le match (sinon : chiffre probablement mal lu)."""
+    return any(_score(r) == _score(obs) for r in marked if not _blocked(r))
+
+
 def refine_observations(
     observations: list[dict],
     read_at: Callable[[float], dict | None],
     *,
     budget: int = DEFAULT_BUDGET,
     min_gap: float = MIN_GAP_SECONDS,
+    replay_budget: int = 0,
 ) -> list[dict]:
     """Ajoute des lectures réelles par dichotomie dans les écarts où le score change. ``read_at(second)`` renvoie une
-    observation (dict) ou ``None`` si l'image n'a pas donné de lecture exploitable. Retourne la liste complète triée."""
+    observation (dict) ou ``None`` si l'image n'a pas donné de lecture exploitable. Retourne la liste complète triée.
+    ``replay_budget`` : lectures de plus pour chercher les ralentis sans mention (P0-871), une fois les écarts resserrés."""
     rows = [dict(r) for r in observations]
     failed: set[tuple[float, float]] = set()
+    probed: set[float] = set()
+    retry: list[float] = []
     spent = 0
-    while spent < max(0, int(budget)):
+    budget = max(0, int(budget))
+    replay_budget = max(0, int(replay_budget)) if budget else 0
+    budget += replay_budget
+    while spent < budget:
         marked = with_replays_marked(rows)
         gaps = [_before_replay(g, marked) for g in _anchor_gaps(marked, min_gap)]
         gaps = [g for g in gaps if g[1] - g[0] > min_gap and g not in failed]
         if not gaps:
-            break
+            probe = retry.pop() if retry else next(
+                (p for _at, probes in hidden_replay_checks(marked) for p in probes if p not in probed), None) if replay_budget else None
+            if probe is None:
+                break
+            spent += 1
+            obs = read_at(probe)
+            if obs:
+                rows.append({**obs, "refined": True})
+            if probe not in probed and (not obs or _score(obs) is None or not _near_known_score(obs, marked)):
+                retry.append(round(probe + 2.0, 2))  # image illisible ou mal lue : une seconde image juste à côté
+                probed.add(retry[-1])
+            probed.add(probe)
+            continue
         start, end = max(gaps, key=lambda g: g[1] - g[0])
         mid = round((start + end) / 2.0, 2)
         spent += 1
@@ -132,8 +212,9 @@ def refine_observations(
         if _blocked(obs) and _score(obs) is None and not _replay(obs):
             # Écran de pause sans score lisible : utile au moteur mais ne réduit pas l'écart.
             failed.add((start, end))
-        elif _replay(obs):  # ralenti étiqueté : l'écart est abandonné (P1-559), y compris sa partie d'avant le ralenti
+        elif _replay(obs) and not replay_budget:  # ralenti étiqueté : écart abandonné (P1-559), partie d'avant comprise
             failed.add((start, float(obs.get("second", 0) or 0)))
+        # P0-871 : avec ``replay_budget``, la partie d'AVANT le ralenti étiqueté reste à relire (le but y est).
         # P1-559 (c) : avec un score lisible, il borne l'écart (la partie en jeu de chaque côté reste à relire) : une
         # pause entre deux lectures n'arrête plus la relecture des buts marqués juste avant ou juste après.
     return sorted(rows, key=lambda r: float(r.get("second", 0) or 0))
@@ -195,6 +276,7 @@ def refine_video_observations(
     observations: list[dict],
     *,
     budget: int = DEFAULT_BUDGET,
+    replay_budget: int = 0,
 ) -> list[dict]:
     """Relecture dense sur une vidéo locale (mêmes zones de bandeau que la première passe)."""
     from services.scoreboard_ocr import ocr_available, read_frame_observation
@@ -212,7 +294,7 @@ def refine_video_observations(
             obs = read_frame_observation(cap, second, candidates)
             return obs.to_dict() if obs is not None else None
 
-        rows = refine_observations(observations, read_at, budget=budget)
+        rows = refine_observations(observations, read_at, budget=budget, replay_budget=replay_budget)
         return refine_period_changes(rows, read_at, budget=min(PERIOD_BUDGET, max(0, int(budget))))
     finally:
         cap.release()

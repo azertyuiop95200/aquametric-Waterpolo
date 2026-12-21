@@ -70,6 +70,18 @@ def _refine_budget(observations: list[dict] = ()) -> int:
     return max(DEFAULT_BUDGET, min(120, REFINE_PER_CHANGE * len(score_gaps(list(observations)))))
 
 
+REPLAY_CHECKS_PER_CHANGE = 7
+
+
+def _replay_check_budget(observations: list[dict] = ()) -> int:
+    """P0-871 : lectures de plus pour vérifier que la dernière lecture d'avant chaque but n'est pas la fin d'un ralenti.
+    Souvent une seule par but (le chrono prouve le direct), sept au plus. Jamais plus que le nombre forcé pour l'affinage."""
+    forced = os.getenv("AQUAMETRIC_OCR_REFINE_BUDGET", "").strip()
+    from services.scoreboard_refine import score_gaps
+    wanted = min(150, REPLAY_CHECKS_PER_CHANGE * len(score_gaps(list(observations))))
+    return min(wanted, int(forced)) if forced.isdigit() else wanted
+
+
 def run_rapid_analysis(
     db,
     match,
@@ -186,7 +198,8 @@ def run_rapid_analysis(
         first_pass_count = len(observations)
         # P2-541 : relecture dense (dichotomie) du bandeau dans les écarts où le score change : fenêtres de but de
         # quelques secondes au lieu de ~25–50 s, et deux buts entre deux lectures séparés. Lectures réelles uniquement.
-        observations = refine_video_observations(source_path, rois, observations, budget=_refine_budget(observations))
+        observations = refine_video_observations(
+            source_path, rois, observations, budget=_refine_budget(observations), replay_budget=_replay_check_budget(observations))
     refined_count = len(observations) - first_pass_count
     release_memory()
     periods = infer_periods(observations, result.duration_seconds)

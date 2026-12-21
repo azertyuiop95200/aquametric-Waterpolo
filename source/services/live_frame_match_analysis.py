@@ -113,6 +113,7 @@ def _ocr_plan(source_duration: float, moments: list[dict], max_samples: int) -> 
 
 MAX_REFINED_FRAMES = 8  # par changement de score
 MAX_REFINED_TOTAL = 120  # lectures d'affinage : un tableau illisible (scores qui sautent) ne double pas le travail
+MAX_REPLAY_CHECKS = 120  # P0-871 : lectures de plus, juste avant chaque but, pour écarter les ralentis sans mention
 
 
 def _focused_ocr_from_live_frames(
@@ -229,20 +230,42 @@ def _focused_ocr_from_live_frames(
     refined = attempted
     observations.sort(key=lambda row: float(row["second"]))
     # P0-870 : un ralenti sans mention (ancien score) ne borne jamais l'écart à relire, le but est avant lui.
-    from services.scoreboard_refine import with_replays_marked
-    scored = [row for row in with_replays_marked(observations)
-              if row["home_score"] is not None and row["away_score"] is not None and not row.get("is_replay")]
-    for before, after in zip(scored, scored[1:]):
-        if (before["home_score"], before["away_score"]) == (after["home_score"], after["away_score"]):
-            continue
-        if before["segment"] != after["segment"]:
-            continue
-        lo, hi = sorted((frame_walls[before["frame_index"]], frame_walls[after["frame_index"]]))
-        between = [row for row in records if lo < float(row["wall_second"]) < hi]
-        for record in spread_order(between)[:MAX_REFINED_FRAMES]:
-            if time.monotonic() >= deadline or attempted - refined >= MAX_REFINED_TOTAL:
-                break
-            read(record, before["segment"])
+    from services.scoreboard_refine import hidden_replay_checks, with_replays_marked
+
+    def full(limit: int) -> bool:
+        return time.monotonic() >= deadline or attempted - refined >= limit
+
+    def read_between_scores(limit: int) -> None:
+        scored = [row for row in with_replays_marked(observations)
+                  if row["home_score"] is not None and row["away_score"] is not None and not row.get("is_replay")]
+        for before, after in zip(scored, scored[1:]):
+            if (before["home_score"], before["away_score"]) == (after["home_score"], after["away_score"]):
+                continue
+            if before["segment"] != after["segment"]:
+                continue
+            lo, hi = sorted((frame_walls[before["frame_index"]], frame_walls[after["frame_index"]]))
+            between = [row for row in records if lo < float(row["wall_second"]) < hi]
+            for record in spread_order(between)[:MAX_REFINED_FRAMES]:
+                if full(limit):
+                    return
+                read(record, before["segment"])
+
+    read_between_scores(MAX_REFINED_TOTAL)
+    # P0-871 : la dernière lecture d'avant le but est peut-être la fin d'un ralenti : images gardées juste avant relues.
+    for _round in range(3):
+        done = attempted
+        limit = MAX_REFINED_TOTAL + MAX_REPLAY_CHECKS
+        for at, probes in hidden_replay_checks(with_replays_marked(observations)):
+            seg = min(segments - 1, max(0, int(at / max(segment_span, 0.001))))
+            for probe in probes:
+                if full(limit):
+                    break
+                record = _nearest_record(records, (probe - seg * segment_span) / max(1.0, playback_rate))
+                if record and probe >= seg * segment_span:
+                    read(record, seg)
+        if attempted == done:
+            break
+        read_between_scores(limit)
 
     observations.sort(key=lambda row: float(row["second"]))
     return observations, {

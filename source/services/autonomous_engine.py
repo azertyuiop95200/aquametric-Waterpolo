@@ -157,6 +157,26 @@ def _clock(row: dict):
         return None
 
 
+def _forget_impossible_low_clocks(rows: list[dict]) -> None:
+    """P1-872 : chrono lu trop BAS une seule fois (« 1:08, 0:00, 1:08 ») : oublié (le score lu est gardé).
+
+    Il devenait la référence : toutes les vraies lectures suivantes, au chrono plus haut, étaient prises pour un ralenti
+    pendant 45 s et le but proposé à côté. Exigé : descente plus rapide que la vidéo (sinon : dernière lecture en direct
+    avant un ralenti), et lectures d'avant et d'après qui s'accordent entre elles. Un chrono trop
+    HAUT n'est pas touché : c'est justement la trace d'un ralenti."""
+    live = [r for r in rows if not _status_blocked(r) and _clock(r) is not None]
+    for prev, row, after in zip(live, live[1:], live[2:]):
+        if _clock(prev) is None or _clock(row) is None or not (_same_period(prev, row) and _same_period(row, after) and _same_period(prev, after)):
+            continue
+        elapsed = float(after.get("second", 0) or 0) - float(prev.get("second", 0) or 0)
+        too_fast = _clock(prev) - _clock(row) > float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0) + 3
+        if too_fast and -3 <= _clock(prev) - _clock(after) <= elapsed + 3 and _clock(row) < _clock(after) - 3:
+            row["clock_rejected"], row["clock_seconds"] = row["clock_seconds"], None
+
+
+REPLAY_MAX_S = 25.0
+
+
 def _mark_clock_rewind_replays(rows: list[dict]) -> None:
     """P1-540 : ralenti SANS mention « REPLAY » qui rediffuse l'image d'origine avec son bandeau incrusté.
 
@@ -171,8 +191,15 @@ def _mark_clock_rewind_replays(rows: list[dict]) -> None:
     continue de démentir le pic ; une lecture écartée à tort ne fait qu'élargir la fenêtre (jamais un but inventé).
     """
     ref = None
+    rewound: list[dict] = []  # lectures du ralenti en cours
     for row in rows:
         if _status_blocked(row):
+            continue
+        if ref is not None and rewound and _continues_replay(rewound, ref, row):
+            # P0-871 : la fin du ralenti rejoint le chrono arrêté au but : elle passait pour du jeu en direct.
+            row["is_replay"] = True
+            row["replay_reason"] = "clock_rewind_continued"
+            rewound.append(row)
             continue
         if ref is not None:
             rc, pc = _clock(row), _clock(ref)
@@ -184,8 +211,22 @@ def _mark_clock_rewind_replays(rows: list[dict]) -> None:
             if same_period and recent and not_higher and rc is not None and pc is not None and rc > pc:
                 row["is_replay"] = True
                 row["replay_reason"] = "clock_rewind_old_score"
+                rewound = [*rewound, row] if rewound else [row]
                 continue
-        ref = row
+        ref, rewound = row, []
+
+
+def _continues_replay(rewound: list[dict], ref: dict, row: dict) -> bool:
+    """Suite d'un ralenti déjà reconnu : même ancien score, chrono qui prolonge celui du ralenti sans jamais avancer plus
+    vite que la vidéo, moins de 25 s après son début, et pas plus bas que l'instant du but (chrono de ``ref``, à 5 s près)."""
+    first, last = rewound[0], rewound[-1]
+    if _clock(row) is None or not _same_period(last, row):
+        return False
+    if (int(row["home_score"]), int(row["away_score"])) != (int(last["home_score"]), int(last["away_score"])):
+        return False
+    elapsed = float(row.get("second", 0) or 0) - float(last.get("second", 0) or 0)
+    return (float(row.get("second", 0) or 0) - float(first.get("second", 0) or 0) <= REPLAY_MAX_S
+            and 0 <= _clock(last) - _clock(row) <= elapsed + 1 and _clock(row) >= _clock(ref) - 5)
 
 
 def _mark_out_of_time_replays(rows: list[dict]) -> None:
@@ -225,6 +266,7 @@ def _mark_out_of_time_replays(rows: list[dict]) -> None:
 
 def mark_unlabelled_replays(rows: list[dict]) -> None:
     """Ralentis reconnus sans la mention « REPLAY » (lignes déjà triées et validées ; marquées sur place)."""
+    _forget_impossible_low_clocks(rows)
     _mark_clock_rewind_replays(rows)
     _mark_out_of_time_replays(rows)
     _mark_old_score_replays(rows)
@@ -316,10 +358,57 @@ def _drop_disproved_highs(rows: list[dict]) -> list[dict]:
     return [r for i, r in enumerate(rows) if i not in dropped]
 
 
+def _most_read_path(values: list[int]) -> list[int]:
+    """Suite de scores qui ne redescend jamais et qui contredit le moins de lectures (à égalité : la plus basse)."""
+    top = max(values) + 1
+    cost, back = [0.5 * v for v in range(top)], []
+    for value in values:
+        best, choice, step = float("inf"), 0, []
+        new = []
+        for v in range(top):  # 0,5 par but : une lecture isolée plus haute, jamais relue, ne crée pas un but
+            if cost[v] - 0.5 * v < best:
+                best, choice = cost[v] - 0.5 * v, v
+            step.append(choice)
+            new.append(best + 0.5 * v + (v != value))
+        back.append(step)
+        cost = new
+    state = min(range(top), key=lambda v: (cost[v], v))
+    path = []
+    for step in reversed(back):
+        path.append(state)
+        state = step[state]
+    return path[::-1]
+
+
+def _drop_scattered_highs(rows: list[dict]) -> list[dict]:
+    """P1-873 : même démenti que ``_drop_disproved_highs`` quand la lecture trop haute revient plusieurs fois, séparée par
+    des lectures justes (« 5, 6, 5, 5, 6, 6, 5, 5, 5… ») : deux lectures fausses de suite devenaient la référence et tous
+    les buts suivants étaient perdus jusqu'à ce que le vrai score la rattrape. La suite de scores croissante qui contredit
+    le moins de lectures départage ; une lecture n'est écartée que si elle est AU-DESSUS de cette suite et démentie
+    ensuite au moins 4 fois, deux fois plus souvent que lue, pendant au moins 60 s."""
+    live = [i for i, r in enumerate(rows) if not _status_blocked(r)]
+    dropped: set[int] = set()
+    for side in ("home_score", "away_score"):
+        values = [int(rows[i][side]) for i in live]
+        if len(values) < DISPROVED_MIN_READINGS + 1:
+            continue
+        path = _most_read_path(values)
+        for k, (value, kept) in enumerate(zip(values, path)):
+            if value <= kept:
+                continue
+            low = [j for j in range(k + 1, len(live)) if path[j] < value and values[j] == path[j]]
+            high = sum(1 for j in range(len(live)) if values[j] == value and path[j] < value)
+            if len(low) < max(DISPROVED_MIN_READINGS, 2 * high):
+                continue
+            if float(rows[live[low[-1]]].get("second", 0) or 0) - float(rows[live[low[0]]].get("second", 0) or 0) >= DISPROVED_MIN_SECONDS:
+                dropped.add(live[k])
+    return [r for i, r in enumerate(rows) if i not in dropped]
+
+
 def _stable_score(obs: list[dict]) -> list[dict]:
     rows = _valid_score_rows(obs)
     mark_unlabelled_replays(rows)
-    rows = _drop_disproved_highs(rows)
+    rows = _drop_scattered_highs(_drop_disproved_highs(rows))
     result: list[dict] = []
     last: tuple[int, int] | None = None
     for idx, row in enumerate(rows):
