@@ -207,6 +207,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-831** (passage 423, entrées 1/2, hébergement gratuit à 512 Mo) MÉMOIRE JAMAIS MESURÉE : analyse d'une vidéo 1080p de
+  3 min = 559 Mo (Python 301 + ffmpeg 258) → processus tué par l'hébergeur, base et vidéos de `/tmp` perdues. Images
+  échantillonnées rendues au système après la lecture (`media.release_memory`), et sur un petit serveur (`media.small_server` :
+  limite du conteneur ≤ 1 Go, ou `WEB_DEMO_MODE=1` si inconnue ; `AQUAMETRIC_SMALL_SERVER=1/0` force) : encodeur à 2 fils, extraits
+  en 1280 de large au plus. Après : 359 Mo, et 97 s au lieu de 129. Ordinateur local : extraits inchangés (449 Mo). RESTE :
+  mesurer l'assemblage de plusieurs parties 1080p et le Tracking 3D. `tests/test_small_server_memory_p1_831.py` (8).
+- [x] **P1-829** (passage 423, hébergement à données durables) L'application NE DÉMARRAIT PAS sur PostgreSQL, que `db.py` dit pourtant
+  prendre en charge (seule voie vers une base qui survit aux redémarrages de Render) : table `tracking3d_jobs` créée avant
+  `users` ; données de référence plus longues que `String(60)`. Corrigé : ordre des tables, VARCHAR sans limite sur PostgreSQL
+  (comme SQLite ; colonnes d'une ancienne base élargies au démarrage), caractère NUL retiré. Les 274 fichiers de tests qui
+  touchent la base passent sur un vrai PostgreSQL 16 (1 140 tests). `tests/test_postgres_schema_p1_829.py` (5, dont 1 avec
+  `AQUAMETRIC_TEST_POSTGRES_URL` = base vide). Rejouer : `/usr/lib/postgresql/16/bin/initdb` + `pg_ctl` (utilisateur postgres).
+- [x] **P1-828** (passage 423, entrées 1/2, serveur réel + `/health` sondé en continu) Import de stats, enregistrement du codage et
+  envoi d'une station calculés SUR la boucle d'événements : 2 Mo de lignes rejetées = site figé 13,4 s pour TOUS les
+  utilisateurs. Calcul dans un fil : 0,11 s au pire. Exclusion mutuelle que donnait la boucle remplacée par un verrou par match
+  (`_coding_locked`). `tests/test_import_not_blocking_p1_828.py` (6 : conflit de révision et ajouts simultanés).
+- [x] **P1-827** (passage 423, toutes entrées, site en ligne) `recurring_refresh_loop` (AUTO_REFRESH_OFFICIAL_DATA=1 sur Render)
+  téléchargeait jusqu'à 20 sources (1 à 3 pages, 10 s d'attente par lecture) SUR la boucle d'événements : site entier figé,
+  `/health` compris, à chaque démarrage (base neuve = toutes les sources à vérifier). Fil à part, arrêt propre, erreurs
+  journalisées. Lien possible avec P1-530 (contrôle de santé sans réponse au déploiement) : HYPOTHÈSE non vérifiée.
+  `tests/test_official_refresh_not_blocking_p1_827.py` (2, échouent sans).
 - [x] **P1-826** (passage 422, entrées 1/2/3, lecture du tableau par le moteur du site en 720p / 1080p) Le moteur rend ses textes
   dans un ordre approximatif : « ROUEN 2 | Q2 6:33 | 1 NICE » sortait « … 1 NICE 2 » → score INVERSÉ (1–2) ; deux boîtes qui se
   chevauchent relisaient un bout de lettre (« ROUEN 11 » → 11–0, « ROU 10 » → 10–0) ; chrono coupé « Q1 7:5 » → 7–5.
@@ -3707,6 +3728,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `tests/test_tracking_quality_labels_p3_697.py` (échoue sans le correctif).
 
 ### P2 — exhaustivité
+- [x] **P2-830** (passage 423, entrées 1/2 « fichier vidéo ») Début de période : première lecture du tableau qui la montrait, donc
+  jusqu'à ~50 s trop tard sur un match entier (seuls les changements de SCORE étaient affinés, P2-541) : une action du début de
+  Q3 était rangée en Q2. `scoreboard_refine.refine_period_changes` : même dichotomie (18 lectures réelles au plus). Vidéo de
+  sonde : Q2 trouvée à 93,1 s au lieu de 102,7 (vrai : 90). Pause illisible jamais interprétée. RESTE : capture YouTube (pas de
+  relecture dense possible après coup). `tests/test_period_change_refine_p2_830.py` (5).
 - [x] **P2-820** (passage 422, entrées 1/2/3) Prolongation codée sans durée réglée (comptée 8 min) : la page ne disait pas que le
   TEMPS DE JEU des joueuses en dépend aussi (2 × 3 min : jusqu'à 10 min de trop, 47 min affichées pour 38 jouées). Dit si des
   entrées sont codées ; durée probable proposée (« prolongations de 3 min ? ») si ≥ 5 actions et aucune au-delà. Jamais appliquée
@@ -14012,3 +14038,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P1-530 (Render), PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos 1080p ;
   à défaut : banc RapidOCR avec bandeau semi-transparent, 0 isolé non lu en 720p, noms de clubs longs ou à chiffres, texte sans
   plaque sur un public (chrono 0/20), même parcours réel pour la capture YouTube.
+
+
+### 2026-12-21 ~02:40–03:30 UTC (passage 423)
+- Audit : CI de main verte (2bd0e6a). Aucun item marqué EN COURS. P1-530 (Render), PR #111 (P1-31), P1-534,
+  P0-10 (e) / P0-14 (b–d) toujours bloqués côté humain.
+- Angle nouveau, le SERVEUR plutôt que les formats : (1) suite de tests sur un vrai PostgreSQL ; (2) `/health` sondé pendant les
+  imports sur un vrai uvicorn ; (3) mémoire de l'analyse (processus et ffmpeg) ; (4) enregistrements d'un autre compte pendant
+  une analyse vidéo : 2 509 sur 2 509 acceptés, 0,07 s au pire (aucun verrou SQLite, rien à corriger).
+- **P1-827** site figé à chaque démarrage ; **P1-828** site figé par un gros import ; **P1-829** PostgreSQL ; **P1-831** mémoire ;
+  **P2-830** début de période.
+- Vidéo de sonde (3 min, 360p et 1080p, RapidOCR) : 3 buts sur 3 dans la bonne fenêtre, aucun faux (toujours « à vérifier »).
+- Tests : 26 ajoutés (5 fichiers) ; un test existant (P1-359) lisait des lignes SQL sans ordre : `order_by` ajouté, attente
+  inchangée. Suite locale complète (Python 3.12 + RapidOCR, deux moitiés) après P1-828 : 5 124 passés ; 3 échecs expliqués (2 :
+  dossiers réutilisés ; 1 : attribut retiré par P1-828, remis). Puis tests ciblés seulement, et CI GitHub avant l'avance de main.
+- Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~99 % · YouTube ~98 % (en ligne : bloqué par P1-530).
+- Prochaines priorités : P1-530 (Render ; une base PostgreSQL y est maintenant possible, décision humaine : `DATABASE_URL`),
+  PR #111 (P1-31), P1-534, P0-10 (e) / P0-14 (b–d) sur vraies vidéos ; à défaut : mémoire de l'assemblage de parties 1080p, de
+  la capture YouTube et du Tracking 3D sous 512 Mo ; tableau RapidOCR semi-transparent, 0 isolé non lu en 720p.
