@@ -1,0 +1,72 @@
+"""P1-888 : règles de durée et de terrain en vigueur à la date du match.
+
+Sources : World Aquatics, Water Polo Rules, version du 25 juin 2025 (WP 1.2 terrain de 25 m hommes et femmes, WP 8.12
+possession 28 s puis 18 s, WP 9.3 exclusion 18 s) ; FFN, Réglementation water-polo 2025-2026 (art. 1.2, 4.1.1, 9.3).
+Avant : possession 30 s puis 20 s, exclusion 20 s, 30 m (hommes) / 25 m (femmes).
+"""
+import re
+from dataclasses import asdict, dataclass
+from datetime import date
+
+
+@dataclass(frozen=True)
+class Rules:
+    exclusion_s: int
+    possession_s: int
+    second_possession_s: int
+    men_length_m: float
+    women_length_m: float = 25.0
+    label: str = ''
+
+    def as_dict(self):
+        return asdict(self)
+
+    def pool_length(self, category):
+        return self.men_length_m if category == 'hommes' else self.women_length_m
+
+
+RULES_2025 = Rules(18, 28, 18, 25.0, label='règles 2025-2026')
+RULES_BEFORE_2025 = Rules(20, 30, 20, 30.0, label="règles d'avant juillet 2025")
+# Entrée en vigueur le 25 juin 2025 (World Aquatics) et au début de la saison 2025-2026 (FFN).
+CHANGE_DATE = date(2025, 7, 1)
+
+
+def parse_match_date(value):
+    """Date d'un match (« 2025-10-04 », « 04/10/2025 », « 4.10.25 ») ou None si absente, incomplète ou impossible."""
+    text = str(value or '').strip()
+    m = re.match(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)', text)
+    if m:
+        y, mo, d = map(int, m.groups())
+    else:
+        m = re.match(r'(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)', text)
+        if not m:
+            return None
+        d, mo, y = map(int, m.groups())
+        y += 2000 if y < 100 else 0
+    try:
+        return date(y, mo, d)
+    except ValueError:
+        return None
+
+
+def rules_for(match_date=None):
+    """Règles du match. Date inconnue : règles actuelles (supposition que le rapport écrit)."""
+    day = parse_match_date(match_date)
+    return RULES_BEFORE_2025 if day is not None and day < CHANGE_DATE else RULES_2025
+
+
+def rules_note(match_date=None):
+    """Phrase du rapport : règles appliquées et raison."""
+    r = rules_for(match_date)
+    why = '' if parse_match_date(match_date) else (
+        " — date du match absente ou illisible : règles actuelles supposées, la renseigner si le match est antérieur à juillet 2025")
+    return f"Durées de jeu : exclusion {r.exclusion_s} s, possession {r.possession_s} s ({r.label}){why}."
+
+
+def exclusion_s(S):
+    """Durée d'exclusion des statistiques ``S`` (``events.compute``) ; sans la clé : anciennes règles."""
+    return ((S or {}).get('regles') or {}).get('exclusion_s', RULES_BEFORE_2025.exclusion_s)
+
+
+def possession_s(S):
+    return ((S or {}).get('regles') or {}).get('possession_s', RULES_BEFORE_2025.possession_s)

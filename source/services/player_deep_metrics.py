@@ -12,7 +12,7 @@ BALL_EVENTS = {
 }
 LOSS_LABELS = {
     "bad_pass": "Passe ratée", "centre_entry": "Entrée centre perdue", "counterattack": "Perte en contre-attaque",
-    "offensive_foul": "Faute offensive", "shot_clock": "Fin de possession / 30 s", "steal": "Ballon volé",
+    "offensive_foul": "Faute offensive", "shot_clock": "Fin de possession (temps écoulé)", "steal": "Ballon volé",
     "handling": "Contrôle / ballon lâché", "other": "Autre perte",
 }
 
