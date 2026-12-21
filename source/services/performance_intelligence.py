@@ -118,13 +118,18 @@ def _role_family(role: str) -> str:
     text = (role or "").lower()
     if "goal" in text or "gard" in text:
         return "goalkeeper"
-    if "centre back" in text or "center back" in text or "centre-back" in text:
+    # P1-895 : « pointe » (français) = avant-centre à 2 m, pas le poste « point » anglais (arrière, face au but) ; la joueuse de
+    # pointe recevait les conseils d'une arrière (« qualité du tir lointain »).
+    if any(k in text for k in ("centre back", "center back", "centre-back", "contre-pointe", "contre pointe", "défenseure de pointe",
+                               "défenseur de pointe", "défenseuse de pointe", "defenseur de pointe", "defenseuse de pointe")):
         return "centre-back"
-    if "centre" in text or "center" in text or "2m" in text:
+    if "arrière" in text or "arriere" in text:
+        return "point"
+    if "centre" in text or "center" in text or "2m" in text or "pointe" in text:
         return "centre"
-    if "wing" in text or "aile" in text:
+    if any(k in text for k in ("wing", "aile", "ailier", "ailière", "ailiere")):
         return "wing"
-    if "point" in text or "pointe" in text or "top" in text:
+    if "point" in text or "top" in text:
         return "point"
     if "flat" in text or "driver" in text:
         return "flat"

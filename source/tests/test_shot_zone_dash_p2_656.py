@@ -19,7 +19,8 @@ def test_zone_after_shot_or_goal():
     assert [(r['type'], r['issue'], r['zone'], r['situation']) for r in rows] == [
         ('tir', 'but', 'extérieur', 'jeu_place'), ('tir', 'arret', 'extérieur', 'jeu_place'),
         ('tir', 'but', 'extérieur', 'jeu_place'), ('tir', 'hors_cadre', 'aile', 'jeu_place'),
-        ('tir', 'contre', 'extérieur', 'jeu_place'), ('tir', 'poteau', 'pointe', 'jeu_place')]
+        ('tir', 'contre', 'extérieur', 'jeu_place'),
+        ('tir', 'poteau', 'extérieur axe', 'jeu_place')]  # P1-895 : « point » anglais = poste 3, pas la « pointe » (2 m)
 
 
 def test_zone_without_issue_or_contradicted_is_refused():

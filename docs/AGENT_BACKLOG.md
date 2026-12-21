@@ -189,6 +189,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « 28s violation », « Dépassement des 28 s », « Exclusion 18 s » = « type inconnu » (pertes et exclusions rejetées), « Turnover - 28s » = raison perdue. Sur
   1 100 écritures comparées (30/20 contre 28/18), 335 étaient lues autrement, 0 maintenant. `app_bridge._season_2025_words` (en FIN de module) décline chaque
   mot connu : tout nouveau mot avec « 30 s » / « 20 s » est couvert tout seul. `tests/test_shot_clock_28_words_p1_893.py`.
+- [x] **P1-894 VOCABULAIRE FRANÇAIS REFUSÉ À L'IMPORT** (passage 434, entrées 1/2) « Contre-faute » (cause de perte la plus courante), « balle coulée », « hors-jeu 2 m »,
+  « attaque placée », « zone plus » (FFN : « un bon travail en zone plus (4/8) »), « homme en plus », « but en contre » = « type inconnu » ou « situation
+  inconnue » : ligne ENTIÈRE rejetée, but compris, alors que l'anglais était lu. Lus en type, en issue et en situation. Mots à double sens (« tir en contre »,
+  « faute personnelle », « but refusé », « zone » seul) toujours refusés, avec la raison. `tests/test_french_vocabulary_p1_894.py`. PISTE : sonder de la même
+  façon les FEUILLES DE TOTAUX (`box_score.py`) en français de club.
+- [x] **P1-895** (passage 434) « Point shot » (anglais : poste 3, face au but, le plus loin) était rangé dans la zone « pointe » (français : avant-centre à 2 m),
+  l'opposé. Même confusion dans l'interface : zone « point » du tag rapide et de la carte des tirs affichée « Pointe » (au point le plus éloigné du but), et une
+  joueuse de POINTE recevait les conseils d'une arrière (« tir lointain »). Zone « extérieur axe » / « Arrière (face au but) » maintenant ; tags « Pointe » déjà saisis
+  à la main par ce menu : intention inconnue, non convertis ; un test qui attendait la mauvaise traduction (P2-656, une valeur) est corrigé, pas assoupli.
 - [x] **P3-890** (passage 434) Bonnets de gardienne depuis 2025 (rouge de 2 à 14 pour une remplaçante, 15 = 3e gardienne en tournoi) : les deux messages le disent ;
   aucun chiffre changé. Règles 2026-2027 relues (World Aquatics 18/02/2026, FFN 26-27) : durées et terrain INCHANGÉS ; le rapport d'un match de 2026-2027 disait
   « règles 2025-2026 », il dit « en vigueur depuis juillet 2025 ».

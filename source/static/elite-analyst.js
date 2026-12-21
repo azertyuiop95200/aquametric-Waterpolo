@@ -66,7 +66,7 @@ function enhanceEventTagger(){
  wrap.innerHTML=`<div class="ea-tagger-head"><div><span class="eyebrow">ULTIMATE TAGGING</span><b>Contexte événement</b></div><small>Ces champs deviennent des tags structurés dans la note ; aucune migration DB requise.</small></div><div class="ea-tagger-grid">
  ${sel('period','Période',[['1','Q1'],['2','Q2'],['3','Q3'],['4','Q4'],['OT','Prolongation'],['SO','Tirs au but']])}
  <label>Possession ID<input data-aq="possession" maxlength="18" placeholder="ex. F12"></label>
- ${sel('zone','Zone',[['wing_left','Aile gauche'],['flat_left','Flat gauche'],['point','Pointe'],['flat_right','Flat droite'],['wing_right','Aile droite'],['centre','Centre / 2 m'],['post_left','Poteau gauche'],['post_right','Poteau droit'],['penalty','Penalty'],['transition','Transition']])}
+ ${sel('zone','Zone',[['wing_left','Aile gauche'],['flat_left','Flat gauche'],['point','Arrière (face au but)'],['flat_right','Flat droite'],['wing_right','Aile droite'],['centre','Centre / 2 m'],['post_left','Poteau gauche'],['post_right','Poteau droit'],['penalty','Penalty'],['transition','Transition']])}
  ${sel('pressure','Pression',[['low','Faible'],['medium','Moyenne'],['high','Forte']])}
  ${sel('decision','Décision',[['good','Bonne'],['neutral','Neutre'],['poor','Mauvaise']])}
  ${sel('cause','Cause perte',[['bad_pass','Passe ratée'],['centre_entry','Entrée centre'],['counterattack','Contre-attaque'],['offensive_foul','Faute offensive'],['shot_clock','Fin possession'],['steal','Ballon volé'],['handling','Contrôle'],['decision','Décision'],['technical','Technique'],['pressure','Pression'],['other','Autre']])}
