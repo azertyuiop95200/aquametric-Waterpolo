@@ -48,6 +48,35 @@ def _kind(label, text, aliases):
     return 'annexe'
 
 
+_EXCEL_TEXT = re.compile(r'(?:^|[;,\t])(?:="[^"\n]{0,40}"|"=""[^"\n]{0,40}"""|\'\d)', re.M)
+
+
+def excel_text_cells(text):
+    """P1-983 : cases écrites « ="2" » (export qui force le texte dans Excel) ou « '2 » (apostrophe de saisie Excel) : avant, « doit être un entier »,
+    la ligne refusée (buts compris), ou le journal entier (« periode illisible « ="1" » »). Ramenées à leur valeur ; rien d'autre ne change."""
+    from analytics.app_bridge import sniff_delimiter
+    if not _EXCEL_TEXT.search(text or ''):
+        return text
+    source = re.sub(r'\r\n?', '\n', text.lstrip('\ufeff'))
+    first = next((ln for ln in source.split('\n')[:10] if ln.strip()), '')
+    delimiter = sniff_delimiter(first)
+    try:
+        table = list(csv.reader(io.StringIO(source), delimiter=delimiter))
+    except csv.Error:
+        return text
+    changed = False
+    for row in table:
+        for j, cell in enumerate(row):
+            m = re.fullmatch(r'\s*="([^"]{0,40})"\s*', cell) or re.fullmatch(r"\s*'(\d[\d:.,]{0,12})\s*", cell)
+            if m:
+                row[j], changed = m.group(1), True
+    if not changed:
+        return text
+    out = io.StringIO()
+    csv.writer(out, delimiter=delimiter, lineterminator='\n').writerows(table)
+    return out.getvalue()
+
+
 def unpack(files, aliases=None, said=None, time_kind=None):
     """Classeur à plusieurs onglets SANS onglet d'actions datées -> un fichier par onglet lisible ; les onglets annexes sont dits. Tout autre fichier : inchangé."""
     from analytics.app_bridge import _decode
@@ -58,8 +87,9 @@ def unpack(files, aliases=None, said=None, time_kind=None):
 
     def relayed(label, raw_text):
         """[(nom, texte, points à dire)] d'une feuille remise en forme ; [] si elle n'en a pas besoin."""
+        original, raw_text = raw_text, excel_text_cells(raw_text)
         text = names_in_columns(raw_text, aliases) or tidy(raw_text)
-        found = split(label, text, aliases) or ([(label, text, [])] if text != raw_text else [])
+        found = split(label, text, aliases) or ([(label, text, [])] if text != original else [])
         if not found and said is not None and missing_quarters(label, text, aliases):
             said.append(f"{label} : nombres par quart-temps non lus : quart {', '.join(map(str, missing_quarters(label, text, aliases)))} absent et aucune colonne "
                         "« Total » — ajouter la colonne du quart (vide si non noté) ou « Total »")
