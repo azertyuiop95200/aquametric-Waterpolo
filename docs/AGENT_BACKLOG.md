@@ -207,6 +207,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-836** (passage 425, entrées 1/2/3, lecture du tableau) Bandeau d'une ligne plus long que chaque zone candidate (« ROUEN 1 - 0
+  NICE   2ND QUARTER 4:11 », « … 1ÈRE PÉRIODE 4:11 ») : score dans une zone, chrono dans l'autre → AUCUN score de toute la vidéo
+  (donc aucun but proposé). `scoreboard_ocr._joined_band` relit les deux zones d'un seul tenant ; retenu seulement si la lecture
+  redonne exactement le score de l'une et le chrono de l'autre. Banc : 0/60 → 60/60. Tests avec P1-835.
+- [x] **P1-835** (passage 425, entrées 1/2/3, lecture du tableau PAR LE MOTEUR DU SITE) PÉRIODE EN TOUTES LETTRES (« PÉRIODE 1 »,
+  « QUART-TEMPS 2 », « 1ÈRE PÉRIODE », « 2. VIERTEL ») : RapidOCR colle tout (« NICEPERIODE14:11 ») → période inconnue, chrono FAUX
+  (14:11 pour 4:11) et, sur 8 images sur 10, plus rien de lu : ni période ni but de toute la vidéo. `_unglue_word_period`
+  (prolongation, « 10:00 » ambigu et numéro perdu : rien deviné) ; 0–0 à deux-points ou tiret décollé lu « O:O » / « O- O »
+  (équipes connues exigées). Banc `bench_scoreboard_styles.py` porté à 25 présentations (BENCH_MANQUES=1 affiche les lectures
+  manquées, zone par zone) : 1 000 lectures par largeur, RapidOCR, 0 FAUX ; période 993 / 998, score 988 / 979 (960 / 1280).
+  `tests/test_word_period_labels_p1_835.py` (29).
 - [x] **P1-834** (passage 424, entrées 1/2/3, serveur réel + vidéo 1080p en 3 fichiers) TOUTE UNE PÉRIODE PERDUE : période au centre
   du bandeau collée au score de droite par le moteur du site (« ROUEN 1 Q2ONICE », « ROUEN 1 Q21 NICE ») → ni période ni score, but de
   Q2 manqué, et le rapport AFFIRMAIT « Période Q2 absente de la vidéo » alors qu'elle y est. (a) `scoreboard_ocr._unglue_centre` :

@@ -566,7 +566,8 @@ def _canonical_numeric_tokens(text: str) -> str:
             left, home, dash, away, right = glued.groups()
             out.extend([left, f"{home}{dash}{away}".upper().replace("O", "0"), right])
             continue
-        if re.fullmatch(r"[0-9Oo]{1,2}", token) or _SCORE_PAIR_TOKEN_RE.fullmatch(token):
+        # P1-835 : « ROUEN O- O NICE » (tiret collé d'un seul côté) : le O de « O- » n'était pas un 0.
+        if re.fullmatch(r"[0-9Oo]{1,2}[-–—]*|[-–—]+[0-9Oo]{1,2}", token) or _SCORE_PAIR_TOKEN_RE.fullmatch(token):
             token = token.upper().replace("O", "0")
         out.append(token)
     return " ".join(out)
@@ -783,6 +784,37 @@ _CLOCK_GLUED_SCORE_RE = re.compile(
     r"(?<![\d:.,])((?:[1-9]|1\d)\s*:\s*[0-5]\d)(?=(?:\d{1,2}|O)?\s*[^\W\d_]{2,}[^\d:]*$)", re.I)
 
 
+# P1-835 : période écrite EN TOUTES LETTRES (« PÉRIODE 1 », « QUART-TEMPS 2 », « 1ÈRE PÉRIODE », « 2. VIERTEL ») : le moteur du
+# site colle le numéro au chrono (« NICEPERIODE14:11 » pour « NICE PÉRIODE 1 4:11 ») ou le libellé à ses voisins
+# (« 1EREPERIODE4:11 »). Lu « chrono 14:11 » (faux : 8 min au plus) ou rien du tout. « 10:00 » reste ambigu : inchangé.
+_WORD_PERIOD = r"(?:P[EÉ]RI[O0]D[EO0]?|QUART(?:ER)?|QTR|CUARTO|VIERTEL|NEGYED)"
+_QUART_TEMPS_RE = re.compile(r"QUART\s*[-–—.]?\s*TEMPS", re.I)
+_GLUED_WORD_CLOCK_RE = re.compile(
+    _WORD_PERIOD + r"\s*(?!10\s*[:.]\s*00)([1-4])\s*(\d)\s*[:.]\s*([0-5]\d)(?!\d)", re.I)
+_ORDINAL_JUST_BEFORE_RE = re.compile(r"[1-4]\s*(?:[ÈEÉ]RE|ER|[ÈEÉ]ME|ND|RD|ST|TH|E|[º°.])?\s*$", re.I)
+_GLUED_ORDINAL_WORD_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9.,:])([1-4])\s*(?:E|[º°.])|(?<![0-9.,:])([1-4])\s*(?:[ÈEÉ]RE|ER|[ÈEÉ]ME|ND|RD|ST|TH))\s*"
+    + _WORD_PERIOD + r"(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d)|\s*$)", re.I)
+
+
+_OVERTIME_WORD_RE = re.compile(r"OVER\s*-?\s*TIME|EXTRA\s*-?\s*TIME|PR[O0]L|(?<![A-Z0-9])[O0]T\d?(?![A-Z0-9])", re.I)
+
+
+def _unglue_word_period(text: str) -> str:
+    if _OVERTIME_WORD_RE.search(text):
+        return text  # « OVERTIME PERIOD 1 2:00 » : jamais la période 1
+    text = _GLUED_ORDINAL_WORD_RE.sub(lambda m: f" Q{m.group(1) or m.group(2)} ", _QUART_TEMPS_RE.sub("QUART ", text))
+
+    def split(m):
+        before = _ORDINAL_JUST_BEFORE_RE.search(text[:m.start()])
+        # « 1ÈRE PÉRIODE 12:00 » : le numéro est déjà donné, ce qui suit est le chrono entier. Un chiffre nu devant
+        # (« CNM 4 PÉRIODE 2 3:12 ») est un score.
+        if before and not before.group(0).strip().isdigit():
+            return m.group(0)
+        return f" Q{m.group(1)} {m.group(2)}:{m.group(3)} "
+    return _GLUED_WORD_CLOCK_RE.sub(split, text)
+
+
 def _unglue_centre(text: str) -> str:
     m = _CENTRE_PERIOD_RE.fullmatch(text)
     if m:
@@ -792,13 +824,16 @@ def _unglue_centre(text: str) -> str:
 
 
 def _unglue_period(text: str) -> str:
-    text = _unglue_centre(text)
+    text = _unglue_centre(_unglue_word_period(text))
     text = _GLUED_ORDINAL_QUARTER_RE.sub(lambda m: f" Q{m.group(1) or 1} ", text)
 
     def split(m):
         clock = f" {m.group(2)}:{m.group(4)}" if m.group(2) else ""
         return f" Q{m.group(1)}{clock} "
     return " ".join(_GLUED_BEFORE_PERIOD_RE.sub(split, text).split())
+
+
+_COLON_ZERO_RE = re.compile(r"([^\W\d_]{3,}?)\s*([Oo]|\d{1,2})\s*:\s*([Oo]|\d{1,2})\s*([^\W\d_]{3,})")
 
 
 def _unglue_known_zero(text: str) -> str:
@@ -812,6 +847,14 @@ def _unglue_known_zero(text: str) -> str:
 
     def known(word):
         return word in aliases or (len(word) >= 3 and any(a.startswith(word) for a in aliases))
+    # P1-835 : score à deux-points dont un zéro est lu « O » (« ROUEN O:O NICE », « ROUENO:O NICE », « 1:ONICE ») entre les
+    # deux équipes du match : le 0–0 initial n'était jamais lu.
+    def colon(m):
+        left, right = _ascii_fold(m[1]), _ascii_fold(m[4])
+        if "O" not in (m[2] + m[3]).upper() or not (known(left) and known(right)):
+            return m[0]
+        return f"{m[1]} {m[2]}:{m[3]} {m[4]}".replace(f" {m[2]}:{m[3]} ", f" {m[2]}:{m[3]} ".upper().replace("O", "0"))
+    text = _COLON_ZERO_RE.sub(colon, text)
     out = []
     for token in text.split():
         word = _ascii_fold(token)
@@ -1213,6 +1256,45 @@ def _split_scoreboard(second: float, reads: list[tuple[dict, str, float, dict]],
     return _observation(second, name, merged, (score_conf * ws + clock_conf * wc) / (ws + wc), parsed)
 
 
+def _joined_band(second: float, reads: list[tuple[dict, str, float, dict]], frame: np.ndarray,
+                 extra: list[dict]) -> ScoreboardObservation | None:
+    """P1-836 : bandeau d'une seule ligne plus long que chaque zone (« ROUEN 1 - 0 NICE   2ND QUARTER 4:11 ») : le score dans
+    une zone, le chrono dans une autre, jamais les deux → aucun score de toute la vidéo. Les deux zones sont relues d'un seul
+    tenant, à la hauteur de celle du score ; retenu seulement si cette lecture redonne EXACTEMENT le score de l'une et le chrono
+    de l'autre."""
+    def level(score_roi, clock_roi):
+        y, h = float(score_roi["y"]), float(score_roi["h"])
+        top, bottom = max(y, float(clock_roi["y"])), min(y + h, float(clock_roi["y"]) + float(clock_roi["h"]))
+        return h > 0 and bottom - top >= 0.6 * h
+
+    scores = [r for r in reads if r[3]["clock_seconds"] is None and len(r[3]["numbers"]) >= 2]
+    if not scores:
+        return None
+    score_roi, _text, _conf, score = max(scores, key=lambda r: r[2])
+    clocks = [r for r in reads if r[3]["clock_seconds"] is not None and level(score_roi, r[0])]
+    if not clocks:
+        for roi_info in extra:
+            if level(score_roi, roi_info):
+                text, confidence = ocr_image(_roi(frame, tuple(float(roi_info[k]) for k in ("x", "y", "w", "h"))))
+                parsed = parse_scoreboard_text(text)
+                if parsed["clock_seconds"] is not None:
+                    clocks.append((roi_info, text, confidence, parsed))
+                    break
+    if not clocks:
+        return None
+    clock_roi, _text, _conf, clock = max(clocks, key=lambda r: r[2])
+    left = min(float(score_roi["x"]), float(clock_roi["x"]))
+    right = max(float(r["x"]) + float(r["w"]) for r in (score_roi, clock_roi))
+    text, confidence = ocr_image(_roi(frame, (left, float(score_roi["y"]), right - left, float(score_roi["h"]))))
+    parsed = parse_scoreboard_text(text)
+    if (parsed["home_score"], parsed["away_score"]) != tuple(score["numbers"][:2]):
+        return None
+    if parsed["clock_seconds"] != clock["clock_seconds"]:
+        return None
+    name = f"{score_roi.get('name', 'candidate')}+{clock_roi.get('name', 'candidate')}"
+    return _observation(second, name, text, confidence, parsed)
+
+
 def read_frame_observation(cap, second: float, candidates: list[dict]) -> ScoreboardObservation | None:
     """Lit le bandeau sur l'image à ``second`` (zones candidates de la première passe) ; ``None`` sans lecture utile.
 
@@ -1243,4 +1325,7 @@ def read_frame_observation(cap, second: float, candidates: list[dict]) -> Scoreb
         split = _split_scoreboard(second, reads, frame, list(candidates[2:]))
         if split is not None:
             return split
+        joined = _joined_band(second, reads, frame, list(candidates[2:]))
+        if joined is not None:
+            return joined
     return best
