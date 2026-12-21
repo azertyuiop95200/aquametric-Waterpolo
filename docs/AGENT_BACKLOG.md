@@ -176,7 +176,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-889** (passage 433, entrées 1/2) Attaque prolongée par une exclusion ou un penalty concédé adverse (possession remise à 18 s) : tir à plus de 35 s « non rattaché » et
   possession de plus de 40 s hors de la durée moyenne, alors que les deux sont réguliers. `advanced.possession_limit`. L'héritage de la situation (6c5) n'est PAS étendu : à ce
   moment le surnombre est fini. Rebond offensif : non codé comme tel, donc indécidable, rien n'est prolongé. `tests/test_possession_reset_p1_889.py`.
-- [ ] **P3-890** Gardienne remplaçante : le règlement 2025 lui donne un bonnet ROUGE de 2 à 14 (pas forcément 13), et 15 est réservé à une 3e gardienne dans certains tournois.
+- [ ] **P3-890** EN COURS 2026-12-21 13:46 UTC — Gardienne remplaçante : le règlement 2025 lui donne un bonnet ROUGE de 2 à 14 (pas forcément 13), et 15 est réservé à une 3e gardienne dans certains tournois.
   Message « bonnet 1 ou 13 indiscernable » et alerte « Bonnet #15 » (`consistency.py`) à nuancer ; sans effet sur les chiffres.
 - [x] **P1-884** (passage 431, entrée 3 surtout) Fenêtre d'un but quand les images sont trop espacées pour écarter un ralenti (4 vues ×2 : une image toutes les 6 s) :
   le doute est maintenant ÉCRIT (« regarder les 25 secondes qui la précèdent »), la fenêtre n'est pas changée. `scoreboard_refine.replay_doubts` : rien n'est
