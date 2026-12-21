@@ -443,6 +443,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "youtube_next_capture": next_capture_step(youtube_parts),
             "unsaved_coding_notice": __import__("match_stats_routes").unsaved_coding_notice(db, match),  # P2-525
             "local_mode": __import__("os").getenv("AQUAMETRIC_LOCAL", "0") == "1",
+            "max_upload_mb": __import__("premium_ingest_routes").MAX_UPLOAD_MB,  # P2-843
         },
     )
 

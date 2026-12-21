@@ -198,9 +198,21 @@ def _form_error_page(request: Request, status_code: int, detail, *, created=None
 @app.exception_handler(StarletteHTTPException)
 async def html_aware_http_exception_handler(request: Request, exc: StarletteHTTPException):
     from services.html_errors import wants_html_page
+    from services.upload_guard import DISK_FULL_MESSAGE, is_disk_full
+    if exc.status_code == 400 and is_disk_full(exc):  # P1-842 : FastAPI disait « error parsing the body »
+        exc = StarletteHTTPException(status_code=507, detail=DISK_FULL_MESSAGE)
     if exc.status_code >= 400 and wants_html_page(request):
         return _form_error_page(request, exc.status_code, exc.detail)
     return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(OSError)
+async def disk_full_handler(request: Request, exc: OSError):
+    """P1-842 : disque plein pendant l'enregistrement d'un fichier = message clair ; autre erreur = 500 inchangée."""
+    from services.upload_guard import DISK_FULL_MESSAGE, is_disk_full
+    if not is_disk_full(exc):
+        raise exc
+    return await html_aware_http_exception_handler(request, StarletteHTTPException(status_code=507, detail=DISK_FULL_MESSAGE))
 
 
 @app.exception_handler(RequestValidationError)
@@ -310,9 +322,17 @@ def login_page(request: Request):
 @app.post("/login")
 def login(request: Request, email: str = Form(...), password: str = Form(...), next: str = Form(""), db: Session = Depends(get_db)):
     next_url = safe_next(next or request.query_params.get("next"), default="")
+    from services import login_throttle  # P1-841 : limite par compte, l'adresse IP pouvant être falsifiée
+    wait = login_throttle.wait_seconds(email)
+    if wait:
+        minutes = (wait + 59) // 60
+        return render(request, "login.html", next_url=next_url, status_code=429,
+                      error=f"Trop de tentatives échouées pour ce compte : réessaie dans {minutes} minute{'s' if minutes > 1 else ''}.")
     user = db.scalar(select(User).where(User.email == email.strip().lower()))
     if not user or not verify_password(password, user.password_hash):
+        login_throttle.record_failure(email)
         return render(request, "login.html", error="Adresse e-mail ou mot de passe incorrect.", next_url=next_url, status_code=400)
+    login_throttle.clear(email)
     request.session.clear()
     request.session["user_id"] = user.id
     return RedirectResponse(next_url or "/dashboard", status_code=303)

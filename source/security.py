@@ -65,11 +65,18 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
             q.popleft()
         return q
 
+    def _forget_if_empty(self, key: str):
+        """P1-841 : une entrée vide par adresse (écrite par le visiteur) n'est pas gardée en mémoire."""
+        if not self.failures.get(key):
+            self.failures.pop(key, None)
+
     def _failure_limited(self, request: Request) -> bool:
         if request.url.path not in self.AUTH_PATHS:
             return False
-        q = self._prune(self._client_key(request), time.monotonic())
-        return len(q) >= self.max_failures
+        key = self._client_key(request)
+        limited = len(self._prune(key, time.monotonic())) >= self.max_failures
+        self._forget_if_empty(key)
+        return limited
 
     def _record_auth_result(self, request: Request, status_code: int):
         if request.url.path not in self.AUTH_PATHS:
@@ -80,6 +87,7 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
             q.append(time.monotonic())
         elif status_code < 400:
             q.clear()
+        self._forget_if_empty(key)
 
     @staticmethod
     def _origin_is_valid(request: Request):
@@ -98,9 +106,9 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         if self._failure_limited(request):
-            return PlainTextResponse("Too many failed authentication attempts. Try again later.", status_code=429)
+            return PlainTextResponse("Trop de tentatives de connexion échouées. Réessaie dans quelques minutes.", status_code=429)
         if not self._origin_is_valid(request):
-            return PlainTextResponse("Cross-site request blocked.", status_code=403)
+            return PlainTextResponse("Envoi refusé : la demande vient d’un autre site.", status_code=403)
 
         if oversized_numeric_segment(request.url.path):
             response = PlainTextResponse("Introuvable.", status_code=404)
@@ -139,6 +147,9 @@ class AquaMetricSecurityMiddleware(BaseHTTPMiddleware):
 
 
 def install_security(app):
+    # P1-840 : ajouté AVANT (donc exécuté sous) les en-têtes de sécurité et la session.
+    from services.upload_guard import UploadGuardMiddleware
+    app.add_middleware(UploadGuardMiddleware)
     app.add_middleware(AquaMetricSecurityMiddleware)
 
     # V12.2 product routes are deliberately registered before rapid/legacy

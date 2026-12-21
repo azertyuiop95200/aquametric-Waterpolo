@@ -227,17 +227,21 @@ async def _store_video(video: UploadFile, d: Path):
     d.mkdir(parents=True, exist_ok=True)
     dest = d / f"video{ext}"
     size, limit = 0, MAX_UPLOAD_MB * 1024 * 1024
-    with dest.open("wb") as fh:
-        while True:
-            chunk = await video.read(1024 * 1024)
-            if not chunk:
-                break
-            size += len(chunk)
-            if size > limit:
-                fh.close()
-                shutil.rmtree(d, ignore_errors=True)
-                raise HTTPException(status_code=413, detail=f"Vidéo trop lourde (max {MAX_UPLOAD_MB} Mo).")
-            fh.write(chunk)
+    try:
+        with dest.open("wb") as fh:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > limit:
+                    fh.close()
+                    shutil.rmtree(d, ignore_errors=True)
+                    raise HTTPException(status_code=413, detail=f"Vidéo trop lourde (max {MAX_UPLOAD_MB} Mo).")
+                fh.write(chunk)
+    except OSError:  # P1-842 : disque plein -> dossier partiel (plusieurs Go) effacé
+        shutil.rmtree(d, ignore_errors=True)
+        raise
     dest = await _convert_if_needed(dest, d)
     return await _probe_stored_video(dest, d, video.filename or "")
 

@@ -46,10 +46,10 @@
     </div>
     <div class="t3d-file" data-for="tracking both">
       {% if local_app %}
-      <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo par fichier <input name="video" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi" multiple></label>
+      <label>Fichier(s) vidéo du match · un ou plusieurs (ex. les 4 quart-temps) · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo par fichier <input name="video" data-max-mb="{{ max_mb }}" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi" multiple></label>
       <p class="muted t3d-note">Chemin « Fichier » : l'analyse démarre seule (couleurs reconnues sur la vidéo, calibration automatique), les fichiers passent l'un après l'autre et donnent <b>un seul rapport du match</b>. Plus rapide pour de gros fichiers : <a href="/analyser">choisir les vidéos directement sur ce PC</a> (aucune copie).</p>
       {% else %}
-      <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo){% if for_match and for_match.has_video %} <small>(facultatif)</small>{% endif %} <input name="video" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi"></label>
+      <label>Fichier vidéo du match (caméra fixe · mp4, mov, webm, mkv, avi, mts, mpg… · max {{ max_mb }} Mo){% if for_match and for_match.has_video %} <small>(facultatif)</small>{% endif %} <input name="video" data-max-mb="{{ max_mb }}" type="file" accept="video/*,.mts,.m2ts,.ts,.mpg,.mpeg,.3gp,.wmv,.flv,.mkv,.avi"></label>
       {% endif %}
       {% if for_match and for_match.has_video %}<p class="muted t3d-note" id="t3dMatchVideo">Sans fichier choisi, <b>la vidéo déjà importée pour ce match est reprise</b> (aucun nouvel envoi) : ses instants sont ceux du rapport du match, sans décalage à régler.</p>{% endif %}
     </div>
@@ -87,5 +87,6 @@
 {% else %}
 <section class="panel"><p>Connecte-toi pour lancer une analyse. <a class="btn small" href="/login">Connexion</a></p></section>
 {% endif %}
+<script defer src="/static/upload-size-check.js"></script>
 <script defer src="/static/tracking3d.js?v=4"></script>
 {% endblock %}
