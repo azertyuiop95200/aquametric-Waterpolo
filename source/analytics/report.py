@@ -11,7 +11,7 @@ from analytics.events import GOALS_ONLY_TEAM_MIN, SITUATION_LABEL, SITUATIONS, o
 # P3-14 : issues de tir en français dans les infobulles des cartes de tirs (avant : codes bruts « hors_cadre », « arret »).
 SHOT_ISSUE_LABEL = {'but': 'but', 'arret': 'arrêt', 'hors_cadre': 'hors cadre', 'contre': 'contré', 'poteau': 'poteau'}
 from analytics.pool import SHOT_ZONES, Pool
-from analytics.rounding import half_up
+from analytics.rounding import fixed, half_up
 from analytics.rules import exclusion_s, possession_s
 
 E = html.escape
@@ -45,7 +45,7 @@ def de(name):
 
 def dec(v, nd=1):
     """Nombre décimal écrit à la française (P3-34) : « 6,3 », pas « 6.3 » (rapport entièrement en français)."""
-    return f'{v:.{nd}f}'.replace('.', ',')
+    return fixed(v, nd).replace('.', ',')
 
 
 def g(v):
@@ -119,13 +119,14 @@ h2,h3{break-after:avoid}tr,.tile,.cmp,svg,.insights li,.warn{break-inside:avoid}
 
 # P3-638 : en-têtes atteignables et activables au clavier (Tab puis Entrée / Espace), sens annoncé (aria-sort) ;
 # valeurs non mesurées (« – », vide) toujours en fin de tableau, dans les deux sens (avant : comparées comme du texte
-# aux nombres, ordre incohérent).
-SORT_JS = """document.querySelectorAll('table.sortable th').forEach((th,i)=>{th.tabIndex=0;th.title=th.title||'Trier';
+# aux nombres, ordre incohérent). P2-968 : la cellule « – » porte data-v="-999" : elle passait encore en tête du tri croissant ;
+# colonne prise dans SON tableau (l'indice comptait les en-têtes de tous les tableaux triables) ; « #2 » avant « #10 ».
+SORT_JS = """document.querySelectorAll('table.sortable th').forEach(th=>{const i=th.cellIndex;th.tabIndex=0;th.title=th.title||'Trier';
 const sort=()=>{const tb=th.closest('table').tBodies[0];const rows=[...tb.rows];const dir=th.dataset.d=th.dataset.d==='1'?'-1':'1';
 th.closest('tr').querySelectorAll('th').forEach(h=>h.removeAttribute('aria-sort'));th.setAttribute('aria-sort',dir==='1'?'ascending':'descending');
-const val=r=>{const c=r.cells[i];const v=c?(c.dataset.v??c.innerText).trim():'';return v===''||v==='–'||v==='-'?null:v};
+const val=r=>{const c=r.cells[i];const v=c?(c.dataset.v??c.innerText).trim():'';return v===''||v==='–'||v==='-'||v==='-999'?null:v};
 rows.sort((a,b)=>{const x=val(a),y=val(b);if(x===null||y===null)return (x===null)-(y===null);const nx=parseFloat(x),ny=parseFloat(y);
-return (isNaN(nx)||isNaN(ny)?x.localeCompare(y,'fr'):nx-ny)*dir});rows.forEach(r=>tb.appendChild(r))};
+return (isNaN(nx)||isNaN(ny)?x.localeCompare(y,'fr',{numeric:true}):nx-ny)*dir});rows.forEach(r=>tb.appendChild(r))};
 th.onclick=sort;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sort()}}});"""
 
 
@@ -1200,6 +1201,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                     f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
                     f'{goals_table(S, meta.get("video_link"), meta.get("video_parts"))}</section>')
+    elif meta.get('score_feuille'):  # P2-972 : le score est dans l'en-tête : ne pas écrire ici qu'il est « non mesuré »
+        secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Score final {E(S["noms"]["A"])} {E(meta["score_feuille"])} '
+                    f'{E(S["noms"]["B"])}, d\'après la feuille importée. Déroulé du score (temps en tête, séries, égalisations) non mesuré : la feuille ne donne '
+                    'pas l\'instant de chaque but. Importer un journal des buts avec le quart et le chrono, ou coder les buts, pour l\'obtenir.</p></section>')
+    elif meta.get('buts_feuille'):  # P2-972 : feuille de totaux d'une seule équipe : ses buts SONT importés, seul le score manque
+        secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">{E(meta["buts_feuille"])}</p></section>')
     else:
         secs.append('<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Aucun tir codé dans ce '
                     'match : buts et score non mesurés (« – », pas 0 – 0). Importer aussi la feuille des tirs / buts, ou coder '
@@ -1405,8 +1412,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             return f'<div><h3>{E(X["nom"])}</h3><p class="sub">Aucune passe codée.</p></div>'
         top = ''.join(f'<tr><td>{_hash(a)}{E(a)}{_pname(S, T, a)} → {_hash(b)}{E(b)}{_pname(S, T, b)}</td><td>{n}</td></tr>'
                       for (a, b), n in pz['reseau'][:8])
+        tied = pz.get('plaque_tournante_egalite') or []
         hub = (f'Plaque tournante : {_hash(pz["plaque_tournante"])}{E(pz["plaque_tournante"])}{_pname(S, T, pz["plaque_tournante"])} (passes réussies données + reçues).'
                if pz.get('plaque_tournante') else
+               f'Plaque tournante : égalité entre {" et ".join(_hash(k) + E(k) + _pname(S, T, k) for k in tied)} (passes réussies données + reçues).'
+               if 2 <= len(tied) <= 3 else
                'Plaque tournante non déterminée (aucune passe réussie attribuée ou égalité entre joueuses).')
         # P2-334 : jusqu'à 8 liaisons listées → en-tête au pluriel dès qu'il y en a plusieurs (avant : toujours singulier).
         n_links = len(pz['reseau'][:8])
@@ -1491,7 +1501,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + cell(pv(c.get('contre', 0), t, 'contre')) + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes') else None, p0)
                 + cell(pv(c.get('passes', 0), t, 'passe')) + cell(pv(c.get('passes_recues', 0), t, 'passe', received=True)) + cell(pv(c.get('duels_gagnes', 0), t, 'duel')) + cell(pv(c.get('faute', 0), t, 'faute'))
                 + cell(pv(c.get('penalties_obtenus', 0), t, 'penalty_concede', provoked=True))
-                + cell(c.get('plus_moins'), lambda v: f'{v:+d}') + '</tr>')
+                + cell(c.get('plus_moins'), lambda v: f'{v:+d}' if v else '0') + '</tr>')
     body = ''.join(row(t, j, c) for (t, j), c in pl)
     note = '' if S.get('temps_de_jeu_disponible') else '<p class="warn">Temps de jeu et +/- indisponibles : coder les lignes « entree » / « sortie » (titulaires = entree au début de P1).</p>'
     # P2-126 : contres lus sur les tirs adverses (issue « contré ») mais aucune ligne « contre » avec joueuse :

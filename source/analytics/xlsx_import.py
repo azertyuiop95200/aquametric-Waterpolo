@@ -310,6 +310,27 @@ def xlsx_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[str, str]
     return out
 
 
+def formulas_without_value(raw):
+    """P1-954 : [(onglet, [cases])] des formules dont le classeur n'a PAS enregistré le résultat (fichier créé par un programme, jamais ouvert dans
+    un tableur) : la case est lue vide. Avant : buts et tirs perdus sans un mot. .xlsx seulement ; rien n'est calculé à la place du tableur."""
+    if not is_xlsx(raw):
+        return []
+    out = []
+    try:
+        z, _shared, _styles = _open(raw)
+        with z:
+            for name, path, is_hidden in _sheet_entries(z):
+                if is_hidden:
+                    continue
+                cells = [c.get('r', '?') for c in ET.fromstring(_read(z, path)).iterfind('m:sheetData/m:row/m:c', NS)
+                         if c.find('m:f', NS) is not None and not (c.findtext('m:v', '', NS) or '').strip() and c.get('t') != 'str']
+                if cells:
+                    out.append((name, cells))
+    except (KeyError, ValueError, ET.ParseError, zipfile.BadZipFile):
+        return []
+    return out
+
+
 def _sheet_to_csv(sheet, shared, time_styles, time_kind=None) -> str:
     table: list[list[tuple[str, bool, bool]]] = []
     overflow: list[bool] = []  # P1-228 : la ligne a une cellule non vide au-delà de MAX_COLS

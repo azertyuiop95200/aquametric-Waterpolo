@@ -686,8 +686,9 @@ def _title_team(line, delimiter, aliases):
     return _cells_team(cells, aliases)
 
 
-def _name_team(label, aliases):
-    """Équipe donnée par le nom du fichier (« A.csv », « Equipe_B.csv », « Granville.csv ») ou de la feuille Excel
+def _name_team(label, aliases, timed=False):
+    """``timed`` (P0-953) : la période de la feuille est déjà connue : « Granville Q1 », « Granville MT2 » donnent aussi l'équipe.
+    Équipe donnée par le nom du fichier (« A.csv », « Equipe_B.csv », « Granville.csv ») ou de la feuille Excel
     (« match.xlsx › Granville »)."""
     import os
     part = str(label).split('›')[-1].strip()
@@ -696,7 +697,10 @@ def _name_team(label, aliases):
     if found is None:
         from analytics.app_bridge import team_and_period_in_name
         team, period = team_and_period_in_name(label, aliases)
-        found = team if not period else None  # P1-919 ; « Granville Q1 » : un quart, jamais les totaux du match
+        found = team if not period or timed else None  # P1-919 ; « Granville Q1 » : un quart, jamais les totaux du match
+        if found is None and timed:
+            from analytics.bundle import half_of
+            found = _label_team(half_of(label)[1].rpartition('|')[2], aliases) if half_of(label)[0] else None
     return found
 
 
@@ -1105,11 +1109,20 @@ def _period_sums(table):
     return None
 
 
+def _summed_period(cell, header):
+    """« Buts Q1 » quand la feuille a aussi « Buts » (écrit, ou somme faite ici) : lue dans le total, pas une colonne perdue."""
+    m = _PERIOD_STAT.fullmatch(_norm(cell))
+    return bool(m) and _column(m.group(1)) in STATS and _column(m.group(1)) in header
+
+
 def _several_matches(raw_cols, header, body):
     """P1-934 : raison du refus d'une feuille de totaux de PLUSIEURS MATCHS (« Adversaire » : Cherbourg, Lille), sinon ''. Avant : seul le premier match
     était gardé, les lignes des autres dites « déjà présentes ». Exigé : une même joueuse sur les lignes de deux matchs."""
     from analytics.journal_layout import _MATCH_COLUMNS
     ids = [i for i, h in enumerate(header) if h in ('equipe', 'joueur', 'nom', _FIRST_NAME_KEY)]
+    days = [str(c).strip()[:20] for c in raw_cols if re.fullmatch(r'(?:j|journee|match)_?\d{1,2}', _norm(c))]
+    if len(days) > 1:  # P1-974 : « J1 ; J2 ; J3 ; Total » : le total de la saison était pris pour les buts du match
+        return f"une colonne par match ou par journée ({', '.join(f'« {d} »' for d in days[:4])}) : ses totaux ne sont pas ceux d'un match — importer une feuille par match"
     for j, name in enumerate(raw_cols):
         if _norm(name) not in _MATCH_COLUMNS:
             continue
@@ -1189,7 +1202,25 @@ def is_box_score(text):
     return _is_box_header(_line_columns(head))
 
 
-def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None, warnings=None):
+def _next_block(values, header, first_idx):
+    """P0-958 : en-tête du bloc suivant (« Gardiennes » : N° ; Nom ; Arrêts ; Buts encaissés) -> (colonnes, indice du prénom, colonnes en double). Avant, le bloc
+    était lu avec les colonnes du PREMIER en-tête : les arrêts devenaient des buts, et les buts encaissés des tirs, sans un mot."""
+    from analytics.app_bridge import first_last_name_columns
+    new, first = _wa_fouls(values, _box_header(values)), None
+    pair = first_last_name_columns({i: _norm(c) for i, c in enumerate(values) if str(c).strip()})
+    if pair and new[pair[1]] in ('nom', _norm(values[pair[1]])) and 'nom' not in [h for i, h in enumerate(new) if i not in pair]:
+        first = pair[0]
+        new[first], new[pair[1]] = _FIRST_NAME_KEY, 'nom'
+    if GOALS_SHOTS in new and {'buts', 'tirs'} & set(new):
+        new = ['' if h == GOALS_SHOTS else h for h in new]
+    while new and not new[-1]:
+        new.pop()
+    if [h for h in new if h] == [h for h in header if h and h in new] and len([h for h in new if h]) == len([h for h in header if h]):
+        return header, first_idx, []  # même en-tête répété
+    return new, first, sorted({h for h in new if h and h != 'nom' and new.count(h) > 1})
+
+
+def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None, file_team=None, warnings=None, timed=False):
     """[(nom, texte)] -> (lignes, erreurs). Ligne : {'equipe','joueur','nom', stat: int, ...}.
 
     ``ignored`` (liste) reçoit, par fichier, les colonnes dont aucune statistique n'est tirée (« colonnes non lues — … »,
@@ -1254,7 +1285,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             outcomes = {i for i, h in enumerate(header) if h in _OUTCOMES} if raw_cols and raw_cols[-1] == 'Tirs' else set()
             unread = [str(c).strip()[:40] + (f" ({_UNREAD_HINTS[_acronym(_norm(c))]})" if _acronym(_norm(c)) in _UNREAD_HINTS else '')
                       for i, (c, h) in enumerate(zip(raw_cols, header))
-                      if str(c).strip() and h not in known and i not in outcomes
+                      if str(c).strip() and h not in known and i not in outcomes and not _summed_period(c, header)
                       and not h.startswith((_WA_EXCLUSION_PREFIX, _WA_SITUATION_PREFIX))]
             if unread:
                 ignored.append(f"colonnes non lues — {label} : " + ', '.join(f'« {c} »' for c in unread[:12])
@@ -1280,16 +1311,16 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
         # Sans colonne equipe (feuille d'une seule équipe, ou feuille officielle en un bloc par équipe, P2-81) :
         # l'équipe vient d'une ligne de titre qui la nomme exactement (avant l'en-tête ou entre deux blocs), sinon du
         # nom du fichier / de la feuille. Jamais devinée : sans nom exact (A/B ou nom saisi), refus comme avant.
-        context = None
+        context, declared = None, False
         pipes = any(_PIPES.fullmatch(c.strip()) for c in re.split('[;,\t\n]', text))
         if 'equipe' not in header:
             titles = [_title_team(ln, delimiter, aliases) for ln in original.splitlines()[:skip]]
             titles = [t for t in titles if t]
-            context = titles[-1] if titles else _name_team(label, aliases)
+            context = titles[-1] if titles else _name_team(label, aliases, timed)
             if context is None and not any(
                     _title_team(ln, delimiter, aliases) for ln in text.splitlines()[1:]):
                 if file_team and '› tableau ' not in label:
-                    context = file_team  # P2-326 : équipe déclarée dans le formulaire d'import
+                    context, declared = file_team, True  # P2-326 : équipe déclarée dans le formulaire d'import
                 elif '› tableau ' in label:  # tableaux côte à côte : le nom du fichier ne peut pas nommer les deux
                     errors.append(f'{label} : équipe inconnue — écrire le nom exact de l\'équipe (ou A/B) au-dessus '
                                   'de chaque tableau, ou ajouter une colonne equipe.')
@@ -1300,7 +1331,36 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                                   'comme l\'équipe (ex. A.csv), ou choisir l\'équipe de ces fichiers à l\'import.')
                     continue
         pending = unknown_title = None
+        where = label
+
+        quarter_cells = {}  # P0-969 : {statistique: {quart: colonne}} quand la feuille a « Buts Q1 … Buts Q4 » ET « Buts »
+        for i, c in enumerate(raw_cols):
+            if warnings is not None and _summed_period(c, header):
+                m = _PERIOD_STAT.fullmatch(_norm(c))
+                quarter_cells.setdefault(_column(m.group(1)), {})[int(m.group(2))] = i
+        quarter_cells = {s: v for s, v in quarter_cells.items() if {1, 2, 3, 4} <= set(v)}
+
+        def next_header(values, n):
+            nonlocal header, first_idx, where
+            quarter_cells.clear()
+            new, first, twice = _next_block(values, header, first_idx)
+            if twice:
+                errors.append(f"{label}, ligne {n} : colonnes en double ({', '.join(twice)}) dans l'en-tête de ce bloc : non lu.")
+                new, first = [''] * len(new), None
+            elif new is not header and ignored is not None:
+                known = set(ROW_STATS) | {'equipe', 'joueur', 'nom', GOALS_SHOTS, _FIRST_NAME_KEY}
+                left = [str(c).strip()[:40] for c, h in zip(values, new) if str(c).strip() and h not in known
+                        and not h.startswith((_WA_EXCLUSION_PREFIX, _WA_SITUATION_PREFIX))]
+                if left:
+                    ignored.append(f"colonnes non lues — {label}, bloc ligne {n} : " + ', '.join(f'« {c} »' for c in left[:12]))
+            if new is not header:
+                where = f'{label}, bloc ligne {n}'  # colonnes complémentaires d'une même joueuse (gardienne) : réunies
+            header, first_idx = new, first
         for n, values in enumerate(reader, start=skip + 2):
+            words = {_column(v) for v in values if (v or '').strip()}
+            if 'equipe' in header and 'equipe' in words and _is_box_header(words):
+                next_header(values, n)  # P0-958
+                continue
             # P1-618 : feuille_totaux.csv exportée (formules neutralisées) réimportée à l'identique.
             raw = {h: unsafe_cell((v or '').strip()) for h, v in zip(header, values) if h}
             if not any(raw.values()):
@@ -1313,7 +1373,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             if 'equipe' not in header:
                 switch = _cells_team([v for v in values if (v or '').strip()], aliases)
                 if switch:
-                    context, pending = switch, None  # titre du bloc suivant
+                    context, pending, declared = switch, None, False  # titre du bloc suivant
                     continue
                 if _is_box_header({_column(v) for v in values if (v or '').strip()} | {'equipe'}):
                     if pending:  # P0-918 : bloc suivant sous un titre inconnu : jamais attribué à l'équipe d'avant
@@ -1323,7 +1383,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                             name_only = [x for x in name_only if x != (false['equipe'], pending)]
                             file_read[false['equipe']].pop()
                         context, unknown_title, pending = None, pending, None
-                    continue  # en-tête répété du bloc suivant
+                    elif declared and warnings is not None:  # P1-961 : les deux équipes l'une sous l'autre, sans nom, et une seule équipe déclarée
+                        warnings.append(f"{label}, ligne {n} : un autre tableau commence sans titre : ses joueuses sont comptées pour la même équipe, celle déclarée "
+                                        "à l'import. Si c'est l'autre équipe, écrire le nom de chaque équipe au-dessus de son tableau et réimporter")
+                    next_header(values, n)
+                    continue  # en-tête du bloc suivant
                 pending = only[0] if len(only) == 1 and not only[0].isdecimal() and not _SECTION_ROW.fullmatch(_norm(only[0])) \
                     and not _RATE_ROW.fullmatch(_norm(only[0])) else None
                 if pending and ':' in pending:
@@ -1490,6 +1554,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 errors.append(f"{label}, ligne {n} : buts/tirs en {_SITUATION_NAMES[over[0]]} supérieurs "
                               'au total de la joueuse — ligne ignorée.')
                 continue
+            for stat, columns in quarter_cells.items():
+                cells = [values[i].strip() for i in columns.values() if i < len(values) and not _empty_cell(values[i])]
+                if stat in row and cells and all(c.isdecimal() for c in cells) and sum(map(int, cells)) != row[stat]:
+                    warnings.append(f"{label}, ligne {n} : {cap_ref(row['joueur'])} : {LABELS[stat].lower()} {row[stat]} au total, mais "
+                                    f"{sum(map(int, cells))} en additionnant les quarts : total écrit gardé, à vérifier")
             file_read.setdefault(team, []).append(dict(row))
             key = (team, row['joueur'])
             if row['nom'] and row['joueur'] == row['nom'] and not any(c.isdecimal() for c in row['joueur']):
@@ -1499,7 +1568,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             if key in seen:
                 labels, first = seen[key]
                 first_label = labels[0]
-                if label in labels:
+                if where in labels:
                     errors.append(f"{label}, ligne {n} : {team} {cap_ref(row['joueur'])} déjà présente ({label}) — ligne ignorée.")
                     continue
                 # P2-82 : même joueuse dans un AUTRE fichier (ex. buts dans un fichier, exclusions dans un autre) :
@@ -1523,11 +1592,11 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                                   f"fichiers incohérentes ({order}) — ligne ignorée.")
                     continue
                 first.update(merged)
-                labels.append(label)
+                labels.append(where)
                 if row['nom'] and not first['nom']:
                     first['nom'] = row['nom']
                 continue
-            seen[key] = ([label], row)
+            seen[key] = ([where], row)
             rows.append(row)
             if len(rows) > MAX_ROWS:
                 raise ValueError(f'Trop de lignes de joueuses (max {MAX_ROWS}).')
@@ -1695,7 +1764,7 @@ def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_ze
                       "période, ou une seule feuille du match complet."], []
     errors, per = [], {}
     for p, files in sorted(by_period.items()):
-        rows, errs = parse_files(files, aliases, names=names, file_team=file_team)
+        rows, errs = parse_files(files, aliases, names=names, file_team=file_team, timed=True)
         errors += [f"{_PERIOD_NAMES[p]} — {e}" for e in errs]
         for r in rows:
             other = [s for s in FOUL_PERIODS if s in r and s != f'fautes_perso_p{p}']
@@ -2194,9 +2263,11 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
     fmt = lambda v: '–' if v is None else (f'{v:g}'.replace('.', ',') if isinstance(v, float) else str(v))
     cell = lambda s, v: (fmt_minutes(v) if s == 'minutes' else ('–' if v is None else f'{v:+d}'.replace('+0', '0'))
                          if s in SIGNED else fmt(v))
+    # P2-968 : « 12:45 » et « 0,5 » triés sur leur valeur exacte (le tri lisait 12 et 0).
+    sort_key = lambda s, v: f' data-v="{v:g}"' if v is not None and (s == 'minutes' or isinstance(v, float)) else ''
     body = ''.join(
         f'<tr><td><span class="chip" style="background:var(--{r["equipe"]})"></span>{E(names[r["equipe"]])} {E(cap_ref(r["joueur"]))}'
-        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td>{cell(s, r.get(s))}{" ⛔" if s == "fautes_perso" and (r.get(s) or 0) >= 3 else ""}</td>' for s in cols) + '</tr>'
+        f'{(" " + E(r["nom"])) if r.get("nom") and r["nom"] != r["joueur"] else ""}</td>'  + ''.join(f'<td{sort_key(s, r.get(s))}>{cell(s, r.get(s))}{" ⛔" if s == "fautes_perso" and (r.get(s) or 0) >= 3 else ""}</td>' for s in cols) + '</tr>'
         for r in sorted(rows, key=lambda r: (r['equipe'], -r.get('buts', 0))))
     foot = ''.join(f'<tr><td><b>Total {E(names[T])}</b></td>' + ''.join(f'<td><b>{"" if s in SIGNED or s in FOUL_PERIODS else cell(s, tot[T].get(s))}</b></td>' for s in cols) + '</tr>'
                    for T in ('A', 'B') if tot[T])
@@ -2219,4 +2290,4 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
                '(exclue pour le reste du match).' if 'fautes_perso' in cols else '')
             + '</p>' + disc +
             '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
-            + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}{foot}</tbody></table></div></section>')
+            + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}</tbody><tfoot>{foot}</tfoot></table></div></section>')  # totaux hors du tri

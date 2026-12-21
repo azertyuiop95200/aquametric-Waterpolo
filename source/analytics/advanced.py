@@ -114,8 +114,10 @@ def passing(events, team):
     # elle devance strictement les autres : passes toutes ratées ou égalité -> non déterminée (pas un ordre de saisie).
     hubs = sorted(((k, v['reussies'] + v['recues']) for k, v in by_player.items()), key=lambda kv: -kv[1])
     hub = hubs[0][0] if hubs and hubs[0][1] > 0 and (len(hubs) == 1 or hubs[0][1] > hubs[1][1]) else None
+    # P2-967 : égalité en tête = joueuses nommées (3 au plus), pas « aucune passe attribuée ou égalité ».
+    tied = sorted((k for k, n in hubs if n == hubs[0][1]), key=lambda k: (len(k), k)) if hubs and hubs[0][1] > 0 and hub is None else []
     return dict(passes=len(ps), reussies=len(ok), pct=_pct(len(ok), len(ps)), reseau=net.most_common(),
-                joueuses={k: dict(v) for k, v in by_player.items()}, plaque_tournante=hub)
+                joueuses={k: dict(v) for k, v in by_player.items()}, plaque_tournante=hub, plaque_tournante_egalite=tied)
 
 
 def _in_possession(events, poss, k, kind, issue=None):

@@ -73,6 +73,38 @@ def several_matches(table, head, kinds):
     return ''
 
 
+def side_by_side(text, aliases=None):
+    """P1-960 : DEUX JOURNAUX CÔTE À CÔTE, un par équipe (« Granville » au-dessus de « Quart ; Chrono ; Bonnet ; Action », « Cherbourg » au-dessus du même en-tête)
+    -> un seul journal avec sa colonne équipe (2e bloc à la suite). Avant : fichier refusé. Les deux titres doivent nommer les deux équipes du match."""
+    from analytics.app_bridge import _header_map
+    from analytics.box_score import _cells_team
+    table, delimiter = _table(text)
+    if not table:
+        return text
+    for i, row in enumerate(table[1:12], start=1):
+        cells = [c.strip() for c in row]
+        starts = [j for j, c in enumerate(cells) if c and c.lower() == next(x for x in cells if x).lower()] if any(cells) else []
+        if len(starts) != 2:
+            continue
+        spans = [(starts[0], starts[1]), (starts[1], len(cells))]
+        heads = [[c for c in cells[a:b] if c] for a, b in spans]
+        kinds = set(_header_map(heads[0]).values())
+        if [h.lower() for h in heads[0]] != [h.lower() for h in heads[1]] or 'type' not in kinds or 'equipe' in kinds or len(set(heads[0])) != len(heads[0]):
+            return text
+        above = next((r for r in reversed(table[:i]) if any(c.strip() for c in r)), [])
+        teams = [_cells_team(above[a:b], aliases) for a, b in spans]
+        if set(teams) != {'A', 'B'}:
+            return text
+        width = max(b - a for a, b in spans)
+        out = [[] for _ in range(i)] + [cells[spans[0][0]:spans[0][1]] + [''] * (width - spans[0][1] + spans[0][0]) + ['equipe']]
+        for (a, b), team in zip(spans, teams):
+            for r in table[i + 1:]:
+                part = [c.strip() for c in r[a:b]]
+                out.append(part + [''] * (width - len(part)) + [team] if any(part) else [])
+        return _csv(out, delimiter)
+    return text
+
+
 def _seconds(cell):
     m = re.fullmatch(r'(?:0?0:)?(\d{1,2}):(\d{2})(?:[.,]\d+)?', cell.strip())
     if m:

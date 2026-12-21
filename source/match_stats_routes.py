@@ -783,6 +783,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "video_parts": _assembled_video_parts(db, match),
                                          "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)
                                          or _team_sheet_only_score(db, match, text, period_s, overtime_s),
+                                         "buts_feuille": _one_sided_sheet_goals(_box_rows(db, match), (a, b)),
                                          "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes",
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding)},
@@ -1753,6 +1754,22 @@ def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtim
     return f"{full['A']} – {full['B']}"
 
 
+def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:
+    """P2-972 : phrase du rapport quand la feuille de totaux donne les buts d'une équipe et pas ceux de l'autre ; '' sinon. Avant : « Aucun tir codé :
+    buts non mesurés, importer la feuille des buts », alors que cette feuille venait d'être importée."""
+    known, unknown = [], []
+    for T, name in zip("AB", names):
+        goals = [r.get("buts") for r in rows or [] if r.get("equipe") == T]
+        if goals and None not in goals:
+            known.append(f"{sum(goals)} but{'s' if sum(goals) > 1 else ''} pour {name} (somme des joueuses)")
+        else:
+            unknown.append(f"{name} (buts {'de certaines joueuses vides' if any(g is not None for g in goals) else 'non importés'})")
+    if not known or not unknown:
+        return ""
+    return (f"Feuille importée : {known[0]}. Score inconnu : il manque {unknown[0]}. Ajouter la feuille de cette équipe, avec les buts, pour "
+            "l'obtenir ; le déroulé du score demande en plus l'instant des buts.")
+
+
 def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str, str], period_s: int,
                          overtime_s) -> str:
     """P2-261 : aucune action dans la source du rapport (ni codage ni événement vérifié) mais une feuille de totaux :
@@ -1975,6 +1992,14 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     from analytics import bundle
     from analytics.app_bridge import BOX_CLASH_MARKER
     bundle_notes: list[str] = []
+    bundle_notes += bundle.missing_results(sources)  # P1-954
+    from analytics import roster_sheet  # P1-952 : effectif (bonnet + nom) : les noms servent, aucune joueuse n'est ajoutée
+    sources, roster_names, roster_count = roster_sheet.collect(sources, aliases, bundle_notes, file_team)
+    if not sources and not (mode == "ajouter" and coding and coding.csv_text):
+        why = ("Nombres lus, mais statistique inconnue : rien à compter. " if any(roster_sheet.UNNAMED in n for n in bundle_notes) else
+               f"Effectif seul ({len(roster_names)} nom(s) lu(s)), sans aucune statistique : rien à compter. L'importer avec la feuille "
+               "de statistiques ou le journal d'actions du match. ")
+        raise HTTPException(400, detail=(why + " · ".join(bundle_notes))[:1500])
     if not declared_periods and not any((n or "").strip() for n in (fichiers_inverses if isinstance(fichiers_inverses, (list, tuple)) else [])):
         sources = bundle.prepare(sources, aliases, bundle_notes, time_column)  # P0-944 / P1-945 : mi-temps, onglets d'un classeur
     # Feuilles de totaux par joueuse (buts, tirs… sans chronologie) : enregistrées à part, jamais datées.
@@ -2016,16 +2041,21 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # les feuilles d'actions, P2-51) : leur période ne peut pas être déclarée au formulaire (une déclaration par
     # fichier). Lue dans le nom seulement si les feuilles du classeur couvrent P1–P4 sans doublon ; sinon rien ne
     # change (feuilles réunies comme avant, écarts dits).
-    from analytics.app_bridge import period_from_name
+    from analytics.app_bridge import period_from_name, team_and_period_in_name
     box_sheet_periods: dict[str, int] = {}
-    by_book: dict[str, list] = {}
+    by_book: dict[str, dict] = {}
     for n, _ in box_files:
-        if " › " in n and n.split(" › ")[0] not in declared_periods and period_from_name(n):
-            by_book.setdefault(n.split(" › ")[0], []).append((n, int(period_from_name(n))))
-    for items in by_book.values():
-        found = [p for _, p in items]
-        if len(found) == len(set(found)) and {1, 2, 3, 4} <= set(found):
-            box_sheet_periods.update(dict(items))
+        if " › " not in n or n.split(" › ")[0] in declared_periods:
+            continue
+        side, quarter = team_and_period_in_name(n, aliases)  # P0-953 : « Granville Q1 » : un onglet par équipe ET par quart
+        quarter = period_from_name(n) or (quarter if side else None)
+        if quarter:
+            by_book.setdefault(n.split(" › ")[0], {}).setdefault(side, []).append((n, int(quarter)))
+    for sides in by_book.values():
+        found = [[p for _, p in items] for items in sides.values()]
+        if all(len(f) == len(set(f)) and {1, 2, 3, 4} <= set(f) for f in found):
+            for items in sides.values():
+                box_sheet_periods.update(dict(items))
 
     def _box_period(n):
         return box_sheet_periods.get(n) or declared_periods.get(n.split(" › ")[0])
@@ -2153,6 +2183,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         try:
             box_rows, box_errors = box_score.parse_files(box_files, aliases, ignored=box_ignored, total_checks=box_checks,
                                                          names=box_names, file_team=file_team, warnings=box_warnings)
+            roster_sheet.name_rows(box_rows, roster_names)
             clashes = [e for e in box_errors if BOX_CLASH_MARKER in e]
             if not existing_box and not hinted and len(box_files) > 1 and len(clashes) >= 4 and 2 * len(clashes) >= len(box_rows):
                 # P2-948 : deux matchs (ou deux périodes) : garder la 1re feuille en ignorant l'autre donnerait un faux match
@@ -2171,7 +2202,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             raise HTTPException(400, detail=str(exc))
         if not sources:
             if not box_rows:
-                raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(box_errors[:5]))[:1500])
+                raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(
+                    (box_period_hints if hinted else []) + box_errors[:5]))[:1500])  # P0-953 : une feuille par équipe et par quart : dire quoi faire
             _save_box_score(db, match, user, box_rows)
             if team_sheet is not None:
                 _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
@@ -2274,7 +2306,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),
                                                            file_team=file_team, time_column=time_column,
-                                                           swapped_files=swap_names, sheet_periods=side_periods)
+                                                           swapped_files=swap_names, sheet_periods=side_periods, known_names=roster_names)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     finally:
@@ -2299,7 +2331,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             recode.append({"error": err[:260], **fields})
     errors = box_errors + errors
     if not parsed:
-        detail = "Aucun événement valide dans le(s) fichier(s). " + " · ".join(errors[:5])
+        said = [n for n in bundle_notes if "non lus" in n and "quart" in n]  # P0-969 : la vraie raison avant « colonnes absentes »
+        detail = "Aucun événement valide dans le(s) fichier(s). " + " · ".join(said + errors[:5])
         raise HTTPException(400, detail=detail[:1500])
     if box_rows:
         _save_box_score(db, match, user, box_rows)
@@ -2429,6 +2462,8 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     from analytics.structured import flatten_unread
     from analytics import bundle
     sources = await run_in_threadpool(flatten_unread, sources, aliases)
+    from analytics import roster_sheet
+    sources = (await run_in_threadpool(roster_sheet.collect, sources, aliases))[0]  # P1-952
     sources = await run_in_threadpool(bundle.prepare, sources, aliases, None, time_column)
     found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column) if sources
              else {"temps": [], "equipe": [], "domicile": []})

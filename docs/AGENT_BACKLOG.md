@@ -273,6 +273,27 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-949** Journal avec « Mi-temps » au lieu du quart : le refus dit maintenant pourquoi et quoi faire (la mi-temps ne donne pas le quart).
 - [x] **P2-950** Score courant en deux colonnes (« Score A ; Score B ») : contrôlé contre les buts codés (un but manquant est signalé). `journal_layout.score_pair`.
 - [x] **P2-951** Colonne « Couleur » (« Blanc / Bleu ») sans colonne équipe : lue comme l'équipe, avec la couleur de bonnet déclarée.
+- [x] **P1-952 EFFECTIF (BONNET + NOM) IGNORÉ** (passage 439, entrées 1/2) Onglet « Effectif », « Granville » (bonnet, nom) ou fichier « effectif.csv » à côté des
+  statistiques : « feuille ignorée », rapport limité à « #5 ». Les noms nomment les joueuses déjà présentes, relient un journal tenu par noms à ses bonnets, et n'ajoutent
+  personne ; équipe non dite ou bonnet porté par deux noms : non utilisé, dit. Effectif seul : refus expliqué. `analytics/roster_sheet.py`, `merge_csv_files(known_names=…)`.
+- [x] **P0-953 UN ONGLET PAR ÉQUIPE ET PAR QUART (« Granville Q1 »… ), OU PAR MI-TEMPS : REFUSÉ** (passage 439, entrées 1/2) alors que le nom dit tout. Additionnés si chaque équipe a
+  ses quatre quarts (ou ses deux mi-temps). Fichiers « Granville_Q1.csv » : règle P2-516 gardée, la page demande la période (elle demandait l'équipe).
+- [x] **P1-954 FORMULES EXCEL SANS RÉSULTAT ENREGISTRÉ** (passage 439) lues comme vides sans un mot : le nombre et les cases sont dits. `xlsx_import.formulas_without_value`.
+- [x] **P0-956 BUT DÉCRIT EN TOUTES LETTRES PERDU** (passage 439, entrées 1/2) « But 6m », « But poste 2 », « But pivot », « But lucarne », « Tir 6m arrêté » : « type inconnu », donc but
+  absent du score. Lus si TOUS les mots sont connus (situation, zone, sinon note) ; sinon refus qui dit que le but n'est pas compté. `analytics/shot_words.py`.
+- [x] **P0-958 BLOC « GARDIENNES » LU AVEC LES COLONNES DES JOUEUSES DE CHAMP** (passage 439, entrées 1/2) Feuille par joueuse dont un bloc suivant a d'autres colonnes (« Arrêts ;
+  Buts encaissés », ou « Tirs ; Buts » dans l'autre ordre) : les arrêts devenaient des BUTS et les buts encaissés des TIRS, sans un mot (existait depuis le début). Chaque
+  en-tête de bloc est relu ; gardienne présente dans deux blocs : colonnes réunies. `box_score._next_block`.
+- [x] **P1-955** Onglet ou fichier d'UNE joueuse avec « Q1 ; Q2 ; Q3 ; Q4 ; Total » : refusé. Lu ; total différent de la somme des quatre quarts : non lu. `player_file.as_box`.
+- [x] **P1-959** Un onglet ou un fichier par action (« Buts », « Exclusions ») SANS temps : refusé alors que le même avec chrono était lu. `untimed_journal._clocked`.
+- [x] **P1-960** Deux journaux côte à côte, un par équipe : refusés. `journal_layout.side_by_side` (les deux titres doivent nommer les deux équipes).
+- [x] **P1-961** Deux tableaux sans titre l'un sous l'autre et une seule équipe déclarée : toutes les joueuses à cette équipe, sans un mot. Dit.
+- [x] **P2-962** « Buts Q1 »… additionnées dans « Buts » n'étaient pas moins listées « colonnes non lues ». Corrigé.
+- [x] **P1-963 LE MÊME MATCH DONNAIT D'AUTRES CHIFFRES EN QUATRE FICHIERS QU'EN UN SEUL** (passage 439, entrée 2) « Q1.csv » … « Q4.csv », situation écrite dans l'action (« But
+  CA ») : un quart sans contre-attaque rendait tous ses tirs « situation non codée ». Feuilles d'un quart ou d'une mi-temps aux mêmes colonnes = une feuille découpée. Trouvé par
+  un essai différentiel (match tiré au hasard, toutes les mises en page, comptage indépendant), gardé : `tests/test_same_match_same_numbers_p1_963.py`. Un fichier par
+  ÉQUIPE sans aucune situation reste « non codé » (P1-345), dit.
+- [x] **P1-964** Colonne « Provoquée par » / « Drawn by » (adversaire qui a obtenu l'exclusion, le penalty, la faute) : non lue. Comptée en exclusion ou penalty obtenu.
 - [x] **P0-918 JOUEUSES DE L'ADVERSAIRE DONNÉES À NOTRE ÉQUIPE** (passage 436, entrées 1/2) Feuille en deux blocs, 2e titre écrit « Équipe : Cherbourg (bleus) » ou « Statistiques de
   Cherbourg » : titre non reconnu, donc ses joueuses et ses buts allaient à la PREMIÈRE équipe, sans un mot. Ces titres sont lus ; un titre vraiment inconnu fait refuser son bloc avec
   la raison. `box_score._title_words_team`. Tests P0-918 à P1-921 : `tests/test_teams_and_files_p0_918.py`.
@@ -529,6 +550,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   IDENTIQUES image par image (rappel 0,993, fausses têtes 0,82). `tests/test_light_pair_retry_p1_644.py` (3 tests, celui
   de la paire échoue sans la seconde chance). RESTE (critère complet non atteint) : k = 1,3 (bonnets presque superposés,
   3 cas r = 8-10) ; r = 6 relève de la fusion même couleur < 17 px (P1-643). Non vérifié sur vraie vidéo H.264.
+- [x] **P1-965** (passage 440) Essai différentiel sur le RAPPORT AFFICHÉ : 240 matchs tirés au hasard (possessions, passes, gardiennes, exclusions, prolongations), chaque chiffre de la
+  page (comparatif, périodes, buts, situations, défense, gardiennes, joueuses, temps de jeu, +/-, moment du tir, réseau) égal à un comptage indépendant et aux exports ; page inchangée si l'on
+  échange A et B ou l'ordre des lignes. Écarts trouvés et corrigés : export « Buts / possession » à une décimale (0,15 et 0,24 écrits « 0.2 »), 0,125 écrit « 0,12 », « +0 ».
+  `tests/test_displayed_report_numbers_p1_965.py`.
+- [x] **P1-966** Tir écrit AVANT un temps mort au même instant : compté « suivi d'un tir ». Corrigé (ordre des lignes).
+- [x] **P2-967** Plaque tournante à égalité : les 2 ou 3 joueuses sont nommées.
+- [x] **P2-968** Tri des tableaux du rapport : « – » passait en tête du tri croissant, les totaux d'équipe se mêlaient aux joueuses, « 12:45 » trié comme 12, second tableau trié sur la mauvaise
+  colonne. `tests/test_sortable_tables_p2_968.py` (Chromium).
+- [x] **P0-969 « BUTS.CSV » AVEC Q1 ; Q2 ; Q3 ; Q4 : UN SEUL BUT PAR JOUEUSE** (passage 440, entrées 1/2) Sans colonne « Total », chaque ligne valait un but : score 2 – 1 au lieu de 4 – 2. Module
+  `analytics/quarter_columns.py`, appelé par `bundle.unpack` : statistique dite par le nom du fichier, l'onglet ou le titre ; quarts additionnés ; « Total » écrit gardé et signalé s'il diffère
+  de leur somme (aussi pour « Buts Q1 … Q4 ; Buts ») ; « Buts » puis « Exclusions » empilés = deux feuilles (avant : exclusions lues comme des buts) ; côte à côte ; quart manquant ou
+  statistique non dite : rien n'est compté, raison écrite (avant : « effectif seul »).
+- [x] **P2-970** Classeur à un seul onglet « 5 Ana » : la joueuse de l'onglet est lue. **P2-971** « Statistique ; Ana ; Léa ; Zoé » (une colonne par prénom) lu (`player_file.names_in_columns`).
+- [x] **P2-972** Feuille de totaux seule : la section Score disait « buts non mesurés, importer la feuille des buts » sous un en-tête « 4 – 2 ». Score final repris ; une seule équipe : dit ce qui manque.
+- [x] **P1-973** En-têtes « Q1 Buts », « Buts 1er quart », « Q1 B ; Q1 T », quarts sur une ligne au-dessus, « Buts MT1 », « Buts/Tirs Q1 », « Arrêts/Tirs », « Passes réussies/tentées », « dont pen. » :
+  refusés ou non lus (`quarter_columns.tidy`). **P1-974** « J1 ; J2 ; J3 ; Total » : total de saison pris pour le match ; refusé avec la raison.
+- [x] **P1-975** Compte rendu « Granville 4 - 2 Cherbourg / Buteuses Granville : Ana (3), Léa » lu (`free_text._scorers`) ; « Ana 3 » sans le mot « buteuse » ni résultat concordant : non lu.
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
@@ -862,3 +900,53 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P2-935 à P2-937 ; puis la même sonde « faux silencieux ».
 - `agent/fusion-match-complet` (P0-887) : `main` de ce passage y est fusionné sans conflit, 3 203 tests ciblés verts en local, CI complète lancée, à lire au prochain passage
   (celle du passage 436, c80636f, est verte).
+
+
+### 2026-12-21 ~17:40–18:35 UTC (passage 438)
+- Audit : CI de main verte (3175b69), CI de `agent/fusion-match-complet` verte (294af75). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : suite des sondes « faux silencieux », étendue à UN MATCH EN PLUSIEURS FEUILLES (mi-temps, quarts, onglets d'un classeur) et aux notes de téléphone.
+- **P2-935** à **P2-937**, **P1-938** à **P1-943**, **P0-944**, **P0-945**, **P1-947** à **P2-951** : voir les items. Les plus graves : P0-944 (1re mi-temps prise pour le match, buts de
+  la 2e jetés comme doublons), P0-945 (classeur ordinaire « Joueuses » + « Infos » refusé), P1-938 (but annulé compté).
+- LEÇON : essayer un CLASSEUR complet comme un club le tient (onglet d'infos, onglet de bilan), pas seulement une feuille : P0-945 existait depuis le début.
+- LEÇON : une règle déjà testée peut contredire une amélioration (P2-516 : feuilles par joueuse « p1.csv » jamais additionnées sans déclaration). 4 tests existants l'ont attrapé ;
+  le code a été ramené à la règle, aucun test modifié. Lancer `tests/test_*period*`, `test_box_*`, `test_team_*` avant de pousser une branche.
+- Tests : 2 fichiers ajoutés, aucun test existant modifié. Suite locale complète avant correction : 6 243 passés, 8 échecs (4 d'environnement, moteur de lecture
+  absent ; 4 vrais, corrigés puis relancés avec 1 480 tests ciblés verts).
+  CI GitHub VERTE sur `agent/p1-938` (d7efca2, puis 20fafdb) avant chaque avance de main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % (chaque sonde trouve encore des cas) · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué
+  par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; restes de P2-936 ; sonde de classeurs réels (onglet « Effectif » dont les noms sont perdus, un onglet par équipe et par quart,
+  formules sans valeur), journaux à deux observatrices avec temps.
+- `agent/fusion-match-complet` (P0-887) : le code de ce passage y est fusionné sans conflit (d31208c), 1 180 tests ciblés verts en local, CI complète lancée, à lire au prochain passage.
+
+
+### 2026-12-21 ~18:40–19:25 UTC (passage 439)
+- Audit : CI de main verte (20fafdb), CI de `agent/fusion-match-complet` verte (d31208c). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : restes du passage 438 (effectif, onglet par équipe et par quart, formules sans valeur), vocabulaire des clubs, puis ESSAIS DIFFÉRENTIELS : un match tiré au hasard, écrit sous
+  toutes ses formes, comparé à un comptage indépendant.
+- **P1-952** à **P1-964** : voir les items. Les plus graves : P0-958 (arrêts de la gardienne lus comme des buts, sans un mot), P0-956 (« But 6m » absent du score), P0-953.
+- LEÇON : l'essai différentiel trouve en une minute ce que les sondes à l'œil ne voient pas (P1-963). Résultat après correction : 150 matchs × 16 formes de journal, 60 matchs avec passeuses,
+  gardiennes, situations, prolongations et tirs au but × 4 formes, 60 feuilles par joueuse × 13 formes : aucun écart, hors le cas voulu « un fichier par équipe sans situation » (P1-345).
+- LEÇON : une lecture permissive nouvelle peut avaler un fichier voisin : « buts.csv » (bonnet, nom, équipe) aurait été pris pour un effectif et ses buts perdus ; testé.
+- Tests : 5 fichiers ajoutés, aucun test existant modifié. Suite locale complète : 6 304 passés, 24 ignorés, 4 échecs d'environnement connus (moteur de lecture absent). CI GitHub VERTE sur
+  d51799d, c199833, 58ab6a7 et 1e1d5c9. CI : environ 18 min par passage aujourd'hui (3 min avant) : pousser la branche tôt.
+- ERREUR DU PASSAGE : c199833 (P0-958) a été poussé sur main à 19:02, AVANT la fin de sa CI (verte à 19:16) : la branche locale `agent/p1-952` avait avancé avec un deuxième commit et
+  c'est son nom qui a été poussé. Sans conséquence. RÈGLE : pousser l'identifiant du commit validé (`git push origin <sha>:refs/heads/main`), jamais un nom de branche.
+- Vérifiés en plus, aucun écart : exports XML Sportscode (60 matchs × 3 formes), temps de jeu et +/- (80 matchs avec entrées et sorties).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530). Non réévalué à la hausse :
+  P0-958 existait depuis le début.
+- Prochaines priorités : P0-886 / P0-887 (humain) ; même essai différentiel sur le RAPPORT
+  affiché (chiffres de la page comparés aux exports) ; feuille par joueuse « Q1 ; Q2 ; Q3 ; Q4 ; Total » sans dire de quelle statistique il s'agit : non lue, sans dire comment l'écrire ;
+  un fichier Excel à un seul onglet nommé « 5 Ana » : c'est le nom du fichier qui est lu.
+
+
+### 2026-12-21 ~19:40–20:20 UTC (passage 440)
+- Audit : CI de main verte (1e1d5c9). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : essai différentiel sur la page affichée (priorité du passage 439), puis feuilles par joueuse découpées par quart-temps.
+- **P1-965** à **P1-975** : voir les items. Le plus grave : P0-969 (un but par joueuse quel que soit le nombre écrit), présent depuis P1-959.
+- LEÇON : une lecture « une ligne = une action » est dangereuse dès que la feuille a d'autres colonnes de nombres non lues.
+- LEÇON : le rapport codé était juste (aucun écart de calcul sur 240 matchs) ; les erreurs restantes sont dans la LECTURE des fichiers et les phrases autour des chiffres.
+- Tests : 5 fichiers ajoutés, aucun test existant modifié. TESTS_ET_CI
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; `agent/fusion-match-complet` : y refaire la fusion de `main` (non faite à ce passage) ; feuilles PAR JOUEUSE « Q1.csv » … « Q4.csv » sans période
+  déclarée : la règle P2-516 garde le 1er quart comme score du match, avec un avertissement seulement (à revoir : ne pas afficher de score) ; « Temps de jeu » par quart (minutes) non additionné.

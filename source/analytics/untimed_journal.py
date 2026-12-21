@@ -68,10 +68,12 @@ def _clocked(label, text, counters, aliases=None, loose=(), said=None):
     """Texte avec une colonne « chrono » provisoire (et « periode » si rien ne la donne) -> (texte, quart connu), ou None si ce n'est pas un
     journal sans temps."""
     from analytics import journal_layout
+    from analytics import quarter_columns
     from analytics.app_bridge import (AMBIGUOUS_TIME_HEADERS, ASSIST_TYPES, ISSUE_SYNONYMS, TYPE_SYNONYMS, _canon_header, _header_map,
-                                      _period_number_label, _two_team_columns, _type_with_issue, _vocab, period_from_name, sniff_delimiter)
+                                      _period_number_label, _two_team_columns, _type_with_issue, _vocab, period_from_name, sniff_delimiter, type_from_name)
+    from analytics.box_score import STATS
     from analytics.player_file import player_in_name
-    text = _two_team_columns(journal_layout.scorers(str(text or '').lstrip('\ufeff')), aliases, timeless=True)
+    text = _two_team_columns(journal_layout.scorers(journal_layout.side_by_side(str(text or '').lstrip('\ufeff'), aliases)), aliases, timeless=True)
     if journal_layout.split_period_clock(text) != text:
         return None
     lines = str(text or '').lstrip('\ufeff').replace('\r\n', '\n').replace('\r', '\n').split('\n')
@@ -89,6 +91,18 @@ def _clocked(label, text, counters, aliases=None, loose=(), said=None):
         if 'type' in found.values():
             head, kinds = i, {j: found.get(c, '') for j, c in enumerate(row) if c}
             break
+    if head is None and type_from_name(label) and not quarter_columns.unnamed_quarters(text):  # P1-959 : « buts.csv », onglet « Exclusions » (un fichier par action), sans colonne action ni temps
+        for i, row in enumerate(table[:12]):
+            names = [c for c in row if c]
+            found = _header_map(names) if len(names) >= 2 and len(set(names)) == len(names) else {}
+            if {'equipe', 'periode'} & set(found.values()) and {'joueur', 'nom'} & set(found.values()) and not set(found.values()) & {'issue', *STATS}:
+                width = max(len(r) for r in table)
+                table = [r + [''] * (width - len(r)) + ['Action' if r == row else type_from_name(label)] if j >= i and any(r) else r
+                         for j, r in enumerate(table)]
+                row = table[i]
+                found = _header_map([c for c in row if c])
+                head, kinds = i, {j: found.get(c, '') for j, c in enumerate(row) if c}
+                break
     if head is None:
         return None
     raw_keys = {_canon_header(c) for c in table[head] if c}

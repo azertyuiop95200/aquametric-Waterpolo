@@ -60,7 +60,7 @@ def _stats_columns(table):
 def as_box(label, text, aliases=None):
     """Feuille de totaux d'UNE joueuse (son nom est celui du fichier) -> même feuille avec ses colonnes bonnet et nom ; None sinon."""
     from analytics import box_score
-    from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, HEADER_SYNONYMS, _canon_header
+    from analytics.app_bridge import AMBIGUOUS_TIME_HEADERS, HEADER_SYNONYMS, TEAM_TOTALS_FIRST_HEADERS, _canon_header, _period_number_label
     cap, name = player_in_name(label, aliases)
     if not cap:
         return None
@@ -73,9 +73,23 @@ def as_box(label, text, aliases=None):
     heads = [HEADER_SYNONYMS.get(_canon_header(c), _canon_header(c)) for c in rows[0] if c]
     if {'chrono', '_ecoule', 'type', 'video_s'} & set(heads) or set(heads) & AMBIGUOUS_TIME_HEADERS:
         return None  # journal d'actions
-    if not rows[0][0]:
-        rows[0][0] = 'Quart'  # tableau tourné « ; Q1 ; Q2 ; Q3 ; Q4 »
     body = [r for r in rows[1:] if any(r)]
+    quarters = [r for r in body if _period_number_label(r[0])]
+    if not rows[0][0] or quarters and _canon_header(rows[0][0]) in TEAM_TOTALS_FIRST_HEADERS:
+        rows[0][0] = 'Quart'  # tableau tourné « ; Q1 ; Q2 ; Q3 ; Q4 » ou « Statistique ; Q1 ; Q2 ; Q3 ; Q4 »
+        heads[0:1] = ['periode']
+    if quarters and len(body) == len(quarters) + 1 and _canon_header(body[-1][0]) in ('total', 'totaux', 'match'):
+        # P1-955 : colonne « Total » à côté des quarts : jamais additionnée avec eux ; différente de leur somme, rien n'est lu
+        for j in range(1, len(rows[0])):
+            cells = [r[j] if j < len(r) else '' for r in quarters]
+            total = body[-1][j] if j < len(body[-1]) else ''
+            if total and all(c.isdecimal() for c in [total, *cells]) and (
+                    int(total) != sum(map(int, cells)) if len(quarters) >= 4 else int(total) < sum(map(int, cells))):
+                return None
+        if len(quarters) >= 4:
+            body = quarters
+        else:  # un quart manque : le total écrit est la seule valeur du match
+            rows[0][0], body, heads = 'Remarque', [['', *body[-1][1:]]], ['remarque']
     if len(body) > 1 and 'periode' not in heads + [_canon_header(rows[0][0]).replace('quart', 'periode')]:
         return None  # plusieurs lignes sans dire lesquelles : matchs ? quarts ?
     out = io.StringIO()
@@ -104,3 +118,34 @@ def in_journal(text, label, aliases=None, time_kind=None):
         if i >= head and any(c.strip() for c in row):
             table[i] = row + [''] * (width - len(row)) + (['bonnet', 'nom'] if i == head else [cap, name])
     return journal_layout._csv(table, delimiter)
+
+
+_STAT_WORD = {'stat', 'stats', 'statistique', 'statistiques', 'action', 'actions', 'indicateur', 'joueuses', 'joueurs'}
+_NOT_A_PLAYER = re.compile(r'\b(?:nous|eux|elles|nos|adversaires?|adv|domicile|exterieur|visiteu\w*|locaux|locales?|home|away|us|them|opponents?|equipe|team|total|totaux|ecart|diff\w*|'
+                           r'moy\w*|average|ratio|remarques?|notes?|commentaires?|saison|season|match|quart|periode|mi temps|ot|prolongations?)\b')
+
+
+def names_in_columns(text, aliases=None):
+    """P2-971 : « Statistique ; Ana ; Léa ; Zoé » puis « Buts ; 3 ; 1 ; 0 » : une colonne par joueuse désignée par son PRÉNOM (avec des bonnets, déjà lu) ->
+    la 1re case devient « Nom ». None au moindre doute : moins de trois noms, un nom d'équipe, un quart, un total, un chiffre."""
+    from analytics.app_bridge import _norm_name, _period_label, short_team_name
+    from analytics.box_score import GOALS_SHOTS, STATS, TOTAL_LABELS, _column, _norm
+    table, delimiter = _table(text)
+    known = set(STATS) - {'minutes'}
+    heads = [i for i, row in enumerate(table or []) if _norm(row[0]) in _STAT_WORD and len([c for c in row[1:] if c]) >= 3]
+    if not heads or heads[0] > 5:
+        return None
+    for i, end in zip(heads, heads[1:] + [len(table)]):  # un bloc par équipe
+        row = table[i]
+        names = [c for c in row[1:] if c and _norm(c) not in TOTAL_LABELS]
+        body = [r for r in table[i + 1:end] if len([c for c in r if c]) > 1]
+        if len(names) < 3 or len({_norm_name(n) for n in names}) < len(names) or len(body) < 2 or sum(_column(r[0]) in known for r in body) < max(2, len(body) / 2):
+            return None
+        for n in names:
+            key = _norm_name(n)
+            if not re.fullmatch(r"[^\W\d_][^\d_%/]*", n) or _column(n) in {*STATS, GOALS_SHOTS} or _NOT_A_PLAYER.search(key) or str(_period_label(n) or '').isdigit() \
+                    or key in (aliases or {}) or short_team_name(n, aliases or {}):
+                return None
+    out = io.StringIO()
+    csv.writer(out, delimiter=delimiter, lineterminator='\n').writerows([['Nom'] + r[1:] if i in heads else r for i, r in enumerate(table)])
+    return out.getvalue()

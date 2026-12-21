@@ -50,17 +50,39 @@ def _kind(label, text, aliases):
 
 def unpack(files, aliases=None, said=None, time_kind=None):
     """Classeur à plusieurs onglets SANS onglet d'actions datées -> un fichier par onglet lisible ; les onglets annexes sont dits. Tout autre fichier : inchangé."""
+    from analytics.app_bridge import _decode
+    from analytics.player_file import names_in_columns, player_in_name
+    from analytics.quarter_columns import missing_quarters, split, tidy  # P0-969
     from analytics.xlsx_import import is_workbook, xlsx_sheets
     out = []
+
+    def relayed(label, raw_text):
+        """[(nom, texte, points à dire)] d'une feuille remise en forme ; [] si elle n'en a pas besoin."""
+        text = names_in_columns(raw_text, aliases) or tidy(raw_text)
+        found = split(label, text, aliases) or ([(label, text, [])] if text != raw_text else [])
+        if not found and said is not None and missing_quarters(label, text, aliases):
+            said.append(f"{label} : nombres par quart-temps non lus : quart {', '.join(map(str, missing_quarters(label, text, aliases)))} absent et aucune colonne "
+                        "« Total » — ajouter la colonne du quart (vide si non noté) ou « Total »")
+        return found
     for name, raw in files:
         if not isinstance(raw, (bytes, bytearray)) or not is_workbook(raw):
-            out.append((name, raw))
+            parts = relayed(name, _decode(raw)) if isinstance(raw, (bytes, bytearray)) and raw.lstrip()[:1] not in (b'{', b'[', b'<') else []
+            out += [(label, text.encode('utf-8')) for label, text, _lines in parts] or [(name, raw)]
+            if said is not None:
+                said += [line for *_, lines in parts for line in lines]
             continue
         try:
             sheets = [(f'{name} › {n}'[:120], t) for n, t in xlsx_sheets(raw, time_kind) if t.replace(',', '').strip()]
         except ValueError:
             sheets = []
-        if len(sheets) == 1 and not re.search(r'[;\t]', sheets[0][1]):  # notes tapées dans une seule colonne : lues comme un texte (P2-936)
+        parts = {label: found for label, t in sheets[:20] if (found := relayed(label, t))}
+        named = {label: lines for found in parts.values() for label, _text, lines in found}
+        if named:
+            sheets = [x for label, t in sheets for x in ([(n, text) for n, text, _lines in parts[label]] if label in parts else [(label, t)])]
+        if len(sheets) == 1 and not named and player_in_name(sheets[0][0].split(' › ', 1)[-1], aliases)[0] and not player_in_name(name, aliases)[0]:
+            out.append((sheets[0][0], sheets[0][1].encode('utf-8')))  # P2-970 : « stats.xlsx » à un seul onglet « 5 Ana »
+            continue
+        if len(sheets) == 1 and not named and not re.search(r'[;\t]', sheets[0][1]):  # notes tapées dans une seule colonne : lues comme un texte (P2-936)
             from analytics import free_text
             rows = list(csv.reader(io.StringIO(sheets[0][1])))
             flat = free_text.convert('\n'.join(next(iter(c for c in r if c.strip()), '') for r in rows), aliases) if all(
@@ -68,15 +90,18 @@ def unpack(files, aliases=None, said=None, time_kind=None):
             if flat:
                 out.append((name, flat.encode('utf-8')))
                 continue
-        kinds = {label: _kind(label, t, aliases) for label, t in sheets} if 1 < len(sheets) <= 20 else {}
+        kinds = {label: _kind(label, t, aliases) for label, t in sheets} if named or 1 < len(sheets) <= 20 else {}
         found = set(kinds.values())
         pairs = half_pairs([label for label, k in kinds.items() if k == 'actions'])
         restarts = bool(pairs) and all(set((_quarters(t) or (0, 0, 0, {0: '9'}))[3].values()) <= {'1', '2'} for label, t in sheets if label in pairs)
-        if len(kinds) < 2 or 'actions' in found and not restarts or found in ({'annexe'}, {'joueuses'}, {'compte'}):
+        if 'actions' in found and not restarts and not any(kinds.get(label) == 'joueuses' for label in named) or not named and (len(kinds) < 2 or found in ({'annexe'}, {'joueuses'}, {'compte'})):
             out.append((name, raw))
             continue
+        if said is not None:
+            said += [line for lines in named.values() for line in lines]
         out += [(label, t.encode('utf-8')) for label, t in sheets if kinds[label] != 'annexe']
-        left = [label.split(' › ')[-1] for label, k in kinds.items() if k == 'annexe']
+        from analytics.roster_sheet import read as read_roster  # P1-952 : lu à part
+        left = [label.split(' › ')[-1] for label, t in sheets if kinds[label] == 'annexe' and read_roster(label, t, aliases) is None]
         if left and said is not None:
             said.append(f"{name} : onglet{'s' if len(left) > 1 else ''} sans statistique lisible, non lu{'s' if len(left) > 1 else ''} : "
                         + ', '.join(f'« {n[:30]} »' for n in left[:8]))
@@ -145,6 +170,14 @@ def quarters_by_name(labels):
     from analytics.app_bridge import period_from_name
     found = {label: int(period_from_name(label)) for label in labels if period_from_name(label)}
     return found if len(set(found.values())) == len(found) >= 2 else {}
+
+
+def missing_results(files):
+    """P1-954 : une phrase par onglet dont des formules n'ont pas de résultat enregistré."""
+    from analytics.xlsx_import import formulas_without_value
+    return [f"{name} › {sheet} : {len(cells)} formule{'s' if len(cells) > 1 else ''} sans résultat enregistré ({', '.join(cells[:6])}{'…' if len(cells) > 6 else ''}) : "
+            "cases lues comme vides, jamais comme 0 — ouvrir le classeur dans un tableur, l'enregistrer, puis réimporter"
+            for name, raw in files if isinstance(raw, (bytes, bytearray)) for sheet, cells in formulas_without_value(raw)]
 
 
 def prepare(files, aliases=None, said=None, time_kind=None):
