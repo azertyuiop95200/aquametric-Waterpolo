@@ -126,6 +126,14 @@ def probe_streams(path: Path) -> dict:
             "interlaced": (first_video.get("field_order") or "") in INTERLACED_FIELD_ORDERS}
 
 
+def _raise_if_disk_full(output, target) -> None:
+    """P1-844 : disque plein = le dire (« fichier endommagé » accusait une vidéo saine) et effacer le fichier partiel."""
+    from services.upload_guard import DISK_FULL_MESSAGE, ffmpeg_disk_full
+    if ffmpeg_disk_full(output):
+        Path(target).unlink(missing_ok=True)
+        raise VideoConvertError(DISK_FULL_MESSAGE)
+
+
 def _run(cmd: list[str], timeout: float, duration: float = 0.0, progress=None) -> bool:
     """Lance ffmpeg ; avec ``progress`` (fonction recevant une fraction 0–1) et une durée connue, la progression est
     lue sur ``-progress pipe:1`` (P2-123 : un réencodage d'un match entier prend plusieurs minutes)."""
@@ -133,20 +141,26 @@ def _run(cmd: list[str], timeout: float, duration: float = 0.0, progress=None) -
         try:
             subprocess.run(cmd, capture_output=True, timeout=timeout, check=True)
             return True
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        except subprocess.CalledProcessError as exc:
+            _raise_if_disk_full(exc.stderr, cmd[-1])
+            return False
+        except (subprocess.TimeoutExpired, OSError):
             return False
     import threading
     import time
     full = [*cmd[:-1], "-progress", "pipe:1", "-nostats", cmd[-1]]
     try:
-        proc = subprocess.Popen(full, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        proc = subprocess.Popen(full, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError:
         return False
     killer = threading.Timer(timeout, proc.kill)
     killer.start()
     last = time.monotonic()
+    errors: list[str] = []
     try:
         for line in proc.stdout:
+            if "=" not in line and len(errors) < 200:
+                errors.append(line)
             key, _, value = line.strip().partition("=")
             if key in ("out_time_us", "out_time_ms") and value.isdigit():
                 now = time.monotonic()
@@ -156,7 +170,10 @@ def _run(cmd: list[str], timeout: float, duration: float = 0.0, progress=None) -
                         progress(min(0.99, int(value) / 1e6 / duration))
                     except Exception:  # la progression ne doit jamais casser la conversion
                         pass
-        return proc.wait() == 0
+        done = proc.wait() == 0
+        if not done:
+            _raise_if_disk_full("".join(errors), cmd[-1])
+        return done
     finally:
         killer.cancel()
         if proc.poll() is None:

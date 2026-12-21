@@ -112,6 +112,8 @@ def _run_ffmpeg(args: list[str], timeout: int = 180) -> None:
         timeout=timeout,
     )
     if proc.returncode != 0:
+        # P1-844 : fichier de sortie vide ou partiel jamais référencé en base (perdu sur le disque) : effacé.
+        Path(args[-1]).unlink(missing_ok=True)
         message = (proc.stderr or "FFmpeg could not process this video.").strip()
         raise MediaGenerationError(message[-1200:])
 

@@ -36,6 +36,24 @@ def is_disk_full(exc: BaseException | None) -> bool:
     return False
 
 
+def ffmpeg_disk_full(output) -> bool:
+    """P1-844 : ffmpeg s'est arrêté parce que le disque est plein (et non à cause du fichier vidéo)."""
+    text = output.decode("utf-8", "replace") if isinstance(output, bytes) else str(output or "")
+    return "No space left on device" in text or "Disk quota exceeded" in text
+
+
+def low_disk_note(directory: Path, minimum: int = 20 * 1024 * 1024) -> str:
+    """P1-844 : phrase pour le rapport quand le disque des extraits est plein, sinon « »."""
+    try:
+        free = shutil.disk_usage(_existing(Path(directory))).free
+    except OSError:
+        return ""
+    if free >= minimum:
+        return ""
+    return (f"Disque du serveur plein (il reste {_size(free)}) : des extraits vidéo et images n’ont pas pu être enregistrés. "
+            "Supprime d’anciens matchs avec vidéo, puis relance l’analyse. Les mesures et les moments listés ne sont pas concernés.")
+
+
 DISK_FULL_MESSAGE = ("Espace disque insuffisant sur le serveur : l’envoi n’a pas pu être enregistré. Supprime d’anciens "
                      "matchs avec vidéo, ou importe un fichier plus léger.")
 
