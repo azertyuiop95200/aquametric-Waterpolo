@@ -567,6 +567,33 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-973** En-têtes « Q1 Buts », « Buts 1er quart », « Q1 B ; Q1 T », quarts sur une ligne au-dessus, « Buts MT1 », « Buts/Tirs Q1 », « Arrêts/Tirs », « Passes réussies/tentées », « dont pen. » :
   refusés ou non lus (`quarter_columns.tidy`). **P1-974** « J1 ; J2 ; J3 ; Total » : total de saison pris pour le match ; refusé avec la raison.
 - [x] **P1-975** Compte rendu « Granville 4 - 2 Cherbourg / Buteuses Granville : Ana (3), Léa » lu (`free_text._scorers`) ; « Ana 3 » sans le mot « buteuse » ni résultat concordant : non lu.
+- [x] **P1-976 TEMPS DE JEU PAR QUART** (passage 441, entrées 1/2) « Temps de jeu Q1 … Q4 », « Minutes Q1 », « Q1 Temps de jeu », en minutes ou min:s : colonnes « non lues »,
+  temps de jeu absent du rapport. Additionné si les quatre quarts y sont (prolongations comprises), écrit en min:s si un quart l'était ; « Temps de jeu » écrit à côté : gardé,
+  écart dit (« min 28 au total, mais 29 ») ; une case illisible ou un quart absent : colonnes laissées non lues, la ligne et ses buts gardés. `box_score._period_sums/_minutes_sum`,
+  `quarter_columns.tidy`. `tests/test_quarter_playing_time_p1_976.py`.
+- [x] **P1-977 RAISON FAUSSE POUR UNE FEUILLE PAR QUART NOMMÉE** (passage 441, entrées 1/2) « Buts.csv » avec Q1 ; Q2 ; Q3 (sans Q4 ni Total) ou une case « 1 ? » :
+  refus « la feuille ne dit pas de quelle statistique il s'agit » alors que le nom la dit. Vraie raison donnée (quart absent ; case ni nombre ni temps). Feuille, onglet ou tableau
+  empilé « Temps de jeu » par quart : temps de jeu SEUL n'est jamais une feuille de totaux (règle P2-82, testée) : dit avec la façon de l'écrire ; empilé sous « Buts » et
+  « Exclusions », il faisait échouer la lecture des exclusions (régression du passage, attrapée par sonde) : sauté et dit, les autres tableaux lus.
+  `quarter_columns._stat/unreadable/playing_time/split`, `roster_sheet.read`, `bundle.unpack`. `tests/test_playing_time_sheet_by_quarter_p1_977.py`.
+- [x] **P2-978** (passage 441, trouvé par sonde) Onglet « Buts » d'un classeur « Bonnet ; Nom ; Q1 … Q4 » avec une case « x » (bâton) mêlée aux nombres : la joueuse est rejetée
+  pour « buts > tirs » (raison fausse) à côté d'un onglet « Tirs ». Chemin `box_score._period_sums` (titre P1-915) : « 1 + 0 + x + 1 ». FAIT : bâtons comptés comme dans les feuilles par
+  quart de P0-969 ; tout autre texte refusé comme avant (« doit être un entier »). `tests/test_tally_marks_by_quarter_p2_978.py`.
+- [x] **P2-979** (passage 441) « Q1 B ; Q1 T ; Q1 E … » : colonne « E » (exclusions) non lue. Lue seulement à côté de « B » et « T » ; seule : non lue comme avant.
+  `quarter_columns.tidy`. `tests/test_quarter_letter_exclusions_p2_979.py`.
+- [x] **P1-980 TEMPS DE JEU « 24'35 » : LIGNE ENTIÈRE REFUSÉE, BUTS COMPRIS** (passage 441, entrées 1/2) « 24'35 », « 24'35'' », « 24 min 35 », « 24m35s », « 24' », heure de
+  tableur « 0:24:35 » ou « 24:35:00 » (« 24:35 » tapé dans un tableur puis exporté en CSV) : la joueuse disparaissait (score « – – – »). Lus ; « 7:75 », « 24h35 »,
+  « 1:02:30 » refusés comme avant (règle P2-69 : case illisible = ligne refusée,
+  testée). `box_score._playing_minutes`. `tests/test_playing_time_formats_p1_980.py`.
+- [x] **P1-981 EXCEL : TEMPS DE JEU AU FORMAT HEURE LU 0,017 MINUTE, SANS UN MOT** (passage 441, entrées 1/2) Seul l'en-tête « Min » était converti ; « Temps de jeu »,
+  « Temps joué », « Minutes jouées », « Playing time » (normalisés par `_header_map`) et les colonnes par quart restaient en fraction de jour. Convertis (xlsx, ods, xls : même
+  `_table_to_csv`) ; colonne de temps du journal inchangée. `xlsx_import._table_to_csv`. `tests/test_xlsx_playing_time_cells_p1_981.py`.
+- [x] **P1-982 « ✓✓ » LU COMME UNE CASE VIDE** (passage 441, entrées 1/2) Coches et croix (« ✓ », « ✔ ✔ », « × ») effacées par la translittération de `_norm` : case
+  « non renseignée », buts perdus sans un mot. Feuille de totaux : refusées avec la raison, comme « x » (P1-908) ; colonnes par quart : bâtons, comme « x » (P0-969).
+  `box_score._empty_cell`. `tests/test_check_marks_p1_982.py`.
+- [x] **P1-983 CASES « ="2" » OU « '2 »** (passage 441, entrées 1/2) Export qui force le texte dans Excel (« ="5" ») ou apostrophe de saisie : feuille de totaux refusée
+  ligne à ligne (« doit être un entier »), journal entier refusé (« periode illisible « ="1" » »). Ramenées à leur valeur avant toute lecture (CSV seulement).
+  `bundle.excel_text_cells`. `tests/test_excel_text_cells_p1_983.py`.
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
@@ -946,7 +973,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - **P1-965** à **P1-975** : voir les items. Le plus grave : P0-969 (un but par joueuse quel que soit le nombre écrit), présent depuis P1-959.
 - LEÇON : une lecture « une ligne = une action » est dangereuse dès que la feuille a d'autres colonnes de nombres non lues.
 - LEÇON : le rapport codé était juste (aucun écart de calcul sur 240 matchs) ; les erreurs restantes sont dans la LECTURE des fichiers et les phrases autour des chiffres.
-- Tests : 5 fichiers ajoutés, aucun test existant modifié. TESTS_ET_CI
+- Tests : 5 fichiers ajoutés, aucun test existant modifié. Suite locale complète : 6 340 passés, 56 ignorés, 4 échecs d'environnement connus (moteur de lecture
+  absent). CI GitHub VERTE sur `agent/p1-965` (c18b3fd) puis sur `agent/p1-973` (b672d94), chaque fois avant l'avance de main (identifiant de commit poussé, pas un nom de branche).
+- `agent/fusion-match-complet` (P0-887) : `main` de ce passage y est fusionné sans conflit (d43aa1d), 170 tests ciblés verts en local, CI complète lancée, à lire au prochain passage
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; `agent/fusion-match-complet` : y refaire la fusion de `main` (non faite à ce passage) ; feuilles PAR JOUEUSE « Q1.csv » … « Q4.csv » sans période
+- Prochaines priorités : P0-886 / P0-887 (humain) ; feuilles PAR JOUEUSE « Q1.csv » … « Q4.csv » sans période
   déclarée : la règle P2-516 garde le 1er quart comme score du match, avec un avertissement seulement (à revoir : ne pas afficher de score) ; « Temps de jeu » par quart (minutes) non additionné.

@@ -386,10 +386,15 @@ NOT_NOTED_WORDS = {'none', 'nil', 'null', 'unknown', 'inconnu', 'inconnue', 'non
                    'nc', 'n_c', 'nr', 'n_r', 'non_communique', 'dns', 'abs', 'absent', 'absente', 'n_a'}
 
 
+_MARK_SYMBOLS = re.compile(r'[✓✔✗✘×☑☒✅❌](?:\s*[✓✔✗✘×☑☒✅❌]){0,39}')
+
+
 def _empty_cell(value):
     """Case sans valeur écrite (tiret, « DNP », « ? », « n.c. »…) : non renseignée, jamais 0."""
     # P1-821 : « NaN », « <NA> », « #N/D »… ; « nan » minuscule dans une statistique reste refusé et signalé (P1-286).
     text = str(value or '').strip()
+    if _MARK_SYMBOLS.fullmatch(text):
+        return False  # P1-982 : « ✓✓ » effacé par la translittération : lu comme case vide, les buts perdus sans un mot
     return bool(_PLACEHOLDER_CELL.fullmatch(text)) or (is_missing_cell(text) and text != 'nan') or _norm(text) in EMPTY_CELLS or _norm(text) in NOT_NOTED_WORDS
 
 
@@ -504,12 +509,20 @@ def _wa_fouls(raw_cols, header):
     return header
 
 
+_MIN_SEC = (re.compile(r'(\d{1,3}):(\d{2})'),
+            re.compile(r'0{1,2}:(\d{1,2}):(\d{2})'),  # P1-980 : durée d'un tableur (« 0:24:35 »)
+            re.compile(r"(\d{1,3}) ?(?:'|m|mn|mins?) ?(?:(\d{1,2}) ?(?:''|\"|s|sec)?)?"))  # P1-980 : « 24'35 », « 24 min 35 », « 24m35s », « 24' »
+
+
 def _playing_minutes(text):
-    """Temps de jeu « 24:35 » (min:s, écriture des feuilles officielles) -> minutes décimales (P2-69) ; ValueError sinon."""
-    m = re.fullmatch(r'(\d{1,3}):(\d{2})', text.strip())
-    if not m or int(m.group(2)) >= 60:
+    """Temps de jeu « 24:35 » (min:s, écriture des feuilles officielles) -> minutes décimales (P2-69) ; aussi « 24'35 », « 24'35'' », « 24 min 35 »,
+    « 24m35s », « 24' », « 0:24:35 » (P1-980 : avant, la ligne entière était refusée, buts compris) ; ValueError sinon (« 7:75 », « 24h35 »)."""
+    t = re.sub(r'\s+', ' ', text.strip().lower().replace('’', "'").replace('′', "'").replace('″', '"'))
+    typed = re.fullmatch(r'([1-9]|[1-5]\d):([0-5]\d):00', t)  # « 24:35 » tapé dans un tableur, lu 24 h 35, exporté « 24:35:00 » (même règle que xlsx_import)
+    m = typed or next((found for found in (p.fullmatch(t) for p in _MIN_SEC) if found), None)
+    if not m or int(m.group(2) or 0) >= 60:
         raise ValueError('minutes')
-    return round(int(m.group(1)) + int(m.group(2)) / 60, 2)
+    return round(int(m.group(1)) + int(m.group(2) or 0) / 60, 2)
 
 
 def fmt_minutes(value):
@@ -1088,9 +1101,12 @@ def _period_sums(table):
         for j, cell in enumerate(row):
             m = _PERIOD_STAT.fullmatch(_norm(cell)) if cell and kinds[j] not in STATS else None
             stat = _column(m.group(1)) if m else ''
-            if stat in STATS and stat != 'minutes':
+            if stat in STATS:  # P1-976 : « Temps de jeu Q1 … Q4 » aussi (avant : colonnes « non lues », temps de jeu absent)
                 groups.setdefault(stat, {}).setdefault(int(m.group(2)), j)
         groups = {k: v for k, v in groups.items() if k not in kinds and {1, 2, 3, 4} <= set(v)}
+        if 'minutes' in groups and any(' + ' in _minutes_sum([r[j].strip() for j in groups['minutes'].values() if j < len(r) and not _empty_cell(r[j])])
+                                       for r in table[i + 1:] if len([c for c in r if c]) > 1):
+            del groups['minutes']  # une case de temps illisible : colonnes laissées « non lues » (dit), jamais la ligne entière refusée (buts perdus)
         if not groups:
             return table if renamed else None
         width = len(row)
@@ -1100,13 +1116,31 @@ def _period_sums(table):
             if len([c for c in r if c]) < 2:
                 continue
             r += [''] * (width - len(r))
-            for columns in groups.values():
+            for stat, columns in groups.items():
                 cells = [r[j] for j in columns.values() if j < width]
-                filled = [c for c in cells if not _empty_cell(c)]
-                r.append(str(sum(int(c) for c in filled)) if filled and all(c.isdecimal() for c in filled)
+                filled = [c.strip() for c in cells if not _empty_cell(c)]
+                marks = [len(c) if re.fullmatch(r'[xX✓✔×]{1,9}', c) else int(c) if c.isdecimal() else None for c in filled]  # P2-978 : bâtons « x »
+                r.append(_minutes_sum(filled) if stat == 'minutes' else str(sum(marks)) if filled and None not in marks
                          else ' + '.join(filled))
         return out
     return None
+
+
+def _minutes_sum(cells):
+    """P1-976 : temps de jeu des quarts (« 7 », « 7,5 », « 7:30 ») additionné ; écrit en min:s si un quart l'était. Case illisible : cases
+    jointes par « + », que la lecture refuse ensuite avec sa raison (rien n'est deviné)."""
+    if not cells:
+        return ''
+    try:
+        values = [float(c.replace(',', '.')) if re.fullmatch(r'\d+(?:[.,]\d+)?', c) else _playing_minutes(c) for c in cells]
+    except ValueError:
+        return ' + '.join(cells)
+    if not all(math.isfinite(v) and v >= 0 for v in values):
+        return ' + '.join(cells)
+    total = sum(values)
+    if any(not re.fullmatch(r'\d+(?:[.,]\d+)?', c) for c in cells):
+        return fmt_minutes(total)
+    return f'{total:g}' if total == int(total) else f'{round(total, 2)}'
 
 
 def _summed_period(cell, header):
@@ -1501,7 +1535,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                     if _empty_cell(cell):
                         continue  # « - », « DNP » : case non renseignée (jamais lue comme 0)
                     try:
-                        value = (_playing_minutes(cell) if stat == 'minutes' and ':' in cell
+                        value = (_playing_minutes(cell) if stat == 'minutes' and not re.fullmatch(r'\d+(?:[.,]\d+)?', cell)
                                  else float(cell.replace(',', '.')))
                     except ValueError:
                         raise ValueError(stat, cell) from None
@@ -1557,7 +1591,7 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             for stat, columns in quarter_cells.items():
                 cells = [values[i].strip() for i in columns.values() if i < len(values) and not _empty_cell(values[i])]
                 if stat in row and cells and all(c.isdecimal() for c in cells) and sum(map(int, cells)) != row[stat]:
-                    warnings.append(f"{label}, ligne {n} : {cap_ref(row['joueur'])} : {LABELS[stat].lower()} {row[stat]} au total, mais "
+                    warnings.append(f"{label}, ligne {n} : {cap_ref(row['joueur'])} : {LABELS[stat].lower()} {row[stat]:g} au total, mais "
                                     f"{sum(map(int, cells))} en additionnant les quarts : total écrit gardé, à vérifier")
             file_read.setdefault(team, []).append(dict(row))
             key = (team, row['joueur'])

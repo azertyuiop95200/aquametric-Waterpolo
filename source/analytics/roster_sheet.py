@@ -140,7 +140,17 @@ def read(label, text, aliases=None, file_team=None):
         names.pop(key, None)
     said = []
     numbers = quarter_columns.unnamed(text)
-    if numbers:
+    missing = quarter_columns.missing_quarters(label, text, aliases) if numbers else []
+    if missing:  # P1-977 : la statistique EST dite (nom du fichier, de l'onglet ou titre) : la vraie raison
+        said.append(f"colonnes {', '.join(f'« {c} »' for c in numbers[:7])} : nombres par quart-temps non lus : quart {', '.join(map(str, missing))} absent et "
+                    "aucune colonne « Total » — ajouter la colonne du quart (vide si non noté) ou « Total »")
+    elif numbers and quarter_columns.unreadable(label, text, aliases):
+        said.append(f"colonnes {', '.join(f'« {c} »' for c in numbers[:7])} : nombres par quart-temps non lus : une case n'est ni un nombre ni un temps "
+                    "(7, 7,5 ou 7:30) — la corriger ou la laisser vide")
+    elif numbers and quarter_columns.playing_time(label, text, aliases):
+        said.append(f"colonnes {', '.join(f'« {c} »' for c in numbers[:7])} : temps de jeu par quart-temps seul, non lu — l'écrire dans la feuille des "
+                    "statistiques, en colonnes « Temps de jeu Q1 » … « Temps de jeu Q4 » (additionnées) ou « Temps de jeu »")
+    elif numbers:
         said.append(f"colonnes {', '.join(f'« {c} »' for c in numbers[:7])} : nombres non lus, {UNNAMED} — écrire « Buts », « Tirs » ou « Exclusions »… "
                     "au-dessus du tableau, ou nommer ainsi le fichier ou l'onglet")
     if clash:
