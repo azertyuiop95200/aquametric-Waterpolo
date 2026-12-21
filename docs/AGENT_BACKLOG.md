@@ -207,6 +207,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   des images 1080p (sinon la section tactique a 0 % de couverture) ; (d) ballon rose/magenta : couleur à choisir.
 
 ### P1 — justesse / sécurité
+- [x] **P1-811** (passage 421, entrées 1/2/3, lecture du tableau) Période lue UNE seule fois et contredite avant et après
+  (Q1, Q1, Q3, Q2, Q2) : créait « Q1 → Q3 (période Q2 absente de la vidéo) » puis « Q3 → Q2 » et des bornes de périodes qui se
+  chevauchent. `autonomous_engine.without_period_spikes` : période de cette lecture inconnue (`period_rejected`), jamais
+  corrigée ; exigé : deux lectures ou plus de chaque côté. Suites décroissantes réelles (parties dans le désordre, deux
+  matchs) inchangées. `tests/test_period_spike_p1_811.py` (4).
 - [x] **P1-810** (passage 421, entrées 1/2/3 « fichier vidéo » et capture) DÉFAUT : bandeau en ligne avec le chrono au bout
   (« ROUEN 1 - 0 NICE  Q2 7:50 ») : le recadrage de la zone sur les contours FIXES (P2-548) s'arrêtait au dernier texte fixe
   + 3 % de marge ; le chrono, qui change à chaque image, tombait hors du cadre -> aucun chrono lu de toute la vidéo et

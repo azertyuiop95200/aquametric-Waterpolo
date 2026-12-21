@@ -224,9 +224,32 @@ def _stable_score(obs: list[dict]) -> list[dict]:
     return result
 
 
+def without_period_spikes(observations: list[dict]) -> list[dict]:
+    """P1-811 : une période lue UNE seule fois et contredite des deux côtés (Q1, Q1, **Q3**, Q2, Q2 ; Q2, **Q1**, Q2)
+    est une erreur de lecture : les périodes d'un match ne reviennent pas en arrière. Avant, elle créait une période
+    fabriquée (« Q1 → Q3, période Q2 absente » puis « Q3 → Q2 ») et des bornes qui se chevauchent. La lecture est gardée
+    (score, chrono, texte brut) mais sa période devient inconnue (``period_rejected``). Jamais corrigée ni devinée ;
+    deux lectures d'affilée, ou une suite réellement décroissante (parties dans le désordre, deux matchs dans la même
+    vidéo), sont laissées telles quelles. Les lignes d'origine ne sont pas modifiées."""
+    rows = sorted((dict(r) for r in observations), key=lambda r: float(r.get("second", 0) or 0))
+    read = [r for r in rows if r.get("period") in (1, 2, 3, 4) and _status_kind(r) != "replay"]
+    runs: list[list[dict]] = []
+    for row in read:
+        if runs and int(runs[-1][0]["period"]) == int(row["period"]):
+            runs[-1].append(row)
+        else:
+            runs.append([row])
+    values = [int(run[0]["period"]) for run in runs]
+    for (before, spike, after), (a, p, b) in zip(zip(runs, runs[1:], runs[2:]), zip(values, values[1:], values[2:])):
+        # Chaque voisin relu au moins deux fois : une lecture isolée ne départage pas une autre lecture isolée.
+        if len(spike) == 1 and len(before) >= 2 and len(after) >= 2 and a <= b and not a <= p <= b:
+            spike[0]["period_rejected"], spike[0]["period"] = p, None
+    return rows
+
+
 def infer_periods(observations: list[dict], duration: float) -> list[dict]:
     by_period: dict[int, list[dict]] = {}
-    for row in observations:
+    for row in without_period_spikes(observations):
         if _status_kind(row) == "replay":
             continue
         q = row.get("period")
@@ -589,7 +612,8 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
     """``time_scale`` : secondes de la source par seconde de ``second`` (capture accélérée ×2 lue avant remise à
     l'échelle : 2). Sert seulement à reconnaître un morceau du match absent de la vidéo (P1-568)."""
     candidates: list[AutoCandidate] = []
-    stable = _stable_score(observations)
+    # P1-811 : lecture à la période contredite : pas une référence sûre ; l'écarter ne fait qu'élargir une fenêtre.
+    stable = _stable_score([r for r in without_period_spikes(observations) if "period_rejected" not in r])
     prev = None
     prev_index = -1
     skipped_status_rows: list[dict] = []
