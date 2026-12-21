@@ -734,3 +734,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~98 % · multi-fichiers ~98 % · YouTube ~96 % (inchangé : images SYNTHÉTIQUES pour la vidéo ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain ; ce passage est déjà fusionné dans `agent/fusion-match-complet`, 7aa7546, 1 519 tests ciblés verts en local, CI complète lancée, à lire) ; à défaut : même sonde de mots pour l'espagnol / l'italien des
   journaux d'actions, et pour la feuille de match FFN (PDF) ; prolongations absentes du règlement FFN.
+
+
+### 2026-12-21 ~14:40–15:30 UTC (passage 435)
+- Audit : CI de main verte (4425bfb), CI de `agent/fusion-match-complet` verte (7aa7546). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions
+  humaines. Lu au passage : le plan de nuit du projet Claude (lecteur de numéros du PC, serveur local arrêté) ne concerne pas `main`.
+- Angle : poursuite de la sonde du passage 434, mais sur TOUT ce qu'écrit un club : mots (espagnol, italien, français), en-têtes, colonne équipe, chrono, noms de fichiers,
+  puis MISES EN PAGE de tableur.
+- **P1-897** à **P1-904**, **P0-905** : voir les items. Les plus utiles : P0-905 (titre dans un classeur Excel), P1-900 (« Nous / Adversaire »), P1-901 (« Type d'action »),
+  P1-902 (« Nb buts », « N° de bonnet »), P1-904 (feuille de marque « Blancs / Bleus »).
+- LEÇON : l'estimation « fichier unique ~98 % » était trop haute : une feuille de totaux Excel ordinaire (titre, « N° de bonnet », « Nb buts ») était refusée ou vidée. Tester
+  avec de vrais classeurs (openpyxl s'installe : `uv pip install openpyxl`), pas seulement des CSV propres.
+- Sondes réutilisables : une liste de cases ou d'en-têtes, une ligne imprimée par essai (voir les paramètres des tests `*_p1_897` à `*_p1_904`).
+- Tests : 7 fichiers ajoutés ; aucun test existant modifié. Une régression du passage attrapée par un test existant (« Gol en contra » = but encaissé, lu un moment comme but de
+  contre-attaque) : « contra » seul est refusé avec la raison. Suite locale complète : 5 893 passés, 55 ignorés, seuls les 5 échecs d’environnement connus (Tesseract / polices). CI GitHub VERTE sur `agent/p0-905` (658a663) avant l’avance de main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % (réévalués à la baisse malgré les corrections : d'autres mises en page réelles restent à essayer) ·
+  YouTube ~96 % (inchangé : images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; à défaut : même sonde de mises en page (une ligne par période et par joueuse, tableau croisé actions × joueuses avec
+  bâtons « III », cellules « 3 (dont 1 pen.) »), exports réels de logiciels ; règle FFN des prolongations.
+- `agent/fusion-match-complet` (P0-887) : `main` de ce passage y est fusionné (fcde665), 2 099 tests ciblés verts en local, CI complète lancée, à lire au prochain passage.
