@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 
-from db import Base, engine, get_db, SessionLocal
+from db import Base, engine, get_db, SessionLocal, widen_postgres_strings
 from models import (User, Club, Team, Player, Match, Event, AnalysisJob, MediaArtifact, EventContext,
                     OfficialDataSource, OfficialFixture, OfficialStanding, OfficialTeamStat, DataRefreshRun, VisionAnalysis, VisionSample, AutonomousAnalysis, AutonomousEventCandidate, TrainingSession, TeamSeasonSummary, MatchLibraryItem, LibraryPlayerMatchStat, ScoutingTeam, ScoutingPlayer, RosterUpdateRequest, SourceWatch, TransferSignal, MatchResearchTarget, PlayerIntelligenceProfile, PlayerSourceRecord, PlayerMatchMetric, FranceSquadMembership, PlayerShotObservation)
 from auth import hash_password, verify_password
@@ -115,6 +115,7 @@ templates.env.globals.update(media_kind_label=media_kind_label, media_note_label
 install_rating_labels(templates.env)
 
 Base.metadata.create_all(engine)
+widen_postgres_strings(engine)
 install_extensions(app)
 
 
