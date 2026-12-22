@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1202 TABLEAU D'ÉQUIPES SEUL : « COUVERTURE DES 12 FAMILLES » DISAIT « BUTS ET SCORE ○ NON MESURÉ »** (passage 466) sous un en-tête « 11 – 9 »
+  importé. Familles données par le tableau → « ◐ Partiel — Tableau d'équipes importé : buts par équipe (totaux sans chronologie ni joueuse) — manque :
+  codage action par action » ; absentes : « Non mesuré » ; familles mesurées par le codage / feuille par joueuse : inchangées.
+  `analytics/advanced.with_team_sheet`, `cli.generate_report(team_sheet=)`, `match_stats_routes`. `tests/test_team_sheet_coverage_p2_1202.py` (3 tests).
+  Vérifié au passage : tableaux PAR QUART (`team_periods.read`) signalent déjà les lignes non reconnues (« « Supériorités » non lu ») — rien à faire.
 - [x] **P2-1201 RAPPORT EXPORTÉ (HTML / .ZIP) D'UN MATCH À TABLEAU D'ÉQUIPES : TABLEAU ABSENT, « AUCUN SCORE FINAL NE PEUT ÊTRE DÉDUIT »** (passage 465)
   Section `id="teamSheetReport"` (score, score par période, indicateurs « – » = absent, à vérifier, non lus) ; « Score final 11 – 9 : celui du tableau
   de totaux par équipe importé » (après la feuille par joueuse et le codage complet). `analysis_result_clean_v2._team_sheet_report`,

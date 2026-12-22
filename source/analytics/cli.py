@@ -16,11 +16,12 @@ from analytics.rules import rules_for, rules_note
 
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
                     tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
-                    pool_length=None, box_rows=None, rules=None):
+                    pool_length=None, box_rows=None, rules=None, team_sheet=None):
     """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs).
 
     ``pool_length`` : longueur du terrain réglée pour le match (20–30 m) ; absente = défaut de la catégorie.
     ``box_rows`` : lignes de la feuille de totaux par joueuse importée (couverture des familles, P1-348).
+    ``team_sheet`` : tableau de totaux par équipe importé (``analytics.team_sheet``), sans feuille par joueuse (P2-1202).
     ``rules`` : ``analytics.rules.rules_for(date du match)`` (exclusion, possession, longueur par défaut) ; absent = règles
     d'avant juillet 2025.
     """
@@ -40,6 +41,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     from analytics import advanced, shot_context
     snaps = shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack']) if tracking else []
     cov = advanced.with_box_sheet(advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps)), box_rows)
+    if not box_rows:
+        cov = advanced.with_team_sheet(cov, team_sheet)
     html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps,
                         period_s=period_s, overtime_s=overtime_s, **kw)
     if categorie == 'hommes':  # P2-213 : rapport rédigé au féminin → accordé au masculin pour un match masculin

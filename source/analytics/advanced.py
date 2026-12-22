@@ -652,3 +652,24 @@ def with_box_sheet(rows, box_rows):
                                f'codage action par action ({r["prerequis"]})')
         out.append(r)
     return out
+
+
+def with_team_sheet(rows, sheet):
+    """P2-1202 : même règle que ``with_box_sheet`` pour un TABLEAU DE TOTAUX PAR ÉQUIPE importé (``analytics.team_sheet``).
+    Avant : match créé depuis ce seul tableau -> « Buts et score ○ Non mesuré » sous un en-tête « 11 – 9 » importé.
+    Une famille « Non mesuré » dont un indicateur est donné par le tableau devient « Partiel » en nommant la source et
+    ce qui manque ; les familles mesurées ou partielles (codage, feuille par joueuse) sont inchangées."""
+    if not sheet:
+        return rows
+    from analytics.box_score import FULL_LABELS, LABELS
+    present = {k for T in ('A', 'B') for k, v in (sheet.get(T) or {}).items() if v is not None}
+    out = []
+    for r in rows:
+        keys = [k for k in BOX_FAMILIES.get(r['famille'], ()) if k in present]
+        if r['statut'] == 'Non mesuré' and keys:
+            names = ', '.join(FULL_LABELS.get(k, LABELS.get(k, k)).lower() for k in keys)
+            r = dict(r, statut='Partiel',
+                     prerequis=f"Tableau d'équipes importé : {names} par équipe (totaux sans chronologie ni joueuse) — manque : "
+                               f'codage action par action ({r["prerequis"]})')
+        out.append(r)
+    return out

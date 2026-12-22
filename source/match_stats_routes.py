@@ -803,7 +803,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes",
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding)},
-                                   banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match))
+                                   banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
+                                   team_sheet=_team_sheet(db, match))
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
     if tactics:
