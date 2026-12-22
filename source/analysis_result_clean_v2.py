@@ -481,7 +481,29 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         # P2-1192 : match YouTube en plusieurs liens : le rapport n'en citait que le premier (parties suivantes perdues).
         'youtube_parts': _youtube_parts(db, match),
         'box_score': _box_score_summary(db, match, snapshot),
+        # P2-1201 : tableau de totaux par équipe importé — le rapport exporté n'en disait rien (« Buts : non mesuré »).
+        'team_sheet_report': _team_sheet_report(db, match),
     }
+
+
+def _team_sheet_report(db, match) -> dict | None:
+    """Tableau d'équipes importé pour le rapport exporté : score, score par période et indicateurs, tels qu'importés."""
+    try:
+        from analytics import box_score
+        from analytics.team_sheet import TEAM_STATS, periods_text
+        from match_stats_routes import _names, _team_sheet
+        sheet = _team_sheet(db, match)
+        if not sheet:
+            return None
+        a, b = _names(match, None)
+        names = {"A": a, "B": b}
+        rows = [(box_score.FULL_LABELS.get(s_, box_score.LABELS.get(s_, s_)), sheet["A"].get(s_), sheet["B"].get(s_))
+                for s_ in TEAM_STATS if s_ in sheet["A"] or s_ in sheet["B"]]
+        return {"names": names, "goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]},
+                "periods": periods_text(sheet, names), "rows": rows,
+                "checks": list(sheet.get("verifier") or []), "unread": list(sheet.get("non_lus") or [])}
+    except Exception:
+        return None
 
 
 def portable_report_html(db, match, snapshot: dict, export_media: list) -> str:
