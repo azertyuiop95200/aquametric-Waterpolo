@@ -69,6 +69,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1184 « CHRONOLOGIE CODÉE » DE LA PAGE D'ANALYSE : PÉRIODE « 5 » / « 6 »** (passage 462) Tableau `codedTimeline` de
+  `analysis_result_clean_v2.html` → « Prol. 1 / 2 » (TAB et 1–4 inchangés ; valeur `timeline.periode` inchangée).
+  `tests/test_coded_timeline_overtime_p2_1184.py`.
+- [x] **P2-1183 « P5 » RESTANT : TEMPS LU AU TABLEAU ET LISTES DE PÉRIODES DES FEUILLES** (passage 462, recherche des « P{n} » bruts) Chronologie
+  vidéo « P5 2:00 (tableau) » et « reçue(s) : P1, P5 » (feuilles par joueuse / tableaux par période) → « Prol. 1 ». `analysis_result_clean_v2._add_board_clock`,
+  `match_stats_routes._period_list`. `tests/test_period_labels_misc_p2_1183.py` (2 tests).
+- [x] **P2-1182 PAGE « CODER LE MATCH » SANS 2e PROLONGATION** (passage 462, priorité du passage 461) Sélecteur « 1…5, TAB » : la période 6 ne pouvait
+  pas être codée (ni corrigée sur place, ni pré-remplie par « Coder à la main ») ; liste affichait « 5 ». Options « Prol. 1 » (5) / « Prol. 2 » (6),
+  libellés dans la liste, correction « 1 à 6 », `_recode_query` 1–6, liens « Coder à la main : Prol. 1 2:00 Lyon tir ». Valeurs enregistrées
+  inchangées (5 / 6). `tests/test_coding_second_overtime_p2_1182.py` (3 tests) ; `test_coding_clock_edit_p2_484` : regex attendue [1-5] → [1-6]
+  (comportement volontairement étendu, contrôle conservé).
+- [x] **P2-1181 TABLEUR PAR PÉRIODE : « 5 » POUR LA PROLONGATION** (passage 462, noté P2-1179) Colonne « libelle_periode » (« P1 »… « Prol. 1 ») ajoutée en
+  DERNIÈRE colonne ; « periode » numérique inchangée (relue par P2-490 / P2-491, vérifié par réimport). `stats_export.periods_csv`.
+  `tests/test_periods_csv_label_p2_1181.py`.
 - [x] **P2-1180 RAPPORT DU DOSSIER : « PÉRIODES 1…6 », « P5 02:00 », « PTAB 00:00 »** (passage 461, export .zip d'un match prolongations + séance)
   `01_report/report.html` (et la page d'analyse) écrivaient les numéros internes alors que le rapport statistique dit « Prol. 1 » et qu'une séance n'a
   pas de chrono. `coding_summary` donne `period_labels` (numéros `periods` inchangés), templates portable / clean_v2 l'utilisent ; chronologie
