@@ -140,7 +140,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (`consistency.checks`) : quand une équipe code certaines interceptions AVEC la perte adverse au même instant (même période, ±2 s) et d'autres SANS, les
   secondes sont signalées (« perte oubliée ? Pertes de balle de X peut-être sous-comptées »). Jamais si l'équipe ne les code jamais ensemble.
   `tests/test_steal_without_turnover_p2_1093.py`. 844 tests (interceptions + cohérence) verts.
-- [ ] **P1-1100 FEUILLE PAR JOUEUSE D'UN QUART IMPORTÉE AVEC LES ACTIONS, AUTRES QUARTS AJOUTÉS ENSUITE : JAMAIS ADDITIONNÉS** EN COURS 2026-12-22 08:50 UTC (passage 453)
+- [x] **P1-1100 FEUILLE PAR JOUEUSE D'UN QUART IMPORTÉE AVEC LES ACTIONS, AUTRES QUARTS AJOUTÉS ENSUITE : JAMAIS ADDITIONNÉS** (passage 453, entrée 2)
+  « actions.csv » + « Q1.csv » (feuille par joueuse) importés ensemble, puis « Ajouter » « Q2.csv »… : le chemin « actions + feuille » ne gardait pas la feuille
+  d'une période (`lone_keys` exigeait `not sources`, `_save_box_period_sheets` absent après `_save_box_score`) : chaque quart ajouté était refusé « valeurs
+  différentes » alors que le point à vérifier P1-1083 promettait la somme. Corrigé (deux lignes) ; même somme qu'import sans actions.
+  `tests/test_period_player_sheets_with_actions_p1_1100.py` (échoue sur main d'avant).
 - [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
   de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
   Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :

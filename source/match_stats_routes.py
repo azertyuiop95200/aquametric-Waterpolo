@@ -2225,7 +2225,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     box_pending_new = None  # état à enregistrer après la feuille (None : rien à garder)
     box_pending_handled = False  # la feuille enregistrée est remplacée ici (ne pas la réunir encore une fois en « Ajouter »)
     box_pending_skip: set[str] = set()
-    lone_keys = {n: _lone_period_key(n, aliases) for n, _ in box_files} if box_files and not sources and not untimed \
+    # P1-1100 : aussi quand des actions sont importées en même temps (« actions.csv » + « Q1.csv », puis Q2… ajoutés) : avant, le 1er quart
+    # n'était pas gardé et les suivants étaient refusés « valeurs différentes », alors que le point à vérifier promettait la somme.
+    lone_keys = {n: _lone_period_key(n, aliases) for n, _ in box_files} if box_files and not untimed \
         and not declared_periods and not box_sheet_periods else {}
     if lone_keys and all(lone_keys.values()) and len({k[0] for k in lone_keys.values()}) == 1 \
             and len(set(lone_keys.values())) == len(lone_keys):
@@ -2611,6 +2613,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         raise HTTPException(400, detail=detail[:1500])
     if box_rows:
         _save_box_score(db, match, user, box_rows)
+        _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows))  # P1-1100 : aussi avec des actions
     side_sheet_note = None
     if side_sheet is not None:
         _save_team_sheet(db, match, user, side_sheet, side_sheet_label)
