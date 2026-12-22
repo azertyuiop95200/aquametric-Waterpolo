@@ -635,6 +635,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   TOUTES ses possessions, même celles dont la durée n'est pas mesurée (P1-1031). `compute` expose `duree_possession_n` ; `team_season_stats` pondère par ce nombre
   (ancien résultat sans la clé : possessions). Exemple : 15 s (2 mesurées / 3) et 10 s (2 / 2) → 12,5 s, pas 13,0 s.
   `tests/test_season_possession_duration_weight_p1_1042.py`.
+- [x] **P1-1043 RECOUVREMENT DE DEUX VIDÉOS MESURÉ PAR LE CHRONO LU** (passage 447, entrées 2/3, reste de P1-1013) `youtube_parts.measured_overlap` : lectures du
+  tableau (période + chrono) de part et d'autre de la jonction, chrono le plus proche (± 3 s) corrigé de l'écart ; valeurs lues plusieurs fois (chrono arrêté)
+  écartées ; ≥ 3 écarts concordants (± 3 s, 80 % des paires) sinon rien. `aggregate_captures` : limite « Recouvrement mesuré : la vidéo 2 reprend environ 40 s
+  avant la fin de la vidéo 1… retirer environ 40 s pour l'heure de jeu réelle » + `automatic.overlaps`. Les instants NE SONT PAS déplacés (ils servent à
+  rejouer la vidéo : la chronologie des vidéos mises bout à bout reste juste) ; seule la phrase dit l'écart. `tests/test_overlap_measured_by_clock_p1_1043.py`.
 
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la

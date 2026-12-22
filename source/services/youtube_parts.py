@@ -433,6 +433,50 @@ def _drop_overlap_duplicates(candidates: list[dict]) -> tuple[list[dict], list[s
     return [c for n, c in enumerate(out) if n not in gone], notes
 
 
+OVERLAP_MIN_PAIRS = 3
+OVERLAP_SPREAD_S = 3.0
+
+
+def measured_overlap(before: list[dict], after: list[dict]) -> float | None:
+    """P1-1043 (reste de P1-1013) : durée du recouvrement de deux vidéos qui se suivent, mesurée par le CHRONO lu du tableau.
+
+    ``before`` / ``after`` : lectures des deux parties, instants déjà recalés sur le match. Un même instant de jeu (même période,
+    même chrono) lu à la fin de la 1re et au début de la 2e montre de combien la 2e reprend en arrière. Seules les valeurs
+    lues UNE fois de chaque côté comptent (un chrono arrêté se lit plusieurs fois : jamais pris) ; il faut au moins
+    ``OVERLAP_MIN_PAIRS`` écarts concordants (± ``OVERLAP_SPREAD_S`` s) et des chronos différents. Sinon None (rien affirmé)."""
+    def keyed(rows):
+        seen: dict[tuple, list[float]] = {}
+        for r in rows or []:
+            if not isinstance(r, dict):
+                continue
+            per, clk, t = r.get("period"), r.get("clock_seconds"), r.get("second")
+            if per in (None, "") or clk is None or t is None:
+                continue
+            try:
+                k = (str(per), int(round(float(clk))))
+                seen.setdefault(k, []).append(float(t))
+            except (TypeError, ValueError):
+                continue
+        return {k: v[0] for k, v in seen.items() if len(v) == 1}
+    a, b = keyed(before), keyed(after)
+    # Lectures toutes les quelques secondes : rarement le même chrono des deux côtés. Le chrono le plus proche (± 3 s, même
+    # période) sert, corrigé de l'écart de chrono (chrono qui tourne : 1 s de jeu par seconde).
+    gaps = []
+    for (per, clk), tb in b.items():
+        near = [(abs(c - clk), c, ta) for (p2, c), ta in a.items() if p2 == per and abs(c - clk) <= 3]
+        if near:
+            _, c, ta = min(near)
+            gaps.append(tb - (ta + (c - clk)))
+    gaps.sort()
+    if len(gaps) < OVERLAP_MIN_PAIRS:
+        return None
+    mid = gaps[len(gaps) // 2]
+    close = [g for g in gaps if abs(g - mid) <= OVERLAP_SPREAD_S]
+    if len(close) < OVERLAP_MIN_PAIRS or len(close) < 0.8 * len(gaps) or mid < 2:
+        return None
+    return round(sum(close) / len(close), 1)
+
+
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 
@@ -515,6 +559,18 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     automatic["candidates"] = _drop_disproved_goals_across_parts(automatic["observations"], automatic["candidates"])
     automatic["candidates"], overlap_notes = _drop_overlap_duplicates(automatic["candidates"])
     automatic["limitations"] += overlap_notes
+    for part, (offset, rows) in sorted(readings.items()):
+        if part - 1 not in readings:
+            continue
+        lap = measured_overlap(readings[part - 1][1], rows)
+        if lap is None:
+            continue
+        mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
+        automatic["limitations"].append(
+            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} (même chrono du "
+            f"tableau lu aux deux bouts). Ses instants sont comptés après la fin de la vidéo {part - 1} : retirer environ {mins} "
+            f"pour l'heure de jeu réelle ; durées analysées additionnées en double sur ce passage.")
+        automatic.setdefault("overlaps", []).append({"parts": [part - 1, part], "seconds": lap})
     automatic["summary"] = {
         "capture_parts": [{"part": int(c["part"]), "offset_s": float(c.get("offset_s") or 0),
                            "summary": (c.get("automatic") or {}).get("summary") or {}} for c in auto_parts],
