@@ -2567,6 +2567,8 @@ def _canon_header(field):
     for stem in (plain, split):
         role = _ROLE_NUMBER.match(stem)
         target = role and HEADER_SYNONYMS.get(role.group(1), role.group(1))
+        if role and role.group(1) in RECEIVER_HEADERS:
+            return 'receiver_number'  # P1-1140 : bonnet de la RECEVEUSE, jamais celui de la passeuse décisive
         if target in _ROLE_CAP_KEY:
             return _ROLE_CAP_KEY[target]  # colonne de bonnet : prime sur une colonne de nom du même rôle (P1-54)
     return key
@@ -2605,6 +2607,13 @@ WEAK_HEADERS = ('nature', 'nature_de_l_action', 'libelle', 'libelle_action', 'co
 # tir, où joueur2 = passeuse décisive) ; ailleurs, la valeur n'est jamais recopiée.
 RECEIVER_HEADERS = {'receveuse', 'receveur', 'receptrice', 'recepteur', 'receiver', 'pass_receiver', 'pass_recipient',
                     'recipient', 'receveuse_passe', 'receveur_passe'}
+# P1-1140 : autres noms de la colonne receveuse (« Pass to », « Passe à », « Destinataire », « Receiving player »,
+# « Receiver name », « Receptor », « Ricevitore ») : avant, colonne non lue et réseau de passes perdu. Bonnet de la
+# receveuse (« Receiver # », « Receiver number ») : avant, rangé avec « assist number » (P1-1121) et lu comme PASSEUSE
+# DÉCISIVE sur les tirs. Lus, comme « Receiver », seulement sur les lignes « passe ». « To » / « Target » seuls : trop vagues.
+RECEIVER_HEADERS |= {'pass_to', 'passed_to', 'pass_to_player', 'passe_a', 'passe_vers', 'passe_pour', 'destinataire',
+                     'destinataire_passe', 'destinataire_de_la_passe', 'receiving_player', 'recipient_player', 'receiver_name',
+                     'pass_receiver_name', 'receptor', 'receptora', 'ricevitore', 'ricevente', 'receiver_number'}
 HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
 # P1-964 : joueuse ADVERSE qui a provoqué l'exclusion, le penalty ou la faute de la ligne (« Provoquée par », « Drawn by ») : avant, « colonne non lue ».
 DRAWN_BY_HEADERS = {'provoquee_par', 'provoque_par', 'provoque_e_par', 'obtenue_par', 'obtenu_par', 'subie_par', 'subi_par', 'exclusion_provoquee_par',
