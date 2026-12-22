@@ -69,6 +69,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** EN COURS 2026-12-22 04:45 UTC (passage 449)
+
 - [x] **P1-1050 BRUTALITÉ COMPTÉE COMME DEUX FAUTES PERSONNELLES** (passage 448, entrées 1/2) Essai différentiel des gardiennes et des exclusions définitives
   (`tests/test_goalkeeper_definitive_differential_p1_1050.py`, 60 matchs × 5 formes en test, 200 en sonde) : titulaires, changement de gardienne en début de période ou
   juste avant un penalty (même instant), penalties, exclusions, 3e faute (exclusion ou penalty), brutalités, remplaçante entrée 20 s / 4 min après ; formes : complet,
