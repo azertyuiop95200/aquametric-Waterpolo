@@ -624,6 +624,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   enregistrent la case telle quelle ; seuls les imports passaient par `app_bridge._cap_label` (P1-50). Réseau de passes, plaque tournante, passes décisives
   déduites, temps de jeu : éclatés. `events._cap_text` dans `load_events` (joueur, joueur2, gardienne) : « #7 », « 07 », « # 12 » = numéro ; noms et « 1A » inchangés.
   `tests/test_cap_writings_coding_page_p1_1032.py`.
+- [ ] **P1-1040 ESSAI DIFFÉRENTIEL DES PASSES** (passage 447, entrées 1/2) EN COURS 2026-12-22 02:50 UTC — réseau, plaque tournante, passes ratées, passes décisives déduites.
 
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
