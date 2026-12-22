@@ -118,6 +118,13 @@ def read_team_sheet(text, aliases=None):
                     continue
                 cols[i] = stat
         if t_col is not None:
+            from analytics.app_bridge import period_from_name
+            for i, h in enumerate(head):  # P2-1198 : colonne chiffrée non reconnue dite, jamais ignorée en silence
+                if (i == t_col or i in cols or not (h or '').strip() or box_score._column(h) in TEAM_STATS
+                        or box_score._column(h) in _GOAL_ROWS or period_from_name(h)):
+                    continue
+                if any(re.fullmatch(r'\d{1,3}', (row[i] if i < len(row) else '').strip()) for row in table[1:]):
+                    unread.append(f"colonne « {h.strip()[:30]} » : indicateur non reconnu, ignoré")
             sides = [_side(row[t_col] if t_col < len(row) else '', aliases) for row in table[1:]]
             if cols and max(sides.count('A'), sides.count('B')) > 1:  # P0-922 : avant, la DERNIÈRE ligne (dernier quart) = le match
                 unread.append("plusieurs lignes par équipe (une par quart ?) sans les quatre quarts : seuls les buts sont lus")

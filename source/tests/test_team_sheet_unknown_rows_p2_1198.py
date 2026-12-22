@@ -33,3 +33,10 @@ def test_stats_page_names_ignored_row():
     mid = int(r.headers["location"].split("/")[2])
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", client.get(f"/matches/{mid}/statistiques").text))
     assert "Supériorités » (7 / 5) : indicateur non reconnu, ignoré" in text.replace("&#x27;", "'").replace("&quot;", '"')
+
+
+def test_unknown_column_reported_not_periods():
+    from analytics.team_sheet import read_team_sheet
+    sheet = read_team_sheet("Équipe;Buts;Tirs;Possessions;Q1;Q2;Q3;Q4\nA;9;25;30;2;3;2;2\nB;11;30;31;3;2;3;3\n")
+    assert sheet["non_lus"] == ["colonne « Possessions » : indicateur non reconnu, ignoré"]
+    assert sheet["A"] == {"buts": 9, "tirs": 25} and sheet["periodes"][4] == {"A": 2, "B": 3}
