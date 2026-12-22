@@ -2615,6 +2615,29 @@ RECEIVER_HEADERS |= {'pass_to', 'passed_to', 'pass_to_player', 'passe_a', 'passe
                      'destinataire_passe', 'destinataire_de_la_passe', 'receiving_player', 'recipient_player', 'receiver_name',
                      'pass_receiver_name', 'receptor', 'receptora', 'ricevitore', 'ricevente', 'receiver_number'}
 HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
+# P1-1150 : colonnes « 2e joueuse » neutres (sens selon le type : receveuse d'une passe, passeuse décisive d'un tir).
+NEUTRAL_SECOND_PLAYER_HEADERS = {'joueur2', 'joueur_2', 'joueuse_2', 'player_2', 'joueuse2', 'player2'}
+
+
+def _passer_on_pass(clean, mains):
+    """P1-1150 : valeur d'une colonne PASSEUSE sur une ligne « passe ». Même joueuse que la colonne joueuse : rien à
+    ajouter (pas de receveuse) ; joueuse vide : c'est la passeuse ; autre joueuse : qui a passé à qui ? ligne rejetée avec
+    la raison, jamais tranché (« Joueuse 5 » + « Passeur 4 » peut être « 4 passe à 5 » comme « 5 passe à 4 »)."""
+    value, clean['joueur2'] = clean['joueur2'], ''
+    if _PLACEHOLDER.fullmatch(value) or _norm_name(value) in NO_PLAYER_WORDS or _assist_flag(value) is not None:
+        return
+    if not clean['joueur']:
+        clean['joueur'] = value
+        return
+
+    def ident(text):
+        cap, name = split_cap_name(text)
+        label = _cap_label(cap or text)
+        return ('cap', label) if label.isdecimal() else ('name', person_key(name or text))
+    if ident(value) != ident(clean['joueur']):
+        clean['_erreur_colonnes'] = (f"passe : colonne « {mains['joueur2'].strip()[:20]} » (« {value[:20]} ») différente de la "
+                                     f"joueuse (« {clean['joueur'][:20]} ») — qui a passé à qui ? Nommer « Receveuse » la "
+                                     f"colonne de la receveuse de la passe — à corriger")
 # P1-964 : joueuse ADVERSE qui a provoqué l'exclusion, le penalty ou la faute de la ligne (« Provoquée par », « Drawn by ») : avant, « colonne non lue ».
 DRAWN_BY_HEADERS = {'provoquee_par', 'provoque_par', 'provoque_e_par', 'obtenue_par', 'obtenu_par', 'subie_par', 'subi_par', 'exclusion_provoquee_par',
                     'exclusion_obtenue_par', 'faute_provoquee_par', 'penalty_provoque_par', 'drawn_by', 'earned_by', 'won_by', 'exclusion_drawn_by',
@@ -3546,6 +3569,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     # maintenant les cases vides ; deux valeurs différentes sur une ligne = ligne rejetée, jamais tranché.
     mains = {key: raw for raw, key in header.items()}
     receiver_only = 'joueur2' in mains and _canon_header(mains['joueur2']) in RECEIVER_HEADERS
+    # P1-1150 : colonne joueur2 nommée PASSEUSE (« Passeur », « Assist », « Assisted by », « Assist # »…) : sur un tir, c'est la
+    # passeuse décisive ; sur une ligne « passe », elle désigne la PASSEUSE, jamais la receveuse (avant : « Passeur 4 » sur la
+    # passe de la joueuse 5 devenait « 5 passe à 4 » = sens de la passe inventé, réseau de passes faux).
+    passer_main = ('joueur2' in mains and not receiver_only
+                   and _canon_header(mains['joueur2']) not in NEUTRAL_SECOND_PLAYER_HEADERS)
     # P2-228 : colonne passeuse (joueur2 des tirs) ET colonne receveuse : la receveuse complète les lignes « passe ».
     receiver_extra = None if receiver_only or 'joueur2' not in mains else next(
         (raw for raw, key in header.items() if key in RECEIVER_HEADERS), None)
@@ -3713,6 +3741,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             extra = (r.get(drawn_by) or '').strip()
             if extra and _assist_flag(extra, False) is None:  # « oui » / « non » ne désignent personne
                 clean['joueur2'] = extra
+        passer_on_pass = passer_main and _vocab(clean['type'], TYPE_SYNONYMS) == 'passe'
+        if passer_on_pass and clean['joueur2']:
+            _passer_on_pass(clean, mains)
         if receiver_extra and _vocab(clean['type'], TYPE_SYNONYMS) == 'passe':
             extra = (r.get(receiver_extra) or '').strip()
             flag = _assist_flag(extra, rx_digit_flags) if rx_flagged and extra else None
@@ -3832,7 +3863,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['nom_gardienne'] = ''
         if not clean['nom_gardienne']:
             clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
-        if not clean['joueur2'] and j2_name_raw:
+        if not clean['joueur2'] and j2_name_raw and not passer_on_pass:
             # P1-1131 : bonnet de la passeuse vide mais nom écrit (colonnes « assist number » + « assist ») : la passeuse
             # est désignée par son nom, comme la joueuse (P2-464) et la gardienne. Avant : passe décisive perdue sans le dire.
             alone = ' '.join(str(r.get(j2_name_raw) or '').split())

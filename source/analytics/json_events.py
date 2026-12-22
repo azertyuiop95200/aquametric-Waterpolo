@@ -150,6 +150,8 @@ _TAG_MARK = object()
 # « position » exclue : poste sur le terrain (« goalkeeper » = poste, pas le rôle dans l'action).
 _ROLE_KEYS = ('role', 'rôle', 'rol', 'ruolo', 'type', 'kind', 'function', 'fonction', 'involvement')
 _PLAYER_ROLES = ('joueur', 'joueur2', 'gardienne')
+_PASSER_ROLES = {'passer', 'passeur', 'passeuse', 'passing_player', 'pass_from', 'passer_player', 'pasador', 'pasadora',
+                 'passatore', 'passatrice'}
 _PLAYER_KEYS = ('player', 'athlete', 'joueuse', 'joueur', 'person', 'jugador', 'jugadora', 'giocatore', 'giocatrice')
 
 
@@ -168,6 +170,12 @@ def _role_list(key, value, written):
     if not entries or not all(isinstance(v, dict) for v in entries):
         return None
     out, seen, any_player = {}, set(), False
+    from analytics.app_bridge import RECEIVER_HEADERS, _canon_header
+    roles = [_scalar(v) for obj in entries for k, v in obj.items() if str(k).strip().lower() in _ROLE_KEYS
+             and not isinstance(v, (dict, list)) and _scalar(v)]
+    # P1-1150 : passe écrite « [{role: passer, …}, {role: receiver, …}] » : à côté d'une receveuse, « passer / passeuse »
+    # est la joueuse de la passe (avant : « passer » non lu = passe sans passeuse ; « passeuse » = 2e receveuse, liste non lue).
+    with_receiver = any(_canon_header(r) in RECEIVER_HEADERS for r in roles)
     for obj in entries:
         role_keys = [k for k, v in obj.items() if str(k).strip().lower() in _ROLE_KEYS
                      and not isinstance(v, (dict, list)) and _scalar(v)]
@@ -175,6 +183,8 @@ def _role_list(key, value, written):
             return None
         role = _scalar(obj[role_keys[0]])
         target = _header_map([role]).get(role)
+        if with_receiver and _canon_header(role) in _PASSER_ROLES:
+            target, role = 'joueur', 'player'
         if target in _PLAYER_ROLES:
             if target in seen:
                 return None
