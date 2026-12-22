@@ -18,6 +18,13 @@ from analytics.rules import exclusion_s, possession_s
 E = html.escape
 
 
+def _date_fr(value) -> str:
+    """P3-1194 : date du match « 2026-11-14 » affichée « 14/11/2026 » dans l'en-tête (comme les autres pages) ; autre
+    texte (date libre, « J3 ») gardé tel quel."""
+    import re as _re
+    text = str(value or "").strip()
+    m = _re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else text
 
 
 def _pname(S, team, cap):
@@ -1701,7 +1708,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        ) + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
-<header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
+<header><div class="sub">{E(meta.get('competition', ''))} {E(_date_fr(meta.get('date', '')))} {E(meta.get('lieu', ''))}</div>
 <div class="score"><span class="team"><span class="chip" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="num">{score_txt}</span>
 <span class="team"><span class="chip" style="background:var(--B)"></span>{E(B['nom'])}</span></div>{banner_html}</header>
 <nav>{''.join(f'<a href="#{i}">{l}</a>' for i, l in nav)}</nav><main>{''.join(secs)}</main>
