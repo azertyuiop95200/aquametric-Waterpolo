@@ -4253,9 +4253,18 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         clean['chrono'] = _clock_label(clean['chrono'])
         # « 7.30 » / « 7,30 » : m.ss ou minutes décimales ? Lu avant comme 7,3 secondes restantes sans le dire (P2-47).
         clean['_chrono_ambigu'] = bool(re.match(r'^\d{1,2}[.,]\d{2}$', clean['chrono']))
-        if _norm_name(clean['periode']).replace(' ', '_') in SHOOTOUT_PERIODS:
+        # P2-1178 : « T.A.B. » (points) en période : avant « periode illisible ».
+        if _norm_name(clean['periode']).replace('.', '').strip().replace(' ', '_') in SHOOTOUT_PERIODS:
             clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
             clean['chrono'] = clean['chrono'] or '0:00'  # pas de chrono pendant la séance
+        elif ((clean['situation'] == SHOOTOUT
+               or _norm_name(clean['situation']).replace('.', '').strip().replace(' ', '_') in SHOOTOUT_PERIODS)
+              and not clean['chrono'] and not clean.get('_ecoule')):
+            # P2-1178 : séance écrite dans la colonne SITUATION (« Tirs au but », « TAB », « Shootout », « PSO »), période
+            # vide (ou « 5 ») et sans chrono : avant « periode manquante » / « chrono manquant », toute la séance rejetée.
+            # Même lecture que « TAB » en période (pas de chrono pendant une séance). Avec un chrono écrit : inchangé.
+            clean['periode'], clean['situation'] = SHOOTOUT_PERIOD_NUMBER, SHOOTOUT
+            clean['chrono'] = '0:00'
         elif clean['situation'] == SHOOTOUT and clean['periode'] == SHOOTOUT_PERIOD_NUMBER:
             # P1-264 : séance écrite « 9 » + situation tirs_au_but (export de l'application) : même règle, pas de chrono.
             clean['chrono'] = clean['chrono'] or '0:00'
