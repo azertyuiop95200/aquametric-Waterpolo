@@ -1377,3 +1377,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; message du chemin « tableaux d'équipes à côté des actions » pour Q1–Q3
   (dit « déclarer la période » alors qu'elle est lue) ; essai différentiel feuilles d'une période + actions dans un ordre au hasard (sonde à garder en test).
+
+### 2026-12-22 ~09:40–10:30 UTC (passage 454)
+- Audit : CI de main verte (5b65e80 ; 1bbcef7 poussé vert par le passage 453). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 /
+  P2-1106 : décisions humaines.
+- Angle : priorités du passage 453 — message des tableaux d'équipes de quelques quarts, puis sondes « feuilles d'une période + actions dans un ordre au hasard ».
+- **P2-1110** (refus des tableaux Q1–Q3 : périodes lues et manquantes dites), **P2-1111** (feuille(s) par joueuse d'une période ajoutée(s) à une feuille du match
+  entier : plus mélangées, dit), **P2-1112** (tableau d'un quart ajouté à un tableau du match entier : raison du refus complète).
+- Sondes (hors dépôt) : 110 matchs actions + feuilles par joueuse Q1–Q4 en groupes au hasard ; 80 matchs actions + tableaux d'équipes Q1–Q4 un par un au hasard :
+  0 écart avec l'import ensemble.
+- Tests : 3 fichiers ajoutés (8 tests), aucun test existant modifié. Suite complète locale : 6 598 passés, 24 ignorés (rapidocr désélectionné). CI GitHub VERTE sur
+  `agent/p2-1110` (e77f893) et `agent/p2-1112` (36c47c6), poussés sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; le multi-fichiers « feuilles » est saturé par les sondes : changer d'angle
+  (rapport d'une vidéo importée en plusieurs parties, vérifié dans Chromium ; ou entrée 1 : fichier d'actions d'un autre logiciel / format exotique).
