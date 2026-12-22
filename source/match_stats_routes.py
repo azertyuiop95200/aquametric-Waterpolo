@@ -1669,7 +1669,8 @@ def _shown_period(pending: dict) -> int:
 
 
 def _period_list(kind: str, periods) -> str:
-    return ", ".join((f"MT{p}" if kind == "MT" else f"P{p}") for p in sorted(periods))
+    from analytics.events import period_label  # P2-1183 : période 5 / 6 = « Prol. 1 / 2 »
+    return ", ".join((f"MT{p}" if kind == "MT" else period_label(p)) for p in sorted(periods))
 
 
 def _lone_periods_hint(names, aliases=None, saved_full=False) -> str:

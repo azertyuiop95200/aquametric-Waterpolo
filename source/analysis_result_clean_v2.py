@@ -349,6 +349,7 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
     if automatic.get("stale_source"):
         return
     from analytics.scoreboard_clock import clock_at, clock_label, usable_readings
+    from analytics.events import period_label
     readings = usable_readings(automatic.get("observations"))
     if not readings:
         return
@@ -357,7 +358,8 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
             continue
         period, clock, _reason = clock_at(row["second"], readings)
         if period is not None:
-            row["match_time"] = f"P{period} {clock_label(clock)} (tableau)"
+            # P2-1183 : période 5+ lue au tableau = prolongation (« Prol. 1 »), comme le rapport statistique.
+            row["match_time"] = f"{period_label(period)} {clock_label(clock)} (tableau)"
 
 
 def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | None = None, match=None) -> dict:
