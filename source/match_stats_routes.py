@@ -1293,6 +1293,9 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv?excel=1">Tableur équipes (Excel FR)</a>'
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv?excel=1">Tableur joueuses (Excel FR)</a>'
+           # P2-1179 : tableur par période (existant, dans l'export .zip et sur la page vidéo) absent de ce menu.
+           f'<a href="/matches/{match.id}/statistiques_periodes.csv">Tableur par période</a>'
+           f'<a href="/matches/{match.id}/statistiques_periodes.csv?excel=1">Tableur par période (Excel FR)</a>'
            + (f'<a href="/matches/{match.id}/feuille_equipes.csv">Tableur équipes (feuille de totaux)</a>'
               f'<a href="/matches/{match.id}/feuille_equipes.csv?excel=1">Tableur équipes (feuille de totaux, Excel FR)</a>'
               if _box_rows(db, match) else '')
