@@ -69,6 +69,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1176 EN COURS 2026-12-22 16:55 UTC (passage 461)** Sonde : match avec prolongations + tirs au but importé en plusieurs fichiers, export (`/export.zip`, CSV) relu contre le rapport.
 - [x] **P2-1175 SITUATIONS « EM », « JP », « HALF COURT », « FRONT COURT », « ÉGALITÉ NUMÉRIQUE » INCONNUES** (passage 460, sonde des situations)
   Avant : tir rejeté « situation inconnue ». « EM » (extra man) = supériorité ; les autres = jeu placé. « Transition », « SH », « 7v6 », « EX », « PP »,
   « Set play » (P2-447) restent refusés. `SITUATION_SYNONYMS`. `tests/test_situation_wording_p2_1175.py` (11 tests).
