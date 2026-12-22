@@ -2746,8 +2746,14 @@ NAME_HEADERS = {'nom', 'name', 'player', 'joueuse', 'joueur', 'player_name', 'no
 # P2-236 : « Shooter » / « Tireuse » / « Scorer » (exports de tirs) : avant, « colonne non lue » et la tireuse perdue.
 # Seule, la colonne identifie la joueuse ; à côté d'une colonne bonnet, c'est son nom (même règle que « Player », P1-54).
 SHOOTER_HEADERS = ('shooter', 'shot_by', 'tireuse', 'tireur', 'scorer', 'goal_scorer', 'buteuse', 'buteur',
-                   'shooter_name', 'nom_tireuse', 'nom_tireur')
+                   'shooter_name', 'nom_tireuse', 'nom_tireur',
+                   # P2-1132 : « Scored by », « Goalscorer », « Scorer name » : avant, colonne non lue (buts sans
+                   # buteuse). « Taken by » / « Pass from » / « Goal by » laissés non lus (tireuse ou lanceuse d'un coup franc ?
+                   # passeuse ou joueuse d'une action de passe ? « Goal by: Lyon » = équipe ?).
+                   'scored_by', 'goalscorer', 'goal_scorer_name', 'scorer_name', 'goalscorer_name')
 HEADER_SYNONYMS.update({h: 'joueur' for h in SHOOTER_HEADERS})
+# P2-1132 : « Saved by » (gardienne qui arrête) et « Assister » (passeuse) : avant, colonnes non lues.
+HEADER_SYNONYMS.update({'saved_by': 'gardienne', 'save_by': 'gardienne', 'assister': 'joueur2'})
 NAME_HEADERS.update(SHOOTER_HEADERS)
 # P2-428 : colonne du NOM dans les autres langues lues (« Nombre », « Nome », « Név », « Ime », « Naam », « Jméno »,
 # « Имя », « Όνομα ») et « Jugador » / « Giocatore » / « Spieler »… À CÔTÉ d'une colonne bonnet : avant, « colonne non
