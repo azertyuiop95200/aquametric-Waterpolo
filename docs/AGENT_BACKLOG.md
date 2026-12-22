@@ -81,6 +81,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   rien si seuls les buts sont codés (P1-258). 200 séances valides tirées au hasard : aucune alerte. Le test P1-55 « séance valide » utilisait 2 tirs chacune à
   2–1 (non terminée) : données remplacées par une séance complète, assertion inchangée. `tests/test_shootout_order_p2_1062.py`.
   LIMITE : une compétition de jeunes à 3 tireuses serait signalée « pas encore acquis » (message « à vérifier » qui cite le règlement).
+- [x] **P1-1070 FEUILLES PAR ÉQUIPE DÉCOUPÉES (QUARTS, MI-TEMPS, ONGLETS) : SITUATIONS FAUSSES DANS LES DEUX SENS** (passage 450, entrée 2) Essai différentiel
+  multi-fichiers (40 matchs × 11 découpages : recouvrement Q1-3 / Q2-4, tiers, CSV + Excel mélangés, onglets doublés, lettres A/B inversées déclarées, équipe × quart,
+  équipe × mi-temps, classeur par équipe, onglets équipe × quart) comparé à la même feuille en un fichier par équipe. Deux défauts, même cause (`_mark_uncoded_situations`,
+  P1-963) : (a) « Granville Q1.csv » … « Cherbourg Q4.csv » : la période du nom n'était pas lue (noms d'équipe absents de `_quarter_sheet_form`), un quart d'une équipe
+  sans contre-attaque devenait « situation non codée » alors que ses autres quarts en codent ; (b) « Cherbourg MT1/MT2.csv » ou « Cherbourg.xlsx » (onglets Q1…Q4)
+  d'une équipe qui ne code AUCUNE situation : ses tirs devenaient « jeu placé » grâce aux contre-attaques de Granville (même en-tête), au lieu de « non codée » (P1-345).
+  Corrigé : la forme d'une feuille d'une seule équipe porte l'équipe. `tests/test_team_quarter_files_p1_1070.py` (échoue sur main d'avant). Sans défaut : recouvrements,
+  tiers, mélange CSV / Excel, doublons, lettres inversées déclarées (`swapped_files`).
+
 - [x] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** (passage 449, entrées 1/2) Générateur gardé en test
   (`tests/test_defense_sprint_overtime_differential_p1_1060.py`, 40 matchs × 5 formes ; 300 en sonde) : sprint à chaque période, interceptions (perte adverse codée
   ou non), tirs contrés codés tir + ligne / tir seul / ligne seule / mélangés par période, lignes dans le désordre, remplacements, 2 prolongations de 3, 4 ou 8 min

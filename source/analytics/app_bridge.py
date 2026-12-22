@@ -2,6 +2,7 @@
 
 Pur Python (aucun import FastAPI/SQLAlchemy) pour rester testable isolément.
 """
+import collections
 import csv
 import math
 import re
@@ -4754,7 +4755,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         file_keys = set()
         swapped = [] if str(name or 'fichier') in swap_names else None
         for label, text in parts:
-            form = _quarter_sheet_form(label, text, time_kind) if refs is None else ''
+            form = _quarter_sheet_form(label, text, time_kind, aliases) if refs is None else ''
             if form:
                 forms[label] = form
             try:
@@ -5042,10 +5043,16 @@ def _issue_reasons_as_note(kept):
         r['issue'] = ''
 
 
-def _quarter_sheet_form(label, text, time_kind=None):
-    """P1-963 : en-tête d'une feuille d'UN quart ou d'une mi-temps (d'après son nom), sans colonne situation ; '' sinon. Même en-tête = même feuille découpée."""
+def _quarter_sheet_form(label, text, time_kind=None, aliases=None):
+    """P1-963 : en-tête d'une feuille d'UN quart ou d'une mi-temps (d'après son nom), sans colonne situation ; '' sinon. Même en-tête = même feuille découpée.
+
+    P1-1070 : « Granville Q1.csv » … « Cherbourg Q4.csv » (une feuille par équipe ET par quart, P1-919) : la période n'était pas lue faute des vrais
+    noms d'équipe (``aliases``), le quart d'une équipe sans contre-attaque devenait « situation non codée » alors que ses autres quarts en codent. La forme
+    d'une seule équipe ne devient codée que par une autre feuille de la MÊME équipe (``_mark_uncoded_situations``) : un fichier par équipe sans
+    situation reste « non codé » (P1-345), qu'il soit entier, en mi-temps ou en quarts."""
     from analytics.bundle import half_of
-    if not (period_from_name(label) or team_and_period_in_name(label, {'\x00': 'A'})[1] or half_of(label)[0]):
+    name_period = team_and_period_in_name(label, aliases)[1] if aliases else None
+    if not (period_from_name(label) or name_period or team_and_period_in_name(label, {'\x00': 'A'})[1] or half_of(label)[0]):
         return ''
     lines = text.lstrip('\ufeff').splitlines()
     head = lines[_header_line(text, time_kind)] if lines else ''
@@ -5067,10 +5074,16 @@ def _mark_uncoded_situations(kept, conflicts, forms=None):
     c'est UNE feuille découpée ; un quart sans contre-attaque ne rend pas ses tirs « non codés ». Avant, le même match donnait d'autres chiffres selon
     qu'il était importé en un fichier ou en quatre."""
     source = lambda r: str(r.get('_src', '')).rsplit(', ligne', 1)[0]
-    told = {forms[source(r)] for r in kept if not r.get('_sit_open') and forms.get(source(r))
+    # P1-1070 : feuille d'une seule équipe (« Granville Q1.csv », « Cherbourg MT2.csv », onglet Q2 de « Granville.xlsx ») : sa forme porte l'équipe,
+    # pour qu'un quart de Cherbourg ne devienne pas « codé » par les contre-attaques de Granville (fichier par équipe : P1-345).
+    sides = collections.defaultdict(set)
+    for r in kept if forms else ():
+        sides[source(r)].add(str(r.get('equipe') or ''))
+    form = lambda r: forms.get(source(r)) and forms[source(r)] + ('#' + next(iter(sides[source(r)])) if len(sides[source(r)]) == 1 else '')
+    told = {form(r) for r in kept if not r.get('_sit_open') and forms.get(source(r))
             and str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty')} if forms else set()
     for r in kept if told else ():
-        if r.get('_sit_open') and forms.get(source(r)) in told:
+        if r.get('_sit_open') and form(r) in told:
             r['_sit_open'] = False
     open_rows = [r for r in kept if r.pop('_sit_open', False)]
     coded = any(str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty') for r in kept
