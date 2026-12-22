@@ -1,0 +1,52 @@
+"""P2-1199 : match dont la seule donnée est un tableau de totaux par équipe — la section « Comparatif des équipes »
+n'affichait que des « – » (non codé) alors que le tableau donne buts, tirs, arrêts. Le comparatif du tableau y est repris
+(tel qu'importé, comme la feuille de totaux par joueuse, P2-261) ; jamais quand des actions sont codées."""
+import os
+import re
+import uuid
+
+os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+
+
+def _text(h):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h))
+
+
+def _client():
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p21199-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    return client
+
+
+def _import(client, team, files):
+    r = client.post("/stats/import/new", files=[("files", (n, c.encode(), "text/csv")) for n, c in files],
+                    data={"team_name": team, "category": "Women", "opponent": "Sète"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    return int(r.headers["location"].split("/")[2])
+
+
+def test_comparatif_uses_team_sheet_when_alone():
+    client = _client()
+    team = f"Caen {uuid.uuid4().hex[:6]}"
+    mid = _import(client, team, [("bilan.csv", f"Statistique;Sète;{team}\nButs;9;11\nTirs;25;30\nArrêts;9;6\n")])
+    html = client.get(f"/matches/{mid}/statistiques").text
+    sec = html[html.index('<section id="comparatif">'):]
+    sec = sec[:sec.index("</section>")]
+    assert 'id="cmpComparatifTableau"' in sec
+    t = _text(sec)
+    assert "D'après le tableau de totaux par équipe importé" in t.replace("&#x27;", "'")
+    assert re.search(r"11 Buts 9 30 Tirs 25", t)
+    assert html.count('id="cmpTableauEquipes"') == 1  # section de fin inchangée, pas d'identifiant en double
+
+
+def test_comparatif_not_mixed_with_coding():
+    client = _client()
+    team = f"Caen {uuid.uuid4().hex[:6]}"
+    coded = "periode,chrono,equipe,joueur,type,issue\n1,7:00,A,3,tir,but\n2,6:00,B,4,tir,but\n"
+    mid = _import(client, team, [("m.csv", coded), ("bilan.csv", f"Statistique;{team};Sète\nButs;1;1\nTirs;3;4\n")])
+    html = client.get(f"/matches/{mid}/statistiques").text
+    assert 'id="cmpTableauEquipes"' in html  # tableau bien importé avec le codage
+    assert 'id="cmpComparatifTableau"' not in html

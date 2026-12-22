@@ -2002,6 +2002,14 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
         return ""
     box = _box_score(db, match.id)
     rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    if not rows:
+        # P2-1199 : tableau d'équipes importé seul — le comparatif n'affichait que des « – » alors que le tableau donne
+        # buts, tirs, arrêts… ; repris ici (tel qu'importé), toujours détaillé en fin de rapport.
+        sheet = _team_sheet(db, match)
+        if sheet:
+            return team_sheet_mod.comparison_html(sheet, {"A": names[0], "B": names[1]}).replace(
+                'id="cmpTableauEquipes"', 'id="cmpComparatifTableau"', 1)
+        return ""
     return box_score.comparison_html(rows, {"A": names[0], "B": names[1]})
 
 
