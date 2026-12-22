@@ -69,8 +69,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P1-1130 JSON « players: [{role: shooter, number: 5}, {role: assist, number: 4}] » NON LU** EN COURS 2026-12-22 11:50 UTC (passage 456, entrées 1/2)
-  Liste d'objets joueuse étiquetés par rôle : but sans tireuse, passe décisive perdue (colonne « players [2 objets] » non lue).
+- [x] **P1-1130 JSON « PLAYERS: [{ROLE: SHOOTER, NUMBER: 5}, {ROLE: ASSIST, NUMBER: 4}] » NON LU** (passage 456, entrées 1/2) Liste d'objets joueuse
+  étiquetés par rôle (« role / type / kind / function… », forme « player: {number} » ou « player: 5 » comprise) : avant, colonne « players [2 objets] » non lue
+  = but sans tireuse, passe décisive et gardienne perdues (un seul objet : « players role / number » non lues). `json_events._role_list` : chaque objet
+  devient une clé par rôle (puis P1-1121 lit « shooter number »). Jamais choisi : deux objets du même rôle, rôle = colonne statistique (« team »), objet
+  sans rôle ; rôle déjà écrit dans l'action = colonne listée non lue (« players shooter number ») ; rôle inconnu (« fouled ») listé non lu. « position »
+  exclue des clés de rôle (poste, pas rôle). `tests/test_json_role_player_list_p1_1130.py` (6 échouent sur main d'avant), dont même match plat / en liste.
+- [x] **P1-1131 PASSEUSE ÉCRITE SEULEMENT PAR SON NOM PERDUE** (passage 456, trouvé par P1-1130) Colonnes « assist number » + « assist » : ligne sans bonnet
+  mais avec le nom = passe décisive perdue sans le dire (joueuse et gardienne retombaient déjà sur leur nom, P2-464). Corrigé dans `merge` (app_bridge,
+  avant P2-237) ; « - », « yes », numéro, équipe jamais passeuse. `tests/test_assist_name_without_cap_p1_1131.py`.
+- [x] **P2-1132** (passage 456) En-têtes « Scored by », « Goalscorer », « Scorer name », « Saved by », « Assister » lus (avant : non lus). « Taken by »,
+  « Pass from », « Goal by » laissés non lus (sens ambigu : coup franc ? action de passe ? équipe ?). `tests/test_scored_by_saved_by_headers_p2_1132.py`.
+- [x] **P1-1133 JSON « PLAYERS: {SHOOTER: 5, ASSIST: 4} » NON LU** (passage 456) Objet qui range les joueuses par rôle, sous une clé « players /
+  participants / involved / roles… » : avant, colonnes « players shooter » non lues. `json_events._role_dict` : lu seulement si chaque clé est un rôle de
+  joueuse différent non déjà écrit ; sinon comme avant. « details: {shooter: 5} » (clé qui ne range pas des joueuses) inchangé.
+  `tests/test_json_role_player_dict_p1_1133.py`.
 
 - [x] **P1-1121 BONNET ÉCRIT « <RÔLE> NUMBER » NON LU (« SHOOTER: {NUMBER: 5} »)** (passage 455, entrées 1/2) JSON « shooter: {number: 5} » (colonne
   « shooter number »), CSV « Shooter number », « Scorer # », « Shooter cap », « Buteuse bonnet », « Player2 number », « Goalie jersey » : non lus = buts
@@ -1425,3 +1438,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; même essai différentiel avec des colonnes RÉORDONNÉES / en-têtes
   traduits (espagnol, italien, hongrois…) et des JSON imbriqués (« players: [{role: shooter, number}] ») ; « Second player » / « GK » laissés non lus (sens
   à trancher).
+
+### 2026-12-22 ~11:40–12:35 UTC (passage 456)
+- Audit : CI de main en cours au départ (d177de3, précédentes vertes, puis verte). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 /
+  P1-1092 / P2-1106 : décisions humaines.
+- Angle : priorités du passage 455 — JSON imbriqués (joueuses rangées par rôle) et en-têtes de rôle. (Les en-têtes traduits espagnol / italien / allemand /
+  hongrois sont déjà couverts : P2-137 / P2-327 / P2-428.)
+- **P1-1130** (« players: [{role: shooter, number: 5}, …] » lu), **P1-1131** (passeuse écrite seulement par son nom à côté d'une colonne bonnet : lue),
+  **P2-1132** (« Scored by », « Goalscorer », « Scorer name », « Saved by », « Assister »), **P1-1133** (« players: {shooter: 5, assist: 4} » lu).
+- Sondes sans défaut : XML Sportscode avec groupes « Scored by / Assister / Saved by / Shooter #5 » ; « qualifiers: [{type: assist, value: 4}] » lu par P1-1130.
+- Tests : 4 fichiers ajoutés (20 tests), aucun test existant modifié. Ciblés JSON / en-têtes / passeuses (513) verts. Suite complète locale lente (~35 min,
+  arrêtée à 90 % sans échec : plus lente que dans les passages précédents). CI GitHub VERTE sur `agent/p1-1130` (07550e0 puis e4971e6), poussés sur main par
+  avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « Taken by » / « Pass from » / « Second player » / « GK » (sens à trancher
+  selon le type de l'action ?) ; changer d'angle : rapport d'une vidéo importée en plusieurs parties, vérifié dans Chromium.
