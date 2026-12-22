@@ -171,17 +171,19 @@ def _place_video(src: Path, d: Path) -> Path:
 def _probe(dest: Path, d: Path) -> dict:
     import cv2
     cap = cv2.VideoCapture(str(dest))
-    if not cap.isOpened():
-        raise ValueError("Vidéo illisible.")
-    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    cap.set(cv2.CAP_PROP_POS_FRAMES, min(n - 1, int(fps * 5)) if n > 0 else 0)
-    ok, frame = cap.read()
-    if not ok:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+    try:
+        if not cap.isOpened():
+            raise ValueError("Vidéo illisible.")
+        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, min(n - 1, int(fps * 5)) if n > 0 else 0)
         ok, frame = cap.read()
-    cap.release()
+        if not ok:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = cap.read()
+    finally:
+        cap.release()
     if not ok:
         raise ValueError("Impossible d'extraire une image de la vidéo.")
     if not cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90]):
