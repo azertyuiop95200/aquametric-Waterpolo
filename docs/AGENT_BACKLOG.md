@@ -69,6 +69,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P1-1120 VIDÉO IMPORTÉE EN PLUSIEURS PARTIES : RAPPORT DE BOUT EN BOUT** EN COURS 2026-12-22T10:45Z (passage 455, entrée 2) Essai réel TestClient + ffmpeg :
+  match créé avec 2–3 parties vidéo, analyse, rapport : ordre des parties, temps cumulés, durée, sections.
+
 - [x] **P1-1061 « EXCLUSION + PENALTY » COMPTÉ DEUX FAUTES PERSONNELLES** (passage 449, entrées 1/2 ; reste de P1-1050) Règle vérifiée dans le règlement
   World Aquatics (CR 2026, extrait BWPL) : art. 17.1 une faute personnelle par faute d'exclusion OU de penalty ; le penalty accordé avec une exclusion est la
   sanction du même acte (action violente 10.8.2 ; entrée irrégulière 11.1.6.2 « only one Personal Foul »). Avant : joueuse à 1 faute puis « Exclusion + penalty »
