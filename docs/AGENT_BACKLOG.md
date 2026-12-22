@@ -69,6 +69,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1121 BONNET ÉCRIT « <RÔLE> NUMBER » NON LU (« SHOOTER: {NUMBER: 5} »)** (passage 455, entrées 1/2) JSON « shooter: {number: 5} » (colonne
+  « shooter number »), CSV « Shooter number », « Scorer # », « Shooter cap », « Buteuse bonnet », « Player2 number », « Goalie jersey » : non lus = buts
+  sans tireuse, passes décisives perdues (seules « player number », « assist number » et « … numero » étaient lues). `_canon_header` : suffixe de bonnet
+  retiré SEULEMENT si le reste désigne une joueuse (joueuse / joueur2 / gardienne), ramené à la colonne de bonnet du rôle (prime sur le nom, P1-54 :
+  « shooter: {name, number} » = bonnet). « Event number », « Team number », « Action # » jamais lus comme type / équipe.
+  `tests/test_role_number_headers_p1_1121.py` (10 échouent sur main d'avant).
 - [x] **P1-1120 COLONNES « JOUEUR 1 / JOUEUR 2 », « PLAYER 1 / PLAYER 2 » NON LUES** (passage 455, entrées 1/2 ; trouvé par un essai différentiel
   CSV / XML timeline / JSON) « Joueur 1 » / « Player 1 » non lue = TOUTES les actions sans joueuse ; « Joueur 2 », « Joueuse 2 », « Player 2 », « Player2 »
   non lue = passes décisives, receveuses et exclusions provoquées perdues (colonne seulement listée « non lue »). La 2e colonne est la colonne documentée

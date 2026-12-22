@@ -2560,7 +2560,21 @@ def _canon_header(field):
         if variant and variant != key and (variant in HEADER_SYNONYMS or variant in COLS):
             return variant
     split = _norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
-    return split if split != key and (split in HEADER_SYNONYMS or split in COLS or split in NAME_HEADERS) else key
+    if split != key and (split in HEADER_SYNONYMS or split in COLS or split in NAME_HEADERS):
+        return split
+    # P1-1121 : bonnet d'un rôle de joueuse (« Shooter number », « Scorer # », « Player2 number » : JSON « shooter: {number: 5} »).
+    # Avant : non lu, buts sans tireuse. Seulement si le reste désigne une joueuse : « Event number » n'est jamais le type.
+    for stem in (plain, split):
+        role = _ROLE_NUMBER.match(stem)
+        target = role and HEADER_SYNONYMS.get(role.group(1), role.group(1))
+        if target in _ROLE_CAP_KEY:
+            return _ROLE_CAP_KEY[target]  # colonne de bonnet : prime sur une colonne de nom du même rôle (P1-54)
+    return key
+
+
+_ROLE_NUMBER = re.compile(r'^(.+?)_(?:number|num|nr|no|cap|cap_number|cap_no|#|jersey|jersey_number|shirt|shirt_number|bonnet'
+                          r'|numero|n)$')
+_ROLE_CAP_KEY = {'joueur': 'player_number', 'joueur2': 'assist_number', 'gardienne': 'goalkeeper_number'}
 
 # P1-901 : en-têtes français courants encore non lus (« Issue du tir » : tous les tirs rejetés ; « Actions », « Fait de jeu »,
 # « 1/4 temps » : fichier entier refusé). « Temps de jeu », « Position », « Poste », « Supériorité » (oui / non ?) restent non lus.
