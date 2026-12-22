@@ -3817,6 +3817,14 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['nom_gardienne'] = ''
         if not clean['nom_gardienne']:
             clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
+        if not clean['joueur2'] and j2_name_raw:
+            # P1-1131 : bonnet de la passeuse vide mais nom écrit (colonnes « assist number » + « assist ») : la passeuse
+            # est désignée par son nom, comme la joueuse (P2-464) et la gardienne. Avant : passe décisive perdue sans le dire.
+            alone = ' '.join(str(r.get(j2_name_raw) or '').split())
+            if (alone and not alone.isdecimal() and not _PLACEHOLDER.fullmatch(alone)
+                    and _norm_name(alone) not in NO_PLAYER_WORDS and _norm_name(alone) not in TEAM_AS_PLAYER_WORDS
+                    and _assist_flag(alone) is None):
+                clean['joueur2'] = alone
         clean['_nom_joueur2'] = split_cap_name(clean['joueur2'])[1]  # P2-237 : passeuse « Durand (4) » -> nom gardé
         named = ' '.join(str(r.get(j2_name_raw) or '').split()) if j2_name_raw and clean['joueur2'] else ''
         if named and not clean['_nom_joueur2'] and not named.isdecimal() and not _PLACEHOLDER.fullmatch(named):
