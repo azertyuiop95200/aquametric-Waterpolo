@@ -2571,8 +2571,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             raws = dict(sources)
             current = {side_keys[n][1]: (Path(n).name, sh, _decode(raws[n]) if isinstance(raws.get(n), (bytes, bytearray)) else str(raws.get(n) or ""))
                        for n, sh in side_sheets}
-            if kind == "Q":
-                side_compare_periods = {n: side_keys[n][1] for n, _ in side_sheets}
+            side_compare_periods = {n: (side_keys[n][1] if kind == "Q" else ((1, 2) if side_keys[n][1] == 1 else (3, 4)))
+                                    for n, _ in side_sheets}  # P1-1102 : une mi-temps comparée à ses deux quarts
             saved_sheet = _team_sheet(db, match) if mode == "ajouter" else None
             pending = _team_period_sheets(db, match) if saved_sheet else None
             combined = None

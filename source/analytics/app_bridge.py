@@ -3232,11 +3232,16 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
     for label, sheet in sheets:
         only = (sheet_periods or {}).get(str(label)) or (sheet_periods or {}).get(str(label).split(' › ')[0])
         if only:
-            got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) == only)
+            # P1-1102 : une MI-TEMPS (tuple de quarts, ex. (1, 2) pour « MT1.csv ») : comparée aux buts codés de ses deux quarts
+            periods = tuple(only) if isinstance(only, (tuple, list)) else (only,)
+            got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) in periods)
                    for T in ('A', 'B')}
             gaps = [T for T in sorted(active) if sheet[T] != got[T]]
             if gaps:
-                name = f'P{only}' if only <= 4 else f'Prol. {only - 4}'
+                if len(periods) > 1:
+                    name = f"MT{1 if min(periods) <= 2 else 2} (P{min(periods)}–P{max(periods)})"
+                else:
+                    name = f'P{only}' if only <= 4 else f'Prol. {only - 4}'
                 out.append(f"{label} : tableau de totaux par équipe déclaré {name} — buts du tableau A {sheet['A']} – "
                            f"{sheet['B']} B, buts codés en {name} A {got['A']} – {got['B']} B : écart pour l'équipe "
                            f"{' et '.join(gaps)} (but manquant, en trop ou mal attribué ?) — à vérifier")

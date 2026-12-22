@@ -151,8 +151,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « scores différents » et lui aussi comparé au match ; Q1…Q4 importés ensemble avec les actions : refusés. Corrigé dans le chemin `side_sheets` avec la règle
   P1-1091 (`_lone_period_key`, `MatchTeamPeriodSheets`) : gardés, additionnés quand toutes les périodes sont là (même tableau que l'import sans actions), note
   « tableau d'un seul quart » / « partie du match seulement » sinon ; un QUART est comparé aux seuls buts codés de son quart (`sheet_periods`).
-  LIMITE : une MI-TEMPS (« MT1.csv ») à côté des actions est encore comparée au match entier (le contrôle ne connaît qu'une période par tableau).
+  (LIMITE levée par P1-1102 : une mi-temps est comparée à ses deux quarts.)
   `tests/test_team_period_sheets_with_actions_p1_1101.py` (3 tests, tous échouent sur main d'avant). 1 113 tests feuilles / tableaux / périodes verts.
+- [x] **P1-1102 TABLEAU D'ÉQUIPES D'UNE MI-TEMPS À CÔTÉ DES ACTIONS COMPARÉ AU MATCH ENTIER** (passage 453, entrée 2) « MT1.csv » (tableau d'équipes)
+  ajouté à un codage : « buts de la feuille 5 – 3, codés 9 – 7 : écart » (faux). `app_bridge.team_sheet_conflicts` accepte maintenant une période OU un tuple
+  de quarts (MT1 = P1–P2, MT2 = P3–P4 ; message « MT1 (P1–P2) ») ; « MT2.csv » ajouté ensuite additionné comme sans actions. Une vraie erreur reste dite.
+  `tests/test_team_half_sheets_with_actions_p1_1102.py` (2 tests, échouent sur main d'avant).
 - [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
   de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
   Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :
