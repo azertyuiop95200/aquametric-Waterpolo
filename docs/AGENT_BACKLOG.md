@@ -1586,3 +1586,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « penalty: {taker} » (tireuse si issue de tir, sinon non lu ?) ;
   « Center foul » (type inconnu, NFHS ?) ; changer d'angle vers le rapport (Chromium) : les sondes d'import trouvent de moins en moins.
 
+
+### 2026-12-22 ~15:40–16:35 UTC (passage 460)
+- Audit : CI de main verte (8a868a4 ; 1139eff [skip ci]). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle : rapport statistique d'un match COMPLET importé (4 périodes, ~80 actions, puis le même match en 2 fichiers de mi-temps avec équipes en
+  majuscules et colonnes permutées) lu en entier (TestClient + Chromium 390 px) : chiffres cohérents entre comparatif, périodes, joueuses, gardiennes,
+  exclusions, CSV ; tirs rejetés signalés partout avec la réussite corrigée ; doublon entre fichiers signalé. Seul défaut d'affichage : équipe « A » /
+  « B ». Puis sondes de vocabulaire (issues de tir, types, situations, tireuse de penalty).
+- **P3-1170** (libellés « Coder à la main » et recouvrements entre fichiers : nom de l'équipe au lieu de A / B), **P2-1171** (« Penalty taker » /
+  « penalty: {taker} »), **P2-1172** (« Hit the bar », « Off the post »…), **P2-1173** (« Netted », « Parried », « Shot blocked », « Missed high »…),
+  **P2-1174** (« 5m foul », « Mutual exclusion », « Enters / Leaves »), **P2-1175** (situations « EM », « JP », « Half / Front court »…).
+- Tests : 6 fichiers ajoutés (~61 tests), aucun test existant modifié (2 de mes synonymes retirés pour respecter des décisions testées : « Saved -
+  Corner » P2-365, « Set play » P2-447). Ciblés vocabulaire / imports (~2 400) verts ; suite complète locale : 6 824 passés, 4 échecs
+  environnementaux attendus (rapidocr). CI GitHub VERTE sur `agent/p2-1173` (5fcfc37, contient P3-1170 → P2-1173), poussé sur main par avance
+  rapide ; P2-1174 + P2-1175 : CI VERTE sur `agent/p2-1175` (0daa506), poussés sur main. Astuce : les branches empilées permettent d'annuler les CI intermédiaires (`runs/{id}/cancel` marche).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; les sondes de vocabulaire trouvent encore des mots (≈ 1 lacune / 10
+  mots essayés) mais de plus en plus rares ; essayer un autre angle : export (`/export.zip`, CSV Excel FR) relu contre le rapport, ou rapport d'un match
+  avec prolongations + tirs au but importé en plusieurs fichiers.
