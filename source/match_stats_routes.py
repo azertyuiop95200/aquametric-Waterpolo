@@ -2060,7 +2060,18 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
             return team_sheet_mod.comparison_html(sheet, {"A": names[0], "B": names[1]}).replace(
                 'id="cmpTableauEquipes"', 'id="cmpComparatifTableau"', 1)
         return ""
-    return box_score.comparison_html(rows, {"A": names[0], "B": names[1]}, goals=_box_goals(db, match))
+    html = box_score.comparison_html(rows, {"A": names[0], "B": names[1]}, goals=_box_goals(db, match))
+    sheet = _team_sheet(db, match)
+    if html and sheet:  # P2-1210 : comparatif de la feuille par joueuse (6 – 3) sous un en-tête 7 – 3 venu du tableau d'équipes
+        tot = box_score.team_totals(rows)
+        diff = [T for T in ("A", "B") if tot[T].get("buts") != sheet[T]["buts"]]
+        html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub" id="cmpFeuilleTableau">'
+                            + escape(f"Un tableau de totaux par équipe est aussi importé (buts {names[0]} {sheet['A']['buts']} – "
+                                     f"{sheet['B']['buts']} {names[1]}"
+                                     + (", il compte des buts absents des lignes de joueuses" if diff else "")
+                                     + ") : ses indicateurs, tels qu'importés, sont dans « Tableau de totaux par équipe importé ».")
+                            + ' <a href="#tableauEquipes">Voir le tableau</a></p>', 1)
+    return html
 
 
 def _box_goals(db: Session, match: Match) -> dict:

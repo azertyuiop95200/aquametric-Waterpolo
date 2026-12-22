@@ -69,6 +69,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1211 COMPARATIF DU TABLEAU D'ÉQUIPES : « ARRÊTS % » SEULEMENT DANS LES POINTS CLÉS** (passage 467) Ligne « Arrêts % (arrêts / (arrêts + buts
+  de l'adversaire)) » sous « Arrêts gardienne » (section « Tableau de totaux par équipe importé » et comparatif d'un tableau seul), même calcul et arrondi
+  que `team_sheet.key_points` ; absente sans arrêts. Tableur `tableau_equipes.csv` inchangé (réimportable : une ligne calculée y serait « non reconnue »).
+  `analytics/team_sheet.comparison_html`. `tests/test_team_sheet_save_rate_row_p2_1211.py` (2 tests).
+- [x] **P2-1210 FEUILLE PAR JOUEUSE + TABLEAU D'ÉQUIPES : COMPARATIF 6 – 3 SANS RENVOI AU TABLEAU 7 – 3** (passage 467) En tête du comparatif de la
+  feuille : `id="cmpFeuilleTableau"` « Un tableau de totaux par équipe est aussi importé (buts Caen 7 – 3 Sète, il compte des buts absents des lignes de
+  joueuses) … Voir le tableau » (lien `#tableauEquipes`). `match_stats_routes._box_only_comparison`. `tests/test_box_comparison_points_to_team_sheet_p2_1210.py`.
 - [x] **P2-1209 FEUILLE PAR JOUEUSE + TABLEAU D'ÉQUIPES : SCORE 7 – 3 DIT « SOMME DES BUTS DES JOUEUSES » (6 – 3)** (passage 467) Le score complété
   par le tableau (buts sans joueuse, `complete_goals` P0-926) était attribué à la feuille par joueuse (en-tête de la page d'analyse, « Feuille de totaux
   importée … buts », « Score final » du rapport exporté). Maintenant « tableau d'équipes importé, qui compte aussi des buts sans joueuse (feuille par

@@ -243,6 +243,17 @@ def comparison_html(sheet, names):
     if ra is not None or rb is not None:
         rows.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(rows),
                     cmp_row('Réussite au tir %', ra, rb, lambda v: f'{v:g} %'.replace('.', ',')))
+
+    def save_rate(T):  # P2-1211 : même calcul que les points clés (P2-1199) : arrêts / (arrêts + buts adverses)
+        O = 'B' if T == 'A' else 'A'
+        if 'arrets' not in sheet[T]:
+            return None
+        faced = sheet[T]['arrets'] + sheet[O]['buts']
+        return half_up(100 * sheet[T]['arrets'] / faced) if faced else None
+    sa, sb = save_rate('A'), save_rate('B')
+    if sa is not None or sb is not None:
+        rows.insert(stats.index('arrets') + 1 + (1 if ra is not None or rb is not None else 0),
+                    cmp_row("Arrêts % (arrêts / (arrêts + buts de l'adversaire))", sa, sb, lambda v: f'{v:g} %'.replace('.', ',')))
     return ('<div id="cmpTableauEquipes"><p class="sub">D\'après le tableau de totaux par équipe importé (tel qu\'importé, '
             'sans chronologie ni joueuses) — « – » : indicateur absent du tableau pour cette équipe, jamais remplacé '
             'par zéro.</p>' + ''.join(rows) + '</div>')
