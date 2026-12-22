@@ -350,7 +350,13 @@ def infer_assists(rows):
         if not (e['type'] == 'tir' and e['issue'] == 'but' and not e['joueur2'] and e['joueur']
                 and e['situation'] not in ('penalty', SHOOTOUT)):
             continue
-        last = plays[i - 1] if i else None
+        j = i - 1
+        # P1-1023 : possession ADVERSE codée à la seconde du but = remise en jeu qui SUIT le but (les possessions sont triées
+        # avant les autres lignes d'un même instant) : elle ne sépare pas la passe décisive du but. Avant, tout codage
+        # « possessions + passes » perdait la passe décisive dès que la possession adverse suivante portait le chrono du but.
+        while j >= 0 and plays[j]['type'] == 'possession' and plays[j]['equipe'] != e['equipe'] and plays[j]['t'] == e['t']:
+            j -= 1
+        last = plays[j] if j >= 0 else None
         nxt = plays[i + 1] if i + 1 < len(plays) else None
         if assist_of(last, e):
             e['joueur2'], e['passeuse_deduite'] = last['joueur'], True
