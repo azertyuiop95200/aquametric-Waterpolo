@@ -83,3 +83,18 @@ def test_same_quarter_again_or_other_table_between_keeps_old_refusal():
     other = _new(client, [("match.csv", full)])
     r = _add(client, other, [("Q2.csv", P[2])])
     assert r.status_code == 400 and "scores différents" in r.text
+
+
+H = {1: "Statistique;Rouen;Nice\nButs;5;3\nTirs;13;9\n", 2: "Statistique;Rouen;Nice\nButs;4;4\nTirs;13;11\n"}
+
+
+def test_halves_alone_said_and_added_one_by_one():
+    client = _client()
+    expected = _core(_sheet(_new(client, [("MT1.csv", H[1]), ("MT2.csv", H[2])])))
+    assert expected[0]["A"]["buts"] == 9
+    for first, second in ((1, 2), (2, 1)):
+        mid = _new(client, [(f"MT{first}.csv", H[first])])
+        assert any("seule mi-temps" in v for v in _sheet(mid)["verifier"])  # avant : lu comme le match sans un mot
+        r = _add(client, mid, [(f"MT{second}.csv", H[second])])
+        assert r.status_code == 200, r.text[:300]
+        assert _core(_sheet(mid)) == expected
