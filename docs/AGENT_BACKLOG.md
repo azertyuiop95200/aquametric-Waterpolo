@@ -73,7 +73,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   partiel : périodes 3, 4… » ; le 6 – 3 importé n'était qu'en fin de rapport. `#scorePartiel` complété : « Score final 6 – 3 (feuille par joueuse
   importée | tableau d'équipes importé), sans chronologie : les périodes non codées n'y sont pas détaillées. » Rien si la feuille / le tableau ne couvre
   qu'une partie du match (P1-1090 / P1-1104). `match_stats_routes._imported_final_score` (meta `score_final_importe`), `analytics/report.py`.
-  `tests/test_partial_coding_imported_final_score_p2_1217.py` (4 tests).
+  Page d'analyse : `#heroScoreImported` après « score codé partiel : périodes 3, 4 non codées ».
+  `tests/test_partial_coding_imported_final_score_p2_1217.py` (5 tests).
 - [x] **P2-1216 CODAGE DE BUTS SEULS COMPARÉ AU TABLEAU / À LA FEUILLE : « 13 DANS LE TABLEAU, 2 CODÉS » LU COMME UN DÉCOMPTE** (passage 468) Tirs
   manqués rejetés à l'import (issue « rate ») ou non codés : le rapport dit les tirs « non mesurés » mais les écarts les comptaient. Tableau d'équipes :
   « (seuls les buts de Caen sont codés : tirs manqués non codés) » (`team_sheet.coding_gaps`) ; feuille par joueuse (1–2 buts sous le seuil P1-252,

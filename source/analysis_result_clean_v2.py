@@ -440,6 +440,17 @@ def _video_unreadable(match, snapshot: dict) -> bool:
                 and job.get("status") == "failed" and UNREADABLE_VIDEO_FR in str(job.get("message") or ""))
 
 
+def _imported_final_score_safe(db, match, stats_summary) -> str:
+    """P2-1217 : score final des fichiers de totaux importés, seulement quand le score codé est partiel (périodes non codées)."""
+    if not stats_summary or not stats_summary.get("missing_periods"):
+        return ""
+    try:
+        from match_stats_routes import _imported_final_score
+        return _imported_final_score(db, match)
+    except Exception:
+        return ""
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
@@ -463,6 +474,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "match": match,
             "snapshot": snapshot,
             "interactive_report": True,
+            "imported_final_score": _imported_final_score_safe(db, match, stats_summary),
             "vision": snapshot.get("vision") or {},
             "automatic": automatic,
             "for_verified": _verified_side(events, "for"),

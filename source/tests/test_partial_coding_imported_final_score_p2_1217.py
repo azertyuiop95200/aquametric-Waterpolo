@@ -51,3 +51,20 @@ def test_full_coding_no_banner():
     full = EV + "3,7:00,A,3,tir,but\n4,7:00,B,7,tir,but\n"
     t = _report([("feuille.csv", SHEET)], coding=full)
     assert "Score partiel" not in t and "Score final 6 – 3 (feuille" not in t
+
+
+def test_analysis_page_hero_score_recalls_imported_final():
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p21217b-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    team = f"Caen {uuid.uuid4().hex[:6]}"
+    r = client.post("/stats/import/new", files=[("files", ("feuille.csv", SHEET.format(t=team).encode(), "text/csv"))],
+                    data={"team_name": team, "category": "Women", "opponent": "Sète"}, follow_redirects=False)
+    mid = int(r.headers["location"].split("/")[2])
+    client.post(f"/matches/{mid}/codage/import", data={"mode": "append"},
+                files=[("files", ("ev.csv", EV.encode(), "text/csv"))], follow_redirects=False)
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", client.get(f"/matches/{mid}/analysis/result").text))
+    assert ("score codé partiel : périodes 3, 4 non codées · score final 6 – 3 (feuille par joueuse importée), sans chronologie"
+            in t), t[:3000]
