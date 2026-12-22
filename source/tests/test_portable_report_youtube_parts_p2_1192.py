@@ -46,3 +46,18 @@ def test_single_link_keeps_source_line():
     match_id = _create(client)
     text = client.get(f"/matches/{match_id}/analysis/report.html").text
     assert "Source enregistrée : " in text and 'id="youtubePartsReport"' not in text
+
+
+def test_zip_sources_list_every_youtube_part_p2_1193():
+    """P2-1193 : 06_sources/source.txt ne donnait que le 1er lien ; youtube_parts.csv + phrase du README."""
+    import csv
+    client = _client()
+    match_id = _create(client, "https://youtu.be/9bZkp7q19f0")
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{match_id}/analysis/export.zip").content))
+    files = {n.split("/", 1)[1]: z.read(n).decode("utf-8-sig") for n in z.namelist()}
+    rows = list(csv.DictReader(io.StringIO(files["06_sources/youtube_parts.csv"])))
+    assert [(r["partie"], r["video_id"], r["debut_s"]) for r in rows] == [("1", "dQw4w9WgXcQ", "0.0"), ("2", "9bZkp7q19f0", "")]
+    assert "MATCH YOUTUBE EN 2 LIENS" in files["00_README.txt"]
+    single = _create(client)
+    z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{single}/analysis/export.zip").content))
+    assert not any(n.endswith("youtube_parts.csv") for n in z.namelist())

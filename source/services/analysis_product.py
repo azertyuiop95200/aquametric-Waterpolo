@@ -732,6 +732,18 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             file_parts = []
         if len(file_parts) < 2:
             file_parts = []
+        # P2-1193 : match YouTube en plusieurs liens : source.txt ne donnait que le 1er lien (parties suivantes perdues).
+        try:
+            from analysis_result_clean_v2 import _youtube_parts
+            link_parts = _youtube_parts(db, match)
+        except Exception:
+            link_parts = []
+        if link_parts:
+            readme += (
+                f"\nMATCH YOUTUBE EN {len(link_parts)} LIENS (une vidéo par partie, une chronologie) : "
+                "06_sources/youtube_parts.csv donne chaque lien dans l'ordre et son début dans la chronologie du match "
+                "(vide = non calé : durée des parties précédentes inconnue).\n"
+            )
         if file_parts:
             readme += (
                 f"\nVIDÉO ASSEMBLÉE À PARTIR DE {len(file_parts)} FICHIERS : les instants (second, start_second…) sont "
@@ -860,6 +872,11 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             f"{root}/06_sources/source.txt",
             f"video_source={match.video_source}\nvideo_url={match.video_url or ''}\ncompetition={match.competition or ''}\ndate={match.match_date or ''}\n",
         )
+        if link_parts:
+            archive.writestr(f"{root}/06_sources/youtube_parts.csv", _csv_text(
+                ["partie", "lien", "video_id", "debut_s", "duree_s"],
+                [{"partie": p.get("number"), "lien": p.get("url") or "", "video_id": p.get("video_id") or "",
+                  "debut_s": p.get("start_s"), "duree_s": p.get("duration_s")} for p in link_parts]))
         if file_parts:
             archive.writestr(f"{root}/06_sources/video_parts.csv", _csv_text(
                 ["partie", "fichier", "debut_s", "duree_s", "son"],
