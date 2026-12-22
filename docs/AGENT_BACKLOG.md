@@ -69,7 +69,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P1-1150 COLONNE « PASSEUR » / « ASSIST » SUR UNE LIGNE « PASSE » LUE COMME RECEVEUSE** EN COURS 2026-12-22 13:50 UTC (passage 458)
+- [x] **P1-1150 COLONNE « PASSEUR » / « ASSIST » SUR UNE LIGNE « PASSE » LUE COMME RECEVEUSE** (passage 458, entrées 1/2) Colonne joueur2 nommée passeuse
+  (« Passeur », « Passeuse », « Assist », « Assisted by », « Assist # », « Passe décisive »…) : sur une passe de la joueuse 5, « 4 » devenait la RECEVEUSE
+  (« 5 passe à 4 » = sens de la passe inventé, réseau de passes faux) ; « Passeur 5 » = « 5 passe à 5 » ; « Passeur 5 + Receveur 4 » rejetée « contradictoire ».
+  `app_bridge._passer_on_pass` : sur une ligne « passe », même joueuse = rien à ajouter ; joueuse vide = c'est la passeuse ; autre joueuse = ligne rejetée
+  avec la raison (« qui a passé à qui ? nommer « Receveuse » la colonne de la receveuse ») — jamais tranché. Bonnet et nom comparés (« 5 Durand » = « Durand »
+  = « #5 » ; bonnet seul contre nom seul : rejeté). Colonnes neutres (« joueur2 », « Joueur 2 », « Player2 ») et receveuses inchangées. JSON « players:
+  [{role: passer}, {role: receiver}] » : à côté d'une receveuse, « passer / passeuse » = joueuse de la passe (avant : passe sans passeuse).
+  `tests/test_passer_column_on_pass_p1_1150.py` (34 tests).
+- [x] **P1-1151 RECEVEUSE « RECEIVER: {NAME, NUMBER} » IDENTIFIÉE PAR SON NOM, BONNET NON LU** (passage 458, trouvé par sonde JSON) Le nom prenait la colonne
+  receveuse et « receiver number » était listée non lue (receveuse « Durand » ≠ « 4 » ailleurs : deux joueuses dans le réseau de passes). `_header_map` : le
+  bonnet de la receveuse passe avant son nom ; le nom est gardé comme nom (`j2_name_raw`), jamais recopié sur un tir. Idem « pass_recipient », « recipient »,
+  colonnes CSV « Receiver » + « Receiver # ». `tests/test_receiver_cap_and_name_p1_1151.py`.
+- [x] **P1-1152 JOUEUSE RANGÉE UN NIVEAU PLUS BAS DANS UN JSON NON LUE** (passage 458) « assist: {player: {number: 8}} », « pass: {recipient: {number: 4}} »,
+  « goalkeeper: {player: {number: 1}} » : avant, « … [objet] » listé non lu (passe décisive / receveuse perdues). `json_events._player_second_level` : lu
+  seulement si la colonne formée désigne une joueuse et que les valeurs sont simples ; colonne déjà écrite jamais remplacée ; « shot: {shooter: …} »,
+  « location: {pos: …} » restent listés non lus. Test P2-757 `test_second_level_object_is_listed_never_silently_lost` mis à jour (l'objet est maintenant LU ;
+  un objet plus profond reste listé non lu — garantie renforcée). `tests/test_json_player_second_level_p1_1152.py`.
 - [x] **P1-1140 « RECEIVER # » / « RECEIVER NUMBER » LU COMME PASSEUSE DÉCISIVE ; « Pass to » / « Passe à » / « Destinataire » NON LUS** (passage 457,
   entrées 1/2) Trouvé par sonde : sur une ligne de TIR, le bonnet de la receveuse (« Receiver # », JSON « receiver: {number: 9} ») devenait la passeuse
   décisive (P1-1121 le rangeait avec « assist number ») = passe décisive inventée ; « Receiver » seule n'était lue que sur les passes (P2-228).
@@ -1477,3 +1493,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; colonnes « Passer » / « Pass from » / « Passeur » selon le type de ligne
   (sur une passe = passeuse, sur un tir = passe décisive ; aujourd'hui « Passeur » sur une ligne « passe » devient la RECEVEUSE — à trancher, sonde
   à écrire) ; JSON « players: [{role: passer}, {role: receiver}] » (passeuse perdue, receveuse lue).
+
+### 2026-12-22 ~13:40–14:40 UTC (passage 458)
+- Audit : CI de main verte (7a1dc90). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle : priorité du passage 457 — colonne « Passeur » sur une ligne « passe » (lue comme receveuse), puis sondes JSON receveuse / passeuse.
+- **P1-1150** (colonne passeuse sur une passe : jamais la receveuse ; différente de la joueuse = ligne rejetée « qui a passé à qui ? » ; JSON « players:
+  [{role: passer}, {role: receiver}] » lu), **P1-1151** (« receiver: {name, number} » : bonnet lu, nom gardé), **P1-1152** (joueuse un niveau plus bas :
+  « assist: {player: {number} } », « pass: {recipient: {…}} »).
+- Tests : 3 fichiers ajoutés (~50 tests) ; 1 test existant mis à jour (P2-757, objet de 2e niveau maintenant lu, cas plus profond ajouté). Ciblés en-têtes /
+  JSON / passes / imports (3 367) verts localement. CI GitHub VERTE sur `agent/p1-1150` (a0d758f : P1-1150 + P1-1151), poussé sur main par avance rapide ;
+  P1-1152 : voir le commit suivant (CI relancée sur la branche). Note : `pytest -n` (xdist) inutilisable ici (collecte non déterministe, 2 CPU).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « shot: {shooter: {…}} » / « pass: {passer: …} » (objet d'action contenant
+  les joueuses : lire le rôle intérieur ?) ; « Pass from » / « Passer » en colonne CSV (maintenant lisibles sans risque comme passeuse grâce à P1-1150 ?
+  décision : test P1-1140 `test_vague_headers_stay_unread` à revoir) ; changer d'angle vers le rapport (Chromium) si les sondes d'import ne trouvent plus rien.
