@@ -620,6 +620,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   non mesurée (remise par une exclusion / un penalty adverse sans tir : écart gardé). Deux équipes codées : inchangé. `tests/test_possession_duration_one_team_p1_1031.py`.
   RESTE : moyenne de saison (`team_season_stats`) pondérée par le nombre de possessions, pas par celles mesurées (écart faible).
 
+- [x] **P1-1032 BONNETS « #7 » / « 07 » / « 7 » = TROIS JOUEUSES DANS LE CODAGE DE LA PAGE** (passage 446, entrées 1/2) La page de codage et l'API (`validate_payload`)
+  enregistrent la case telle quelle ; seuls les imports passaient par `app_bridge._cap_label` (P1-50). Réseau de passes, plaque tournante, passes décisives
+  déduites, temps de jeu : éclatés. `events._cap_text` dans `load_events` (joueur, joueur2, gardienne) : « #7 », « 07 », « # 12 » = numéro ; noms et « 1A » inchangés.
+  `tests/test_cap_writings_coding_page_p1_1032.py`.
+
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
@@ -1091,11 +1096,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### 2026-12-22 ~01:40–02:30 UTC (passage 446)
 - Audit : CI de main verte (4e0e707). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
 - Angle : priorité du passage 445 — essai différentiel du temps de jeu et du +/- (entrées / sorties) puis de la durée moyenne de possession.
-- **P1-1030** (+/- de la remplaçante qui marque à la seconde de son entrée), **P1-1031** (durée de possession avec une seule équipe codée : 35 s au lieu de 20 s).
+- **P1-1030** (+/- de la remplaçante qui marque à la seconde de son entrée), **P1-1031** (durée de possession avec une seule équipe codée : 35 s au lieu de 20 s),
+  **P1-1032** (bonnets « #7 » / « 07 » / « 7 » = trois joueuses dans le codage de la page : réseau de passes éclaté).
 - LEÇON (confirmée) : 4 des 6 premiers écarts venaient du générateur (remplaçante « dans l'eau » avant son entrée différée, entrée et sortie de la même joueuse à la
   même seconde) : vérifier chaque écart à la main.
 - Tests : 2 fichiers ajoutés (8 tests), aucun test existant modifié ; suites ciblées locales (lineup / consistency / possession : 1 384 tests) vertes.
   CI GitHub lancée sur `agent/p1-1030` et `agent/p1-1031` (contient les deux) ; main avancé seulement si verte (voir ci-dessous).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; essai différentiel des passes (réseau, plaque tournante) avec bonnets écrits « #5 » / « 5 » / « N5 » mélangés ;
+- Prochaines priorités : P0-886 / P0-887 (humain) ; essai différentiel des passes (réseau, plaque tournante, passes ratées / interceptées) ;
   reste de P1-1013 (recaler une vidéo qui recouvre la précédente par le chrono lu) ; moyenne de saison des durées (P1-1031 RESTE).

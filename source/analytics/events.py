@@ -232,6 +232,18 @@ def _number(value, name):
     return number
 
 
+_CAP_TEXT = re.compile(r'#\s*0*(\d{1,3})|0+(\d{1,3})')
+
+
+def _cap_text(value):
+    """P1-1032 : bonnet « #7 » ou « 07 » = « 7 ». La page de codage (et l'API) enregistrent la case telle quelle ; les imports
+    passaient déjà par ``app_bridge._cap_label``. Avant, « #7 » et « 7 » étaient deux joueuses : passes, réseau, plaque
+    tournante, passes décisives déduites et temps de jeu éclatés. Un nom ou une autre écriture est gardé tel quel."""
+    text = (value or '').strip()
+    m = _CAP_TEXT.fullmatch(text)
+    return str(int(m.group(1) or m.group(2))) if m else text
+
+
 def load_events(text, period_s=PERIOD_S, overtime_s=None):
     period_s = period_s or PERIOD_S
     text = text.lstrip('﻿')
@@ -245,12 +257,12 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
             r['chrono'] = r.get('chrono') or '0:00'
         try:
             e = dict(periode=_period_number(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
-                     joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
-                     situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
+                     joueur=_cap_text(r.get('joueur', '')), type=r['type'].lower(), issue=r.get('issue', '').lower(),
+                     situation=r.get('situation', '').lower() or 'jeu_place', joueur2=_cap_text(r.get('joueur2', '')),
                      situation_vide=r.get('situation', '').lower() in ('', NOT_CODED, 'inconnue', 'non_code'),
                      x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
                      video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
-                     gardienne=r.get('gardienne', '').lstrip('#'), nom=r.get('nom', ''),
+                     gardienne=_cap_text(r.get('gardienne', '')), nom=r.get('nom', ''),
                      nom_gardienne=r.get('nom_gardienne', ''), nom_joueur2=r.get('nom_joueur2', ''),
                      zone=' '.join(r.get('zone', '').split())[:40])
             if e['video_s'] is not None and e['video_s'] < 0:
