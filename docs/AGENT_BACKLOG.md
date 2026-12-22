@@ -69,6 +69,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1061 « EXCLUSION + PENALTY » COMPTÉ DEUX FAUTES PERSONNELLES** (passage 449, entrées 1/2 ; reste de P1-1050) Règle vérifiée dans le règlement
+  World Aquatics (CR 2026, extrait BWPL) : art. 17.1 une faute personnelle par faute d'exclusion OU de penalty ; le penalty accordé avec une exclusion est la
+  sanction du même acte (action violente 10.8.2 ; entrée irrégulière 11.1.6.2 « only one Personal Foul »). Avant : joueuse à 1 faute puis « Exclusion + penalty »
+  importé (P1-743 / P1-744, sans note) = « 3 ⛔ », sortie de l'eau (temps de jeu, +/-) et exclusion définitive à tort. `events.brutality_second_row` généralisé :
+  exclusion + penalty concédé de la même joueuse au même instant = une faute (chaque colonne garde sa ligne) ; deux lignes du même type jamais fusionnées.
+  `tests/test_exclusion_penalty_one_personal_foul_p1_1061.py` (3 échouent sur main d'avant).
+- [x] **P2-1062 SÉANCE DE TIRS AU BUT INCOMPLÈTE OU PROLONGÉE NON SIGNALÉE** (passage 449, entrées 1/2) Règlement WA (annexe 3 art. 1.4) : 5 tirs par équipe en
+  alternance, arrêt dès qu'une équipe ne peut plus être égalée, puis mort subite par paire. `consistency.shootout_decided` + `_shootout_order_checks` : séance
+  arrêtée avant un vainqueur acquis (« 3–2 après 4 tirs chacune ») ; tirs codés après le vainqueur acquis (seulement si les tirs sont codés en alternance) ;
+  rien si seuls les buts sont codés (P1-258). 200 séances valides tirées au hasard : aucune alerte. Le test P1-55 « séance valide » utilisait 2 tirs chacune à
+  2–1 (non terminée) : données remplacées par une séance complète, assertion inchangée. `tests/test_shootout_order_p2_1062.py`.
+  LIMITE : une compétition de jeunes à 3 tireuses serait signalée « pas encore acquis » (message « à vérifier » qui cite le règlement).
 - [x] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** (passage 449, entrées 1/2) Générateur gardé en test
   (`tests/test_defense_sprint_overtime_differential_p1_1060.py`, 40 matchs × 5 formes ; 300 en sonde) : sprint à chaque période, interceptions (perte adverse codée
   ou non), tirs contrés codés tir + ligne / tir seul / ligne seule / mélangés par période, lignes dans le désordre, remplacements, 2 prolongations de 3, 4 ou 8 min
@@ -1173,3 +1185,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; règle « exclusion + penalty » (P1-743 : une ou deux fautes personnelles ?) à confirmer dans le règlement WA ;
   essai différentiel des contres / interceptions / sprints par période et des prolongations (durée non réglée = 8 min supposées, dite dans la méthode).
+
+### 2026-12-22 ~04:40–05:40 UTC (passage 449)
+- Audit : CI de main verte (56d8a27). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorités du passage 448 — essai différentiel des contres / interceptions / sprints avec prolongations, règle « exclusion + penalty », puis séance de
+  tirs au but.
+- **P1-1060** (aucun écart, générateur gardé en test ; contrôles de cohérence : aucune fausse alerte sur 1 000 matchs valides), **P1-1061** (exclusion + penalty =
+  une faute personnelle, règle WA vérifiée), **P2-1062** (séance de tirs au but incomplète / tirs en trop).
+- LEÇON (confirmée) : les premières alertes de cohérence venaient du GÉNÉRATEUR (prolongations sans égalité) : vérifier chaque écart à la main.
+- Tests : 3 fichiers ajoutés ; 1 test existant ajusté (P1-55 : données d'une séance non terminée remplacées, assertion inchangée). Tests ciblés (fautes, séances :
+  400 tests) verts en local ; suite complète locale trop lente dans cette session (> 25 min), CI GitHub = référence : VERTE sur `agent/p1-1061` (12a9b1f) et `agent/p2-1062` (7fabd76, 1re exécution rouge : pluriel « tir(s) » refusé par le contrôle P3-22, corrigé), poussées sur main par avance rapide ; suite complète locale (P1-1061) : 6 471 passés, 24 ignorés.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; interceptions sans perte adverse codée (une interception = un ballon perdu par l'adversaire ? à trancher
+  avec les définitions des feuilles WA avant de toucher aux pertes) ; format de séance réglable (3 tireuses chez les jeunes) si une feuille réelle le montre.
