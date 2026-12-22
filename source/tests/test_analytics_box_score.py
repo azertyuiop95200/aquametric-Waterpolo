@@ -59,7 +59,9 @@ def test_missing_goals_column_is_not_compared_as_zero_and_shots_are_compared():
     assert box_score.compare_with_coding(rows, coded) == []  # pas de « 0 but sur la feuille » inventé
     rows, _ = box_score.parse_files([('f.csv', 'equipe,joueur,buts,tirs\nA,5,1,4\n')])
     msgs = box_score.compare_with_coding(rows, coded, {'A': 'Nice', 'B': 'Lille'})
-    assert msgs == ['Nice #5 : 4 tirs sur la feuille, 1 dans le codage.']
+    assert msgs == ['Nice #5 : 4 tirs sur la feuille, 1 dans le codage.',
+                    # P2-1216 : aucun tir manqué codé dans le match -> la raison probable de l'écart de tirs est dite
+                    "Tirs : seuls des buts sont codés (Nice) — tirs manqués non codés, d'où probablement les écarts de tirs ci-dessus."]
 
 
 def test_box_score_cap_column_wins_over_player_name():

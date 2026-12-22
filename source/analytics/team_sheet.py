@@ -513,6 +513,13 @@ def coding_gaps(sheet, events, names=None):
     other = {'A': 'B', 'B': 'A'}
     types = {e.get('type') for e in events}
     active = {e.get('equipe') for e in events}
+    # P2-1216 : équipe dont seuls les buts sont codés (tirs manqués non codés, ou rejetés à l'import) : le rapport dit ses tirs
+    # « non mesurés », l'écart « 13 dans le tableau, 2 codés » le précise maintenant (avant : comme un vrai décompte).
+    from analytics.events import _goals_only_team
+    shots = [e for e in events if e.get('type') == 'tir']
+    misses_known = any(e.get('issue') != 'but' for e in shots)
+    goals_only = {T: any(e.get('equipe') == T for e in shots) and (not misses_known or _goals_only_team(shots, T))
+                  for T in ('A', 'B')}
     out = []
     for stat, (etype, test, whose) in _CODED.items():
         if etype not in types or not any(stat in sheet[T] for T in ('A', 'B')):
@@ -524,7 +531,9 @@ def coding_gaps(sheet, events, names=None):
                 continue
             coded = sum(1 for e in events if e.get('type') == etype and e.get('equipe') == src and test(e))
             if coded != sheet[T][stat]:
-                gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {coded} codé{'s' if coded > 1 else ''}")
+                gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {coded} codé{'s' if coded > 1 else ''}"
+                            + ((" (seuls les buts de " + names[src] + " sont codés : tirs manqués non codés)")
+                               if etype == 'tir' and goals_only[src] else ""))
         if gaps:
             label = box_score.FULL_LABELS.get(stat, box_score.LABELS[stat])
             out.append(f"{label} : " + " ; ".join(gaps))

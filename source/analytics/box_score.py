@@ -2089,6 +2089,14 @@ def compare_with_coding(rows, events, names=None):
                 coded_word = 'codé' + ('e' if stat == 'exclusions' else '') + ('s' if n > 1 else '')
                 note = f" ({_nb(n, label)} de l'équipe {coded_word} sans joueuse)" if n and r[stat] > c[stat] else ''
                 out.append(f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {_nb(r[stat], label)} sur la feuille, {c[stat]} dans le codage{note}.")
+    # P2-1216 : un ou deux buts seuls d'une équipe (sous le seuil P1-252) restent comparés en tirs, mais le rapport dit ses tirs
+    # « non mesurés » (aucun tir manqué codé) : l'écart de tirs en vient probablement — dit une fois, après les écarts.
+    if not any(e['issue'] != 'but' for e in coded_shots):
+        teams = [T for T in ('A', 'B') if T in attributed['tirs'] and any(m.startswith(f"{names[T]} ") and ' tirs sur la feuille' in m
+                                                                          for m in out)]
+        if teams:
+            out = out[:29] + ["Tirs : seuls des buts sont codés (" + ", ".join(names[T] for T in teams)
+                              + ") — tirs manqués non codés, d'où probablement les écarts de tirs ci-dessus."]
     return out[:30]
 
 

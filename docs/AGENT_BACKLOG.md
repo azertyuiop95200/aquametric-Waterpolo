@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1216 CODAGE DE BUTS SEULS COMPARÉ AU TABLEAU / À LA FEUILLE : « 13 DANS LE TABLEAU, 2 CODÉS » LU COMME UN DÉCOMPTE** (passage 468) Tirs
+  manqués rejetés à l'import (issue « rate ») ou non codés : le rapport dit les tirs « non mesurés » mais les écarts les comptaient. Tableau d'équipes :
+  « (seuls les buts de Caen sont codés : tirs manqués non codés) » (`team_sheet.coding_gaps`) ; feuille par joueuse (1–2 buts sous le seuil P1-252,
+  toujours comparés) : message final « Tirs : seuls des buts sont codés (Caen) — … d'où probablement les écarts de tirs » (`box_score.compare_with_coding`).
+  `tests/test_goals_only_gaps_said_p2_1216.py` (3 tests) ; `test_analytics_box_score` : liste exacte complétée du nouveau message (renforcé).
 - [x] **P1-1215 COUVERTURE « BUTS ET SCORE ● MESURÉ » SANS RÉSERVE SUR UN CODAGE ARRÊTÉ À LA MI-TEMPS** (passage 468) En-tête « Score partiel :
   périodes 3, 4 sans aucun événement codé » mais couverture « Mesuré ». Note `#couverturePeriodes` au-dessus du tableau (« Périodes P3, P4 sans aucune
   action codée : « Mesuré » et « Partiel » ne valent que pour les périodes codées… »). Statuts NON changés : essayé (famille « Partiel » si période
