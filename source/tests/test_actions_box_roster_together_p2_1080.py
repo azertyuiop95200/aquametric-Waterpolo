@@ -119,3 +119,46 @@ def test_actions_box_and_roster_together_equal_actions_alone(seed):
     assert teams == teams_alone and drop(players) == drop(alone)
     assert [r[:2] for r in players[1:] if not r[i]] == []
     assert 'sur la feuille importée' not in html
+
+
+def _new(client, files):
+    r = client.post("/stats/import/new", files=[("files", (n, t.encode(), "text/csv")) for n, t in files],
+                    data={"team_name": NAMES['A'], "category": "Women", "opponent": NAMES['B']}, follow_redirects=False)
+    assert r.status_code == 303, r.text[:500]
+    return int(r.headers["location"].split("/matches/")[1].split("/")[0])
+
+
+def _add(client, mid, files):
+    r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"}, files=[("files", (n, t.encode(), "text/csv")) for n, t in files],
+                    headers={"accept": "application/json"})
+    assert r.status_code == 200, r.text[:400]
+
+
+def _players(client, mid):
+    return client.get(f"/matches/{mid}/statistiques_joueuses.csv").text
+
+
+@pytest.mark.parametrize('seed', [0, 10])
+def test_p2_1081_import_order_does_not_change_names(seed):
+    """P2-1081 : effectif + feuille ajoutés APRÈS les actions, ou importés AVANT : avant, statistiques sans aucun nom (noms gardés pour la feuille seule)."""
+    match = gen(seed)
+    actions, sheet = _named(csv_events(match)), box(truth(match))
+    client = _client()
+    together = _players(client, _new(client, [('actions.csv', actions), ('feuille_joueuses.csv', sheet), ('effectif.csv', ROSTER)]))
+    assert 'Nina Martin' in together
+    after = _new(client, [('actions.csv', actions)])
+    _add(client, after, [('feuille_joueuses.csv', sheet), ('effectif.csv', ROSTER)])
+    before = _new(client, [('feuille_joueuses.csv', sheet), ('effectif.csv', ROSTER)])
+    _add(client, before, [('actions.csv', actions)])
+    assert _players(client, after) == together
+    assert _players(client, before) == together
+
+
+def test_p2_1081_name_coding_csv_keeps_written_names():
+    from analytics.roster_sheet import name_coding_csv
+    text = ('periode,chrono,equipe,joueur,type,issue,joueur2,gardienne,nom,nom_gardienne,nom_joueur2\n'
+            '1,7:00,A,4,tir,but,5,1,Ana Écrite,,\n1,6:00,A,6,exclusion,,9,,,,\n')
+    names = {('A', '4'): 'Inès Martin', ('A', '5'): 'Lou Martin', ('B', '1'): 'Ana Durand', ('A', '6'): 'Mia Martin', ('B', '9'): 'Nina Durand'}
+    rows = list(csv.DictReader(io.StringIO(name_coding_csv(text, names))))
+    assert [(r['nom'], r['nom_gardienne'], r['nom_joueur2']) for r in rows] == [('Ana Écrite', 'Ana Durand', 'Lou Martin'), ('Mia Martin', '', 'Nina Durand')]
+    assert name_coding_csv(text, {}) == text

@@ -36,6 +36,7 @@ from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT
 from html import escape
 from analytics.csv_safe import load_json, safe_csv_text
 from analytics import box_score
+from analytics import roster_sheet
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
@@ -614,6 +615,20 @@ def _coding_save(match_id: int, request: Request, db: Session, *, raw: bytes):
     return {"ok": True, "revision": coding.revision, "evenements": len(parsed), "erreurs": errors[:50]}
 
 
+def _named_by_box(db: Session, match: Match, text: str) -> str:
+    """P2-1081 : noms de la feuille par joueuse enregistrée (et de l'effectif importé avec elle) donnés aux joueuses du codage désignées par leur
+    seul bonnet, à la lecture (le codage enregistré n'est pas modifié : une feuille seule ne touche pas au codage, P3-524). Avant, effectif +
+    feuille ajoutés après les actions, ou importés avant elles : statistiques sans aucun nom, alors qu'importés ensemble chaque joueuse est nommée.
+    Un nom écrit dans le codage prime toujours."""
+    box = _box_score(db, match.id)
+    if not (text and box and box.csv_text):
+        return text
+    try:
+        return roster_sheet.name_coding_csv(text, roster_sheet.names_of_box_rows(box_score.from_csv(box.csv_text)))
+    except (ValueError, csv.Error):
+        return text
+
+
 def _stats_source(db: Session, match: Match):
     """(texte CSV des événements, catégorie, bandeau ou None, (nom A, nom B)) : codage s'il existe, sinon
     événements vérifiés de l'appli convertis (chronologie approximée, dite dans le bandeau)."""
@@ -621,7 +636,7 @@ def _stats_source(db: Session, match: Match):
     a, b = _names(match, coding)
     banner = None
     if coding and coding.event_count:
-        text, category = coding.csv_text, coding.category
+        text, category = _named_by_box(db, match, coding.csv_text), coding.category
     else:
         from services.event_evidence import verified_events
         from analytics.scoreboard_clock import usable_readings
@@ -1628,11 +1643,11 @@ def _save_team_sheet(db: Session, match: Match, user: User, sheet: dict, label: 
     row.updated_at = datetime.now(timezone.utc)
 
 
-def _sheet_forms(db: Session, match: Match, coding) -> dict | None:
+def _sheet_forms(db: Session, match: Match, revision) -> dict | None:
     """P2-1072 : formes des feuilles d'un quart du codage enregistré ; None si absentes ou écrites pour une autre révision du codage."""
     try:
         row = db.scalar(select(MatchStatSheetForms).where(MatchStatSheetForms.match_id == match.id))
-        if not (row and coding and int(row.revision or 0) == int(coding.revision or 0)):
+        if not (row and int(row.revision or 0) == int(revision or 0)):
             return None
         data = json.loads(row.forms_json or "{}")
         keys = data.get("keys")
@@ -2329,7 +2344,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     prior_forms = None
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
-        prior_forms = _sheet_forms(db, match, coding)  # P2-1072
+        prior_forms = _sheet_forms(db, match, coding.revision)  # P2-1072
         if prior_forms:
             prior_forms["label"] = "codage existant"
     forms_out: dict = {}
