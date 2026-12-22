@@ -109,3 +109,14 @@ def test_same_quarter_twice_or_other_sheet_in_between_is_not_summed():
     for q in (2, 3, 4):
         out = _import(client, mid, [(f"Q{q}.csv", Q[q])], "ajouter")
         assert not any("somme des feuilles par joueuse" in w for w in out["points_a_verifier_feuille"])
+
+
+def test_partial_sheet_said_beside_a_coding():
+    client = _client()
+    mid = _new(client)
+    r = client.post(f"/matches/{mid}/codage/import", data={"mode": "remplacer"}, headers={"accept": "application/json"},
+                    files=[("files", ("actions.csv", b"periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n2,6:00,B,4,tir,but\n", "text/csv"))])
+    assert r.status_code == 200, r.text[:300]
+    _import(client, mid, [("Q1.csv", Q[1])], "remplacer")  # feuille par joueuse remplacée, codage gardé
+    page = client.get(f"/matches/{mid}/statistiques").text
+    assert "Feuille de match importée" in page and "une partie du match seulement" in page
