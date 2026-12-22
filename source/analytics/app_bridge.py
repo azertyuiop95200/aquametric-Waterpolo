@@ -2751,7 +2751,7 @@ def _header_map(fieldnames, time_kind=None):
     # joueur2 et la passeuse était listée non lue (passes décisives PERDUES selon l'ordre des colonnes). La receveuse
     # passe après : elle complète les lignes « passe » (P2-228), comme dans l'ordre inverse.
     order = sorted(canon.items(), key=lambda kv: (kv[1] not in _CAP_HEADERS, kv[1] in _CLUB_HEADERS or kv[1] in WEAK_HEADERS,
-                                                  kv[1] in RECEIVER_HEADERS))
+                                                  kv[1] in RECEIVER_HEADERS, kv[1] != 'receiver_number'))
     for raw, key in order:
         target = HEADER_SYNONYMS.get(key)
         if target and target not in present:
@@ -3578,7 +3578,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                    and _canon_header(mains['joueur2']) not in NEUTRAL_SECOND_PLAYER_HEADERS)
     # P2-228 : colonne passeuse (joueur2 des tirs) ET colonne receveuse : la receveuse complète les lignes « passe ».
     receiver_extra = None if receiver_only or 'joueur2' not in mains else next(
-        (raw for raw, key in header.items() if key in RECEIVER_HEADERS), None)
+        (raw for raw, key in sorted(header.items(), key=lambda kv: kv[1] != 'receiver_number') if key in RECEIVER_HEADERS),
+        None)  # P1-1151 : bonnet de la receveuse avant son nom
     drawn_by = next((raw for raw, key in header.items() if key in DRAWN_BY_HEADERS), None)  # P1-964
     twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
              if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
@@ -3612,6 +3613,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                         and key not in RECEIVER_HEADERS and (
                             _canon_header(j2_raw) in ASSIST_CAP_HEADERS or (j2_caps_only and key in ASSIST_NAME_HEADERS))),
                        None) if j2_raw and _canon_header(j2_raw) not in RECEIVER_HEADERS else None
+    if j2_raw and _canon_header(j2_raw) == 'receiver_number':
+        # P1-1151 : « receiver: {name, number} » (colonnes « receiver » + « receiver number ») : le bonnet identifie la receveuse,
+        # le nom est gardé comme son nom. Avant : le NOM prenait la place du bonnet (receveuse « Durand » ≠ « 4 » de la feuille,
+        # deux joueuses dans le réseau de passes) et le bonnet était listé « non lu ».
+        j2_name_raw = next((raw for raw, key in header.items() if key in RECEIVER_HEADERS and key != 'receiver_number'
+                            and key not in COLS), None)
     j2_digit_flags = bool(j2_values) and all(v in ('0', '1') for v in j2_values) and '0' in j2_values
     j2_flagged = any(_assist_flag(v, j2_digit_flags) is not None for v in j2_values)
     # P1-756 : même défaut pour la colonne gardienne (« Gardien: oui » -> arrêt crédité à une gardienne « oui »).
@@ -3865,7 +3872,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['nom_gardienne'] = ''
         if not clean['nom_gardienne']:
             clean['nom_gardienne'] = split_cap_name(clean['gardienne'])[1]  # P2-234 : « 1 Martin » -> nom gardé
-        if not clean['joueur2'] and j2_name_raw and not passer_on_pass:
+        if not clean['joueur2'] and j2_name_raw and not passer_on_pass and not (
+                receiver_only and _vocab(clean['type'], TYPE_SYNONYMS) != 'passe'):
             # P1-1131 : bonnet de la passeuse vide mais nom écrit (colonnes « assist number » + « assist ») : la passeuse
             # est désignée par son nom, comme la joueuse (P2-464) et la gardienne. Avant : passe décisive perdue sans le dire.
             alone = ' '.join(str(r.get(j2_name_raw) or '').split())
