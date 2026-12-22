@@ -134,6 +134,21 @@ def shootout_decided(n_a, n_b, g_a, g_b):
     return n_a == n_b and g_a != g_b
 
 
+def shootout_winner_acquired(detail):
+    """P1-1176 : vainqueur de la séance acquis d'après le règlement (même règle que ``_shootout_order_checks``), tirs dans
+    l'ordre codé. Séance codée avec ses seuls buts (aucun tir manqué, P1-258) : nombre de tirs inconnu -> True (le
+    vainqueur codé est gardé, comme avant)."""
+    if not any(e.get('issue') != 'but' for e in detail):
+        return True
+    n, g = Counter(), Counter()
+    for e in detail:
+        n[e.get('equipe')] += 1
+        g[e.get('equipe')] += e.get('issue') == 'but'
+        if shootout_decided(n['A'], n['B'], g['A'], g['B']):
+            return True
+    return False
+
+
 def _shootout_order_checks(shootout, names):
     """P2-1062 : séance arrêtée avant que le vainqueur soit acquis (tir oublié), ou tirs codés APRÈS qu'il l'était
     (tir en trop ; seulement si les tirs sont codés en alternance, ordre du tir connu). Seulement quand des tirs manqués

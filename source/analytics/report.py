@@ -6,6 +6,7 @@ from datetime import date
 
 import numpy as np
 
+from analytics.consistency import shootout_winner_acquired
 from analytics.events import GOALS_ONLY_TEAM_MIN, SITUATION_LABEL, SITUATIONS, other, period_label, shots_measured
 
 # P3-14 : issues de tir en français dans les infobulles des cartes de tirs (avant : codes bruts « hors_cadre », « arret »).
@@ -974,24 +975,6 @@ def rejected_caps_note(S, caps):
             'individuelle surestimée tant qu\'ils ne sont pas recodés.</p>')
 
 
-def _shootout_acquired(detail):
-    """P1-1176 : vainqueur de la séance acquis d'après le règlement (même règle que la cohérence, P2-1062). Séance
-    codée avec ses seuls buts (aucun tir manqué, P1-258) : nombre de tirs inconnu -> le vainqueur codé est gardé."""
-    from analytics.consistency import shootout_decided
-    if not any(e.get('issue') != 'but' for e in detail):
-        return True
-    n = {'A': 0, 'B': 0}
-    g = {'A': 0, 'B': 0}
-    for e in detail:
-        if e.get('equipe') not in n:
-            continue
-        n[e['equipe']] += 1
-        g[e['equipe']] += e.get('issue') == 'but'
-        if shootout_decided(n['A'], n['B'], g['A'], g['B']):
-            return True
-    return False
-
-
 def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None,
           period_s=None, overtime_s=None):
     pool = pool or Pool()
@@ -1666,7 +1649,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if so:
         win = so['vainqueur']
         verdict = f" — vainqueur : {E(S['noms'][win])}" if win else ' — séance non conclue dans le codage'
-        if win and not _shootout_acquired(so.get('detail') or []):
+        if win and not shootout_winner_acquired(so.get('detail') or []):
             # P1-1176 : « vainqueur : Lyon » à 3–2 après 4 tirs chacune alors que la cohérence dit « résultat pas encore
             # acquis » (Nice pouvait encore égaliser) : le vainqueur n'est plus affirmé, seule l'équipe en tête.
             verdict = (f" — {E(S['noms'][win])} en tête, vainqueur non acquis d'après les tirs codés (tir manquant ou "

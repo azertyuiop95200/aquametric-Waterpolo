@@ -237,7 +237,25 @@ def teams_csv(S):
                                and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types)
                                and not _assists_unknown(S, T, key) else ''
                                for T in ('A', 'B')])
+    rows += _shootout_rows(S)
     return _csv(rows)
+
+
+def _shootout_rows(S):
+    """P2-1177 : séance de tirs au but (rapportée sous le score de la page, jamais comptée dans le score) : absente du
+    tableur, qui ne disait pas qui avait gagné un match nul. Lignes ajoutées en fin de tableau (compatibilité) seulement
+    quand une séance est codée ; tirs tentés vides quand seuls les buts sont codés (P1-258) ; vainqueur « oui » / « non »
+    seulement s'il est acquis selon le règlement (P1-1176), sinon vide."""
+    from analytics.consistency import shootout_winner_acquired
+    so = S.get('tirs_au_but')
+    if not so:
+        return []
+    measured = so.get('tirs_mesures') or {}
+    win = so.get('vainqueur')
+    acquired = bool(win) and shootout_winner_acquired(so.get('detail') or [])
+    return [['Tirs au but : buts'] + [_fmt(so[T]['buts']) for T in ('A', 'B')],
+            ['Tirs au but : tirs'] + [_fmt(so[T]['tirs']) if measured.get(T, True) else '' for T in ('A', 'B')],
+            ['Tirs au but : vainqueur'] + [('oui' if win == T else 'non') if acquired else '' for T in ('A', 'B')]]
 
 
 def _assists_unknown(S, team, key):
