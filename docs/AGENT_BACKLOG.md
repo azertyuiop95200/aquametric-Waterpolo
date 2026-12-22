@@ -1194,7 +1194,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   une faute personnelle, règle WA vérifiée), **P2-1062** (séance de tirs au but incomplète / tirs en trop).
 - LEÇON (confirmée) : les premières alertes de cohérence venaient du GÉNÉRATEUR (prolongations sans égalité) : vérifier chaque écart à la main.
 - Tests : 3 fichiers ajoutés ; 1 test existant ajusté (P1-55 : données d'une séance non terminée remplacées, assertion inchangée). Tests ciblés (fautes, séances :
-  400 tests) verts en local ; suite complète locale trop lente dans cette session (> 25 min), CI GitHub = référence : VERTE sur `agent/p1-1061` (12a9b1f) et `agent/p2-1062` (7fabd76, 1re exécution rouge : pluriel « tir(s) » refusé par le contrôle P3-22, corrigé), poussées sur main par avance rapide ; suite complète locale (P1-1061) : 6 471 passés, 24 ignorés.
+  400 tests) verts en local ; CI GitHub VERTE sur `agent/p1-1061` (12a9b1f) et `agent/p2-1062` (7fabd76, 1re exécution rouge : pluriel « tir(s) » refusé par le contrôle P3-22, corrigé), poussées sur main par avance rapide ; suite complète locale (P1-1061, 22 min en tâche de fond : plus de 10 min, la lancer avec nohup) : 6 471 passés, 24 ignorés.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; interceptions sans perte adverse codée (une interception = un ballon perdu par l'adversaire ? à trancher
   avec les définitions des feuilles WA avant de toucher aux pertes) ; format de séance réglable (3 tireuses chez les jeunes) si une feuille réelle le montre.
