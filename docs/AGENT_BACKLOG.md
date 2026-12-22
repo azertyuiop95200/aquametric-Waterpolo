@@ -787,3 +787,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; tableau de bord / historique (`main._coded_counts`) comptent encore la
   séance dans « actions codées » (lire `csv_text` ? garder le bouton Statistiques d'un match « séance seule ») ; « Meilleure période » compare une
   prolongation (3–5 min) à une période de 8 min : préciser ? ; nouvel angle : import multi-fichiers vidéo + stats (parties) relu dans Chromium.
+
+### 2026-12-22 ~18:40–19:35 UTC (passage 463)
+- Audit : CI de main verte (77e9b3a). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- **P2-1188** (listes de matchs : séance de tirs au but comptée à part, « 2 actions codées + 3 tirs au but »), **P2-1189** (« Meilleure période »
+  limitée aux périodes réglementaires quand une prolongation est codée).
+- Tests : 2 fichiers ajoutés (7 tests), aucun test existant modifié. Suite complète locale : 6 883 passés (rapidocr désélectionnés, environnementaux).
+  CI GitHub VERTE sur `agent/p2-1189` (contient P2-1188), poussé sur main par avance rapide.
+- Vérifié sans défaut : joueuse présente seulement dans la séance de tirs au but (détail de la séance, hors statistiques du match) ; fiche joueuse /
+  cumul d'équipe lisent `players_csv` (séance exclue).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; nouvel angle : import multi-fichiers vidéo + stats (parties) relu
+  dans Chromium ; page « Mon équipe » (`/my-team`) sans test de rendu des actions codées.
