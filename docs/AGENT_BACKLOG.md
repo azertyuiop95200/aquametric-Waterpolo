@@ -1540,3 +1540,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « shot: {shooter: {…}} » / « pass: {passer: …} » (objet d'action contenant
   les joueuses : lire le rôle intérieur ?) ; « Pass from » / « Passer » en colonne CSV (maintenant lisibles sans risque comme passeuse grâce à P1-1150 ?
   décision : test P1-1140 `test_vague_headers_stay_unread` à revoir) ; changer d'angle vers le rapport (Chromium) si les sondes d'import ne trouvent plus rien.
+
+### 2026-12-22 ~14:40–15:40 UTC (passage 459)
+- Audit : CI de main verte (a0d758f / 93a416a). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle : priorités du passage 458 — joueuses rangées dans l'objet de l'action (JSON), colonnes « Passer » / « Pass from » ; puis sondes d'issues
+  (passe, tir, sprint, penalty, exclusion) et d'objets d'action (« save », « penalty », « block »).
+- **P1-1160** (« shot: {shooter, assist} », « pass: {passer, recipient} », « type: {name: Shot} » ; « Passer » / « Pass from » lus comme « Passeur »),
+  **P1-1161** (« Fouled » / « Victime » / « Faute sur » / « drawn_by: {number} » = provocatrice ; provocatrice hors faute listée non lue),
+  **P1-1162** (« shot: {outcome: {name: Goal}} » / « Shot outcome » : tir n'est plus rejeté), **P1-1163** (« save: {goalkeeper} »),
+  **P2-1164** (passe « Unsuccessful / Fail / Out / Blocked » = ratée), **P1-1165** (tir « Complete » n'est plus un but inventé), **P2-1166** (sprint « Win / Loss »).
+- Tests : 7 fichiers ajoutés (~65 tests) ; 2 tests existants mis à jour par DÉCISION (P1-1140 / P2-1132 : « Passer » / « Pass from » retirés des listes
+  « non lues », couverts par des tests positifs + rejet « qui a passé à qui ? »). Ciblés en-têtes / JSON / issues / passes (~2 400) verts localement.
+  CI GitHub VERTE sur `agent/p1-1160` pour chaque étape (f794119, 8a868a4, c711b68, 5a86827, 1d8f1cd, 327a699), poussées sur main par avance rapide.
+  Suite complète locale lancée en parallèle : >90 % sans échec à la fin du passage.
+- Sondes sans défaut : penalty « Drawn / Earned » et exclusion « Drawn » retournés vers l'équipe fautive ; « Penalty shot » / « 5m » = tir situation
+  penalty ; « Goalkeeper save » = arrêt de l'adversaire ; « Assist » en ligne séparée rattachée au but du même instant.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « penalty: {taker} » (tireuse si issue de tir, sinon non lu ?) ;
+  « Center foul » (type inconnu, NFHS ?) ; changer d'angle vers le rapport (Chromium) : les sondes d'import trouvent de moins en moins.
+
