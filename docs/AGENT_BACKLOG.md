@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1171 TIREUSE DU PENALTY (« PENALTY TAKER », « TAKER », JSON « penalty: {taker: 5} ») NON LUE** (passage 460, priorité du passage 459)
+  Avant : colonne listée non lue = but de penalty sans tireuse. `TAKER_HEADERS` (+ variantes bonnet, préférées au nom ; « penalty: {taker: {number}} »
+  lu via `json_events._player_second_level`). Lue SEULEMENT si le type écrit est un penalty devenu tir de penalty (issue de tir) ; sur un penalty
+  concédé / obtenu, ou un « Shot » + situation penalty : listée non lue comme avant ; différente de la joueuse de la ligne = ligne rejetée « qui a tiré
+  le penalty ? » ; « oui » / « non » jamais une tireuse. `app_bridge._penalty_taker`. `tests/test_penalty_taker_p2_1171.py` (5 tests).
 - [x] **P3-1170 LIENS « CODER À LA MAIN » : ÉQUIPE AFFICHÉE « A » / « B »** (passage 460, rapport statistique d'un match complet importé) Libellé
   « P1 2:19 A #10 tir rate » (code interne) au lieu de « Lyon » ; nom du codage / du match maintenant affiché, lien inchangé (« equipe=A »,
   pré-remplissage). `match_stats_routes._recode_links_html(…, names)`. Idem recouvrement entre fichiers « même instant que a.csv (P2 01:45, tir A) »

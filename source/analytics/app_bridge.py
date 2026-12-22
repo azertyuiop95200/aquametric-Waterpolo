@@ -2657,6 +2657,24 @@ def _passer_on_pass(clean, mains):
         clean['_erreur_colonnes'] = (f"passe : colonne « {mains['joueur2'].strip()[:20]} » (« {value[:20]} ») différente de la "
                                      f"joueuse (« {clean['joueur'][:20]} ») — qui a passé à qui ? Nommer « Receveuse » la "
                                      f"colonne de la receveuse de la passe — à corriger")
+def _penalty_taker(clean, value, column):
+    """P2-1171 : tireuse écrite dans une colonne « Penalty taker » sur un tir de penalty. Joueuse vide : c'est la tireuse ;
+    même joueuse : rien à faire ; autre joueuse : ligne rejetée (qui a tiré ?), jamais tranché."""
+    if not clean['joueur']:
+        clean['joueur'] = value
+        return
+
+    def ident(text):
+        cap, name = split_cap_name(text)
+        label = _cap_label(cap or text)
+        return (label if label.isdecimal() else '', person_key(name) if name else ('' if label.isdecimal() else person_key(text)))
+    (cap_a, name_a), (cap_b, name_b) = ident(value), ident(clean['joueur'])
+    same = cap_a == cap_b if cap_a and cap_b else (name_a == name_b if name_a and name_b else False)
+    if not same:
+        clean['_erreur_colonnes'] = (f"tir de penalty : colonne « {str(column).strip()[:24]} » (« {value[:20]} ») différente de la "
+                                     f"joueuse (« {clean['joueur'][:20]} ») — qui a tiré le penalty ? — à corriger")
+
+
 # P1-964 : joueuse ADVERSE qui a provoqué l'exclusion, le penalty ou la faute de la ligne (« Provoquée par », « Drawn by ») : avant, « colonne non lue ».
 DRAWN_BY_HEADERS = {'provoquee_par', 'provoque_par', 'provoque_e_par', 'obtenue_par', 'obtenu_par', 'subie_par', 'subi_par', 'exclusion_provoquee_par',
                     'exclusion_obtenue_par', 'faute_provoquee_par', 'penalty_provoque_par', 'drawn_by', 'earned_by', 'won_by', 'exclusion_drawn_by',
@@ -2666,6 +2684,13 @@ DRAWN_BY_HEADERS = {'provoquee_par', 'provoque_par', 'provoque_e_par', 'obtenue_
 DRAWN_BY_HEADERS |= {'fouled', 'fouled_player', 'player_fouled', 'victim', 'victime', 'joueuse_victime', 'joueur_victime',
                      'faute_sur'}
 DRAWN_BY_HEADERS |= {f'{h}_{suffix}' for h in tuple(DRAWN_BY_HEADERS) for suffix in ('number', 'no', 'cap', 'num', 'numero', '#')}
+# P2-1171 : tireuse du PENALTY (« Penalty taker », « Taker », « Tireuse penalty », JSON « penalty: {taker: 5} ») : avant, colonne
+# non lue (but de penalty sans tireuse). Lue SEULEMENT sur une ligne devenue tir de penalty ; ailleurs (penalty concédé /
+# obtenu : la tireuse est de l'autre équipe) listée non lue. Différente de la joueuse de la ligne = ligne rejetée.
+TAKER_HEADERS = {'penalty_taker', 'taker', 'penalty_shooter', 'penalty_player', 'pen_taker', 'tireuse_penalty', 'tireur_penalty',
+                 'tireuse_du_penalty', 'tireur_du_penalty', 'tireuse_de_penalty', 'tireur_de_penalty', 'penalty_tireuse',
+                 'penalty_tireur', 'penalty_taken_by', 'taken_by_penalty', 'penalty_shot_taker', 'five_meter_taker'}
+TAKER_HEADERS |= {f'{h}_{suffix}' for h in tuple(TAKER_HEADERS) for suffix in ('number', 'no', 'cap', 'num', 'numero', '#')}
 # P2-237 : nom de la passeuse décisive (« Assist name ») : seule colonne passeuse -> elle l'identifie (« 4 Durand »).
 ASSIST_NAME_HEADERS = ('assist_name', 'assisted_by_name', 'nom_passeuse', 'nom_passeur', 'passeuse_nom', 'passeur_nom',
                        'assist_player', 'assist_player_name')
@@ -3610,6 +3635,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     drawn_by = next((raw for raw, key in sorted(header.items(), key=lambda kv: not kv[1].rsplit('_', 1)[-1] in
                                                 ('number', 'no', 'cap', 'num', 'numero', '#'))
                      if key in DRAWN_BY_HEADERS), None)
+    # P2-1171 : colonnes tireuse de penalty, bonnet d'abord (« penalty: {taker: {number, name}} ») ; 1re valeur écrite par ligne.
+    takers = [raw for raw, key in sorted(header.items(), key=lambda kv: not kv[1].rsplit('_', 1)[-1] in
+                                         ('number', 'no', 'cap', 'num', 'numero', '#'))
+              if key in TAKER_HEADERS and key not in COLS and HEADER_SYNONYMS.get(key) is None]
     twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
              if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
              and key not in WEAK_HEADERS
@@ -3683,10 +3712,15 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         # P1-1161 : provocatrice écrite sur un type qui ne la lit pas (tir, passe…) : colonne listée (avant : ignorée sans le dire).
         drawn_read = drawn_by and not any((rec.get(drawn_by) or '').strip() and _vocab(rec.get(type_raw) or '', TYPE_SYNONYMS)
                                           not in ('exclusion', 'penalty_concede', 'faute') for rec in records)
+        # P2-1171 : tireuse de penalty écrite sur un type qui n'est pas un tir de penalty : colonne listée non lue.
+        taker_read = bool(takers) and not any(any((rec.get(t) or '').strip() for t in takers)
+                                              and _vocab(rec.get(type_raw) or '', TYPE_SYNONYMS) not in PENALTY_SHOT_TYPES
+                                              for rec in records)
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
                        and (raw not in flag_raws or raw in unread_penalty)
                        and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
                        and not (raw == drawn_by and drawn_read)
+                       and not (raw in takers and taker_read)
                        and raw not in min_sec_raws and raw not in status_raws and key not in SUBTYPE_HEADERS and raw != j2_name_raw)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom
@@ -3783,6 +3817,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             extra = (r.get(drawn_by) or '').strip()
             if extra and _assist_flag(extra, False) is None:  # « oui » / « non » ne désignent personne
                 clean['joueur2'] = extra
+        # P2-1171 : appliquée après la lecture du penalty, seulement sur un type penalty (même règle que la colonne listée)
+        taker_col = next((t for t in takers if (r.get(t) or '').strip()), None)
+        taker_value = ((r.get(taker_col) or '').strip() if taker_col and _vocab(clean['type'], TYPE_SYNONYMS) in PENALTY_SHOT_TYPES
+                       else '')
         passer_on_pass = passer_main and _vocab(clean['type'], TYPE_SYNONYMS) == 'passe'
         if passer_on_pass and clean['joueur2']:
             _passer_on_pass(clean, mains)
@@ -4139,6 +4177,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-290 : sans issue, le tir de penalty codé au MÊME instant dans les fichiers importés peut trancher
             # (voir ``_resolve_bare_penalties``) ; sinon la ligne reste rejetée avec ce motif.
             clean['_penalty_nu'] = not clean['issue'] and not clean['joueur2']
+        if (taker_value and clean['type'] == 'tir' and clean['situation'] == 'penalty' and not clean.get('_erreur')
+                and _assist_flag(taker_value, False) is None and not _PLACEHOLDER.fullmatch(taker_value)):
+            _penalty_taker(clean, taker_value, taker_col)
         technique = next((row[k] for k in TECHNIQUE_COLUMNS if row.get(k)), '')[:40]
         if clean['type'] == 'tir' and technique and _norm_name(technique) not in _norm_name(clean['note']):
             clean['note'] = (technique + (' — ' + clean['note'] if clean['note'] else ''))[:200]

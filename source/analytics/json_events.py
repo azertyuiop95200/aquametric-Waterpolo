@@ -164,7 +164,9 @@ def _player_second_level(key, pairs, item):
         # P1-1162 : issue rangée un niveau plus bas avec son nom (StatsBomb : « shot: {outcome: {id: 97, name: Goal}} ») :
         # avant, « shot outcome [objet] » non lu et le tir REJETÉ « issue manquante ». Lue seulement par sa clé de nom.
         named_issue = role == 'issue' and named is not None and _scalar(val[named])
-        if role not in _PLAYER_ROLES and _canon_header(target_name) != 'receiver_number' and not named_issue:
+        from analytics.app_bridge import TAKER_HEADERS
+        taker = _canon_header(target_name) in TAKER_HEADERS  # P2-1171 : « penalty: {taker: {number: 8}} »
+        if role not in _PLAYER_ROLES and _canon_header(target_name) != 'receiver_number' and not named_issue and not taker:
             out.append((name, val))
             continue
         flat = [(target_name if k == named else f'{target_name} {k}'.strip(), v) for k, v in val.items()]
