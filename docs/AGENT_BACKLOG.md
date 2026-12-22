@@ -172,7 +172,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réunies ligne à ligne (les lignes du 2e quart « ignorées, valeurs différentes » en erreurs) + « période(s) non lue(s), déclarer la période » alors que les
   périodes étaient lues et gardées (P1-1090). Maintenant (aucune feuille enregistrée) : feuille du 1er quart affichée, aucune erreur, note « gardées pour P1, P2 ;
   manque(nt) P3, P4 » ; Q3 + Q4 ajoutés ensuite = somme exacte. `tests/test_some_period_sheets_together_p2_1105.py` (échoue sur main d'avant).
-- [ ] **P2-1110 EN COURS 2026-12-22 09:45 UTC (passage 454)** Tableaux d'équipes Q1–Q3 importés avec des actions : message « déclarer la période » alors qu'elle est lue ; sonde feuilles d'une période + actions dans un ordre au hasard.
+- [x] **P2-1110 TABLEAUX D'ÉQUIPES DE QUELQUES QUARTS : « DÉCLARER LA PÉRIODE » ALORS QU'ELLE EST LUE** (passage 454, entrée 2) « Q1.csv » + « Q2.csv » + « Q3.csv »
+  (tableaux d'équipes aux scores différents), avec ou sans actions : refus / note « scores différents … déclarer la période de chaque fichier », alors que la
+  période de chaque fichier était lue dans son nom et que la déclarer ne suffisait pas (P4 manquante). Refus inchangé (P2-1106, décision humaine), mais la raison
+  dit maintenant « Périodes lues dans les noms des fichiers : P1, P2, P3 ; manque(nt) : P4 » et comment compléter (`_lone_periods_hint`, 3 endroits : sans
+  actions, à côté des actions, somme = score codé). `tests/test_some_team_period_tables_said_p2_1110.py` (2 sur 3 échouent sur main d'avant).
+  Sonde gardée hors dépôt : 110 matchs, actions + feuilles par joueuse Q1–Q4 importées en groupes au hasard (1er groupe = création du match, suivants
+  « Ajouter ») : feuille, codage et bandeau identiques à l'import ensemble (0 écart). (Joueuse absente d'un quart = colonnes non additionnées : voulu, P2-519.)
+- [x] **P2-1111 FEUILLE(S) D'UNE PÉRIODE « AJOUTÉE(S) » À UNE FEUILLE DU MATCH ENTIER : MÉLANGÉES, MESSAGE FAUX** (passage 454, entrée 2 ; trouvé par la sonde
+  P2-1110) Match créé avec une feuille par joueuse du match entier, puis « Ajouter » « Q2.csv » (ou Q1 + Q2 + Q3, ou « MT1.csv ») : réunies ligne à ligne
+  (valeurs du quart « ignorées » en erreurs ; une joueuse absente de la feuille du match ajoutée avec les totaux d'UN quart comme ceux du match) et message
+  « période(s) non lue(s), déclarer la période » ou « ajouter les autres une par une : elles seront additionnées » (faux : aucune période gardée). Maintenant :
+  rien n'est mélangé, la feuille enregistrée reste inchangée, point à vérifier « période(s) … lue(s) dans leur nom ; Non ajoutée(s) : une feuille du match
+  ENTIER est déjà enregistrée… importer ensemble toutes les feuilles en « Remplacer » ». `tests/test_period_sheets_added_to_full_sheet_p2_1111.py`.
 - [~] **P2-1106 (NON FAIT, voulu)** Tableaux d'équipes de QUELQUES quarts importés ensemble (« Q1.csv » + « Q2.csv », sans Q3 / Q4) : refusés « P4 manquante » /
   « déclarer la période » (sans actions) ou non enregistrés (avec actions). Les garder comme un par un (P1-1091) a été essayé et marche, mais contredit 4 tests
   voulus (`test_match_in_several_sheets_p0_944::test_sheets_of_quarters_named_by_their_file`, `test_team_sheet_periods_p2_513`, `test_team_sheet_merge_p2_511`,

@@ -1654,6 +1654,23 @@ def _period_list(kind: str, periods) -> str:
     return ", ".join((f"MT{p}" if kind == "MT" else f"P{p}") for p in sorted(periods))
 
 
+def _lone_periods_hint(names, aliases=None) -> str:
+    """P2-1110 : tableaux d'équipes de QUELQUES périodes, chacune lue dans le nom de son fichier (« Q1.csv » + « Q2.csv » + « Q3.csv »), refusés
+    « scores différents … déclarer la période de chaque fichier » : la période était pourtant lue, et la déclarer ne suffisait pas (« P4
+    manquante »). Phrase ajoutée au refus : périodes lues, périodes manquantes, comment compléter. Vide si les noms ne le permettent pas."""
+    keys = {n: _lone_period_key(n, aliases) for n in names}
+    if len(keys) < 2 or not all(keys.values()) or len({k[0] for k in keys.values()}) != 1 or len(set(keys.values())) != len(keys):
+        return ""
+    kind = next(iter(keys.values()))[0]
+    got = {k[1] for k in keys.values()}
+    missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
+    if not missing:
+        return ""
+    return (f" Périodes lues dans les noms des fichiers : {_period_list(kind, got)} ; manque(nt) : {_period_list(kind, missing)} — "
+            "rien n'est additionné tant qu'il en manque : importer aussi les tableaux manquants, ou importer un seul tableau puis "
+            "ajouter les autres un par un (« Ajouter ») : additionnés quand toutes les périodes sont là.")
+
+
 def _box_period_note(db: Session, match: Match) -> str:
     """P1-1090 : la feuille par joueuse enregistrée est celle d'une partie du match seulement (périodes ajoutées une par une, incomplètes)."""
     pending = _box_period_sheets(db, match)
@@ -2329,6 +2346,21 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 f"{_period_list(kind, current)} ; manque(nt) : {_period_list(kind, missing)}. Rien n'est additionné tant qu'une période manque : "
                 f"la feuille enregistrée est « {current[shown][0][:30]} », lue comme les totaux du MATCH, jusqu'à ce que les feuilles manquantes "
                 "soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
+        elif existing and not pending and len(current) < len(need):
+            # P2-1111 : feuille(s) d'une période (« Q2.csv », ou « Q1.csv » + « Q2.csv » + « Q3.csv ») AJOUTÉE(S) à une feuille du match ENTIER déjà
+            # enregistrée : avant, réunies ligne à ligne avec elle (valeurs d'un quart « ignorées » en erreurs, joueuses absentes de la feuille
+            # du match ajoutées avec les totaux d'un seul quart) et « période(s) non lue(s), déclarer la période » alors qu'elles étaient lues.
+            # Rien n'est mélangé : la feuille enregistrée reste telle quelle, c'est dit.
+            missing = [p for p in need if p not in current]
+            box_pending_skip = {n for n, _ in box_files} | {"feuille déjà importée"}
+            box_pending_handled = True
+            box_files = [("feuille déjà importée", existing.csv_text)]
+            box_period_hints.append(
+                "Feuille(s) par joueuse " + ", ".join(f"« {nm[:30]} »" for _, (nm, _) in sorted(current.items())) + f" : période(s) "
+                f"{_period_list(kind, current)} lue(s) dans leur nom ; manque(nt) : {_period_list(kind, missing)}. Non ajoutée(s) : une feuille du "
+                "match ENTIER est déjà enregistrée, et des totaux de période ne s'additionnent pas à ceux du match (rien n'est mélangé, "
+                "la feuille enregistrée reste inchangée). Pour des totaux par période : importer ensemble toutes les feuilles "
+                "(Q1 à Q4, ou MT1 et MT2) en « Remplacer ».")
         elif not existing and len(current) < len(need):
             box_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current)) if len(current) == 1 else None}  # 1re feuille d'une période (« Remplacer », ou aucune feuille enregistrée)
     from analytics.app_bridge import period_hint_in_name
@@ -2452,7 +2484,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                           if n in sheet_periods])
                 if summed is None:
                     if not declared_periods:  # quarts lus dans les noms, incomplets : scores différents = refus habituel (période à déclarer)
-                        why = team_sheet_mod.merge(read)[1] or why
+                        why = (team_sheet_mod.merge(read)[1] or why) + _lone_periods_hint([n for n, _ in read], aliases)  # P2-1110
                     raise HTTPException(400, detail=why[:1500])
                 read = ([("tableaux par période", summed)]
                         + [(n, s) for n, s in read if n not in sheet_periods])
@@ -2687,6 +2719,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             side_sheet = read[0][1]
         elif read:
             side_sheet, side_sheet_why = team_sheet_mod.merge(read)
+            if side_sheet is None and side_sheet_why and not side_periods:
+                side_sheet_why += _lone_periods_hint([n for n, _ in side_sheets], aliases)  # P2-1110
     prior_forms = None
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
@@ -2724,7 +2758,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             side_sheet = None
             side_sheet_why = (f"{len(side_sheets)} tableaux au même score {team_sheet_mod.score(side_sheets[0][1])} "
                               f"dont la somme ({total['A']} – {total['B']}) est le score codé : tableaux par période ? "
-                              "Rien n'est additionné ni choisi : déclarer la période de chaque fichier puis réimporter.")
+                              "Rien n'est additionné ni choisi : déclarer la période de chaque fichier puis réimporter."
+                              + _lone_periods_hint([n for n, _ in side_sheets], aliases))  # P2-1110
     from analytics.app_bridge import rejected_shots
     shots_rejected = rejected_shots(errors, raw_rows)  # P1-716
     recode = []
