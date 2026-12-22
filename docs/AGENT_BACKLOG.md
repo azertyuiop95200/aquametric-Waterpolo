@@ -69,11 +69,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1165 TIR D'ISSUE « COMPLETE » COMPTÉ BUT** (passage 459, sonde des issues) « Shot, Complete » (mot de PASSE : colonne décalée ? tir cadré ?) était lu
+  « réussie » puis « but » (P2-240) = but inventé au score. Refusé avec l'issue écrite (`app_bridge`, avant `_qualified_shot_issue`) ; « Successful » /
+  « Réussi » sur un tir restent des buts ; « Complete » sur une passe reste réussie. `tests/test_shot_complete_not_goal_p1_1165.py` (7 tests).
 - [x] **P2-1164 PASSE « UNSUCCESSFUL » / « FAIL » / « OUT » / « BLOCKED » REJETÉE** (passage 459, sonde des issues) Passe ou relance d'issue « Unsuccessful »,
   « Fail », « Failure », « Not completed », « Out », « Out of bounds », « Blocked » : avant, rejetée « issue de passe : ratee ou reussie » (alors que
   « Inaccurate », « Failed » étaient lus). Ajoutés à `PASS_FAILED_WORDS` (passe ratée). Tirs inchangés (« Unsuccessful » / « Fail » sur un tir : toujours
-  refusés, issue précise demandée). `tests/test_pass_failed_words_p2_1164.py` (12 tests). Remarque non traitée : « Shot, Complete » est lu « but » (via
-  « réussie » ; décision ancienne, à revoir ?).
+  refusés, issue précise demandée). `tests/test_pass_failed_words_p2_1164.py` (12 tests). « Shot, Complete » : voir P1-1165.
 - [x] **P1-1163 GARDIENNE RANGÉE DANS L'OBJET « SAVE » D'UN TIR** (passage 459, sonde JSON) « event: Shot, result: Saved, save: {goalkeeper: 1} » (ou
   « {number, name} ») et colonnes « Save goalkeeper » / « Save goalie » / « Saving goalkeeper » : avant, non lues (arrêt sans gardienne). Synonymes de
   `gardienne`. `tests/test_save_goalkeeper_p1_1163.py` (6 tests). Sondes laissées volontairement : « penalty: {taker: 5} » (tireuse ou fautive selon

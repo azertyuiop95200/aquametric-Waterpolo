@@ -4027,6 +4027,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             clean['type'], clean['issue'] = goal_shot, 'but'
         if clean['type'] in ('tir', *SITUATION_SHOT_TYPES, *PENALTY_SHOT_TYPES, *FAILED_PENALTY_TYPES, *FAILED_SHOT_TYPES):
             # P2-240 (technique de tir exclue : « Lob » + « Réussi » reste refusé, décision P2-188)
+            if (clean['issue'] == 'reussie' and _norm_name(clean.get('_issue_brute') or '').rstrip('!. ').replace(' ', '_')
+                    in ('complete', 'completed', 'completee', 'complet')):
+                # P1-1165 : « Complete » est un mot de PASSE ; sur un tir (colonne décalée ? tir cadré ?) il était compté
+                # BUT (but inventé au score). Refusé avec l'issue écrite, jamais deviné.
+                clean['issue'] = 'complete'
             clean['issue'] = _qualified_shot_issue(clean['issue'])
             if clean['issue'] and clean['issue'] not in SHOT_ISSUES:  # P2-365
                 clean['issue'], clean['situation'] = _issue_with_situation(clean['issue'], clean['situation'])
