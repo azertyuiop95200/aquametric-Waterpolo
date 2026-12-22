@@ -94,12 +94,31 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Action » / « Événement ») : pas reconnus comme une feuille découpée, un quart sans contre-attaque devenait « situation non codée ». La forme compare maintenant les
   colonnes LUES, triées. Test dans `tests/test_team_quarter_files_p1_1070.py`. (« Temps » seul reste refusé : sens ambigu, P2-357, voulu.)
 
-- [~] **P2-1072** EN COURS 2026-12-22 06:50 UTC (passage 451) **« AJOUTER » UN QUART À UN CODAGE ENREGISTRÉ ≠ IMPORTER LES QUARTS ENSEMBLE** (passage 450, entrée 2) Quarts importés un par un (mode « Ajouter »)
-  : un quart sans contre-attaque ni supériorité écrite, ajouté après (ou avant) un quart qui en code, rend ses tirs « situation non codée » (dit dans les points à
-  vérifier) ; importés ensemble : « jeu placé » (P1-963). 7 matchs sur 14 tirés au hasard. NON CORRIGÉ, volontairement : le codage enregistré ne garde pas la forme
-  de ses fichiers d'origine, donc « codage existant » + « Q2.csv » ne se distingue pas de « fichier complet d'un autre staff » + « Q2.csv » (où « non codée », P1-345,
-  est juste). Essai fait puis retiré : il rendait « jeu placé » sur une supposition. PISTE : enregistrer avec le codage la forme (en-tête lu, équipe) de chaque feuille
-  d'un quart (colonne `_forme` ou table annexe), puis la réutiliser dans `_mark_uncoded_situations` (source `codage existant`).
+- [x] **P2-1072 « AJOUTER » UN QUART À UN CODAGE ENREGISTRÉ ≠ IMPORTER LES QUARTS ENSEMBLE** (passages 450–451, entrée 2) Quarts importés un par un (mode
+  « Ajouter ») : un quart sans contre-attaque ni supériorité écrite, ajouté après (ou avant) un quart qui en code, rendait ses tirs « situation non codée » ;
+  importés ensemble : « jeu placé » (P1-963). Corrigé par la piste du passage 450 : table nouvelle `MatchStatSheetForms` (create_all, révision du codage où
+  elle a été écrite ; caduque dès que le codage change ailleurs) avec `{forme (+ #équipe) : situations écrites ?, complete}`. `merge_csv_files(prior_forms=,
+  forms_out=)` → `_mark_uncoded_situations` : forme déjà codée = quart codé ; codage existant fait seulement de feuilles de formes désormais codées = ses tirs
+  rouverts (et un « non codée » posé par l'import précédent est retiré). Sans forme enregistrée, ou fichier complet d'un autre staff : P1-345 inchangé.
+  Sonde : 120 matchs × ordres au hasard (quarts, équipe × quart) + 80 en mi-temps : 0 écart. `tests/test_add_quarter_keeps_sheet_form_p2_1072.py` (route comprise).
+- [x] **P2-1080 JOUEUSE SEULEMENT « PROVOQUEUSE » SANS NOM DE L'EFFECTIF** (passage 451, entrée 2) Essai différentiel actions + feuille de totaux par joueuse
+  (17 colonnes, buts / tirs par situation, arrêts, buts encaissés…) + effectif importés ensemble vs actions seules : 200 matchs pour la comparaison
+  feuille / codage (aucun faux écart ; toute erreur injectée vue ou refusée par contrôle interne), 30 par la route (mêmes statistiques). Seul défaut : la
+  2e joueuse d'une exclusion / d'un penalty provoqués (équipe adverse) n'était pas nommée (`nom_joueur2` lu seulement pour tir / passe) ; corrigé dans
+  `merge_csv_files` + `events.compute` ; `box_score._coded_keys_by_name` : receveuse d'une passe = même équipe. `tests/test_actions_box_roster_together_p2_1080.py`.
+- [x] **P2-1081 NOMS PERDUS SELON L'ORDRE D'IMPORT** (passage 451, entrée 2) Effectif + feuille par joueuse ajoutés APRÈS les actions (« Ajouter »), ou
+  importés AVANT elles : statistiques sans aucun nom (noms gardés pour la feuille seule), alors qu'importés ensemble chaque joueuse est nommée.
+  Corrigé à la LECTURE (`_stats_source` → `_named_by_box` → `roster_sheet.name_coding_csv`) : le codage enregistré n'est pas modifié (une feuille seule ne
+  touche pas au codage : P3-524, essai de réécriture retiré) ; un nom écrit dans le codage prime. Les 3 ordres donnent le même CSV joueuses (12 matchs).
+- [x] **P1-1082 2E MI-TEMPS IMPORTÉE SEULE, QUARTS 1–2 : FONDUE DANS Q1 / Q2** (passage 451, entrée 2) « MT2.csv » dont les quarts recommencent à 1,
+  ajouté à un codage de la 1re mi-temps (ou importé avant elle) : ses actions tombaient dans les quarts 1 et 2 (buts par période faux ; au mieux un
+  « doublon à 5 s »). `bundle.join_halves` : une 2e mi-temps seule contenant le quart 1 (jamais possible) est renumérotée 3–4 comme dans une paire, dit ;
+  quart 2 seul = ambigu, laissé. `tests/test_lone_second_half_quarters_p1_1082.py`.
+- [x] **P1-1083 FEUILLE PAR JOUEUSE D'UNE SEULE PÉRIODE LUE COMME LE MATCH, SANS UN MOT** (passage 451, entrée 2) « Q1.csv » (ou « MT1.csv ») importé
+  seul : totaux d'un quart lus comme ceux du match ; Q2…Q4 ajoutés ensuite refusés « valeurs différentes » sans dire quoi faire. Rien n'est deviné ni
+  additionné (seul l'import des quatre ensemble additionne, P1-1001) : point à vérifier « lue comme les totaux du MATCH… importer ensemble toutes les
+  feuilles en « Remplacer » ». `tests/test_lone_period_player_sheet_said_p1_1083.py`. PISTE : garder la période de la feuille enregistrée pour additionner
+  les quarts ajoutés un par un (même idée que P2-1072).
 
 - [x] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** (passage 449, entrées 1/2) Générateur gardé en test
   (`tests/test_defense_sprint_overtime_differential_p1_1060.py`, 40 matchs × 5 formes ; 300 en sonde) : sprint à chaque période, interceptions (perte adverse codée
@@ -1233,3 +1252,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P2-1072 (garder la forme des feuilles avec le codage) ; essai différentiel des fichiers de stats + feuille de
   totaux par joueuse / par équipe importés ensemble (box score + actions), et de l'effectif (noms) importé à côté.
+
+### 2026-12-22 ~06:40–07:30 UTC (passage 451)
+- Audit : CI de main verte (7fabd76). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorités du passage 450 — P2-1072 (forme des feuilles gardée avec le codage), puis essai différentiel actions + feuille de totaux par joueuse +
+  effectif, et « Ajouter » fichier par fichier (quarts, mi-temps, équipe × mi-temps, feuilles par joueuse d'un quart, ordre d'import des noms).
+- **P2-1072** (corrigé), **P2-1080** (nom de la provoqueuse), **P2-1081** (noms selon l'ordre d'import), **P1-1082** (2e mi-temps seule fondue dans Q1/Q2),
+  **P1-1083** (feuille d'un quart lue comme le match sans un mot).
+- Sans défaut : comparaison feuille / codage (200 matchs, 17 colonnes), quarts / mi-temps ajoutés un par un après correction (200 matchs, tous ordres).
+- LEÇON (confirmée) : le premier « défaut » des noms venait du GÉNÉRATEUR (« Joueuse A8 » : un chiffre n'est pas un nom) ; et une réécriture du codage par
+  une feuille seule cassait P3-524 → corriger à la lecture plutôt qu'en réécrivant des données enregistrées.
+- Tests : 4 fichiers ajoutés, aucun test existant modifié. Suite complète locale (P2-1072) : 6 509 passés, 24 ignorés (échecs d'environnement connus
+  désélectionnés) ; ciblés de chaque item verts (1 000 à 2 000 tests). CI GitHub VERTE sur `agent/p2-1072` (469cc14), `agent/p2-1080` (2565422), `agent/p1-1082` (5e7cf66, contient P2-1081) et `agent/p1-1083` (c7eea6e), chacune poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; piste P1-1083 (période des feuilles par joueuse gardée pour additionner les quarts ajoutés un par un) ;
+  même essai « Ajouter » pour les tableaux de totaux PAR ÉQUIPE par période (P2-798) ; interceptions sans perte adverse codée (définition à trancher).
