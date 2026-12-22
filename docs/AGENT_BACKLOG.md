@@ -69,6 +69,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P1-1130 JSON « players: [{role: shooter, number: 5}, {role: assist, number: 4}] » NON LU** EN COURS 2026-12-22 11:50 UTC (passage 456, entrées 1/2)
+  Liste d'objets joueuse étiquetés par rôle : but sans tireuse, passe décisive perdue (colonne « players [2 objets] » non lue).
+
 - [x] **P1-1121 BONNET ÉCRIT « <RÔLE> NUMBER » NON LU (« SHOOTER: {NUMBER: 5} »)** (passage 455, entrées 1/2) JSON « shooter: {number: 5} » (colonne
   « shooter number »), CSV « Shooter number », « Scorer # », « Shooter cap », « Buteuse bonnet », « Player2 number », « Goalie jersey » : non lus = buts
   sans tireuse, passes décisives perdues (seules « player number », « assist number » et « … numero » étaient lues). `_canon_header` : suffixe de bonnet
