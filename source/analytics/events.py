@@ -1320,6 +1320,14 @@ def after_timeouts(events):
         if nxt is not None and any(p['type'] == 'possession' and p['equipe'] != to['equipe'] and p['periode'] == to['periode']
                                    and to['t'] < p['t'] < nxt['t'] for p in events):
             nxt = None
+        # P1-1051 : même règle sans possessions codées (codage le plus courant) : perte de l'équipe, interception ou tir
+        # ADVERSE entre le temps mort et ce tir = ballon perdu entre-temps. Avant, « temps mort suivi d'un tir » comptait le
+        # tir d'une attaque suivante (temps mort, perte, tir adverse, puis tir 30 s plus tard).
+        if nxt is not None and any(p['periode'] == to['periode'] and to['t'] < p['t'] < nxt['t']
+                                   and ((p['type'] == 'perte' and p['equipe'] == to['equipe'])
+                                        or (p['type'] in ('tir', 'interception') and p['equipe'] != to['equipe']))
+                                   for p in events):
+            nxt = None
         if nxt is not None:
             rec['suivis_tir'] += 1
             rec['suivis_but'] += nxt['issue'] == 'but'
