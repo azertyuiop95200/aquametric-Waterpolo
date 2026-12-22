@@ -729,7 +729,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   **P2-1178** (séance écrite dans la colonne situation / période « T.A.B. »), **P2-1179** (tableur par période dans le menu Exporter),
   **P2-1180** (rapport du dossier : « Prol. 1 », « Tirs au but » au lieu de « P5 », « PTAB 00:00 »).
 - Tests : 5 fichiers ajoutés (~33 tests), aucun test existant modifié. Ciblés (séance / export / chronologie / imports, ~3 300) verts localement.
-  CI GitHub : voir la ligne de fin de passage ci-dessous.
+  CI GitHub VERTE sur `agent/p1-1176` (6d95f49 : P1-1176 + P2-1177) et sur `agent/p2-1180` (0e10461 : P2-1178 → P2-1180), poussées sur main par
+  avance rapide (CI ~20 min par exécution : empiler les items et annuler les exécutions intermédiaires).
 - Sondes sans défaut : périodes « OT1 », « Prol. 2 », « 1st OT », « Q5 », « Extra time 1 »… lues ; « Sudden death » / « Golden goal » / « EX1 »
   refusés (ambigus) ; prolongations dans le rapport (périodes, meilleure période, temps morts, supériorité) cohérentes avec les tableurs.
 - Backlog archivé (221 Ko → 93 Ko) : 123 items terminés avant le passage 452 et 29 journaux (424–452) déplacés dans l'archive.
