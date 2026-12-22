@@ -69,6 +69,26 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1201 RAPPORT EXPORTÉ (HTML / .ZIP) D'UN MATCH À TABLEAU D'ÉQUIPES : TABLEAU ABSENT, « AUCUN SCORE FINAL NE PEUT ÊTRE DÉDUIT »** (passage 465)
+  Section `id="teamSheetReport"` (score, score par période, indicateurs « – » = absent, à vérifier, non lus) ; « Score final 11 – 9 : celui du tableau
+  de totaux par équipe importé » (après la feuille par joueuse et le codage complet). `analysis_result_clean_v2._team_sheet_report`,
+  `analysis_report_portable.html`. `tests/test_portable_report_team_sheet_p2_1201.py` (2 tests).
+- [x] **P2-1200 « DYNAMIQUE PAR PÉRIODE » D'UN MATCH À TABLEAU D'ÉQUIPES SEUL** (passage 465) Seulement « Aucune action codée » alors que le tableau
+  donne le score par période : `id="periodesTableau"` « Score par période (Caen – Sète) : P1 3 – 2 · … (tableau d'équipes importé, tel qu'importé) ».
+  `match_stats_routes` (après `generate_report`). Test dans `tests/test_team_sheet_comparatif_p2_1199.py`.
+- [x] **P2-1199 MATCH À TABLEAU D'ÉQUIPES SEUL : « COMPARATIF DES ÉQUIPES » TOUT EN « – » ET « PAS ASSEZ DE DONNÉES CODÉES »** (passage 465)
+  Comparatif du tableau inséré en tête de la section (`id="cmpComparatifTableau"`, comme la feuille par joueuse P2-261 ; section de fin inchangée) ;
+  points clés : réussite au tir (tirs donnés et ≥ buts) et % d'arrêts = arrêts / (arrêts + buts adverses). Jamais avec un codage.
+  `match_stats_routes._box_only_comparison`, `analytics/team_sheet.key_points`. `tests/test_team_sheet_comparatif_p2_1199.py` (4 tests).
+- [x] **P2-1198 TABLEAU D'ÉQUIPES : LIGNE / COLONNE NON RECONNUE PERDUE EN SILENCE** (passage 465) « Supériorités ; 7 ; 5 », « Possessions »,
+  « Temps morts »… disparaissaient (le rapport disait ensuite « indicateur absent du tableau »). Maintenant dans `non_lus` : « « Supériorités » (7 / 5) :
+  indicateur non reconnu, ignoré » / « colonne « Possessions » : … » (score, total, périodes, lignes vides non signalés) ; affiché dans la section
+  « Tableau d'équipes importé » et le README de 07_statistiques. `analytics/team_sheet.read_team_sheet`. `tests/test_team_sheet_unknown_rows_p2_1198.py` (3 tests).
+  Piste : lire « Supériorités » (occasions) comme `tirs_sup` ? NON (occasions ≠ tirs en supériorité) — laisser non lu.
+- [x] **P3-1197 HISTORIQUE / « MON ÉQUIPE » : SCORE D'UN CODAGE D'UNE SEULE ÉQUIPE NON MARQUÉ** (passage 465) « Lille : aucune action codée, score non
+  mesuré » comme « Vos matchs » (P3-81). `analysis_history.html`, `my_team.html`. Test P3-81 étendu à `/analysis-history` et `/my-team`.
+- [x] **P3-1196 HISTORIQUE / « MON ÉQUIPE » : MATCH À TABLEAU D'ÉQUIPES SEUL SANS MENTION NI LIEN STATISTIQUES** (passage 465) « tableau d'équipes »
+  (+ bouton Statistiques dans l'historique). `extensions.analysis_history_page`, `main.my_team_page`. `tests/test_team_sheet_lists_p3_1196.py`.
 - [x] **P3-1195 « VOS MATCHS » : VIDÉO EN PLUSIEURS PARTIES NON SIGNALÉE** (passage 464) Colonne Vidéo « YouTube (3 liens) » / « Fichier importé
   (2 fichiers) » ; une seule partie : inchangé. `main._video_part_counts`, `matches.html`. `tests/test_matches_list_video_parts_p3_1195.py`.
 - [x] **P3-1194 EN-TÊTE DU RAPPORT STATISTIQUE : DATE « 2026-11-14 »** (passage 464) Les autres pages écrivent « 14/11/2026 » : `analytics/report._date_fr`
@@ -831,3 +851,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; relire dans Chromium la page d'analyse d'un match YouTube en plusieurs
   liens après capture de la partie 1 (durée relevée → partie 2 calée) ; « Mon équipe » / tableau de bord : nombre de parties vidéo comme « Vos matchs » ?
 
+
+### 2026-12-22 ~20:40–21:25 UTC (passage 465)
+- Audit : CI de main verte (6d95f49 ; 74141b7 [skip ci]). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+  « Verify live Render » rouge sur main : connu (P1-530).
+- Angle : match créé depuis un seul TABLEAU DE TOTAUX PAR ÉQUIPE (entrée 1, fichier de stats), relu de bout en bout (statistiques, analyse, page du
+  match, rapport exporté, listes) ; puis listes secondaires (historique, « Mon équipe ») contre « Vos matchs ».
+- **P3-1196** (historique / « Mon équipe » : « tableau d'équipes »), **P3-1197** (idem : score d'une seule équipe codée marqué), **P2-1198** (ligne /
+  colonne non reconnue du tableau d'équipes dite « indicateur non reconnu, ignoré », aussi dans le README du .zip), **P2-1199** (comparatif + points
+  clés tirés du tableau seul), **P2-1200** (score par période dans « Dynamique par période »), **P2-1201** (rapport exporté : tableau d'équipes et
+  score final).
+- Tests : 4 fichiers ajoutés (12 tests) ; `test_silent_team_mark_p3_81` étendu à 2 pages (plus strict). Suite complète locale : 6 902 passés,
+  24 ignorés (rapidocr désélectionnés, environnementaux). CI GitHub VERTE sur `agent/p2-1199` puis `agent/p2-1201` (tous les items), poussé sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; tableau d'équipes seul : « Couverture des 12 familles » dit « Buts et
+  score : non mesuré » alors que le score est importé (préciser « score importé, chronologie non mesurée » ?) ; tableaux par période (`team_periods.read`) :
+  lignes / colonnes non reconnues perdues en silence comme avant P2-1198 ? ; relire la page d'analyse d'un match YouTube en plusieurs liens après capture
+  de la partie 1.
