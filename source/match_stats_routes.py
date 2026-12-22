@@ -2315,6 +2315,20 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     + _period_list(kind, current) + f" ; reçue(s) : {_period_list(kind, combined)}, manque(nt) : {_period_list(kind, missing)}. "
                     f"Rien n'est additionné tant qu'une période manque : la feuille enregistrée reste « {first[:30]} », lue comme les totaux du MATCH, "
                     "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
+        elif not existing and 1 < len(current) < len(need):
+            # P2-1105 : plusieurs périodes importées ensemble, mais pas toutes (« Q1.csv » + « Q2.csv ») : avant, réunies ligne à ligne (valeurs
+            # du 2e quart « ignorées » en erreurs) avec « période(s) non lue(s), déclarer la période » alors qu'elles étaient lues et gardées.
+            # Rien n'est additionné tant qu'une période manque (comme une par une) : la feuille de la 1re période est affichée, c'est dit.
+            shown = min(current)
+            box_pending_new = {"kind": kind, "sheets": current, "shown": shown}
+            missing = [p for p in need if p not in current]
+            box_pending_skip = {n for n, _ in box_files}
+            box_files = [(n, t) for n, t in box_files if lone_keys[n][1] == shown]
+            box_period_hints.append(
+                "Feuilles par joueuse " + ", ".join(f"« {nm[:30]} »" for _, (nm, _) in sorted(current.items())) + f" gardées pour "
+                f"{_period_list(kind, current)} ; manque(nt) : {_period_list(kind, missing)}. Rien n'est additionné tant qu'une période manque : "
+                f"la feuille enregistrée est « {current[shown][0][:30]} », lue comme les totaux du MATCH, jusqu'à ce que les feuilles manquantes "
+                "soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
         elif not existing and len(current) < len(need):
             box_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current)) if len(current) == 1 else None}  # 1re feuille d'une période (« Remplacer », ou aucune feuille enregistrée)
     from analytics.app_bridge import period_hint_in_name
