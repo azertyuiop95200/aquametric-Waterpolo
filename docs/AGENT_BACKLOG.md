@@ -825,7 +825,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - **P2-1190** (rapport exporté d'une vidéo importée : plus de « Le lien seul »), **P2-1191** (résumé « Analyse vidéo automatique » d'une vidéo
   importée), **P2-1192** (rapport exporté : toutes les parties YouTube), **P2-1193** (.zip : `youtube_parts.csv`), **P3-1194** (date française dans
   l'en-tête du rapport statistique), **P3-1195** (« Vos matchs » : nombre de liens / fichiers vidéo).
-- Tests : 6 fichiers ajoutés (10 tests), aucun test existant modifié. Suite complète locale + CI GitHub sur `agent/p3-1195` : voir ci-dessous.
+- Tests : 6 fichiers ajoutés (10 tests), aucun test existant modifié. Suite complète locale : 6 887 passés (rapidocr désélectionnés, environnementaux).
+  CI GitHub VERTE sur `agent/p3-1195` (tous les items), poussé sur main par avance rapide.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; relire dans Chromium la page d'analyse d'un match YouTube en plusieurs
   liens après capture de la partie 1 (durée relevée → partie 2 calée) ; « Mon équipe » / tableau de bord : nombre de parties vidéo comme « Vos matchs » ?
