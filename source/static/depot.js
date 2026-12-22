@@ -57,7 +57,19 @@
   /* ---------------- feuille de match ---------------- */
   function showSheet(j, target) {
     const box = $('feuille-resume');
-    if (!j.ok) { box.innerHTML = '<div class="err">' + esc(j.erreur) + '</div>'; return; }
+    if (!j.ok) {
+      box.innerHTML = '<div class="err">' + esc(j.erreur) + '</div>';
+      const u = ($('lien-feuille') || {}).value || '';
+      if (/refuse la lecture automatique/.test(j.erreur || '') && /^https?:\/\//.test(u)) {
+        box.innerHTML = '<div class="err"><b>Ce site bloque la lecture automatique.</b> Le plus simple :<br>' +
+          '1. <a href="' + esc(u) + '" target="_blank" rel="noopener">Ouvrir la page</a> dans votre navigateur (attendez qu\'elle soit chargée) ;<br>' +
+          '2. Ctrl+A puis Ctrl+C pour copier toute la page ;<br>' +
+          '3. collez-la dans le cadre ci-dessous (Ctrl+V) : elle est lue aussitôt.<br>' +
+          '<span class="small-note">Ou : Ctrl+P → « Enregistrer au format PDF », et déposez le PDF.</span></div>';
+        const t = $('texte-feuille'); if (t) { const d = t.closest('details'); if (d) d.open = true; t.focus(); }
+      }
+      return;
+    }
     const r = j.resume, types = Object.entries(r.par_type).map(([k, v]) => v + ' ' + k).join(', ') || 'aucune action datée';
     box.innerHTML = '<div class="okbox"><b>Feuille comprise :</b> ' + esc(r.equipes[0]) + ' ' + (r.score && r.score.A != null ? r.score.A + ' – ' + r.score.B : '–') + ' ' + esc(r.equipes[1]) +
       '<br>' + r.actions + ' action(s) datée(s) : ' + esc(types) + (r.periodes.length ? ' · périodes ' + r.periodes.join(', ') : '') +
@@ -130,9 +142,10 @@
       dropZone($('zone-feuille'), (fs) => sheetFile(fs[0], target));
       if ($('choix-feuille')) $('choix-feuille').onchange = (e) => e.target.files[0] && sheetFile(e.target.files[0], target);
       if ($('lire-lien-feuille')) $('lire-lien-feuille').onclick = () => {
-        const u = $('lien-feuille').value.trim(), t = ($('texte-feuille') || {}).value || '';
-        sendSheet(u ? { lien: u } : { contenu: t, type: '' }, target);
+        const u = $('lien-feuille').value.trim(), t = (($('texte-feuille') || {}).value || '').trim();
+        sendSheet(t ? { contenu: t, type: '' } : { lien: u }, target);   // texte collé prioritaire sur le lien
       };
+      if ($('texte-feuille')) $('texte-feuille').addEventListener('paste', () => setTimeout(() => sendSheet({ contenu: $('texte-feuille').value, type: '' }, target), 50));
       if ($('liens-videos')) { $('liens-videos').addEventListener('input', renderLinks); renderLinks(); }
       ['nom-match', 'equipe-a', 'equipe-b'].forEach((id) => $(id) && $(id).addEventListener('input', renderLinks));
     },
