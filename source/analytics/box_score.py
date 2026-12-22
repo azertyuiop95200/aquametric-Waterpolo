@@ -2111,8 +2111,8 @@ def _coded_keys_by_name(events, coded):
         for field, name_field, team in (('joueur', 'nom', T), ('joueur2', 'nom_joueur2', other.get(T)),
                                         ('gardienne', 'nom_gardienne', other.get(T))):
             player, name = e.get(field), (e.get(name_field) or '').strip()
-            if field == 'joueur2' and e.get('type') == 'tir':
-                team = T  # passeuse : même équipe que la tireuse
+            if field == 'joueur2' and e.get('type') in ('tir', 'passe'):
+                team = T  # passeuse : même équipe que la tireuse ; receveuse d'une passe aussi (P2-1080)
             if player and name and _is_cap(player) and (team, player) in coded:
                 out.setdefault((team, person_key(name)), set()).add((team, player))
     return out

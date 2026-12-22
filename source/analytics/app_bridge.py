@@ -4849,9 +4849,12 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         keeper_team = {'A': 'B', 'B': 'A'}.get(team)
         row['nom_gardienne'] = (roster.get((keeper_team, row.get('gardienne', '')), '')
                                 if row.get('gardienne') and keeper_team else '')
-        # P2-237 : passeuse d'un tir / receveuse d'une passe (même équipe)
-        row['nom_joueur2'] = (roster.get((team, row.get('joueur2', '')), '')
-                              if row.get('joueur2') and row.get('type') in ('tir', 'passe') else '')
+        # P2-237 : passeuse d'un tir / receveuse d'une passe (même équipe) ; P2-1080 : auteure d'une exclusion / d'un penalty provoqués (équipe
+        # adverse). Avant, une joueuse seulement « provoqueuse » restait sans le nom de l'effectif importé à côté.
+        mate_team = (team if row.get('type') in ('tir', 'passe')
+                     else keeper_team if row.get('type') in ('exclusion', 'penalty_concede') else None)
+        row['nom_joueur2'] = (roster.get((mate_team, row.get('joueur2', '')), '')
+                              if row.get('joueur2') and mate_team else '')
     text = rows_to_csv(kept)
     parsed, _ = load_events(text, period_s=period_s or PERIOD_S, overtime_s=overtime_s)
     return text, parsed, errors, dup[0]

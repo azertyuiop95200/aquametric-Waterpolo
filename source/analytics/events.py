@@ -904,6 +904,9 @@ def compute(events, pool=None, team_names=None, rules=None):
         # P2-237 : passeuse décisive d'un tir / receveuse d'une passe = même équipe.
         if e.get('nom_joueur2') and e.get('joueur2') and e['type'] in ('tir', 'passe') and e['equipe'] in ('A', 'B'):
             S['noms_joueuses'].setdefault((e['equipe'], e['joueur2']), e['nom_joueur2'])
+        # P2-1080 : auteure d'une exclusion / d'un penalty provoqués = joueuse de l'équipe adverse de la fautive.
+        if e.get('nom_joueur2') and e.get('joueur2') and e['type'] in ('exclusion', 'penalty_concede') and e['equipe'] in ('A', 'B'):
+            S['noms_joueuses'].setdefault(('B' if e['equipe'] == 'A' else 'A', e['joueur2']), e['nom_joueur2'])
     S['temps_de_jeu_lacune'] = lineup_gaps
 
     # Chronologie du score et séries
