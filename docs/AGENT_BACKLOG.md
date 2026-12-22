@@ -94,7 +94,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Action » / « Événement ») : pas reconnus comme une feuille découpée, un quart sans contre-attaque devenait « situation non codée ». La forme compare maintenant les
   colonnes LUES, triées. Test dans `tests/test_team_quarter_files_p1_1070.py`. (« Temps » seul reste refusé : sens ambigu, P2-357, voulu.)
 
-- [~] **P2-1072 « AJOUTER » UN QUART À UN CODAGE ENREGISTRÉ ≠ IMPORTER LES QUARTS ENSEMBLE** (passage 450, entrée 2) Quarts importés un par un (mode « Ajouter »)
+- [~] **P2-1072** EN COURS 2026-12-22 06:50 UTC (passage 451) **« AJOUTER » UN QUART À UN CODAGE ENREGISTRÉ ≠ IMPORTER LES QUARTS ENSEMBLE** (passage 450, entrée 2) Quarts importés un par un (mode « Ajouter »)
   : un quart sans contre-attaque ni supériorité écrite, ajouté après (ou avant) un quart qui en code, rend ses tirs « situation non codée » (dit dans les points à
   vérifier) ; importés ensemble : « jeu placé » (P1-963). 7 matchs sur 14 tirés au hasard. NON CORRIGÉ, volontairement : le codage enregistré ne garde pas la forme
   de ses fichiers d'origine, donc « codage existant » + « Q2.csv » ne se distingue pas de « fichier complet d'un autre staff » + « Q2.csv » (où « non codée », P1-345,
