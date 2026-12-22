@@ -157,6 +157,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ajouté à un codage : « buts de la feuille 5 – 3, codés 9 – 7 : écart » (faux). `app_bridge.team_sheet_conflicts` accepte maintenant une période OU un tuple
   de quarts (MT1 = P1–P2, MT2 = P3–P4 ; message « MT1 (P1–P2) ») ; « MT2.csv » ajouté ensuite additionné comme sans actions. Une vraie erreur reste dite.
   `tests/test_team_half_sheets_with_actions_p1_1102.py` (2 tests, échouent sur main d'avant).
+- [x] **P1-1103 FEUILLE D'UNE PARTIE DU MATCH : MAUVAIS NOM DANS LA NOTE ET COMPARÉE À TOUT LE CODAGE** (passage 453, entrée 2) (a) Périodes ajoutées une par une
+  dans le désordre (« Q3.csv » puis « Q1.csv ») : la note disait « totaux affichés : ceux de Q1.csv » (plus petite période) alors que la feuille enregistrée est la
+  1re importée (Q3) ; même erreur pour les tableaux d'équipes (P1-1091 / P1-1101). La période affichée est maintenant gardée (`"shown"` dans
+  `MatchBoxPeriodSheets` / `MatchTeamPeriodSheets`, `_shown_period`, ancien état : plus petite période comme avant). (b) Feuille par joueuse d'un quart à côté d'un
+  codage : comparée à TOUT le match (« 1 but sur la feuille, 2 dans le codage ») + « la feuille couvre le match entier », contraire à la note : comparée maintenant aux
+  seules actions codées de sa période (mi-temps : ses deux quarts), dit sous la note. `tests/test_partial_period_sheet_shown_and_compared_p1_1103.py` (3 tests,
+  échouent sur main d'avant). 1 392 tests feuilles / tableaux / périodes verts.
 - [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
   de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
   Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :

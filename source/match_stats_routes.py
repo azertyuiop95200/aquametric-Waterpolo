@@ -1614,7 +1614,8 @@ def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
             return None
         data = json.loads(row.sheets_json or "{}")
         sheets = {int(k): (str(v[0]), str(v[1])) for k, v in (data.get("sheets") or {}).items()}
-        return {"kind": data.get("kind"), "sheets": sheets} if data.get("kind") in ("Q", "MT") and sheets else None
+        return ({"kind": data.get("kind"), "sheets": sheets, "shown": data.get("shown")}
+                if data.get("kind") in ("Q", "MT") and sheets else None)
     except Exception:
         return None
 
@@ -1629,7 +1630,22 @@ def _save_box_period_sheets(db: Session, match: Match, user: User, pending: dict
         row = MatchBoxPeriodSheets(match_id=match.id, owner_id=user.id)
         db.add(row)
     row.box_hash = _box_hash(box_text)
-    row.sheets_json = json.dumps({"kind": pending["kind"], "sheets": {str(k): list(v) for k, v in pending["sheets"].items()}})
+    row.sheets_json = json.dumps({"kind": pending["kind"], "sheets": {str(k): list(v) for k, v in pending["sheets"].items()},
+                                  "shown": pending.get("shown")})
+
+
+def _int_or_none(value):
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _shown_period(pending: dict) -> int:
+    """P1-1103 : période de la feuille (ou du tableau) ENREGISTRÉE, celle qui est affichée tant qu'une période manque : la 1re importée,
+    pas la plus petite (avant : « Q3.csv » importée d'abord puis « Q1.csv » ajoutée = « totaux affichés : ceux de Q1.csv », faux)."""
+    shown = pending.get("shown")
+    return int(shown) if isinstance(shown, int) and shown in pending["sheets"] else min(pending["sheets"])
 
 
 def _period_list(kind: str, periods) -> str:
@@ -1645,7 +1661,7 @@ def _box_period_note(db: Session, match: Match) -> str:
     missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
     if not missing:
         return ""
-    first = pending["sheets"][min(got)][0]
+    first = pending["sheets"][_shown_period(pending)][0]
     return (f" Attention : feuille par joueuse d'une partie du match seulement — reçue(s) : {_period_list(kind, got)} ; "
             f"manque(nt) : {_period_list(kind, missing)}. Les totaux affichés sont ceux de « {first[:40]} », lus comme ceux du match, "
             "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») : elles seront alors additionnées.")
@@ -1728,7 +1744,7 @@ def _team_period_sheets(db: Session, match: Match) -> dict | None:
         data = json.loads(row.sheets_json or "{}")
         sheets = {int(k): (str(v[0]), team_sheet_mod.from_json(v[1]), str(v[2])) for k, v in (data.get("sheets") or {}).items()}
         ok = data.get("kind") in ("Q", "MT") and sheets and all(sh is not None for _, sh, _ in sheets.values())
-        return {"kind": data["kind"], "sheets": sheets} if ok else None
+        return {"kind": data["kind"], "sheets": sheets, "shown": data.get("shown")} if ok else None
     except Exception:
         return None
 
@@ -1745,7 +1761,8 @@ def _save_team_period_sheets(db: Session, match: Match, user: User, pending: dic
     saved = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
     row.sheet_hash = _box_hash(saved.sheet_json if saved else "")
     row.sheets_json = json.dumps({"kind": pending["kind"], "sheets": {str(p): [n, team_sheet_mod.to_json(sh), raw]
-                                                                     for p, (n, sh, raw) in pending["sheets"].items()}})
+                                                                     for p, (n, sh, raw) in pending["sheets"].items()},
+                                  "shown": pending.get("shown")})
 
 
 def _sheet_forms(db: Session, match: Match, revision) -> dict | None:
@@ -1936,9 +1953,22 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     period_s, overtime_s = _period_settings(db, match.id)
     events, _ = split_shootout(load_events(coded_text or "", period_s=period_s, overtime_s=overtime_s)[0])
     label = {"A": names[0], "B": names[1]}
-    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, events, label),
-                                 missing_regular_periods(events),
-                                 ([_box_period_note(db, match).strip()] if _box_period_note(db, match) else [])  # P1-1090
+    period_note = _box_period_note(db, match).strip()
+    compared, missing = events, missing_regular_periods(events)
+    pending = _box_period_sheets(db, match, box.csv_text) if period_note else None
+    if pending and isinstance(pending.get("shown"), int) and pending["shown"] in pending["sheets"]:
+        # P1-1103 : feuille d'une partie du match seulement (périodes ajoutées une par une, incomplètes) : comparée aux seules actions
+        # codées de SA période — avant, comparée à tout le match (« 1 but sur la feuille, 2 dans le codage » pour un but codé en P2) et
+        # « la feuille couvre le match entier », contraire à la note juste en dessous.
+        shown = pending["shown"]
+        quarters = {shown} if pending["kind"] == "Q" else ({1, 2} if shown == 1 else {3, 4})
+        compared = [e for e in events if _int_or_none(e.get("periode")) in quarters]
+        missing = []
+        period_note += (" Écarts ci-dessus : feuille comparée aux seules actions codées en "
+                        + ", ".join(f"P{q}" for q in sorted(quarters)) + ".")
+    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],
+                                 missing,
+                                 ([period_note] if period_note else [])  # P1-1090
                                  + box_score.minutes_checks(rows, label, period_s, overtime_s)
                                  + box_score.conceded_checks(rows, label))
 
@@ -2255,9 +2285,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 box_period_hints.append(f"totaux du match = somme des feuilles par joueuse {_period_list(kind, combined)} "
                                         "ajoutées une par une (" + ", ".join(f"« {nm[:30]} »" for nm, _, _ in period_boxes) + ").")
             else:
-                box_pending_new = {"kind": kind, "sheets": combined}
+                box_pending_new = {"kind": kind, "sheets": combined, "shown": _shown_period(pending)}
                 missing = [p for p in need if p not in combined]
-                first = combined[min(pending["sheets"])][0]
+                first = combined[_shown_period(pending)][0]
                 box_files = [("feuille déjà importée", existing.csv_text)]
                 box_pending_skip.add("feuille déjà importée")
                 box_period_hints.append(
@@ -2266,7 +2296,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     f"Rien n'est additionné tant qu'une période manque : la feuille enregistrée reste « {first[:30]} », lue comme les totaux du MATCH, "
                     "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
         elif not existing and len(current) < len(need):
-            box_pending_new = {"kind": kind, "sheets": current}  # 1re feuille d'une période (« Remplacer », ou aucune feuille enregistrée)
+            box_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current)) if len(current) == 1 else None}  # 1re feuille d'une période (« Remplacer », ou aucune feuille enregistrée)
     from analytics.app_bridge import period_hint_in_name
     hinted: dict[str, list] = {}
     for n, _ in box_files:
@@ -2369,9 +2399,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                         read = [(f"tableaux ajoutés un par un ({names_in})", summed)]
                         label = read[0][0][:200]
                     else:
-                        team_pending_new = {"kind": kind, "sheets": combined}
+                        team_pending_new = {"kind": kind, "sheets": combined, "shown": _shown_period(pending)}
                         missing = [p for p in need if p not in combined]
-                        first = combined[min(pending["sheets"])][0]
+                        first = combined[_shown_period(pending)][0]
                         notes = [v for v in saved_sheet.get("verifier") or [] if "P1-1091" not in v and "tableau d'un seul quart" not in v
                                  and "tableau d'une seule mi-temps" not in v]
                         saved_sheet["verifier"] = [
@@ -2381,7 +2411,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                         read = [("tableau déjà importé", saved_sheet)]
                         label = f"tableau déjà importé ({first[:60]})"
                 elif not saved_sheet and len(current) == 1:
-                    team_pending_new = {"kind": kind, "sheets": current}
+                    team_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current))}
             if sheet_periods:
                 # P2-513 : tableaux d'équipes PAR PÉRIODE déclarée : additionnés seulement si P1–P4 sont toutes là.
                 summed, why = team_sheet_mod.sum_periods([(n, sheet_periods[n], s) for n, s in read
@@ -2596,7 +2626,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                         side_sheet_why, side_handled = why, True
                 elif pending:
                     missing = [p for p in need if p not in combined]
-                    first = combined[min(pending["sheets"])][0]
+                    first = combined[_shown_period(pending)][0]
                     notes = [v for v in saved_sheet.get("verifier") or [] if "P1-1091" not in v and "tableau d'un seul quart" not in v
                              and "tableau d'une seule mi-temps" not in v]
                     saved_sheet["verifier"] = [
@@ -2604,7 +2634,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                         f"{_period_list(kind, missing)}. Le tableau affiché est « {first[:40]} », lu comme le match entier, jusqu'à ce que les "
                         "tableaux manquants soient ajoutés (« Ajouter ») : ils seront alors additionnés."] + notes
                     side_sheet, side_sheet_label, side_handled = saved_sheet, f"tableau déjà importé ({first[:60]})", True
-                    side_pending_new = {"kind": kind, "sheets": combined}
+                    side_pending_new = {"kind": kind, "sheets": combined, "shown": _shown_period(pending)}
                 elif len(current) == 1:
                     (nm, sh, _), = current.values()
                     what = ("tableau d'un seul quart, d'après son nom ? Lu comme le match entier — sinon importer les quatre quarts ensemble "
@@ -2614,7 +2644,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     sh = dict(sh)
                     sh["verifier"] = [f"« {nm[:60]} » : {what}"] + list(sh.get("verifier") or [])
                     side_sheet, side_handled = sh, True
-                    side_pending_new = {"kind": kind, "sheets": current}
+                    side_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current))}
         if mode == "ajouter" and _team_sheet(db, match) and not side_handled:
             read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
         if side_handled:
