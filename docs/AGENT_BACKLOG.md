@@ -164,6 +164,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   codage : comparée à TOUT le match (« 1 but sur la feuille, 2 dans le codage ») + « la feuille couvre le match entier », contraire à la note : comparée maintenant aux
   seules actions codées de sa période (mi-temps : ses deux quarts), dit sous la note. `tests/test_partial_period_sheet_shown_and_compared_p1_1103.py` (3 tests,
   échouent sur main d'avant). 1 392 tests feuilles / tableaux / périodes verts.
+- [x] **P1-1104 TABLEAU D'ÉQUIPES D'UNE PARTIE DU MATCH COMPARÉ À TOUT LE CODAGE (RAPPORT + EXPORT)** (passage 453, entrée 2) Même défaut que P1-1103 (b)
+  pour la section « Tableau de totaux par équipe importé » et le README de l'export : Q1 ajouté à un codage, Q2 ajouté, Q3 / Q4 absents = « score du tableau
+  2 – 1, buts codés 9 – 7 » et tirs comparés au match. `_team_sheet_scope` : tant qu'une période manque, comparé aux seules actions codées de la période
+  affichée (mi-temps : ses deux quarts), dit « tableau comparé aux seules actions codées en P1 ». `tests/test_partial_team_table_compared_to_its_quarter_p1_1104.py`.
 - [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
   de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
   Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :

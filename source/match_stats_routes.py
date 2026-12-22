@@ -833,9 +833,11 @@ def build_stats_report(db: Session, match: Match) -> str:
     if sheet:  # P2-507 : tableau de totaux par équipe importé, tel qu'importé, à part des sections du codage
         from analytics.events import load_events, split_shootout
         events, _ = split_shootout(load_events(text or "", period_s=period_s, overtime_s=overtime_s)[0])
+        has_shots = any(e["type"] == "tir" for e in events)
+        events, scope = _team_sheet_scope(db, match, events)  # P1-1104 : tableau d'une partie du match -> actions de sa période
         coded = ({T: sum(1 for e in events if e["equipe"] == T and e["type"] == "tir" and e.get("issue") == "but")
-                  for T in ("A", "B")} if any(e["type"] == "tir" for e in events) else None)
-        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events) + "</main>", 1).replace(
+                  for T in ("A", "B")} if has_shots else None)
+        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "") + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
@@ -1798,6 +1800,21 @@ def _team_sheet(db: Session, match: Match) -> dict | None:
         return None
 
 
+def _team_sheet_scope(db: Session, match: Match, events):
+    """P1-1104 : tableau d'équipes d'une partie du match seulement (quarts ajoutés un par un, incomplets) : (actions codées de SA période, texte) ;
+    sinon (events, ""). Avant : un tableau de Q1 comparé à tout le match (« score du tableau 2 – 1, buts codés 9 – 7 »)."""
+    pending = _team_period_sheets(db, match)
+    if not pending or not isinstance(pending.get("shown"), int) or pending["shown"] not in pending["sheets"]:
+        return events, ""
+    need = (1, 2) if pending["kind"] == "MT" else (1, 2, 3, 4)
+    if all(p in pending["sheets"] for p in need):
+        return events, ""
+    shown = pending["shown"]
+    quarters = {shown} if pending["kind"] == "Q" else ({1, 2} if shown == 1 else {3, 4})
+    scoped = [e for e in events or [] if _int_or_none(e.get("periode")) in quarters]
+    return scoped, "tableau comparé aux seules actions codées en " + ", ".join(f"P{q}" for q in sorted(quarters))
+
+
 def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names: dict) -> str:
     """P2-795 : écarts tableau d'équipes / actions codées, repris dans le README de l'export (vide sans codage)."""
     if not (coding and coding.event_count):
@@ -1806,17 +1823,20 @@ def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names:
         from analytics.events import load_events, split_shootout
         period_s, overtime_s = _period_settings(db, match.id)
         events, _ = split_shootout(load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)[0])
-        gaps = team_sheet_mod.coding_gaps(sheet, events, names)
+        events, scope = _team_sheet_scope(db, match, events)  # P1-1104
+        gaps = team_sheet_mod.coding_gaps(sheet, events, names) if events else []
+        if gaps and scope:
+            gaps.append(scope)
     except Exception:
         return ""
     return (" ; écarts avec les actions codées (à vérifier, rien n'est corrigé) : " + " ; ".join(gaps)) if gaps else ""
 
 
-def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None) -> str:
+def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "") -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
-    notes = list(sheet.get("verifier") or [])
+    notes = list(sheet.get("verifier") or []) + ([scope] if scope else [])
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
