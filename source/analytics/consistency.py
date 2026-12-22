@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import DEFINITIVE_EXCLUSION_NOTES, cap_ref, SITUATION_LABEL, definitive_foul, lineup_order, period_label
+from analytics.events import DEFINITIVE_EXCLUSION_NOTES, brutality_second_row, cap_ref, SITUATION_LABEL, definitive_foul, lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -73,8 +73,9 @@ def _clock(e):
 def personal_fouls(events):
     """{(équipe, joueur): {'fautes': n, 'definitive': événement de la 3e faute ou None}}."""
     out = defaultdict(lambda: {'fautes': 0, 'definitive': None})
+    brut = {}
     for e in events:
-        if e['type'] in PERSONAL_FOUL_TYPES and e['joueur']:
+        if e['type'] in PERSONAL_FOUL_TYPES and e['joueur'] and not brutality_second_row(e, brut):  # P1-1050
             rec = out[(e['equipe'], e['joueur'])]
             rec['fautes'] += 1
             if rec['fautes'] == MAX_PERSONAL_FOULS:

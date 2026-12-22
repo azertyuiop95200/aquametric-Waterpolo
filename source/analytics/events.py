@@ -1177,10 +1177,27 @@ def definitive_foul(e, fouls):
     appeler dans l'ordre du jeu, une fois par événement (P1-239, P1-241)."""
     if e['type'] not in ('exclusion', 'penalty_concede') or not e['joueur']:
         return False
+    if brutality_second_row(e, fouls):
+        return False
     k = (e['equipe'], e['joueur'])
     fouls[k] += 1
     note = (e.get('note') or '').strip().lower()
-    return fouls[k] == MAX_PERSONAL_FOULS or (e['type'] == 'exclusion' and note.startswith(DEFINITIVE_EXCLUSION_NOTES))
+    return fouls[k] == MAX_PERSONAL_FOULS or ((e['type'] == 'exclusion' or note.startswith('brutalité'))
+                                              and note.startswith(DEFINITIVE_EXCLUSION_NOTES))
+
+
+def brutality_second_row(e, seen):
+    """P1-1050 : une brutalité est lue en DEUX lignes de la même joueuse au même instant (exclusion + penalty concédé,
+    toutes deux notées « brutalité », P2-92) mais c'est UNE faute personnelle. Rend True pour la 2e ligne (déjà comptée) ;
+    ``seen`` (Counter ou dict) garde la trace. Avant, une joueuse auteure d'une seule faute puis d'une brutalité avait
+    « 3 fautes personnelles ⛔ » et le rapport disait « exclue pour le reste du match (3e faute personnelle) »."""
+    if not (e.get('note') or '').strip().lower().startswith('brutalité') or not e.get('joueur'):
+        return False
+    key = ('_brutalite', e['equipe'], e['joueur'], e['periode'], e['t'])
+    if seen.get(key):
+        return True
+    seen[key] = 1
+    return False
 
 
 def playing_time(events):
@@ -1379,13 +1396,17 @@ def fouls_by_player_period(events):
     Faute sans fautive codée = non attribuée (jamais placée sur une joueuse)."""
     out = {}
     fouls = Counter()
+    brut = {}
     for e in sorted((e for e in events if e['type'] in ('exclusion', 'penalty_concede') and e.get('joueur')),
                     key=lambda e: e['t']):
         rec = out.setdefault((e['equipe'], e['joueur']), dict(periodes={}, total=0, definitive=None))
-        rec['periodes'][e['periode']] = rec['periodes'].get(e['periode'], 0) + 1
-        rec['total'] += 1
         # P2-194 : exclusion définitive = 3e faute OU brutalité / exclusion avec remplacement (même règle que le temps
         # de jeu, P1-239) ; avant, une brutalité laissait « – » dans la colonne de l'exclusion définitive.
+        # P1-1050 : la 2e ligne d'une brutalité (exclusion + penalty) n'est pas une 2e faute personnelle.
+        if brutality_second_row(e, brut):
+            continue
+        rec['periodes'][e['periode']] = rec['periodes'].get(e['periode'], 0) + 1
+        rec['total'] += 1
         if definitive_foul(e, fouls) and rec['definitive'] is None:
             rec['definitive'] = (e['periode'], e['chrono'])
     return out
