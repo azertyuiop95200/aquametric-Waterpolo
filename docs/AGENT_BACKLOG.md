@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1172 TIR « HIT THE BAR » / « OFF THE POST » / « UPRIGHT » / « POTEAU SORTANT » REJETÉ** (passage 460, sonde des issues) En ISSUE de tir
+  (le type « Hit the bar » était déjà lu) : avant, « issue de tir inconnue », tir rejeté (réussite au tir surestimée). = poteau ; « Goal / In off the
+  post » = but ; « Bar down » et « Frame » restent refusés (ambigus) ; sur une passe : jamais lus. `ISSUE_SYNONYMS`.
+  `tests/test_post_bar_wording_p2_1172.py` (16 tests). Sondes sans défaut : « Ejection drawn », « Goalie save », « Brutality » (exclusion + penalty),
+  « Shot clock violation », « Offside », « 2m violation », « Field block », « Exclusion with substitution », cartons refusés avec raison.
 - [x] **P2-1171 TIREUSE DU PENALTY (« PENALTY TAKER », « TAKER », JSON « penalty: {taker: 5} ») NON LUE** (passage 460, priorité du passage 459)
   Avant : colonne listée non lue = but de penalty sans tireuse. `TAKER_HEADERS` (+ variantes bonnet, préférées au nom ; « penalty: {taker: {number}} »
   lu via `json_events._player_second_level`). Lue SEULEMENT si le type écrit est un penalty devenu tir de penalty (issue de tir) ; sur un penalty

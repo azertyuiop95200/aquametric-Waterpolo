@@ -1331,6 +1331,15 @@ SITUATION_SYNONYMS.update({
 # P2-193 : « poteau rentrant » / « post and in » : le ballon touche le poteau ET entre = but (avant : issue inconnue).
 ISSUE_SYNONYMS.update({k: 'but' for k in ('poteau_rentrant', 'barre_rentrante', 'poteau_et_but', 'post_in', 'post_and_in',
                                           'off_the_post_in', 'bar_and_in', 'crossbar_and_in')})
+# P2-1172 : « Hit the bar / post », « Off the post / bar », « Cross bar », « Upright », « Post out », « Poteau sortant » = montant ou
+# barre sans but (poteau) ; « Goal off the post », « In off the post » = but. Avant : « issue de tir inconnue », tir rejeté. « Bar down »
+# (touche la barre et rentre ?) et « Frame » (« on frame » = cadré ?) restent refusés : ambigus.
+ISSUE_SYNONYMS.update({k: 'poteau' for k in (
+    'hit_the_bar', 'hit_bar', 'hit_the_post', 'hits_the_post', 'hits_post', 'hits_the_bar', 'hit_the_crossbar', 'hit_crossbar',
+    'off_the_post', 'off_post', 'off_the_bar', 'off_bar', 'off_the_crossbar', 'cross_bar', 'cross-bar', 'upright', 'post_out',
+    'bar_out', 'poteau_sortant', 'barre_sortante', 'touche_le_poteau', 'touche_la_barre', 'sur_la_barre', 'sur_la_transversale')})
+ISSUE_SYNONYMS.update({k: 'but' for k in ('goal_off_the_post', 'goal_off_post', 'goal_off_the_bar', 'in_off_the_post',
+                                          'in_off_post', 'in_off_the_bar')})
 # P2-445 : « Post/bar » (montant ou barre : les deux = poteau), « Rebound goal » / « Goal (rebound) » / « But sur rebond »
 # (but marqué sur rebond = but ; la situation n'est pas déduite). « Stopped » / « High » restent refusés (ambigus).
 ISSUE_SYNONYMS.update({k: 'poteau' for k in ('post/bar', 'bar/post', 'post_bar', 'post_or_bar', 'post_/_bar',
