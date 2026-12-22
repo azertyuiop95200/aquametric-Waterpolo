@@ -54,6 +54,18 @@ def _value(cell, stat, side, out, unread):
     out.setdefault(side, {})[stat] = int(cell)
 
 
+_GOAL_ROWS = {'buts', 'but', 'goals', 'goal', 'score', 'total', 'totaux', 'resultat', 'result', 'final', 'score_final'}
+
+
+def _unknown_row(row, stat, shown):
+    """Ligne chiffrée d'un tableau « Statistique | A | B » qui n'est ni un indicateur connu, ni le score, ni une période."""
+    from analytics.app_bridge import period_from_name
+    label = (row[0] if row else '').strip()
+    if not label or stat in _GOAL_ROWS or period_from_name(label):
+        return False
+    return any(re.fullmatch(r'\d{1,3}', c) for c in shown)
+
+
 def read_team_sheet(text, aliases=None):
     """Texte d'un tableau de totaux par équipe -> {'A': {stat: n}, 'B': {...}, 'periodes': {p: {'A', 'B'}},
     'non_lus': [...], 'verifier': [...]}, ou None si ce n'est pas un tel tableau (score illisible, équipes non
@@ -80,6 +92,10 @@ def read_team_sheet(text, aliases=None):
                 if any(team_layout._FRACTION.fullmatch(c) for c in shown):  # P1-917 : avant, « Zone + ; 4/8 » disparaissait sans un mot
                     unread.append(f"« {(row[0] or '').strip()[:30]} » ({' / '.join(shown)}) non lu : écrire « Buts en supériorité » et « Tirs en "
                                   "supériorité » (ou la situation voulue) sur deux lignes")
+                elif _unknown_row(row, stat, shown):
+                    # P2-1198 : avant, « Supériorités ; 7 ; 5 », « Possessions »… disparaissaient sans un mot (le rapport
+                    # disait ensuite « indicateur absent du tableau »).
+                    unread.append(f"« {(row[0] or '').strip()[:30]} » ({' / '.join(shown)}) : indicateur non reconnu, ignoré")
                 continue
             if stat in seen:  # deux lignes pour le même indicateur : aucune retenue (jamais choisi)
                 for T in ('A', 'B'):
