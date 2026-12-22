@@ -33,6 +33,16 @@ def test_stats_page_names_ignored_row():
     mid = int(r.headers["location"].split("/")[2])
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", client.get(f"/matches/{mid}/statistiques").text))
     assert "Supériorités » (7 / 5) : indicateur non reconnu, ignoré" in text.replace("&#x27;", "'").replace("&quot;", '"')
+    import io
+    import zipfile
+    from db import SessionLocal
+    from match_stats_routes import append_statistics_to_zip
+    from models import Match
+    buf = io.BytesIO()
+    with SessionLocal() as db:
+        append_statistics_to_zip(buf, db, db.get(Match, mid), "x")
+    readme = zipfile.ZipFile(buf).read("x/07_statistiques/README.txt").decode()
+    assert "non lu (absent de ce fichier) : « Supériorités » (7 / 5) : indicateur non reconnu, ignoré" in readme
 
 
 def test_unknown_column_reported_not_periods():

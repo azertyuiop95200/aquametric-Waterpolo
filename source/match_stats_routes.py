@@ -1469,6 +1469,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          + ("" if coding and coding.event_count else
                             " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier")
                          + (" ; à vérifier : " + " ; ".join(sheet.get("verifier")) if sheet.get("verifier") else "")
+                         # P2-1198 : lignes / colonnes non lues (non reconnues…) dites aussi dans le dossier, absentes du tableur
+                         + (" ; non lu (absent de ce fichier) : " + " ; ".join(sheet.get("non_lus")) if sheet.get("non_lus") else "")
                          + _team_sheet_gaps_note(sheet, coding, db, match, {"A": a_, "B": b_}) + ".")
         if box and box.csv_text:
             # P1-618 : noms importés « =… » jamais exécutés (relecture box_score : apostrophe retirée)
