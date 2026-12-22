@@ -361,7 +361,13 @@ def _drop_disproved_highs(rows: list[dict]) -> list[dict]:
                 low.append(live[last])
             last += 1
         span = float(rows[low[-1]].get("second", 0) or 0) - float(rows[low[0]].get("second", 0) or 0) if low else 0.0
-        if len(low) >= max(DISPROVED_MIN_READINGS, 2 * (end - k)) and span >= DISPROVED_MIN_SECONDS:
+        # P2-1012 : démenti plus court que 60 s (coupé par la fin de la vidéo) mais par un AUTRE score que l'ancien : l'équipe
+        # restée au même nombre de buts dans la montée a marqué ensuite (« 2-2, 3-2 ×3, 2-3 ×8 ») ; un ralenti montre
+        # l'ancien score, jamais un but de l'autre équipe. Avant, 3-2 restait la référence et ce but était perdu.
+        still = [s for s in (0, 1) if high[s] == base[s]]
+        moved = sum(1 for i in low if any(score(i)[s] > base[s] for s in still))
+        if len(low) >= max(DISPROVED_MIN_READINGS, 2 * (end - k)) and (
+                span >= DISPROVED_MIN_SECONDS or moved >= DISPROVED_MIN_READINGS):
             dropped.update(live[k:end])
             k = end
             continue

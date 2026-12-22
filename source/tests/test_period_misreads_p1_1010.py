@@ -100,3 +100,26 @@ def test_burst_never_followed_by_the_same_goal_is_left_alone_p1_1011():
     caps = [_capture(1, 0.0, [r for r in rows if r["second"] < 790]), _capture(2, 790.0, [dict(r, second=r["second"] - 790) for r in rows if r["second"] >= 790])]
     before = [c["event_type"] for c in _goals(caps[0]["automatic"])]
     assert [c["event_type"] for c in _goals(aggregate_captures(caps, 2)["automatic"])] == before
+
+
+def test_burst_disproved_by_the_other_team_scoring_before_the_video_ends_p2_1012():
+    # « 2-2, 3-2 ×3 (faux), 2-2, 2-3 ×8 » puis fin de la vidéo : démenti de moins de 60 s, mais par un but ADVERSE (un ralenti
+    # montre l'ancien score, jamais un but de l'autre équipe). Avant : 3-2 restait la référence, le but adverse était perdu.
+    goals = [(69, "g"), (345, "g"), (486, "d"), (727, "d"), (870, "d")]
+    rows = _rows(goals, 607, 922, step=6)
+    for r in rows:
+        if 241 <= r["second"] <= 255:  # 3 lectures (849, 855, 861 s du match)
+            r["home_score"], r["ocr_confidence"] = 3, .6
+    cands = _scores(rows)
+    assert [(c.event_type, c.evidence["before"], c.evidence["after"]) for c in cands] == [
+        ("goal_candidate_away", [2, 1], [2, 2]), ("goal_candidate_away", [2, 2], [2, 3])]
+
+
+def test_real_goal_then_short_replay_of_the_old_score_is_still_a_goal_p2_1012():
+    # Vrai but 2-2 → 3-2 puis l'ANCIEN score rediffusé 40 s jusqu'à la fin de la vidéo : toujours un but (règle des 60 s).
+    rows = _rows([(60, "g"), (150, "g")], 0, 220, step=6)
+    for r in rows:
+        if r["second"] >= 176:
+            r["home_score"] = 1
+    home = [c for c in _scores(rows) if c.evidence["side"] == "home"]
+    assert [c.event_type for c in home] == ["goal_candidate_home", "goal_candidate_home"]
