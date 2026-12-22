@@ -61,3 +61,12 @@ def test_matching_imports_say_nothing():
     t = _text(client.get(f"/matches/{mid}/statistiques").text)
     assert "ne concordent pas" not in t and "Écarts avec la feuille par joueuse" not in t and 'coherenceImports' not in t
     assert "dans le tableau," not in t
+
+
+def test_analysis_page_says_gaps():
+    client, team, mid = _import([("feuille.csv", SHEET), ("bilan.csv", "Statistique;{t};Sète\nButs;6;3\nTirs;15;9\n")])
+    t = _text(client.get(f"/matches/{mid}/analysis/result").text)
+    assert ("Tableau de totaux par équipe importé aussi, différent de la feuille par joueuse (à vérifier, rien n’est corrigé) : "
+            f"Tirs : {team} 15 dans le tableau, 13 sur la feuille par joueuse.") in t, t
+    client, team, mid = _import([("feuille.csv", SHEET), ("bilan.csv", "Statistique;{t};Sète\nButs;6;3\nTirs;13;9\n")])
+    assert "différent de la feuille par joueuse" not in _text(client.get(f"/matches/{mid}/analysis/result").text)

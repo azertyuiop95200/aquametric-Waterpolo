@@ -319,7 +319,16 @@ def _team_sheet_summary(db, match) -> dict | None:
         return None
     if not sheet:
         return None
-    return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or [])}
+    gaps = []
+    try:  # P1-1214 : écarts avec la feuille par joueuse du même match (à vérifier, rien n'est corrigé)
+        from analytics.team_sheet import box_gaps
+        from match_stats_routes import _box_rows, _names
+        a, b = _names(match, None)
+        gaps = box_gaps(sheet, _box_rows(db, match), {"A": a, "B": b})
+    except Exception:
+        gaps = []
+    return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or []),
+            "box_gaps": gaps}
 
 
 def _tracking_state(db: Session | None, match) -> dict | None:
