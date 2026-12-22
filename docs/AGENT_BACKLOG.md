@@ -185,6 +185,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « période(s) non lue(s), déclarer la période » ou « ajouter les autres une par une : elles seront additionnées » (faux : aucune période gardée). Maintenant :
   rien n'est mélangé, la feuille enregistrée reste inchangée, point à vérifier « période(s) … lue(s) dans leur nom ; Non ajoutée(s) : une feuille du match
   ENTIER est déjà enregistrée… importer ensemble toutes les feuilles en « Remplacer » ». `tests/test_period_sheets_added_to_full_sheet_p2_1111.py`.
+- [x] **P2-1112 TABLEAU D'ÉQUIPES D'UN QUART « AJOUTÉ » À UN TABLEAU DU MATCH ENTIER : REFUS SANS EXPLICATION** (passage 454, entrée 2) Tableau du match
+  enregistré, puis « Ajouter » « Q2.csv » (avec ou sans actions) : refus / note « scores différents … déclarer la période » sans dire que la période était lue
+  ni que le tableau du match restait inchangé. Refus inchangé ; la raison dit « Périodes lues… P2 ; manque(nt) P1, P3, P4. Un tableau du match ENTIER est déjà
+  enregistré : des tableaux de période ne s'additionnent pas à lui (il reste inchangé) » + comment faire (« Remplacer » puis « Ajouter »).
+  `tests/test_quarter_table_added_to_full_table_p2_1112.py`. Sonde : 80 matchs, actions + tableaux d'équipes Q1–Q4 (indicateurs au hasard) ajoutés un par
+  un dans un ordre au hasard : tableau identique à l'import ensemble, aucun faux écart (0 défaut).
 - [~] **P2-1106 (NON FAIT, voulu)** Tableaux d'équipes de QUELQUES quarts importés ensemble (« Q1.csv » + « Q2.csv », sans Q3 / Q4) : refusés « P4 manquante » /
   « déclarer la période » (sans actions) ou non enregistrés (avec actions). Les garder comme un par un (P1-1091) a été essayé et marche, mais contredit 4 tests
   voulus (`test_match_in_several_sheets_p0_944::test_sheets_of_quarters_named_by_their_file`, `test_team_sheet_periods_p2_513`, `test_team_sheet_merge_p2_511`,

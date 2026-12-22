@@ -1654,21 +1654,23 @@ def _period_list(kind: str, periods) -> str:
     return ", ".join((f"MT{p}" if kind == "MT" else f"P{p}") for p in sorted(periods))
 
 
-def _lone_periods_hint(names, aliases=None) -> str:
+def _lone_periods_hint(names, aliases=None, saved_full=False) -> str:
     """P2-1110 : tableaux d'équipes de QUELQUES périodes, chacune lue dans le nom de son fichier (« Q1.csv » + « Q2.csv » + « Q3.csv »), refusés
     « scores différents … déclarer la période de chaque fichier » : la période était pourtant lue, et la déclarer ne suffisait pas (« P4
     manquante »). Phrase ajoutée au refus : périodes lues, périodes manquantes, comment compléter. Vide si les noms ne le permettent pas."""
     keys = {n: _lone_period_key(n, aliases) for n in names}
-    if len(keys) < 2 or not all(keys.values()) or len({k[0] for k in keys.values()}) != 1 or len(set(keys.values())) != len(keys):
+    if len(keys) < (1 if saved_full else 2) or not all(keys.values()) or len({k[0] for k in keys.values()}) != 1 or len(set(keys.values())) != len(keys):
         return ""
     kind = next(iter(keys.values()))[0]
     got = {k[1] for k in keys.values()}
     missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
     if not missing:
         return ""
+    full = (" Un tableau du match ENTIER est déjà enregistré : des tableaux de période ne s'additionnent pas à lui (il reste inchangé)."
+            if saved_full else "")
     return (f" Périodes lues dans les noms des fichiers : {_period_list(kind, got)} ; manque(nt) : {_period_list(kind, missing)} — "
-            "rien n'est additionné tant qu'il en manque : importer aussi les tableaux manquants, ou importer un seul tableau puis "
-            "ajouter les autres un par un (« Ajouter ») : additionnés quand toutes les périodes sont là.")
+            f"rien n'est additionné tant qu'il en manque.{full} Pour des tableaux par période : les importer tous ensemble, ou importer un "
+            "seul tableau (« Remplacer ») puis ajouter les autres un par un (« Ajouter ») : additionnés quand toutes les périodes sont là.")
 
 
 def _box_period_note(db: Session, match: Match) -> str:
@@ -2505,6 +2507,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             else:
                 team_sheet, why = team_sheet_mod.merge(read)
                 if team_sheet is None:
+                    if read and read[0][0] == "tableau déjà importé" and not team_pending_handled:  # P2-1112
+                        why += _lone_periods_hint([n for n, _ in read[1:]], aliases, saved_full=True)
                     raise HTTPException(400, detail=why[:1500])
             team_sheet_label, sources = label, []
     if untimed:
@@ -2720,7 +2724,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         elif read:
             side_sheet, side_sheet_why = team_sheet_mod.merge(read)
             if side_sheet is None and side_sheet_why and not side_periods:
-                side_sheet_why += _lone_periods_hint([n for n, _ in side_sheets], aliases)  # P2-1110
+                side_sheet_why += _lone_periods_hint([n for n, _ in side_sheets], aliases,  # P2-1110 / P2-1112
+                                                     saved_full=bool(read and read[0][0] == "tableau déjà importé"))
     prior_forms = None
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
