@@ -1138,6 +1138,14 @@ for _k in ('defensive_exclusion', 'exclusion_defensive', 'defensive_ejection', '
 for _k in ('simultaneous_exclusion', 'simultaneous_exclusions', 'exclusion_simultanee', 'exclusions_simultanees',
            'simultaneous_ejection', 'simultaneous_ejections'):
     UNCOUNTED_TYPES.setdefault(_k, UNCOUNTED_TYPES['double_exclusion'])
+# P2-1174 : « Mutual exclusion » = double exclusion (même refus expliqué) ; « 5m foul » / « 5 m foul » = faute de penalty concédée ;
+# « Enters » / « Leaves » (joueuse) = entrée / sortie. Avant : « type inconnu ». « Change », « In », « Out », « Drive » restent refusés.
+for _k in ('mutual_exclusion', 'mutual_exclusions', 'mutual_ejection', 'exclusion_mutuelle', 'exclusions_mutuelles'):
+    UNCOUNTED_TYPES.setdefault(_k, UNCOUNTED_TYPES['double_exclusion'])
+for _k, _v in (('5m_foul', 'penalty_concede'), ('5_m_foul', 'penalty_concede'), ('five_meter_foul', 'penalty_concede'),
+               ('5_meter_foul', 'penalty_concede'), ('5m_penalty_foul', 'penalty_concede'), ('faute_de_penalty', 'penalty_concede'),
+               ('enters', 'entree'), ('enters_the_game', 'entree'), ('leaves', 'sortie'), ('leaves_the_game', 'sortie')):
+    TYPE_SYNONYMS.setdefault(_k, _v)
 # P1-894 : vocabulaire FRANÇAIS courant, avant « type inconnu » (ligne perdue) alors que l'équivalent anglais était lu.
 # « Contre-faute » (règlement FFN) = « contra foul » : faute de l'attaquante, ballon perdu.
 OFFENSIVE_FOUL_TYPES |= {'contre_faute', 'contre_fautes', 'contrefaute', 'contrefautes', 'contre_faute_offensive',
