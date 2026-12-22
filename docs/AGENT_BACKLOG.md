@@ -1406,3 +1406,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; le multi-fichiers « feuilles » est saturé par les sondes : changer d'angle
   (rapport d'une vidéo importée en plusieurs parties, vérifié dans Chromium ; ou entrée 1 : fichier d'actions d'un autre logiciel / format exotique).
+
+### 2026-12-22 ~10:40–11:45 UTC (passage 455)
+- Audit : CI de main en cours au départ (e77f893, précédentes vertes). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 /
+  P2-1106 : décisions humaines.
+- Angle : priorités du passage 454 — entrée 1, fichiers d'actions d'autres logiciels : essai différentiel « même match en CSV / XML timeline (Sportscode) /
+  JSON / .xlsx » avec les générateurs gardés en test (P1-1020 supériorités, P1-1040 passes, P1-1050 gardiennes, P1-1060 contres / sprints / prolongations).
+- **P1-1120** (« Joueur 1 / Joueur 2 », « Player 1 / Player 2 », « Joueuse 2 », « Player2 » lues), **P1-1121** (« Shooter number », « Scorer # »,
+  JSON « shooter: {number: 5} », « player2: {number: 4} » lus ; seulement pour les rôles de joueuse).
+- Sondes sans défaut : XML / JSON en vocabulaire français et anglais, .xlsx (texte, nombres, heures), 30 libellés de période, XML par équipe nommés par équipe.
+  (Une heure Excel « 0:06:00 » au format h:mm:ss est lue 6 min : voulu, P1-111 ne ramène que les cases affichées h:mm.)
+- Tests : 2 fichiers ajoutés (23 tests), aucun test existant modifié. Suite complète locale : 6 605 puis 6 621 passés, 24 ignorés (rapidocr désélectionné).
+  CI GitHub VERTE sur `agent/p1-1120` (42fd869), poussé sur main par avance rapide ; `agent/p1-1121` VERTE aussi, poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; même essai différentiel avec des colonnes RÉORDONNÉES / en-têtes
+  traduits (espagnol, italien, hongrois…) et des JSON imbriqués (« players: [{role: shooter, number}] ») ; « Second player » / « GK » laissés non lus (sens
+  à trancher).
