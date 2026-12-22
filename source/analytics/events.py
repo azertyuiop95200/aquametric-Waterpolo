@@ -365,6 +365,19 @@ INHERITED_SITUATIONS = ('superiorite', 'inferiorite', 'contre_attaque')
 
 
 INHERIT_MAX_S = 35  # au-delà, le tir n'appartient plus à la possession codée (30 s de possession + marge)
+MAN_UP_INHERIT_MAX_S = 22  # exclusion de 20 s (18 s depuis 2025) + 2 s de saisie
+
+
+def _numbers_back_even(rows, poss, shot):
+    """P2-1021 : possession codée en supériorité / infériorité COMMENCÉE avec une exclusion codée au même instant (celle
+    qui crée le surnombre), tir sans situation plus de 22 s de jeu après la dernière exclusion de ce camp pendant la
+    possession : l'exclue est revenue, le tir est à égalité numérique et n'hérite pas du surnombre. Avant, un but marqué
+    26 s après le début d'une possession 6c5 (supériorité écoulée sans tir) comptait comme but en supériorité. Sans
+    exclusion codée au début de la possession (possession commencée avant l'exclusion), rien ne change."""
+    excluded = poss['equipe'] if poss['situation'] == 'inferiorite' else ('B' if poss['equipe'] == 'A' else 'A')
+    marks = [x['t'] for x in rows if x['type'] == 'exclusion' and x['equipe'] == excluded
+             and x['periode'] == poss['periode'] and poss['t'] <= x['t'] <= shot['t']]
+    return bool(marks) and min(marks) == poss['t'] and shot['t'] - max(marks) > MAN_UP_INHERIT_MAX_S
 
 
 def inherit_shot_situation(rows):
@@ -391,6 +404,8 @@ def inherit_shot_situation(rows):
             p = None
         if p is not None and (e['t'] - p['t'] > INHERIT_MAX_S
                               or any(p['t'] < t < e['t'] for t in opp_shots.get(e['periode'], ()))):
+            p = None
+        if p is not None and p['situation'] in ('superiorite', 'inferiorite') and _numbers_back_even(rows, p, e):
             p = None
         if p is not None and p['equipe'] == e['equipe'] and p['situation'] in INHERITED_SITUATIONS:
             e['situation'] = p['situation']
