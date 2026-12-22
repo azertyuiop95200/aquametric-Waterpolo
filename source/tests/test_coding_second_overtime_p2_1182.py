@@ -16,7 +16,7 @@ def test_period_select_offers_both_overtimes_with_labels():
     assert '<option value="9">TAB</option>' in sel
     assert "const perLab=p=>(+p>=5&&+p<9)?'Prol. '+(+p-4):String(p);" in SRC
     assert "esc(perLab(e.periode))" in SRC
-    assert r"if(/^[1-6]$/.test(q.get('periode')||''))" in SRC
+    assert r"if(/^[1-69]$/.test(q.get('periode')||''))" in SRC  # P2-1186 : 9 = TAB
 
 
 def test_recode_query_and_label_accept_second_overtime():
@@ -49,3 +49,15 @@ def test_engine_saves_second_overtime_event():
     assert r.status_code == 200, r.text
     page = client.get(f"/matches/{mid}/statistiques").text
     assert "Prol. 2" in page
+
+
+def test_shootout_row_named_and_prefilled_p2_1186():
+    """P2-1186 : un tir au but rejeté (période 9) était libellé « Prol. 5 0:00 » ; il est « Tirs au but » et pré-remplit TAB."""
+    from match_stats_routes import _recode_links_html, _recode_query
+
+    class M:
+        id = 3
+    html = _recode_links_html(M(), [{"periode": "9", "chrono": "0:00", "equipe": "B", "joueur": "6", "type": "tir",
+                                     "issue": "rate", "error": "e"}], ("Lyon", "Nice"))
+    assert "Coder à la main : Tirs au but 0:00 Nice #6 tir rate" in html and "Prol. 5" not in html
+    assert "periode=9" in _recode_query({"periode": "9", "error": "x"})

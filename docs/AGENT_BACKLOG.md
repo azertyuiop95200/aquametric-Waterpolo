@@ -69,6 +69,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1186 « CODER À LA MAIN : PROL. 5 0:00 » POUR UN TIR AU BUT REJETÉ** (passage 462, Chromium : match prolongations + séance) Défaut introduit
+  par P2-1182 (avant : « P9 0:00 », faux aussi) : période 9 → « Tirs au but », pré-remplit l'option « TAB » de la page de codage.
+  `match_stats_routes._recode_links_html / _recode_query`. Test ajouté à `test_coding_second_overtime_p2_1182.py`.
 - [x] **P2-1185 « FORMAT VIDÉO OBSERVÉ (P1… P5) » DES MESURES AUTOMATIQUES** (passage 462) Période 5 / 6 lue au tableau → « Prol. 1 / 2 ».
   `static/automatic-video-measurements.js`. `tests/test_observed_periods_overtime_p2_1185.py`.
 - [x] **P2-1184 « CHRONOLOGIE CODÉE » DE LA PAGE D'ANALYSE : PÉRIODE « 5 » / « 6 »** (passage 462) Tableau `codedTimeline` de

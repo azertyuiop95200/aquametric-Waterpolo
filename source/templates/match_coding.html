@@ -364,7 +364,7 @@ render();if(st.sync)$('#syncinfo').textContent='synchronisé';
 // P2-689 : arrivée depuis « Coder à la main » d'une ligne rejetée à l'import : période, chrono, équipe et bonnet repris
 // du fichier (valeurs sûres seulement), l'action reste à choisir — rien n'est ajouté automatiquement.
 (()=>{const q=new URLSearchParams(location.search),l=q.get('ligne');if(!l)return;
- if(/^[1-6]$/.test(q.get('periode')||''))$('#per').value=q.get('periode');
+ if(/^[1-69]$/.test(q.get('periode')||''))$('#per').value=q.get('periode');
  if(/^\d{1,2}:[0-5]\d$/.test(q.get('chrono')||''))$('#clock').value=q.get('chrono');
  if(['A','B'].includes(q.get('equipe')))setTeam(q.get('equipe'));
  if(/^\d{1,2}$/.test(q.get('bonnet')||''))selectCap(q.get('bonnet'));

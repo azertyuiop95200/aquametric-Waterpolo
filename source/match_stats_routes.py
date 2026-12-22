@@ -1010,7 +1010,7 @@ def _recode_query(row: dict) -> str:
     from urllib.parse import urlencode
     q = {}
     per = str(row.get("periode") or "").strip()
-    if re.fullmatch(r"[1-6]", per):
+    if re.fullmatch(r"[1-6]", per) or per == "9":  # P2-1186 : 9 = séance de tirs au but (option « TAB » de la page)
         q["periode"] = per
     chrono = str(row.get("chrono") or "").strip()
     if re.fullmatch(r"\d{1,2}:[0-5]\d", chrono):
@@ -1046,7 +1046,9 @@ def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = Non
         if not isinstance(row, dict) or not row.get("error"):
             continue
         per = str(row.get("periode") or "").strip()
-        label = " ".join(x for x in ((ev_period_label(per) if per.isdecimal() else f'P{per}') if per else "", row.get("chrono") or "",
+        # P2-1186 : période 9 = séance de tirs au but (pas « Prol. 5 ») ; illisible : écrite telle quelle.
+        shown = "Tirs au but" if per in ("9", "TAB") else (ev_period_label(per) if per.isdecimal() else f'P{per}')
+        label = " ".join(x for x in (shown if per else "", row.get("chrono") or "",
                                      team_label.get(str(row.get("equipe") or "").strip().upper(), row.get("equipe") or ""),
                                      f'#{row.get("joueur")}' if row.get("joueur") else "",
                                      row.get("type") or "", row.get("issue") or "") if x)
