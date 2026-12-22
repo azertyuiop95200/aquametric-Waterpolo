@@ -147,8 +147,9 @@ def _shootout_order_checks(shootout, names):
         if decided_at is None and shootout_decided(n['A'], n['B'], g['A'], g['B']):
             decided_at = i
     if decided_at is None:
-        out.append(f"Séance de tirs au but : {g['A']}–{g['B']} après {n['A']} tir(s) de {names['A']} et {n['B']} de "
-                   f"{names['B']} — résultat pas encore acquis selon le règlement (5 tirs par équipe, puis mort subite "
+        shots_a = _pl(n['A'], f"{n['A']} tir", f"{n['A']} tirs")
+        out.append(f"Séance de tirs au but : {g['A']}–{g['B']} après {shots_a} de "
+                   f"{names['A']} et {n['B']} de {names['B']} — résultat pas encore acquis selon le règlement (5 tirs par équipe, puis mort subite "
                    f"par paire de tirs, World Aquatics annexe 3 art. 1.4) : tir manquant ou issue à vérifier.")
         return out
     alternating = all(a['equipe'] != b['equipe'] for a, b in zip(shootout, shootout[1:]))
