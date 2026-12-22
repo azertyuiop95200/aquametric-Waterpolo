@@ -2188,22 +2188,30 @@ def save_rate(rows, T):
     return half_up(100 * saves / faced) if faced else None
 
 
-def save_rate_vs_goals(rows, T):
+def save_rate_vs_goals(rows, T, goals=None):
     """P2-1207 : % d'arrêts d'une équipe quand la feuille donne les arrêts mais PAS les buts encaissés (``save_rate`` = None) :
     arrêts / (arrêts + buts de l'adversaire), comme le tableau d'équipes (P2-1199). Seulement si une ligne de l'équipe donne
     les arrêts, aucune ne donne les buts encaissés, et TOUTES les lignes adverses donnent les buts (sinon total partiel).
+    ``goals`` ({'A', 'B'}) : buts par équipe complétés par un tableau d'équipes du même match (``team_sheet.complete_goals`` :
+    buts sans joueuse) ; ils priment sur la somme des lignes adverses.
     Renvoie (pct, arrêts, tirs subis) ou None (jamais 0)."""
+    O = 'B' if T == 'A' else 'A'
     mine = [r for r in rows if r['equipe'] == T]
-    theirs = [r for r in rows if r['equipe'] != T]
-    if (not any('arrets' in r for r in mine) or any('buts_encaisses' in r for r in mine)
-            or not theirs or not all('buts' in r for r in theirs)):
+    theirs = [r for r in rows if r['equipe'] == O]
+    if not any('arrets' in r for r in mine) or any('buts_encaisses' in r for r in mine):
+        return None
+    if goals and goals.get(O) is not None:
+        conceded = goals[O]
+    elif theirs and all('buts' in r for r in theirs):
+        conceded = sum(r['buts'] for r in theirs)
+    else:
         return None
     saves = sum(r.get('arrets', 0) for r in mine)
-    faced = saves + sum(r['buts'] for r in theirs)
+    faced = saves + conceded
     return (half_up(100 * saves / faced), saves, faced) if faced else None
 
 
-def comparison_html(rows, names):
+def comparison_html(rows, names, goals=None):
     """P2-261 : comparatif d'équipes d'après une feuille de totaux seule (aucun codage action par action) — avant, le
     « Comparatif des équipes » n'affichait que des « – » alors que la feuille donnait buts, tirs, exclusions… par équipe.
 
@@ -2229,7 +2237,7 @@ def comparison_html(rows, names):
     if (sa is not None or sb is not None) and 'buts_encaisses' in stats:
         out.insert(stats.index('buts_encaisses') + 1, cmp_row('Arrêts %', sa, sb, lambda v: f'{v:g} %'))
     elif 'arrets' in stats and 'buts_encaisses' not in stats:  # P2-1207 : arrêts sans buts encaissés -> buts adverses
-        ga, gb = (save_rate_vs_goals(rows, T) for T in ('A', 'B'))
+        ga, gb = (save_rate_vs_goals(rows, T, goals) for T in ('A', 'B'))
         if ga or gb:
             out.insert(stats.index('arrets') + 1, cmp_row("Arrêts % (arrêts / (arrêts + buts de l'adversaire))",
                                                          ga and ga[0], gb and gb[0], lambda v: f'{v:g} %'))
@@ -2242,7 +2250,7 @@ def comparison_html(rows, names):
             + '<p class="sub">Indicateurs construits sur le codage action par action (non codé pour ce match) :</p></div>')
 
 
-def teams_csv(rows, names):
+def teams_csv(rows, names, goals=None):
     """P2-325 : tableur « comparatif des équipes » d'après la feuille de totaux importée (avant : seul
     statistiques_equipes.csv, construit sur le codage action par action, donc entièrement vide pour un match à feuille
     seule). Mêmes règles que ``comparison_html`` : somme des lignes de joueuses lues ; cellule vide = colonne absente
@@ -2269,17 +2277,18 @@ def teams_csv(rows, names):
             if any(v is not None for v in saves):
                 out.append(['Arrêts %'] + ['' if v is None else str(v) for v in saves])
         if s == 'arrets' and not any('buts_encaisses' in tot[T] for T in ('A', 'B')):  # P2-1207
-            alt = [save_rate_vs_goals(rows, T) for T in ('A', 'B')]
+            alt = [save_rate_vs_goals(rows, T, goals) for T in ('A', 'B')]
             if any(alt):
                 out.append(["Arrêts % (arrêts / (arrêts + buts de l'adversaire))"] + [str(v[0]) if v else '' for v in alt])
     return _csv(out)
 
 
-def key_points(rows, names, masculine=False):
+def key_points(rows, names, masculine=False, goals=None):
     """P2-323 : « Points clés » d'un rapport dont la seule donnée est une feuille de totaux (avant : « Pas assez de
     données codées » au-dessus d'un comparatif rempli par cette feuille). Seulement ce que la feuille établit :
     meilleure(s) buteuse(s) d'une équipe si TOUTES ses lignes donnent les buts (une ligne sans buts pourrait la
     dépasser) ; réussite au tir si toutes ses lignes donnent buts et tirs. Rien n'est daté ni déduit."""
+    team_goals = goals  # P2-1207 (« goals » est réutilisé plus bas)
     out = []
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
@@ -2313,7 +2322,7 @@ def key_points(rows, names, masculine=False):
             done = sum(r['arrets'] for r in gks)
             saves.append(f"{E(names[T])} {pct} % ({done}/{done + sum(r['buts_encaisses'] for r in gks)})")
             continue
-        alt = save_rate_vs_goals(rows, T)
+        alt = save_rate_vs_goals(rows, T, team_goals)
         if alt:
             by_goals.append(f'{E(names[T])} {alt[0]} % ({alt[1]}/{alt[2]})')
     if saves:

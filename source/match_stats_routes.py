@@ -826,7 +826,8 @@ def build_stats_report(db: Session, match: Match) -> str:
         end = html.find('</span></div>', start) + len('</span></div>') if start >= 0 else -1
         if start >= 0 and end > start:  # après la légende des couleurs d'équipe
             html = html[:end] + cmp_box + html[end:]
-        points = (box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes")
+        points = (box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes",
+                                       goals=_box_goals(db, match))
                   if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
         sheet_only = None if _box_rows(db, match) else _team_sheet(db, match)
         per_text = team_sheet_mod.periods_text(sheet_only, {"A": a, "B": b}) if sheet_only else ""
@@ -1387,7 +1388,7 @@ def box_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db)
     """P2-325 : comparatif des équipes d'après la feuille de totaux importée (tableur) ; vide = colonne absente."""
     _, match = _owned_match(match_id, request, db)
     a, b = _names(match, _coding(db, match.id))
-    return _csv_download(box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}),
+    return _csv_download(box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}, goals=_box_goals(db, match)),
                          f"match_{match.id}_feuille_equipes.csv", excel)
 
 
@@ -1498,7 +1499,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
-                             "\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a_, "B": b_}))
+                             "\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a_, "B": b_}, goals=_box_goals(db, match)))
             notes.append("feuille_totaux_equipes.csv : comparatif des équipes d'après la feuille de totaux (somme des "
                          "lignes de joueuses, telle qu'importée ; cellule vide = colonne absente, jamais zéro)"
                          + ("" if coding and coding.event_count else
@@ -2059,7 +2060,17 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
             return team_sheet_mod.comparison_html(sheet, {"A": names[0], "B": names[1]}).replace(
                 'id="cmpTableauEquipes"', 'id="cmpComparatifTableau"', 1)
         return ""
-    return box_score.comparison_html(rows, {"A": names[0], "B": names[1]})
+    return box_score.comparison_html(rows, {"A": names[0], "B": names[1]}, goals=_box_goals(db, match))
+
+
+def _box_goals(db: Session, match: Match) -> dict:
+    """P2-1207 : buts par équipe de la feuille par joueuse (None si une ligne ne les donne pas), complétés par le tableau
+    d'équipes du même match (buts sans joueuse) — pour le % d'arrêts calculé sur les buts adverses."""
+    rows = _box_rows(db, match)
+    goals = {T: sum(r["buts"] for r in rows if r["equipe"] == T)
+             if any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T) else None
+             for T in ("A", "B")}
+    return team_sheet_mod.complete_goals(goals, _team_sheet(db, match))
 
 
 def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:

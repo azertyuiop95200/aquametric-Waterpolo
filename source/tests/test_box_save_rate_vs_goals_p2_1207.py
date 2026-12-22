@@ -38,3 +38,26 @@ def test_never_guessed_when_opponent_goals_incomplete():
     assert 'Caen 75 %' not in pts and 'Arrêts %' in pts  # Sète garde son % (buts de Caen complets)
     assert box_score.save_rate_vs_goals(rows, 'A') is None
     assert box_score.save_rate_vs_goals(rows, 'B') == (50, 6, 12)
+
+
+def test_goals_without_player_from_team_sheet_count_as_conceded():
+    """Feuille par joueuse (Caen 6 buts) + tableau d'équipes du même import (Caen 7 : un but sans joueuse) : le % d'arrêts
+    de Sète compte les 7 buts encaissés (6/13), pas la seule somme des lignes."""
+    import os, re, uuid
+    os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p21207-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    team = f"Caen {uuid.uuid4().hex[:6]}"
+    files = [("feuille.csv", f"Equipe;Numero;Nom;Buts;Tirs;Arrets\n{team};3;Ana;4;8;\n{team};5;Bea;2;5;\n{team};1;Zoe;0;0;9\n"
+                             "Sète;7;Cy;3;9;\nSète;1;Lou;0;0;6\n"),
+             ("bilan.csv", f"Statistique;{team};Sète\nButs;7;3\nTirs;14;9\nArrêts;9;6\n")]
+    r = client.post("/stats/import/new", files=[("files", (n, c.encode(), "text/csv")) for n, c in files],
+                    data={"team_name": team, "category": "Women", "opponent": "Sète"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    mid = int(r.headers["location"].split("/")[2])
+    t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", client.get(f"/matches/{mid}/statistiques").text)).replace("&#x27;", "'")
+    assert f"buts encaissés absents de la feuille) : {team} 75 % (9/12), Sète 46 % (6/13)." in t, t
+    assert ",75,46" in client.get(f"/matches/{mid}/feuille_equipes.csv").text.replace(";", ",")

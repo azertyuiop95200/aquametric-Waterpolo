@@ -77,7 +77,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Arrêts % (arrêts / (arrêts + buts encaissés par les gardiennes)) : Caen 75 % (9/12) » (`save_rate`) ; feuille sans colonne buts encaissés :
   arrêts / (arrêts + buts de l'adversaire) comme le tableau d'équipes (P2-1199), aussi en ligne du comparatif et du tableur `comparatif_feuille`,
   seulement si TOUTES les lignes adverses donnent les buts (cellule vide = inconnu, jamais 0). `analytics/box_score.save_rate_vs_goals`, `key_points`,
-  `comparison_html`, `teams_csv`. `tests/test_box_save_rate_vs_goals_p2_1207.py` (3 tests).
+  `comparison_html`, `teams_csv`. Avec un tableau d'équipes du même match, ses buts (buts sans joueuse) priment (`match_stats_routes._box_goals`,
+  `team_sheet.complete_goals` : Sète 6/13 et non 6/12). `tests/test_box_save_rate_vs_goals_p2_1207.py` (4 tests).
 - [x] **P2-1206 TABLEAU D'ÉQUIPES « STATISTIQUE ; A ; B » : LIGNES « 1re MI-TEMPS » / « MT2 » DITES « INDICATEUR NON RECONNU »** (passage 466) et le
   tableur `tableau_equipes.csv` (dit réimportable) perdait le score par mi-temps. Lues si les deux mi-temps somment au score (sinon « score par mi-temps
   non lu : 5 + 11 – 4 + 9 ≠ score 11 – 9 », « 2e mi-temps absente », jamais deviné) ; écrites dans le tableur quand il n'y a pas de score par période.
