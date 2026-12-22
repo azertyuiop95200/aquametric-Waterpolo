@@ -478,6 +478,8 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'stats_summary': stats_summary,
         'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
         'video_parts': _video_parts(match),
+        # P2-1192 : match YouTube en plusieurs liens : le rapport n'en citait que le premier (parties suivantes perdues).
+        'youtube_parts': _youtube_parts(db, match),
         'box_score': _box_score_summary(db, match, snapshot),
     }
 
