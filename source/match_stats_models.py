@@ -40,6 +40,21 @@ class MatchStatSheetForms(Base):
     forms_json: Mapped[str] = mapped_column(Text, default="")
 
 
+class MatchBoxPeriodSheets(Base):
+    """P1-1090 : feuilles par joueuse d'UNE période (« Q1.csv », « MT1.csv ») importées une par une, gardées telles quelles pour
+    être additionnées quand toutes les périodes du match sont là (Q1 à Q4, ou MT1 et MT2). JSON ``{'kind': 'Q'|'MT', 'sheets':
+    {période: [nom, texte]}}`` ; valable seulement tant que la feuille par joueuse enregistrée est celle écrite avec lui
+    (``box_hash`` : tout autre import de feuille le rend caduc). Table nouvelle (create_all)."""
+
+    __tablename__ = "match_box_period_sheets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    box_hash: Mapped[str] = mapped_column(String(64), default="")
+    sheets_json: Mapped[str] = mapped_column(Text, default="")
+
+
 class MatchBoxScore(Base):
     """Feuille de match en totaux par joueuse (importée), sans chronologie. Table nouvelle (create_all)."""
 

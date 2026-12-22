@@ -40,7 +40,7 @@ from analytics import roster_sheet
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import (MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
+from match_stats_models import (MatchBoxPeriodSheets, MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
                                 MatchYoutubeParts)
 from services import stats_archive, youtube_parts
 from services.accords import nb, pl
@@ -1577,6 +1577,80 @@ def _save_box_score(db: Session, match: Match, user: User, rows: list[dict]) -> 
     box.updated_at = datetime.now(timezone.utc)
 
 
+def _box_hash(text) -> str:
+    return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
+
+
+def _lone_period_key(name: str, aliases=None):
+    """P1-1090 : ('Q', 1…4) ou ('MT', 1…2) pour un FICHIER par joueuse nommé par sa seule période (« Q2.csv », « 3e quart.xlsx », « MT1.csv »),
+    sans équipe dans le nom ; None sinon (onglet de classeur, « Granville Q1 », nom ambigu)."""
+    from analytics import bundle
+    from analytics.app_bridge import period_from_name, team_and_period_in_name
+    if " › " in str(name or ""):
+        return None
+    try:
+        if team_and_period_in_name(name, aliases)[0]:
+            return None
+    except Exception:
+        return None
+    half = bundle.half_of(name)[0]
+    p = period_from_name(name)
+    if half and not p:
+        return ("MT", int(half))
+    if p and not half and str(p).isdecimal() and 1 <= int(p) <= 4:
+        return ("Q", int(p))
+    return None
+
+
+def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
+    """P1-1090 : feuilles d'une période gardées ({'kind', 'sheets': {période: [nom, texte]}}) ; None si absentes ou écrites pour une autre
+    feuille par joueuse que celle enregistrée."""
+    try:
+        row = db.scalar(select(MatchBoxPeriodSheets).where(MatchBoxPeriodSheets.match_id == match.id))
+        if box_text is None:
+            box = _box_score(db, match.id)
+            box_text = box.csv_text if box else None
+        if not (row and box_text and row.box_hash == _box_hash(box_text)):
+            return None
+        data = json.loads(row.sheets_json or "{}")
+        sheets = {int(k): (str(v[0]), str(v[1])) for k, v in (data.get("sheets") or {}).items()}
+        return {"kind": data.get("kind"), "sheets": sheets} if data.get("kind") in ("Q", "MT") and sheets else None
+    except Exception:
+        return None
+
+
+def _save_box_period_sheets(db: Session, match: Match, user: User, pending: dict | None, box_text: str) -> None:
+    row = db.scalar(select(MatchBoxPeriodSheets).where(MatchBoxPeriodSheets.match_id == match.id))
+    if pending is None:
+        if row:
+            db.delete(row)
+        return
+    if not row:
+        row = MatchBoxPeriodSheets(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    row.box_hash = _box_hash(box_text)
+    row.sheets_json = json.dumps({"kind": pending["kind"], "sheets": {str(k): list(v) for k, v in pending["sheets"].items()}})
+
+
+def _period_list(kind: str, periods) -> str:
+    return ", ".join((f"MT{p}" if kind == "MT" else f"P{p}") for p in sorted(periods))
+
+
+def _box_period_note(db: Session, match: Match) -> str:
+    """P1-1090 : la feuille par joueuse enregistrée est celle d'une partie du match seulement (périodes ajoutées une par une, incomplètes)."""
+    pending = _box_period_sheets(db, match)
+    if not pending:
+        return ""
+    kind, got = pending["kind"], set(pending["sheets"])
+    missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
+    if not missing:
+        return ""
+    first = pending["sheets"][min(got)][0]
+    return (f" Attention : feuille par joueuse d'une partie du match seulement — reçue(s) : {_period_list(kind, got)} ; "
+            f"manque(nt) : {_period_list(kind, missing)}. Les totaux affichés sont ceux de « {first[:40]} », lus comme ceux du match, "
+            "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») : elles seront alors additionnées.")
+
+
 def _read_team_sheet_source(raw, aliases):
     """P2-507 : octets d'un fichier importé -> tableau de totaux par équipe lu (``analytics.team_sheet``), sinon None.
     Classeur : seulement s'il n'a qu'une feuille non vide."""
@@ -1746,7 +1820,7 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
             f"({n} {'joueuse' if n < 2 else 'joueuses'}{score}), détaillée en fin de rapport (« Feuille de match "
             "importée »). Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
             "supériorités, possessions…) restent non mesurées (« – ») : coder le match ou importer le journal des "
-            "actions pour les obtenir.")
+            "actions pour les obtenir." + _box_period_note(db, match))
 
 
 def _team_sheet_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
@@ -2113,17 +2187,63 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # ambigu « Joueuses P1 », ou Q1–Q3 sans Q4) : avant, réunies sans un mot comme LA feuille du match (écarts faux
     # avec le codage, sans dire pourquoi). Rien n'est additionné ni deviné : le point à vérifier dit comment faire.
     box_period_hints: list[str] = list(bundle_notes)
+    # P1-1090 : feuilles par joueuse d'UNE période importées une par une (« Q1.csv » puis « Ajouter » « Q2.csv »…) : gardées telles quelles avec la
+    # feuille enregistrée et additionnées dès que toutes les périodes sont là (même somme que l'import ensemble, P1-1001 / P0-944). Avant : jamais
+    # additionnées, chaque quart ajouté refusé « valeurs différentes ». Rien n'est additionné tant qu'une période manque (jamais comptée zéro).
+    box_pending_new = None  # état à enregistrer après la feuille (None : rien à garder)
+    box_pending_handled = False  # la feuille enregistrée est remplacée ici (ne pas la réunir encore une fois en « Ajouter »)
+    box_pending_skip: set[str] = set()
+    lone_keys = {n: _lone_period_key(n, aliases) for n, _ in box_files} if box_files and not sources and not untimed \
+        and not declared_periods and not box_sheet_periods else {}
+    if lone_keys and all(lone_keys.values()) and len({k[0] for k in lone_keys.values()}) == 1 \
+            and len(set(lone_keys.values())) == len(lone_keys):
+        kind = next(iter(lone_keys.values()))[0]
+        need = (1, 2) if kind == "MT" else (1, 2, 3, 4)
+        current = {lone_keys[n][1]: (Path(n).name, t if isinstance(t, str) else str(t)) for n, t in box_files}
+        existing = _box_score(db, match.id) if mode == "ajouter" else None
+        pending = _box_period_sheets(db, match, existing.csv_text) if existing and existing.csv_text else None
+        if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
+            combined = {**pending["sheets"], **current}
+            box_pending_handled = True
+            box_pending_skip = {n for n, _ in box_files}
+            if set(need) <= set(combined):
+                period_boxes = [(nm, p, t) for p, (nm, t) in sorted(combined.items())]
+                summer = box_score.sum_halves if kind == "MT" else box_score.sum_periods
+                summed, box_period_errors, box_period_unread = summer(
+                    period_boxes, aliases, names={"A": equipe_a.strip() or default_a or "Équipe A",
+                                                  "B": equipe_b.strip() or default_b or "Équipe B"},
+                    file_team=file_team, absent_is_zero=absent_zero)
+                if summed is None:
+                    raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
+                label = ("feuilles ajoutées une par une (" + ", ".join(nm for nm, _, _ in period_boxes) + ")")[:100]
+                box_pending_skip.add(label)
+                box_files = [(label, box_score.to_csv(summed))]
+                box_period_hints.append(f"totaux du match = somme des feuilles par joueuse {_period_list(kind, combined)} "
+                                        "ajoutées une par une (" + ", ".join(f"« {nm[:30]} »" for nm, _, _ in period_boxes) + ").")
+            else:
+                box_pending_new = {"kind": kind, "sheets": combined}
+                missing = [p for p in need if p not in combined]
+                first = combined[min(pending["sheets"])][0]
+                box_files = [("feuille déjà importée", existing.csv_text)]
+                box_pending_skip.add("feuille déjà importée")
+                box_period_hints.append(
+                    f"Feuille(s) par joueuse " + ", ".join(f"« {nm[:30]} »" for nm, _ in current.values()) + " gardée(s) pour "
+                    + _period_list(kind, current) + f" ; reçue(s) : {_period_list(kind, combined)}, manque(nt) : {_period_list(kind, missing)}. "
+                    f"Rien n'est additionné tant qu'une période manque : la feuille enregistrée reste « {first[:30]} », lue comme les totaux du MATCH, "
+                    "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
+        elif not existing and len(current) < len(need):
+            box_pending_new = {"kind": kind, "sheets": current}  # 1re feuille d'une période (« Remplacer », ou aucune feuille enregistrée)
     from analytics.app_bridge import period_hint_in_name
     hinted: dict[str, list] = {}
     for n, _ in box_files:
         book = n.split(" › ")[0]
-        if n in box_sheet_periods or book in declared_periods:
+        if n in box_sheet_periods or book in declared_periods or n in box_pending_skip:
             continue
         p = period_from_name(n) or period_hint_in_name(n)
         if p:
             hinted.setdefault(book if " › " in n else "", []).append((n, int(p)))
     lone_halves = [n for n, _ in box_files if bundle.half_of(n)[0] and n not in bundle.half_pairs([m for m, _ in box_files])
-                   and n.split(" › ")[0] not in declared_periods]
+                   and n.split(" › ")[0] not in declared_periods and n not in box_pending_skip]
     for book, items in list(hinted.items()) + [("", [(n, 0)]) for n in lone_halves if not any(n in dict(v) for v in hinted.values())]:
         if len(items) < 2:
             # P1-1083 : UNE feuille par joueuse nommée comme une période (« Q1.csv », « MT1.csv »), importée seule ou « Ajouter » à une feuille
@@ -2133,8 +2253,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             what = f"la période P{p}" if p else "une seule mi-temps"
             box_period_hints.append(
                 f"Feuille par joueuse « {n.split(' › ')[-1][:40]} » : nom de {what}, lue comme les totaux du MATCH (rien n'est deviné) — "
-                "s'il s'agit de la feuille d'une période, importer ensemble toutes les feuilles du match (Q1 à Q4, ou MT1 et MT2) en « Remplacer » : "
-                "ajoutées une par une, elles ne s'additionnent pas.")
+                "s'il s'agit de la feuille d'une période, importer ensemble toutes les feuilles du match (Q1 à Q4, ou MT1 et MT2) en « Remplacer », "
+                "ou ajouter les autres une par une (« Ajouter ») : elles seront additionnées quand toutes les périodes seront là (P1-1090).")
             continue
         shown = ", ".join(f"« {n.split(' › ')[-1][:40]} »" for n, _ in items[:6])
         found = sorted({p for _, p in items})
@@ -2236,7 +2356,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     box_warnings: list[str] = []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
     if box_files:
-        existing_box = _box_score(db, match.id) if mode == "ajouter" else None
+        existing_box = _box_score(db, match.id) if mode == "ajouter" and not box_pending_handled else None
         if existing_box and existing_box.csv_text:
             # P2-82 : « Ajouter » complète la feuille déjà importée (colonnes d'un autre fichier) au lieu de la remplacer ;
             # une valeur différente pour la même joueuse et la même colonne est refusée et listée.
@@ -2266,6 +2386,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(
                     (box_period_hints if hinted else []) + box_errors[:5]))[:1500])  # P0-953 : une feuille par équipe et par quart : dire quoi faire
             _save_box_score(db, match, user, box_rows)
+            _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows))  # P1-1090
             if team_sheet is not None:
                 _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
             if equipe_a.strip() or equipe_b.strip():
@@ -2695,7 +2816,7 @@ async def create_match_from_stats_files(
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
-                      MatchTeamSheet, MatchStatSheetForms):
+                      MatchTeamSheet, MatchStatSheetForms, MatchBoxPeriodSheets):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)
