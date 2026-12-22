@@ -762,3 +762,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ajouter un libellé sans casser la relecture P2-490 ?) ; page « Coder le match » avec une séance de tirs au but (saisie, ordre, vainqueur) ;
   rapport vidéo (`analysis_result_clean_v2`) d'un match avec prolongations relu dans Chromium.
 
+
+### 2026-12-22 ~17:40–18:20 UTC (passage 462)
+- Audit : CI de main verte (0daa506 ; 0e10461 vert sur sa branche). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 461) : prolongations + séance de tirs au but partout — tableur par période, page « Coder le match », recherche des
+  « P{n} » bruts (Python, templates, JS), puis match prolongations + séance relu dans Chromium (statistiques, codage, analyse, page du match, export .zip).
+- **P2-1181** (« libelle_periode » dans le tableur par période + README export), **P2-1182** (2e prolongation codable, « Prol. 1 / 2 » sur la page de
+  codage), **P2-1183** (« P5 » du temps lu au tableau et des listes de périodes), **P2-1184** (chronologie codée de la page d'analyse),
+  **P2-1185** (périodes observées des mesures automatiques), **P2-1186** (« Coder à la main : Prol. 5 » d'un tir au but rejeté → « Tirs au but »,
+  défaut introduit par P2-1182 et corrigé dans le passage), **P2-1187** (bandeau « actions codées » comptait la séance).
+- Tests : 6 fichiers ajoutés (~14 tests) ; `test_coding_clock_edit_p2_484` : regex attendue étendue à [1-6] (comportement voulu). Suite complète
+  locale : 6 876 passés, 4 échecs environnementaux attendus (rapidocr). CI GitHub VERTE sur `agent/p2-1187` (tous les items), poussé sur main.
+- Vérifié sans défaut (Chromium 390 px) : temps en tête / sans marquer / égalités sur 48:00 (4×8 + 2×8) recalculés à la main ; supériorités « au moins » ;
+  séance non acquise ; comparatif ; export .zip sans « P5 » / « Prol. 5 » / « PTAB ».
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; tableau de bord / historique (`main._coded_counts`) comptent encore la
+  séance dans « actions codées » (lire `csv_text` ? garder le bouton Statistiques d'un match « séance seule ») ; « Meilleure période » compare une
+  prolongation (3–5 min) à une période de 8 min : préciser ? ; nouvel angle : import multi-fichiers vidéo + stats (parties) relu dans Chromium.
