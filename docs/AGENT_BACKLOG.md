@@ -69,7 +69,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** EN COURS 2026-12-22 04:45 UTC (passage 449)
+- [x] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** (passage 449, entrées 1/2) Générateur gardé en test
+  (`tests/test_defense_sprint_overtime_differential_p1_1060.py`, 40 matchs × 5 formes ; 300 en sonde) : sprint à chaque période, interceptions (perte adverse codée
+  ou non), tirs contrés codés tir + ligne / tir seul / ligne seule / mélangés par période, lignes dans le désordre, remplacements, 2 prolongations de 3, 4 ou 8 min
+  (durée non réglée). Totaux d'équipe, buts par période (prolongations comprises), contres / interceptions / sprints / pertes par joueuse, temps de jeu, +/- :
+  AUCUN écart. Contrôles de cohérence sur 1 000 matchs valides : AUCUNE fausse alerte (après correction du générateur : prolongations seulement après égalité).
+  Rapport HTML vérifié à la main sur un match à 2 prolongations (comparatif, buts par période, « prolongations de 8 min » dans la méthode).
 
 - [x] **P1-1050 BRUTALITÉ COMPTÉE COMME DEUX FAUTES PERSONNELLES** (passage 448, entrées 1/2) Essai différentiel des gardiennes et des exclusions définitives
   (`tests/test_goalkeeper_definitive_differential_p1_1050.py`, 60 matchs × 5 formes en test, 200 en sonde) : titulaires, changement de gardienne en début de période ou
