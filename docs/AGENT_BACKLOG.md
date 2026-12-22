@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1215 COUVERTURE « BUTS ET SCORE ● MESURÉ » SANS RÉSERVE SUR UN CODAGE ARRÊTÉ À LA MI-TEMPS** (passage 468) En-tête « Score partiel :
+  périodes 3, 4 sans aucun événement codé » mais couverture « Mesuré ». Note `#couverturePeriodes` au-dessus du tableau (« Périodes P3, P4 sans aucune
+  action codée : « Mesuré » et « Partiel » ne valent que pour les périodes codées… »). Statuts NON changés : essayé (famille « Partiel » si période
+  manquante) → 13 tests existants à fixture de codage partiel cassés ; décision : réserve écrite plutôt que statut. `analytics/report.py`.
+  `tests/test_coverage_missing_periods_note_p1_1215.py` (3 tests).
 - [x] **P1-1214 FEUILLE PAR JOUEUSE + TABLEAU D'ÉQUIPES AUX TOTAUX DIFFÉRENTS : CONTRADICTION SILENCIEUSE** (passage 468) Tirs 13 sur la feuille,
   15 dans le tableau : points clés « 46 % (6/13) », tableau « 40 % », « Aucune incohérence détectée ». `team_sheet.box_gaps` (indicateur comparé seulement
   si toutes les lignes de l'équipe le donnent ; buts : seul un tableau PLUS PETIT est signalé) → point clé « ne concordent pas (à vérifier…) », note du

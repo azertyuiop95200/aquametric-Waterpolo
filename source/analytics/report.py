@@ -1015,8 +1015,18 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'<ul class="insights">{"".join(f"<li>{i}</li>" for i in ins) or "<li>Pas assez de données codées.</li>"}</ul></section>')
     if coverage:
         badge = {'Mesuré': ('var(--good)', '●'), 'Partiel': ('#d28e05', '◐'), 'Non mesuré': ('var(--text2)', '○')}
+        # P1-1215 : codage arrêté avant la fin (en-tête « Score partiel ») : « Buts et score ● Mesuré » laissait croire au score
+        # du match entier. Statut inchangé (mesuré sur les périodes codées), précisé au-dessus du tableau.
+        from analytics.events import missing_regular_periods
+        cov_gaps = missing_regular_periods(events or [])
+        cov_gap = ('<p class="warn" id="couverturePeriodes">' + E(
+            ('Périodes ' if len(cov_gaps) > 1 else 'Période ') + ', '.join(period_label(p) for p in cov_gaps)
+            + ' sans aucune action codée'
+            + ' : « Mesuré » et « Partiel » ne valent que pour les périodes codées (statistiques du match partielles, '
+            'rien n\'est complété).') + '</p>') if cov_gaps else ''
         secs.append('<section id="couverture"><h2>Couverture des 12 familles statistiques</h2>'
                     '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. Colonne de droite : ce qu\'il faut coder ou mesurer pour la compléter.</p>'
+                    + cov_gap +
                     '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
                     + ''.join(f'<tr><td>{E(r["famille"])}</td><td style="text-align:left;color:{badge[r["statut"]][0]}">{badge[r["statut"]][1]} {r["statut"]}</td>'
                               f'<td style="text-align:left;white-space:normal">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
