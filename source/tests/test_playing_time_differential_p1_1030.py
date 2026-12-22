@@ -38,18 +38,20 @@ def gen(rng, form):
             r = rng.random()
             live = {j for j in on[T] if start[(T, j)] <= base + t} - {1}
             if r < 0.4:
-                rows.append((p, t, T, 'tir', 'but', rng.choice(sorted(live))))
+                scorer = rng.choice(sorted(live))
+                rows.append((p, t, T, 'tir', 'but', scorer))
                 for (tm, j), s0 in list(start.items()):
-                    if s0 <= base + t:
+                    # entrée au même instant que le but : comptée seulement pour la buteuse (P1-1030 ; sinon actions d'abord, P1-213)
+                    if s0 < base + t or (tm, j) == (T, scorer):
                         pm[(tm, j)] += 1 if tm == T else -1
                 if rng.random() < 0.4:  # changement à l'instant du but
-                    a = rng.choice(sorted(live)); b = rng.choice(sorted(bench[T]))
+                    a = rng.choice(sorted(j for j in live if start[(T, j)] < base + t)); b = rng.choice(sorted(bench[T]))
                     pair = [(p, t, T, 'sortie', '', a), (p, t, T, 'entree', '', b)]
                     if rng.random() < 0.5: pair.reverse()
                     rows += pair
                     out(T, a, base + t); inn(T, b, base + t)
             elif r < 0.75:
-                a = rng.choice(sorted(live)); b = rng.choice(sorted(bench[T]))
+                a = rng.choice(sorted(j for j in live if start[(T, j)] < base + t)); b = rng.choice(sorted(bench[T]))
                 pair = [(p, t, T, 'sortie', '', a), (p, t, T, 'entree', '', b)]
                 if rng.random() < 0.5: pair.reverse()
                 rows += pair
