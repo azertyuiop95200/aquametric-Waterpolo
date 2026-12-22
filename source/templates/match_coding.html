@@ -47,7 +47,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Chrono du tableau</b>
-    Période <select id="per" aria-label="Période"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="9">TAB</option></select>
+    Période <select id="per" aria-label="Période"><option>1</option><option>2</option><option>3</option><option>4</option><option value="5">Prol. 1</option><option value="6">Prol. 2</option><option value="9">TAB</option></select>
     Restant <input id="clock" aria-label="Temps restant dans la période (mm:ss)" value="{{ "%d:%02d"|format(period_s // 60, period_s % 60) }}" size="5">
     <button id="sync" title="Associe le chrono saisi à l'instant vidéo courant">Synchroniser ici</button>
     <span class="muted" id="syncinfo">non synchronisé : le chrono suit la vidéo une fois synchronisé</span>
@@ -206,6 +206,8 @@ function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').c
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
 for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);
  document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'};$('#caps').appendChild(b)}
+// P2-1182 : « Prol. 1 / 2 » (périodes 5 / 6) comme le rapport ; la 2e prolongation n'était pas proposée.
+const perLab=p=>(+p>=5&&+p<9)?'Prol. '+(+p-4):String(p);
 const SIT={jeu_place:'Jeu placé',superiorite:'Supériorité 6c5',inferiorite:'Infériorité',contre_attaque:'Contre-attaque',penalty:'Penalty',centre:'Centre',coup_franc:'Coup franc +6 m',tirs_au_but:'Tirs au but (hors score)'};
 for(const[k,l]of Object.entries(SIT)){const b=document.createElement('button');b.textContent=l;b.dataset.k=k;b.onclick=()=>{st.sit=k;document.querySelectorAll('#sits button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))};$('#sits').appendChild(b)}
 document.querySelector('#sits button').classList.add('on');
@@ -252,7 +254,7 @@ const FOUL_TYPES=['faute','exclusion','penalty_concede'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lab=(m,k)=>k?`<span title="${esc(k)}">${esc(m[k]||k)}</span>`:'';
 function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forEach((e,ri)=>{const i=st.ev.length-1-ri;const tr=document.createElement('tr');
- tr.innerHTML=`<td>${e.periode==9?'TAB':esc(e.periode)}</td><td class="evClock"${e.periode==9?'':' title="Cliquer pour corriger la période et le chrono" style="cursor:pointer"'}>${esc(e.chrono)}</td><td class="evTeam" title="Cliquer pour changer d'équipe" style="cursor:pointer;color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td class="evCap" title="Cliquer pour corriger le bonnet" style="cursor:pointer">${esc(e.joueur)||'<span class="muted">–</span>'}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td class="evType"${FOUL_TYPES.includes(e.type)?' title="Cliquer pour corriger le type de faute" style="cursor:pointer"':''}>${lab(TYPE_FR,e.type)}${e.type==='tir'?` <button class="evPos" title="${e.x!==''&&e.x!=null&&e.y!==''&&e.y!=null?'Position codée : '+esc(e.x)+' m du but, '+esc(e.y)+' m en largeur — ':'Aucune position codée — '}cliquer puis cliquer la position sur le demi-bassin">⌖</button>`:''}</td><td class="evIssue"${ISSUES_OF[e.type]?' title="Cliquer pour corriger l\'issue" style="cursor:pointer"':''}>${lab(ISSUE_FR,e.issue)}${e.note?' <small class="evNote" title="Note codée">'+esc(e.note)+'</small>':''}</td><td class="evSit"${['tir','possession'].includes(e.type)&&e.periode!=9?' title="Cliquer pour corriger la situation de jeu" style="cursor:pointer"':''}>${lab({...SIT,non_codee:'Non codée'},e.situation)}</td><td><button title="Revoir">▶</button><button title="Note (ajouter, modifier, retirer)" class="evNoteBtn">✎</button><button title="Supprimer">✕</button></td>`;
+ tr.innerHTML=`<td>${e.periode==9?'TAB':esc(perLab(e.periode))}</td><td class="evClock"${e.periode==9?'':' title="Cliquer pour corriger la période et le chrono" style="cursor:pointer"'}>${esc(e.chrono)}</td><td class="evTeam" title="Cliquer pour changer d'équipe" style="cursor:pointer;color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td class="evCap" title="Cliquer pour corriger le bonnet" style="cursor:pointer">${esc(e.joueur)||'<span class="muted">–</span>'}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td class="evType"${FOUL_TYPES.includes(e.type)?' title="Cliquer pour corriger le type de faute" style="cursor:pointer"':''}>${lab(TYPE_FR,e.type)}${e.type==='tir'?` <button class="evPos" title="${e.x!==''&&e.x!=null&&e.y!==''&&e.y!=null?'Position codée : '+esc(e.x)+' m du but, '+esc(e.y)+' m en largeur — ':'Aucune position codée — '}cliquer puis cliquer la position sur le demi-bassin">⌖</button>`:''}</td><td class="evIssue"${ISSUES_OF[e.type]?' title="Cliquer pour corriger l\'issue" style="cursor:pointer"':''}>${lab(ISSUE_FR,e.issue)}${e.note?' <small class="evNote" title="Note codée">'+esc(e.note)+'</small>':''}</td><td class="evSit"${['tir','possession'].includes(e.type)&&e.periode!=9?' title="Cliquer pour corriger la situation de jeu" style="cursor:pointer"':''}>${lab({...SIT,non_codee:'Non codée'},e.situation)}</td><td><button title="Revoir">▶</button><button title="Note (ajouter, modifier, retirer)" class="evNoteBtn">✎</button><button title="Supprimer">✕</button></td>`;
  const[bp,bn,bd]=tr.lastElementChild.querySelectorAll('button');
  // P2-486 : bouton ⌖ des tirs → le prochain clic sur le demi-bassin corrige la position (re-clic ou Échap = annuler).
  const bpos=tr.querySelector('.evPos');if(bpos)bpos.onclick=()=>{if(st.repos===e){st.repos=null;msg('Correction de la position annulée.');return}
@@ -302,12 +304,12 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
  // P2-484 : période / chrono restant corrigés sur place (instant vidéo gardé) ; chrono ≤ durée de la période
  // (prolongation 5+ = durée de prolongation), tirs au but (TAB) exclus dans les deux sens.
  tr.querySelector('.evClock').onclick=()=>{if(e.periode==9)return;
-  const r=prompt('Période (1 à 5) et chrono restant (m:ss), ex. « 2 5:30 » :',e.periode+' '+e.chrono);if(r===null)return;
-  const m=r.trim().match(/^([1-5])\s+(\d{1,2}):([0-5]\d)$/);if(!m){msg('Correction refusée : période 1 à 5 puis chrono m:ss, ex. « 2 5:30 ».');return}
+  const r=prompt('Période (1 à 4, 5 = Prol. 1, 6 = Prol. 2) et chrono restant (m:ss), ex. « 2 5:30 » :',e.periode+' '+e.chrono);if(r===null)return;
+  const m=r.trim().match(/^([1-6])\s+(\d{1,2}):([0-5]\d)$/);if(!m){msg('Correction refusée : période 1 à 6 (5 et 6 = prolongations) puis chrono m:ss, ex. « 2 5:30 ».');return}
   const per=+m[1],sec=+m[2]*60+ +m[3],len=(per>=5&&+$('#otLen').value?+$('#otLen').value:+$('#perLen').value)*60;
   if(sec>len){msg('Chrono refusé : '+m[2]+':'+m[3]+' dépasse la durée de la période ('+len/60+' min).');return}
   const ck=m[2].replace(/^0(\d)$/,'$1')+':'+m[3];if(per===+e.periode&&ck===e.chrono)return;
-  e.periode=per;e.chrono=ck;render();save();msg('Période '+per+', chrono '+ck+' : corrigé (l\'ordre du jeu suit le chrono dans le rapport).')};
+  e.periode=per;e.chrono=ck;render();save();msg('Période '+perLab(per)+', chrono '+ck+' : corrigé (l\'ordre du jeu suit le chrono dans le rapport).')};
  // P2-485 : action attribuée à la mauvaise équipe → passée à l'autre (bonnets gardés, à revoir ; noms importés et
  // gardienne adverse retirés car ils désignaient des joueuses de l'autre équipe).
  tr.querySelector('.evTeam').onclick=()=>{const to=e.equipe==='B'?'A':'B';
@@ -362,7 +364,7 @@ render();if(st.sync)$('#syncinfo').textContent='synchronisé';
 // P2-689 : arrivée depuis « Coder à la main » d'une ligne rejetée à l'import : période, chrono, équipe et bonnet repris
 // du fichier (valeurs sûres seulement), l'action reste à choisir — rien n'est ajouté automatiquement.
 (()=>{const q=new URLSearchParams(location.search),l=q.get('ligne');if(!l)return;
- if(/^[1-5]$/.test(q.get('periode')||''))$('#per').value=q.get('periode');
+ if(/^[1-6]$/.test(q.get('periode')||''))$('#per').value=q.get('periode');
  if(/^\d{1,2}:[0-5]\d$/.test(q.get('chrono')||''))$('#clock').value=q.get('chrono');
  if(['A','B'].includes(q.get('equipe')))setTeam(q.get('equipe'));
  if(/^\d{1,2}$/.test(q.get('bonnet')||''))selectCap(q.get('bonnet'));

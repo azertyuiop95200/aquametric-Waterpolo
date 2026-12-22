@@ -1005,12 +1005,12 @@ def _last_import_rejections(match: Match):
 
 def _recode_query(row: dict) -> str:
     """P2-689 : paramètres de pré-remplissage de la page de codage, seulement pour des valeurs sûres (rien n'est
-    deviné : période 1–5, chrono m:ss, équipe A/B, bonnet 1–14 ; le reste est laissé à saisir)."""
+    deviné : période 1–6 (P2-1182 : 6 = Prol. 2), chrono m:ss, équipe A/B, bonnet 1–14 ; le reste est laissé à saisir)."""
     import re
     from urllib.parse import urlencode
     q = {}
     per = str(row.get("periode") or "").strip()
-    if re.fullmatch(r"[1-5]", per):
+    if re.fullmatch(r"[1-6]", per):
         q["periode"] = per
     chrono = str(row.get("chrono") or "").strip()
     if re.fullmatch(r"\d{1,2}:[0-5]\d", chrono):
@@ -1039,12 +1039,14 @@ def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = Non
     le lien garde A/B (pré-remplissage de la page de codage)."""
     if not isinstance(recode, list):
         return ""
+    from analytics.events import period_label as ev_period_label
     team_label = {"A": names[0], "B": names[1]} if names else {}
     items = []
     for row in recode[:20]:
         if not isinstance(row, dict) or not row.get("error"):
             continue
-        label = " ".join(x for x in (f'P{row.get("periode")}' if row.get("periode") else "", row.get("chrono") or "",
+        per = str(row.get("periode") or "").strip()
+        label = " ".join(x for x in ((ev_period_label(per) if per.isdecimal() else f'P{per}') if per else "", row.get("chrono") or "",
                                      team_label.get(str(row.get("equipe") or "").strip().upper(), row.get("equipe") or ""),
                                      f'#{row.get("joueur")}' if row.get("joueur") else "",
                                      row.get("type") or "", row.get("issue") or "") if x)
