@@ -1453,12 +1453,13 @@ def my_team_page(request: Request, db: Session = Depends(get_db)):
                              .order_by(Match.id.desc()).limit(60)).all()
     own_coded, own_boxes = _coded_counts(db, [m.id for m in own_matches])
     own_scores = _coded_scores(db, own_matches[:10], own_coded, own_boxes)
+    own_sheets = _team_sheet_ids(db, [m.id for m in own_matches[:10]])  # P3-1196 : tableau d'équipes importé seul
     for row in next_opponents:
         row["analysed"] = [m for m in own_matches if _same_club(m.opponent, row["opponent"])
                            or _same_club(getattr(m.team, "name", ""), row["opponent"])]
     granville_scout = db.scalar(select(ScoutingTeam).where(ScoutingTeam.external_key == "club-fr-granville-w-elite"))
     granville_players = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == granville_scout.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all() if granville_scout else []
-    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players, own_matches=own_matches[:10], own_coded=own_coded, own_boxes=own_boxes, own_scores=own_scores)
+    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players, own_matches=own_matches[:10], own_coded=own_coded, own_boxes=own_boxes, own_scores=own_scores, own_sheets=own_sheets)
 
 @app.get("/scouting", response_class=HTMLResponse)
 def scouting_page(request: Request, kind: str = "club", db: Session = Depends(get_db)):

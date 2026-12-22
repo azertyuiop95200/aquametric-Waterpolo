@@ -211,9 +211,11 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
     total_runs = 0
     # P2-262 : un match codé ou importé depuis des fichiers de stats affichait « 0 événement codé » (seuls les événements
     # tagués dans l'appli étaient comptés) et aucun lien vers son rapport statistique.
-    from main import _coded_counts, _coded_scores
+    from main import _coded_counts, _coded_scores, _team_sheet_ids
     coded, boxes = _coded_counts(db, [m.id for m in matches])
     scores = _coded_scores(db, matches, coded, boxes)
+    # P3-1196 : un match importé avec son seul tableau de totaux par équipe n'avait ni mention ni bouton « Statistiques ».
+    sheets = _team_sheet_ids(db, [m.id for m in matches])
     for match in matches:
         jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match.id).order_by(AnalysisJob.created_at.desc())).all()
         visions = db.scalars(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id).order_by(VisionAnalysis.created_at.desc())).all()
@@ -231,7 +233,7 @@ def analysis_history_page(request: Request, db: Session = Depends(get_db)):
         total_runs += len(runs)
         rows.append({"match": match, "runs": runs, "events_count": events_count, "media_count": media_count,
                      "coded_count": coded.get(match.id, 0), "box_players": boxes.get(match.id, 0),
-                     "score": scores.get(match.id)})
+                     "score": scores.get(match.id), "team_sheet": match.id in sheets})
     return _render(
         request, "analysis_history.html", user=user, app_name="AquaMetric",
         rows=rows, total_runs=total_runs,
