@@ -631,6 +631,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-1041 RÉSEAU DE PASSES DESSINÉ PARTIEL SANS LE DIRE** (passage 447) Le dessin garde les 14 liaisons les plus utilisées et le tableau les 8 premières : sur
   un match codé complet (~90 liaisons par équipe), des joueuses manquaient au dessin sans un mot. Phrase « Réseau dessiné : les 14 liaisons les plus utilisées
   sur N ; tableau : les 8 premières » (`report.py::pass_block`). Même fichier de test.
+- [x] **P1-1042 DURÉE MOYENNE DE POSSESSION DE LA SAISON MAL PONDÉRÉE** (passage 447, reste de P1-1031) La fiche équipe pondérait la moyenne de chaque match par
+  TOUTES ses possessions, même celles dont la durée n'est pas mesurée (P1-1031). `compute` expose `duree_possession_n` ; `team_season_stats` pondère par ce nombre
+  (ancien résultat sans la clé : possessions). Exemple : 15 s (2 mesurées / 3) et 10 s (2 / 2) → 12,5 s, pas 13,0 s.
+  `tests/test_season_possession_duration_weight_p1_1042.py`.
 
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la

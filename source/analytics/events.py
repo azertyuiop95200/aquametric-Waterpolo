@@ -778,6 +778,8 @@ def compute(events, pool=None, team_names=None, rules=None):
             buts_par_possession_incoherent=(goals_scope_n, poss_can_score) if poss and goals_scope_n > poss_can_score else None,
             tirs_par_possession=shots_scope_n / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
+            # P1-1042 : nombre de possessions dont la durée est mesurée (poids de la moyenne de saison).
+            duree_possession_n=len(durs),
             issues_possession=Counter(e['issue'] for e in poss),
             pertes=losses, pertes_lignes=cnt['perte'], pertes_possessions=poss_losses,
             pertes_perimetre_possessions=losses_scope,
