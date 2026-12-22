@@ -834,6 +834,11 @@ def build_stats_report(db: Session, match: Match) -> str:
             html = html.replace('<section id="periodes"><h2>Dynamique par période</h2>',
                                 '<section id="periodes"><h2>Dynamique par période</h2><p class="sub" id="periodesTableau">'
                                 + escape(per_text) + " (tableau d'équipes importé, tel qu'importé).</p>", 1)
+        for sid, title, stats in _SHEET_SECTION_STATS if sheet_only else ():
+            note = _team_sheet_section_note(sheet_only, {"A": a, "B": b}, stats)
+            if note:  # P2-1204 : sections tout en « – » / « aucun tir codé » alors que le tableau importé donne tirs, arrêts…
+                head = f'<section id="{sid}"><h2>{title}</h2>'
+                html = html.replace(head, head + f'<p class="sub" id="{sid}Tableau">' + escape(note) + "</p>", 1)
         if points:  # P2-323 : points clés tirés de la feuille seule (avant : « Pas assez de données codées »)
             html = html.replace("<li>Pas assez de données codées.</li>",
                                 "".join(f'<li class="box-point">{p}</li>' for p in points), 1)
@@ -2001,6 +2006,32 @@ def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:
         return ""
     return (f"Feuille importée : {known[0]}. Score inconnu : il manque {unknown[0]}. Ajouter la feuille de cette équipe, avec les buts, pour "
             "l'obtenir ; le déroulé du score demande en plus l'instant des buts.")
+
+
+# P2-1204 : section du rapport -> indicateurs du tableau d'équipes importé qui la concernent.
+_SHEET_SECTION_STATS = (
+    ("tirs", "Tirs : où, comment, avec quelle réussite", ("tirs", "tirs_cadres", "buts_pen", "tirs_pen")),
+    ("situations", "Supériorité, infériorité et situations de tir", ("buts_sup", "tirs_sup", "excl_provoquees", "buts_ca", "tirs_ca",
+                                                                      "penalties_obtenus")),
+    ("possessions", "Possessions et transitions", ("pertes", "buts_ca", "tirs_ca")),
+    ("passes", "Passes et réseau de jeu", ("passes_dec", "passes_reussies", "passes_tot")),
+    ("defense", "Défense et gardiennes", ("arrets", "buts_encaisses", "interceptions", "contres", "duels_gagnes", "duels", "exclusions",
+                                          "penalties_concedes", "fautes_ord", "relances_reussies", "relances")),
+)
+
+
+def _team_sheet_section_note(sheet: dict, names: dict, stats) -> str:
+    """P2-1204 : indicateurs d'une section donnés par le tableau d'équipes importé seul (« – » = absent, jamais zéro), rappelés en
+    tête de la section dont le contenu, construit sur les actions codées, reste non mesuré (avant : seulement des « – »)."""
+    parts = []
+    for stat in stats:
+        if stat in sheet["A"] or stat in sheet["B"]:
+            vals = [str(sheet[T][stat]) if stat in sheet[T] else "–" for T in ("A", "B")]
+            parts.append(f"{box_score.FULL_LABELS.get(stat, box_score.LABELS.get(stat, stat))} : {names['A']} {vals[0]}, {names['B']} {vals[1]}")
+    if not parts:
+        return ""
+    return ("Tableau d'équipes importé (tel qu'importé, sans chronologie ni joueuses ; « – » : absent du tableau, jamais zéro) — "
+            + " · ".join(parts) + ". Le contenu ci-dessous ne compte que les actions codées.")
 
 
 def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str, str], period_s: int,

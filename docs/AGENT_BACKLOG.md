@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1204 TABLEAU D'ÉQUIPES SEUL : SECTIONS TIRS / SUPÉRIORITÉ / POSSESSIONS / PASSES / DÉFENSE TOUT EN « – »** (passage 466) alors que le tableau
+  donne tirs, arrêts, exclusions, buts en supériorité… : en tête de chaque section concernée, `id="<section>Tableau"` « Tableau d'équipes importé (tel
+  qu'importé… « – » : absent, jamais zéro) — Arrêts gardienne : Caen 6, Sète 9 · … Le contenu ci-dessous ne compte que les actions codées. » ; rien
+  si le tableau ne donne aucun indicateur de la section ; jamais avec un codage. `match_stats_routes._SHEET_SECTION_STATS`, `_team_sheet_section_note`.
+  `tests/test_team_sheet_defense_p2_1204.py` (3 tests).
 - [x] **P2-1203 TABLEAU D'ÉQUIPES PAR MI-TEMPS : SCORE DE CHAQUE MI-TEMPS PERDU** (passage 466) « Caen MT1 ; Caen MT2 ; Sète MT1… » : seul le total
   était gardé, « Dynamique par période » disait « Aucune action codée ». `mi_temps` gardé (JSON relu), « Score par mi-temps (Caen – Sète) : 1re mi-temps
   5 – 4 · 2e mi-temps 6 – 5 » (statistiques, section du tableau, page d'analyse, rapport exporté via `periods_text`) ; jamais réparti en quarts.
