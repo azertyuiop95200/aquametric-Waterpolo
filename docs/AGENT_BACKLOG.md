@@ -69,6 +69,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1212 TABLEUR D'ÉQUIPES DE L'APPLI RÉIMPORTÉ : « RÉUSSITE AU TIR % », « ARRÊTS % » DITS « INDICATEUR NON RECONNU »** (passage 467) Ligne dont
+  le libellé contient « % » : « pourcentage non importé (taux recalculé à partir des totaux du tableau) » ; totaux inchangés ; autres lignes inconnues :
+  message P2-1198 inchangé. `analytics/team_sheet.read_team_sheet`. `tests/test_team_sheet_percent_rows_p2_1212.py`.
 - [x] **P2-1211 COMPARATIF DU TABLEAU D'ÉQUIPES : « ARRÊTS % » SEULEMENT DANS LES POINTS CLÉS** (passage 467) Ligne « Arrêts % (arrêts / (arrêts + buts
   de l'adversaire)) » sous « Arrêts gardienne » (section « Tableau de totaux par équipe importé » et comparatif d'un tableau seul), même calcul et arrondi
   que `team_sheet.key_points` ; absente sans arrêts. Tableur `tableau_equipes.csv` inchangé (réimportable : une ligne calculée y serait « non reconnue »).

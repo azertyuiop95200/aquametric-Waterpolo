@@ -105,7 +105,12 @@ def read_team_sheet(text, aliases=None):
                 elif _unknown_row(row, stat, shown):
                     # P2-1198 : avant, « Supériorités ; 7 ; 5 », « Possessions »… disparaissaient sans un mot (le rapport
                     # disait ensuite « indicateur absent du tableau »).
-                    unread.append(f"« {(row[0] or '').strip()[:30]} » ({' / '.join(shown)}) : indicateur non reconnu, ignoré")
+                    label = (row[0] or '').strip()
+                    if '%' in label:  # P2-1212 : taux (ex. « Réussite au tir % » des tableurs de l'appli) : recalculé, pas « non reconnu »
+                        unread.append(f"« {label[:30]} » ({' / '.join(shown)}) : pourcentage non importé (taux recalculé à partir "
+                                      "des totaux du tableau)")
+                    else:
+                        unread.append(f"« {label[:30]} » ({' / '.join(shown)}) : indicateur non reconnu, ignoré")
                 continue
             if stat in seen:  # deux lignes pour le même indicateur : aucune retenue (jamais choisi)
                 for T in ('A', 'B'):
