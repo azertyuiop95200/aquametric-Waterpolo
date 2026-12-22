@@ -2188,6 +2188,21 @@ def save_rate(rows, T):
     return half_up(100 * saves / faced) if faced else None
 
 
+def save_rate_vs_goals(rows, T):
+    """P2-1207 : % d'arrêts d'une équipe quand la feuille donne les arrêts mais PAS les buts encaissés (``save_rate`` = None) :
+    arrêts / (arrêts + buts de l'adversaire), comme le tableau d'équipes (P2-1199). Seulement si une ligne de l'équipe donne
+    les arrêts, aucune ne donne les buts encaissés, et TOUTES les lignes adverses donnent les buts (sinon total partiel).
+    Renvoie (pct, arrêts, tirs subis) ou None (jamais 0)."""
+    mine = [r for r in rows if r['equipe'] == T]
+    theirs = [r for r in rows if r['equipe'] != T]
+    if (not any('arrets' in r for r in mine) or any('buts_encaisses' in r for r in mine)
+            or not theirs or not all('buts' in r for r in theirs)):
+        return None
+    saves = sum(r.get('arrets', 0) for r in mine)
+    faced = saves + sum(r['buts'] for r in theirs)
+    return (half_up(100 * saves / faced), saves, faced) if faced else None
+
+
 def comparison_html(rows, names):
     """P2-261 : comparatif d'équipes d'après une feuille de totaux seule (aucun codage action par action) — avant, le
     « Comparatif des équipes » n'affichait que des « – » alors que la feuille donnait buts, tirs, exclusions… par équipe.
@@ -2213,6 +2228,11 @@ def comparison_html(rows, names):
     sa, sb = save_rate(rows, 'A'), save_rate(rows, 'B')
     if (sa is not None or sb is not None) and 'buts_encaisses' in stats:
         out.insert(stats.index('buts_encaisses') + 1, cmp_row('Arrêts %', sa, sb, lambda v: f'{v:g} %'))
+    elif 'arrets' in stats and 'buts_encaisses' not in stats:  # P2-1207 : arrêts sans buts encaissés -> buts adverses
+        ga, gb = (save_rate_vs_goals(rows, T) for T in ('A', 'B'))
+        if ga or gb:
+            out.insert(stats.index('arrets') + 1, cmp_row("Arrêts % (arrêts / (arrêts + buts de l'adversaire))",
+                                                         ga and ga[0], gb and gb[0], lambda v: f'{v:g} %'))
     ra, rb = rate('A'), rate('B')
     if ra is not None or rb is not None:
         out.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(out),
@@ -2248,6 +2268,10 @@ def teams_csv(rows, names):
             saves = [save_rate(rows, T) for T in ('A', 'B')]
             if any(v is not None for v in saves):
                 out.append(['Arrêts %'] + ['' if v is None else str(v) for v in saves])
+        if s == 'arrets' and not any('buts_encaisses' in tot[T] for T in ('A', 'B')):  # P2-1207
+            alt = [save_rate_vs_goals(rows, T) for T in ('A', 'B')]
+            if any(alt):
+                out.append(["Arrêts % (arrêts / (arrêts + buts de l'adversaire))"] + [str(v[0]) if v else '' for v in alt])
     return _csv(out)
 
 
@@ -2280,6 +2304,23 @@ def key_points(rows, names, masculine=False):
                 rates.append(f'{E(names[T])} {half_up(100 * goals / shots)} % ({goals}/{shots})')  # P2-462
     if rates:
         out.append('Réussite au tir : ' + ', '.join(rates) + '.')
+    # P2-1207 : % d'arrêts (avant : absent des points clés d'une feuille seule, même avec arrêts et buts encaissés donnés).
+    saves, by_goals = [], []
+    for T in ('A', 'B'):
+        gks = [r for r in rows if r['equipe'] == T and ('arrets' in r or 'buts_encaisses' in r)]
+        pct = save_rate(rows, T)
+        if pct is not None:
+            done = sum(r['arrets'] for r in gks)
+            saves.append(f"{E(names[T])} {pct} % ({done}/{done + sum(r['buts_encaisses'] for r in gks)})")
+            continue
+        alt = save_rate_vs_goals(rows, T)
+        if alt:
+            by_goals.append(f'{E(names[T])} {alt[0]} % ({alt[1]}/{alt[2]})')
+    if saves:
+        out.append('Arrêts % (arrêts / (arrêts + buts encaissés par les gardiennes)) : ' + ', '.join(saves) + '.')
+    if by_goals:
+        out.append("Arrêts % (arrêts / (arrêts + buts de l'adversaire), buts encaissés absents de la feuille) : "
+                   + ', '.join(by_goals) + '.')
     if out:
         out[-1] += ' (Feuille de totaux importée, sans chronologie.)'
     return out
