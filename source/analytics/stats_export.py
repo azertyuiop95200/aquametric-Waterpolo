@@ -7,7 +7,7 @@ import csv
 import io
 
 from analytics.csv_safe import safe_row
-from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_measured, shots_measured
+from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, period_label, player_stat_measured, shots_measured
 from analytics.rounding import fixed
 from analytics.rules import possession_s
 
@@ -275,12 +275,14 @@ PERIOD_COLUMNS = [
 
 def periods_csv(S):
     """Dynamique par période (P2-45) : une ligne par équipe et par période ; cellule vide = non mesuré, jamais zéro."""
-    rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS]]
+    # P2-1181 : « periode » garde le numéro (relu par l'import, P2-490 / P2-491) ; « libelle_periode » en DERNIÈRE colonne
+    # dit « P1 »… « Prol. 1 » comme le rapport (avant : « 5 » seul pour une prolongation).
+    rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS] + ['libelle_periode']]
     if S.get('types_codes') is not None and not S['types_codes']:
         return _csv(rows)  # P2-325 : aucun événement -> pas de ligne « période 1 » vide inventée
     for T in ('A', 'B'):
         for p, r in (S['equipes'][T].get('par_periode') or {}).items():
             rows.append([S['noms'][T], p] + [_cell(r, key) if _measured(S, types) and not _surplus_unknown(S, T, key, types)
                                               and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types) else ''
-                                              for _, key, types in PERIOD_COLUMNS])
+                                              for _, key, types in PERIOD_COLUMNS] + [period_label(p)])
     return _csv(rows)
