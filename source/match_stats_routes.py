@@ -2536,6 +2536,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         else:
             side_sheets += _workbook_team_sheets(name, raw, aliases)  # P2-799
     side_sheet = side_sheet_label = side_sheet_why = None
+    side_pending_new, side_compare_periods = False, {}  # P1-1101 (False : tableaux d'une période gardés laissés tels quels)
     side_periods = {n: declared_periods[n] for n, _ in side_sheets if n in declared_periods}
     from analytics.app_bridge import period_from_name
     for n, _ in side_sheets:
@@ -2556,9 +2557,69 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 (n, s) for n, s in side_sheets if n not in side_periods]
             if summed is None:
                 side_sheet_why, read = why, []
-        if mode == "ajouter" and _team_sheet(db, match):
+        # P1-1101 : tableaux d'équipes nommés par leur seule période (« Q1.csv », « MT2.csv ») importés AVEC des actions, ou ajoutés un par un
+        # à un codage : avant, « Q1.csv » était enregistré comme le match entier sans un mot et comparé à TOUT le codage (faux « écart ») ;
+        # « Q2.csv » ajouté ensuite était refusé « scores différents ». Même règle que sans actions (P1-1091) : gardés, additionnés quand
+        # toutes les périodes sont là, et un quart est comparé aux seuls buts codés de son quart.
+        side_keys = {n: _lone_period_key(n, aliases) for n, _ in side_sheets} if not side_periods else {}
+        side_handled = False
+        if side_keys and all(side_keys.values()) and len({k[0] for k in side_keys.values()}) == 1 \
+                and len(set(side_keys.values())) == len(side_keys):
+            from analytics.app_bridge import _decode
+            kind = next(iter(side_keys.values()))[0]
+            need = (1, 2) if kind == "MT" else (1, 2, 3, 4)
+            raws = dict(sources)
+            current = {side_keys[n][1]: (Path(n).name, sh, _decode(raws[n]) if isinstance(raws.get(n), (bytes, bytearray)) else str(raws.get(n) or ""))
+                       for n, sh in side_sheets}
+            if kind == "Q":
+                side_compare_periods = {n: side_keys[n][1] for n, _ in side_sheets}
+            saved_sheet = _team_sheet(db, match) if mode == "ajouter" else None
+            pending = _team_period_sheets(db, match) if saved_sheet else None
+            combined = None
+            if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
+                combined = {**pending["sheets"], **current}
+            elif not saved_sheet:
+                combined = dict(current)
+            if combined is not None:
+                names_in = ", ".join(nm for _, (nm, _, _) in sorted(combined.items()))
+                if set(need) <= set(combined):
+                    if kind == "MT":
+                        joined = f"1re mi-temps\n{combined[1][2].strip()}\n2e mi-temps\n{combined[2][2].strip()}\n"
+                        summed = team_sheet_mod.read_team_sheet(joined, aliases)
+                        why = None if summed is not None else "tableaux des deux mi-temps illisibles ensemble"
+                    else:
+                        summed, why = team_sheet_mod.sum_periods([(nm, p, sh) for p, (nm, sh, _) in sorted(combined.items())])
+                    if summed is not None:
+                        side_sheet, side_sheet_label, side_handled = summed, f"tableaux additionnés ({names_in})"[:200], True
+                        side_pending_new = None
+                    else:
+                        side_sheet_why, side_handled = why, True
+                elif pending:
+                    missing = [p for p in need if p not in combined]
+                    first = combined[min(pending["sheets"])][0]
+                    notes = [v for v in saved_sheet.get("verifier") or [] if "P1-1091" not in v and "tableau d'un seul quart" not in v
+                             and "tableau d'une seule mi-temps" not in v]
+                    saved_sheet["verifier"] = [
+                        f"tableaux d'équipes d'une partie du match seulement (P1-1091) — reçu(s) : {_period_list(kind, combined)} ; manque(nt) : "
+                        f"{_period_list(kind, missing)}. Le tableau affiché est « {first[:40]} », lu comme le match entier, jusqu'à ce que les "
+                        "tableaux manquants soient ajoutés (« Ajouter ») : ils seront alors additionnés."] + notes
+                    side_sheet, side_sheet_label, side_handled = saved_sheet, f"tableau déjà importé ({first[:60]})", True
+                    side_pending_new = {"kind": kind, "sheets": combined}
+                elif len(current) == 1:
+                    (nm, sh, _), = current.values()
+                    what = ("tableau d'un seul quart, d'après son nom ? Lu comme le match entier — sinon importer les quatre quarts ensemble "
+                            "(Q1 à Q4), ou ajouter les autres un par un (« Ajouter ») : additionnés quand les quatre sont là") if kind == "Q" else (
+                           "tableau d'une seule mi-temps, d'après son nom ? Lu comme le match entier — sinon importer les deux mi-temps ensemble "
+                           "(MT1 et MT2), ou ajouter l'autre (« Ajouter ») : additionnées quand les deux sont là")
+                    sh = dict(sh)
+                    sh["verifier"] = [f"« {nm[:60]} » : {what}"] + list(sh.get("verifier") or [])
+                    side_sheet, side_handled = sh, True
+                    side_pending_new = {"kind": kind, "sheets": current}
+        if mode == "ajouter" and _team_sheet(db, match) and not side_handled:
             read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
-        if len(read) == 1:
+        if side_handled:
+            pass
+        elif len(read) == 1:
             side_sheet = read[0][1]
         elif read:
             side_sheet, side_sheet_why = team_sheet_mod.merge(read)
@@ -2582,7 +2643,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),
                                                            file_team=file_team, time_column=time_column,
-                                                           swapped_files=swap_names, sheet_periods=side_periods, known_names=roster_names,
+                                                           swapped_files=swap_names, sheet_periods={**side_compare_periods, **side_periods},
+                                                           known_names=roster_names,
                                                            prior_forms=prior_forms, forms_out=forms_out)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
@@ -2617,6 +2679,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     side_sheet_note = None
     if side_sheet is not None:
         _save_team_sheet(db, match, user, side_sheet, side_sheet_label)
+        if side_pending_new is not False:
+            db.flush()
+            _save_team_period_sheets(db, match, user, side_pending_new)  # P1-1101
         side_sheet_note = (f"{side_sheet_label} : tableau de totaux par équipe enregistré tel quel (score "
                            f"{team_sheet_mod.score(side_sheet)}), comparé au codage en fin de rapport — les totaux du "
                            "rapport restent calculés à partir des actions")[:300]

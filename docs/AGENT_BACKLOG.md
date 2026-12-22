@@ -145,6 +145,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   d'une période (`lone_keys` exigeait `not sources`, `_save_box_period_sheets` absent après `_save_box_score`) : chaque quart ajouté était refusé « valeurs
   différentes » alors que le point à vérifier P1-1083 promettait la somme. Corrigé (deux lignes) ; même somme qu'import sans actions.
   `tests/test_period_player_sheets_with_actions_p1_1100.py` (échoue sur main d'avant).
+- [x] **P1-1101 TABLEAUX D'ÉQUIPES « Q1.csv » IMPORTÉS AVEC DES ACTIONS : MATCH ENTIER SANS UN MOT, FAUX ÉCART, QUARTS AJOUTÉS REFUSÉS** (passage 453, entrée 2)
+  Chemin « tableau d'équipes à côté des actions » (P2-794) : « actions.csv » + « Q1.csv » (tableau Statistique / équipes) enregistrait le quart comme le match
+  entier sans note, le comparait à TOUT le codage (« buts de la feuille 2 – 1, codés 9 – 7 : écart ») ; « Q2.csv » ajouté ensuite (codage existant) était refusé
+  « scores différents » et lui aussi comparé au match ; Q1…Q4 importés ensemble avec les actions : refusés. Corrigé dans le chemin `side_sheets` avec la règle
+  P1-1091 (`_lone_period_key`, `MatchTeamPeriodSheets`) : gardés, additionnés quand toutes les périodes sont là (même tableau que l'import sans actions), note
+  « tableau d'un seul quart » / « partie du match seulement » sinon ; un QUART est comparé aux seuls buts codés de son quart (`sheet_periods`).
+  LIMITE : une MI-TEMPS (« MT1.csv ») à côté des actions est encore comparée au match entier (le contrôle ne connaît qu'une période par tableau).
+  `tests/test_team_period_sheets_with_actions_p1_1101.py` (3 tests, tous échouent sur main d'avant). 1 113 tests feuilles / tableaux / périodes verts.
 - [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
   de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
   Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :
