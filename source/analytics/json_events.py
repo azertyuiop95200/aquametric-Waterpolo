@@ -108,6 +108,7 @@ def _flatten(item):
             pairs = [(key if k == named else f'{key} {k}'.strip(), v) for k, v in value.items()]
         else:
             pairs = [(key, value)]
+        pairs = _player_second_level(key, pairs, item)
         for name, val in pairs:
             if isinstance(val, dict):
                 # deuxième niveau : pas lu. P2-757 : listé non lu (avant, perdu sans le dire : « assist: {player:
@@ -143,6 +144,33 @@ def _flatten(item):
                 val = simple[0] if simple else ''
             out[name] = _scalar(val)
     return out, clash
+
+
+def _player_second_level(key, pairs, item):
+    """P1-1152 : joueuse rangée un niveau plus bas (« assist: {player: {number: 8}} », « pass: {recipient: {number: 4,
+    name: Durand}} », « shot: {shooter: {number: 5}} ») : avant, colonne « … [objet] » listée non lue (passe décisive, receveuse,
+    tireuse perdues). L'objet est lu comme celui d'une joueuse seulement si la colonne qu'il formerait désigne une joueuse
+    (joueuse, passeuse / receveuse, gardienne) et que ses valeurs sont simples ; sinon rien ne change (listé non lu)."""
+    from analytics.app_bridge import _canon_header, _header_map
+    out = []
+    for name, val in pairs:
+        if not isinstance(val, dict) or not val or any(isinstance(v, (dict, list)) for v in val.values()):
+            out.append((name, val))
+            continue
+        inner = name[len(key):].strip() if name != key else ''
+        target_name = key if inner.lower() in _PLAYER_KEYS else name
+        role = _header_map([target_name]).get(target_name)
+        if role not in _PLAYER_ROLES and _canon_header(target_name) != 'receiver_number':
+            out.append((name, val))
+            continue
+        named = next((k for k in val if str(k).strip().lower() in _NAME_KEYS), None)
+        flat = [(target_name if k == named else f'{target_name} {k}'.strip(), v) for k, v in val.items()]
+        taken = {n for n, _ in pairs if n != name} | {str(k).strip() for k in item if str(k).strip() != key}
+        if any(n in taken for n, _ in flat):
+            out.append((name, val))
+            continue
+        out.extend(flat)
+    return out
 
 
 _TAG_MARK = object()
