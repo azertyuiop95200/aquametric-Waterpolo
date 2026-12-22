@@ -530,6 +530,36 @@ def drop_outside_positions(events, pool):
     return out
 
 
+_OPPONENT_BALL = ('tir', 'perte', 'passe')
+_OWN_POSSESSION_END = ('tir', 'perte')
+
+
+def _possession_end_before_opponent_ball(events, poss, end):
+    """P1-1031 : fin d'une possession quand l'ADVERSAIRE a eu le ballon avant la possession suivante codée (tir, perte ou
+    passe adverse entre les deux, ou adversaire sans aucune possession codée dans la période). Cas courant : un club ne code que SES possessions ; la durée allait jusqu'à sa
+    possession suivante et comptait le temps de l'attaque adverse (20 s + 15 s = « 35 s »). Fin = dernier tir / perte de
+    l'équipe avant ce ballon adverse ; aucun : durée non mesurée (None). Sans ballon adverse entre les deux : inchangé."""
+    T, p = poss['equipe'], poss['periode']
+    opp = [x['t'] for x in events if x['periode'] == p and x['equipe'] not in (T, '') and x['equipe'] in ('A', 'B')
+           and x['type'] in _OPPONENT_BALL and poss['t'] < x['t'] < end]
+    if not opp:
+        # Adversaire sans AUCUNE possession codée dans la période (codage d'une seule équipe) : le temps qui suit le
+        # dernier tir / la dernière perte de l'équipe est inconnu (ballon adverse non codé).
+        if any(x['type'] == 'possession' and x['periode'] == p and x['equipe'] != T for x in events):
+            return end
+        opp = [end]
+    first = min(opp)
+    own = [x['t'] for x in events if x['periode'] == p and x['equipe'] == T and x['type'] in _OWN_POSSESSION_END
+           and poss['t'] <= x['t'] <= first]
+    if own:
+        return max(own)
+    # Possession remise par une exclusion / un penalty adverse (nouvelle possession de la même équipe) : pas de ballon adverse.
+    if first == end and any(x['periode'] == p and x['equipe'] not in (T, '') and x['type'] in ('exclusion', 'penalty_concede')
+                            and poss['t'] < x['t'] <= end for x in events):
+        return end
+    return None
+
+
 def compute(events, pool=None, team_names=None, rules=None):
     """``rules`` (``analytics.rules.rules_for(date du match)``) : durées d'exclusion et de possession de la saison ; absent =
     règles d'avant juillet 2025 (20 s / 30 s)."""
@@ -598,6 +628,9 @@ def compute(events, pool=None, team_names=None, rules=None):
                 continue
             nxt = next((f for f in allposs[i + 1:] if f['periode'] == e['periode']), None)
             end = nxt['t'] if nxt else period_end(e)
+            end = _possession_end_before_opponent_ball(events, e, end)
+            if end is None:
+                continue
             # P1-889 : une exclusion adverse remet le temps de possession à 18 s : attaque de plus de 40 s possible.
             if 0 < end - e['t'] and end <= advanced.possession_limit(e, events, 40):
                 durs.append(end - e['t'])
