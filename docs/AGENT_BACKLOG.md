@@ -1152,3 +1152,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; lecture directe des PDF officiels (World Aquatics / FFN, P2-110 : refusés avec marche à suivre) dès qu'un vrai
   PDF de test est disponible ; essai différentiel des gardiennes (arrêts par situation / zone, relances) et des exclusions définitives (3e faute, brutalité).
 - `agent/fusion-match-complet` (P0-887) : main (2e78019) y est fusionné sans conflit, 26 tests ciblés verts en local, CI complète lancée, à lire au prochain passage.
+
+### 2026-12-22 ~03:40–04:35 UTC (passage 448)
+- Audit : CI de main verte (6c30ad3), CI de `agent/fusion-match-complet` verte (47b52b0). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorité du passage 447 — essai différentiel des gardiennes (arrêts d'équipe, par gardienne, par situation, par zone, relances) et des exclusions définitives
+  (3e faute, brutalité, remplaçante), avec temps de jeu et +/- ; puis suite des temps morts.
+- **P1-1050** (brutalité lue en deux lignes = deux fautes personnelles : « 3 ⛔ » et « 3e faute personnelle » à tort), **P1-1051** (temps mort « suivi d'un tir » avec
+  une attaque adverse entre les deux, codage sans possessions). Le reste du générateur (5 formes, 200 matchs) : AUCUN écart.
+- Tests : 2 fichiers ajoutés ; 1 test existant ajusté (P2-34 : tir adverse déplacé après le tir compté, assertions inchangées, voir P1-1051). Suite complète locale
+  (P1-1050) : 6 462 passés, 24 ignorés (échecs d'environnement connus désélectionnés) ; tests ciblés temps morts : 251 verts. CI GitHub VERTE sur `agent/p1-1050`
+  (7a05cbf) et `agent/p1-1051` (56d8a27), chacun poussé sur main par identifiant.
+- `agent/fusion-match-complet` (P0-887) : main (56d8a27) fusionné sans conflit, 63 tests ciblés verts, CI lancée, à lire au prochain passage.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; règle « exclusion + penalty » (P1-743 : une ou deux fautes personnelles ?) à confirmer dans le règlement WA ;
+  essai différentiel des contres / interceptions / sprints par période et des prolongations (durée non réglée = 8 min supposées, dite dans la méthode).
