@@ -69,6 +69,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P1-1140 « RECEIVER NUMBER » / « RECEIVER # » LU COMME PASSEUSE DÉCISIVE ; « Pass to » / « Passe à » / « Destinataire » NON LUS** EN COURS 2026-12-22 13:05 UTC (passage 457, entrées 1/2) Trouvé par sonde : sur une ligne de TIR, la colonne « Receiver # » (bonnet de la receveuse) devenait la passeuse décisive (P1-1121 la rangeait avec « assist number »), alors que « Receiver » seule n'est lue que sur les passes (P2-228).
 - [x] **P1-1130 JSON « PLAYERS: [{ROLE: SHOOTER, NUMBER: 5}, {ROLE: ASSIST, NUMBER: 4}] » NON LU** (passage 456, entrées 1/2) Liste d'objets joueuse
   étiquetés par rôle (« role / type / kind / function… », forme « player: {number} » ou « player: 5 » comprise) : avant, colonne « players [2 objets] » non lue
   = but sans tireuse, passe décisive et gardienne perdues (un seul objet : « players role / number » non lues). `json_events._role_list` : chaque objet
