@@ -44,3 +44,17 @@ def test_a_quarter_without_situation_is_coded_by_the_same_team_other_quarter():
     _csv, kept, errors, _dup = merge_csv_files([('Granville Q1.csv', _text(rows[:1])), ('Granville Q2.csv', _text(rows[1:]))], aliases=ALIASES, conflicts=said)
     assert errors == [] and not any('sans situation codée' in c for c in said)
     assert [r.get('situation') for r in kept if r.get('periode') == 2] == ['jeu_place']
+
+
+def _reordered(rows):
+    """Mêmes colonnes, autre ordre et autres mots (« Période », « N° », « Événement »)."""
+    from test_same_match_same_numbers_p1_963 import _clock
+    return 'Équipe;N°;Période;Chrono;Événement\n' + ''.join(f'{NAMES[T]};{c};{q};{_clock(t)};{w}\n' for q, t, T, c, _k, w in rows)
+
+
+@pytest.mark.parametrize('seed', [12, 71])  # P2-1071 : un quart sans contre-attaque, écrit avec un autre en-tête, devenait « situation non codée »
+def test_quarter_files_with_reordered_columns_are_one_sheet(seed):
+    rows = _match(seed)
+    quarters = _quarters(rows)
+    files = [('Q1.csv', _text(quarters[1]))] + [(f'Q{q}.csv', _reordered(quarters[q])) for q in (2, 3, 4)]
+    assert _stats(files) == _stats([('m.csv', _text(rows))])

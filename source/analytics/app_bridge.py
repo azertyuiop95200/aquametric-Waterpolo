@@ -5060,7 +5060,9 @@ def _quarter_sheet_form(label, text, time_kind=None, aliases=None):
         cells = [c.strip().lower() for c in next(csv.reader([head], delimiter=sniff_delimiter(head)), []) if c.strip()]
     except csv.Error:
         return ''
-    return '' if len(cells) < 3 or 'situation' in _header_map(cells, time_kind).values() else '|'.join(cells)
+    fields = _header_map(cells, time_kind).values()
+    # P2-1071 : mêmes colonnes dans un autre ordre ou sous un synonyme (« Quart » / « Période », « Bonnet » / « N° ») = même feuille découpée.
+    return '' if len(cells) < 3 or 'situation' in fields else '|'.join(sorted(fields))
 
 
 def _mark_uncoded_situations(kept, conflicts, forms=None):
