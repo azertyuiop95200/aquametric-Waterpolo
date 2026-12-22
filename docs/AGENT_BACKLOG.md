@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1203 TABLEAU D'ÉQUIPES PAR MI-TEMPS : SCORE DE CHAQUE MI-TEMPS PERDU** (passage 466) « Caen MT1 ; Caen MT2 ; Sète MT1… » : seul le total
+  était gardé, « Dynamique par période » disait « Aucune action codée ». `mi_temps` gardé (JSON relu), « Score par mi-temps (Caen – Sète) : 1re mi-temps
+  5 – 4 · 2e mi-temps 6 – 5 » (statistiques, section du tableau, page d'analyse, rapport exporté via `periods_text`) ; jamais réparti en quarts.
+  `analytics/team_periods._add_up`, `team_sheet.to_json/from_json/periods_text`. `tests/test_team_sheet_halves_p2_1203.py` (3 tests).
 - [x] **P2-1202 TABLEAU D'ÉQUIPES SEUL : « COUVERTURE DES 12 FAMILLES » DISAIT « BUTS ET SCORE ○ NON MESURÉ »** (passage 466) sous un en-tête « 11 – 9 »
   importé. Familles données par le tableau → « ◐ Partiel — Tableau d'équipes importé : buts par équipe (totaux sans chronologie ni joueuse) — manque :
   codage action par action » ; absentes : « Non mesuré » ; familles mesurées par le codage / feuille par joueuse : inchangées.

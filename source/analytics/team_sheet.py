@@ -179,7 +179,8 @@ def is_team_sheet(raw, aliases=None):
 
 
 def to_json(sheet):
-    return json.dumps({'A': sheet['A'], 'B': sheet['B'], 'periodes': {str(p): v for p, v in
+    halves = {'mi_temps': {str(p): v for p, v in sheet['mi_temps'].items()}} if sheet.get('mi_temps') else {}
+    return json.dumps({'A': sheet['A'], 'B': sheet['B'], **halves, 'periodes': {str(p): v for p, v in
                                                                        (sheet.get('periodes') or {}).items()},
                        'non_lus': sheet.get('non_lus') or [], 'verifier': sheet.get('verifier') or []},
                       ensure_ascii=False)
@@ -193,6 +194,8 @@ def from_json(text):
     if not isinstance(data, dict) or 'A' not in data or 'B' not in data:
         return None
     data['periodes'] = {int(p): v for p, v in (data.get('periodes') or {}).items()}
+    if data.get('mi_temps'):
+        data['mi_temps'] = {int(p): v for p, v in data['mi_temps'].items()}
     return data
 
 
@@ -258,6 +261,9 @@ def complete_goals(goals, sheet):
 
 def periods_text(sheet, names):
     per = sheet.get('periodes') or {}
+    if not per and sheet.get('mi_temps'):  # P2-1203 : tableau par mi-temps (score par quart inconnu)
+        return (f"Score par mi-temps ({names['A']} – {names['B']}) : "
+                + ' · '.join(f"{'1re' if p == 1 else '2e'} mi-temps {v['A']} – {v['B']}" for p, v in sorted(sheet['mi_temps'].items())))
     if not per:
         return ''
     parts = [f"{'P' + str(p) if p <= 4 else 'Prol. ' + str(p - 4)} {v['A']} – {v['B']}" for p, v in sorted(per.items())]

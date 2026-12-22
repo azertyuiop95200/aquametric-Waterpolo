@@ -48,6 +48,8 @@ def _add_up(read, need):
 
     def halves(line):
         return re.sub(r'\bP([12])\b', lambda m: '1re mi-temps' if m.group(1) == '1' else '2e mi-temps', line)
+    # P2-1203 : score de chaque mi-temps gardé (avant : perdu, « Dynamique par période » disait « Aucune action codée »).
+    out['mi_temps'] = {p: {T: sheet[T]['buts'] for T in 'AB'} for _, p, sheet in sorted(read, key=lambda x: x[1])}
     out['non_lus'] = ['totaux du match = somme des deux mi-temps ; score par quart inconnu'] + [halves(x) for x in out['non_lus']]
     out['verifier'] = [halves(x) for x in out['verifier']]
     return out
