@@ -81,6 +81,7 @@ def read_team_sheet(text, aliases=None):
     table = _rows(text)
     out = {'A': {'buts': goals['A']}, 'B': {'buts': goals['B']}}
     unread = []
+    halves = {}
     head = table[0] if table else []
     if head and _canon_header(head[0]) in TEAM_TOTALS_FIRST_HEADERS and len(head) == 3:
         sides = [_side(t, aliases) for t in head[1:]]
@@ -89,6 +90,15 @@ def read_team_sheet(text, aliases=None):
             stat = box_score._column(row[0] if row else '')
             if stat not in TEAM_STATS:
                 shown = [c.strip() for c in row[1:3]]
+                half = team_periods._HALF.fullmatch((row[0] or '').strip()) if len(shown) == 2 else None
+                if half and all(re.fullmatch(r'\d{1,2}', c) for c in shown) and set(sides) == {'A', 'B'}:
+                    # P2-1206 : « 1re mi-temps ; 5 ; 4 » (et le tableur de l'appli, réimporté) — avant : « indicateur non reconnu ».
+                    p = 1 if half.group(1) or half.group(2) else 2
+                    if p in halves:
+                        halves[p] = None
+                    else:
+                        halves[p] = {T: int(c) for T, c in zip(sides, shown)}
+                    continue
                 if any(team_layout._FRACTION.fullmatch(c) for c in shown):  # P1-917 : avant, « Zone + ; 4/8 » disparaissait sans un mot
                     unread.append(f"« {(row[0] or '').strip()[:30]} » ({' / '.join(shown)}) non lu : écrire « Buts en supériorité » et « Tirs en "
                                   "supériorité » (ou la situation voulue) sur deux lignes")
@@ -140,6 +150,18 @@ def read_team_sheet(text, aliases=None):
                     _value(row[i] if i < len(row) else '', stat, T, out, unread)
     if goals.get('periodes'):
         out['periodes'] = {int(p): {'A': v['A'], 'B': v['B']} for p, v in goals['periodes'].items()}
+    if halves:
+        names = {1: '1re mi-temps', 2: '2e mi-temps'}
+        if None in halves.values() or set(halves) != {1, 2}:
+            unread.append('score par mi-temps non lu : ' + ('une mi-temps écrite deux fois' if None in halves.values()
+                                                            else f"{names[3 - next(iter(halves))]} absente"))
+        elif out.get('periodes'):
+            unread.append('score par mi-temps non lu : le score par période est déjà donné')
+        elif any(halves[1][T] + halves[2][T] != out[T]['buts'] for T in 'AB'):
+            unread.append(f"score par mi-temps non lu : {halves[1]['A']} + {halves[2]['A']} – {halves[1]['B']} + {halves[2]['B']} "
+                          f"≠ score {out['A']['buts']} – {out['B']['buts']}")
+        else:
+            out['mi_temps'] = halves
     out['non_lus'] = unread
     out['verifier'] = checks(out)
     return out
@@ -288,6 +310,9 @@ def teams_csv(sheet, names):
             out.append([_label(s)] + [str(sheet[T][s]) if s in sheet[T] else '' for T in ('A', 'B')])
     for p, v in sorted((sheet.get('periodes') or {}).items()):
         out.append([f'P{p}' if p <= 4 else f'Prolongation {p - 4}', str(v['A']), str(v['B'])])
+    if not sheet.get('periodes'):  # P2-1206 : score par mi-temps, relu au réimport
+        for p, v in sorted((sheet.get('mi_temps') or {}).items()):
+            out.append(['1re mi-temps' if p == 1 else '2e mi-temps', str(v['A']), str(v['B'])])
     return _csv(out)
 
 

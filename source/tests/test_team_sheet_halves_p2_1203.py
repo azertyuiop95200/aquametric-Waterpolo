@@ -43,3 +43,21 @@ def test_stats_page_shows_halves():
     sec = html[html.index('<section id="periodes">'):]
     t = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", sec[:sec.index("</section>")])).replace("&#x27;", "'")
     assert f"Score par mi-temps ({team} – Sète) : 1re mi-temps 5 – 4 · 2e mi-temps 6 – 5 (tableau d'équipes importé" in t
+
+
+def test_half_rows_in_bilan_layout_p2_1206():
+    """P2-1206 : « 1re mi-temps ; 5 ; 4 » sous « Statistique ; Caen ; Sète » (et le tableur de l'appli réimporté) — avant :
+    « indicateur non reconnu, ignoré ». Lu seulement si les deux mi-temps somment au score ; sinon dit, jamais deviné."""
+    from analytics import team_sheet
+    from analytics.app_bridge import team_aliases
+    al = team_aliases("Caen", "Sète")
+    sheet = team_sheet.read_team_sheet("indicateur;Sète;Caen\nButs;9;11\nMT1;4;5\nMT2;5;6\n", al)
+    assert sheet["mi_temps"] == {1: {"A": 5, "B": 4}, 2: {"A": 6, "B": 5}} and sheet["non_lus"] == []
+    bad = team_sheet.read_team_sheet("indicateur;Caen;Sète\nButs;11;9\n1re mi-temps;5;4\n2e mi-temps;11;9\n", al)  # cumulé ?
+    assert "mi_temps" not in bad and bad["non_lus"] == ["score par mi-temps non lu : 5 + 11 – 4 + 9 ≠ score 11 – 9"]
+    one = team_sheet.read_team_sheet("indicateur;Caen;Sète\nButs;11;9\nMT1;5;4\n", al)
+    assert "mi_temps" not in one and one["non_lus"] == ["score par mi-temps non lu : 2e mi-temps absente"]
+    # aller-retour par le tableur de l'appli
+    halves = team_sheet.read_team_sheet(SHEET.format(t="Caen"), al)
+    again = team_sheet.read_team_sheet(team_sheet.teams_csv(halves, {"A": "Caen", "B": "Sète"}), al)
+    assert again["mi_temps"] == halves["mi_temps"] and again["A"] == halves["A"] and again["B"] == halves["B"]

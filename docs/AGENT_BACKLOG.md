@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1206 TABLEAU D'ÉQUIPES « STATISTIQUE ; A ; B » : LIGNES « 1re MI-TEMPS » / « MT2 » DITES « INDICATEUR NON RECONNU »** (passage 466) et le
+  tableur `tableau_equipes.csv` (dit réimportable) perdait le score par mi-temps. Lues si les deux mi-temps somment au score (sinon « score par mi-temps
+  non lu : 5 + 11 – 4 + 9 ≠ score 11 – 9 », « 2e mi-temps absente », jamais deviné) ; écrites dans le tableur quand il n'y a pas de score par période.
+  `analytics/team_sheet.read_team_sheet`, `teams_csv`. Test dans `tests/test_team_sheet_halves_p2_1203.py`.
 - [x] **P2-1205 FEUILLE DE TOTAUX PAR JOUEUSE SEULE : MÊMES SECTIONS TOUT EN « – »** (passage 466) Rappel P2-1204 avec les sommes par équipe des lignes
   lues (« Feuille de totaux importée (somme des lignes de joueuses…) — Arrêts gardienne : Caen 7, Sète 5 ») + « Statistiques individuelles » renvoie à
   « Feuille de match importée » (`id="joueusesFeuille"`). `match_stats_routes` (bloc `cmp_box`). Test dans `tests/test_team_sheet_defense_p2_1204.py`.
