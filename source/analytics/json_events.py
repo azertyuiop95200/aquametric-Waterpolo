@@ -196,16 +196,43 @@ def _role_list(key, value, written):
     return out if any_player else None
 
 
+# P1-1133 : objet qui range les joueuses de l'action par rôle (« players: {shooter: 5, assist: 4} »).
+_PLAYER_CONTAINERS = ('players', 'participants', 'involved', 'involved_players', 'people', 'athletes', 'actors', 'roles',
+                      'joueuses', 'joueurs', 'participantes', 'player_roles')
+
+
+def _role_dict(key, value, written):
+    """P1-1133 : « players: {shooter: 5, assist: 4} » -> {shooter: 5, assist: 4} (une clé par rôle). Avant : colonnes
+    « players shooter / players assist » non lues (but sans tireuse, passe décisive perdue). Seulement sous une clé qui
+    range des joueuses (players, participants…) et si CHAQUE clé désigne un rôle de joueuse différent non déjà écrit dans
+    l'action ; sinon lu comme avant (colonnes listées non lues)."""
+    if key.lower() not in _PLAYER_CONTAINERS:
+        return None
+    from analytics.app_bridge import _header_map
+    filled = {str(k).strip(): v for k, v in value.items() if v not in (None, '', [], {})}
+    if not filled:
+        return None
+    roles = _header_map(list(filled))
+    targets = [roles.get(k) for k in filled]
+    if any(t not in _PLAYER_ROLES or t in written for t in targets) or len(set(targets)) != len(targets):
+        return None
+    return filled
+
+
 def _expand_role_lists(item):
     """P1-1130 : remplace chaque liste d'objets joueuse étiquetés par rôle par une clé par rôle (voir ``_role_list``)."""
-    if not any(isinstance(v, list) for v in item.values()):
+    if not any(isinstance(v, list) or isinstance(v, dict) and str(k).strip().lower() in _PLAYER_CONTAINERS
+               for k, v in item.items()):
         return item
     from analytics.app_bridge import _header_map
     keys = [str(k).strip() for k, v in item.items() if not isinstance(v, list) and v not in (None, '', {})]
     written = set(_header_map(keys).values())
     out = {}
     for key, value in item.items():
-        expanded = _role_list(str(key).strip(), value, written) if isinstance(value, list) else None
+        if isinstance(value, dict):
+            expanded = _role_dict(str(key).strip(), value, written)
+        else:
+            expanded = _role_list(str(key).strip(), value, written) if isinstance(value, list) else None
         if expanded is None or any(name in item or name in out for name in expanded):
             out[key] = value
             continue
