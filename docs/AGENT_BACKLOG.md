@@ -69,6 +69,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P1-1160 EN COURS 2026-12-22 14:45 UTC (passage 459)** JSON « shot: {shooter: …, assist: …} » / « pass: {passer: …, recipient: …} » (joueuses rangées DANS l'objet de l'action) et colonne « Passer » / « Pass from » : non lues.
 - [x] **P1-1150 COLONNE « PASSEUR » / « ASSIST » SUR UNE LIGNE « PASSE » LUE COMME RECEVEUSE** (passage 458, entrées 1/2) Colonne joueur2 nommée passeuse
   (« Passeur », « Passeuse », « Assist », « Assisted by », « Assist # », « Passe décisive »…) : sur une passe de la joueuse 5, « 4 » devenait la RECEVEUSE
   (« 5 passe à 4 » = sens de la passe inventé, réseau de passes faux) ; « Passeur 5 » = « 5 passe à 5 » ; « Passeur 5 + Receveur 4 » rejetée « contradictoire ».
