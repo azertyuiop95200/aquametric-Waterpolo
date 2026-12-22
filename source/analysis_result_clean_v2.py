@@ -276,7 +276,10 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     goals = {T: totals[T].get("buts") for T in ("A", "B")}
     from analytics.team_sheet import complete_goals
     from match_stats_routes import _team_sheet
+    sums = dict(goals)
     goals = complete_goals(goals, _team_sheet(db, match))
+    # P2-1209 : buts complétés par le tableau d'équipes (buts sans joueuse) : dit, au lieu de « somme des buts des joueuses ».
+    from_team_sheet = any(goals[T] != sums[T] for T in ("A", "B"))
     check = None
     if goals["A"] is not None and goals["B"] is not None:
         from analytics.app_bridge import score_check
@@ -303,6 +306,7 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
                     "values": [r.get(s_) for s_ in stats]}
                    for r in sorted(rows, key=lambda r: (r["equipe"], -(r.get("buts") or 0)))]
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
+            "goals_from_team_sheet": from_team_sheet, "player_goals": sums,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 

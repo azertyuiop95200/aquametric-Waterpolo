@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1209 FEUILLE PAR JOUEUSE + TABLEAU D'ÉQUIPES : SCORE 7 – 3 DIT « SOMME DES BUTS DES JOUEUSES » (6 – 3)** (passage 467) Le score complété
+  par le tableau (buts sans joueuse, `complete_goals` P0-926) était attribué à la feuille par joueuse (en-tête de la page d'analyse, « Feuille de totaux
+  importée … buts », « Score final » du rapport exporté). Maintenant « tableau d'équipes importé, qui compte aussi des buts sans joueuse (feuille par
+  joueuse : 6 – 3) » ; feuille seule : inchangé. `analysis_result_clean_v2._box_score_summary` (`goals_from_team_sheet`, `player_goals`), 2 templates.
+  `tests/test_box_goals_from_team_sheet_said_p2_1209.py` (2 tests).
 - [x] **P2-1208 RAPPORT EXPORTÉ (HTML / .ZIP) D'UN MATCH À FEUILLE PAR JOUEUSE : SEULEMENT « 5 JOUEUSES, BUTS 6 – 3 »** (passage 467) Tableaux
   `id="boxScoreTeams"` (totaux par équipe = somme des lignes, Arrêts % si `save_rate`) et `id="boxScorePlayers"` (une ligne par joueuse, colonnes
   fournies ; « – » = absent, jamais 0 ; temps de jeu / +/- / fautes par période renvoyés au rapport statistique). `analysis_result_clean_v2._box_score_summary`,
