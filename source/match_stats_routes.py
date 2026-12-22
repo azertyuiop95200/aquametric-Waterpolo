@@ -827,6 +827,12 @@ def build_stats_report(db: Session, match: Match) -> str:
             html = html[:end] + cmp_box + html[end:]
         points = (box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes")
                   if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
+        sheet_only = None if _box_rows(db, match) else _team_sheet(db, match)
+        per_text = team_sheet_mod.periods_text(sheet_only, {"A": a, "B": b}) if sheet_only else ""
+        if per_text:  # P2-1200 : « Dynamique par période » disait seulement « Aucune action codée » alors que le tableau donne le score par période
+            html = html.replace('<section id="periodes"><h2>Dynamique par période</h2>',
+                                '<section id="periodes"><h2>Dynamique par période</h2><p class="sub" id="periodesTableau">'
+                                + escape(per_text) + " (tableau d'équipes importé, tel qu'importé).</p>", 1)
         if points:  # P2-323 : points clés tirés de la feuille seule (avant : « Pas assez de données codées »)
             html = html.replace("<li>Pas assez de données codées.</li>",
                                 "".join(f'<li class="box-point">{p}</li>' for p in points), 1)

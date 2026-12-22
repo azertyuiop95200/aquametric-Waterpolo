@@ -67,3 +67,13 @@ def test_key_points_absent_values_not_invented():
     from analytics.team_sheet import key_points
     sheet = {"A": {"buts": 3}, "B": {"buts": 5, "tirs": 4}}  # tirs < buts : incohérent, rien n'est calculé
     assert key_points(sheet, {"A": "A", "B": "B"}) == []
+
+
+def test_period_scores_in_dynamique_p2_1200():
+    client = _client()
+    team = f"Caen {uuid.uuid4().hex[:6]}"
+    mid = _import(client, team, [("bilan.csv", f"Statistique;Sète;{team}\nButs;9;11\nP1;2;3\nP2;3;2\nP3;2;3\nP4;2;3\n")])
+    html = client.get(f"/matches/{mid}/statistiques").text
+    sec = html[html.index('<section id="periodes">'):]
+    t = _text(sec[:sec.index("</section>")]).replace("&#x27;", "'")
+    assert f"Score par période ({team} – Sète) : P1 3 – 2 · P2 2 – 3 · P3 3 – 2 · P4 3 – 2 (tableau d'équipes importé" in t
