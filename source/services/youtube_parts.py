@@ -392,6 +392,47 @@ def _drop_disproved_goals_across_parts(observations: list[dict], candidates: lis
     return [c for n, c in enumerate(out) if n not in gone]
 
 
+def _drop_overlap_duplicates(candidates: list[dict]) -> tuple[list[dict], list[str]]:
+    """P1-1013 : deux vidéos qui se RECOUVRENT (la partie 2 reprend 40 s avant la fin de la partie 1) : le but vu à la fin de
+    la 1 était revu au début de la 2 et compté deux fois. Un score ne redescend jamais : le même passage « 1-0 → 1-1 » ne peut
+    arriver qu'une fois dans un match. Le candidat d'une vidéo plus tardive est retiré, la trace est gardée dans le premier,
+    et une limite dit que les instants de la vidéo suivante sont décalés (son début est compté après la fin de la précédente)."""
+    first: dict[tuple, int] = {}
+    out, gone, notes = list(candidates), set(), []
+    for i, cand in enumerate(out):
+        ev = (cand.get("evidence") or {}) if isinstance(cand, dict) else {}
+        if not str(cand.get("event_type") or "").startswith(("goal_candidate_", "score_change_window_")):
+            continue
+        before, after = ev.get("before") or (), ev.get("after") or ()
+        if len(before) != 2 or len(after) != 2 or ev.get("side") not in ("home", "away"):
+            continue
+        try:
+            key = (int(before[0]), int(before[1]), int(after[0]), int(after[1]))
+        except (TypeError, ValueError):
+            continue
+        if key not in first:
+            first[key] = i
+            continue
+        j = first[key]
+        part_a, part_b = out[j].get("partie"), cand.get("partie")
+        if part_a is None or part_b is None or part_a == part_b:
+            continue
+        if not str(out[j].get("event_type") or "").startswith("goal_candidate_") and str(cand.get("event_type") or "").startswith("goal_candidate_"):
+            continue  # fenêtre d'abord, but confirmé ensuite : laissé aux règles P1-990 / P2-992
+        evj = out[j].get("evidence") or {}
+        out[j] = dict(out[j], evidence=dict(evj, seen_again_in_part=part_b),
+                      summary=str(out[j].get("summary") or "") + (
+                          f" Le même changement de score ({before[0]}-{before[1]} → {after[0]}-{after[1]}) est revu dans la "
+                          f"vidéo {part_b} : vidéos qui se recouvrent, compté une seule fois."))
+        gone.add(i)
+        note = (f"Les vidéos {part_a} et {part_b} se recouvrent probablement (le même but y est vu deux fois) : compté une "
+                f"seule fois ; les instants de la vidéo {part_b} sont décalés d'autant (son début est placé après la fin de la "
+                f"vidéo {part_a}).")
+        if note not in notes:
+            notes.append(note)
+    return [c for n, c in enumerate(out) if n not in gone], notes
+
+
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 
@@ -472,6 +513,8 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
         automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
     automatic["candidates"] = _drop_spikes_across_parts(automatic["observations"], automatic["candidates"])
     automatic["candidates"] = _drop_disproved_goals_across_parts(automatic["observations"], automatic["candidates"])
+    automatic["candidates"], overlap_notes = _drop_overlap_duplicates(automatic["candidates"])
+    automatic["limitations"] += overlap_notes
     automatic["summary"] = {
         "capture_parts": [{"part": int(c["part"]), "offset_s": float(c.get("offset_s") or 0),
                            "summary": (c.get("automatic") or {}).get("summary") or {}} for c in auto_parts],
