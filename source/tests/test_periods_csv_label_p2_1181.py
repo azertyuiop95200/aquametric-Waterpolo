@@ -40,3 +40,17 @@ def test_periods_csv_has_label_column_and_still_reimports():
     names = sorted({r['equipe'] for r in rows})
     sheet = _period_team_sheet(table, {_norm_name(n): s for n, s in zip(names, ('A', 'B'))})
     assert sheet is not None and sheet['periodes'][5] in ({'A': 1, 'B': 0}, {'A': 0, 'B': 1})
+
+
+def test_export_readme_explains_period_columns():
+    import io as _io
+    import zipfile
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "P", "email": f"p1181z-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    mid = _import(client, "m.csv", CSV)
+    z = zipfile.ZipFile(_io.BytesIO(client.get(f"/matches/{mid}/analysis/export.zip").content))
+    readme = next(z.read(n).decode() for n in z.namelist() if n.endswith("07_statistiques/README.txt"))
+    assert "« libelle_periode » = P1… Prol. 1" in readme

@@ -91,7 +91,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (comportement volontairement étendu, contrôle conservé).
 - [x] **P2-1181 TABLEUR PAR PÉRIODE : « 5 » POUR LA PROLONGATION** (passage 462, noté P2-1179) Colonne « libelle_periode » (« P1 »… « Prol. 1 ») ajoutée en
   DERNIÈRE colonne ; « periode » numérique inchangée (relue par P2-490 / P2-491, vérifié par réimport). `stats_export.periods_csv`.
-  `tests/test_periods_csv_label_p2_1181.py`.
+  `tests/test_periods_csv_label_p2_1181.py` (2 tests ; le README de 07_statistiques de l’export explique les deux colonnes).
 - [x] **P2-1180 RAPPORT DU DOSSIER : « PÉRIODES 1…6 », « P5 02:00 », « PTAB 00:00 »** (passage 461, export .zip d'un match prolongations + séance)
   `01_report/report.html` (et la page d'analyse) écrivaient les numéros internes alors que le rapport statistique dit « Prol. 1 » et qu'une séance n'a
   pas de chrono. `coding_summary` donne `period_labels` (numéros `periods` inchangés), templates portable / clean_v2 l'utilisent ; chronologie

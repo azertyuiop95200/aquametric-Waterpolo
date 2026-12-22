@@ -1438,7 +1438,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append("statistiques_equipes.csv / statistiques_joueuses.csv / statistiques_periodes.csv : "
                          "indicateurs calculés (tableur) ; "
                          "cellule vide = non mesuré, jamais zéro. Copies pour Excel en français (point-virgule, "
-                         "virgule décimale) dans excel_fr/.")
+                         "virgule décimale) dans excel_fr/. statistiques_periodes.csv : « periode » = numéro (5, 6 = "
+                         "prolongations), « libelle_periode » = P1… Prol. 1 (P2-1181).")
             if stats.get("situations_tirs_codees") is False and any(stats.get("tirs_joueuse_situation") or {}):
                 # P2-475 : convention P1-315 (situation vide = jeu placé) dite dans le dossier, comme dans le rapport.
                 notes.append("statistiques_joueuses.csv : aucune situation de jeu n'est codée dans ce match — les colonnes "
