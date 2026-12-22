@@ -172,6 +172,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réunies ligne à ligne (les lignes du 2e quart « ignorées, valeurs différentes » en erreurs) + « période(s) non lue(s), déclarer la période » alors que les
   périodes étaient lues et gardées (P1-1090). Maintenant (aucune feuille enregistrée) : feuille du 1er quart affichée, aucune erreur, note « gardées pour P1, P2 ;
   manque(nt) P3, P4 » ; Q3 + Q4 ajoutés ensuite = somme exacte. `tests/test_some_period_sheets_together_p2_1105.py` (échoue sur main d'avant).
+- [~] **P2-1106 (NON FAIT, voulu)** Tableaux d'équipes de QUELQUES quarts importés ensemble (« Q1.csv » + « Q2.csv », sans Q3 / Q4) : refusés « P4 manquante » /
+  « déclarer la période » (sans actions) ou non enregistrés (avec actions). Les garder comme un par un (P1-1091) a été essayé et marche, mais contredit 4 tests
+  voulus (`test_match_in_several_sheets_p0_944::test_sheets_of_quarters_named_by_their_file`, `test_team_sheet_periods_p2_513`, `test_team_sheet_merge_p2_511`,
+  `test_stats_preview_team_periods_p2_731` : refus explicite) : retiré. À décider par un humain. (Les feuilles PAR JOUEUSE, elles, sont gardées : P2-1105.)
 - [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
   de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
   Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :
@@ -1340,3 +1344,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 (humain) ; feuilles « équipe × quart » ajoutées une par une (« Granville Q1.csv » : seulement
   avec période déclarée aujourd'hui) ; note « partie du match » aussi pour les feuilles par joueuse importées AVEC des actions (chemin `sources`).
+### 2026-12-22 ~08:40–09:15 UTC (passage 453)
+- Audit : CI de main en cours au départ (1142ab9). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 : décisions humaines.
+- Angle : priorités du passage 452 — feuilles d'une période importées AVEC des actions (chemin `sources` / `side_sheets`), puis comparaisons au codage d'une feuille
+  d'une partie du match.
+- **P1-1100** (feuille par joueuse d'un quart importée avec les actions : quarts suivants additionnés), **P1-1101** (tableaux d'équipes « Q1.csv » avec actions :
+  gardés, additionnés, comparés à leur quart), **P1-1102** (tableau d'une mi-temps comparé à ses deux quarts), **P1-1103** (note : nom de la feuille vraiment
+  affichée ; feuille par joueuse partielle comparée aux actions de sa période), **P1-1104** (même chose pour le tableau d'équipes, rapport + export),
+  **P2-1105** (quelques feuilles par joueuse ensemble : sans fausses erreurs). **P2-1106** essayé puis retiré (contredit 4 tests voulus).
+- Tests : 6 fichiers ajoutés (13 tests), aucun test existant modifié. Suite complète locale (P1-1100) : 6 588 passés, 4 échecs d'environnement connus
+  (rapidocr) ; ciblés feuilles / tableaux / périodes / export (1 100 à 2 050 tests) verts à chaque item. CI GitHub : une branche `agent/<item>` par item, chaînées,
+  poussées sur main par avance rapide seulement si vertes (voir l'historique de main : ce qui n'y est pas n'était pas vert à la fin du passage).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; message du chemin « tableaux d'équipes à côté des actions » pour Q1–Q3
+  (dit « déclarer la période » alors qu'elle est lue) ; essai différentiel feuilles d'une période + actions dans un ordre au hasard (sonde à garder en test).
