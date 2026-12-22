@@ -1340,6 +1340,18 @@ ISSUE_SYNONYMS.update({k: 'poteau' for k in (
     'bar_out', 'poteau_sortant', 'barre_sortante', 'touche_le_poteau', 'touche_la_barre', 'sur_la_barre', 'sur_la_transversale')})
 ISSUE_SYNONYMS.update({k: 'but' for k in ('goal_off_the_post', 'goal_off_post', 'goal_off_the_bar', 'in_off_the_post',
                                           'in_off_post', 'in_off_the_bar')})
+# P2-1173 : autres écritures sans ambiguïté encore rejetées « issue de tir inconnue » : « Netted » / « Into the net » = but ;
+# « Parried », « Saved (GK) », « Saved & held », « Saved for corner » = arrêt (« Saved - Corner » : cellule issue + situation, refusée
+# par P2-365, inchangé) ; « Shot blocked » = contré ; « Missed high », « Over the
+# top », « Hors cadre (au-dessus / à côté) » = hors cadre. « High », « Short », « Air ball », « Corner » seuls restent refusés.
+ISSUE_SYNONYMS.update({k: 'but' for k in ('netted', 'into_the_net', 'in_the_net', 'back_of_the_net')})
+ISSUE_SYNONYMS.update({k: 'arret' for k in ('parried', 'parry', 'saved_(gk)', 'saved_(goalkeeper)', 'saved_(keeper)', 'saved_&_held',
+                                            'saved_and_held', 'saved_held', 'saved_for_corner', 'saved_for_a_corner',
+                                            'arret_(gardienne)', 'arret_(gardien)', 'arrete_(gardienne)', 'arrete_(gardien)')})
+ISSUE_SYNONYMS.update({k: 'contre' for k in ('shot_blocked', 'blocked_by_field_player', 'contre_(defense)')})
+ISSUE_SYNONYMS.update({k: 'hors_cadre' for k in ('missed_high', 'missed_left', 'missed_right', 'missed_over', 'over_the_top',
+                                                 'hors_cadre_(au_dessus)', 'hors_cadre_(a_cote)', 'hors_cadre_(dessus)',
+                                                 'hors_cadre_(cote)', 'au_dessus_du_but', 'au_dessus')})
 # P2-445 : « Post/bar » (montant ou barre : les deux = poteau), « Rebound goal » / « Goal (rebound) » / « But sur rebond »
 # (but marqué sur rebond = but ; la situation n'est pas déduite). « Stopped » / « High » restent refusés (ambigus).
 ISSUE_SYNONYMS.update({k: 'poteau' for k in ('post/bar', 'bar/post', 'post_bar', 'post_or_bar', 'post_/_bar',

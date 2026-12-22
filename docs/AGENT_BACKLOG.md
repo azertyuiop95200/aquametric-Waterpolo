@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1173 ISSUES DE TIR « NETTED », « PARRIED », « SHOT BLOCKED », « MISSED HIGH », « HORS CADRE (AU-DESSUS) » REJETÉES** (passage 460, sonde
+  des issues) Avant : « issue de tir inconnue », tir rejeté. Lues (but / arrêt / contré / hors cadre) ; « High », « Short », « Corner », « Air ball »
+  seuls restent refusés ; « Saved - Corner » reste refusé (cellule issue + situation, décision P2-365, test inchangé). `ISSUE_SYNONYMS`.
+  `tests/test_shot_outcome_wording_p2_1173.py` (17 tests). Remarque non traitée : une ligne « Exclusion » garde n'importe quelle issue écrite
+  (« Exclusion, Netted » → issue « but » stockée, sans effet constaté sur les comptes).
 - [x] **P2-1172 TIR « HIT THE BAR » / « OFF THE POST » / « UPRIGHT » / « POTEAU SORTANT » REJETÉ** (passage 460, sonde des issues) En ISSUE de tir
   (le type « Hit the bar » était déjà lu) : avant, « issue de tir inconnue », tir rejeté (réussite au tir surestimée). = poteau ; « Goal / In off the
   post » = but ; « Bar down » et « Frame » restent refusés (ambigus) ; sur une passe : jamais lus. `ISSUE_SYNONYMS`.
