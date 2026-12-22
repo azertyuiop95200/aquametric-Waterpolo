@@ -1094,8 +1094,28 @@ def lineup_order(events):
         block = [e for e in out[i:j] if e['type'] in _LINEUP_RANK or _is_penalty_shot(e)]
         if block and not any(_is_penalty_shot(e) for e in block):
             out[j - len(block):j] = sorted(block, key=lambda e: _LINEUP_RANK[e['type']])
+            out[i:j] = _actor_enters_first(out[i:j])
         i = j
     return out
+
+
+def _actor_enters_first(seg):
+    """P1-1030 : au même instant, une joueuse dont l'ENTRÉE est codée et qui marque (ou fait une autre action) à cet
+    instant était forcément dans l'eau avant son action : son entrée passe avant les actions. Avant, « actions
+    d'abord » (P1-213) lui retirait son propre but du +/- et la signalait « pas en jeu ». Si son équipe a exactement
+    une sortie et une entrée à cet instant (un changement), la sortie passe aussi avant (sinon 8 joueuses dans l'eau
+    pour ce but) ; plusieurs changements : seule l'entrée est avancée (on ne devine pas qui est sortie)."""
+    actors = {(e['equipe'], e['joueur']) for e in seg if e['type'] not in _LINEUP_RANK and e.get('joueur')}
+    first = [e for e in seg if e['type'] == 'entree' and e.get('joueur') and (e['equipe'], e['joueur']) in actors]
+    if not first:
+        return seg
+    for team in {e['equipe'] for e in first}:
+        ins = [e for e in seg if e['type'] == 'entree' and e['equipe'] == team]
+        outs = [e for e in seg if e['type'] == 'sortie' and e['equipe'] == team]
+        if len(ins) == 1 and len(outs) == 1 and (outs[0]['equipe'], outs[0]['joueur']) not in actors:
+            first = outs + first
+    moved = {id(e) for e in first}
+    return first + [e for e in seg if id(e) not in moved]
 
 
 MAX_PERSONAL_FOULS = 3
