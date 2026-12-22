@@ -23,7 +23,8 @@ def test_lists_mark_silent_team():
     assert r.status_code == 303, r.text
     with SessionLocal() as db:
         team_id = db.get(Match, int(r.headers["location"].split("/")[2])).team_id
-    for url in ("/matches", f"/teams/{team_id}", "/dashboard"):
+    # P3-1197 : aussi l'historique des analyses et « Mon équipe » (onglet « Matchs analysés »).
+    for url in ("/matches", f"/teams/{team_id}", "/dashboard", "/analysis-history", "/my-team"):
         html = client.get(url).text
         m = re.search(r'<small class="muted" data-silent-team>(.*?)</small>', html)
         assert m and m.group(1) == "Lille : aucune action codée, score non mesuré", url
