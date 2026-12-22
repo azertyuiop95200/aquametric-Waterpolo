@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1213 FEUILLE PAR JOUEUSE + TABLEAU D'ÉQUIPES : INDICATEURS DU SEUL TABLEAU (EXCLUSIONS…) RAPPELÉS NULLE PART DANS LES SECTIONS** (passage 467)
+  Après le rappel P2-1205 (sommes de la feuille), 2e rappel `id="<section>TableauEquipes"` « Tableau d'équipes importé aussi, indicateurs absents de la
+  feuille par joueuse … — Exclusions commises : Caen 5, Sète 6. » (phrase finale dite une fois). `match_stats_routes` (boucle `_SHEET_SECTION_STATS`).
+  `tests/test_box_and_team_sheet_section_notes_p2_1213.py` (2 tests).
 - [x] **P2-1212 TABLEUR D'ÉQUIPES DE L'APPLI RÉIMPORTÉ : « RÉUSSITE AU TIR % », « ARRÊTS % » DITS « INDICATEUR NON RECONNU »** (passage 467) Ligne dont
   le libellé contient « % » : « pourcentage non importé (taux recalculé à partir des totaux du tableau) » ; totaux inchangés ; autres lignes inconnues :
   message P2-1198 inchangé. `analytics/team_sheet.read_team_sheet`. `tests/test_team_sheet_percent_rows_p2_1212.py`.

@@ -843,11 +843,23 @@ def build_stats_report(db: Session, match: Match) -> str:
             html = html.replace('<section id="joueuses"><h2>Statistiques individuelles</h2>',
                                 '<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub" id="joueusesFeuille">Totaux par '
                                 'joueuse de la feuille importée (sans chronologie) : voir « Feuille de match importée » en fin de rapport.</p>', 1)
+        # P2-1213 : feuille par joueuse + tableau d'équipes : les indicateurs du seul tableau (ex. exclusions) n'étaient rappelés nulle part.
+        also = None if sheet_only else _team_sheet(db, match)
         for sid, title, stats in _SHEET_SECTION_STATS:
             note = _team_sheet_section_note(totals, {"A": a, "B": b}, stats, source)
+            extra = ""
+            if also:
+                only = [s_ for s_ in stats if s_ not in totals["A"] and s_ not in totals["B"]]
+                extra = _team_sheet_section_note(also, {"A": a, "B": b}, only, "Tableau d'équipes importé aussi, indicateurs absents "
+                                                 "de la feuille par joueuse (tel qu'importé, sans chronologie ni joueuses")
+            head = f'<section id="{sid}"><h2>{title}</h2>'
+            if note and extra:  # phrase finale dite une seule fois (dans la 2e note)
+                note = note.replace(" Le contenu ci-dessous ne compte que les actions codées.", "")
             if note:  # P2-1204 : sections tout en « – » / « aucun tir codé » alors que le tableau importé donne tirs, arrêts…
-                head = f'<section id="{sid}"><h2>{title}</h2>'
                 html = html.replace(head, head + f'<p class="sub" id="{sid}Tableau">' + escape(note) + "</p>", 1)
+                head = head + f'<p class="sub" id="{sid}Tableau">' + escape(note) + "</p>"
+            if extra:
+                html = html.replace(head, head + f'<p class="sub" id="{sid}TableauEquipes">' + escape(extra) + "</p>", 1)
         if points:  # P2-323 : points clés tirés de la feuille seule (avant : « Pas assez de données codées »)
             html = html.replace("<li>Pas assez de données codées.</li>",
                                 "".join(f'<li class="box-point">{p}</li>' for p in points), 1)
