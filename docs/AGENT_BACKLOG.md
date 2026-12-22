@@ -94,6 +94,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « Action » / « Événement ») : pas reconnus comme une feuille découpée, un quart sans contre-attaque devenait « situation non codée ». La forme compare maintenant les
   colonnes LUES, triées. Test dans `tests/test_team_quarter_files_p1_1070.py`. (« Temps » seul reste refusé : sens ambigu, P2-357, voulu.)
 
+- [~] **P2-1072 « AJOUTER » UN QUART À UN CODAGE ENREGISTRÉ ≠ IMPORTER LES QUARTS ENSEMBLE** (passage 450, entrée 2) Quarts importés un par un (mode « Ajouter »)
+  : un quart sans contre-attaque ni supériorité écrite, ajouté après (ou avant) un quart qui en code, rend ses tirs « situation non codée » (dit dans les points à
+  vérifier) ; importés ensemble : « jeu placé » (P1-963). 7 matchs sur 14 tirés au hasard. NON CORRIGÉ, volontairement : le codage enregistré ne garde pas la forme
+  de ses fichiers d'origine, donc « codage existant » + « Q2.csv » ne se distingue pas de « fichier complet d'un autre staff » + « Q2.csv » (où « non codée », P1-345,
+  est juste). Essai fait puis retiré : il rendait « jeu placé » sur une supposition. PISTE : enregistrer avec le codage la forme (en-tête lu, équipe) de chaque feuille
+  d'un quart (colonne `_forme` ou table annexe), puis la réutiliser dans `_mark_uncoded_situations` (source `codage existant`).
+
 - [x] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** (passage 449, entrées 1/2) Générateur gardé en test
   (`tests/test_defense_sprint_overtime_differential_p1_1060.py`, 40 matchs × 5 formes ; 300 en sonde) : sprint à chaque période, interceptions (perte adverse codée
   ou non), tirs contrés codés tir + ligne / tir seul / ligne seule / mélangés par période, lignes dans le désordre, remplacements, 2 prolongations de 3, 4 ou 8 min
@@ -1211,3 +1218,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; interceptions sans perte adverse codée (une interception = un ballon perdu par l'adversaire ? à trancher
   avec les définitions des feuilles WA avant de toucher aux pertes) ; format de séance réglable (3 tireuses chez les jeunes) si une feuille réelle le montre.
+
+### 2026-12-22 ~05:40–06:30 UTC (passage 450)
+- Audit : CI de main en cours au départ (12a9b1f, puis 7fabd76 du passage 449 qui finissait sans marque « EN COURS » : rebase avec conflit sur le backlog seul,
+  les deux versions gardées). P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : essai différentiel MULTI-FICHIERS (entrée 2) : le même match tiré au hasard découpé en 17 formes (recouvrement Q1-3 / Q2-4, tiers, CSV + Excel, onglets doublés,
+  lettres A/B inversées déclarées, équipe × quart, quart_équipe, équipe × mi-temps, classeur par équipe, onglets équipe × quart, sans colonne équipe, « nous / adversaire »,
+  noms de quart variés « 1er quart » / « Période 1 » / « QT4 » / « 1st quarter », sans colonne quart, journaux sans temps par quart / équipe) comparé au fichier unique ou
+  au fichier par équipe.
+- **P1-1070** (feuilles d'une équipe découpées : situations fausses dans les deux sens), **P2-1071** (même feuille, colonnes dans un autre ordre / synonymes),
+  **P2-1072** (mode « Ajouter » quart par quart ≠ import en une fois : NON corrigé, ambigu sans la forme d'origine, piste notée).
+- Sans défaut : tout le reste. Comportements voulus revus : deux staffs à ±1 s = signalé « peut-être N buts de trop », rien retiré ; « Temps » seul refusé (P2-357).
+- Tests : 1 fichier ajouté (17 tests), aucun test existant modifié ; ciblés (analytics + P1-963 + P0-918 : 1 227) verts. Suite complète locale : 6 480 passés, 24 ignorés (échecs d'environnement connus désélectionnés). CI GitHub VERTE sur `agent/p1-1070` (375e929 puis a6b5214), poussé sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P2-1072 (garder la forme des feuilles avec le codage) ; essai différentiel des fichiers de stats + feuille de
+  totaux par joueuse / par équipe importés ensemble (box score + actions), et de l'effectif (noms) importé à côté.
