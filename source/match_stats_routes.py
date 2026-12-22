@@ -834,8 +834,16 @@ def build_stats_report(db: Session, match: Match) -> str:
             html = html.replace('<section id="periodes"><h2>Dynamique par période</h2>',
                                 '<section id="periodes"><h2>Dynamique par période</h2><p class="sub" id="periodesTableau">'
                                 + escape(per_text) + " (tableau d'équipes importé, tel qu'importé).</p>", 1)
-        for sid, title, stats in _SHEET_SECTION_STATS if sheet_only else ():
-            note = _team_sheet_section_note(sheet_only, {"A": a, "B": b}, stats)
+        # P2-1205 : même rappel pour une feuille de totaux par joueuse seule (sommes par équipe des lignes lues).
+        totals, source = ((sheet_only, "Tableau d'équipes importé (tel qu'importé, sans chronologie ni joueuses") if sheet_only else
+                          (box_score.team_totals(_box_rows(db, match)), "Feuille de totaux importée (somme des lignes de joueuses, "
+                                                                        "telle qu'importée, sans chronologie"))
+        if not sheet_only:
+            html = html.replace('<section id="joueuses"><h2>Statistiques individuelles</h2>',
+                                '<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub" id="joueusesFeuille">Totaux par '
+                                'joueuse de la feuille importée (sans chronologie) : voir « Feuille de match importée » en fin de rapport.</p>', 1)
+        for sid, title, stats in _SHEET_SECTION_STATS:
+            note = _team_sheet_section_note(totals, {"A": a, "B": b}, stats, source)
             if note:  # P2-1204 : sections tout en « – » / « aucun tir codé » alors que le tableau importé donne tirs, arrêts…
                 head = f'<section id="{sid}"><h2>{title}</h2>'
                 html = html.replace(head, head + f'<p class="sub" id="{sid}Tableau">' + escape(note) + "</p>", 1)
@@ -2020,7 +2028,7 @@ _SHEET_SECTION_STATS = (
 )
 
 
-def _team_sheet_section_note(sheet: dict, names: dict, stats) -> str:
+def _team_sheet_section_note(sheet: dict, names: dict, stats, source: str = "Tableau d'équipes importé (tel qu'importé, sans chronologie ni joueuses") -> str:
     """P2-1204 : indicateurs d'une section donnés par le tableau d'équipes importé seul (« – » = absent, jamais zéro), rappelés en
     tête de la section dont le contenu, construit sur les actions codées, reste non mesuré (avant : seulement des « – »)."""
     parts = []
@@ -2030,7 +2038,7 @@ def _team_sheet_section_note(sheet: dict, names: dict, stats) -> str:
             parts.append(f"{box_score.FULL_LABELS.get(stat, box_score.LABELS.get(stat, stat))} : {names['A']} {vals[0]}, {names['B']} {vals[1]}")
     if not parts:
         return ""
-    return ("Tableau d'équipes importé (tel qu'importé, sans chronologie ni joueuses ; « – » : absent du tableau, jamais zéro) — "
+    return (source + " ; « – » : absent, jamais zéro) — "
             + " · ".join(parts) + ". Le contenu ci-dessous ne compte que les actions codées.")
 
 

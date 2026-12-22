@@ -69,6 +69,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1205 FEUILLE DE TOTAUX PAR JOUEUSE SEULE : MÊMES SECTIONS TOUT EN « – »** (passage 466) Rappel P2-1204 avec les sommes par équipe des lignes
+  lues (« Feuille de totaux importée (somme des lignes de joueuses…) — Arrêts gardienne : Caen 7, Sète 5 ») + « Statistiques individuelles » renvoie à
+  « Feuille de match importée » (`id="joueusesFeuille"`). `match_stats_routes` (bloc `cmp_box`). Test dans `tests/test_team_sheet_defense_p2_1204.py`.
 - [x] **P2-1204 TABLEAU D'ÉQUIPES SEUL : SECTIONS TIRS / SUPÉRIORITÉ / POSSESSIONS / PASSES / DÉFENSE TOUT EN « – »** (passage 466) alors que le tableau
   donne tirs, arrêts, exclusions, buts en supériorité… : en tête de chaque section concernée, `id="<section>Tableau"` « Tableau d'équipes importé (tel
   qu'importé… « – » : absent, jamais zéro) — Arrêts gardienne : Caen 6, Sète 9 · … Le contenu ci-dessous ne compte que les actions codées. » ; rien
