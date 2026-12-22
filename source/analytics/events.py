@@ -1190,13 +1190,21 @@ def brutality_second_row(e, seen):
     """P1-1050 : une brutalité est lue en DEUX lignes de la même joueuse au même instant (exclusion + penalty concédé,
     toutes deux notées « brutalité », P2-92) mais c'est UNE faute personnelle. Rend True pour la 2e ligne (déjà comptée) ;
     ``seen`` (Counter ou dict) garde la trace. Avant, une joueuse auteure d'une seule faute puis d'une brutalité avait
-    « 3 fautes personnelles ⛔ » et le rapport disait « exclue pour le reste du match (3e faute personnelle) »."""
-    if not (e.get('note') or '').strip().lower().startswith('brutalité') or not e.get('joueur'):
+    « 3 fautes personnelles ⛔ » et le rapport disait « exclue pour le reste du match (3e faute personnelle) ».
+    P1-1061 : même règle pour toute paire exclusion + penalty concédé de la même joueuse au même instant, sans note
+    (import « Exclusion + penalty », P1-743 / P1-744) : World Aquatics (CR 2026, art. 17.1) inscrit UNE faute personnelle
+    par faute d'exclusion ou de penalty ; le penalty accordé avec une exclusion (action violente, art. 10.8.2 ; entrée
+    irrégulière, art. 11.1.6.2 : « only one Personal Foul ») est la sanction du même acte. L'exclusion et le penalty
+    restent comptés chacun dans leur colonne. Deux lignes du MÊME type au même instant : jamais fusionnées ici."""
+    if e.get('type') not in ('exclusion', 'penalty_concede') or not e.get('joueur'):
         return False
-    key = ('_brutalite', e['equipe'], e['joueur'], e['periode'], e['t'])
-    if seen.get(key):
+    key = ('_acte', e['equipe'], e['joueur'], e['periode'], e['t'])
+    prev = seen.get(key)
+    if prev in ('exclusion', 'penalty_concede') and prev != e['type']:
+        seen[key] = 'paire'
         return True
-    seen[key] = 1
+    if not prev:
+        seen[key] = e['type']
     return False
 
 
