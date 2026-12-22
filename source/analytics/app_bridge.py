@@ -1799,6 +1799,10 @@ TURNOVER_DIRECTION_WORDS = frozenset({'gagne', 'gagnee', 'won', 'obtenue', 'obte
 PASS_FAILED_WORDS = frozenset({'manquee', 'loupee', 'foiree', 'perdue', 'interceptee', 'intercepted', 'mauvaise',
                                'echec', 'echouee', 'incomplete', 'non_reussie', 'contree', 'pas_reussie', 'imprecise',
                                'inaccurate', 'missed', 'miss', 'failed', 'lost'})
+# P2-1164 : « Unsuccessful », « Fail », « Failure », « Not completed », « Out » (ballon sorti), « Blocked » (passe contrée) sur une
+# passe / relance : avant, action rejetée « issue de passe : ratee ou reussie » alors que le sens est sûr (passe ratée).
+PASS_FAILED_WORDS |= {'unsuccessful', 'unsuccesful', 'fail', 'failure', 'not_completed', 'not_complete', 'uncompleted',
+                      'out', 'out_of_bounds', 'blocked', 'bloquee'}
 PASS_OK_WORDS = frozenset({'bonne', 'reussite', 'validee', 'valide', 'completee', 'completed', 'accurate', 'precise',
                            'good', 'ok'})
 DUEL_WON_WORDS = frozenset({'remporte', 'remportee', 'gagnee'})

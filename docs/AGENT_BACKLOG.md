@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1164 PASSE « UNSUCCESSFUL » / « FAIL » / « OUT » / « BLOCKED » REJETÉE** (passage 459, sonde des issues) Passe ou relance d'issue « Unsuccessful »,
+  « Fail », « Failure », « Not completed », « Out », « Out of bounds », « Blocked » : avant, rejetée « issue de passe : ratee ou reussie » (alors que
+  « Inaccurate », « Failed » étaient lus). Ajoutés à `PASS_FAILED_WORDS` (passe ratée). Tirs inchangés (« Unsuccessful » / « Fail » sur un tir : toujours
+  refusés, issue précise demandée). `tests/test_pass_failed_words_p2_1164.py` (12 tests). Remarque non traitée : « Shot, Complete » est lu « but » (via
+  « réussie » ; décision ancienne, à revoir ?).
 - [x] **P1-1163 GARDIENNE RANGÉE DANS L'OBJET « SAVE » D'UN TIR** (passage 459, sonde JSON) « event: Shot, result: Saved, save: {goalkeeper: 1} » (ou
   « {number, name} ») et colonnes « Save goalkeeper » / « Save goalie » / « Saving goalkeeper » : avant, non lues (arrêt sans gardienne). Synonymes de
   `gardienne`. `tests/test_save_goalkeeper_p1_1163.py` (6 tests). Sondes laissées volontairement : « penalty: {taker: 5} » (tireuse ou fautive selon
