@@ -88,6 +88,7 @@ def _flatten(item):
     """Objet -> (colonnes, clé en conflit ou None)."""
     out = {}
     clash = None
+    item = _expand_role_lists(item)
     for key, value in item.items():
         key = str(key).strip()
         if isinstance(value, list):
@@ -145,6 +146,71 @@ def _flatten(item):
 
 
 _TAG_MARK = object()
+# P1-1130 : clé qui donne le rôle d'une joueuse dans une liste d'objets (« players: [{role: shooter, number: 5}] »).
+# « position » exclue : poste sur le terrain (« goalkeeper » = poste, pas le rôle dans l'action).
+_ROLE_KEYS = ('role', 'rôle', 'rol', 'ruolo', 'type', 'kind', 'function', 'fonction', 'involvement')
+_PLAYER_ROLES = ('joueur', 'joueur2', 'gardienne')
+_PLAYER_KEYS = ('player', 'athlete', 'joueuse', 'joueur', 'person', 'jugador', 'jugadora', 'giocatore', 'giocatrice')
+
+
+def _role_list(key, value, written):
+    """P1-1130 : liste d'objets joueuse étiquetés par rôle -> {rôle: objet sans le rôle}, ou None (liste lue comme avant).
+    Avant : « players: [{role: shooter, number: 5}, {role: assist, number: 4}] » = colonne « players [2 objets] » non lue,
+    but sans tireuse et passe décisive perdue (un seul objet : colonnes « players role / number » non lues).
+    Lu SEULEMENT si chaque objet porte une seule clé de rôle et qu'au moins un rôle désigne une joueuse (tireuse,
+    passeuse, gardienne) ; deux objets du même rôle, ou un rôle qui nomme une colonne statistique (type, équipe…) :
+    jamais choisi, liste lue comme avant. Rôle déjà écrit dans l'action (« player: 5 » + la liste) : l'objet reste une
+    colonne listée non lue (« players shooter number »), jamais à la place de la valeur écrite. Rôle inconnu (« fouled »,
+    « blocker ») : colonne listée non lue."""
+    from analytics.app_bridge import _header_map
+    from analytics.timeline_xml import STAT_COLUMNS
+    entries = [v for v in value if v not in (None, '', [], {})]
+    if not entries or not all(isinstance(v, dict) for v in entries):
+        return None
+    out, seen, any_player = {}, set(), False
+    for obj in entries:
+        role_keys = [k for k, v in obj.items() if str(k).strip().lower() in _ROLE_KEYS
+                     and not isinstance(v, (dict, list)) and _scalar(v)]
+        if len(role_keys) != 1:
+            return None
+        role = _scalar(obj[role_keys[0]])
+        target = _header_map([role]).get(role)
+        if target in _PLAYER_ROLES:
+            if target in seen:
+                return None
+            seen.add(target)
+            any_player = True
+        elif target in STAT_COLUMNS:
+            return None
+        rest = {k: v for k, v in obj.items() if k != role_keys[0] and v not in (None, '', [], {})}
+        if len(rest) == 1:
+            only_key, only = next(iter(rest.items()))
+            if isinstance(only, dict):
+                rest = only   # {role: shooter, player: {number: 5}} -> {number: 5}
+            elif str(only_key).strip().lower() in _PLAYER_KEYS:
+                rest = only   # {role: shooter, player: 5} -> 5 (bonnet ou nom : lu comme une colonne tireuse)
+        name = role if target not in written else f'{key} {role}'
+        if not rest or name in out:
+            return None
+        out[name] = rest
+    return out if any_player else None
+
+
+def _expand_role_lists(item):
+    """P1-1130 : remplace chaque liste d'objets joueuse étiquetés par rôle par une clé par rôle (voir ``_role_list``)."""
+    if not any(isinstance(v, list) for v in item.values()):
+        return item
+    from analytics.app_bridge import _header_map
+    keys = [str(k).strip() for k, v in item.items() if not isinstance(v, list) and v not in (None, '', {})]
+    written = set(_header_map(keys).values())
+    out = {}
+    for key, value in item.items():
+        expanded = _role_list(str(key).strip(), value, written) if isinstance(value, list) else None
+        if expanded is None or any(name in item or name in out for name in expanded):
+            out[key] = value
+            continue
+        out.update(expanded)
+    return out
 
 
 def _player_role(name):
