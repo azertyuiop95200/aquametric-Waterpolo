@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1163 GARDIENNE RANGÉE DANS L'OBJET « SAVE » D'UN TIR** (passage 459, sonde JSON) « event: Shot, result: Saved, save: {goalkeeper: 1} » (ou
+  « {number, name} ») et colonnes « Save goalkeeper » / « Save goalie » / « Saving goalkeeper » : avant, non lues (arrêt sans gardienne). Synonymes de
+  `gardienne`. `tests/test_save_goalkeeper_p1_1163.py` (6 tests). Sondes laissées volontairement : « penalty: {taker: 5} » (tireuse ou fautive selon
+  l'issue ? non lu, listé), « block: {shooter: 9} » / « sprint: {opponent: 3} » (adversaire, listé non lu).
 - [x] **P1-1162 ISSUE RANGÉE DANS L'OBJET DE L'ACTION → TIR REJETÉ « ISSUE MANQUANTE »** (passage 459, entrées 1/2, sonde JSON) « shot: {outcome: Goal} »,
   StatsBomb « shot: {outcome: {id: 97, name: Goal}} », « pass: {outcome: Complete} », colonnes « Shot outcome » / « Pass outcome » / « Pass result » :
   avant, colonne non lue et l'action REJETÉE (but perdu du score). Synonymes d'issue ajoutés ; objet de 2e niveau lu par sa SEULE clé de nom

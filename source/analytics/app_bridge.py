@@ -2798,12 +2798,16 @@ NAME_HEADERS = {'nom', 'name', 'player', 'joueuse', 'joueur', 'player_name', 'no
 SHOOTER_HEADERS = ('shooter', 'shot_by', 'tireuse', 'tireur', 'scorer', 'goal_scorer', 'buteuse', 'buteur',
                    'shooter_name', 'nom_tireuse', 'nom_tireur',
                    # P2-1132 : « Scored by », « Goalscorer », « Scorer name » : avant, colonne non lue (buts sans
-                   # buteuse). « Taken by » / « Pass from » / « Goal by » laissés non lus (tireuse ou lanceuse d'un coup franc ?
+                   # buteuse). « Taken by » / « Goal by » laissés non lus (« Pass from » : lu depuis P1-1160) (tireuse ou lanceuse d'un coup franc ?
                    # passeuse ou joueuse d'une action de passe ? « Goal by: Lyon » = équipe ?).
                    'scored_by', 'goalscorer', 'goal_scorer_name', 'scorer_name', 'goalscorer_name')
 HEADER_SYNONYMS.update({h: 'joueur' for h in SHOOTER_HEADERS})
 # P2-1132 : « Saved by » (gardienne qui arrête) et « Assister » (passeuse) : avant, colonnes non lues.
 HEADER_SYNONYMS.update({'saved_by': 'gardienne', 'save_by': 'gardienne', 'assister': 'joueur2'})
+# P1-1163 : gardienne rangée dans un objet « save » d'un tir (JSON « save: {goalkeeper: 1} » -> colonne « save goalkeeper ») ou
+# colonne « Save goalkeeper » : avant, non lue (arrêt sans gardienne).
+HEADER_SYNONYMS.update({h: 'gardienne' for h in ('save_goalkeeper', 'save_goalie', 'save_keeper', 'saving_goalkeeper',
+                                                 'save_goalkeeper_number', 'save_goalie_number', 'save_goalkeeper_name')})
 NAME_HEADERS.update(SHOOTER_HEADERS)
 # P2-428 : colonne du NOM dans les autres langues lues (« Nombre », « Nome », « Név », « Ime », « Naam », « Jméno »,
 # « Имя », « Όνομα ») et « Jugador » / « Giocatore » / « Spieler »… À CÔTÉ d'une colonne bonnet : avant, « colonne non
