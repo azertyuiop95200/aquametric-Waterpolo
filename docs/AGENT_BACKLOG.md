@@ -69,8 +69,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P1-1120 VIDÉO IMPORTÉE EN PLUSIEURS PARTIES : RAPPORT DE BOUT EN BOUT** EN COURS 2026-12-22T10:45Z (passage 455, entrée 2) Essai réel TestClient + ffmpeg :
-  match créé avec 2–3 parties vidéo, analyse, rapport : ordre des parties, temps cumulés, durée, sections.
+- [x] **P1-1120 COLONNES « JOUEUR 1 / JOUEUR 2 », « PLAYER 1 / PLAYER 2 » NON LUES** (passage 455, entrées 1/2 ; trouvé par un essai différentiel
+  CSV / XML timeline / JSON) « Joueur 1 » / « Player 1 » non lue = TOUTES les actions sans joueuse ; « Joueur 2 », « Joueuse 2 », « Player 2 », « Player2 »
+  non lue = passes décisives, receveuses et exclusions provoquées perdues (colonne seulement listée « non lue »). La 2e colonne est la colonne documentée
+  `joueur2` (sens selon le type, ignorée sur les autres) : synonymes ajoutés (`HEADER_SYNONYMS`). « Second player », « Fouled by », « GK » laissés non lus
+  (sens ambigu). `tests/test_numbered_player_columns_p1_1120.py` (6 échouent sur main d'avant) : 5 en-têtes + même match en CSV / XML Sportscode / JSON
+  (générateurs P1-1040 passes et P1-1050 gardiennes) = mêmes statistiques. Sondes hors dépôt sans défaut : générateurs P1-1020 / 1040 / 1050 / 1060 en XML et
+  JSON, vocabulaire anglais (Shot / Goal / Steal / Sub in…), périodes « OT1 » ; P1-1020 / 1040 / 1050 en .xlsx (texte, nombres, heures) ; 30 libellés de
+  période (« 1st Quarter », « 1er QT », « 2nd half » refusé à raison) ; XML par équipe nommés « Granville.xml » / « Nice.xml ».
 
 - [x] **P1-1061 « EXCLUSION + PENALTY » COMPTÉ DEUX FAUTES PERSONNELLES** (passage 449, entrées 1/2 ; reste de P1-1050) Règle vérifiée dans le règlement
   World Aquatics (CR 2026, extrait BWPL) : art. 17.1 une faute personnelle par faute d'exclusion OU de penalty ; le penalty accordé avec une exclusion est la

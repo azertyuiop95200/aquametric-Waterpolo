@@ -2183,6 +2183,11 @@ HEADER_SYNONYMS = {
     'assisted_by': 'joueur2', 'assist_by': 'joueur2', 'assists': 'joueur2', 'assist_cap': 'joueur2',
     'assist_#': 'joueur2', 'assist_no': 'joueur2', 'passe_decisive': 'joueur2', 'passe_dec': 'joueur2',
     'passeur_decisif': 'joueur2', 'passeuse_dec': 'joueur2',
+    # P1-1120 : colonnes numérotées « Joueur 1 / Joueur 2 », « Player 1 / Player 2 » (et « Joueuse 2 », « Player2 ») : la 2e est la colonne
+    # documentée « joueur2 » (passeuse d'un but, receveuse d'une passe, provoqueuse d'une exclusion ; ignorée sur les autres types).
+    # Avant : « Joueur 1 » non lue = TOUTES les actions sans joueuse, « Joueur 2 » non lue = passes décisives / provocations perdues.
+    **{h: 'joueur' for h in ('joueur_1', 'joueuse_1', 'player_1', 'joueur1', 'joueuse1', 'player1')},
+    **{h: 'joueur2' for h in ('joueur_2', 'joueuse_2', 'player_2', 'joueuse2', 'player2')},
     'stat': 'type', 'statistic': 'type', 'action_type': 'type', 'type_d_action': 'type', 'evenement': 'type',
     'team_name': 'equipe', 'nom_equipe': 'equipe',
     # P2-241 : abréviations de feuilles (« Eq », « Éq. », « Res ») ; « Side » / « Play type » en dernier recours (``_CLUB_HEADERS``).
