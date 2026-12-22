@@ -607,6 +607,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-1021 TIR SANS SITUATION APRÈS LA FIN DE L'EXCLUSION COMPTÉ EN SUPÉRIORITÉ** (passage 445, entrées 1/2) Même essai (forme « tirs sans situation ») : 2 % des matchs, un but de plus en supériorité. Possession codée 6c5 commencée avec l'exclusion adverse au même instant, supériorité écoulée sans tir, but 26 s plus tard à égalité : il héritait de la supériorité (`inherit_shot_situation`, plafond 35 s). Maintenant : plus de 22 s après la dernière exclusion de ce camp pendant la possession = égalité numérique (`events._numbers_back_even`) ; possession commencée avant l'exclusion (aucune exclusion à son instant) : inchangé. Après : 0 écart sur 250 matchs × 4 formes (exclusions de fin de période jouées à la suivante comprises). `tests/test_man_up_inherit_expired_p2_1021.py`.
 - [x] **P1-1023 PASSE DÉCISIVE PERDUE QUAND LA REMISE EN JEU ADVERSE PORTE LE CHRONO DU BUT** (passage 445, entrées 1/2) Même cause que P1-1020 : les lignes d'un même instant sont triées possession d'abord, la possession adverse qui suit le but (remise en jeu, chrono arrêté) se plaçait entre la passe et le but, et `events.infer_assists` (P1-162) ne déduisait plus la passe décisive : tout codage « possessions + passes, buts sans passeuse » affichait 0 passe décisive. Corrigé : une possession ADVERSE au même instant que le but est sautée ; une autre ligne entre les deux bloque toujours. Autres voisinages vérifiés (`consistency` 4j, 4j-ter, 4j-bis, `shot_timing`, `inherit_shot_situation`) : déjà protégés (P1-178). `tests/test_assist_same_instant_possession_p1_1023.py`.
 
+- [x] **P1-1030 REMPLAÇANTE ENTRÉE À L'INSTANT DE SON PROPRE BUT : BUT ABSENT DE SON +/-** (passage 446, entrées 1/2) Essai différentiel du temps de jeu et du +/-
+  (200 matchs × 3 formes : entrées/sorties simples, titulaires recodés à chaque période, sorties/entrées aux bornes des périodes ; changements à l'instant d'un but,
+  3e faute personnelle remplacée 20 s plus tard ; périodes de 8, 7 et 6 min) : temps de jeu toujours exact ; +/- faux dans ~2 % des matchs quand l'entrée d'une
+  joueuse et SON but sont codés à la même seconde (« actions d'abord », P1-213, la mettait dans l'eau après son but ; elle était aussi signalée « pas en jeu »).
+  `events._actor_enters_first` (dans `lineup_order`, donc aussi `consistency`) : l'entrée d'une joueuse qui agit à cet instant passe avant les actions ; si son équipe a
+  exactement 1 sortie + 1 entrée à cet instant, la sortie aussi. But adverse au même instant qu'une entrée : inchangé (actions d'abord).
+  `tests/test_playing_time_differential_p1_1030.py` (générateur gardé, 600 matchs, 3 s).
+- [x] **P1-1031 DURÉE MOYENNE DE POSSESSION GONFLÉE QUAND UNE SEULE ÉQUIPE A SES POSSESSIONS CODÉES** (passage 446, entrées 1/2) Durée = écart à la possession
+  suivante codée : un club qui ne code que SES possessions obtenait 20 s d'attaque + 15 s d'attaque adverse = « 35 s ». `events._possession_end_before_opponent_ball` :
+  tir / perte / passe adverse entre deux possessions, ou adversaire sans aucune possession codée dans la période → fin = dernier tir / perte de l'équipe ; aucun :
+  non mesurée (remise par une exclusion / un penalty adverse sans tir : écart gardé). Deux équipes codées : inchangé. `tests/test_possession_duration_one_team_p1_1031.py`.
+  RESTE : moyenne de saison (`team_season_stats`) pondérée par le nombre de possessions, pas par celles mesurées (écart faible).
+
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
@@ -1075,3 +1088,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   sorties, et à la durée moyenne de possession ; reste de P1-1013 (recaler une vidéo qui recouvre la précédente par le chrono lu : champs `period` /
   `clock_seconds` des observations ; risque de décalage faux si le chrono est arrêté, à faire avec plusieurs lectures concordantes).
 
+### 2026-12-22 ~01:40–02:30 UTC (passage 446)
+- Audit : CI de main verte (4e0e707). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorité du passage 445 — essai différentiel du temps de jeu et du +/- (entrées / sorties) puis de la durée moyenne de possession.
+- **P1-1030** (+/- de la remplaçante qui marque à la seconde de son entrée), **P1-1031** (durée de possession avec une seule équipe codée : 35 s au lieu de 20 s).
+- LEÇON (confirmée) : 4 des 6 premiers écarts venaient du générateur (remplaçante « dans l'eau » avant son entrée différée, entrée et sortie de la même joueuse à la
+  même seconde) : vérifier chaque écart à la main.
+- Tests : 2 fichiers ajoutés (8 tests), aucun test existant modifié ; suites ciblées locales (lineup / consistency / possession : 1 384 tests) vertes.
+  CI GitHub lancée sur `agent/p1-1030` et `agent/p1-1031` (contient les deux) ; main avancé seulement si verte (voir ci-dessous).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; essai différentiel des passes (réseau, plaque tournante) avec bonnets écrits « #5 » / « 5 » / « N5 » mélangés ;
+  reste de P1-1013 (recaler une vidéo qui recouvre la précédente par le chrono lu) ; moyenne de saison des durées (P1-1031 RESTE).
