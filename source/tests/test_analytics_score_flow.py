@@ -45,7 +45,7 @@ def test_last_minute_goals_per_period():
 
 
 def test_after_timeouts_counts_first_shot_of_requesting_team():
-    S = _S('1,5:00,A,,temps_mort,\n1,4:40,B,7,tir,arret\n1,4:35,A,4,tir,but\n1,4:30,A,4,tir,but\n'
+    S = _S('1,5:00,A,,temps_mort,\n1,4:35,A,4,tir,but\n1,4:33,B,7,tir,arret\n1,4:30,A,4,tir,but\n'
            '2,6:00,B,,temps_mort,\n2,5:00,B,7,tir,but\n')
     assert S['apres_temps_mort'] == {'A': {'temps_morts': 1, 'suivis_tir': 1, 'suivis_but': 1, 'sans_tir_fin_periode': 0},
                                      'B': {'temps_morts': 1, 'suivis_tir': 0, 'suivis_but': 0, 'sans_tir_fin_periode': 0}}

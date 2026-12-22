@@ -69,6 +69,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1050 BRUTALITÉ COMPTÉE COMME DEUX FAUTES PERSONNELLES** (passage 448, entrées 1/2) Essai différentiel des gardiennes et des exclusions définitives
+  (`tests/test_goalkeeper_definitive_differential_p1_1050.py`, 60 matchs × 5 formes en test, 200 en sonde) : titulaires, changement de gardienne en début de période ou
+  juste avant un penalty (même instant), penalties, exclusions, 3e faute (exclusion ou penalty), brutalités, remplaçante entrée 20 s / 4 min après ; formes : complet,
+  sans positions, lignes mélangées, tir du penalty écrit avant la faute, « sortie » codée avec l'exclusion définitive. Arrêts d'équipe, par gardienne, par situation, par
+  zone, relances, buts / tirs par joueuse, temps de jeu, +/- : AUCUN écart. SEUL défaut : une brutalité est lue en DEUX lignes (exclusion + penalty concédé notées
+  « brutalité », P2-92) et comptait DEUX fautes personnelles : joueuse avec 1 faute puis une brutalité = « 3 ⛔ » et « exclue pour le reste du match (3e faute
+  personnelle) ». Corrigé : `events.brutality_second_row` (même joueuse, même instant, note « brutalité ») utilisé par `definitive_foul`, `fouls_by_player_period` et
+  `consistency.personal_fouls` ; l'exclusion et le penalty restent comptés chacun dans leur colonne. Le test échoue sur main d'avant.
+  RESTE (non tranché, règle à confirmer) : « Exclusion + penalty » (P1-743, sans note) compte aussi deux fautes ; prolongations sans durée réglée = 8 min supposées (dit dans la méthode).
+- [x] **P1-1051 « TEMPS MORT SUIVI D'UN TIR » COMPTAIT LE TIR D'UNE ATTAQUE SUIVANTE** (passage 448, entrées 1/2) Sans possessions codées (cas le plus
+  courant), temps mort de A, perte de A, tir de B, puis tir de A 30 s après = « suivi d'un tir (but) ». Seule une possession adverse codée cassait la suite (P1-79).
+  Corrigé (`events.after_timeouts`) : perte de l'équipe, interception ou tir adverse entre les deux = pas une suite (seule l'équipe en possession demande un temps
+  mort : contrôle P1-278). `tests/test_timeout_follow_without_possessions_p1_1051.py`. Un test existant (`test_analytics_score_flow`, P2-34) plaçait un tir adverse
+  entre le temps mort et le tir compté : tir adverse déplacé APRÈS ce tir (même intention : seul le 1er tir de l'équipe compte), assertions inchangées.
+
+
 - [~] **P0-886 LE TRAVAIL FAIT SUR `main` N'ARRIVE PROBABLEMENT PAS À L'UTILISATRICE — décision humaine** (passage 431) D'après le document de projet Claude
   « 08_tracking_aquametric_README » (3/12/2026), le site utilisé est `aquametric-ultimate-guest.onrender.com`, construit depuis la branche
   **`feature/elite-performance-2026`**, et le logiciel du PC vient de `auto-calib-local` (puis `match-complet`, active le 21/12). P1-530 surveille un AUTRE service
@@ -1135,3 +1151,4 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; lecture directe des PDF officiels (World Aquatics / FFN, P2-110 : refusés avec marche à suivre) dès qu'un vrai
   PDF de test est disponible ; essai différentiel des gardiennes (arrêts par situation / zone, relances) et des exclusions définitives (3e faute, brutalité).
+- `agent/fusion-match-complet` (P0-887) : main (2e78019) y est fusionné sans conflit, 26 tests ciblés verts en local, CI complète lancée, à lire au prochain passage.
