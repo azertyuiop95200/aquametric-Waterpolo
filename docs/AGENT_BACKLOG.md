@@ -933,3 +933,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; points clés d'une feuille par joueuse seule : « Arrêts % » absent si
   `buts_encaisses` manque (calculable par buts adverses comme le tableau d'équipes, P2-1199 ?) ; page d'analyse (`analysis_result_clean_v2`) d'un match à
   feuille seule : mêmes rappels ? ; relire la page d'analyse d'un match YouTube en plusieurs liens après capture de la partie 1.
+
+
+### 2026-12-22 ~22:40–23:25 UTC (passage 467)
+- Audit : CI de main verte (6d95f49 ; c342b9c [skip ci]). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 466) : match à FEUILLE PAR JOUEUSE seule, puis feuille par joueuse + TABLEAU D'ÉQUIPES importés ensemble (un but sans
+  joueuse), relus partout (statistiques, page d'analyse, rapport exporté, .zip, tableurs) ; match YouTube en 3 liens après durée de la partie 1 relevée
+  (« début à 20:34 » pour la partie 2, partie 3 « non calé ») : sans défaut.
+- **P2-1207** (% d'arrêts dans les points clés d'une feuille seule ; sur buts adverses si buts encaissés absents, buts sans joueuse du tableau comptés),
+  **P2-1208** (rapport exporté : totaux par équipe et lignes des joueuses), **P2-1209** (score 7 – 3 complété par le tableau attribué au tableau, plus à la
+  « somme des buts des joueuses »), **P2-1210** (comparatif de la feuille renvoie au tableau d'équipes), **P2-1211** (Arrêts % dans le comparatif du
+  tableau), **P2-1212** (lignes « … % » d'un tableau réimporté dites recalculées), **P2-1213** (indicateurs du seul tableau rappelés dans les sections).
+- Tests : 7 fichiers ajoutés (16 tests), aucun test existant modifié. Ciblés (feuilles, tableaux, rapport exporté, statistiques ; ≈ 1 900) verts
+  localement. CI GitHub sur `agent/p2-1209` puis `agent/p2-1213` (voir conclusion ci-dessous / commit suivant).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; feuille + tableau : points clés / réussite au tir d'après le tableau
+  quand il compte plus de tirs que la feuille ? ; colonnes « … % » d'une feuille par joueuse : ignorées en silence ou listées « non lues » (P2-108) — vérifier
+  le message ; nouvel angle : import de 2 feuilles par joueuse (une par équipe) + tableau d'équipes, puis « Ajouter » un codage.
+
