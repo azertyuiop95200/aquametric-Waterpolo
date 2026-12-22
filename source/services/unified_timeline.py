@@ -78,6 +78,15 @@ def _second_player(e: dict) -> str:
     return " · ".join(parts)
 
 
+def _coded_match_time(e: dict) -> str:
+    """P2-1180 : « P5 02:00 » / « PTAB 00:00 » affichés pour une prolongation et un tir au but (le rapport statistique
+    dit « Prol. 1 » et la séance n'a pas de chrono) : même libellé que le rapport, séance sans chrono."""
+    from analytics.events import period_label
+    if str(e.get("periode")) == "TAB":
+        return "Tirs au but"
+    return f"{period_label(e.get('periode'))} {e.get('chrono')}"
+
+
 def unified_timeline(coded=None, verified=None, candidates=None, video_actions=None, names=None,
                      max_rows: int = MAX_ROWS, auto_actions=None) -> dict:
     """Assemble les quatre sources en une chronologie triée par instant vidéo.
@@ -103,7 +112,7 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
                          action=e.get("type") or "", coded_label=e.get("type_label") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
                          who=" · ".join(x for x in (str(e.get("joueur") or ""), str(e.get("nom") or "")) if x),  # P2-230
                          detail=detail,
-                         match_time=f"P{e.get('periode')} {e.get('chrono')}", url=""))
+                         match_time=_coded_match_time(e), url=""))
     for e in verified or []:
         rows.append(dict(second=_second(e.get("second")), source=SOURCE_VERIFIED,
                          action=e.get("event_type") or "", team=side_names.get(e.get("perspective"), ""),

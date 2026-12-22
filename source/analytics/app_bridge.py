@@ -24,7 +24,7 @@ def rejected_row_for(error: str, sink: dict | None):
     head, sep, _ = error.partition(' : ')
     return sink.get(head + ' :') if sep else None
 
-from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, TYPES, load_events, missing_regular_periods, shootout_summary, split_shootout, drop_outside_positions
+from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, TYPES, load_events, missing_regular_periods, period_label, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import UNUSED_MARKERS, is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_timeline_xml, json_to_csv
@@ -6389,6 +6389,8 @@ def _coding_summary(csv_text, names=None, period_s=None, overtime_s=None, readin
         # d'une seule équipe : son « 0 » n'est pas un score mesuré -> hors bilans d'équipe).
         silent_teams=[T for T in ('A', 'B') if not any(e['equipe'] == T and e['type'] not in _LOGGED for e in rows)],
         periods=sorted({e['periode'] for e in rows}),
+        # P2-1180 : libellés affichés (« P1 »… « Prol. 1 ») ; « périodes 1, 2, 3, 4, 5, 6 » ne disait pas les prolongations.
+        period_labels=[period_label(p) for p in sorted({e['periode'] for e in rows})],
         missing_periods=missing_regular_periods(rows),
         shootout=shootout_summary(shootout),
         coherence=consistency_checks(coherence_rows, pool=pool, names=names, shootout=shootout, rules=rules) + _board_checks(rows, readings, names),
