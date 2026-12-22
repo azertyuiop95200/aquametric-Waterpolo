@@ -782,14 +782,54 @@ def _coded_scores(db, matches, coded, boxes):
     return out
 
 
+class CodedCount(int):
+    """P2-1188 : nombre d'actions codées HORS séance de tirs au but, avec les tirs au but à part (``shootout``).
+    Vrai dès qu'un codage existe (match codé avec sa seule séance : le lien Statistiques reste) ; ``label`` = texte affiché."""
+
+    def __new__(cls, actions, shootout=0):
+        obj = super().__new__(cls, actions)
+        obj.shootout = int(shootout or 0)
+        return obj
+
+    def __bool__(self):
+        return int(self) > 0 or self.shootout > 0
+
+    @property
+    def label(self):
+        parts = []
+        if int(self) or not self.shootout:
+            parts.append(f"{int(self)} {'action codée' if int(self) < 2 else 'actions codées'}")
+        if self.shootout:
+            parts.append(f"{self.shootout} {'tir au but' if self.shootout < 2 else 'tirs au but'}")
+        return " + ".join(parts)
+
+
+def _csv_shootout_rows(text):
+    """Lignes du CSV normalisé du codage dont la situation est la séance de tirs au but."""
+    import csv
+    import io
+    try:
+        return sum(1 for row in csv.DictReader(io.StringIO(text or ""))
+                   if (row.get("situation") or "").strip() == "tirs_au_but")
+    except Exception:
+        return 0
+
+
 def _coded_counts(db, ids):
     """P2-227 : {match_id: actions codées}, {match_id: joueuses de la feuille de totaux} en deux requêtes groupées."""
     if not ids:
         return {}, {}
     try:
         from match_stats_models import MatchBoxScore, MatchStatCoding
-        coded = {mid: int(n or 0) for mid, n in db.execute(
+        coded = {mid: CodedCount(int(n or 0)) for mid, n in db.execute(
             select(MatchStatCoding.match_id, MatchStatCoding.event_count).where(MatchStatCoding.match_id.in_(ids)))}
+        # P2-1188 : la séance de tirs au but n'est pas une action du match (même règle que le bandeau P2-1187) — seul le CSV
+        # des codages qui en contiennent une est relu.
+        for mid, text in db.execute(select(MatchStatCoding.match_id, MatchStatCoding.csv_text).where(
+                MatchStatCoding.match_id.in_(ids), MatchStatCoding.csv_text.like("%tirs_au_but%"))):
+            shootout = _csv_shootout_rows(text)
+            if shootout:
+                coded[mid] = CodedCount(max(coded.get(mid, 0) - shootout, 0), shootout)
         boxes = {mid: int(n or 0) for mid, n in db.execute(
             select(MatchBoxScore.match_id, MatchBoxScore.player_count).where(MatchBoxScore.match_id.in_(ids)))}
     except Exception:

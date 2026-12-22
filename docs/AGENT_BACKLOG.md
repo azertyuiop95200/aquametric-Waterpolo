@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1188 LISTES DE MATCHS : « 5 ACTIONS CODÉES » COMPTAIT LA SÉANCE DE TIRS AU BUT** (passage 463, priorité du passage 462) Tableau de bord
+  (« Reprendre »), « Vos matchs », historique, page équipe, bibliothèque, « Mon équipe » : « 2 actions codées + 3 tirs au but » (même règle que le
+  bandeau P2-1187) ; match codé avec sa seule séance : « 5 tirs au but », lien Statistiques conservé. `main.CodedCount` (int + `shootout`, `label`),
+  `_coded_counts` relit le CSV des seuls codages contenant `tirs_au_but`. `tests/test_coded_counts_shootout_p2_1188.py` (4 tests).
 - [x] **P2-1187 « 15 ACTIONS CODÉES » COMPTAIT LA SÉANCE DE TIRS AU BUT** (passage 462, page du match relue contre la page d'analyse) Bandeau
   « statistiques codées » (page du match, rapport coach, intelligence, tactique…) : « 10 actions codées + 5 tirs au but (3 – 1, hors score) » ;
   JSON (`coded_stats_json`) : `actions` hors séance + `shootout_shots` / `shootout_goals`. `services/coded_stats_notice.py`,
