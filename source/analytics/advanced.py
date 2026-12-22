@@ -201,13 +201,24 @@ def situation_attempts(events, team, situation):
     période, moins de 20 s d'écart, aucune action adverse codée entre les deux) ne comptant qu'une fois. Plancher du
     nombre d'occasions : avant, seuls les BUTS le relevaient et le rapport affichait « Contre-attaques 0 » (P1-282) ou
     « supériorité 0/0 » (P1-283) à côté d'un tir arrêté codé dans cette situation."""
-    out, last = [], None
+    # P1-1020 : une possession adverse codée au MÊME instant qu'un tir de l'équipe est la possession qui SUIT ce tir (les
+    # possessions sont triées avant les autres lignes d'un même instant, comme dans ``shot_timing``) : elle ne sépare pas
+    # ce tir de rebond du tir précédent de la même attaque. Avant, « tir arrêté 7:40, rebond, tir 7:38 » suivi de la
+    # possession adverse codée 7:38 comptait deux attaques 6c5 (occasions de supériorité gonflées).
+    out, last, pending = [], None, None
     for e in events:
         if e['equipe'] not in ('A', 'B'):
             continue
         if e['equipe'] != team:
-            last = None
+            if e['type'] == 'possession' and last is not None and pending is None:
+                pending = e
+            else:
+                last = None
             continue
+        if pending is not None:
+            if not (e['type'] == 'tir' and e['periode'] == pending['periode'] and e['t'] == pending['t']):
+                last = None
+            pending = None
         if e['type'] == 'tir' and e['situation'] == situation:
             if not (last and last['periode'] == e['periode'] and abs(e['t'] - last['t']) <= 20):
                 out.append(e)

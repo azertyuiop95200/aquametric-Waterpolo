@@ -1423,8 +1423,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         head = 'Liaison la plus utilisée' if n_links == 1 else 'Liaisons les plus utilisées'
         links = (f'<table><thead><tr><th>{head}</th><th>Passes</th></tr></thead><tbody>{top}</tbody></table>'
                  if top else '<p class="sub">Aucune liaison mesurée : il faut une passe réussie codée avec passeuse et receveuse.</p>')
+        # P2-1041 : le dessin ne garde que les 14 liaisons les plus utilisées et le tableau les 8 premières ; le dire quand il y en a
+        # plus (avant, rien n'indiquait que des liaisons — et parfois des joueuses — manquaient au réseau dessiné).
+        n_all = len(pz['reseau'])
+        partial = (f'<p class="sub reseauPartiel">Réseau dessiné : les 14 liaisons les plus utilisées sur {n_all} ; tableau : les 8 premières.</p>'
+                   if n_all > 14 and network_svg(pz, '') else
+                   f'<p class="sub reseauPartiel">Tableau : les 8 liaisons les plus utilisées sur {n_all}.</p>' if n_all > 8 else '')
         return (f'<div><h3><span class="chip" style="background:var(--{T})"></span>{E(X["nom"])} — {pz["reussies"]}/{pz["passes"]} réussies ({p0(pz["pct"])})</h3>'
-                f'{network_svg(pz, f"var(--{T})")}<p class="sub">{hub}</p>{links}</div>')
+                f'{network_svg(pz, f"var(--{T})")}<p class="sub">{hub}</p>{links}{partial}</div>')
     secs.append('<section id="passes"><h2>Passes et réseau de jeu</h2><p class="sub">Épaisseur d\'un trait = nombre de passes réussies entre deux joueuses (numéros de bonnet).</p>'
                 '<div class="grid2">' + ''.join(pass_block(T, X) for T, X in (('A', A), ('B', B))) + '</div></section>')
 

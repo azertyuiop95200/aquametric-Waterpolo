@@ -361,7 +361,13 @@ def _drop_disproved_highs(rows: list[dict]) -> list[dict]:
                 low.append(live[last])
             last += 1
         span = float(rows[low[-1]].get("second", 0) or 0) - float(rows[low[0]].get("second", 0) or 0) if low else 0.0
-        if len(low) >= max(DISPROVED_MIN_READINGS, 2 * (end - k)) and span >= DISPROVED_MIN_SECONDS:
+        # P2-1012 : démenti plus court que 60 s (coupé par la fin de la vidéo) mais par un AUTRE score que l'ancien : l'équipe
+        # restée au même nombre de buts dans la montée a marqué ensuite (« 2-2, 3-2 ×3, 2-3 ×8 ») ; un ralenti montre
+        # l'ancien score, jamais un but de l'autre équipe. Avant, 3-2 restait la référence et ce but était perdu.
+        still = [s for s in (0, 1) if high[s] == base[s]]
+        moved = sum(1 for i in low if any(score(i)[s] > base[s] for s in still))
+        if len(low) >= max(DISPROVED_MIN_READINGS, 2 * (end - k)) and (
+                span >= DISPROVED_MIN_SECONDS or moved >= DISPROVED_MIN_READINGS):
             dropped.update(live[k:end])
             k = end
             continue
@@ -473,8 +479,44 @@ def without_period_spikes(observations: list[dict]) -> list[dict]:
         # Chaque voisin relu au moins deux fois : une lecture isolée ne départage pas une autre lecture isolée.
         if len(spike) == 1 and len(before) >= 2 and len(after) >= 2 and a <= b and not a <= p <= b:
             spike[0]["period_rejected"], spike[0]["period"] = p, None
+    # P1-1010 : plusieurs lectures isolées proches, séparées par une seule bonne lecture (« Q1 ×9, Q4, Q1, Q3, Q1 ×9 ») :
+    # aucune n'avait deux voisins relus deux fois, toutes restaient ; « Q1 → Q3 » était pris pour une période Q2 absente
+    # et le but marqué à ce moment n'était PAS compté (« buts non filmés »). Chaque lecture isolée est comparée aux
+    # périodes relues au moins deux fois de part et d'autre, à moins de 60 s, avec seulement des lectures isolées entre.
+    solid = [i for i, run in enumerate(runs) if len(run) >= 2]
+    for left, right in zip(solid, solid[1:]):
+        a, b = values[left], values[right]
+        gap = float(runs[right][0].get("second", 0) or 0) - float(runs[left][-1].get("second", 0) or 0)
+        if right - left < 3 or a > b or gap > 60:
+            continue
+        for k in range(left + 1, right):
+            if runs[k][0].get("period") is not None and not a <= values[k] <= b:
+                runs[k][0]["period_rejected"], runs[k][0]["period"] = values[k], None
+    # Début et fin de vidéo (une partie d'un match en plusieurs vidéos commence souvent au changement de période :
+    # « Q1, Q3, Q2 ×n ») : seulement une lecture isolée qui ferait revenir la période en arrière, à moins de 60 s.
+    if solid:
+        first, last = solid[0], solid[-1]
+        for k in range(first):
+            late = float(runs[first][0].get("second", 0) or 0) - float(runs[k][0].get("second", 0) or 0)
+            if values[k] > values[first] and late <= 60:
+                runs[k][0]["period_rejected"], runs[k][0]["period"] = values[k], None
+        for k in range(last + 1, len(runs)):
+            late = float(runs[k][0].get("second", 0) or 0) - float(runs[last][-1].get("second", 0) or 0)
+            if len(runs[k]) == 1 and values[k] < values[last] and late <= 60:
+                runs[k][0]["period_rejected"], runs[k][0]["period"] = values[k], None
     # P1-869 : même erreur relue plusieurs fois de suite (relecture serrée : une image toutes les 4 s). Écartée si elle dure
     # au plus 60 s et si chaque voisin est lu au moins deux fois plus. Au début et à la fin : seulement un retour en arrière.
+    # P1-1010 : suites recalculées sans les lectures isolées déjà écartées (sinon « Q3 ×9, Q1, Q1, Q3 ×3, Q2, Q3 ×9 » :
+    # le voisin coupé en deux par le Q2 isolé semblait trop court, et « Q1 → Q3 » faisait encore perdre un but).
+    runs = []
+    for row in read:
+        if row.get("period") is None:
+            continue
+        if runs and int(runs[-1][0]["period"]) == int(row["period"]):
+            runs[-1].append(row)
+        else:
+            runs.append([row])
+    values = [int(run[0]["period"]) for run in runs]
     for i, run in enumerate(runs):
         p, count = values[i], len(run)
         if run[0].get("period") is None or float(run[-1].get("second", 0) or 0) - float(run[0].get("second", 0) or 0) > 60:
@@ -938,6 +980,12 @@ def disproved_spike_pairs(rows: list[dict], items: list[tuple[str, dict, float]]
             if low >= max(2, 2 * high) and low + high >= len(between) - max(1, len(between) // 10):
                 pairs.append((i, j, end, low))
                 used.add(j)
+            elif between == [before[k]]:
+                # P2-992 : « 0-2, 1-2, 0-2, 1-2 » : une seule lecture contraire ne départage pas (règle « truth gate v7 » :
+                # la fenêtre reste à vérifier) ; elle renvoie au but suivant pour qu'il ne soit pas compté deux fois
+                # (instant négatif = fenêtre gardée, liée au candidat ``j``).
+                pairs.append((i, j, -float(second2), 1))
+                used.add(j)
             break
     return pairs
 
@@ -947,13 +995,33 @@ def spike_note(second: float, count: int) -> str:
             "a été écartée.")
 
 
+def same_goal_note(second: float) -> str:
+    return (f" Même changement de score que le but proposé à {_sec(second)} (une seule lecture contraire entre les deux) : "
+            "un seul but au plus, à ne pas compter deux fois.")
+
+
+def apply_spike_pairs(candidates: list, pairs: list, *, get, put) -> list:
+    """Applique ``disproved_spike_pairs`` : pic démenti retiré (trace gardée dans le candidat suivant), ou fenêtre gardée
+    et liée au but suivant (P2-992, instant négatif). ``get``/``put`` : lire / remplacer (preuves, résumé) d'un candidat."""
+    drop = set()
+    for i, j, second, count in pairs:
+        if second < 0:
+            ev, summary = get(candidates[i])
+            put(candidates, i, dict(ev, same_score_change_as_second=round(-second, 2)), summary + same_goal_note(-second))
+        else:
+            ev, summary = get(candidates[j])
+            put(candidates, j, dict(ev, earlier_disproved_reading={"second": round(second, 2), "disproved_by": count}),
+                summary + spike_note(second, count))
+            drop.add(i)
+    return [c for n, c in enumerate(candidates) if n not in drop]
+
+
 def _drop_disproved_spike_windows(stable: list[dict], candidates: list[AutoCandidate]) -> list[AutoCandidate]:
+    def put(items, n, evidence, summary):
+        items[n].evidence, items[n].summary = evidence, summary
+
     pairs = disproved_spike_pairs(stable, [(c.event_type, c.evidence, c.second) for c in candidates])
-    for _i, j, second, count in pairs:
-        candidates[j].evidence["earlier_disproved_reading"] = {"second": round(second, 2), "disproved_by": count}
-        candidates[j].summary += spike_note(second, count)
-    drop = {i for i, *_ in pairs}
-    return [c for i, c in enumerate(candidates) if i not in drop]
+    return apply_spike_pairs(candidates, pairs, get=lambda c: (c.evidence, c.summary), put=put)
 
 
 def infer_candidates(observations: list[dict], interesting_moments: list[dict], *,

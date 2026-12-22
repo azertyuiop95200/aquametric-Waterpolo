@@ -238,6 +238,18 @@ def _number(value, name):
     return number
 
 
+_CAP_TEXT = re.compile(r'#\s*0*(\d{1,3})|0+(\d{1,3})')
+
+
+def _cap_text(value):
+    """P1-1032 : bonnet « #7 » ou « 07 » = « 7 ». La page de codage (et l'API) enregistrent la case telle quelle ; les imports
+    passaient déjà par ``app_bridge._cap_label``. Avant, « #7 » et « 7 » étaient deux joueuses : passes, réseau, plaque
+    tournante, passes décisives déduites et temps de jeu éclatés. Un nom ou une autre écriture est gardé tel quel."""
+    text = (value or '').strip()
+    m = _CAP_TEXT.fullmatch(text)
+    return str(int(m.group(1) or m.group(2))) if m else text
+
+
 def load_events(text, period_s=PERIOD_S, overtime_s=None):
     period_s = period_s or PERIOD_S
     text = text.lstrip('﻿')
@@ -251,12 +263,12 @@ def load_events(text, period_s=PERIOD_S, overtime_s=None):
             r['chrono'] = r.get('chrono') or '0:00'
         try:
             e = dict(periode=_period_number(r['periode']), chrono=parse_clock(r['chrono']), equipe=r['equipe'].upper(),
-                     joueur=r.get('joueur', ''), type=r['type'].lower(), issue=r.get('issue', '').lower(),
-                     situation=r.get('situation', '').lower() or 'jeu_place', joueur2=r.get('joueur2', ''),
+                     joueur=_cap_text(r.get('joueur', '')), type=r['type'].lower(), issue=r.get('issue', '').lower(),
+                     situation=r.get('situation', '').lower() or 'jeu_place', joueur2=_cap_text(r.get('joueur2', '')),
                      situation_vide=r.get('situation', '').lower() in ('', NOT_CODED, 'inconnue', 'non_code'),
                      x=_number(r.get('x'), 'x'), y=_number(r.get('y'), 'y'),
                      video_s=_number(r.get('video_s'), 'video_s'), note=r.get('note', ''),
-                     gardienne=r.get('gardienne', '').lstrip('#'), nom=r.get('nom', ''),
+                     gardienne=_cap_text(r.get('gardienne', '')), nom=r.get('nom', ''),
                      nom_gardienne=r.get('nom_gardienne', ''), nom_joueur2=r.get('nom_joueur2', ''),
                      zone=' '.join(r.get('zone', '').split())[:40])
             if e['video_s'] is not None and e['video_s'] < 0:
@@ -356,7 +368,13 @@ def infer_assists(rows):
         if not (e['type'] == 'tir' and e['issue'] == 'but' and not e['joueur2'] and e['joueur']
                 and e['situation'] not in ('penalty', SHOOTOUT)):
             continue
-        last = plays[i - 1] if i else None
+        j = i - 1
+        # P1-1023 : possession ADVERSE codée à la seconde du but = remise en jeu qui SUIT le but (les possessions sont triées
+        # avant les autres lignes d'un même instant) : elle ne sépare pas la passe décisive du but. Avant, tout codage
+        # « possessions + passes » perdait la passe décisive dès que la possession adverse suivante portait le chrono du but.
+        while j >= 0 and plays[j]['type'] == 'possession' and plays[j]['equipe'] != e['equipe'] and plays[j]['t'] == e['t']:
+            j -= 1
+        last = plays[j] if j >= 0 else None
         nxt = plays[i + 1] if i + 1 < len(plays) else None
         if assist_of(last, e):
             e['joueur2'], e['passeuse_deduite'] = last['joueur'], True
@@ -371,6 +389,19 @@ INHERITED_SITUATIONS = ('superiorite', 'inferiorite', 'contre_attaque')
 
 
 INHERIT_MAX_S = 35  # au-delà, le tir n'appartient plus à la possession codée (30 s de possession + marge)
+MAN_UP_INHERIT_MAX_S = 22  # exclusion de 20 s (18 s depuis 2025) + 2 s de saisie
+
+
+def _numbers_back_even(rows, poss, shot):
+    """P2-1021 : possession codée en supériorité / infériorité COMMENCÉE avec une exclusion codée au même instant (celle
+    qui crée le surnombre), tir sans situation plus de 22 s de jeu après la dernière exclusion de ce camp pendant la
+    possession : l'exclue est revenue, le tir est à égalité numérique et n'hérite pas du surnombre. Avant, un but marqué
+    26 s après le début d'une possession 6c5 (supériorité écoulée sans tir) comptait comme but en supériorité. Sans
+    exclusion codée au début de la possession (possession commencée avant l'exclusion), rien ne change."""
+    excluded = poss['equipe'] if poss['situation'] == 'inferiorite' else ('B' if poss['equipe'] == 'A' else 'A')
+    marks = [x['t'] for x in rows if x['type'] == 'exclusion' and x['equipe'] == excluded
+             and x['periode'] == poss['periode'] and poss['t'] <= x['t'] <= shot['t']]
+    return bool(marks) and min(marks) == poss['t'] and shot['t'] - max(marks) > MAN_UP_INHERIT_MAX_S
 
 
 def inherit_shot_situation(rows):
@@ -397,6 +428,8 @@ def inherit_shot_situation(rows):
             p = None
         if p is not None and (e['t'] - p['t'] > INHERIT_MAX_S
                               or any(p['t'] < t < e['t'] for t in opp_shots.get(e['periode'], ()))):
+            p = None
+        if p is not None and p['situation'] in ('superiorite', 'inferiorite') and _numbers_back_even(rows, p, e):
             p = None
         if p is not None and p['equipe'] == e['equipe'] and p['situation'] in INHERITED_SITUATIONS:
             e['situation'] = p['situation']
@@ -515,6 +548,36 @@ def drop_outside_positions(events, pool):
     return out
 
 
+_OPPONENT_BALL = ('tir', 'perte', 'passe')
+_OWN_POSSESSION_END = ('tir', 'perte')
+
+
+def _possession_end_before_opponent_ball(events, poss, end):
+    """P1-1031 : fin d'une possession quand l'ADVERSAIRE a eu le ballon avant la possession suivante codée (tir, perte ou
+    passe adverse entre les deux, ou adversaire sans aucune possession codée dans la période). Cas courant : un club ne code que SES possessions ; la durée allait jusqu'à sa
+    possession suivante et comptait le temps de l'attaque adverse (20 s + 15 s = « 35 s »). Fin = dernier tir / perte de
+    l'équipe avant ce ballon adverse ; aucun : durée non mesurée (None). Sans ballon adverse entre les deux : inchangé."""
+    T, p = poss['equipe'], poss['periode']
+    opp = [x['t'] for x in events if x['periode'] == p and x['equipe'] not in (T, '') and x['equipe'] in ('A', 'B')
+           and x['type'] in _OPPONENT_BALL and poss['t'] < x['t'] < end]
+    if not opp:
+        # Adversaire sans AUCUNE possession codée dans la période (codage d'une seule équipe) : le temps qui suit le
+        # dernier tir / la dernière perte de l'équipe est inconnu (ballon adverse non codé).
+        if any(x['type'] == 'possession' and x['periode'] == p and x['equipe'] != T for x in events):
+            return end
+        opp = [end]
+    first = min(opp)
+    own = [x['t'] for x in events if x['periode'] == p and x['equipe'] == T and x['type'] in _OWN_POSSESSION_END
+           and poss['t'] <= x['t'] <= first]
+    if own:
+        return max(own)
+    # Possession remise par une exclusion / un penalty adverse (nouvelle possession de la même équipe) : pas de ballon adverse.
+    if first == end and any(x['periode'] == p and x['equipe'] not in (T, '') and x['type'] in ('exclusion', 'penalty_concede')
+                            and poss['t'] < x['t'] <= end for x in events):
+        return end
+    return None
+
+
 def compute(events, pool=None, team_names=None, rules=None):
     """``rules`` (``analytics.rules.rules_for(date du match)``) : durées d'exclusion et de possession de la saison ; absent =
     règles d'avant juillet 2025 (20 s / 30 s)."""
@@ -583,6 +646,9 @@ def compute(events, pool=None, team_names=None, rules=None):
                 continue
             nxt = next((f for f in allposs[i + 1:] if f['periode'] == e['periode']), None)
             end = nxt['t'] if nxt else period_end(e)
+            end = _possession_end_before_opponent_ball(events, e, end)
+            if end is None:
+                continue
             # P1-889 : une exclusion adverse remet le temps de possession à 18 s : attaque de plus de 40 s possible.
             if 0 < end - e['t'] and end <= advanced.possession_limit(e, events, 40):
                 durs.append(end - e['t'])
@@ -718,6 +784,8 @@ def compute(events, pool=None, team_names=None, rules=None):
             buts_par_possession_incoherent=(goals_scope_n, poss_can_score) if poss and goals_scope_n > poss_can_score else None,
             tirs_par_possession=shots_scope_n / len(poss) if poss else None,
             duree_possession_moy=sum(durs) / len(durs) if durs else None,
+            # P1-1042 : nombre de possessions dont la durée est mesurée (poids de la moyenne de saison).
+            duree_possession_n=len(durs),
             issues_possession=Counter(e['issue'] for e in poss),
             # R101 : fin de possession détaillée (note « fin=… » du codage automatique), sinon l'issue
             fins_possession=Counter(_fin_detail(e) for e in poss),
@@ -1085,8 +1153,28 @@ def lineup_order(events):
         block = [e for e in out[i:j] if e['type'] in _LINEUP_RANK or _is_penalty_shot(e)]
         if block and not any(_is_penalty_shot(e) for e in block):
             out[j - len(block):j] = sorted(block, key=lambda e: _LINEUP_RANK[e['type']])
+            out[i:j] = _actor_enters_first(out[i:j])
         i = j
     return out
+
+
+def _actor_enters_first(seg):
+    """P1-1030 : au même instant, une joueuse dont l'ENTRÉE est codée et qui marque (ou fait une autre action) à cet
+    instant était forcément dans l'eau avant son action : son entrée passe avant les actions. Avant, « actions
+    d'abord » (P1-213) lui retirait son propre but du +/- et la signalait « pas en jeu ». Si son équipe a exactement
+    une sortie et une entrée à cet instant (un changement), la sortie passe aussi avant (sinon 8 joueuses dans l'eau
+    pour ce but) ; plusieurs changements : seule l'entrée est avancée (on ne devine pas qui est sortie)."""
+    actors = {(e['equipe'], e['joueur']) for e in seg if e['type'] not in _LINEUP_RANK and e.get('joueur')}
+    first = [e for e in seg if e['type'] == 'entree' and e.get('joueur') and (e['equipe'], e['joueur']) in actors]
+    if not first:
+        return seg
+    for team in {e['equipe'] for e in first}:
+        ins = [e for e in seg if e['type'] == 'entree' and e['equipe'] == team]
+        outs = [e for e in seg if e['type'] == 'sortie' and e['equipe'] == team]
+        if len(ins) == 1 and len(outs) == 1 and (outs[0]['equipe'], outs[0]['joueur']) not in actors:
+            first = outs + first
+    moved = {id(e) for e in first}
+    return first + [e for e in seg if id(e) not in moved]
 
 
 MAX_PERSONAL_FOULS = 3

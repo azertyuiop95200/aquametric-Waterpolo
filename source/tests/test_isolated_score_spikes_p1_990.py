@@ -100,3 +100,16 @@ def test_real_replay_of_the_old_score_still_recognised_p1_991():
             r["home_score"] = 1
     home = [c for c in _cands(rows) if c.evidence["side"] == "home"]
     assert len(home) == 2 and home[1].event_type == "goal_candidate_home"
+
+
+def test_single_contrary_reading_window_points_to_the_goal_p2_992():
+    # « 0-2, 1-2, 0-2, 1-2… », chrono lu qui descend (pas un ralenti, P1-868) : une seule lecture contraire ne départage
+    # pas (la fenêtre reste, règle « truth gate v7 ») ; avant, rien ne disait que c'était le même 0-2 → 1-2 que le but.
+    rows = _rows([(30, "d"), (60, "d"), (233, "g")], 0, 400, step=5)
+    for r in rows:
+        r["clock_seconds"] = 480 - r["second"]
+    _spike(rows, 227.0, home=1)
+    window, goal = [c for c in _cands(rows) if c.evidence["side"] == "home"]
+    assert (window.event_type, goal.event_type) == ("score_change_window_home", "goal_candidate_home")
+    assert window.evidence["same_score_change_as_second"] == goal.second == 237.0
+    assert "ne pas compter deux fois" in window.summary

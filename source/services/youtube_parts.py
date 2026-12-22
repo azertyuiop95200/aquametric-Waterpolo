@@ -326,7 +326,7 @@ def _drop_spikes_across_parts(observations: list[dict], candidates: list[dict]) 
     """P1-990 : lecture isolée plus haute vue près de la fin d'une vidéo : le démenti (lectures suivantes) tombe dans la
     vidéo suivante, que chaque analyse de partie ne voit pas. Même règle que pour une vidéo unique
     (``autonomous_engine.disproved_spike_pairs``) sur la chronologie du match reconstituée."""
-    from services.autonomous_engine import disproved_spike_pairs, spike_note
+    from services.autonomous_engine import apply_spike_pairs, disproved_spike_pairs
 
     rows = []
     for r in observations:
@@ -339,15 +339,142 @@ def _drop_spikes_across_parts(observations: list[dict], candidates: list[dict]) 
              if isinstance(c, dict)]
     if len(items) != len(candidates):
         return candidates
-    pairs = disproved_spike_pairs(rows, items)
-    for _i, j, second, count in pairs:
-        kept = dict(candidates[j])
-        kept["evidence"] = dict(kept.get("evidence") or {}, earlier_disproved_reading={"second": round(second, 2),
-                                                                                         "disproved_by": count})
-        kept["summary"] = str(kept.get("summary") or "") + spike_note(second, count)
-        candidates[j] = kept
-    drop = {i for i, *_ in pairs}
-    return [c for i, c in enumerate(candidates) if i not in drop]
+
+    def put(cands, n, evidence, summary):
+        cands[n] = dict(cands[n], evidence=evidence, summary=summary)
+
+    return apply_spike_pairs(list(candidates), disproved_spike_pairs(rows, items),
+                             get=lambda c: (c.get("evidence") or {}, str(c.get("summary") or "")), put=put)
+
+
+def _drop_disproved_goals_across_parts(observations: list[dict], candidates: list[dict]) -> list[dict]:
+    """P1-1011 : score trop haut relu QUELQUES fois de suite près de la fin d'une vidéo (« 1-2 » lu « 2-2 » sur 3 images),
+    puis démenti : dans une vidéo unique, la règle P0-867 (``_drop_disproved_highs`` : démenti 4 fois, deux fois plus
+    souvent, pendant 60 s) l'écarte ; mais la fin de la vidéo coupait le démenti, la partie comptait un but, et la
+    partie suivante comptait le VRAI but : le même « 1-2 → 2-2 » compté deux fois (5 matchs sur 100 en plusieurs vidéos).
+    Même règle sur la chronologie du match reconstituée ; le but est retiré SEULEMENT si le même changement de score est
+    proposé plus tard (sinon rien ne change), et la trace est gardée dans celui-ci."""
+    from services.autonomous_engine import _drop_disproved_highs, _drop_scattered_highs, _sec, _valid_score_rows
+
+    rows = _valid_score_rows([r for r in observations if isinstance(r, dict)])
+    kept = {id(r) for r in _drop_scattered_highs(_drop_disproved_highs(rows))}
+    dropped = {round(float(r.get("second", 0) or 0), 3) for r in rows if id(r) not in kept}
+    if not dropped:
+        return candidates
+    out, gone = list(candidates), set()
+    for i, cand in enumerate(out):
+        ev = (cand.get("evidence") or {}) if isinstance(cand, dict) else {}
+        if (not str(cand.get("event_type") or "").startswith("goal_candidate_") or ev.get("across_parts")
+                or ev.get("bracket_end_second") is None):
+            continue
+        side, before, after = ev.get("side"), ev.get("before") or (), ev.get("after") or ()
+        if side not in ("home", "away") or len(before) != 2 or len(after) != 2:
+            continue
+        k = 0 if side == "home" else 1
+        end = round(float(ev["bracket_end_second"]), 3)
+        if end not in dropped or after[1 - k] != before[1 - k]:
+            continue
+        for j in range(i + 1, len(out)):
+            ev2 = (out[j].get("evidence") or {}) if isinstance(out[j], dict) else {}
+            b2, a2 = ev2.get("before") or (), ev2.get("after") or ()
+            if (j in gone or not str(out[j].get("event_type") or "").startswith(("goal_candidate_", "score_change_window_"))
+                    or ev2.get("side") != side or len(b2) != 2 or len(a2) != 2 or (b2[k], a2[k]) != (before[k], after[k])):
+                continue
+            start = float(ev2.get("bracket_start_second") or out[j].get("second") or 0)
+            low = sum(1 for r in rows if end < float(r.get("second", 0) or 0) <= start
+                      and int(r["home_score" if k == 0 else "away_score"]) == int(before[k]))
+            out[j] = dict(out[j], evidence=dict(ev2, earlier_disproved_reading={"second": end, "disproved_by": low}),
+                          summary=str(out[j].get("summary") or "") + (
+                              f" Le même score lu plus tôt, à {_sec(end)} (fin de la vidéo {cand.get('partie')}), démenti "
+                              f"ensuite {low} fois par le tableau, a été écarté : un seul but."))
+            gone.add(i)
+            break
+    return [c for n, c in enumerate(out) if n not in gone]
+
+
+def _drop_overlap_duplicates(candidates: list[dict]) -> tuple[list[dict], list[str]]:
+    """P1-1013 : deux vidéos qui se RECOUVRENT (la partie 2 reprend 40 s avant la fin de la partie 1) : le but vu à la fin de
+    la 1 était revu au début de la 2 et compté deux fois. Un score ne redescend jamais : le même passage « 1-0 → 1-1 » ne peut
+    arriver qu'une fois dans un match. Le candidat d'une vidéo plus tardive est retiré, la trace est gardée dans le premier,
+    et une limite dit que les instants de la vidéo suivante sont décalés (son début est compté après la fin de la précédente)."""
+    first: dict[tuple, int] = {}
+    out, gone, notes = list(candidates), set(), []
+    for i, cand in enumerate(out):
+        ev = (cand.get("evidence") or {}) if isinstance(cand, dict) else {}
+        if not str(cand.get("event_type") or "").startswith(("goal_candidate_", "score_change_window_")):
+            continue
+        before, after = ev.get("before") or (), ev.get("after") or ()
+        if len(before) != 2 or len(after) != 2 or ev.get("side") not in ("home", "away"):
+            continue
+        try:
+            key = (int(before[0]), int(before[1]), int(after[0]), int(after[1]))
+        except (TypeError, ValueError):
+            continue
+        if key not in first:
+            first[key] = i
+            continue
+        j = first[key]
+        part_a, part_b = out[j].get("partie"), cand.get("partie")
+        if part_a is None or part_b is None or part_a == part_b:
+            continue
+        if not str(out[j].get("event_type") or "").startswith("goal_candidate_") and str(cand.get("event_type") or "").startswith("goal_candidate_"):
+            continue  # fenêtre d'abord, but confirmé ensuite : laissé aux règles P1-990 / P2-992
+        evj = out[j].get("evidence") or {}
+        out[j] = dict(out[j], evidence=dict(evj, seen_again_in_part=part_b),
+                      summary=str(out[j].get("summary") or "") + (
+                          f" Le même changement de score ({before[0]}-{before[1]} → {after[0]}-{after[1]}) est revu dans la "
+                          f"vidéo {part_b} : vidéos qui se recouvrent, compté une seule fois."))
+        gone.add(i)
+        note = (f"Les vidéos {part_a} et {part_b} se recouvrent probablement (le même but y est vu deux fois) : compté une "
+                f"seule fois ; les instants de la vidéo {part_b} sont décalés d'autant (son début est placé après la fin de la "
+                f"vidéo {part_a}).")
+        if note not in notes:
+            notes.append(note)
+    return [c for n, c in enumerate(out) if n not in gone], notes
+
+
+OVERLAP_MIN_PAIRS = 3
+OVERLAP_SPREAD_S = 3.0
+
+
+def measured_overlap(before: list[dict], after: list[dict]) -> float | None:
+    """P1-1043 (reste de P1-1013) : durée du recouvrement de deux vidéos qui se suivent, mesurée par le CHRONO lu du tableau.
+
+    ``before`` / ``after`` : lectures des deux parties, instants déjà recalés sur le match. Un même instant de jeu (même période,
+    même chrono) lu à la fin de la 1re et au début de la 2e montre de combien la 2e reprend en arrière. Seules les valeurs
+    lues UNE fois de chaque côté comptent (un chrono arrêté se lit plusieurs fois : jamais pris) ; il faut au moins
+    ``OVERLAP_MIN_PAIRS`` écarts concordants (± ``OVERLAP_SPREAD_S`` s) et des chronos différents. Sinon None (rien affirmé)."""
+    def keyed(rows):
+        seen: dict[tuple, list[float]] = {}
+        for r in rows or []:
+            if not isinstance(r, dict):
+                continue
+            per, clk, t = r.get("period"), r.get("clock_seconds"), r.get("second")
+            if per in (None, "") or clk is None or t is None:
+                continue
+            try:
+                k = (str(per), int(round(float(clk))))
+                seen.setdefault(k, []).append(float(t))
+            except (TypeError, ValueError):
+                continue
+        return {k: v[0] for k, v in seen.items() if len(v) == 1}
+    a, b = keyed(before), keyed(after)
+    # Lectures toutes les quelques secondes : rarement le même chrono des deux côtés. Le chrono le plus proche (± 3 s, même
+    # période) sert, corrigé de l'écart de chrono (chrono qui tourne : 1 s de jeu par seconde).
+    gaps = []
+    for (per, clk), tb in b.items():
+        near = [(abs(c - clk), c, ta) for (p2, c), ta in a.items() if p2 == per and abs(c - clk) <= 3]
+        if near:
+            _, c, ta = min(near)
+            gaps.append(tb - (ta + (c - clk)))
+    gaps.sort()
+    if len(gaps) < OVERLAP_MIN_PAIRS:
+        return None
+    mid = gaps[len(gaps) // 2]
+    close = [g for g in gaps if abs(g - mid) <= OVERLAP_SPREAD_S]
+    if len(close) < OVERLAP_MIN_PAIRS or len(close) < 0.8 * len(gaps) or mid < 2:
+        return None
+    return round(sum(close) / len(close), 1)
 
 
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
@@ -429,6 +556,21 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     for key in ("periods", "observations", "candidates"):
         automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
     automatic["candidates"] = _drop_spikes_across_parts(automatic["observations"], automatic["candidates"])
+    automatic["candidates"] = _drop_disproved_goals_across_parts(automatic["observations"], automatic["candidates"])
+    automatic["candidates"], overlap_notes = _drop_overlap_duplicates(automatic["candidates"])
+    automatic["limitations"] += overlap_notes
+    for part, (offset, rows) in sorted(readings.items()):
+        if part - 1 not in readings:
+            continue
+        lap = measured_overlap(readings[part - 1][1], rows)
+        if lap is None:
+            continue
+        mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
+        automatic["limitations"].append(
+            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} (même chrono du "
+            f"tableau lu aux deux bouts). Ses instants sont comptés après la fin de la vidéo {part - 1} : retirer environ {mins} "
+            f"pour l'heure de jeu réelle ; durées analysées additionnées en double sur ce passage.")
+        automatic.setdefault("overlaps", []).append({"parts": [part - 1, part], "seconds": lap})
     automatic["summary"] = {
         "capture_parts": [{"part": int(c["part"]), "offset_s": float(c.get("offset_s") or 0),
                            "summary": (c.get("automatic") or {}).get("summary") or {}} for c in auto_parts],

@@ -594,8 +594,53 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P1-983 CASES « ="2" » OU « '2 »** (passage 441, entrées 1/2) Export qui force le texte dans Excel (« ="5" ») ou apostrophe de saisie : feuille de totaux refusée
   ligne à ligne (« doit être un entier »), journal entier refusé (« periode illisible « ="1" » »). Ramenées à leur valeur avant toute lecture (CSV seulement).
   `bundle.excel_text_cells`. `tests/test_excel_text_cells_p1_983.py`.
-- [ ] **P1-990 SONDE DIFFÉRENTIELLE « PLUSIEURS VIDÉOS D'UN MATCH »** EN COURS 2026-12-21 21:45 UTC (passage 442) Matchs tirés au hasard, coupés en 2 à 4 vidéos (YouTube ou fichiers), lectures du tableau bruitées : buts agrégés (`services/youtube_parts.aggregate_captures`) comparés à la vérité. Angle choisi pour ne pas croiser le passage 441 (feuilles par quart), encore en cours au départ.
-- [ ] **P1-1000 SONDE DES CHRONOS DE JOURNAL** EN COURS 2026-12-21 22:45 UTC (passage 443) Formats de cases de chrono d'un journal importé (« 7'15 », « 7 min 15 », « 0:07:15 », « 7h15 », Excel heure…) : lus ou refusés avec la vraie raison. Numéros 1000+ pour ne pas croiser le passage 442 (P1-990/991).
+- [x] **P1-990 LECTURE ISOLÉE DU TABLEAU : DEUX CANDIDATS POUR UN BUT, BUT ADVERSE PERDU** (passage 442, entrées 1/2/3) Sonde différentielle : 300 matchs tirés au hasard, lectures du tableau bruitées (3 % d'erreurs isolées), en une vidéo ou coupés en 2 à 4 vidéos (`aggregate_captures`). (a) « 1-4, 2-4 (une image), 1-4 ×9, 2-4 » : fenêtre ET but pour le même 1-4 → 2-4 (un match sur trois). Fenêtre démentie retirée (ancien score relu ≥ 2 fois et 2× plus que le pic), trace gardée dans le but (`earlier_disproved_reading`, phrase). (b) « 0-0, 1-0 (pic), 0-1 » : la lecture suivante était comparée au pic, le but adverse DISPARAISSAIT ; comparée à la dernière lecture sûre. (c) plusieurs vidéos : pic en fin de vidéo, démenti dans la suivante : même règle sur la chronologie reconstituée. `autonomous_engine.disproved_spike_pairs`, `youtube_parts._drop_spikes_across_parts`. Candidats en trop sur 120 analyses : 73 → 22 (pics jamais suivis du même but : restent des fenêtres à vérifier, voulu). `tests/test_isolated_score_spikes_p1_990.py`.
+- [x] **P1-991** (passage 442) Deux pics isolés « 12-7 » à 42 s d'écart en fin de vidéo : les 36 s de jeu entre eux étaient prises pour un ralenti de l'ancien score (P1-868), un but jamais marqué était COMPTÉ. Le nouveau score relu après le « ralenti » doit tenir (lecture suivante pas plus basse). Même fichier de tests.
+- [x] **P2-992** (passage 442, même sonde) « 0-2, 1-2, 0-2, 1-2… » avec chrono qui descend : fenêtre ET but pour le même 0-2 → 1-2, sans lien entre eux. La règle « truth gate v7 » (test existant `test_unconfirmed_ocr_spike_is_review_window…`) veut garder la fenêtre : gardée, mais elle renvoie au but (`same_score_change_as_second`, « un seul but au plus, à ne pas compter deux fois »). RESTE (ambiguïté voulue, non corrigée) : SANS chrono lisible, « 0-3, 1-3 (pic), 0-3 ×3, 1-3 » est le motif exact d'un ralenti de l'ancien score (P1-868) : un seul but compté, mais fenêtre placée au pic (≈ 25 s trop tôt si c'était un pic) ; ~130 cas sur 300 matchs bruités à 3 %. Seule la confiance de lecture les distingue : ne pas trancher sans vraie vidéo annotée.
+- [x] **P1-1000 SONDE DES CHRONOS DE JOURNAL** (passage 443, entrées 1/2) 23 écritures de chrono et 25 de période passées par l'import réel : toutes lues ou refusées avec la vraie raison, sauf « 00:07:15,3 » (h:mm:ss de tableur, virgule française) : « chrono illisible », but perdu. Lu 7:15.3 (`app_bridge._CLOCK_HMS`). Restent refusés AVEC raison (voulu) : « 7.15 » / « 7,15 » (ambigu), « 7h15 », « 7''15 », période « 1/4 ». `tests/test_journal_clock_formats_p1_1000.py`.
+- [x] **P1-1001 FICHIERS PAR JOUEUSE « Q1.csv » … « Q4.csv » : UN SEUL QUART PAR JOUEUSE** (passage 443, entrée 2) Décision laissée par le passage 441, prise : sans période déclarée, les quatre fichiers étaient réunis comme UNE feuille du match (chaque joueuse gardait un quart, les autres « valeurs différentes » ignorées), alors que les mêmes feuilles en onglets (P2-804) ou des tableaux d'équipes de mêmes noms (P0-944) étaient additionnés. Additionnés maintenant si les noms sont EXACTEMENT « Q1 » … « Q4 » (casse libre), les quatre présents, sans doublon. « p1.csv » … « p4.csv » : période toujours à déclarer (P2-516, test inchangé) ; quart manquant : rien n'est additionné, le point à vérifier le dit. Un test de P0-944 qui attendait l'ancien message est remplacé par l'assertion des totaux additionnés (plus forte). `match_stats_routes` (bloc P2-804). `tests/test_player_files_named_quarters_p1_1001.py`.
+- [x] **P1-1010 PÉRIODE MAL LUE DEUX FOIS DE PRÈS = BUT PERDU** (passage 444, entrées 1/2/3) Sonde différentielle (100 matchs × 7 bruits, en une vidéo et en 3 vidéos) : « Q1 ×n, Q4, Q1, Q3, Q1 ×n » (deux lectures isolées séparées par UNE bonne lecture) : aucune n'avait deux voisins relus deux fois, « Q1 → Q3 » était pris pour « Période Q2 absente » et le but marqué à cet instant n'était PAS compté (« buts non filmés ») ; 6 buts perdus sur 200 analyses à 5 % de périodes mal lues. `without_period_spikes` : chaque lecture isolée est comparée aux périodes relues ≥ 2 fois de part et d'autre (≤ 60 s, seulement des isolées entre) ; au début / à la fin d'une vidéo, seulement un retour en arrière ; suites recalculées avant la règle P1-869 (un Q2 isolé coupait le voisin de « Q1, Q1 » en deux). 0 perdu, 0 en trop. Bruits sans défaut : chiffre perdu (12 lu 2), chrono figé 2 min 30, tableau masqué 30 s pendant un but, chrono + période, inversion des scores (fenêtres seulement). `tests/test_period_misreads_p1_1010.py`.
+- [x] **P1-1011 MÊME BUT COMPTÉ DEUX FOIS EN PLUSIEURS VIDÉOS** (passage 444, entrées 2/3) « 1-2 » lu « 2-2 » sur 3 images près de la fin d'une vidéo : le démenti de 60 s (P0-867) était coupé par la fin de la vidéo, la partie comptait un but, la suivante le VRAI « 1-2 → 2-2 » : 5 buts en trop sur 100 matchs (rafale de 3 lectures fausses). `youtube_parts._drop_disproved_goals_across_parts` : règle P0-867 sur la chronologie reconstituée, but retiré SEULEMENT si le même changement est proposé plus tard (trace et phrase « un seul but » dans celui-ci). Même fichier de tests.
+- [x] **P2-1012** (passage 444, reste de P1-1011, entrées 1/2/3) Rafale fausse (« 3-2 » au lieu de 2-2, 3 images) moins de 60 s avant la FIN d'une vidéo, suivie d'un but adverse (2-3) : 3-2 restait la référence et le but adverse était perdu (2 buts sur 100 matchs en 3 vidéos). `_drop_disproved_highs` : démenti de moins de 60 s accepté quand ≥ 4 lectures basses montrent un but de l'AUTRE équipe (un ralenti montre l'ancien score, jamais un but adverse). Vrai but suivi de 40 s de l'ancien score en fin de vidéo : toujours un but (testé). RESTE (choix P0-867, laissé) : rafale fausse suivie seulement de l'ancien score jusqu'à la fin de la vidéo (< 60 s) : indiscernable d'un vrai but suivi d'un ralenti, compté (≈ 1 match sur 100 avec une rafale forcée par match). Même fichier de tests.
+- [x] **P1-1013 VIDÉOS QUI SE RECOUVRENT : MÊME BUT COMPTÉ DEUX FOIS** (passage 444, entrées 2/3) Partie 2 reprise 40 s avant la fin de la partie 1 (ou même vidéo importée deux fois) : chaque partie est placée après la fin de la précédente, le but vu à la fin de l'une et revu au début de l'autre était compté deux fois. Un score ne redescend jamais : le même passage « 1-0 → 1-1 » ne peut arriver qu'une fois. `youtube_parts._drop_overlap_duplicates` : candidat d'une vidéo plus tardive retiré (trace `seen_again_in_part` + phrase dans le premier), limite « vidéos qui se recouvrent, instants de la suivante décalés ». Fenêtre d'abord puis but confirmé : laissé à P1-990 / P2-992. RESTE : le décalage des instants de la vidéo suivante n'est pas corrigé (durée du recouvrement inconnue ; piste : la mesurer par le chrono lu des deux côtés de la jonction). `tests/test_overlapping_videos_p1_1013.py`.
+- [x] **P1-1020 SUPÉRIORITÉ : TIR DE REBOND COMPTÉ COMME UNE 2e ATTAQUE** (passage 445, entrées 1/2) Essai différentiel (150 matchs tirés au hasard × 4 formes de codage : supériorités, rebonds, exclusions simultanées, fautes offensives, supériorité écoulée) : 63 % des matchs codés AVEC possessions avaient des occasions de supériorité gonflées (ex. 16 au lieu de 13). Cause : les lignes d'un même instant sont triées possession d'abord ; la possession adverse codée à la seconde du tir de rebond se plaçait entre les deux tirs de la même attaque et `advanced.situation_attempts` les comptait comme deux attaques (plancher > possessions 6c5). Corrigé : une possession adverse au même instant que le tir suivant ne sépare plus (même règle que `shot_timing`). Après : 0 écart sur 150 × 4. Reste traité par P2-1021. `tests/test_powerplay_rebound_same_instant_p1_1020.py`.
+- [x] **P2-1021 TIR SANS SITUATION APRÈS LA FIN DE L'EXCLUSION COMPTÉ EN SUPÉRIORITÉ** (passage 445, entrées 1/2) Même essai (forme « tirs sans situation ») : 2 % des matchs, un but de plus en supériorité. Possession codée 6c5 commencée avec l'exclusion adverse au même instant, supériorité écoulée sans tir, but 26 s plus tard à égalité : il héritait de la supériorité (`inherit_shot_situation`, plafond 35 s). Maintenant : plus de 22 s après la dernière exclusion de ce camp pendant la possession = égalité numérique (`events._numbers_back_even`) ; possession commencée avant l'exclusion (aucune exclusion à son instant) : inchangé. Après : 0 écart sur 250 matchs × 4 formes (exclusions de fin de période jouées à la suivante comprises). `tests/test_man_up_inherit_expired_p2_1021.py`.
+- [x] **P1-1023 PASSE DÉCISIVE PERDUE QUAND LA REMISE EN JEU ADVERSE PORTE LE CHRONO DU BUT** (passage 445, entrées 1/2) Même cause que P1-1020 : les lignes d'un même instant sont triées possession d'abord, la possession adverse qui suit le but (remise en jeu, chrono arrêté) se plaçait entre la passe et le but, et `events.infer_assists` (P1-162) ne déduisait plus la passe décisive : tout codage « possessions + passes, buts sans passeuse » affichait 0 passe décisive. Corrigé : une possession ADVERSE au même instant que le but est sautée ; une autre ligne entre les deux bloque toujours. Autres voisinages vérifiés (`consistency` 4j, 4j-ter, 4j-bis, `shot_timing`, `inherit_shot_situation`) : déjà protégés (P1-178). `tests/test_assist_same_instant_possession_p1_1023.py`.
+
+- [x] **P1-1030 REMPLAÇANTE ENTRÉE À L'INSTANT DE SON PROPRE BUT : BUT ABSENT DE SON +/-** (passage 446, entrées 1/2) Essai différentiel du temps de jeu et du +/-
+  (200 matchs × 3 formes : entrées/sorties simples, titulaires recodés à chaque période, sorties/entrées aux bornes des périodes ; changements à l'instant d'un but,
+  3e faute personnelle remplacée 20 s plus tard ; périodes de 8, 7 et 6 min) : temps de jeu toujours exact ; +/- faux dans ~2 % des matchs quand l'entrée d'une
+  joueuse et SON but sont codés à la même seconde (« actions d'abord », P1-213, la mettait dans l'eau après son but ; elle était aussi signalée « pas en jeu »).
+  `events._actor_enters_first` (dans `lineup_order`, donc aussi `consistency`) : l'entrée d'une joueuse qui agit à cet instant passe avant les actions ; si son équipe a
+  exactement 1 sortie + 1 entrée à cet instant, la sortie aussi. But adverse au même instant qu'une entrée : inchangé (actions d'abord).
+  `tests/test_playing_time_differential_p1_1030.py` (générateur gardé, 600 matchs, 3 s).
+- [x] **P1-1031 DURÉE MOYENNE DE POSSESSION GONFLÉE QUAND UNE SEULE ÉQUIPE A SES POSSESSIONS CODÉES** (passage 446, entrées 1/2) Durée = écart à la possession
+  suivante codée : un club qui ne code que SES possessions obtenait 20 s d'attaque + 15 s d'attaque adverse = « 35 s ». `events._possession_end_before_opponent_ball` :
+  tir / perte / passe adverse entre deux possessions, ou adversaire sans aucune possession codée dans la période → fin = dernier tir / perte de l'équipe ; aucun :
+  non mesurée (remise par une exclusion / un penalty adverse sans tir : écart gardé). Deux équipes codées : inchangé. `tests/test_possession_duration_one_team_p1_1031.py`.
+  RESTE : moyenne de saison (`team_season_stats`) pondérée par le nombre de possessions, pas par celles mesurées (écart faible).
+
+- [x] **P1-1032 BONNETS « #7 » / « 07 » / « 7 » = TROIS JOUEUSES DANS LE CODAGE DE LA PAGE** (passage 446, entrées 1/2) La page de codage et l'API (`validate_payload`)
+  enregistrent la case telle quelle ; seuls les imports passaient par `app_bridge._cap_label` (P1-50). Réseau de passes, plaque tournante, passes décisives
+  déduites, temps de jeu : éclatés. `events._cap_text` dans `load_events` (joueur, joueur2, gardienne) : « #7 », « 07 », « # 12 » = numéro ; noms et « 1A » inchangés.
+  `tests/test_cap_writings_coding_page_p1_1032.py`.
+- [x] **P1-1040 ESSAI DIFFÉRENTIEL DES PASSES** (passage 447, entrées 1/2) 60 matchs tirés au hasard (passes réussies / ratées sans receveuse, interceptions,
+  penalties, passe plus ancienne que 5 s) × 7 formes (complet, sans passeuse → déduite, sans possessions, « #7 » / « 07 », fichier à l'envers, lignes mélangées
+  à chrono égal) : passes, réussies, reçues, passes décisives, réseau, plaque tournante, passeuses de la chronologie. **Aucun écart.** Générateur gardé en test
+  (25 matchs × 4 formes, 5 s) : `tests/test_pass_differential_p1_1040.py`.
+- [x] **P2-1041 RÉSEAU DE PASSES DESSINÉ PARTIEL SANS LE DIRE** (passage 447) Le dessin garde les 14 liaisons les plus utilisées et le tableau les 8 premières : sur
+  un match codé complet (~90 liaisons par équipe), des joueuses manquaient au dessin sans un mot. Phrase « Réseau dessiné : les 14 liaisons les plus utilisées
+  sur N ; tableau : les 8 premières » (`report.py::pass_block`). Même fichier de test.
+- [x] **P1-1042 DURÉE MOYENNE DE POSSESSION DE LA SAISON MAL PONDÉRÉE** (passage 447, reste de P1-1031) La fiche équipe pondérait la moyenne de chaque match par
+  TOUTES ses possessions, même celles dont la durée n'est pas mesurée (P1-1031). `compute` expose `duree_possession_n` ; `team_season_stats` pondère par ce nombre
+  (ancien résultat sans la clé : possessions). Exemple : 15 s (2 mesurées / 3) et 10 s (2 / 2) → 12,5 s, pas 13,0 s.
+  `tests/test_season_possession_duration_weight_p1_1042.py`.
+- [x] **P1-1043 RECOUVREMENT DE DEUX VIDÉOS MESURÉ PAR LE CHRONO LU** (passage 447, entrées 2/3, reste de P1-1013) `youtube_parts.measured_overlap` : lectures du
+  tableau (période + chrono) de part et d'autre de la jonction, chrono le plus proche (± 3 s) corrigé de l'écart ; valeurs lues plusieurs fois (chrono arrêté)
+  écartées ; ≥ 3 écarts concordants (± 3 s, 80 % des paires) sinon rien. `aggregate_captures` : limite « Recouvrement mesuré : la vidéo 2 reprend environ 40 s
+  avant la fin de la vidéo 1… retirer environ 40 s pour l'heure de jeu réelle » + `automatic.overlaps`. Les instants NE SONT PAS déplacés (ils servent à
+  rejouer la vidéo : la chronologie des vidéos mises bout à bout reste juste) ; seule la phrase dit l'écart. `tests/test_overlap_measured_by_clock_p1_1043.py`.
+
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
   dernière image quand un quart est vu. Réparties sur la durée vue de chaque vue. Test dans `tests/test_long_capture_whole_match_p1_855.py`.
@@ -1000,3 +1045,93 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; décision Q1.csv … Q4.csv ci-dessus ; « Tirs subis Q1 … » et « Penalties Q1 » (non lus, dits) ; même sonde de formats de
   cases sur les JOURNAUX (chrono « 7'15 », « 7 min 15 », heure de tableur « 0:07:15 » en CSV).
+
+
+### 2026-12-21 ~21:40–22:50 UTC (passage 442)
+- Audit : CI de main verte (b293c98). Passage 441 encore en cours au départ (journal pas encore écrit) : angle choisi loin du sien (feuilles par quart) et item
+  P1-990 marqué « EN COURS » puis poussé tout de suite. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : ESSAI DIFFÉRENTIEL sur la LECTURE DU TABLEAU (entrées 1/2/3) : 300 matchs tirés au hasard, lectures bruitées (3 % d'erreurs isolées), en une vidéo ou en
+  2 à 4 vidéos (`aggregate_captures`), buts proposés comparés à la vérité.
+- **P1-990**, **P1-991**, **P2-992** : voir les items. Le plus grave : P1-990 (b), un but adverse PERDU quand une lecture isolée le précédait ; P1-991 : un but jamais
+  marqué COMPTÉ en fin de vidéo (deux pics pris pour un ralenti).
+- LEÇON : sans bruit, l'agrégation de plusieurs vidéos était exacte (300/300) ; tout venait des lectures isolées. Un test existant (truth gate v7) a refusé la première
+  version de P2-992 (fusion de la fenêtre) : ramenée à un simple renvoi, aucun test modifié.
+- Tests : 1 fichier ajouté (8 tests), aucun test existant modifié. Suites ciblées (3 255 tests : tableau, buts, ralentis, parties YouTube) : seuls les 4 échecs
+  d'environnement connus (moteur de lecture absent). CI GitHub VERTE sur `agent/p1-990` (81b0deb) puis `agent/p1-991` (4aa68e5) avant chaque avance de main ;
+  P2-992 : CI lancée sur `agent/p2-992`, poussé sur main seulement si verte (sinon à reprendre au prochain passage).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; même essai différentiel avec d'autres bruits (chiffre « 1 » perdu → 11 lu 1, période mal lue, chrono figé,
+  tableau masqué 30 s) ; motif ralenti / pic sans chrono (reste de P2-992) seulement avec une vraie vidéo annotée.
+
+### 2026-12-21 ~22:40–23:15 UTC (passage 443)
+- Audit : CI de main en cours au départ (4aa68e5, précédente verte). P1-990 marqué EN COURS par le passage 442 (encore actif) : angle différent pris (imports de feuilles).
+- **P1-1000** (sonde des chronos et périodes de journal, CSV et Excel : 23 + 25 + 10 écritures) : seul défaut, « 00:07:15,3 », corrigé. **P1-1001** : décision « Q1.csv … Q4.csv »
+  par joueuse (laissée par le passage 441) prise : additionnés comme les onglets ; « p1.csv » inchangé (P2-516). Sonde des fichiers voisins après cette lecture permissive (Q + total,
+  Q + journal, Q + total contradictoire, journaux par quart sans colonne période sous 4 nommages) : aucun écart.
+- « Tirs subis Q1 … », « Penalties Q1 … », « Exclusions subies », « Fautes provoquées » : non lus, et dits — comme les colonnes uniques du même nom (ambiguës) : laissé.
+- Tests : 2 fichiers ajoutés ; 1 assertion de P0-944 remplacée par une plus forte (totaux additionnés). 834 tests d'import ciblés verts en local. CI GitHub VERTE sur `agent/p1-1000`
+  (9ef9bff) et `agent/p1-1001` (491e66d) ; rebasés sur c8ff9af (P2-992, code sans rapport : backlog seul en conflit), 23 tests ciblés verts, poussés par identifiant (93479fd).
+- `agent/fusion-match-complet` (P0-887) : main (4aa68e5) fusionné, conflit sur le backlog seul (version de main gardée), 85 tests ciblés verts, CI lancée (a3a2aa8).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; les feuilles et journaux d'import sont maintenant très robustes aux sondes (plusieurs passages sans défaut grave) :
+  préférer des sondes différentielles sur la VIDÉO (fichier unique, plusieurs fichiers vidéo) et sur les sections avancées du rapport (supériorités, possessions).
+
+### 2026-12-21 ~23:40 – 2026-12-22 ~00:40 UTC (passage 444)
+- Audit : CI de main verte (93479fd). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : suite de l'essai différentiel du tableau (passage 442) avec d'AUTRES bruits, en une vidéo et en 3 vidéos (100 matchs chacun) : chiffre perdu (12 lu 2) ou
+  ajouté (2 lu 12), période mal lue (5 %), chrono figé, tableau masqué 30 s / 1–4 min, confusions 1↔7 / 3↔8 / 5↔6, scores inversés, rafale fausse de 3 images, mélange.
+- **P1-1010** (périodes mal lues de près : but perdu), **P1-1011** (même but compté deux fois quand le démenti tombe dans la vidéo suivante), **P2-1012** (but adverse
+  perdu après une rafale fausse en fin de vidéo), **P1-1013** (vidéos qui se recouvrent : but compté deux fois). Voir les items.
+- Sans défaut : chiffres perdus / ajoutés, chrono figé ou lu, tableau masqué (un masque jusqu'à la fin de la vidéo cache le but : rien à lire, normal), inversions et
+  confusions (fenêtres à vérifier seulement). Restes connus et voulus (P0-867) : rafale fausse suivie seulement de l'ancien score jusqu'à la fin de la vidéo = but compté.
+- Tests : 2 fichiers ajoutés (11 tests), aucun test existant modifié. Suites ciblées locales (4 400 à 5 000 tests) : seuls les échecs d'environnement connus.
+  CI GitHub VERTE sur `agent/p1-1010` (8dc39bd) puis `agent/p2-1012` (8475684), poussés sur main par avance rapide ; P1-1013 : CI VERTE sur `agent/p1-1013` (05279f5), poussé
+  sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; reste de P1-1013 (recaler les instants d'une vidéo qui recouvre la précédente par le chrono lu) ; sondes
+  différentielles sur les sections avancées du rapport (supériorités, possessions) à partir de journaux d'événements tirés au hasard.
+
+### 2026-12-22 ~00:40–01:10 UTC (passage 445)
+- Audit : CI de main verte (8475684), 05279f5 en cours au départ (vert sur sa branche). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorité du passage 444 — essai différentiel sur les sections avancées (supériorités, infériorités, contre-attaques, transitions, moment du tir, exclusions
+  suivies d'un but, fautes graves, feuilles par joueuse, phrase « x/y supériorités » du rapport) : 250 matchs tirés au hasard × 4 formes de codage (complet, sans
+  possessions, tirs sans situation, possessions sans issue), avec rebonds 6c5, exclusions simultanées, fautes offensives, supériorité écoulée sans tir, exclusions de
+  fin de période jouées à la période suivante, contre-attaques après perte.
+- **P1-1020** (63 % des matchs codés avec possessions : occasions de supériorité gonflées), **P2-1021** (but à égalité après la fin de l'exclusion compté en
+  supériorité), **P1-1023** (passe décisive perdue). Les deux P1 ont la même cause : possession adverse triée avant le tir / but de la même seconde.
+- Le générateur est gardé en test (`tests/test_powerplay_differential_p1_1020.py`, 40 matchs × 4 formes, 3 s) : il échoue sur main d'avant ce passage.
+- LEÇON : la plupart des écarts du premier tirage venaient du GÉNÉRATEUR (possession de 43 s, tir hors fenêtre d'exclusion codé 6c5) : vérifier chaque écart à la
+  main avant de corriger le code.
+- Tests : 4 fichiers ajoutés, aucun test existant modifié. Suite complète locale : 6 437 passés, 24 ignorés (les 4 échecs d'environnement connus désélectionnés).
+  CI GitHub VERTE sur `agent/p1-1020` (fc3f0f5) et `agent/p1-1023` (4e0e707, contient les 4 commits) ; 4e0e707 poussé sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; même essai différentiel étendu aux passes (réseau, plaque tournante), au temps de jeu / +/- avec entrées et
+  sorties, et à la durée moyenne de possession ; reste de P1-1013 (recaler une vidéo qui recouvre la précédente par le chrono lu : champs `period` /
+  `clock_seconds` des observations ; risque de décalage faux si le chrono est arrêté, à faire avec plusieurs lectures concordantes).
+
+### 2026-12-22 ~01:40–02:30 UTC (passage 446)
+- Audit : CI de main verte (4e0e707). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorité du passage 445 — essai différentiel du temps de jeu et du +/- (entrées / sorties) puis de la durée moyenne de possession.
+- **P1-1030** (+/- de la remplaçante qui marque à la seconde de son entrée), **P1-1031** (durée de possession avec une seule équipe codée : 35 s au lieu de 20 s),
+  **P1-1032** (bonnets « #7 » / « 07 » / « 7 » = trois joueuses dans le codage de la page : réseau de passes éclaté).
+- LEÇON (confirmée) : 4 des 6 premiers écarts venaient du générateur (remplaçante « dans l'eau » avant son entrée différée, entrée et sortie de la même joueuse à la
+  même seconde) : vérifier chaque écart à la main.
+- Tests : 2 fichiers ajoutés (8 tests), aucun test existant modifié ; suites ciblées locales (lineup / consistency / possession : 1 384 tests) vertes.
+  Suite complète locale : 6 444 passés, 24 ignorés (échecs d'environnement connus désélectionnés). CI GitHub VERTE sur `agent/p1-1031` (c908d7b, contient P1-1030)
+  et `agent/p1-1032` (b43bc64), poussés sur main par avance rapide. La CI prend maintenant ~20 min par exécution : la lancer tôt.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; essai différentiel des passes (réseau, plaque tournante, passes ratées / interceptées) ;
+  reste de P1-1013 (recaler une vidéo qui recouvre la précédente par le chrono lu) ; moyenne de saison des durées (P1-1031 RESTE).
+
+### 2026-12-22 ~02:40–03:30 UTC (passage 447)
+- Audit : CI de main en cours au départ (b43bc64, verte ensuite). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorités du passage 446 — essai différentiel des passes, moyenne de saison des durées (reste de P1-1031), recouvrement de vidéos (reste de P1-1013).
+- **P1-1040** (passes : 60 matchs × 7 formes, AUCUN écart ; générateur gardé en test), **P2-1041** (réseau dessiné limité à 14 liaisons sans le dire),
+  **P1-1042** (durée moyenne de saison pondérée par les possessions mesurées), **P1-1043** (recouvrement de deux vidéos mesuré par le chrono lu, dit dans le
+  rapport ; instants non déplacés : ils servent à rejouer la vidéo).
+- Vérifié sans défaut : une vidéo importée en plusieurs fichiers qui se recouvrent (vidéo assemblée) : le moteur d'une vidéo compte déjà le but une seule fois.
+- Tests : 3 fichiers ajoutés, aucun test existant modifié. Suite complète locale : 6 463 passés, 24 ignorés, 4 échecs d'environnement connus (moteur de lecture absent).
+  CI GitHub VERTE sur `agent/p1-1040` (a9d49e7 puis 6c30ad3), chacun poussé sur main par identifiant.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; lecture directe des PDF officiels (World Aquatics / FFN, P2-110 : refusés avec marche à suivre) dès qu'un vrai
+  PDF de test est disponible ; essai différentiel des gardiennes (arrêts par situation / zone, relances) et des exclusions définitives (3e faute, brutalité).

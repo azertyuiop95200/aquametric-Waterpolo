@@ -188,9 +188,14 @@ def team_season_stats(db, team, owner_id, scores=None):
             continue
         coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
         try:
-            vals = _rows(computed_stats(db, m))
+            S = computed_stats(db, m)
+            vals = _rows(S)
         except Exception:
             continue
+        # P1-1042 : poids de la durée moyenne = possessions dont la durée est MESURÉE (P1-1031 : une possession sans fin
+        # connue n'entre pas dans la moyenne du match), pas toutes les possessions codées.
+        eq = (S or {}).get("equipes") or {}
+        vals["_duree_n"] = tuple(eq.get(T, {}).get("duree_possession_n") for T in ("A", "B"))
         side = _side(m, coding, team.name)
         if side is None:  # P1-461 : équipe non reconnue dans le codage : hors cumul, dit sur la page
             unidentified.append(m.id)
@@ -210,8 +215,11 @@ def team_season_stats(db, team, owner_id, scores=None):
         if key in RATIOS:
             spec = RATIOS[key]
             if spec is None:  # durée moyenne pondérée par le nombre de possessions du match
-                pairs = [(d[key][0], d["possessions"][0]) for d in per_match
-                         if d.get(key, (None,))[0] is not None and d.get("possessions", (None,))[0]]
+                def _w(d):
+                    n = d.get("_duree_n", (None,))[0]
+                    return n if n is not None else d.get("possessions", (None,))[0]
+                pairs = [(d[key][0], _w(d)) for d in per_match
+                         if d.get(key, (None,))[0] is not None and _w(d)]
                 den = sum(p for _, p in pairs)
                 total = _half_up_dec(sum(v * p for v, p in pairs) / den, 1) if den else None
             else:
