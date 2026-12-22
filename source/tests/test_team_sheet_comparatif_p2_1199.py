@@ -50,3 +50,20 @@ def test_comparatif_not_mixed_with_coding():
     html = client.get(f"/matches/{mid}/statistiques").text
     assert 'id="cmpTableauEquipes"' in html  # tableau bien importé avec le codage
     assert 'id="cmpComparatifTableau"' not in html
+
+
+def test_key_points_from_team_sheet_alone():
+    client = _client()
+    team = f"Caen {uuid.uuid4().hex[:6]}"
+    mid = _import(client, team, [("bilan.csv", f"Statistique;Sète;{team}\nButs;9;11\nTirs;25;30\nArrêts;9;6\n")])
+    t = _text(client.get(f"/matches/{mid}/statistiques").text).replace("&#x27;", "'")
+    assert "Pas assez de données codées" not in t
+    assert f"Réussite au tir : {team} 37 % (11/30), Sète 36 % (9/25)." in t
+    # arrêts / (arrêts + buts adverses) : 6 / (6 + 9), 9 / (9 + 11)
+    assert f"Arrêts % (arrêts / (arrêts + buts encaissés)) : {team} 40 % (6/15), Sète 45 % (9/20). (Tableau d'équipes importé" in t
+
+
+def test_key_points_absent_values_not_invented():
+    from analytics.team_sheet import key_points
+    sheet = {"A": {"buts": 3}, "B": {"buts": 5, "tirs": 4}}  # tirs < buts : incohérent, rien n'est calculé
+    assert key_points(sheet, {"A": "A", "B": "B"}) == []

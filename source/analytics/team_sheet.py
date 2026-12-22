@@ -223,6 +223,31 @@ def comparison_html(sheet, names):
             'par zéro.</p>' + ''.join(rows) + '</div>')
 
 
+def key_points(sheet, names):
+    """P2-1199 : « Points clés » d'un rapport dont la seule donnée est un tableau d'équipes (avant : « Pas assez de
+    données codées » au-dessus d'un comparatif rempli). Seulement ce que le tableau établit : réussite au tir
+    (buts / tirs, tirs donnés et ≥ buts) et % d'arrêts (arrêts / (arrêts + buts adverses), arrêts donnés). Rien de daté."""
+    from html import escape as E
+    from analytics.rounding import half_up
+    if not sheet:
+        return []
+    out, rates, saves = [], [], []
+    for T, O in (('A', 'B'), ('B', 'A')):
+        s = sheet[T]
+        if s.get('tirs') and s['buts'] <= s['tirs']:
+            rates.append(f"{E(names[T])} {half_up(100 * s['buts'] / s['tirs'])} % ({s['buts']}/{s['tirs']})")
+        if 'arrets' in s and s['arrets'] + sheet[O]['buts'] > 0:
+            faced = s['arrets'] + sheet[O]['buts']
+            saves.append(f"{E(names[T])} {half_up(100 * s['arrets'] / faced)} % ({s['arrets']}/{faced})")
+    if rates:
+        out.append('Réussite au tir : ' + ', '.join(rates) + '.')
+    if saves:
+        out.append('Arrêts % (arrêts / (arrêts + buts encaissés)) : ' + ', '.join(saves) + '.')
+    if out:
+        out[-1] += " (Tableau d'équipes importé, sans chronologie.)"
+    return out
+
+
 def complete_goals(goals, sheet):
     """P0-926 : buts par équipe de la feuille par joueuse ({'A', 'B'}), complétés par le tableau d'équipes du même import quand il en compte
     DAVANTAGE (buts codés sans joueuse) ; avant, le score perdait ces buts. Tableau plus petit : la feuille est gardée."""

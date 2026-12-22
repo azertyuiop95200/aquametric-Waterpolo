@@ -825,7 +825,8 @@ def build_stats_report(db: Session, match: Match) -> str:
         end = html.find('</span></div>', start) + len('</span></div>') if start >= 0 else -1
         if start >= 0 and end > start:  # après la légende des couleurs d'équipe
             html = html[:end] + cmp_box + html[end:]
-        points = box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes")
+        points = (box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes")
+                  if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
         if points:  # P2-323 : points clés tirés de la feuille seule (avant : « Pas assez de données codées »)
             html = html.replace("<li>Pas assez de données codées.</li>",
                                 "".join(f'<li class="box-point">{p}</li>' for p in points), 1)
