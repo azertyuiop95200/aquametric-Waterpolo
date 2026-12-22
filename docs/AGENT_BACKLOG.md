@@ -120,7 +120,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   feuilles en « Remplacer » ». `tests/test_lone_period_player_sheet_said_p1_1083.py`. PISTE : garder la période de la feuille enregistrée pour additionner
   les quarts ajoutés un par un (même idée que P2-1072).
 
-- [ ] **P1-1090 FEUILLES PAR JOUEUSE D'UN QUART AJOUTÉES UNE PAR UNE : JAMAIS ADDITIONNÉES** EN COURS 2026-12-22 07:50 UTC (passage 452, entrée 2) Piste de P1-1083.
+- [x] **P1-1090 FEUILLES PAR JOUEUSE D'UN QUART (OU D'UNE MI-TEMPS) AJOUTÉES UNE PAR UNE : JAMAIS ADDITIONNÉES** (passage 452, entrée 2 ; piste de P1-1083)
+  « Q1.csv » importé, puis « Ajouter » « Q2.csv », « Q3.csv », « Q4.csv » (ou « MT2.csv » après « MT1.csv ») : avant, chaque feuille ajoutée était réunie à la
+  feuille enregistrée, refusée « valeurs différentes » : les totaux restaient ceux du 1er quart. Table nouvelle `MatchBoxPeriodSheets` (create_all) : les
+  feuilles d'une période (FICHIER nommé par sa seule période, sans équipe : `_lone_period_key`) sont gardées telles quelles avec l'empreinte de la feuille
+  enregistrée (caduques dès qu'une autre feuille est importée) ; dès que toutes les périodes sont là : `box_score.sum_periods` / `sum_halves` (même somme que
+  l'import ensemble). Tant qu'une période manque, RIEN n'est additionné : point à vérifier à l'import et phrase ajoutée au bandeau du rapport
+  (`_box_period_note` : « feuille par joueuse d'une partie du match seulement — reçue(s) … manque(nt) … »). Même quart ajouté deux fois : réuni comme avant
+  (jamais compté deux fois). Sonde : 40 matchs × ordre au hasard (quarts / mi-temps, joueuses absentes d'un quart) : feuille identique à l'import ensemble.
+  `tests/test_period_player_sheets_added_one_by_one_p1_1090.py` (2 sur 3 échouent sur main d'avant). Message P1-1083 mis à jour (assertions inchangées).
+- [x] **P1-1091 TABLEAUX D'ÉQUIPES D'UN QUART AJOUTÉS UN PAR UN : REFUSÉS ; « MT1.csv » SEUL LU COMME LE MATCH SANS UN MOT** (passage 452, entrée 2)
+  Même défaut pour les tableaux de totaux par équipe (score, tirs, exclusions…) : Q2 ajouté à Q1 = 400 « scores différents ». Table nouvelle
+  `MatchTeamPeriodSheets` (tableaux lus + texte, empreinte du tableau enregistré) ; Q1–Q4 : `team_sheet.sum_periods` ; MT1 + MT2 : même jointure que l'import
+  ensemble (`bundle.join_halves`). Tant qu'une période manque : tableau enregistré inchangé + note « tableaux d'équipes d'une partie du match seulement »
+  dans ses points à vérifier. « MT1.csv » seul : note « tableau d'une seule mi-temps, d'après son nom ? » (comme un quart seul). Sonde : 40 matchs, ordre au
+  hasard, indicateurs absents de certains quarts : tableau et « non lus » identiques à l'import ensemble. `tests/test_team_period_sheets_added_one_by_one_p1_1091.py`.
+- [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
+  de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
+  Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :
+  lire ces fichiers tout seuls (comme « Q1.csv » … depuis P1-1001) ou garder la question.
 
 - [x] **P1-1060 ESSAI DIFFÉRENTIEL CONTRES / INTERCEPTIONS / SPRINTS PAR PÉRIODE ET PROLONGATIONS** (passage 449, entrées 1/2) Générateur gardé en test
   (`tests/test_defense_sprint_overtime_differential_p1_1060.py`, 40 matchs × 5 formes ; 300 en sonde) : sprint à chaque période, interceptions (perte adverse codée
