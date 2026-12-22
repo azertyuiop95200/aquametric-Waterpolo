@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1162 ISSUE RANGÉE DANS L'OBJET DE L'ACTION → TIR REJETÉ « ISSUE MANQUANTE »** (passage 459, entrées 1/2, sonde JSON) « shot: {outcome: Goal} »,
+  StatsBomb « shot: {outcome: {id: 97, name: Goal}} », « pass: {outcome: Complete} », colonnes « Shot outcome » / « Pass outcome » / « Pass result » :
+  avant, colonne non lue et l'action REJETÉE (but perdu du score). Synonymes d'issue ajoutés ; objet de 2e niveau lu par sa SEULE clé de nom
+  (`json_events._player_second_level`, l'id reste listé non lu ; objet sans nom : non lu comme avant). Deux issues différentes sur une ligne : rejetée
+  (mécanisme existant). `tests/test_action_object_outcome_p1_1162.py` (6 tests).
 - [x] **P1-1161 VICTIME DE LA FAUTE (« FOULED », « VICTIME », « FAUTE SUR ») ET « DRAWN_BY: {NUMBER} » NON LUS** (passage 459, entrées 1/2, sonde JSON)
   Exclusion « player: 7, fouled: 3 » / « drawn_by: {number: 3} » : avant, colonne non lue (exclusion provoquée perdue). Ajoutés à `DRAWN_BY_HEADERS` (+ variantes
   bonnet « _number / _no / _cap / _# », préférées au nom quand un objet JSON donne les deux) ; même règle que P1-964 (lue seulement sur exclusion / penalty

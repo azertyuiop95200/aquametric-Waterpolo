@@ -160,10 +160,13 @@ def _player_second_level(key, pairs, item):
         inner = name[len(key):].strip() if name != key else ''
         target_name = key if inner.lower() in _PLAYER_KEYS else name
         role = _header_map([target_name]).get(target_name)
-        if role not in _PLAYER_ROLES and _canon_header(target_name) != 'receiver_number':
+        named = next((k for k in val if str(k).strip().lower() in _NAME_KEYS), None)
+        # P1-1162 : issue rangée un niveau plus bas avec son nom (StatsBomb : « shot: {outcome: {id: 97, name: Goal}} ») :
+        # avant, « shot outcome [objet] » non lu et le tir REJETÉ « issue manquante ». Lue seulement par sa clé de nom.
+        named_issue = role == 'issue' and named is not None and _scalar(val[named])
+        if role not in _PLAYER_ROLES and _canon_header(target_name) != 'receiver_number' and not named_issue:
             out.append((name, val))
             continue
-        named = next((k for k in val if str(k).strip().lower() in _NAME_KEYS), None)
         flat = [(target_name if k == named else f'{target_name} {k}'.strip(), v) for k, v in val.items()]
         taken = {n for n, _ in pairs if n != name} | {str(k).strip() for k in item if str(k).strip() != key}
         if any(n in taken for n, _ in flat):

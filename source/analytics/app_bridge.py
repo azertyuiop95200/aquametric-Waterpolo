@@ -2180,6 +2180,10 @@ HEADER_SYNONYMS = {
     'chrono_restant': 'chrono', 'temps_restant_tableau': 'chrono',
     'event_result': 'issue', 'action_result': 'issue', 'shot_result': 'issue', 'resultat_action': 'issue',
     'resultat_du_tir': 'issue', 'issue_action': 'issue',
+    # P1-1162 : issue rangée dans l'objet de l'action (JSON « shot: {outcome: Goal} », « pass: {outcome: Complete} ») ou colonne
+    # « Shot outcome » / « Pass outcome » : avant, colonne non lue et l'action REJETÉE « issue manquante » (but perdu du score).
+    'shot_outcome': 'issue', 'pass_outcome': 'issue', 'pass_result': 'issue', 'event_outcome': 'issue',
+    'action_outcome': 'issue', 'shot_outcome_name': 'issue', 'pass_outcome_name': 'issue',
     'assisted_by': 'joueur2', 'assist_by': 'joueur2', 'assists': 'joueur2', 'assist_cap': 'joueur2',
     'assist_#': 'joueur2', 'assist_no': 'joueur2', 'passe_decisive': 'joueur2', 'passe_dec': 'joueur2',
     'passeur_decisif': 'joueur2', 'passeuse_dec': 'joueur2',
