@@ -71,7 +71,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 - [x] **P3-1170 LIENS « CODER À LA MAIN » : ÉQUIPE AFFICHÉE « A » / « B »** (passage 460, rapport statistique d'un match complet importé) Libellé
   « P1 2:19 A #10 tir rate » (code interne) au lieu de « Lyon » ; nom du codage / du match maintenant affiché, lien inchangé (« equipe=A »,
-  pré-remplissage). `match_stats_routes._recode_links_html(…, names)`. `tests/test_recode_label_team_name_p3_1170.py` (2 tests).
+  pré-remplissage). `match_stats_routes._recode_links_html(…, names)`. Idem recouvrement entre fichiers « même instant que a.csv (P2 01:45, tir A) »
+  → « tir Lyon » (`_overlap_team_names`, à l'import). `tests/test_recode_label_team_name_p3_1170.py` (4 tests).
 - [x] **P2-1166 SPRINT « WIN » / « LOSS » REJETÉ** (passage 459, sonde des issues) Avant, « Sprint, Win » rejeté alors que « Won » était lu ; « Loss » =
   « Lost » (sprint retourné vers l'adversaire). `ISSUE_SYNONYMS`. `tests/test_sprint_win_loss_p2_1166.py` (2 tests). Sondes sans défaut : penalty
   « Drawn / Earned » et exclusion « Drawn » retournés vers l'équipe fautive ; interception / contre « Failed » refusés avec raison.

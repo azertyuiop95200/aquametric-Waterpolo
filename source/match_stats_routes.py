@@ -1025,6 +1025,15 @@ def _recode_query(row: dict) -> str:
     return urlencode(q)
 
 
+def _overlap_team_names(conflicts: list[str], names: tuple[str, str]) -> list[str]:
+    """P3-1170 : recouvrement entre fichiers « (P2 01:45, tir A) » : nom de l'équipe au lieu de son code interne."""
+    import re
+    from analytics.app_bridge import OVERLAP_MARK
+    label = {"A": names[0], "B": names[1]}
+    return [re.sub(r"(\(P\d+ \d+:\d\d, \S+ )([AB])\)", lambda m: f"{m.group(1)}{label[m.group(2)]})", c)
+            if OVERLAP_MARK in c else c for c in conflicts]
+
+
 def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = None) -> str:
     """P3-1170 : le libellé montrait le code interne de l'équipe (« P1 2:19 A #10 tir rate ») au lieu de son nom ;
     le lien garde A/B (pré-remplissage de la page de codage)."""
@@ -2823,6 +2832,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     video_checks = [c for c in conflicts if c.startswith("instant vidéo")]
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
                  and not c.startswith("instant vidéo")]
+    conflicts = _overlap_team_names(conflicts, _names(match, coding))  # P3-1170
     request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
