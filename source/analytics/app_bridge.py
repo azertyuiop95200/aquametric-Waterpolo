@@ -2651,6 +2651,11 @@ def _passer_on_pass(clean, mains):
 DRAWN_BY_HEADERS = {'provoquee_par', 'provoque_par', 'provoque_e_par', 'obtenue_par', 'obtenu_par', 'subie_par', 'subi_par', 'exclusion_provoquee_par',
                     'exclusion_obtenue_par', 'faute_provoquee_par', 'penalty_provoque_par', 'drawn_by', 'earned_by', 'won_by', 'exclusion_drawn_by',
                     'foul_drawn_by', 'kickout_drawn_by', 'ejection_drawn_by'}
+# P1-1161 : joueuse VICTIME de la faute (« Fouled », « Fouled player », « Victime », « Faute sur ») = celle qui l'a provoquée ;
+# bonnet d'un objet JSON « drawn_by: {number: 3} » (colonne « drawn_by number »). Avant : colonnes non lues.
+DRAWN_BY_HEADERS |= {'fouled', 'fouled_player', 'player_fouled', 'victim', 'victime', 'joueuse_victime', 'joueur_victime',
+                     'faute_sur'}
+DRAWN_BY_HEADERS |= {f'{h}_{suffix}' for h in tuple(DRAWN_BY_HEADERS) for suffix in ('number', 'no', 'cap', 'num', 'numero', '#')}
 # P2-237 : nom de la passeuse décisive (« Assist name ») : seule colonne passeuse -> elle l'identifie (« 4 Durand »).
 ASSIST_NAME_HEADERS = ('assist_name', 'assisted_by_name', 'nom_passeuse', 'nom_passeur', 'passeuse_nom', 'passeur_nom',
                        'assist_player', 'assist_player_name')
@@ -3587,7 +3592,10 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     receiver_extra = None if receiver_only or 'joueur2' not in mains else next(
         (raw for raw, key in sorted(header.items(), key=lambda kv: kv[1] != 'receiver_number') if key in RECEIVER_HEADERS),
         None)  # P1-1151 : bonnet de la receveuse avant son nom
-    drawn_by = next((raw for raw, key in header.items() if key in DRAWN_BY_HEADERS), None)  # P1-964
+    # P1-964 ; P1-1161 : bonnet (« drawn_by number ») avant le nom quand un objet JSON donne les deux.
+    drawn_by = next((raw for raw, key in sorted(header.items(), key=lambda kv: not kv[1].rsplit('_', 1)[-1] in
+                                                ('number', 'no', 'cap', 'num', 'numero', '#'))
+                     if key in DRAWN_BY_HEADERS), None)
     twins = {raw: HEADER_SYNONYMS.get(key) for raw, key in header.items()
              if HEADER_SYNONYMS.get(key) in ('type', 'issue') and key != HEADER_SYNONYMS.get(key)
              and key not in WEAK_HEADERS
@@ -3658,9 +3666,13 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         # Drapeau d'issue sur un type qui ne le lit pas (faute, exclusion…) : colonne toujours listée (P1-745).
         unread_outcome = {raw for raw in outcome_raws if any(
             (rec.get(raw) or '').strip() and not outcome_flag_reads(rec.get(type_raw) or '', raw) for rec in records)}
+        # P1-1161 : provocatrice écrite sur un type qui ne la lit pas (tir, passe…) : colonne listée (avant : ignorée sans le dire).
+        drawn_read = drawn_by and not any((rec.get(drawn_by) or '').strip() and _vocab(rec.get(type_raw) or '', TYPE_SYNONYMS)
+                                          not in ('exclusion', 'penalty_concede', 'faute') for rec in records)
         ignored.extend(raw.strip() for raw, key in header.items() if raw.strip() and key not in known and raw not in twins
                        and (raw not in flag_raws or raw in unread_penalty)
-                       and (raw not in outcome_raws or raw in unread_outcome) and raw not in (receiver_extra, drawn_by)
+                       and (raw not in outcome_raws or raw in unread_outcome) and raw != receiver_extra
+                       and not (raw == drawn_by and drawn_read)
                        and raw not in min_sec_raws and raw not in status_raws and key not in SUBTYPE_HEADERS and raw != j2_name_raw)
     if default_period and 'periode' not in fields:
         fields.add('periode')  # fichier / feuille « Q2 » sans colonne période : la période est celle du nom

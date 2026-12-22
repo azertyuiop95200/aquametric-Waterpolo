@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1161 VICTIME DE LA FAUTE (« FOULED », « VICTIME », « FAUTE SUR ») ET « DRAWN_BY: {NUMBER} » NON LUS** (passage 459, entrées 1/2, sonde JSON)
+  Exclusion « player: 7, fouled: 3 » / « drawn_by: {number: 3} » : avant, colonne non lue (exclusion provoquée perdue). Ajoutés à `DRAWN_BY_HEADERS` (+ variantes
+  bonnet « _number / _no / _cap / _# », préférées au nom quand un objet JSON donne les deux) ; même règle que P1-964 (lue seulement sur exclusion / penalty
+  concédé / faute, issue « obtenue » + provocatrice toujours rejetée). Nouveau : provocatrice écrite sur un tir / une passe = colonne listée non lue (avant :
+  ignorée sans le dire). `tests/test_fouled_player_drawn_by_p1_1161.py` (12 tests).
 - [x] **P1-1160 JOUEUSES RANGÉES DANS L'OBJET DE L'ACTION (JSON) + COLONNES « PASSER » / « PASS FROM »** (passage 459, entrées 1/2) JSON « shot: {shooter: 5,
   assist: 4} », « shot: {player: {number: 5}, assist: {player: {number: 4}}} », « pass: {passer: {…}, recipient: {…}} » : avant, colonnes « shot shooter »…
   listées non lues (but sans tireuse, passe décisive perdue, passe sans passeuse). `json_events._action_dict` : lu SEULEMENT si la clé de l'objet nomme le
