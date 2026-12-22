@@ -2122,8 +2122,19 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         p = period_from_name(n) or period_hint_in_name(n)
         if p:
             hinted.setdefault(book if " › " in n else "", []).append((n, int(p)))
-    for book, items in hinted.items():
+    lone_halves = [n for n, _ in box_files if bundle.half_of(n)[0] and n not in bundle.half_pairs([m for m, _ in box_files])
+                   and n.split(" › ")[0] not in declared_periods]
+    for book, items in list(hinted.items()) + [("", [(n, 0)]) for n in lone_halves if not any(n in dict(v) for v in hinted.values())]:
         if len(items) < 2:
+            # P1-1083 : UNE feuille par joueuse nommée comme une période (« Q1.csv », « MT1.csv »), importée seule ou « Ajouter » à une feuille
+            # déjà importée : enregistrée comme totaux du MATCH sans un mot (buts d'un seul quart par joueuse) ; les quarts ajoutés ensuite étaient
+            # refusés « valeurs différentes » sans dire quoi faire. Rien n'est deviné ni additionné : le point à vérifier dit comment faire.
+            n, p = items[0]
+            what = f"la période P{p}" if p else "une seule mi-temps"
+            box_period_hints.append(
+                f"Feuille par joueuse « {n.split(' › ')[-1][:40]} » : nom de {what}, lue comme les totaux du MATCH (rien n'est deviné) — "
+                "s'il s'agit de la feuille d'une période, importer ensemble toutes les feuilles du match (Q1 à Q4, ou MT1 et MT2) en « Remplacer » : "
+                "ajoutées une par une, elles ne s'additionnent pas.")
             continue
         shown = ", ".join(f"« {n.split(' › ')[-1][:40]} »" for n, _ in items[:6])
         found = sorted({p for _, p in items})
