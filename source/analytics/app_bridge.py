@@ -2633,8 +2633,10 @@ def _passer_on_pass(clean, mains):
     def ident(text):
         cap, name = split_cap_name(text)
         label = _cap_label(cap or text)
-        return ('cap', label) if label.isdecimal() else ('name', person_key(name or text))
-    if ident(value) != ident(clean['joueur']):
+        return (label if label.isdecimal() else '', person_key(name) if name else ('' if label.isdecimal() else person_key(text)))
+    (cap_a, name_a), (cap_b, name_b) = ident(value), ident(clean['joueur'])
+    same = cap_a == cap_b if cap_a and cap_b else (name_a == name_b if name_a and name_b else False)
+    if not same:
         clean['_erreur_colonnes'] = (f"passe : colonne « {mains['joueur2'].strip()[:20]} » (« {value[:20]} ») différente de la "
                                      f"joueuse (« {clean['joueur'][:20]} ») — qui a passé à qui ? Nommer « Receveuse » la "
                                      f"colonne de la receveuse de la passe — à corriger")

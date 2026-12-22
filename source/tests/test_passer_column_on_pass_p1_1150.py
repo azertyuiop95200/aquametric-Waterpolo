@@ -74,3 +74,14 @@ def test_json_assist_object_on_pass_is_not_the_receiver():
     _, rows, errors, _ = merge_csv_files([('m.json', json.dumps({'events': events}).encode())])
     assert not errors
     assert [(r['type'], r['joueur'], r['joueur2']) for r in rows] == [('passe', '5', ''), ('tir', '4', '5')]
+
+
+@pytest.mark.parametrize('player, passer, kept', [('5 Durand', 'Durand', True), ('5 Durand', '#5', True),
+                                                  ('Marie Durand', 'DURAND Marie', True), ('Durand', '5', False),
+                                                  ('Durand', 'Martin', False), ('5', '6', False)])
+def test_same_passer_written_by_cap_or_name(player, passer, kept):
+    csv = f'Periode,Chrono,Equipe,Type,Issue,Joueur,Passeur\n1,7:00,A,passe,reussie,{player},{passer}\n'.encode()
+    _, rows, errors, _ = merge_csv_files([('m.csv', csv)])
+    # bonnet seul d'un côté, nom seul de l'autre : même joueuse ? jamais deviné, ligne rejetée avec la raison
+    assert bool(rows) is kept and bool(errors) is not kept
+    assert all(r['joueur2'] == '' for r in rows)
