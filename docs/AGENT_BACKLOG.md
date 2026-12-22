@@ -69,6 +69,23 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P3-1195 « VOS MATCHS » : VIDÉO EN PLUSIEURS PARTIES NON SIGNALÉE** (passage 464) Colonne Vidéo « YouTube (3 liens) » / « Fichier importé
+  (2 fichiers) » ; une seule partie : inchangé. `main._video_part_counts`, `matches.html`. `tests/test_matches_list_video_parts_p3_1195.py`.
+- [x] **P3-1194 EN-TÊTE DU RAPPORT STATISTIQUE : DATE « 2026-11-14 »** (passage 464) Les autres pages écrivent « 14/11/2026 » : `analytics/report._date_fr`
+  (date libre gardée telle quelle). `tests/test_stats_report_date_fr_p3_1194.py`.
+- [x] **P2-1193 DOSSIER .ZIP D'UN MATCH YOUTUBE EN PLUSIEURS LIENS : 06_sources/source.txt NE DONNAIT QUE LE 1er LIEN** (passage 464)
+  `06_sources/youtube_parts.csv` (partie, lien, video_id, debut_s — vide = non calé —, duree_s) + phrase du README, seulement à partir de 2 liens.
+  `services/analysis_product.build_analysis_zip`. Test dans `tests/test_portable_report_youtube_parts_p2_1192.py`.
+- [x] **P2-1192 RAPPORT EXPORTÉ D'UN MATCH YOUTUBE EN PLUSIEURS LIENS : PARTIES 2… PERDUES** (passage 464, entrée 3) « Source enregistrée » citait le
+  seul 1er lien : toutes les parties listées dans l'ordre avec leur début (ou « non calé »), aussi dans 01_report du .zip. `portable_report_context`
+  (+ `youtube_parts`), `analysis_report_portable.html`. `tests/test_portable_report_youtube_parts_p2_1192.py`.
+- [x] **P2-1191 PAGE D'ANALYSE : « PAS ENCORE DE DONNÉES (IMPORTE OU CAPTURE LA VIDÉO) » ALORS QUE LA VIDÉO EST IMPORTÉE** (passage 464, entrées 1/2)
+  Résumé « Analyse vidéo automatique » : « analyse de la vidéo importée en cours » (statut en file / en cours) ou « vidéo importée : aucune donnée
+  automatique enregistrée (lancer ou relancer l'analyse) » ; sans vidéo : inchangé. `analysis_result_clean_v2.html`.
+  `tests/test_auto_summary_imported_video_p2_1191.py`.
+- [x] **P2-1190 RAPPORT EXPORTÉ D'UNE VIDÉO IMPORTÉE NON ANALYSÉE : « LE LIEN SEUL NE PERMET PAS D'OBSERVER LE MATCH »** (passage 464, match en
+  2 fichiers vidéo + 2 fichiers de stats) Aucun lien n'existait : avis « Vidéo importée mais non analysée » (`id="importedVideoNotAnalysed"`) ; lien
+  seul : avis inchangé (P1-326). `analysis_report_portable.html`. `tests/test_portable_report_imported_video_p2_1190.py`.
 - [x] **P2-1189 « MEILLEURE PÉRIODE » COMPARAIT UNE PROLONGATION À UNE PÉRIODE DE 8 MIN** (passage 463, noté passage 462) « Meilleure période :
   P1, P2, P3 et P4 à égalité » (prolongation sans but) ou « Prol. 1 (3 buts) » : comparaison limitée aux périodes réglementaires dès qu'une prolongation
   est codée, avec « (périodes réglementaires ; prolongations, plus courtes, non comparées) » / « chaque période réglementaire ». Sans prolongation :
@@ -799,3 +816,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; nouvel angle : import multi-fichiers vidéo + stats (parties) relu
   dans Chromium ; page « Mon équipe » (`/my-team`) sans test de rendu des actions codées.
+
+### 2026-12-22 ~19:40–20:15 UTC (passage 464)
+- Audit : CI de main verte (6d95f49 ; 7114d1b [skip ci]). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorité du passage 463) : match en 2 fichiers vidéo + 2 fichiers de stats et match YouTube en 3 liens, relus de bout en bout (TestClient :
+  page du match, analyse, statistiques, rapport exporté, .zip, listes ; 55 liens de pages suivis sans erreur ni « None »). Statistiques recalculées à la
+  main (temps en tête / sans marquer, arrêts %, tirs cadrés, tableurs équipes / joueuses / périodes) : justes.
+- **P2-1190** (rapport exporté d'une vidéo importée : plus de « Le lien seul »), **P2-1191** (résumé « Analyse vidéo automatique » d'une vidéo
+  importée), **P2-1192** (rapport exporté : toutes les parties YouTube), **P2-1193** (.zip : `youtube_parts.csv`), **P3-1194** (date française dans
+  l'en-tête du rapport statistique), **P3-1195** (« Vos matchs » : nombre de liens / fichiers vidéo).
+- Tests : 6 fichiers ajoutés (10 tests), aucun test existant modifié. Suite complète locale + CI GitHub sur `agent/p3-1195` : voir ci-dessous.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; relire dans Chromium la page d'analyse d'un match YouTube en plusieurs
+  liens après capture de la partie 1 (durée relevée → partie 2 calée) ; « Mon équipe » / tableau de bord : nombre de parties vidéo comme « Vos matchs » ?
+
