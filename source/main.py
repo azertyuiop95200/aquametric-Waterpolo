@@ -738,7 +738,35 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
             by_name.setdefault((m.team.name or "").strip().casefold(), set()).add(m.team.id)
     homonyms = {name for name, ids in by_name.items() if len(ids) > 1}
     return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes, scores=scores,
-                  homonyms=homonyms, sheets=_team_sheet_ids(db, [m.id for m in matches]))
+                  homonyms=homonyms, sheets=_team_sheet_ids(db, [m.id for m in matches]),
+                  video_part_counts=_video_part_counts(db, matches))
+
+
+def _video_part_counts(db, matches):
+    """P3-1195 : {match_id: nombre de parties} des matchs dont la vidéo vient de plusieurs fichiers importés ou de
+    plusieurs liens YouTube (colonne « Vidéo » de « Vos matchs » : avant, « YouTube » / « Fichier importé » sans le dire)."""
+    counts = {}
+    ids = [m.id for m in matches if not m.video_path and m.video_source in ("youtube", "url")]
+    if ids:
+        try:
+            from match_stats_models import MatchYoutubeParts
+            from services.youtube_parts import loads
+            for row in db.scalars(select(MatchYoutubeParts).where(MatchYoutubeParts.match_id.in_(ids))):
+                n = len(loads(row.parts_json) or [])
+                if n >= 2:
+                    counts[row.match_id] = n
+        except Exception:
+            pass
+    for m in matches:
+        if m.video_source == "upload" and m.video_path:
+            try:
+                from analysis_result_clean_v2 import _video_parts
+                n = len(_video_parts(m))
+            except Exception:
+                n = 0
+            if n >= 2:
+                counts[m.id] = n
+    return counts
 
 
 def _team_sheet_ids(db, ids):
