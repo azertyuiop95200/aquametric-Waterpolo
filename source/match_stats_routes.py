@@ -40,7 +40,7 @@ from analytics import roster_sheet
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import (MatchBoxPeriodSheets, MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
+from match_stats_models import (MatchBoxPeriodSheets, MatchTeamPeriodSheets, MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
                                 MatchYoutubeParts)
 from services import stats_archive, youtube_parts
 from services.accords import nb, pl
@@ -1717,6 +1717,35 @@ def _save_team_sheet(db: Session, match: Match, user: User, sheet: dict, label: 
     row.updated_at = datetime.now(timezone.utc)
 
 
+def _team_period_sheets(db: Session, match: Match) -> dict | None:
+    """P1-1091 : tableaux d'équipes d'un quart gardés ({période: (nom, tableau)}) ; None si absents ou écrits pour un autre tableau que
+    celui enregistré."""
+    try:
+        row = db.scalar(select(MatchTeamPeriodSheets).where(MatchTeamPeriodSheets.match_id == match.id))
+        saved = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+        if not (row and saved and saved.sheet_json and row.sheet_hash == _box_hash(saved.sheet_json)):
+            return None
+        data = json.loads(row.sheets_json or "{}")
+        out = {int(k): (str(v[0]), team_sheet_mod.from_json(v[1])) for k, v in data.items()}
+        return out if out and all(s is not None for _, s in out.values()) else None
+    except Exception:
+        return None
+
+
+def _save_team_period_sheets(db: Session, match: Match, user: User, pending: dict | None) -> None:
+    row = db.scalar(select(MatchTeamPeriodSheets).where(MatchTeamPeriodSheets.match_id == match.id))
+    if pending is None:
+        if row:
+            db.delete(row)
+        return
+    if not row:
+        row = MatchTeamPeriodSheets(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    saved = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+    row.sheet_hash = _box_hash(saved.sheet_json if saved else "")
+    row.sheets_json = json.dumps({str(p): [n, team_sheet_mod.to_json(sh)] for p, (n, sh) in pending.items()})
+
+
 def _sheet_forms(db: Session, match: Match, revision) -> dict | None:
     """P2-1072 : formes des feuilles d'un quart du codage enregistré ; None si absentes ou écrites pour une autre révision du codage."""
     try:
@@ -2294,6 +2323,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # P2-507 : tableau de totaux PAR ÉQUIPE importé seul (aucune action codée, aucun fichier d'actions) : enregistré à
     # part (score, périodes, indicateurs par équipe), jamais converti en actions. Avec un codage : contrôle du score.
     team_sheet = team_sheet_label = None
+    team_pending_new, team_pending_handled = None, False  # P1-1091
     if sources and not (coding and coding.event_count):
         # P2-511 : plusieurs tableaux d'équipes d'un même match (ou « Ajouter » à un tableau déjà importé) : réunis
         # indicateur par indicateur, valeurs différentes non lues ; scores différents : refus expliqué.
@@ -2301,6 +2331,38 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         if all(sheet is not None for _, sheet in read):
             label = " + ".join(name for name, _ in read)
             sheet_periods = declared_periods or bundle.quarters_by_name([n for n, _ in read])  # P0-944
+            # P1-1091 : tableaux d'équipes d'UN quart ajoutés un par un (« Q1.csv » puis « Ajouter » « Q2.csv »…) : avant, chacun refusé
+            # « scores différents ». Gardés et additionnés dès que Q1 à Q4 sont là (même somme que l'import ensemble) ; rien n'est
+            # additionné tant qu'un quart manque (le tableau enregistré reste le premier, lu comme le match, et c'est dit).
+            q_keys = {n: _lone_period_key(n, aliases) for n, _ in read} if not declared_periods else {}
+            q_alone = bool(q_keys) and all(k and k[0] == "Q" for k in q_keys.values()) and len(set(q_keys.values())) == len(q_keys)
+            if q_alone:
+                current = {q_keys[n][1]: (Path(n).name, sh) for n, sh in read}
+                saved_sheet = _team_sheet(db, match) if mode == "ajouter" else None
+                pending = _team_period_sheets(db, match) if saved_sheet else None
+                if pending and not set(pending) & set(current):
+                    combined = {**pending, **current}
+                    team_pending_handled = True
+                    sheet_periods = {}
+                    if {1, 2, 3, 4} <= set(combined):
+                        summed, why = team_sheet_mod.sum_periods([(nm, p, sh) for p, (nm, sh) in sorted(combined.items())])
+                        if summed is None:
+                            raise HTTPException(400, detail=why[:1500])
+                        read = [("tableaux ajoutés un par un (" + ", ".join(nm for _, (nm, _) in sorted(combined.items())) + ")", summed)]
+                        label = read[0][0][:200]
+                    else:
+                        team_pending_new = combined
+                        missing = [p for p in (1, 2, 3, 4) if p not in combined]
+                        first = combined[min(pending)][0]
+                        notes = [v for v in saved_sheet.get("verifier") or [] if "P1-1091" not in v and "tableau d'un seul quart" not in v]
+                        saved_sheet["verifier"] = [
+                            f"tableaux d'équipes d'une partie du match seulement (P1-1091) — reçu(s) : {_period_list('Q', combined)} ; manque(nt) : "
+                            f"{_period_list('Q', missing)}. Le tableau affiché est « {first[:40]} », lu comme le match entier, jusqu'à ce que les "
+                            "quarts manquants soient ajoutés (« Ajouter ») : ils seront alors additionnés."] + notes
+                        read = [("tableau déjà importé", saved_sheet)]
+                        label = f"tableau déjà importé ({first[:60]})"
+                elif not saved_sheet and len(current) == 1:
+                    team_pending_new = current
             if sheet_periods:
                 # P2-513 : tableaux d'équipes PAR PÉRIODE déclarée : additionnés seulement si P1–P4 sont toutes là.
                 summed, why = team_sheet_mod.sum_periods([(n, sheet_periods[n], s) for n, s in read
@@ -2311,14 +2373,15 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     raise HTTPException(400, detail=why[:1500])
                 read = ([("tableaux par période", summed)]
                         + [(n, s) for n, s in read if n not in sheet_periods])
-            if mode == "ajouter" and _team_sheet(db, match):
+            if mode == "ajouter" and _team_sheet(db, match) and not team_pending_handled:
                 read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
             if len(read) == 1:
                 team_sheet = read[0][1]
                 from analytics.app_bridge import period_from_name
                 if not sheet_periods and period_from_name(read[0][0]) and not team_sheet.get("periodes"):
                     team_sheet.setdefault("verifier", []).insert(0, f"« {read[0][0][:60]} » : tableau d'un seul quart, d'après son nom ? Lu comme "
-                                                                    "le match entier — sinon importer les quatre quarts ensemble (Q1 à Q4)")
+                                                                    "le match entier — sinon importer les quatre quarts ensemble (Q1 à Q4), "
+                                                                    "ou ajouter les autres un par un (« Ajouter ») : additionnés quand les quatre sont là")
             else:
                 team_sheet, why = team_sheet_mod.merge(read)
                 if team_sheet is None:
@@ -2412,6 +2475,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     if team_sheet is not None and not box_files:
         team_sheet["non_lus"] = bundle_notes + list(team_sheet.get("non_lus") or [])
         _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
+        db.flush()
+        _save_team_period_sheets(db, match, user, team_pending_new)  # P1-1091
         if equipe_a.strip() or equipe_b.strip():
             if not coding:
                 coding = MatchStatCoding(match_id=match.id, owner_id=user.id, csv_text="", event_count=0,
@@ -2816,7 +2881,7 @@ async def create_match_from_stats_files(
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
-                      MatchTeamSheet, MatchStatSheetForms, MatchBoxPeriodSheets):
+                      MatchTeamSheet, MatchStatSheetForms, MatchBoxPeriodSheets, MatchTeamPeriodSheets):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)

@@ -55,6 +55,20 @@ class MatchBoxPeriodSheets(Base):
     sheets_json: Mapped[str] = mapped_column(Text, default="")
 
 
+class MatchTeamPeriodSheets(Base):
+    """P1-1091 : tableaux de totaux PAR ÉQUIPE d'un seul quart (« Q1.csv »…) importés un par un, gardés (JSON ``{période: [nom, tableau
+    lu]}``) pour être additionnés quand Q1 à Q4 sont là ; valable tant que le tableau enregistré est celui écrit avec lui (``sheet_hash``).
+    Table nouvelle (create_all)."""
+
+    __tablename__ = "match_team_period_sheets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    sheet_hash: Mapped[str] = mapped_column(String(64), default="")
+    sheets_json: Mapped[str] = mapped_column(Text, default="")
+
+
 class MatchBoxScore(Base):
     """Feuille de match en totaux par joueuse (importée), sans chronologie. Table nouvelle (create_all)."""
 
