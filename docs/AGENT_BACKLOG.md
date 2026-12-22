@@ -172,6 +172,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   réunies ligne à ligne (les lignes du 2e quart « ignorées, valeurs différentes » en erreurs) + « période(s) non lue(s), déclarer la période » alors que les
   périodes étaient lues et gardées (P1-1090). Maintenant (aucune feuille enregistrée) : feuille du 1er quart affichée, aucune erreur, note « gardées pour P1, P2 ;
   manque(nt) P3, P4 » ; Q3 + Q4 ajoutés ensuite = somme exacte. `tests/test_some_period_sheets_together_p2_1105.py` (échoue sur main d'avant).
+- [ ] **P2-1110 EN COURS 2026-12-22 09:45 UTC (passage 454)** Tableaux d'équipes Q1–Q3 importés avec des actions : message « déclarer la période » alors qu'elle est lue ; sonde feuilles d'une période + actions dans un ordre au hasard.
 - [~] **P2-1106 (NON FAIT, voulu)** Tableaux d'équipes de QUELQUES quarts importés ensemble (« Q1.csv » + « Q2.csv », sans Q3 / Q4) : refusés « P4 manquante » /
   « déclarer la période » (sans actions) ou non enregistrés (avec actions). Les garder comme un par un (P1-1091) a été essayé et marche, mais contredit 4 tests
   voulus (`test_match_in_several_sheets_p0_944::test_sheets_of_quarters_named_by_their_file`, `test_team_sheet_periods_p2_513`, `test_team_sheet_merge_p2_511`,
