@@ -16,6 +16,7 @@ import copy
 import csv
 import hashlib
 import io
+import json
 import math
 import threading
 from collections import OrderedDict
@@ -38,7 +39,7 @@ from analytics import box_score
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import (MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchTeamSheet,
+from match_stats_models import (MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
                                 MatchYoutubeParts)
 from services import stats_archive, youtube_parts
 from services.accords import nb, pl
@@ -1627,6 +1628,30 @@ def _save_team_sheet(db: Session, match: Match, user: User, sheet: dict, label: 
     row.updated_at = datetime.now(timezone.utc)
 
 
+def _sheet_forms(db: Session, match: Match, coding) -> dict | None:
+    """P2-1072 : formes des feuilles d'un quart du codage enregistré ; None si absentes ou écrites pour une autre révision du codage."""
+    try:
+        row = db.scalar(select(MatchStatSheetForms).where(MatchStatSheetForms.match_id == match.id))
+        if not (row and coding and int(row.revision or 0) == int(coding.revision or 0)):
+            return None
+        data = json.loads(row.forms_json or "{}")
+        keys = data.get("keys")
+        if not isinstance(keys, dict):
+            return None
+        return {"keys": {str(k): bool(v) for k, v in keys.items()}, "complete": bool(data.get("complete"))}
+    except Exception:
+        return None
+
+
+def _save_sheet_forms(db: Session, match: Match, user: User, forms: dict, revision: int) -> None:
+    row = db.scalar(select(MatchStatSheetForms).where(MatchStatSheetForms.match_id == match.id))
+    if not row:
+        row = MatchStatSheetForms(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    row.revision = int(revision or 0)
+    row.forms_json = json.dumps({"keys": dict(forms.get("keys") or {}), "complete": bool(forms.get("complete"))})
+
+
 def _team_sheet(db: Session, match: Match) -> dict | None:
     """P2-507 : tableau de totaux par équipe importé (None si aucun ou illisible)."""
     try:
@@ -2301,8 +2326,13 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             side_sheet = read[0][1]
         elif read:
             side_sheet, side_sheet_why = team_sheet_mod.merge(read)
+    prior_forms = None
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
+        prior_forms = _sheet_forms(db, match, coding)  # P2-1072
+        if prior_forms:
+            prior_forms["label"] = "codage existant"
+    forms_out: dict = {}
     conflicts: list[str] = [] if box_files else list(bundle_notes)
     from analytics.app_bridge import REJECTED_ROWS, rejected_row_for
     raw_rows: dict = {}
@@ -2316,7 +2346,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),
                                                            file_team=file_team, time_column=time_column,
-                                                           swapped_files=swap_names, sheet_periods=side_periods, known_names=roster_names)
+                                                           swapped_files=swap_names, sheet_periods=side_periods, known_names=roster_names,
+                                                           prior_forms=prior_forms, forms_out=forms_out)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     finally:
@@ -2372,6 +2403,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     coding.category = categorie if categorie in ("femmes", "hommes") else _default_category(match, coding)
     coding.revision = (coding.revision or 0) + 1
     coding.updated_at = datetime.now(timezone.utc)
+    _save_sheet_forms(db, match, user, forms_out, coding.revision)  # P2-1072
     db.commit()
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
@@ -2637,7 +2669,7 @@ async def create_match_from_stats_files(
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
-                      MatchTeamSheet):
+                      MatchTeamSheet, MatchStatSheetForms):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)

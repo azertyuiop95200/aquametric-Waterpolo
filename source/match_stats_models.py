@@ -26,6 +26,20 @@ class MatchStatCoding(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class MatchStatSheetForms(Base):
+    """P2-1072 : formes (en-tête lu, équipe) des feuilles d'un quart qui composent le codage, pour qu'« Ajouter » un quart donne les mêmes
+    situations qu'un import des quarts ensemble. JSON ``{'keys': {forme: situations écrites ?}, 'complete': bool}`` ; valable seulement pour la
+    ``revision`` du codage où il a été écrit (tout autre changement du codage le rend caduc). Table nouvelle (create_all)."""
+
+    __tablename__ = "match_stat_sheet_forms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    forms_json: Mapped[str] = mapped_column(Text, default="")
+
+
 class MatchBoxScore(Base):
     """Feuille de match en totaux par joueuse (importée), sans chronologie. Table nouvelle (create_all)."""
 

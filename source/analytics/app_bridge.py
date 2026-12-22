@@ -4666,8 +4666,12 @@ def _merge_assists(out):
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
                     scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None,
-                    swapped_files=None, sheet_periods=None, known_names=None):
+                    swapped_files=None, sheet_periods=None, known_names=None, prior_forms=None, forms_out=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
+
+    ``prior_forms`` / ``forms_out`` (P2-1072) : formes des feuilles d'un quart qui composent le codage (``{'label': source du codage
+    existant, 'keys': {forme: situations écrites ?}, 'complete': toutes ses lignes viennent de telles feuilles}``). ``forms_out`` est rempli
+    avec celles de cet import (codage existant compris) ; ``prior_forms`` est celui enregistré avec le codage, en mode « Ajouter ».
 
     ``sheet_periods`` (P2-798) : {nom de fichier: période} des tableaux de totaux par équipe d'UNE période déclarée,
     importés à côté des actions : leur score est contrôlé contre les buts codés de cette période seulement.
@@ -4831,7 +4835,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     _merge_lost_sprints(kept, conflicts)
     _flag_near_duplicates(kept, conflicts)
     _drop_video_beyond(kept, video_duration_s, conflicts)
-    _mark_uncoded_situations(kept, conflicts, forms)
+    _mark_uncoded_situations(kept, conflicts, forms, prior=prior_forms, out=forms_out)
     _flag_unused_issues(kept, conflicts)
     _flag_swapped_teams(kept, conflicts)
     if conflicts is not None:
@@ -5065,7 +5069,7 @@ def _quarter_sheet_form(label, text, time_kind=None, aliases=None):
     return '' if len(cells) < 3 or 'situation' in fields else '|'.join(sorted(fields))
 
 
-def _mark_uncoded_situations(kept, conflicts, forms=None):
+def _mark_uncoded_situations(kept, conflicts, forms=None, prior=None, out=None):
     """P1-345 : tirs d'une source qui ne code AUCUNE situation (colonne absente ou toujours vide), alors qu'une autre
     source du même import en code : situation « non codée », pas « jeu placé » (valeur par défaut d'une cellule vide).
     Avant : fichier P1-P2 avec situations + fichier P3-P4 sans -> tous les tirs de P3-P4 comptés « Jeu placé (6c6) »
@@ -5074,8 +5078,17 @@ def _mark_uncoded_situations(kept, conflicts, forms=None):
 
     P1-963 : ``forms`` {source: en-tête} des feuilles d'un quart. « Q1.csv » … « Q4.csv » aux mêmes colonnes, situation écrite dans l'action (« But CA ») :
     c'est UNE feuille découpée ; un quart sans contre-attaque ne rend pas ses tirs « non codés ». Avant, le même match donnait d'autres chiffres selon
-    qu'il était importé en un fichier ou en quatre."""
+    qu'il était importé en un fichier ou en quatre.
+
+    P2-1072 : quarts importés un par un (« Ajouter ») : ``prior`` = formes enregistrées avec le codage existant. Un quart sans situation ajouté à un
+    codage dont un quart de même forme en écrit est codé (et l'inverse : le codage existant, fait seulement de feuilles de formes désormais codées,
+    n'a plus ses tirs « non codés »). Avant, le même match donnait d'autres chiffres selon qu'on importait ses quarts ensemble ou un par un. Sans forme
+    enregistrée (ou codage modifié depuis) : rien de supposé, comportement P1-345. ``out`` reçoit les formes du codage obtenu."""
     source = lambda r: str(r.get('_src', '')).rsplit(', ligne', 1)[0]
+    forms = forms or {}
+    prior = prior or {}
+    prior_label, prior_keys = prior.get('label'), dict(prior.get('keys') or {})
+    prior_complete = bool(prior.get('complete')) and bool(prior_keys)
     # P1-1070 : feuille d'une seule équipe (« Granville Q1.csv », « Cherbourg MT2.csv », onglet Q2 de « Granville.xlsx ») : sa forme porte l'équipe,
     # pour qu'un quart de Cherbourg ne devienne pas « codé » par les contre-attaques de Granville (fichier par équipe : P1-345).
     sides = collections.defaultdict(set)
@@ -5084,9 +5097,24 @@ def _mark_uncoded_situations(kept, conflicts, forms=None):
     form = lambda r: forms.get(source(r)) and forms[source(r)] + ('#' + next(iter(sides[source(r)])) if len(sides[source(r)]) == 1 else '')
     told = {form(r) for r in kept if not r.get('_sit_open') and forms.get(source(r))
             and str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty')} if forms else set()
+    told |= {k for k, v in prior_keys.items() if v}
+
+    def prior_told(r):  # ligne du codage existant : toutes les formes dont elle peut venir (même équipe ou deux équipes) sont codées
+        keys = [k for k in prior_keys if '#' not in k or k.endswith('#' + str(r.get('equipe') or ''))]
+        return bool(keys) and all(k in told for k in keys)
     for r in kept if told else ():
-        if r.get('_sit_open') and form(r) in told:
+        if r.get('_sit_open') and (form(r) in told or (prior_complete and source(r) == prior_label and prior_told(r))):
             r['_sit_open'] = False
+        elif (prior_complete and source(r) == prior_label and str(r.get('situation') or '').strip().lower() == NOT_CODED
+              and prior_told(r) and not any(prior_keys[k] for k in prior_keys if '#' not in k or k.endswith('#' + str(r.get('equipe') or '')))):
+            # « non codée » posé par un import précédent (ses feuilles n'écrivaient aucune situation) : leur forme est maintenant codée.
+            r['situation'] = ''
+    if out is not None:
+        keys = {k: k in told for k in prior_keys}
+        keys.update({form(r): form(r) in told for r in kept if forms.get(source(r))})
+        out.clear()
+        out.update(keys=keys, complete=bool(kept) and all(
+            forms.get(source(r)) or (prior_complete and source(r) == prior_label) for r in kept))
     open_rows = [r for r in kept if r.pop('_sit_open', False)]
     coded = any(str(r.get('situation') or '').strip().lower() not in ('', SHOOTOUT, 'penalty') for r in kept
                 if r.get('_tir') or str(r.get('type', '')).lower() == 'possession')
