@@ -1502,7 +1502,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « assist: {player: {number} } », « pass: {recipient: {…}} »).
 - Tests : 3 fichiers ajoutés (~50 tests) ; 1 test existant mis à jour (P2-757, objet de 2e niveau maintenant lu, cas plus profond ajouté). Ciblés en-têtes /
   JSON / passes / imports (3 367) verts localement. CI GitHub VERTE sur `agent/p1-1150` (a0d758f : P1-1150 + P1-1151), poussé sur main par avance rapide ;
-  P1-1152 : voir le commit suivant (CI relancée sur la branche). Note : `pytest -n` (xdist) inutilisable ici (collecte non déterministe, 2 CPU).
+  P1-1152 : CI VERTE aussi (93a416a), poussé sur main. Note : `pytest -n` (xdist) inutilisable ici (collecte non déterministe, 2 CPU).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « shot: {shooter: {…}} » / « pass: {passer: …} » (objet d'action contenant
   les joueuses : lire le rôle intérieur ?) ; « Pass from » / « Passer » en colonne CSV (maintenant lisibles sans risque comme passeuse grâce à P1-1150 ?
