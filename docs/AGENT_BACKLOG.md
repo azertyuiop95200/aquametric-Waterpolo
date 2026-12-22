@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1208 RAPPORT EXPORTÉ (HTML / .ZIP) D'UN MATCH À FEUILLE PAR JOUEUSE : SEULEMENT « 5 JOUEUSES, BUTS 6 – 3 »** (passage 467) Tableaux
+  `id="boxScoreTeams"` (totaux par équipe = somme des lignes, Arrêts % si `save_rate`) et `id="boxScorePlayers"` (une ligne par joueuse, colonnes
+  fournies ; « – » = absent, jamais 0 ; temps de jeu / +/- / fautes par période renvoyés au rapport statistique). `analysis_result_clean_v2._box_score_summary`,
+  `analysis_report_portable.html`. `tests/test_portable_report_box_tables_p2_1208.py`.
 - [x] **P2-1207 FEUILLE PAR JOUEUSE SEULE : « ARRÊTS % » ABSENT DES POINTS CLÉS (ET DU COMPARATIF SANS BUTS ENCAISSÉS)** (passage 467) Points clés :
   « Arrêts % (arrêts / (arrêts + buts encaissés par les gardiennes)) : Caen 75 % (9/12) » (`save_rate`) ; feuille sans colonne buts encaissés :
   arrêts / (arrêts + buts de l'adversaire) comme le tableau d'équipes (P2-1199), aussi en ligne du comparatif et du tableur `comparatif_feuille`,

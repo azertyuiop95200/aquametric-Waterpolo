@@ -288,7 +288,22 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
                    for T in ("A", "B"))
-    return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete}
+    # P2-1208 : le rapport exporté ne donnait que « 5 joueuses, buts 6 – 3 » : totaux par équipe et lignes des joueuses,
+    # tels qu'importés (« – » : colonne absente, jamais zéro ; temps de jeu et colonnes signées laissés au rapport statistique).
+    from match_stats_routes import _names as _nm
+    names = dict(zip(("A", "B"), _nm(match, None)))
+    label = lambda s_: box_score.FULL_LABELS.get(s_, box_score.LABELS.get(s_, s_))
+    stats = [s_ for s_ in box_score.STATS if s_ != "minutes" and any(s_ in totals[T] for T in ("A", "B"))]
+    team_rows = [(label(s_), totals["A"].get(s_), totals["B"].get(s_)) for s_ in stats]
+    sa, sb = box_score.save_rate(rows, "A"), box_score.save_rate(rows, "B")
+    if sa is not None or sb is not None:
+        team_rows.append(("Arrêts %", None if sa is None else f"{sa:g} %", None if sb is None else f"{sb:g} %"))
+    player_rows = [{"team": names[r["equipe"]], "cap": box_score.cap_ref(r["joueur"]),
+                    "name": r.get("nom") if r.get("nom") and r.get("nom") != r["joueur"] else "",
+                    "values": [r.get(s_) for s_ in stats]}
+                   for r in sorted(rows, key=lambda r: (r["equipe"], -(r.get("buts") or 0)))]
+    return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
+            "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 
 def _team_sheet_summary(db, match) -> dict | None:
