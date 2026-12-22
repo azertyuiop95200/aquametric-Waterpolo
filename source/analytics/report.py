@@ -824,17 +824,27 @@ def insights(S, spatial=None):
     gap = bool((S.get('deroule_score') or {}).get('periodes_manquantes'))
     each = 'chaque période codée' if gap else 'chaque période'
     serie = (lambda n: _serie(n) + ' (périodes codées seulement)') if gap else _serie
+    def _regular(p):
+        try:
+            return int(p) <= 4
+        except (TypeError, ValueError):
+            return True
     for T in 'AB':
         X = S['equipes'][T]
-        if X['buts_periode']:
-            g = max(X['buts_periode'].values())
-            best = [p for p, v in sorted(X['buts_periode'].items()) if v == g]
-            if g and len(best) < len(X['buts_periode']):
+        # P2-1189 : une prolongation (3 à 5 min) n'est pas comparable à une période de 8 min : « Meilleure période : Prol. 1 »
+        # ou « P1, P3 et P4 à égalité » (Prol. sans but) comparaient des durées différentes -> périodes réglementaires seules.
+        per = {p: v for p, v in X['buts_periode'].items() if _regular(p)}
+        has_ot = len(per) < len(X['buts_periode'])
+        reg_note = ' (périodes réglementaires ; prolongations, plus courtes, non comparées)' if has_ot else ''
+        if per:
+            g = max(per.values())
+            best = [p for p, v in sorted(per.items()) if v == g]
+            if g and len(best) < len(per):
                 which = (f"{period_label(best[0])} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
                          f"{', '.join(f'{period_label(p)}' for p in best[:-1])} et {period_label(best[-1])} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
-                out.append(f"Meilleure période {de(X['nom'])} : {which} ; {serie(S['meilleure_serie'][T])}.")
+                out.append(f"Meilleure période {de(X['nom'])}{reg_note} : {which} ; {serie(S['meilleure_serie'][T])}.")
             elif g and len(best) > 1:
-                out.append(f"{E(X['nom'])} marque autant dans {each} ({g} but{'s' if g > 1 else ''}) ; "
+                out.append(f"{E(X['nom'])} marque autant dans {each.replace('période', 'période réglementaire') if has_ot else each} ({g} but{'s' if g > 1 else ''}) ; "
                            f"{serie(S['meilleure_serie'][T])}.")
     for T in 'AB':
         X = S['equipes'][T]

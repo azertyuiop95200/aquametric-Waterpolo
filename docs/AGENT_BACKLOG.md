@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1189 « MEILLEURE PÉRIODE » COMPARAIT UNE PROLONGATION À UNE PÉRIODE DE 8 MIN** (passage 463, noté passage 462) « Meilleure période :
+  P1, P2, P3 et P4 à égalité » (prolongation sans but) ou « Prol. 1 (3 buts) » : comparaison limitée aux périodes réglementaires dès qu'une prolongation
+  est codée, avec « (périodes réglementaires ; prolongations, plus courtes, non comparées) » / « chaque période réglementaire ». Sans prolongation :
+  inchangé. `analytics/report.py` (insights). `tests/test_best_period_overtime_p2_1189.py` (3 tests).
 - [x] **P2-1188 LISTES DE MATCHS : « 5 ACTIONS CODÉES » COMPTAIT LA SÉANCE DE TIRS AU BUT** (passage 463, priorité du passage 462) Tableau de bord
   (« Reprendre »), « Vos matchs », historique, page équipe, bibliothèque, « Mon équipe » : « 2 actions codées + 3 tirs au but » (même règle que le
   bandeau P2-1187) ; match codé avec sa seule séance : « 5 tirs au but », lien Statistiques conservé. `main.CodedCount` (int + `shootout`, `label`),
