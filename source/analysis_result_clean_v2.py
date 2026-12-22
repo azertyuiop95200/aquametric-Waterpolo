@@ -509,8 +509,8 @@ def _team_sheet_report(db, match) -> dict | None:
     """Tableau d'équipes importé pour le rapport exporté : score, score par période et indicateurs, tels qu'importés."""
     try:
         from analytics import box_score
-        from analytics.team_sheet import TEAM_STATS, periods_text
-        from match_stats_routes import _names, _team_sheet
+        from analytics.team_sheet import TEAM_STATS, box_gaps, periods_text
+        from match_stats_routes import _box_rows, _names, _team_sheet
         sheet = _team_sheet(db, match)
         if not sheet:
             return None
@@ -520,7 +520,8 @@ def _team_sheet_report(db, match) -> dict | None:
                 for s_ in TEAM_STATS if s_ in sheet["A"] or s_ in sheet["B"]]
         return {"names": names, "goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]},
                 "periods": periods_text(sheet, names), "rows": rows,
-                "checks": list(sheet.get("verifier") or []), "unread": list(sheet.get("non_lus") or [])}
+                "checks": list(sheet.get("verifier") or []) + box_gaps(sheet, _box_rows(db, match), names),  # P1-1214
+                "unread": list(sheet.get("non_lus") or [])}
     except Exception:
         return None
 

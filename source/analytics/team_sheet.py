@@ -297,6 +297,31 @@ def complete_goals(goals, sheet):
     return {T: sheet[T]['buts'] if goals.get(T) is None or sheet[T]['buts'] > goals[T] else goals[T] for T in ('A', 'B')}
 
 
+def box_gaps(sheet, rows, names=None):
+    """P1-1214 : écarts entre le tableau d'équipes et la feuille par joueuse importés pour le même match (somme des lignes de
+    joueuses), dits « à vérifier » — rien n'est corrigé. Avant : la réussite au tir des points clés (feuille, 6/13) et
+    celle du tableau (6/15) se contredisaient sans un mot, et « Aucune incohérence détectée ». Un indicateur n'est comparé
+    que si TOUTES les lignes de l'équipe le donnent (colonne partielle : somme incomplète, pas un écart). Buts : seul un
+    tableau qui en compte MOINS que la feuille est signalé (davantage = buts sans joueuse, déjà dit, P2-1210)."""
+    if not sheet or not rows:
+        return []
+    names = names or {'A': 'A', 'B': 'B'}
+    out = []
+    for stat in ['buts'] + TEAM_STATS:
+        gaps = []
+        for T in ('A', 'B'):
+            mine = [r for r in rows if r.get('equipe') == T]
+            if stat not in sheet[T] or not mine or not all(stat in r for r in mine):
+                continue
+            total = sum(r[stat] for r in mine)
+            if total == sheet[T][stat] or (stat == 'buts' and sheet[T][stat] > total):
+                continue
+            gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {total} sur la feuille par joueuse")
+        if gaps:
+            out.append(f"{box_score.FULL_LABELS.get(stat, box_score.LABELS.get(stat, stat))} : " + " ; ".join(gaps))
+    return out
+
+
 def periods_text(sheet, names):
     per = sheet.get('periodes') or {}
     if not per and sheet.get('mi_temps'):  # P2-1203 : tableau par mi-temps (score par quart inconnu)

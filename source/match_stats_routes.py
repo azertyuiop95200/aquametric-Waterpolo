@@ -830,6 +830,16 @@ def build_stats_report(db: Session, match: Match) -> str:
                                        goals=_box_goals(db, match))
                   if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
         sheet_only = None if _box_rows(db, match) else _team_sheet(db, match)
+        if points and not sheet_only:  # P1-1214 : points clés (feuille) contredits en silence par le tableau d'équipes
+            gaps = team_sheet_mod.box_gaps(_team_sheet(db, match), _box_rows(db, match), {"A": a, "B": b})
+            if gaps:
+                points = list(points) + [escape("Feuille par joueuse et tableau d'équipes importés ne concordent pas (à vérifier, rien "
+                                                "n'est corrigé ; points ci-dessus d'après la feuille) — " + " ; ".join(gaps) + ".")]
+                html = html.replace('<h3 id="coherence">Contrôles de cohérence</h3>',
+                                    '<h3 id="coherence">Contrôles de cohérence</h3><p class="warn" id="coherenceImports">'
+                                    + escape("Feuille par joueuse et tableau d'équipes importés : " + " ; ".join(gaps)
+                                             + " (à vérifier, rien n'est corrigé). Contrôles ci-dessous : actions codées seulement.")
+                                    + ' <a href="#tableauEquipes">Voir le tableau</a></p>', 1)
         per_text = team_sheet_mod.periods_text(sheet_only, {"A": a, "B": b}) if sheet_only else ""
         if per_text:  # P2-1200 : « Dynamique par période » disait seulement « Aucune action codée » alors que le tableau donne le score par période
             html = html.replace('<section id="periodes"><h2>Dynamique par période</h2>',
@@ -871,7 +881,8 @@ def build_stats_report(db: Session, match: Match) -> str:
         events, scope = _team_sheet_scope(db, match, events)  # P1-1104 : tableau d'une partie du match -> actions de sa période
         coded = ({T: sum(1 for e in events if e["equipe"] == T and e["type"] == "tir" and e.get("issue") == "but")
                   for T in ("A", "B")} if has_shots else None)
-        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "") + "</main>", 1).replace(
+        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "",
+                                                                  _box_rows(db, match)) + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
@@ -1909,11 +1920,13 @@ def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names:
     return (" ; écarts avec les actions codées (à vérifier, rien n'est corrigé) : " + " ; ".join(gaps)) if gaps else ""
 
 
-def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "") -> str:
+def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
+                        box_rows=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
     notes = list(sheet.get("verifier") or []) + ([scope] if scope else [])
+    notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label)  # P1-1214 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
@@ -2077,11 +2090,14 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
     if html and sheet:  # P2-1210 : comparatif de la feuille par joueuse (6 – 3) sous un en-tête 7 – 3 venu du tableau d'équipes
         tot = box_score.team_totals(rows)
         diff = [T for T in ("A", "B") if tot[T].get("buts") != sheet[T]["buts"]]
+        gaps = team_sheet_mod.box_gaps(sheet, rows, {"A": names[0], "B": names[1]})  # P1-1214
         html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub" id="cmpFeuilleTableau">'
                             + escape(f"Un tableau de totaux par équipe est aussi importé (buts {names[0]} {sheet['A']['buts']} – "
                                      f"{sheet['B']['buts']} {names[1]}"
                                      + (", il compte des buts absents des lignes de joueuses" if diff else "")
-                                     + ") : ses indicateurs, tels qu'importés, sont dans « Tableau de totaux par équipe importé ».")
+                                     + ") : ses indicateurs, tels qu'importés, sont dans « Tableau de totaux par équipe importé »."
+                                     + (" Écarts avec la feuille par joueuse, à vérifier (rien n'est corrigé ; comparatif ci-dessous "
+                                        "d'après la feuille) : " + " ; ".join(gaps) + "." if gaps else ""))
                             + ' <a href="#tableauEquipes">Voir le tableau</a></p>', 1)
     return html
 

@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1214 FEUILLE PAR JOUEUSE + TABLEAU D'ÉQUIPES AUX TOTAUX DIFFÉRENTS : CONTRADICTION SILENCIEUSE** (passage 468) Tirs 13 sur la feuille,
+  15 dans le tableau : points clés « 46 % (6/13) », tableau « 40 % », « Aucune incohérence détectée ». `team_sheet.box_gaps` (indicateur comparé seulement
+  si toutes les lignes de l'équipe le donnent ; buts : seul un tableau PLUS PETIT est signalé) → point clé « ne concordent pas (à vérifier…) », note du
+  comparatif (P2-1210), `#coherenceImports` en tête des contrôles de cohérence, « À vérifier » de la section tableau et du rapport exporté.
+  `match_stats_routes`, `analysis_result_clean_v2._team_sheet_report`. `tests/test_box_team_sheet_gaps_p1_1214.py` (3 tests).
 - [x] **P2-1213 FEUILLE PAR JOUEUSE + TABLEAU D'ÉQUIPES : INDICATEURS DU SEUL TABLEAU (EXCLUSIONS…) RAPPELÉS NULLE PART DANS LES SECTIONS** (passage 467)
   Après le rappel P2-1205 (sommes de la feuille), 2e rappel `id="<section>TableauEquipes"` « Tableau d'équipes importé aussi, indicateurs absents de la
   feuille par joueuse … — Exclusions commises : Caen 5, Sète 6. » (phrase finale dite une fois). `match_stats_routes` (boucle `_SHEET_SECTION_STATS`).
