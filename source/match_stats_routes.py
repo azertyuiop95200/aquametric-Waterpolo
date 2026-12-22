@@ -801,6 +801,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          or _team_sheet_only_score(db, match, text, period_s, overtime_s),
                                          "buts_feuille": _one_sided_sheet_goals(_box_rows(db, match), (a, b)),
                                          "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes",
+                                         "score_final_importe": _imported_final_score(db, match),
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding)},
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
@@ -2024,6 +2025,29 @@ def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtim
         goals.append(sum(r["buts"] for r in mine))
     full = team_sheet_mod.complete_goals(dict(zip("AB", goals)), _team_sheet(db, match))
     return f"{full['A']} – {full['B']}"
+
+
+def _imported_final_score(db: Session, match: Match) -> str:
+    """P2-1217 : score final donné par les fichiers de totaux importés (feuille par joueuse complétée par le tableau d'équipes,
+    sinon le tableau seul), avec sa source — pour l'en-tête d'un codage partiel (« Score partiel : périodes 3, 4… » sous un 2 – 1,
+    alors que la feuille du même match dit 6 – 3, rappelée seulement en fin de rapport). Vide si les buts ne sont pas connus."""
+    try:
+        rows, sheet = _box_rows(db, match), _team_sheet(db, match)
+        if rows and _box_period_note(db, match).strip():
+            return ""  # feuille d'une partie du match seulement (P1-1090) : pas un score final
+        if sheet and _team_sheet_scope(db, match, [])[1]:
+            sheet = None  # tableau d'une partie du match seulement (P1-1104)
+        goals = _box_goals(db, match) if rows else {"A": None, "B": None}
+        if rows and goals["A"] is not None and goals["B"] is not None:
+            totals = box_score.team_totals(rows)
+            from_sheet = sheet and any(goals[T] != totals[T].get("buts") for T in ("A", "B"))
+            return (f"{goals['A']} – {goals['B']} ("
+                    + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée") + ")")
+        if sheet and not rows:
+            return f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé)"
+    except Exception:
+        return ""
+    return ""
 
 
 def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:

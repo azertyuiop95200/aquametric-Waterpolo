@@ -1702,7 +1702,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     missing = (S.get('qualite') or {}).get('periodes_non_codees')
     if missing:
         banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : {"période" if len(missing) < 2 else "périodes"} '
-                       f'{", ".join(map(str, missing))} sans aucun événement codé.</p>') + banner_html
+                       f'{", ".join(map(str, missing))} sans aucun événement codé.'
+                       # P2-1217 : score final des fichiers de totaux importés, jusque-là seulement en fin de rapport
+                       + (f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
+                          'détaillées.' if meta.get('score_final_importe') else '') + '</p>') + banner_html
     score_txt = (f"{'?' if 'A' in uncoded else A['buts']} – {'?' if 'B' in uncoded else B['buts']}" if goals_known
                  else '– – –')  # P1-244, P1-245
     if not goals_known and not events and meta.get('score_feuille'):
