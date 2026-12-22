@@ -69,7 +69,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P1-1140 « RECEIVER NUMBER » / « RECEIVER # » LU COMME PASSEUSE DÉCISIVE ; « Pass to » / « Passe à » / « Destinataire » NON LUS** EN COURS 2026-12-22 13:05 UTC (passage 457, entrées 1/2) Trouvé par sonde : sur une ligne de TIR, la colonne « Receiver # » (bonnet de la receveuse) devenait la passeuse décisive (P1-1121 la rangeait avec « assist number »), alors que « Receiver » seule n'est lue que sur les passes (P2-228).
+- [x] **P1-1140 « RECEIVER # » / « RECEIVER NUMBER » LU COMME PASSEUSE DÉCISIVE ; « Pass to » / « Passe à » / « Destinataire » NON LUS** (passage 457,
+  entrées 1/2) Trouvé par sonde : sur une ligne de TIR, le bonnet de la receveuse (« Receiver # », JSON « receiver: {number: 9} ») devenait la passeuse
+  décisive (P1-1121 le rangeait avec « assist number ») = passe décisive inventée ; « Receiver » seule n'était lue que sur les passes (P2-228).
+  `_canon_header` : bonnet d'un rôle receveuse -> `receiver_number` (dans `RECEIVER_HEADERS`). Lus aussi comme receveuse, sur les lignes « passe »
+  seulement : « Pass to », « Passed to », « Passe à », « Passe vers », « Destinataire », « Receiving player », « Recipient player », « Receiver name »,
+  « Receptor », « Ricevitore » (avant : colonne non lue, réseau de passes vide). Restent non lus (trop vagues) : « To », « Target », « Pass from »,
+  « Passer ». Sonde XML Sportscode (groupe « Receiver # ») conforme. `tests/test_receiver_headers_p1_1140.py` (22 tests, 16 échouent sur main d'avant).
 - [x] **P1-1130 JSON « PLAYERS: [{ROLE: SHOOTER, NUMBER: 5}, {ROLE: ASSIST, NUMBER: 4}] » NON LU** (passage 456, entrées 1/2) Liste d'objets joueuse
   étiquetés par rôle (« role / type / kind / function… », forme « player: {number} » ou « player: 5 » comprise) : avant, colonne « players [2 objets] » non lue
   = but sans tireuse, passe décisive et gardienne perdues (un seul objet : « players role / number » non lues). `json_events._role_list` : chaque objet
