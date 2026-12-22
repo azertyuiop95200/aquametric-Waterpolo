@@ -1292,3 +1292,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; piste P1-1083 (période des feuilles par joueuse gardée pour additionner les quarts ajoutés un par un) ;
   même essai « Ajouter » pour les tableaux de totaux PAR ÉQUIPE par période (P2-798) ; interceptions sans perte adverse codée (définition à trancher).
+
+### 2026-12-22 ~07:40–08:40 UTC (passage 452)
+- Audit : CI de main en cours au départ (c7eea6e, verte ensuite). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+  Le dépôt a été renommé `azertyuiop95200/aquametric-Waterpolo` (majuscule) : l'ancien nom redirige, `gh api` et `git push` marchent.
+- Angle : priorités du passage 451 — piste P1-1083 (périodes ajoutées une par une), même essai pour les tableaux PAR ÉQUIPE, puis interceptions sans perte.
+- **P1-1090** (feuilles par joueuse d'un quart / d'une mi-temps ajoutées une par une : additionnées quand toutes sont là ; dit tant qu'il en manque, à l'import,
+  dans le bandeau et dans la section « Feuille de match importée »), **P1-1091** (même chose pour les tableaux d'équipes ; « MT1.csv » seul désormais dit),
+  **P2-1093** (interceptions avec / sans perte adverse mélangées : signalé, rien d'ajouté). **P1-1092** essayé puis retiré (contredit un test voulu, décision
+  humaine notée).
+- Sondes : 40 matchs × ordre au hasard (feuilles par joueuse) et 40 (tableaux d'équipes) : résultat identique à l'import ensemble.
+- Tests : 3 fichiers ajoutés, aucun test existant modifié. Suite complète locale (P1-1090) : 6 572 passés, 24 ignorés (échecs d'environnement connus
+  désélectionnés) ; ciblés (feuilles, tableaux, cohérence : 1 000 à 2 100 tests) verts. CI GitHub VERTE sur `agent/p1-1090` (d52308e) et `agent/p1-1091`
+  (bb09f30), poussés sur main par avance rapide ; `agent/p2-1093` (1142ab9 puis a165e7c), poussés sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 (humain) ; feuilles « équipe × quart » ajoutées une par une (« Granville Q1.csv » : seulement
+  avec période déclarée aujourd'hui) ; note « partie du match » aussi pour les feuilles par joueuse importées AVEC des actions (chemin `sources`).
