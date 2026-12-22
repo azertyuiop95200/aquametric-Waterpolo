@@ -1122,3 +1122,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; essai différentiel des passes (réseau, plaque tournante, passes ratées / interceptées) ;
   reste de P1-1013 (recaler une vidéo qui recouvre la précédente par le chrono lu) ; moyenne de saison des durées (P1-1031 RESTE).
+
+### 2026-12-22 ~02:40–03:30 UTC (passage 447)
+- Audit : CI de main en cours au départ (b43bc64, verte ensuite). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 : décisions humaines.
+- Angle : priorités du passage 446 — essai différentiel des passes, moyenne de saison des durées (reste de P1-1031), recouvrement de vidéos (reste de P1-1013).
+- **P1-1040** (passes : 60 matchs × 7 formes, AUCUN écart ; générateur gardé en test), **P2-1041** (réseau dessiné limité à 14 liaisons sans le dire),
+  **P1-1042** (durée moyenne de saison pondérée par les possessions mesurées), **P1-1043** (recouvrement de deux vidéos mesuré par le chrono lu, dit dans le
+  rapport ; instants non déplacés : ils servent à rejouer la vidéo).
+- Vérifié sans défaut : une vidéo importée en plusieurs fichiers qui se recouvrent (vidéo assemblée) : le moteur d'une vidéo compte déjà le but une seule fois.
+- Tests : 3 fichiers ajoutés, aucun test existant modifié. Suite complète locale : 6 463 passés, 24 ignorés, 4 échecs d'environnement connus (moteur de lecture absent).
+  CI GitHub VERTE sur `agent/p1-1040` (a9d49e7 puis 6c30ad3), chacun poussé sur main par identifiant.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; lecture directe des PDF officiels (World Aquatics / FFN, P2-110 : refusés avec marche à suivre) dès qu'un vrai
+  PDF de test est disponible ; essai différentiel des gardiennes (arrêts par situation / zone, relances) et des exclusions définitives (3e faute, brutalité).
