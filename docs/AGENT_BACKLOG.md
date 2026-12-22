@@ -1460,3 +1460,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « Taken by » / « Pass from » / « Second player » / « GK » (sens à trancher
   selon le type de l'action ?) ; changer d'angle : rapport d'une vidéo importée en plusieurs parties, vérifié dans Chromium.
+
+### 2026-12-22 ~12:40–13:25 UTC (passage 457)
+- Audit : CI de main en cours au départ (e4971e6, verte ensuite). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 /
+  P1-1092 / P2-1106 : décisions humaines.
+- Angle : priorité du passage 456 — vidéo importée en DEUX parties (Q1.mp4 + Q2.mp4, puis part1/part2) + fichier d'actions, parcours réel dans Chromium
+  (formulaire → import → rapport résultat → rapport statistique → page de codage). Rien de faux trouvé : colonne « Temps » ambiguë signalée dans le
+  formulaire et refus clair après création (match gardé, lien d'import) ; correspondance parties / fichiers affichée ; candidats vidéo « à vérifier » situés
+  dans leur fichier ; temps en tête / égalité, arrêts, exclusions suivies d'un but cohérents. Événements d'un fichier « temps écoulé » laissés SANS instant
+  vidéo : voulu (le chrono s'arrête à chaque coup de sifflet, un recalage début de période + temps écoulé serait inventé).
+- **P1-1140** (« Receiver # » lu comme passe décisive sur les tirs ; « Pass to » / « Passe à » / « Destinataire »… lus sur les passes).
+- Tests : 1 fichier ajouté (22 tests), aucun test existant modifié. Ciblés en-têtes / JSON / passes / XML (914) verts. CI GitHub VERTE sur `agent/p1-1140`
+  (7a1dc90, ~20 min : la CI est maintenant bien plus lente que 2–3 min), poussé sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; colonnes « Passer » / « Pass from » / « Passeur » selon le type de ligne
+  (sur une passe = passeuse, sur un tir = passe décisive ; aujourd'hui « Passeur » sur une ligne « passe » devient la RECEVEUSE — à trancher, sonde
+  à écrire) ; JSON « players: [{role: passer}, {role: receiver}] » (passeuse perdue, receveuse lue).
