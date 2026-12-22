@@ -945,9 +945,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   « somme des buts des joueuses »), **P2-1210** (comparatif de la feuille renvoie au tableau d'équipes), **P2-1211** (Arrêts % dans le comparatif du
   tableau), **P2-1212** (lignes « … % » d'un tableau réimporté dites recalculées), **P2-1213** (indicateurs du seul tableau rappelés dans les sections).
 - Tests : 7 fichiers ajoutés (16 tests), aucun test existant modifié. Ciblés (feuilles, tableaux, rapport exporté, statistiques ; ≈ 1 900) verts
-  localement. CI GitHub sur `agent/p2-1209` puis `agent/p2-1213` (voir conclusion ci-dessous / commit suivant).
+  localement. CI GitHub VERTE sur `agent/p2-1209` (P2-1207, P2-1208) et `agent/p2-1213` (tous les items), poussées sur main par avance rapide.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; feuille + tableau : points clés / réussite au tir d'après le tableau
-  quand il compte plus de tirs que la feuille ? ; colonnes « … % » d'une feuille par joueuse : ignorées en silence ou listées « non lues » (P2-108) — vérifier
-  le message ; nouvel angle : import de 2 feuilles par joueuse (une par équipe) + tableau d'équipes, puis « Ajouter » un codage.
+  quand il compte plus de tirs que la feuille ? ; (vérifié : colonnes « … % » d'une feuille par joueuse listées « colonnes non lues », P2-108) ; nouvel angle : import de 2 feuilles par joueuse (une par équipe) + tableau d'équipes, puis « Ajouter » un codage.
 
