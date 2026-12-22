@@ -974,6 +974,24 @@ def rejected_caps_note(S, caps):
             'individuelle surestimée tant qu\'ils ne sont pas recodés.</p>')
 
 
+def _shootout_acquired(detail):
+    """P1-1176 : vainqueur de la séance acquis d'après le règlement (même règle que la cohérence, P2-1062). Séance
+    codée avec ses seuls buts (aucun tir manqué, P1-258) : nombre de tirs inconnu -> le vainqueur codé est gardé."""
+    from analytics.consistency import shootout_decided
+    if not any(e.get('issue') != 'but' for e in detail):
+        return True
+    n = {'A': 0, 'B': 0}
+    g = {'A': 0, 'B': 0}
+    for e in detail:
+        if e.get('equipe') not in n:
+            continue
+        n[e['equipe']] += 1
+        g[e['equipe']] += e.get('issue') == 'but'
+        if shootout_decided(n['A'], n['B'], g['A'], g['B']):
+            return True
+    return False
+
+
 def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None, heat=None, pool=None, tracking_quality=None, banner=None, events=None, coverage=None, snaps=None,
           period_s=None, overtime_s=None):
     pool = pool or Pool()
@@ -1648,6 +1666,11 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if so:
         win = so['vainqueur']
         verdict = f" — vainqueur : {E(S['noms'][win])}" if win else ' — séance non conclue dans le codage'
+        if win and not _shootout_acquired(so.get('detail') or []):
+            # P1-1176 : « vainqueur : Lyon » à 3–2 après 4 tirs chacune alors que la cohérence dit « résultat pas encore
+            # acquis » (Nice pouvait encore égaliser) : le vainqueur n'est plus affirmé, seule l'équipe en tête.
+            verdict = (f" — {E(S['noms'][win])} en tête, vainqueur non acquis d'après les tirs codés (tir manquant ou "
+                       f"issue à vérifier, voir Qualité des données)")
         # P1-258 : tirs tentés inconnus (séance codée avec ses seuls buts) -> « 3/– », jamais « 3/3 ».
         def _so(T):
             return f'{so[T]["buts"]}/{so[T]["tirs"] if (so.get("tirs_mesures") or {}).get(T, True) else "–"}'
