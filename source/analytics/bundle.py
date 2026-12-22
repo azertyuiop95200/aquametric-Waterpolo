@@ -156,6 +156,16 @@ def _quarters(text):
     return None
 
 
+def _shift_quarters(found):
+    """Texte d'un journal (``_quarters``) dont les quarts 1 et 2 deviennent 3 et 4."""
+    table, delimiter, col, cells = found
+    for n, quarter in cells.items():
+        table[n][col] = str(int(quarter) + 2)
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(table)
+    return buf.getvalue().encode('utf-8')
+
+
 def join_halves(files, aliases=None, said=None):
     """« MT1 » + « MT2 » : tableaux d'équipes réunis en un seul (somme) ; journaux où la 2e mi-temps recompte ses quarts 1 et 2 : quarts 3 et 4.
     Les feuilles par joueuse sont additionnées par l'import (``box_score.sum_halves``)."""
@@ -171,6 +181,18 @@ def join_halves(files, aliases=None, said=None):
     for name, raw in files:
         if name in done:
             continue
+        if halves.get(name) is None and name in texts and half_of(name)[0] == '2' and not box_score.is_box_score(texts[name]) \
+                and team_sheet.read_team_sheet(texts[name], aliases) is None:
+            # P1-1082 : 2e mi-temps importée SEULE (« Ajouter » à un codage de la 1re, ou un envoi après l'autre) dont les quarts recommencent à 1 :
+            # avant, ses actions étaient fondues dans les quarts 1 et 2 du codage existant (seul un « doublon à 5 s » était parfois signalé). Une
+            # 2e mi-temps ne contient jamais le quart 1 : renumérotée comme dans une paire. Quart 2 seul : ambigu (mi-temps numérotées 1 et 2 ?), rien changé.
+            two = _quarters(texts[name])
+            if two and '1' in set(two[3].values()) and set(two[3].values()) <= {'1', '2'}:
+                raw = _shift_quarters(two)
+                if said is not None:
+                    said.append(f"{name} : 2e mi-temps importée seule dont les quarts commencent à 1 : quarts 1 et 2 lus comme les quarts 3 et 4 du match")
+            out.append((name, raw))
+            continue
         if halves.get(name) is None or box_score.is_box_score(texts[name]):
             out.append((name, raw))
             continue
@@ -185,12 +207,7 @@ def join_halves(files, aliases=None, said=None):
         if name == second:
             one, two = _quarters(texts[first]), _quarters(texts[second])
             if one and two and set(two[3].values()) and set(one[3].values()) | set(two[3].values()) <= {'1', '2'}:
-                table, delimiter, col, cells = two
-                for n, quarter in cells.items():
-                    table[n][col] = str(int(quarter) + 2)
-                buf = io.StringIO()
-                csv.writer(buf, delimiter=delimiter, lineterminator='\n').writerows(table)
-                raw = buf.getvalue().encode('utf-8')
+                raw = _shift_quarters(two)
                 if said is not None:
                     said.append(f"{second} : 2e mi-temps dont les quarts recommencent à 1 : quarts 1 et 2 lus comme les quarts 3 et 4 du match")
         out.append((name, raw))
