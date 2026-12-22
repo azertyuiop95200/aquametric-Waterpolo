@@ -624,7 +624,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   enregistrent la case telle quelle ; seuls les imports passaient par `app_bridge._cap_label` (P1-50). Réseau de passes, plaque tournante, passes décisives
   déduites, temps de jeu : éclatés. `events._cap_text` dans `load_events` (joueur, joueur2, gardienne) : « #7 », « 07 », « # 12 » = numéro ; noms et « 1A » inchangés.
   `tests/test_cap_writings_coding_page_p1_1032.py`.
-- [ ] **P1-1040 ESSAI DIFFÉRENTIEL DES PASSES** (passage 447, entrées 1/2) EN COURS 2026-12-22 02:50 UTC — réseau, plaque tournante, passes ratées, passes décisives déduites.
+- [x] **P1-1040 ESSAI DIFFÉRENTIEL DES PASSES** (passage 447, entrées 1/2) 60 matchs tirés au hasard (passes réussies / ratées sans receveuse, interceptions,
+  penalties, passe plus ancienne que 5 s) × 7 formes (complet, sans passeuse → déduite, sans possessions, « #7 » / « 07 », fichier à l'envers, lignes mélangées
+  à chrono égal) : passes, réussies, reçues, passes décisives, réseau, plaque tournante, passeuses de la chronologie. **Aucun écart.** Générateur gardé en test
+  (25 matchs × 4 formes, 5 s) : `tests/test_pass_differential_p1_1040.py`.
+- [x] **P2-1041 RÉSEAU DE PASSES DESSINÉ PARTIEL SANS LE DIRE** (passage 447) Le dessin garde les 14 liaisons les plus utilisées et le tableau les 8 premières : sur
+  un match codé complet (~90 liaisons par équipe), des joueuses manquaient au dessin sans un mot. Phrase « Réseau dessiné : les 14 liaisons les plus utilisées
+  sur N ; tableau : les 8 premières » (`report.py::pass_block`). Même fichier de test.
 
 ### P2 — exhaustivité
 - [x] **P2-861** (passage 428, entrée 3) Capture arrêtée avant la fin : les 240 lectures étaient réparties sur tout le match, donc 3 sur 4 perdues sur la
