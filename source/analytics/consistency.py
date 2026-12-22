@@ -117,7 +117,47 @@ def shootout_checks(events, shootout, names=None):
     if scored.get('A', 0) == scored.get('B', 0):
         issues.append(f"Séance de tirs au but à égalité ({scored.get('A', 0)}–{scored.get('B', 0)}) : une séance se "
                       f"termine par un vainqueur — tir manquant ou issue à vérifier ; vainqueur non déterminé.")
+    elif any(e['issue'] != 'but' for e in shootout):
+        issues += _shootout_order_checks(shootout, names)
     return issues
+
+
+SHOOTOUT_FIRST_THROWS = 5  # World Aquatics, CR 2026, annexe 3 art. 1.4.1 : 5 tirs par équipe, puis mort subite
+
+
+def shootout_decided(n_a, n_b, g_a, g_b):
+    """P2-1062 : résultat de séance acquis d'après le règlement (WA annexe 3 art. 1.4.2) : dans les 5 premiers tirs,
+    dès qu'une équipe ne peut plus être égalée ; ensuite (mort subite), après une paire de tirs avec un seul but."""
+    k = SHOOTOUT_FIRST_THROWS
+    if n_a <= k and n_b <= k:
+        return g_a > g_b + (k - n_b) or g_b > g_a + (k - n_a)
+    return n_a == n_b and g_a != g_b
+
+
+def _shootout_order_checks(shootout, names):
+    """P2-1062 : séance arrêtée avant que le vainqueur soit acquis (tir oublié), ou tirs codés APRÈS qu'il l'était
+    (tir en trop ; seulement si les tirs sont codés en alternance, ordre du tir connu). Seulement quand des tirs manqués
+    sont codés (une séance codée avec ses seuls buts ne dit rien du nombre de tirs, P1-258)."""
+    out = []
+    n, g = Counter(), Counter()
+    decided_at = None
+    for i, e in enumerate(shootout):
+        n[e['equipe']] += 1
+        g[e['equipe']] += e['issue'] == 'but'
+        if decided_at is None and shootout_decided(n['A'], n['B'], g['A'], g['B']):
+            decided_at = i
+    if decided_at is None:
+        out.append(f"Séance de tirs au but : {g['A']}–{g['B']} après {n['A']} tir(s) de {names['A']} et {n['B']} de "
+                   f"{names['B']} — résultat pas encore acquis selon le règlement (5 tirs par équipe, puis mort subite "
+                   f"par paire de tirs, World Aquatics annexe 3 art. 1.4) : tir manquant ou issue à vérifier.")
+        return out
+    alternating = all(a['equipe'] != b['equipe'] for a, b in zip(shootout, shootout[1:]))
+    extra = len(shootout) - decided_at - 1
+    if alternating and extra:
+        out.append(f"Séance de tirs au but : {_pl(extra, '1 tir codé', f'{extra} tirs codés')} après le tir n° "
+                   f"{decided_at + 1}, alors que le vainqueur était déjà acquis (la séance s'arrête dès qu'une équipe ne "
+                   f"peut plus être égalée, World Aquatics annexe 3 art. 1.4.2) — tir en trop, issue ou ordre à vérifier.")
+    return out
 
 
 def _is_brutality(x):
