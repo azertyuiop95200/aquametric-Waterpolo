@@ -878,6 +878,25 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     if far:
         issues.append(f"{_pl(len(far), f'{len(far)} penalty localisé', f'{len(far)} penalties localisés')} loin du point des 5 m (1er : {_clock(far[0])}, x={_g(far[0]['x'])} m, "
                       f"y={_g(far[0]['y'])} m) — coordonnées ou situation à vérifier ; zones de tir faussées.")
+    # 7 (P2-1093). Interceptions codées tantôt AVEC la perte de balle adverse au même instant, tantôt sans : une perte oubliée
+    #    probable (« Pertes de balle » de l'adversaire sous-comptées). Rien n'est ajouté ni déduit : une équipe qui ne code
+    #    jamais les deux ensemble (interception et perte vues comme deux choses) n'est pas signalée.
+    for T in ('A', 'B'):
+        O = other_team(T)
+        losses = [e for e in events if e['type'] == 'perte' and e['equipe'] == O and isinstance(e.get('t'), (int, float))]
+        steals = [e for e in events if e['type'] == 'interception' and e['equipe'] == T and isinstance(e.get('t'), (int, float))]
+        used, alone, paired = set(), [], 0
+        for e in steals:
+            match = next((i for i, x in enumerate(losses) if i not in used and x['periode'] == e['periode'] and abs(x['t'] - e['t']) <= 2), None)
+            if match is None:
+                alone.append(e)
+            else:
+                used.add(match)
+                paired += 1
+        if paired and alone:
+            issues.append(f"{names[T]} : {_pl(len(alone), '1 interception codée', f'{len(alone)} interceptions codées')} sans perte de balle de "
+                          f"{names[O]} au même instant (1re : {_clock(alone[0])}), alors que {paired} {_pl(paired, 'autre est codée avec elle', 'autres sont codées avec elle')} — perte oubliée ? "
+                          f"« Pertes de balle » de {names[O]} peut-être sous-comptées (rien n'est ajouté).")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues

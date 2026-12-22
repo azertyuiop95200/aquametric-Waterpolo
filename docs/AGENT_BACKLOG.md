@@ -135,6 +135,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   ensemble (`bundle.join_halves`). Tant qu'une période manque : tableau enregistré inchangé + note « tableaux d'équipes d'une partie du match seulement »
   dans ses points à vérifier. « MT1.csv » seul : note « tableau d'une seule mi-temps, d'après son nom ? » (comme un quart seul). Sonde : 40 matchs, ordre au
   hasard, indicateurs absents de certains quarts : tableau et « non lus » identiques à l'import ensemble. `tests/test_team_period_sheets_added_one_by_one_p1_1091.py`.
+- [x] **P2-1093 INTERCEPTION SANS LA PERTE ADVERSE (CODAGE MÉLANGÉ) NON SIGNALÉE** (passage 452, entrées 1/2) Reste « interceptions sans perte adverse codée » :
+  la définition (une interception = une perte adverse ?) n'est PAS tranchée ni appliquée (rien n'est ajouté aux pertes). Contrôle de cohérence n° 7
+  (`consistency.checks`) : quand une équipe code certaines interceptions AVEC la perte adverse au même instant (même période, ±2 s) et d'autres SANS, les
+  secondes sont signalées (« perte oubliée ? Pertes de balle de X peut-être sous-comptées »). Jamais si l'équipe ne les code jamais ensemble.
+  `tests/test_steal_without_turnover_p2_1093.py`. 844 tests (interceptions + cohérence) verts.
 - [~] **P1-1092 (NON FAIT, voulu)** Feuilles par joueuse en FICHIERS « Granville_Q1.csv » … « Lille_Q4.csv » : l'import refuse et la page demande la période
   de chaque fichier (P0-953 : « règle P2-516 gardée », test `test_roster_and_team_quarter_sheets_p1_952::test_files_per_team_and_quarter_ask_for_the_period`).
   Une lecture automatique (comme les onglets du même nom) a été essayée et marche (somme exacte), mais contredit ce test : retirée. À décider par un humain :
