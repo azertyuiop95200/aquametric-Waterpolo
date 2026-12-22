@@ -69,6 +69,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1175 SITUATIONS « EM », « JP », « HALF COURT », « FRONT COURT », « ÉGALITÉ NUMÉRIQUE » INCONNUES** (passage 460, sonde des situations)
+  Avant : tir rejeté « situation inconnue ». « EM » (extra man) = supériorité ; les autres = jeu placé. « Transition », « SH », « 7v6 », « EX », « PP »,
+  « Set play » (P2-447) restent refusés. `SITUATION_SYNONYMS`. `tests/test_situation_wording_p2_1175.py` (11 tests).
 - [x] **P2-1174 TYPES « 5M FOUL », « MUTUAL EXCLUSION », « ENTERS » / « LEAVES » INCONNUS** (passage 460, sonde des types) « 5m foul » / « 5 m foul » /
   « Five meter foul » / « Faute de penalty » = faute de penalty concédée (comme « Penalty foul » ; « Drawn » → équipe adverse) ; « Mutual exclusion »
   = double exclusion (même refus expliqué) ; « Enters » / « Leaves » = entrée / sortie. « Change », « In », « Out », « Drive » restent inconnus.

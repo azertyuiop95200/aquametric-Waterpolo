@@ -1381,6 +1381,13 @@ SITUATION_SYNONYMS.update({
 # P2-402 : « CA » dans la colonne situation (feuilles de club françaises) = contre-attaque, comme en type (« Tir CA »,
 # « But CA », P2-396) ; avant : « situation inconnue 'ca' ». « Contre » seul (contre-attaque ou tir contré ?) reste refusé.
 SITUATION_SYNONYMS.update({'ca': 'contre_attaque', 'c_a': 'contre_attaque', 'c.a': 'contre_attaque'})
+# P2-1175 : « EM » (extra man) = supériorité ; « JP » (jeu placé, comme « CA »), « Half court », « Front court » /
+# « Frontcourt offense », « Égalité numérique » = jeu placé. Avant : « situation inconnue », tir rejeté. « Transition », « SH »,
+# « 7v6 » et « Set play » (P2-447 : coup franc, corner ?) restent refusés (ambigus).
+SITUATION_SYNONYMS.update({'em': 'superiorite', 'e_m': 'superiorite', 'jp': 'jeu_place', 'j_p': 'jeu_place',
+                           'half_court': 'jeu_place', 'half_court_offense': 'jeu_place', 'front_court': 'jeu_place',
+                           'frontcourt': 'jeu_place', 'frontcourt_offense': 'jeu_place', 'front_court_offense': 'jeu_place',
+                           'egalite_numerique': 'jeu_place', 'a_egalite_numerique': 'jeu_place'})
 # P2-777 : abréviations de la colonne situation des feuilles anglophones : « MU » / « MD » (man up / man down), « FB » (fast
 # break), « PEN » (penalty) : avant « situation inconnue 'mu' ». « PP » (power play ou penalty ?) et « X » / « EX » (extra
 # = supériorité, ou exclusion subie = infériorité ?) restent refusés, AVEC la raison (_AMBIGUOUS_SITUATIONS).
