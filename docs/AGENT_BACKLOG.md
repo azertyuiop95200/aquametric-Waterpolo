@@ -69,6 +69,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1166 SPRINT « WIN » / « LOSS » REJETÉ** (passage 459, sonde des issues) Avant, « Sprint, Win » rejeté alors que « Won » était lu ; « Loss » =
+  « Lost » (sprint retourné vers l'adversaire). `ISSUE_SYNONYMS`. `tests/test_sprint_win_loss_p2_1166.py` (2 tests). Sondes sans défaut : penalty
+  « Drawn / Earned » et exclusion « Drawn » retournés vers l'équipe fautive ; interception / contre « Failed » refusés avec raison.
 - [x] **P1-1165 TIR D'ISSUE « COMPLETE » COMPTÉ BUT** (passage 459, sonde des issues) « Shot, Complete » (mot de PASSE : colonne décalée ? tir cadré ?) était lu
   « réussie » puis « but » (P2-240) = but inventé au score. Refusé avec l'issue écrite (`app_bridge`, avant `_qualified_shot_issue`) ; « Successful » /
   « Réussi » sur un tir restent des buts ; « Complete » sur une passe reste réussie. `tests/test_shot_complete_not_goal_p1_1165.py` (7 tests).

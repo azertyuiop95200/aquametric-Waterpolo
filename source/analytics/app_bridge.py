@@ -1220,6 +1220,8 @@ ISSUE_SYNONYMS = {
     'keeper_save': 'arret', 'goalkeeper_save': 'arret', 'saved_by_keeper': 'arret', 'saved_by_goalkeeper': 'arret',
     'reussi': 'reussie', 'success': 'reussie', 'successful': 'reussie', 'complete': 'reussie',
     'failed': 'ratee', 'won': 'gagne', 'lost': 'perdu', 'perdue': 'perdu',
+    # P2-1166 : « Win » / « Loss » (sprint, duel) : avant, sprint rejeté alors que « Won » / « Lost » étaient lus (même sens).
+    'win': 'gagne', 'wins': 'gagne', 'loss': 'perdu',
     # P2-50 : tirs (« crossbar » / « transversale » = montant du but, codé poteau) et fins de possession.
     'saves': 'arret', 'arretee': 'arret', 'pare': 'arret', 'wide': 'hors_cadre', 'off_target': 'hors_cadre',
     'contree': 'contre', 'crossbar': 'poteau', 'transversale': 'poteau', 'barre_transversale': 'poteau',
