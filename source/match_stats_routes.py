@@ -1025,15 +1025,19 @@ def _recode_query(row: dict) -> str:
     return urlencode(q)
 
 
-def _recode_links_html(match: Match, recode) -> str:
+def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = None) -> str:
+    """P3-1170 : le libellé montrait le code interne de l'équipe (« P1 2:19 A #10 tir rate ») au lieu de son nom ;
+    le lien garde A/B (pré-remplissage de la page de codage)."""
     if not isinstance(recode, list):
         return ""
+    team_label = {"A": names[0], "B": names[1]} if names else {}
     items = []
     for row in recode[:20]:
         if not isinstance(row, dict) or not row.get("error"):
             continue
         label = " ".join(x for x in (f'P{row.get("periode")}' if row.get("periode") else "", row.get("chrono") or "",
-                                     row.get("equipe") or "", f'#{row.get("joueur")}' if row.get("joueur") else "",
+                                     team_label.get(str(row.get("equipe") or "").strip().upper(), row.get("equipe") or ""),
+                                     f'#{row.get("joueur")}' if row.get("joueur") else "",
                                      row.get("type") or "", row.get("issue") or "") if x)
         items.append(f'<li><a href="/matches/{int(match.id)}/codage?{escape(_recode_query(row))}">'
                      f'Coder à la main : {escape(label[:120] or str(row["error"])[:80])}</a></li>')
@@ -1152,7 +1156,7 @@ def _last_import_html(match: Match, coding) -> str:
     if not found:
         return ""
     data, count, errors = found
-    recode_html = _recode_links_html(match, data.get("summary", {}).get("recode"))
+    recode_html = _recode_links_html(match, data.get("summary", {}).get("recode"), _names(match, coding))
     lines = "".join(f"<li>{escape(e)}</li>" for e in errors)
     more = count - len(errors)
     revision = int(getattr(coding, "revision", 0) or 0) if coding else 0
@@ -1258,7 +1262,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        (f' {escape(str(summary["team_sheet"]))}.' if summary.get("team_sheet") else '') +
                        f'{_rejected_shots_html(match, _coding(db, match.id), summary.get("rejected_shots"))}'
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
-                       f'{conflict_html}{_recode_links_html(match, summary.get("recode"))}</div>')
+                       f'{conflict_html}{_recode_links_html(match, summary.get("recode"), _names(match, _coding(db, match.id)))}</div>')
     else:
         import_html = _last_import_html(match, _coding(db, match.id))
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
