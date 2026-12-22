@@ -69,6 +69,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1185 « FORMAT VIDÉO OBSERVÉ (P1… P5) » DES MESURES AUTOMATIQUES** (passage 462) Période 5 / 6 lue au tableau → « Prol. 1 / 2 ».
+  `static/automatic-video-measurements.js`. `tests/test_observed_periods_overtime_p2_1185.py`.
 - [x] **P2-1184 « CHRONOLOGIE CODÉE » DE LA PAGE D'ANALYSE : PÉRIODE « 5 » / « 6 »** (passage 462) Tableau `codedTimeline` de
   `analysis_result_clean_v2.html` → « Prol. 1 / 2 » (TAB et 1–4 inchangés ; valeur `timeline.periode` inchangée).
   `tests/test_coded_timeline_overtime_p2_1184.py`.
