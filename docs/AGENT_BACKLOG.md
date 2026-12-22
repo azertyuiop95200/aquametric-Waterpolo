@@ -1135,3 +1135,4 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~97 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; lecture directe des PDF officiels (World Aquatics / FFN, P2-110 : refusés avec marche à suivre) dès qu'un vrai
   PDF de test est disponible ; essai différentiel des gardiennes (arrêts par situation / zone, relances) et des exclusions définitives (3e faute, brutalité).
+- `agent/fusion-match-complet` (P0-887) : main (2e78019) y est fusionné sans conflit, 26 tests ciblés verts en local, CI complète lancée, à lire au prochain passage.
