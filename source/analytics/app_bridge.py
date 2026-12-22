@@ -2617,6 +2617,13 @@ RECEIVER_HEADERS |= {'pass_to', 'passed_to', 'pass_to_player', 'passe_a', 'passe
 HEADER_SYNONYMS.update({h: 'joueur2' for h in RECEIVER_HEADERS})
 # P1-1150 : colonnes « 2e joueuse » neutres (sens selon le type : receveuse d'une passe, passeuse décisive d'un tir).
 NEUTRAL_SECOND_PLAYER_HEADERS = {'joueur2', 'joueur_2', 'joueuse_2', 'player_2', 'joueuse2', 'player2'}
+# P1-1160 : « Passer », « Pass from », « Passing player » (anglais de « Passeur ») : avant, colonnes non lues (sens jugé
+# ambigu tant qu'une colonne passeuse sur une ligne « passe » devenait la receveuse). Depuis P1-1150, lues comme
+# « Passeur » : passeuse décisive sur un tir ; sur une passe, la passeuse (même joueuse ou joueuse vide) ou ligne
+# rejetée « qui a passé à qui ? » si elle diffère de la joueuse — jamais tranché.
+PASSER_EN_HEADERS = {'passer', 'passer_number', 'passer_no', 'passer_name', 'passer_player', 'pass_from', 'passed_from',
+                     'pass_from_player', 'passing_player', 'passing_player_number', 'passing_player_name'}
+HEADER_SYNONYMS.update({h: 'joueur2' for h in PASSER_EN_HEADERS})
 
 
 def _passer_on_pass(clean, mains):

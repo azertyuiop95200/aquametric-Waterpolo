@@ -69,7 +69,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P1-1160 EN COURS 2026-12-22 14:45 UTC (passage 459)** JSON « shot: {shooter: …, assist: …} » / « pass: {passer: …, recipient: …} » (joueuses rangées DANS l'objet de l'action) et colonne « Passer » / « Pass from » : non lues.
+- [x] **P1-1160 JOUEUSES RANGÉES DANS L'OBJET DE L'ACTION (JSON) + COLONNES « PASSER » / « PASS FROM »** (passage 459, entrées 1/2) JSON « shot: {shooter: 5,
+  assist: 4} », « shot: {player: {number: 5}, assist: {player: {number: 4}}} », « pass: {passer: {…}, recipient: {…}} » : avant, colonnes « shot shooter »…
+  listées non lues (but sans tireuse, passe décisive perdue, passe sans passeuse). `json_events._action_dict` : lu SEULEMENT si la clé de l'objet nomme le
+  même type que l'action (« shot » sur un tir), chaque rôle une joueuse différente non écrite ailleurs ; « player » = joueuse de l'action, « passer » dans
+  l'objet d'une passe = passeuse ; autres clés de l'objet listées comme avant. « passer: 5, recipient: 4 » au 1er niveau : lu. Colonnes « Passer », « Pass
+  from », « Passed from », « Passing player » (+ number / name) : lues comme « Passeur » (P1-1150 : sur une passe, différente de la joueuse = rejetée).
+  DÉCISION : `test_vague_headers_stay_unread` (P1-1140) et `test_ambiguous_headers_stay_unread` (P2-1132) ne listent plus « Passer » / « Pass from » (cas
+  déplacés en tests positifs + rejet « qui a passé à qui ? » dans `tests/test_action_object_players_p1_1160.py`, 20 tests) ; « To », « Target », « Taken
+  by », « Goal by » restent non lues.
 - [x] **P1-1150 COLONNE « PASSEUR » / « ASSIST » SUR UNE LIGNE « PASSE » LUE COMME RECEVEUSE** (passage 458, entrées 1/2) Colonne joueur2 nommée passeuse
   (« Passeur », « Passeuse », « Assist », « Assisted by », « Assist # », « Passe décisive »…) : sur une passe de la joueuse 5, « 4 » devenait la RECEVEUSE
   (« 5 passe à 4 » = sens de la passe inventé, réseau de passes faux) ; « Passeur 5 » = « 5 passe à 5 » ; « Passeur 5 + Receveur 4 » rejetée « contradictoire ».

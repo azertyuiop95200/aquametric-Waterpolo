@@ -28,7 +28,8 @@ def test_receiver_synonyms_read_on_passes_only(header):
     assert _rows(header) == [('passe', '5', '4'), ('tir', '4', '')]
 
 
-@pytest.mark.parametrize('header', ['To', 'Target', 'Pass from', 'Passer'])
+# « Pass from » / « Passer » : lus depuis P1-1160 comme « Passeur » (tests dans test_action_object_players_p1_1160.py).
+@pytest.mark.parametrize('header', ['To', 'Target'])
 def test_vague_headers_stay_unread(header):
     assert _header_map([header]).get(header) not in ('joueur', 'joueur2', 'gardienne')
 

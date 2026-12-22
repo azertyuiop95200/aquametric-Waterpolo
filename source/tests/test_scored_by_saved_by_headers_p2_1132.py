@@ -11,7 +11,8 @@ def test_headers_read(header, key):
     assert _header_map([header]).get(header) == key
 
 
-@pytest.mark.parametrize('header', ['Taken by', 'Pass from', 'Goal by'])
+# « Pass from » : lu depuis P1-1160 comme « Passeur » (test_action_object_players_p1_1160.py).
+@pytest.mark.parametrize('header', ['Taken by', 'Goal by'])
 def test_ambiguous_headers_stay_unread(header):
     assert _header_map([header]).get(header) not in ('joueur', 'joueur2', 'gardienne', 'equipe')
 

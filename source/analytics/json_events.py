@@ -257,10 +257,59 @@ def _role_dict(key, value, written):
     return filled
 
 
+# P1-1160 : clés qui donnent le type de l'action (pour vérifier qu'un objet « shot: {…} » décrit bien l'action de la ligne).
+_TYPE_KEYS = ('type', 'event', 'action', 'event_type', 'action_type', 'eventtype', 'actiontype', 'evenement', 'type_action',
+              'type_d_action', 'kind', 'event_name', 'action_name')
+
+
+def _item_types(item):
+    """Types (vocabulaire du codage) écrits dans les clés de type de l'action, scalaires seulement."""
+    from analytics.app_bridge import TYPE_SYNONYMS, _canon_header, _vocab
+    return {_vocab(_scalar(v), TYPE_SYNONYMS) for k, v in item.items()
+            if _canon_header(str(k)) in _TYPE_KEYS and not isinstance(v, (dict, list)) and _scalar(v)}
+
+
+def _action_dict(key, value, written, item):
+    """P1-1160 : joueuses rangées DANS l'objet de l'action (« shot: {shooter: 5, assist: 4} », « pass: {passer: {number: 5},
+    recipient: {number: 4}} », « shot: {player: {number: 5}} ») -> une clé par rôle ; les autres clés de l'objet restent
+    sous l'objet (lues ou listées non lues comme avant). Avant : colonnes « shot shooter » … listées non lues (but sans
+    tireuse, passe décisive perdue, passe sans passeuse). Lu SEULEMENT si la clé de l'objet nomme le MÊME type que
+    l'action (« shot » sur un tir, « pass » sur une passe) et que chaque rôle désigne une joueuse différente, non déjà
+    écrite dans l'action ; « player » dans l'objet = la joueuse de l'action ; « passer » dans l'objet d'une passe = la
+    passeuse (joueuse de la passe). Sinon rien ne change."""
+    from analytics.app_bridge import TYPE_SYNONYMS, _canon_header, _header_map, _vocab
+    kind = _vocab(key, TYPE_SYNONYMS)
+    if kind not in set(TYPE_SYNONYMS.values()) or _item_types(item) != {kind}:
+        return None
+    filled = {str(k).strip(): v for k, v in value.items() if v not in (None, '', [], {})}
+    players, rest, targets = {}, {}, []
+    for k, v in filled.items():
+        canon = _canon_header(k)
+        if canon in _PLAYER_KEYS or (kind == 'passe' and canon in _PASSER_ROLES):
+            target, name = 'joueur', 'player'
+        else:
+            target, name = _header_map([k]).get(k), k
+        if target not in _PLAYER_ROLES:
+            rest[k] = v
+            continue
+        if isinstance(v, dict) and len(v) == 1 and _canon_header(str(next(iter(v)))) in _PLAYER_KEYS:
+            v = next(iter(v.values()))   # « assist: {player: {number: 4}} » -> {number: 4}
+        if isinstance(v, list) or isinstance(v, dict) and any(isinstance(x, (dict, list)) for x in v.values()):
+            return None
+        targets.append(target)
+        players[name] = v
+    if not players or len(set(targets)) != len(targets) or any(t in written for t in targets):
+        return None
+    if any(name in item for name in players):
+        return None
+    if rest:
+        players[key] = rest
+    return players
+
+
 def _expand_role_lists(item):
     """P1-1130 : remplace chaque liste d'objets joueuse étiquetés par rôle par une clé par rôle (voir ``_role_list``)."""
-    if not any(isinstance(v, list) or isinstance(v, dict) and str(k).strip().lower() in _PLAYER_CONTAINERS
-               for k, v in item.items()):
+    if not any(isinstance(v, (list, dict)) for v in item.values()):
         return item
     from analytics.app_bridge import _header_map
     keys = [str(k).strip() for k, v in item.items() if not isinstance(v, list) and v not in (None, '', {})]
@@ -269,9 +318,11 @@ def _expand_role_lists(item):
     for key, value in item.items():
         if isinstance(value, dict):
             expanded = _role_dict(str(key).strip(), value, written)
+            if expanded is None:
+                expanded = _action_dict(str(key).strip(), value, written, item)
         else:
             expanded = _role_list(str(key).strip(), value, written) if isinstance(value, list) else None
-        if expanded is None or any(name in item or name in out for name in expanded):
+        if expanded is None or any((name in item and name != key) or name in out for name in expanded):
             out[key] = value
             continue
         out.update(expanded)
