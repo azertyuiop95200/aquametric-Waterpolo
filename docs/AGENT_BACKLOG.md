@@ -69,6 +69,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P1-1150 COLONNE « PASSEUR » / « ASSIST » SUR UNE LIGNE « PASSE » LUE COMME RECEVEUSE** EN COURS 2026-12-22 13:50 UTC (passage 458)
 - [x] **P1-1140 « RECEIVER # » / « RECEIVER NUMBER » LU COMME PASSEUSE DÉCISIVE ; « Pass to » / « Passe à » / « Destinataire » NON LUS** (passage 457,
   entrées 1/2) Trouvé par sonde : sur une ligne de TIR, le bonnet de la receveuse (« Receiver # », JSON « receiver: {number: 9} ») devenait la passeuse
   décisive (P1-1121 le rangeait avec « assist number ») = passe décisive inventée ; « Receiver » seule n'était lue que sur les passes (P2-228).
