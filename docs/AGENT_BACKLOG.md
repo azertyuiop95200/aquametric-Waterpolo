@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1187 « 15 ACTIONS CODÉES » COMPTAIT LA SÉANCE DE TIRS AU BUT** (passage 462, page du match relue contre la page d'analyse) Bandeau
+  « statistiques codées » (page du match, rapport coach, intelligence, tactique…) : « 10 actions codées + 5 tirs au but (3 – 1, hors score) » ;
+  JSON (`coded_stats_json`) : `actions` hors séance + `shootout_shots` / `shootout_goals`. `services/coded_stats_notice.py`,
+  `_coded_stats_notice.html`. `tests/test_coded_notice_shootout_p2_1187.py` (3 tests). Laissé : historique (`_coded_counts`) compte encore tout.
 - [x] **P2-1186 « CODER À LA MAIN : PROL. 5 0:00 » POUR UN TIR AU BUT REJETÉ** (passage 462, Chromium : match prolongations + séance) Défaut introduit
   par P2-1182 (avant : « P9 0:00 », faux aussi) : période 9 → « Tirs au but », pré-remplit l'option « TAB » de la page de codage.
   `match_stats_routes._recode_links_html / _recode_query`. Test ajouté à `test_coding_second_overtime_p2_1182.py`.
