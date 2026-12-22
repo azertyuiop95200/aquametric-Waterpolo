@@ -889,3 +889,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   score : non mesuré » alors que le score est importé (préciser « score importé, chronologie non mesurée » ?) ; tableaux par période (`team_periods.read`) :
   lignes / colonnes non reconnues perdues en silence comme avant P2-1198 ? ; relire la page d'analyse d'un match YouTube en plusieurs liens après capture
   de la partie 1.
+
+
+### 2026-12-22 ~21:40–22:20 UTC (passage 466)
+- Audit : CI de main verte (6d95f49 ; 30bb439 [skip ci]). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 465) : match à TABLEAU D'ÉQUIPES seul (total, par mi-temps) puis à FEUILLE PAR JOUEUSE seule, rapport statistique relu
+  section par section (TestClient). Vérifié sans changement : tableaux PAR QUART (`team_periods.read`) signalent déjà les lignes non reconnues.
+- **P2-1202** (couverture des 12 familles : familles du tableau « Partiel »), **P2-1203** (score par mi-temps gardé et affiché), **P2-1204** (indicateurs
+  du tableau rappelés en tête des sections tirs / supériorité / possessions / passes / défense), **P2-1205** (idem feuille par joueuse + renvoi
+  « Statistiques individuelles »), **P2-1206** (lignes « 1re mi-temps » / « MT2 » lues, somme contrôlée ; tableur réimportable).
+- Tests : 3 fichiers ajoutés (12 tests), aucun test existant modifié. Tests ciblés locaux verts (≈ 800) ; suite complète locale interrompue (trop lente en
+  parallèle) → CI GitHub VERTE sur `agent/p2-1205` et `agent/p2-1206` (tous les items), poussé sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; points clés d'une feuille par joueuse seule : « Arrêts % » absent si
+  `buts_encaisses` manque (calculable par buts adverses comme le tableau d'équipes, P2-1199 ?) ; page d'analyse (`analysis_result_clean_v2`) d'un match à
+  feuille seule : mêmes rappels ? ; relire la page d'analyse d'un match YouTube en plusieurs liens après capture de la partie 1.
