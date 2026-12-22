@@ -268,8 +268,15 @@ _TYPE_KEYS = ('type', 'event', 'action', 'event_type', 'action_type', 'eventtype
 def _item_types(item):
     """Types (vocabulaire du codage) écrits dans les clés de type de l'action, scalaires seulement."""
     from analytics.app_bridge import TYPE_SYNONYMS, _canon_header, _vocab
-    return {_vocab(_scalar(v), TYPE_SYNONYMS) for k, v in item.items()
-            if _canon_header(str(k)) in _TYPE_KEYS and not isinstance(v, (dict, list)) and _scalar(v)}
+    out = set()
+    for k, v in item.items():
+        if _canon_header(str(k)) not in _TYPE_KEYS:
+            continue
+        if isinstance(v, dict):   # « type: {id: 16, name: Shot} » : lu par sa clé de nom
+            v = next((x for n, x in v.items() if str(n).strip().lower() in _NAME_KEYS), None)
+        if v is not None and not isinstance(v, (dict, list)) and _scalar(v):
+            out.add(_vocab(_scalar(v), TYPE_SYNONYMS))
+    return out
 
 
 def _action_dict(key, value, written, item):

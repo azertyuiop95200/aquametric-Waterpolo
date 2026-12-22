@@ -76,3 +76,10 @@ def test_passer_column_rows(header):
     _, rows, errors, _ = merge_csv_files([('m.csv', csv)])
     assert [(r['type'], r['joueur'], r['joueur2']) for r in rows] == [('passe', '5', ''), ('passe', '6', ''), ('tir', '4', '5')]
     assert len(errors) == 1 and 'qui a passé à qui' in errors[0]
+
+
+def test_type_written_as_named_object():
+    # « type: {id: 16, name: Shot} » (StatsBomb) : le type de l'action est lu par sa clé de nom pour vérifier l'objet « shot »
+    rows, errors, _ = _json(type={'id': 16, 'name': 'Shot'}, result='Goal',
+                            shot={'player': {'name': 'Durand', 'jersey_number': 5}, 'assist': {'name': 'Lea'}})
+    assert rows == [('tir', '5', 'Lea', '')] and not errors

@@ -83,7 +83,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   assist: 4} », « shot: {player: {number: 5}, assist: {player: {number: 4}}} », « pass: {passer: {…}, recipient: {…}} » : avant, colonnes « shot shooter »…
   listées non lues (but sans tireuse, passe décisive perdue, passe sans passeuse). `json_events._action_dict` : lu SEULEMENT si la clé de l'objet nomme le
   même type que l'action (« shot » sur un tir), chaque rôle une joueuse différente non écrite ailleurs ; « player » = joueuse de l'action, « passer » dans
-  l'objet d'une passe = passeuse ; autres clés de l'objet listées comme avant. « passer: 5, recipient: 4 » au 1er niveau : lu. Colonnes « Passer », « Pass
+  l'objet d'une passe = passeuse ; autres clés de l'objet listées comme avant ; type écrit « type: {id, name: Shot} » lu par son nom pour cette vérification. « passer: 5, recipient: 4 » au 1er niveau : lu. Colonnes « Passer », « Pass
   from », « Passed from », « Passing player » (+ number / name) : lues comme « Passeur » (P1-1150 : sur une passe, différente de la joueuse = rejetée).
   DÉCISION : `test_vague_headers_stay_unread` (P1-1140) et `test_ambiguous_headers_stay_unread` (P2-1132) ne listent plus « Passer » / « Pass from » (cas
   déplacés en tests positifs + rejet « qui a passé à qui ? » dans `tests/test_action_object_players_p1_1160.py`, 20 tests) ; « To », « Target », « Taken
