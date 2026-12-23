@@ -1033,6 +1033,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - **P2-1221** (choix d'équipe onglet par onglet, vérifié dans Chromium), **P3-1222** (vérifié : `#imp` passe déjà au formulaire complet).
   Vérifié sans défaut : onglets nommés comme les équipes (« Caen », « Sète ») acceptés sans question.
 - Tests : 1 fichier ajouté (4 tests), aucun test existant modifié. Suite complète locale : 6 957 passés, 24 ignorés (rapidocr désélectionnés).
+  CI GitHub VERTE sur `agent/p2-1221` (2e essai ; 1er rouge : openpyxl absent en CI, tests corrigés), poussée sur main par avance rapide.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; classeur à onglets d'équipe ET de période (« Nous Q1 »…) sans
   colonne équipe : questions combinées ? ; relire le parcours YouTube multi-liens dans Chromium (bandeaux, progression).
