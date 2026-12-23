@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1230 PAGE RÉSULTAT D'UN MATCH YOUTUBE OUVERTE SUR TÉLÉPHONE : BOUTON PRINCIPAL = PARTAGE D'ONGLET IMPOSSIBLE** EN COURS 2026-12-23T08:50Z (passage 477)
+
 - [x] **P2-1229 RAPPORT PORTABLE D'UN MATCH MULTI-LIENS YOUTUBE : PARTIE D'ORIGINE DES CANDIDATS NON INDIQUÉE** (passage 476) La liste
   « Candidats automatiques » du rapport téléchargé (HTML / .zip) donnait l'instant (chronologie du match) sans la partie ; la page résultat disait déjà
   « Partie YouTube N ». Chaque candidat agrégé (clé `partie` posée par `youtube_parts._shift`) porte « (partie YouTube N, instant dans la chronologie
