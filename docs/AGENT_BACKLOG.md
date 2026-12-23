@@ -72,6 +72,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [~] **P2-1237 `test_tracking3d_memory_p1_833::test_one_frame_queue_and_worker_same_results` INSTABLE (2e récidive, en CI cette fois)** (passage 481)
+  CI de `agent/p2-1235` rouge sur ce seul test (`trajectoires.csv` différent d'un octet entre 7 fils et 1 fil), verte après relance ; 1re fois : passage
+  ~427 en local. Code du Tracking 3D non modifié. Hypothèse ÉCARTÉE (mesurée sur la vidéo synthétique du test) : masques recalculés par chaque fil
+  selon ses propres images (`Detector.set_camera_if_moved`, seuil 1 px) — la caméra bouge > 1 px à 38 images sur 40 et les masques restent identiques
+  quel que soit le sous-ensemble d'images reçu par un fil (40 tirages). Correctif essayé puis ANNULÉ (aucun gain démontré). Pistes : parallélisme
+  interne d'OpenCV (`cv2.setNumThreads`) dans les fils ; `_segmenter` créé paresseusement par clone ; comparer les `detect_raw` image par image entre
+  1 et 7 fils sur 50 exécutions pour trouver l'image qui diverge.
 - [x] **P2-1236 « CRÉER UN EXTRAIT » / « EXTRAITS AUTOMATIQUES » (PAGE DU MATCH) : PAGE QUITTÉE VERS LE RAPPORT APRÈS ENVOI** (passage 481)
   `POST /matches/{id}/evidence` et `/evidence/auto` redirigeaient vers `/matches/{id}#evidence`, renvoyé au rapport par `premium-product.js` (statut
   dans `analysis_flow`) : l'extrait créé n'était pas montré → `/matches/{id}?workspace=1#evidence` (même correctif que P2-1234). `main.create_evidence`,
@@ -1265,3 +1272,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page du match d'un match YouTube (lecteur intégré) : aucun lien
   vers l'import du fichier ni vers la capture — à vérifier ; autres formulaires des pages annexes qui redirigent vers `/matches/{id}` (grep `href="/matches/{{match.id}}"` dans les `action=`).
+
+### 2026-12-23 ~12:40–13:45 UTC (passage 481)
+- Audit : CI de main verte (d8aae90). Aucun item marqué EN COURS ; P2-1235 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 480) : page du match d'un match YouTube (lecteur intégré) ; formulaires de la page du match qui redirigent vers `/matches/{id}`.
+- **P2-1235** (capture / import proposés sous le lecteur YouTube). **P2-1236** (création d'extrait → section des extraits, plus le rapport).
+  **P2-1237** [~] (test Tracking 3D instable, hypothèse des masques écartée, correctif annulé).
+- Tests : 1 fichier ajouté (2 tests) + 1 test ajouté, aucun test existant modifié. Suite complète locale : 6 993 passés, 24 ignorés (rapidocr désélectionnés, 35 min).
+  CI GitHub de `agent/p2-1235` : 1er essai rouge sur P2-1237 seul (sans lien avec le changement), relancée.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P2-1237 (déterminisme du Tracking 3D multi-fils) ; autres pages
+  annexes (vision, tactique, autonomie) : formulaires et retours après envoi.
+
