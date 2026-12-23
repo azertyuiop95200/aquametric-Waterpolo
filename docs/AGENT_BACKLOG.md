@@ -72,6 +72,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1238 TRACKING 3D : LECTURES DES NUMÉROS DE BONNET DÉPENDANTES DU MINUTAGE DES FILS OCR** EN COURS 2026-12-23 14:45 UTC (passage 483)
+  `pipeline.py` décide à l'image k si le numéro d'une piste est « confirmé » (plus de lecture) d'après `t.numbers`, rempli par `harvest()` non bloquant :
+  selon la vitesse des fils Tesseract, une piste est relue ou non → votes et identités différents d'une exécution à l'autre.
+
 - [x] **P2-1237 `test_tracking3d_memory_p1_833::test_one_frame_queue_and_worker_same_results` INSTABLE — CAUSE TROUVÉE ET CORRIGÉE** (passages 481, 482)
   Cause (mesurée passage 482, contrairement à la conclusion du 481) : chaque fil de détection appliquait `set_camera_if_moved` à SES images ; selon la
   répartition, une image (ici les images 11 et 31, bassin bougé < 1 px) gardait les masques d'une caméra plus ancienne ou les recalculait → masques
