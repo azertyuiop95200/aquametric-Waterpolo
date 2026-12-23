@@ -72,7 +72,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1225 EN COURS 2026-12-23 04:45 UTC (passage 473)** Relecture de l'enchaînement des parties YouTube après une capture (bandeau `#nextPartCapture`, progression) dans Chromium.
+- [x] **P2-1225 MATCH EN PLUSIEURS LIENS YOUTUBE : BOUTON PRINCIPAL « CAPTURER LA PARTIE 1 » APRÈS DES CAPTURES** (passage 473) Le bouton `#captureTabLink`
+  (et « Reprendre sur ordinateur ») retombait sur « Capturer la partie 1 » dès que la partie suivante n'était pas calée OU que toutes les parties étaient
+  capturées : recapture d'une partie déjà faite présentée comme l'étape suivante. `services/youtube_parts.capture_button` : rien capturé → partie 1 ;
+  suivante calée → elle ; suivante non calée → « Partie N pas encore calée · voir la liste des parties » (`#youtubeParts`) ; tout capturé → « Les N parties
+  sont capturées · recapturer une partie (liste des parties) ». `tests/test_youtube_capture_button_p2_1225.py` (2 tests). Enchaînement `#nextPartCapture`
+  et redirection fin de capture → `result#youtubeParts` relus : sans défaut.
 
 - [x] **P2-1224 MATCH EN PLUSIEURS LIENS YOUTUBE : BOUTONS « ANALYSER LE LIEN » / « REPRENDRE SUR ORDINATEUR » = CAPTURE CLASSIQUE DU LIEN PRINCIPAL
   PRÉSENTÉE COMME TOUT LE MATCH ; REFUS DE PARTIE ILLISIBLES** (passage 472) La capture sans `?partie=` (lien principal seul, rattachée à aucune partie)

@@ -463,7 +463,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
     source_embed = youtube_embed(match.video_url) if match.video_url else ""
     stats_summary = _stats_summary(db, match, snapshot)
     youtube_parts = _youtube_parts(db, match)
-    from services.youtube_parts import next_capture_step
+    from services.youtube_parts import capture_button, next_capture_step
     return TEMPLATES.TemplateResponse(
         request,
         "analysis_result_clean_v2.html",
@@ -497,6 +497,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,
             "youtube_next_capture": next_capture_step(youtube_parts),
+            "youtube_capture_button": capture_button(match.id, youtube_parts),  # P2-1225
             "unsaved_coding_notice": __import__("match_stats_routes").unsaved_coding_notice(db, match),  # P2-525
             "local_mode": __import__("os").getenv("AQUAMETRIC_LOCAL", "0") == "1",
             "disk_note": _disk_note(match, sequences),  # P1-844

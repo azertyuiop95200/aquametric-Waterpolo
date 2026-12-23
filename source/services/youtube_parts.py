@@ -595,3 +595,28 @@ def next_capture_step(parts: list[dict]) -> dict | None:
         if not p.get("capture"):
             return {"number": int(p["number"]), "ready": p.get("start_s") is not None}
     return None
+
+
+def capture_button(match_id: int, parts: list[dict]) -> dict | None:
+    """Bouton principal de capture d'un match en plusieurs liens YouTube (P2-1225).
+
+    Rien capturé : partie 1. Partie suivante calée : cette partie. Partie suivante NON calée, ou toutes les parties
+    capturées : renvoi vers la liste des parties (avant P2-1225, le bouton proposait alors « Capturer la partie 1 »,
+    c.-à-d. de recapturer une partie déjà capturée en la présentant comme l'étape suivante).
+    Renvoie ``{"href", "label", "part"}`` (``part`` None pour le renvoi vers la liste) ; None sans parties.
+    """
+    if not parts:
+        return None
+    base = f"/matches/{int(match_id)}/analysis"
+    if not any(p.get("capture") for p in parts):
+        return {"href": f"{base}/browser-capture?partie=1", "part": 1,
+                "label": "Capturer la partie 1 (partage d’onglet, sur ordinateur)"}
+    step = next_capture_step(parts)
+    if step is None:
+        return {"href": f"{base}/result#youtubeParts", "part": None,
+                "label": f"Les {len(parts)} parties sont capturées · recapturer une partie (liste des parties)"}
+    if step["ready"]:
+        return {"href": f"{base}/browser-capture?partie={step['number']}", "part": step["number"],
+                "label": f"Capturer la partie {step['number']} (partage d’onglet, sur ordinateur)"}
+    return {"href": f"{base}/result#youtubeParts", "part": None,
+            "label": f"Partie {step['number']} pas encore calée · voir la liste des parties"}
