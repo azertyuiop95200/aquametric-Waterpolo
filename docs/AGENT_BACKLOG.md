@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1249 JOURNAL DE CODAGE : ACTIONS SANS VIDÉO AU MÊME CHRONO NON REPÉRABLES** EN COURS 2026-12-23T20:45Z (passage 489)
 - [x] **P2-1248 LIENS YOUTUBE DES PARTIES (PAGE DE CODAGE) REFUSÉS : « REVENIR AU FORMULAIRE » PERDAIT LES LIENS TAPÉS** (passage 488 ; marqué
   d'abord « P2-1246 », numéro pris en parallèle par le P3-1246 du passage 487) `POST /matches/{id}/youtube/parts` refusé (lien non YouTube, doublon,
   vidéo déjà codée retirée → 409 « cocher Retirer… ») : retour à la page de codage avec le volet refermé et la liste enregistrée d'avant ; les liens
