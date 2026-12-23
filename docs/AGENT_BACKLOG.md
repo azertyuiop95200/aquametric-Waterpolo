@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1251 REMPLACEMENT D'UNE VIDÉO ILLISIBLE PAR UN FICHIER LUI AUSSI ILLISIBLE : ACCEPTÉ SANS AVIS** EN COURS 2026-12-23 21:45 UTC (passage 490)
 - [x] **P2-1250 AJOUT DE PARTIES À UNE VIDÉO IMPORTÉE : RIEN N'INDIQUAIT L'ASSEMBLAGE EN COURS NI SON ÉCHEC** (passage 489) Sonde Chromium iPhone 13
   (2 fichiers Q2+Q1 importés depuis le téléphone → page résultat, puis « Ajouter des parties » avant la partie 2) : après l'envoi, l'étape 1 disait
   seulement « Fichier vidéo importé. » avec le tableau des parties d'AVANT (ajout pris pour perdu) ; un ajout en échec (« Ajout impossible : … La vidéo
