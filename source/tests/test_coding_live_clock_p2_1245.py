@@ -116,3 +116,22 @@ def test_live_clock_controls_present():
     html = (Path(__file__).resolve().parents[1] / "templates" / "match_coding.html").read_text(encoding="utf-8")
     assert 'id="clockRun"' in html
     assert "if(!v.paused||$('#clock').matches(':focus'))return;" in html
+
+
+def test_space_toggles_live_clock_without_video_p2_1247():
+    """P2-1247 : sans vidéo lisible, la barre d'espace (lecture/pause) démarre et arrête le chrono en direct."""
+    client, match_id = _client_and_match()
+
+    def body(page):
+        page.fill("#clock", "8:00")
+        page.click("h1")
+        page.keyboard.press(" ")
+        page.wait_for_timeout(1300)
+        label = page.text_content("#clockRun")
+        page.keyboard.press(" ")
+        return label, page.text_content("#clockRun"), page.input_value("#clock")
+
+    label, label2, clock = _page(client, match_id, body)
+    assert "Arrêter" in label
+    assert "Chrono" in label2 and "Arrêter" not in label2
+    assert _secs(clock) < 480
