@@ -72,7 +72,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1235 PAGE DU MATCH D'UN MATCH YOUTUBE (LECTEUR INTÉGRÉ) : AUCUN LIEN VERS LA CAPTURE NI L'IMPORT** EN COURS 2026-12-23 12:45 UTC (passage 481)
+- [x] **P2-1236 « CRÉER UN EXTRAIT » / « EXTRAITS AUTOMATIQUES » (PAGE DU MATCH) : PAGE QUITTÉE VERS LE RAPPORT APRÈS ENVOI** (passage 481)
+  `POST /matches/{id}/evidence` et `/evidence/auto` redirigeaient vers `/matches/{id}#evidence`, renvoyé au rapport par `premium-product.js` (statut
+  dans `analysis_flow`) : l'extrait créé n'était pas montré → `/matches/{id}?workspace=1#evidence` (même correctif que P2-1234). `main.create_evidence`,
+  `main.auto_create_evidence`. `tests/test_evidence_stays_on_match_p2_1236.py` (2 tests). Vérifié sans défaut : `/autonomy/run` → progression ;
+  `video/at` → `#t=` (exclu de la redirection JS) ; `POST /matches` → `/matches/{id}` (voulu : ouvre le résultat).
+- [x] **P2-1235 PAGE DU MATCH D'UN MATCH YOUTUBE (LECTEUR INTÉGRÉ) : AUCUN LIEN VERS LA CAPTURE NI L'IMPORT** (passage 481) Le lecteur YouTube
+  intégré était seul : rien n'indiquait que ses images ne sont pas analysées. Sous le lecteur (si aucun fichier importé) : `#embedVideoActions`
+  « Vidéo lue ici depuis YouTube : ses images ne sont pas analysées dans cette page » + « Analyser le lien (partage d'onglet, sur ordinateur) »
+  (`/analysis/browser-capture`) + « Importer le fichier vidéo du match » (`result#attachVideoDetails`). `templates/match_detail.html`. Test ajouté dans
+  `tests/test_manage_video_link_p2_1232.py`.
 
 - [x] **P2-1234 « AJOUTER UN ÉVÉNEMENT VÉRIFIÉ » (PAGE DU MATCH) : PAGE QUITTÉE VERS LE RAPPORT APRÈS ENVOI** (passage 480) `POST /matches/{id}/events`
   redirigeait vers `/matches/{id}`, que `premium-product.js` renvoie au rapport quand le statut est dans `analysis_flow` : l'événement enregistré n'était

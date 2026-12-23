@@ -1139,7 +1139,7 @@ def create_evidence(
 
     db.add(artifact)
     db.commit()
-    return RedirectResponse(f"/matches/{match_id}#evidence", status_code=303)
+    return RedirectResponse(f"/matches/{match_id}?workspace=1#evidence", status_code=303)  # P2-1236
 
 
 @app.post("/matches/{match_id}/evidence/auto")
@@ -1200,7 +1200,7 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
         db.add(artifact)
         created += 1
     db.commit()
-    return RedirectResponse(f"/matches/{match_id}#evidence", status_code=303)
+    return RedirectResponse(f"/matches/{match_id}?workspace=1#evidence", status_code=303)  # P2-1236
 
 
 @app.get("/matches/{match_id}/evidence/{artifact_id}")
