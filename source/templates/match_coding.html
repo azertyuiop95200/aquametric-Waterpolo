@@ -49,6 +49,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <div class="row"><b>Chrono du tableau</b>
     Période <select id="per" aria-label="Période"><option>1</option><option>2</option><option>3</option><option>4</option><option value="5">Prol. 1</option><option value="6">Prol. 2</option><option value="9">TAB</option></select>
     Restant <input id="clock" aria-label="Temps restant dans la période (mm:ss)" value="{{ "%d:%02d"|format(period_s // 60, period_s % 60) }}" size="5">
+    <button id="clockRun" type="button" aria-pressed="false" title="Bord de bassin sans vidéo : démarrer / arrêter le chrono restant comme le chronométreur (arrêt à chaque coup de sifflet)">▶ Chrono</button>
     <button id="sync" title="Associe le chrono saisi à l'instant vidéo courant">Synchroniser ici</button>
     <span class="muted" id="syncinfo">non synchronisé : le chrono suit la vidéo une fois synchronisé</span>
    </div>
@@ -212,6 +213,21 @@ function boardAt(s){if(!BOARD.length||!isFinite(s))return null;let lo=0,hi=BOARD
  else if(p&&n&&s-p[0]<=8&&n[0]-s<=8&&p[1]===n[1]){const dt=n[0]-p[0],dc=p[2]-n[2];
   if(dc>=0&&dc<=1.5)r={per:p[1],clock:p[2]-Math.min(dc,s-p[0])};else if(Math.abs(dc-dt)<=1.5)r={per:p[1],clock:Math.max(0,p[2]-(s-p[0]))}}
  return r&&r.per>=1&&r.per<=5?r:null}
+// P2-1245 : codage au bord du bassin (pas de vidéo, ou lecteur bloqué) : sans ce chrono en direct, « Restant » restait figé et
+// toutes les actions prenaient le même instant. Il tourne seulement vidéo arrêtée (une vidéo en lecture garde la main) et
+// jamais pendant une saisie dans le champ ; arrêt à 0:00 ; rien n'est deviné : c'est l'utilisateur qui démarre et arrête.
+let runT=null,runLast=0;
+function stopClock(){if(runT){clearInterval(runT);runT=null}const b=$('#clockRun');b.textContent='▶ Chrono';b.setAttribute('aria-pressed','false')}
+function tickClock(){const now=Date.now(),d=Math.floor((now-runLast)/1000);if(d<1)return;runLast+=d*1000;
+ if(!v.paused||$('#clock').matches(':focus'))return;
+ const c=parse($('#clock').value);if(!isFinite(c)){stopClock();msg('Chrono arrêté : « Restant » illisible (format m:ss).');return}
+ const n=Math.max(0,c-d);$('#clock').value=fmt(n);if(n<=0){stopClock();msg('Chrono à 0:00 : fin de la période '+perLab(+$('#per').value)+'. Choisir la période suivante et remettre le chrono avant de relancer.')}}
+$('#clockRun').onclick=()=>{if(runT){stopClock();msg('Chrono arrêté à '+$('#clock').value+'.');return}
+ if(+$('#per').value===9){msg('Tirs au but : pas de chrono.');return}
+ if(!v.paused){msg('Vidéo en lecture : le chrono suit la vidéo (lecture du tableau ou synchronisation). Mettre la vidéo en pause pour le chrono en direct.');return}
+ const c=parse($('#clock').value);if(!isFinite(c)||c<=0){msg('Saisir d\'abord le chrono restant (m:ss) dans « Restant ».');return}
+ runLast=Date.now();runT=setInterval(tickClock,200);const b=$('#clockRun');b.textContent='⏸ Arrêter';b.setAttribute('aria-pressed','true');msg('Chrono en marche : l\'arrêter à chaque coup de sifflet, le relancer à la reprise.')};
+$('#per').addEventListener('change',()=>{if(runT){stopClock();msg('Période changée : chrono arrêté.')}});
 v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':focus')||$('#per').value==='9')?null:boardAt(v.currentTime);
  if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
  if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';
@@ -259,7 +275,10 @@ function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
  if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
  if(type==='tir'&&issue==='but'&&e.situation!=='penalty'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
- st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();msg('Ajouté : '+type+' '+issue)}
+ // P2-1245 : sans instant vidéo, le même chrono que l'action précédente (même période) est presque toujours un chrono non avancé.
+ const pv=st.ev[st.ev.length-1],same=!so&&!e.video_s&&!runT&&pv&&!pv.video_s&&+pv.periode===e.periode&&pv.chrono===e.chrono;
+ st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();
+ msg('Ajouté : '+type+' '+issue+(same?' — ⚠ même chrono que l\'action précédente ('+perLab(e.periode)+' '+e.chrono+') : sans vidéo, saisir le chrono restant dans « Restant » ou lancer « ▶ Chrono » (corriger l\'instant en cliquant le chrono dans le journal).':''))}
 // P2-251 : journal en français (codes internes gardés dans les données et l'export CSV) ; nom importé à côté du bonnet.
 const TYPE_FR={tir:'Tir',possession:'Possession',passe:'Passe',duel:'Duel',relance:'Relance gardienne',faute:'Faute ordinaire',exclusion:'Exclusion (fautive)',penalty_concede:'Penalty concédé',perte:'Perte de balle',interception:'Interception',contre:'Contre (défense)',sprint:'Sprint gagné',temps_mort:'Temps mort',entree:'Entrée',sortie:'Sortie'};
 const ISSUE_FR={but:'but',arret:'arrêt',hors_cadre:'hors cadre',contre:'contré',poteau:'poteau',tir_rate:'tir sans but',perte:'perte',exclusion_obtenue:'exclusion obtenue',penalty_obtenu:'penalty obtenu',fin_30s:'temps écoulé',fin_periode:'fin de période',reussie:'réussie',ratee:'ratée',gagne:'gagné',perdu:'perdu'};
