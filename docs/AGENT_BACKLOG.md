@@ -72,7 +72,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1242 SONDE PARCOURS LIEN YOUTUBE SUR TÉLÉPHONE (Chromium iPhone 13)** EN COURS 2026-12-23 17:45 UTC (passage 486)
+- [x] **P1-1242 CODAGE : « VOIR LE RAPPORT » TOUCHÉ JUSTE APRÈS UNE ACTION → RAPPORT SANS CETTE ACTION** (passage 486)
+  Sonde Chromium iPhone 13 du parcours lien YouTube (téléphone : lien + 2e partie → page résultat → « Coder le match », lecteur YouTube bloqué :
+  repli honnête « codage au chrono du tableau ») : 4 actions codées puis « Voir le rapport » aussitôt → rapport « 0 événement codé ». Cause :
+  enregistrement différé de 1,5 s ; au départ de la page, seul l'envoi keepalive de `beforeunload` partait, en course avec le chargement du
+  rapport (et alerte « Quitter le site ? »). `templates/match_coding.html` : lien interne quitté avec des modifications en attente → enregistrer
+  d'abord puis ouvrir la page (échec : rester, message dans `#saveinfo`) ; envois mis à la file (`push` attend l'envoi déjà parti au lieu de
+  renvoyer l'ancienne révision → 409) ; action codée PENDANT un envoi : page gardée « non enregistrée » (`gen`). Profite aussi à l'import
+  « Ajouter » (`await push()` existant). `tests/test_coding_report_link_saves_first_p1_1242.py` (3 tests dont 2 Chromium ; 2 échouent sans le correctif).
+  Vérifié sans défaut dans la même sonde : page résultat d'un lien YouTube en 2 parties sur téléphone (390 px, aucun débordement, aucune erreur
+  console, « Lien enregistré … aucun pixel reçu » honnête, partie 2 « début non calé » expliquée).
 - [x] **P2-1241 IMPORT DE STATS D'UN MATCH EXISTANT REFUSÉ PAR LE SERVEUR : « REVENIR AU FORMULAIRE » PERDAIT LES RÉGLAGES ET REFERMAIT LE VOLET** (passage 485)
   Suite du P2-1239 : `POST /matches/{id}/codage/import` refusé (sens de la colonne « Temps » à préciser, fichier illisible…) → page d'erreur → retour
   à la page résultat avec le volet « Importer un fichier de stats » REFERMÉ (page longue sur téléphone : il fallait le retrouver) et les réglages
