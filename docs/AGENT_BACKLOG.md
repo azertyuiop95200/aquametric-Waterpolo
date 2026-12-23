@@ -72,7 +72,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1226 PARTIE YOUTUBE CAPTURÉE MAIS ANALYSE VIDE / ÉCHOUÉE COMPTÉE « CAPTURÉE »** EN COURS 2026-12-23 05:45 UTC (passage 474)
+- [x] **P2-1226 MATCH EN PLUSIEURS LIENS YOUTUBE : PARTIE CAPTURÉE SANS AUCUNE ANALYSE COMPTÉE « CAPTURÉE » ; CAPTURE VIDE MASQUANT LA
+  CAPTURE ANALYSÉE** (passage 474) (1) Une partie dont la session de capture est TERMINÉE (marqueur `.v16-report-ready.json`, enrichissement
+  `complete`/`failed`) sans VisionAnalysis ni AutonomousAnalysis était comptée capturée (« Les N parties sont capturées », jamais reproposée) →
+  `next_capture_step` la renvoie avec `retry: True` ; boutons `#captureTabLink` / `#nextPartCapture` « Recapturer la partie N (capture précédente sans
+  mesure) » ; ligne de la partie « Capture terminée sans aucune mesure … non mesurée, pas zéro — la recapturer ». Session sans marqueur (en cours ou
+  inconnue) : inchangé (« analyse en cours ou sans mesure », comptée capturée). (2) La page prenait la capture la plus récente de la partie même vide,
+  alors que le rapport agrégé (`_youtube_parts_aggregate`) gardait la capture analysée précédente : la page garde désormais aussi la capture analysée
+  (+ mention « la capture la plus récente n'a produit aucune mesure » / « … en cours d'analyse »). `analysis_result_clean_v2._part_captures`,
+  `_capture_session_finished`, `services/youtube_parts.next_capture_step` / `capture_button`, `templates/analysis_result_clean_v2.html`.
+  `tests/test_youtube_empty_part_capture_p2_1226.py` (2 tests, échouent sans le correctif).
 
 - [x] **P2-1225 MATCH EN PLUSIEURS LIENS YOUTUBE : BOUTON PRINCIPAL « CAPTURER LA PARTIE 1 » APRÈS DES CAPTURES** (passage 473) Le bouton `#captureTabLink`
   (et « Reprendre sur ordinateur ») retombait sur « Capturer la partie 1 » dès que la partie suivante n'était pas calée OU que toutes les parties étaient

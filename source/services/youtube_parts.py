@@ -585,15 +585,21 @@ def next_capture_step(parts: list[dict]) -> dict | None:
     """Prochaine partie YouTube à capturer (enchaînement des captures, P2-23).
 
     ``parts`` : éléments de la page résultat (``number``, ``start_s`` — None si début non calé —, ``capture``).
-    Renvoie la première partie sans capture : ``{"number", "ready"}`` où ``ready`` indique si son début est
+    Renvoie la première partie sans capture (ou dont la capture terminée n'a produit aucune analyse, ``retry``, P2-1226) :
+    ``{"number", "ready"}`` (+ ``"retry": True`` dans ce dernier cas) où ``ready`` indique si son début est
     calé (sinon, il faut d'abord ouvrir les parties précédentes pour relever leur durée). None si toutes les
     parties sont capturées, ou si aucune ne l'est encore (rien à enchaîner : le lien par partie suffit).
     """
     if not parts or not any(p.get("capture") for p in parts):
         return None
     for p in parts:
-        if not p.get("capture"):
+        capture = p.get("capture")
+        if not capture:
             return {"number": int(p["number"]), "ready": p.get("start_s") is not None}
+        if capture.get("finished_empty"):
+            # P2-1226 : capture terminée sans AUCUNE analyse (rien mesuré) : la partie n'est pas « capturée » — la
+            # recapturer est l'étape suivante (avant : comptée capturée, « Les N parties sont capturées »).
+            return {"number": int(p["number"]), "ready": p.get("start_s") is not None, "retry": True}
     return None
 
 
@@ -615,6 +621,9 @@ def capture_button(match_id: int, parts: list[dict]) -> dict | None:
     if step is None:
         return {"href": f"{base}/result#youtubeParts", "part": None,
                 "label": f"Les {len(parts)} parties sont capturées · recapturer une partie (liste des parties)"}
+    if step["ready"] and step.get("retry"):
+        return {"href": f"{base}/browser-capture?partie={step['number']}", "part": step["number"],
+                "label": f"Recapturer la partie {step['number']} (capture précédente sans mesure)"}
     if step["ready"]:
         return {"href": f"{base}/browser-capture?partie={step['number']}", "part": step["number"],
                 "label": f"Capturer la partie {step['number']} (partage d’onglet, sur ordinateur)"}

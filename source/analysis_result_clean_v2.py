@@ -215,6 +215,21 @@ def _youtube_parts(db, match) -> list[dict]:
             for i, p in enumerate(parts)]
 
 
+def _capture_session_finished(session_id) -> bool:
+    """P2-1226 : session de capture TERMINÉE (marqueur de rapport, enrichissement fini ou échoué). Sans marqueur lisible :
+    False (en cours, ou inconnu — jamais présenté comme « terminée sans mesure »)."""
+    try:
+        from pathlib import Path
+        from analysis_product_routes import CAPTURE_SESSION_ROOT
+        from capture_turbo_routes_v16 import _read_report_marker
+        name = Path(str(session_id or "")).name
+        if not name or name in {".", ".."}:
+            return False
+        return _read_report_marker(CAPTURE_SESSION_ROOT / name).get("enrichment_status") in {"complete", "failed"}
+    except Exception:
+        return False
+
+
 def _part_captures(db, match) -> dict:
     """Dernière capture d'onglet de chaque partie YouTube (P2-18) : durée lue, candidats recalés (à vérifier)."""
     try:
@@ -233,9 +248,20 @@ def _part_captures(db, match) -> dict:
     except Exception:
         return {}
     out = {}
-    for row in rows:  # la plus récente de chaque partie gagne
+    for row in rows:  # la plus récente de chaque partie gagne…
         offset = capture_offset(parts, int(row.part or 0), row.offset_s)
         if offset is None:  # P1-125 : vidéo retirée de la liste, ou début de la partie pas encore calé
+            continue
+        if not (row.vision_id or row.autonomous_id):
+            finished = _capture_session_finished(row.session_id)
+            previous = out.get(int(row.part))
+            if previous and previous.get("analysed"):
+                # P2-1226 : … sauf une capture plus récente SANS analyse : la capture analysée précédente reste celle
+                # affichée (c'est aussi celle que le rapport agrégé utilise, ``_youtube_parts_aggregate``).
+                previous["latest_empty"] = "finished" if finished else "pending"
+                continue
+            out[int(row.part)] = {"offset_s": offset, "duration_s": None, "active_s": None, "candidate_count": 0,
+                                  "candidates": [], "analysed": False, "finished_empty": finished}
             continue
         vision = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
         candidates = []
