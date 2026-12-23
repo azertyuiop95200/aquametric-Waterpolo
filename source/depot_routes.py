@@ -80,7 +80,10 @@ def _fetch(url: str, positions: bool = False) -> tuple[str, str]:
         from tracking3d.pdf_texte import pdf_items, pdf_text
         if positions:
             return json.dumps(pdf_items(r.content), ensure_ascii=False), "positions"
-        return pdf_text(r.content)[0], "text"
+        txt = pdf_text(r.content)[0]
+        if "RAPPORT DE MATCH - WATER-POLO" in txt:      # feuille FFN en colonnes : lue par positions
+            return json.dumps(pdf_items(r.content), ensure_ascii=False), "extranat"
+        return txt, "text"
     body = r.text
     if r.status_code in (401, 403, 429) or re.search(r"V[ée]rification de votre navigateur|captcha|Just a moment", body[:5000], re.I):
         raise ValueError("Ce site refuse la lecture automatique. Ouvrez la page dans votre navigateur, puis Ctrl+P → "
@@ -139,6 +142,9 @@ async def depot_feuille_fichier(request: Request, nom: str, equipe_a: str = "", 
         if data[:5] == b"%PDF-":
             content, links = pdf_text(data)
             kind = "text"
+            if "RAPPORT DE MATCH - WATER-POLO" in content:
+                from tracking3d.pdf_texte import pdf_items
+                content, kind = json.dumps(pdf_items(data), ensure_ascii=False), "extranat"
             if len(content.strip()) < 20:
                 return JSONResponse({"ok": False, "erreur": "Ce PDF ne contient pas de texte lisible (feuille scannée ?) : "
                                      "déposez plutôt la page web enregistrée, un fichier Excel/CSV, ou collez le texte."})

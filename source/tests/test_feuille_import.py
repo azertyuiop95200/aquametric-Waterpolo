@@ -60,3 +60,22 @@ def test_texte_noms_courts_donnes():
     s2, _ = fi.parse(txt, "", {"A": "CNM", "B": "Granville"})
     s2 = fi.orient(s2, "CNM", "Granville")
     assert [e["equipe"] for e in s2["evenements"]] == ["B", "A"]
+
+
+def test_feuille_ffn_extranat():
+    it = [(0, 30.8, 577.4, "Équipe : LILLE UC"), (0, 65.2, 428.4, "DE RYCKER Emelise"), (0, 225.1, 428.4, "9"),
+          (0, 65.2, 441.4, "KISS Liza"), (0, 225.1, 441.4, "8"),
+          (0, 31.2, 298.4, "Équipe : GRANVILLE WATERPOLO"), (0, 65.2, 179.4, "LAPINA Veronika"), (0, 225.1, 179.4, "7"),
+          (0, 65.2, 192.4, "AIKEMA Emily"), (0, 225.1, 192.4, "6"),
+          (0, 424.7, 490.9, "TEMPS"), (0, 464.3, 490.9, "B"), (0, 478.1, 490.9, "N"), (0, 491.9, 490.9, "CODE"),
+          (0, 431.1, 478.9, "6'13"), (0, 464.8, 478.9, "9"), (0, 500.8, 478.9, "B"), (0, 529.2, 478.9, "1-0"),
+          (0, 431.1, 466.9, "3'37"), (0, 464.8, 466.9, "8"), (0, 500.8, 466.9, "E"), (0, 529.2, 466.9, "1-0"),
+          (0, 431.1, 454.9, "3'26"), (0, 478.8, 454.9, "7"), (0, 500.8, 454.9, "B"), (0, 529.2, 454.9, "1-1"),
+          (0, 431.1, 442.9, "6'34"), (0, 478.8, 442.9, "6"), (0, 500.8, 442.9, "P"), (0, 529.2, 442.9, "1-1"),
+          (0, 431.1, 430.9, "6'32"), (0, 464.8, 430.9, "9"), (0, 500.8, 430.9, "B"), (0, 529.2, 430.9, "2-1")]
+    s, _ = fi.from_extranat(it)
+    ev = s["evenements"]
+    assert [(e["periode"], e["equipe"], e["numero"], e["type"]) for e in ev] == [
+        (1, "A", 9, "but"), (1, "A", 8, "exclusion"), (1, "B", 7, "but"), (2, "B", 6, "faute penalty"), (2, "A", 9, "but penalty")]
+    assert ev[0]["nom"] == "DE RYCKER Emelise" and ev[2]["nom"] == "LAPINA Veronika"
+    assert s["effectifs"]["A"]["nom"] == "LILLE UC" and s["score_final"] == {"A": 2, "B": 1}

@@ -277,6 +277,8 @@ def parse(content: str, kind: str, names=None, fichier=""):
         return from_wps_summary(content, names, fichier)
     kind = (kind or "").lower()
     s = content.lstrip("\ufeff")
+    if kind == "extranat":
+        return from_extranat(json.loads(s), names)
     if kind == "json" or s.lstrip().startswith("{"):
         try:
             d = json.loads(s)
@@ -342,3 +344,66 @@ def summary(sheet) -> dict:
 def save_for_job(job_dir, sheet, periode: int):
     d = dict(sheet, _periode=int(periode))
     (Path(job_dir) / "feuille_match.json").write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+# ---------------------------------------------------------------- feuille FFN (extranat, PDF en colonnes)
+_CODES = {"B": "but", "E": "exclusion", "P": "faute penalty", "TM": "temps mort", "CJ": "carton jaune",
+          "EDA": "exclusion", "EDAP": "exclusion", "CR": "carton jaune"}
+
+
+def from_extranat(items, names=None):
+    """Feuille de match FFN (extranat feuille_match.php) lue par positions : (page, x, y, texte).
+    Colonnes TEMPS / B / N / CODE / SCORE (B = bonnets blancs, 1re équipe listée ; N = bonnets noirs).
+    Les actions se lisent colonne après colonne ; une période commence quand le chrono restant remonte."""
+    it = [(float(x), float(y), str(t).strip()) for _, x, y, t in items if str(t).strip()]
+    heads = sorted((x, y) for x, y, t in it if t == "TEMPS")
+    if not heads:
+        return None, ["feuille FFN : colonnes d'actions introuvables"]
+    y0 = heads[0][1]
+    cols = []
+    for hx, _ in heads:
+        bx = next((x for x, y, t in it if t == "B" and abs(y - y0) < 2 and hx < x < hx + 60), hx + 40)
+        nx = next((x for x, y, t in it if t == "N" and abs(y - y0) < 2 and bx < x < bx + 30), bx + 14)
+        cols.append((hx, bx, nx))
+    team_names = [re.sub(r"^\s*Équipe\s*:\s*", "", t).strip() for x, y, t in sorted(it, key=lambda i: -i[1])
+                  if t.startswith("Équipe")]
+    nm = {"A": team_names[0] if team_names else "Équipe A", "B": team_names[1] if len(team_names) > 1 else "Équipe B"}
+    # effectifs : lignes « IUF  NOM Prénom  année  n° » ; l'équipe B commence sous son titre « Équipe : »
+    yB = next((y for x, y, t in it if t.startswith("Équipe") and nm["B"] in t), -1)
+    roster = {"A": {}, "B": {}}
+    for x, y, t in it:
+        if 60 < x < 120 and re.search(r"[A-Z]{2,}", t) and not re.search(r"ENTRA|NOMS|Équipe", t):
+            num = next((tt for xx, yy, tt in it if abs(yy - y) < 1 and 215 < xx < 232 and re.fullmatch(r"\d{1,2}", tt)), None)
+            if num:
+                roster["B" if y < yB else "A"][num] = " ".join(t.split())
+    evs, per, last = [], 1, None
+    for hx, bx, nx in cols:
+        rows = sorted({round(y, 1) for x, y, t in it if abs(x - hx - 6) < 12 and re.fullmatch(r"\d'\d\d", t) and y < y0 - 2},
+                      reverse=True)
+        for y in rows:
+            row = [(x, t) for x, yy, t in it if abs(yy - y) < 1.5 and hx - 5 < x < hx + 130]
+            clock = next(t for x, t in row if re.fullmatch(r"\d'\d\d", t))
+            code = next((t for x, t in row if t in _CODES and x > nx + 8), None)
+            who = next(((x, t) for x, t in row if (re.fullmatch(r"\d{1,2}", t) or t == "X") and bx - 4 < x < nx + 8), None)
+            if not code or not who:
+                continue
+            sec = int(clock[0]) * 60 + int(clock[2:4])
+            if last is not None and sec > last + 20:
+                per += 1
+            last = sec
+            team = "A" if abs(who[0] - bx) < abs(who[0] - nx) else "B"
+            num = None if who[1] == "X" else int(who[1])
+            e = _ev(min(per, 4), sec, False, team, num, roster[team].get(str(num), ""), _CODES[code])
+            score = next((t for x, t in row if re.fullmatch(r"\d{1,2}-\d{1,2}", t)), "")
+            if score:
+                e["score"] = score
+            evs.append(e)
+    for i, e in enumerate(evs):                      # but marqué juste après une faute de penalty = but penalty
+        if e["type"] == "but" and any(p["type"] == "faute penalty" and p["equipe"] != e["equipe"] and p["periode"] == e["periode"]
+                                      and 0 <= e["temps_jeu_s"] - p["temps_jeu_s"] <= 8 for p in evs[max(0, i - 3):i]):
+            e["type"] = "but penalty"
+    sheet = _sheet(evs, nm, "feuille de match FFN (extranat)")
+    for T in ("A", "B"):
+        sheet["effectifs"][T]["joueuses"].update(roster[T])
+    sheet["bonnets"] = {"A": "blancs", "B": "noirs"}
+    return sheet, []
