@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1242 SONDE PARCOURS LIEN YOUTUBE SUR TÉLÉPHONE (Chromium iPhone 13)** EN COURS 2026-12-23 17:45 UTC (passage 486)
 - [x] **P2-1241 IMPORT DE STATS D'UN MATCH EXISTANT REFUSÉ PAR LE SERVEUR : « REVENIR AU FORMULAIRE » PERDAIT LES RÉGLAGES ET REFERMAIT LE VOLET** (passage 485)
   Suite du P2-1239 : `POST /matches/{id}/codage/import` refusé (sens de la colonne « Temps » à préciser, fichier illisible…) → page d'erreur → retour
   à la page résultat avec le volet « Importer un fichier de stats » REFERMÉ (page longue sur téléphone : il fallait le retrouver) et les réglages
