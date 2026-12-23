@@ -88,7 +88,7 @@ def test_result_page_links_full_statistics_import_and_relaunch(monkeypatch):
     r = client.post(
         "/matches",
         data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-        files={"video_file": ("match.mp4", b"fake", "video/mp4")},
+        files={"video_file": ("match.mp4", tiny_mp4(32), "video/mp4")},
         follow_redirects=False,
     )
     match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
@@ -294,7 +294,7 @@ def test_youtube_link_match_can_attach_its_video_file_and_analyse(monkeypatch):
     # Sans fichier, le codage se fait sur le lecteur YouTube du lien.
     assert 'id="youtubeCodingHint"' in page
     assert 'data-youtube-id="dQw4w9WgXcQ"' in client.get(f"/matches/{match_id}/codage").text
-    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("match.mp4", b"fake", "video/mp4")},
+    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("match.mp4", tiny_mp4(32), "video/mp4")},
                     follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == f"/matches/{match_id}/analysis/result"
     with SessionLocal() as db:
@@ -829,7 +829,7 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
     match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
     early = client.post(f"/matches/{match_id}/video/append", files={"video_file": ("Q3.mp4", b"q3", "video/mp4")})
     assert early.status_code == 409  # pas encore de vidéo importée
-    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("Q1-Q2.mp4", b"q12", "video/mp4")},
+    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("Q1-Q2.mp4", tiny_mp4(33), "video/mp4")},
                     follow_redirects=False)
     assert r.status_code == 303
     from match_stats_models import MatchTracking
@@ -851,7 +851,7 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
         assert match.video_path != first and not (UPLOAD_DIR / first).exists()
         # ordre des noms, après la vidéo existante (contenu relevé à l'assemblage : de vraies vidéos sont ensuite
         # réécrites par l'analyse, P2-1253)
-        assert assembled == [b"q12" + tiny_mp4(3) + tiny_mp4(4)] and (UPLOAD_DIR / match.video_path).is_file()
+        assert assembled == [tiny_mp4(33) + tiny_mp4(3) + tiny_mp4(4)] and (UPLOAD_DIR / match.video_path).is_file()
         manifest = video_parts.read_manifest(UPLOAD_DIR / match.video_path)
         assert [(p["name"], p["offset"]) for p in manifest["parts"]] == [(first, 0.0), ("Q3.mp4", 100.0), ("Q4.mp4", 200.0)]
         assert calls[-1] == match.video_path and match.status == "analysis_ready"
@@ -952,12 +952,14 @@ def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monke
     monkeypatch.setattr(video_parts, "insert_parts", fake_insert)
     import services.video_convert as video_convert  # partie = vraie petite vidéo (P2-1253), insérée telle quelle
     monkeypatch.setattr(video_convert, "needs_conversion", lambda part: False)
+    import match_stats_routes  # P2-1254 : vraie petite vidéo jointe (0,6 s) = « Q2–Q4 » de 200 s du manifeste simulé
+    monkeypatch.setattr(match_stats_routes, "_video_duration", lambda match, db=None: 200.0)
     client = _client()
     r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
                                                   "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                                                   "input_device": "phone"}, follow_redirects=False)
     match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
-    assert client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("Q2-Q4.mp4", b"q24", "video/mp4")},
+    assert client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("Q2-Q4.mp4", tiny_mp4(34), "video/mp4")},
                        follow_redirects=False).status_code == 303
     csv_text = "periode,chrono,equipe,joueur,type,issue,video_s\n2,07:00,A,4,tir,but,95\n2,06:00,B,7,tir,but,\n"
     client.post(f"/matches/{match_id}/codage/import", files={"files": ("q2.csv", csv_text.encode(), "text/csv")},
@@ -981,7 +983,7 @@ def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monke
     assert seen["position"] == 0
     with SessionLocal() as db:
         match = db.get(Match, match_id)
-        assert (UPLOAD_DIR / match.video_path).read_bytes() == tiny_mp4(1) + b"q24"
+        assert (UPLOAD_DIR / match.video_path).read_bytes() == tiny_mp4(1) + tiny_mp4(34)
         coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == match_id))
         import csv as _csv
         import io as _io

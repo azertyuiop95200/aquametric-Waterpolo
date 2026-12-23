@@ -23,7 +23,7 @@ def _match_with_video(monkeypatch):
                                                   "input_device": "phone"}, follow_redirects=False)
     match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
     r = client.post(f"/matches/{match_id}/video/attach",
-                    files={"video_file": ("Q1.mp4", b"\x00\x00\x00\x18ftypmp42-un-" + uuid.uuid4().bytes, "video/mp4")},
+                    files={"video_file": ("Q1.mp4", tiny_mp4(31), "video/mp4")},
                     follow_redirects=False)
     assert r.status_code == 303, r.text
     with SessionLocal() as db:  # analyse de la vidéo jointe terminée

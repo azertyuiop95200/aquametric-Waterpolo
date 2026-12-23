@@ -208,6 +208,11 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
     return "", parts
 
 
+def _natural(filename) -> tuple:
+    from services.natural_order import natural_key
+    return natural_key(filename or "")
+
+
 def _discard_stored(video_path: str, part_names: list) -> None:
     for name in [video_path, *part_names]:
         if name:
@@ -287,8 +292,8 @@ def append_match_video(
         raise HTTPException(status_code=400, detail=duplicate_message(found))
     # P2-1253 : une partie ajoutée illisible (export incomplet, faux .mp4) n'était découverte qu'à l'assemblage en
     # arrière-plan (« Ajout impossible », sans dire quel fichier) : refus immédiat, fichier(s) nommé(s), rien assemblé.
-    from services.video_readable import video_decodes
-    unreadable = [orig for name, orig in stored if not video_decodes(UPLOAD_DIR / name)]
+    from services.video_readable import refused_at_import
+    unreadable = [orig for name, orig in stored if refused_at_import(UPLOAD_DIR / name)]
     if unreadable:
         _undo_stored(uploads, [name for name, _ in stored])
         listed = ", ".join(f"« {name} »" for name in unreadable)
@@ -496,7 +501,7 @@ def replace_unreadable_match_video(
     match (codage, fichiers de stats et réglages perdus). Une vidéo lisible n'est jamais remplacée ici (ses instants
     codés, son suivi et ses candidats s'y rapportent)."""
     from analysis_product_routes import _owned_match
-    from services.video_readable import video_decodes
+    from services.video_readable import refused_at_import, video_decodes
     from video_action_routes import workflow_active, workflow_start_guard
     user, match = _owned_match(match_id, request, db)
     current = UPLOAD_DIR / Path(match.video_path or "").name if match.video_path else None
@@ -516,7 +521,7 @@ def replace_unreadable_match_video(
     # P2-1251 : un remplaçant lui aussi illisible était accepté, l'analyse échouait de nouveau et la page redisait
     # « illisible : remplace-le » sans dire que c'était le NOUVEAU fichier : refus immédiat, fichier(s) nommé(s).
     stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
-    unreadable = [name for name_stored, name in stored if not video_decodes(UPLOAD_DIR / Path(name_stored).name)]
+    unreadable = [name for name_stored, name in stored if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
     if unreadable:
         _discard_stored(video_path, [s for s, _ in parts])
         listed = ", ".join(f"« {name} »" for name in unreadable)
@@ -577,6 +582,19 @@ def attach_match_video(
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)
+    # P2-1254 : un fichier illisible (export incomplet, faux .mp4) était rattaché, l'analyse échouait en arrière-plan et
+    # il fallait ensuite le « remplacer » : refus immédiat, fichier(s) nommé(s), le match garde son lien et son codage.
+    from services.video_readable import refused_at_import
+    stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
+    unreadable = [name for name_stored, name in stored if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+    if unreadable:
+        _undo_stored(sorted(uploads, key=lambda f: _natural(f.filename)) if parts else uploads,
+                     [s for s, _ in stored])
+        listed = ", ".join(f"« {name} »" for name in unreadable)
+        raise HTTPException(status_code=400, detail=(
+            f"Fichier vidéo illisible ({listed} : aucune image décodable). Rien n’a été importé ; le match garde son "
+            "lien et son codage. Réexporte la vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis "
+            "importe-la de nouveau."))
     from video_action_routes import workflow_start_guard
     try:  # P1-351 : double envoi du formulaire = une seule vidéo rattachée, une seule analyse
         with workflow_start_guard(db, match.id):

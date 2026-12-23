@@ -12,6 +12,7 @@ import pytest
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
 from services.coding_timebase import event_keys, notice_text, strip_flagged
+from tests.tiny_video import tiny_mp4
 
 CSV = ("periode,chrono,equipe,joueur,type,issue,video_s\n"
        "1,7:30,A,4,tir,but,40\n1,6:55,B,5,tir,arret,80.5\n1,6:00,A,7,perte,,\n")
@@ -63,7 +64,7 @@ def test_instants_coded_on_youtube_are_flagged_after_attaching_a_file(monkeypatc
     assert _import(client, match_id, CSV)["evenements"] == 3
     # Avant l'import du fichier : instants du lien YouTube, rien à signaler.
     assert 'id="youtubeTimebaseNotice"' not in client.get(f"/matches/{match_id}/analysis/result").text
-    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", b"fake", "video/mp4")},
+    r = client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", tiny_mp4(36), "video/mp4")},
                     follow_redirects=False)
     assert r.status_code == 303
     result = client.get(f"/matches/{match_id}/analysis/result").text
@@ -90,7 +91,7 @@ def test_no_notice_without_prior_coding_or_for_a_plain_upload(monkeypatch):
     _no_analysis(monkeypatch)
     client = _client()
     match_id = _youtube_match(client)
-    client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", b"fake", "video/mp4")})
+    client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", tiny_mp4(36), "video/mp4")})
     _import(client, match_id, CSV)  # codé APRÈS l'import : instants du fichier importé
     assert 'id="youtubeTimebaseNotice"' not in client.get(f"/matches/{match_id}/analysis/result").text
 
