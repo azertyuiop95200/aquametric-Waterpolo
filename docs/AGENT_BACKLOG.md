@@ -72,7 +72,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1232 LIENS « AJOUTER / GÉRER LA VIDÉO » / « AUCUNE VIDÉO POUR CE MATCH » : PAGE SANS FORMULAIRE D'IMPORT** EN COURS 2026-12-23 10:50 UTC (passage 479)
+- [x] **P2-1232 LIENS « AJOUTER / GÉRER LA VIDÉO » / « AUCUNE VIDÉO POUR CE MATCH » : PAGE SANS FORMULAIRE D'IMPORT** (passage 479)
+  L'espace d'analyse détaillé (`/match-analysis/{id}`, lien « Workspace détaillé » de la bibliothèque) envoyait « Ajouter / gérer la vidéo » vers
+  `/matches/{id}`, qui n'a AUCUN formulaire d'import (et redirige vers le rapport si le statut est dans `analysis_flow`) ; la page du match d'un match
+  sans vidéo disait « Aucune vidéo pour ce match » sans lien. Les deux mènent à `result#attachMatchVideo` (`#attachVideoDetails`, volet ouvert par
+  P2-1228, pour un match à lien). `templates/match_analysis_workspace.html`, `templates/match_detail.html`. `tests/test_manage_video_link_p2_1232.py`
+  (2 tests, échouent sans le correctif). Décision : les liens « Page du match » des pages annexes (vision, tactique, rapport, autonomie,
+  intelligence) qui tombent sur le rapport quand le statut est dans `analysis_flow` sont VOULUS (le rapport est la page du match du parcours produit).
+  Lacune restante (mineure) : page du match d'un lien NON YouTube (pas de lecteur) : seulement « Ouvrir la vidéo en ligne », pas de lien d'import.
 
 - [x] **P2-1231 LISTE DES MATCHS / TABLEAU DE BORD : MATCH YOUTUBE « LIEN ENREGISTRÉ » SANS INDICATION QU'AUCUNE VIDÉO N'EST ANALYSÉE** (passage 478)
   Statuts `source_link_saved` (match créé sur téléphone, ou fichier de stats + lien) et `url_reference_ready` (POST /matches avec lien : dossier de
@@ -1216,3 +1223,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; liens « Page du match » des pages annexes (vision, tactique…) redirigés
   vers le rapport par `premium-product.js` quand le statut est dans `analysis_flow` (url_reference_ready, analysis_ready…) — vérifier si voulu.
+
+### 2026-12-23 ~10:40–11:40 UTC (passage 479)
+- Audit : CI de main verte (875487e ; 6a38d03 vert sur sa branche). Aucun item marqué EN COURS ; P2-1232 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 478) : liens « Page du match » des pages annexes redirigés vers le rapport (`premium-product.js`) → voulu ; en
+  vérifiant, trouvé le lien « Ajouter / gérer la vidéo » mort.
+- **P2-1232** (« Ajouter / gérer la vidéo » et « Aucune vidéo pour ce match » → formulaire d'import de la page résultat).
+- Tests : 1 fichier ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 988 passés, 24 ignorés (rapidocr désélectionnés, 24 min).
+  CI GitHub VERTE sur `agent/p2-1232`, poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page du match d'un lien non YouTube : ajouter le lien d'import ;
+  formulaire « Ajouter un événement vérifié » de la page du match : après envoi, redirection `/matches/{id}` → rapport si statut `analysis_flow`
+  (l'événement est enregistré mais la page quittée) — vérifier si un retour sur la page du match (`?workspace=1`) serait plus logique.
