@@ -72,7 +72,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1241 IMPORT DE STATS D'UN MATCH EXISTANT REFUSÉ PAR LE SERVEUR : « REVENIR AU FORMULAIRE » PERD LES RÉGLAGES ET REFERME LE VOLET** EN COURS 2026-12-23 16:45 UTC (passage 485)
+- [x] **P2-1241 IMPORT DE STATS D'UN MATCH EXISTANT REFUSÉ PAR LE SERVEUR : « REVENIR AU FORMULAIRE » PERDAIT LES RÉGLAGES ET REFERMAIT LE VOLET** (passage 485)
+  Suite du P2-1239 : `POST /matches/{id}/codage/import` refusé (sens de la colonne « Temps » à préciser, fichier illisible…) → page d'erreur → retour
+  à la page résultat avec le volet « Importer un fichier de stats » REFERMÉ (page longue sur téléphone : il fallait le retrouver) et les réglages
+  (mode, notre équipe, équipe des fichiers, sens du temps) remis à zéro ; idem page de codage. Nouveau `static/form-draft.js` générique pour tout
+  formulaire `data-form-draft` (id obligatoire) : saisie gardée à l'envoi (jamais les fichiers ; tout autre envoi de la page efface le brouillon ;
+  envoi annulé par la confirmation « Remplacer » ignoré), rétablie UNE fois après la page d'erreur (même marque `aquametric.formErrorBack`), volets
+  `<details>` parents rouverts, formulaire centré, avis « Fichiers à choisir de nouveau… ». Branché sur `#statsImportForm`
+  (`analysis_result_clean_v2.html`) et `#codingImportForm` (`match_coding.html`). `tests/test_stats_import_draft_restored_p2_1241.py` (3 tests dont 2
+  Chromium iPhone 13 ; 1 échoue sans le correctif).
 - [x] **P2-1240 PAGE RÉSULTAT : « 1 LECTURE DU SCORE » ANNONCÉE SANS JAMAIS DIRE LAQUELLE** (passage 484) Sonde du P2-1239 (2 vidéos importées) :
   « 1 lecture du score (sur 4 lectures OCR du bandeau…) » mais aucun score affiché, car une lecture n'est montrée que retenue (relue ≥ 2 fois à ≥ 65 %)
   ou « moins sûre » (relue ≥ 2 fois sous 65 %) ; seule trace : le tableau replié des lectures. `services/analysis_diagnostics.py` → `unretained_score`
