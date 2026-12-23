@@ -72,7 +72,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1251 REMPLACEMENT D'UNE VIDÉO ILLISIBLE PAR UN FICHIER LUI AUSSI ILLISIBLE : ACCEPTÉ SANS AVIS** EN COURS 2026-12-23 21:45 UTC (passage 490)
+- [x] **P2-1251 REMPLACEMENT D'UNE VIDÉO ILLISIBLE PAR UN FICHIER LUI AUSSI ILLISIBLE : ACCEPTÉ SANS AVIS** (passage 490) `POST /matches/{id}/video/replace`
+  acceptait un remplaçant illisible : ancien fichier effacé, analyse relancée en échec, et la page redisait « illisible : remplace-le » sans dire
+  que c'était le NOUVEAU fichier. `premium_ingest_routes.py::replace_unreadable_match_video` : chaque fichier (ou partie) passé à `video_decodes`
+  avant tout remplacement → 400 « Le fichier choisi pour remplacer la vidéo est lui aussi illisible (« Q2.mp4 » …). Rien n’a été remplacé… »,
+  copies effacées, aucune analyse relancée (page d'erreur HTML vérifiée ; formulaire `data-form-draft`). `tests/test_replace_still_unreadable_p2_1251.py`
+  (2 tests, échouent sans le correctif). NON étendu à `/video/append` / `/video/attach` : les tests existants y envoient de faux octets (assemblage
+  simulé) — un ajout illisible y est déjà annoncé « Ajout impossible » (P2-1250) ou « illisible : remplace-le » (P1-359).
+- [x] **P3-1252 JOURNAL DE CODAGE : CHRONO « ⚠ MÊME CHRONO » ILLISIBLE EN THÈME SOMBRE** (passage 490) `#b45309` sur `#1b1e22` = contraste 2,9:1 →
+  `#fbbf24` en `prefers-color-scheme:dark` (`templates/match_coding.html`). `tests/test_coding_same_clock_dark_p3_1252.py` (contraste ≥ 4,5:1 dans les 2 thèmes).
 - [x] **P2-1250 AJOUT DE PARTIES À UNE VIDÉO IMPORTÉE : RIEN N'INDIQUAIT L'ASSEMBLAGE EN COURS NI SON ÉCHEC** (passage 489) Sonde Chromium iPhone 13
   (2 fichiers Q2+Q1 importés depuis le téléphone → page résultat, puis « Ajouter des parties » avant la partie 2) : après l'envoi, l'étape 1 disait
   seulement « Fichier vidéo importé. » avec le tableau des parties d'AVANT (ajout pris pour perdu) ; un ajout en échec (« Ajout impossible : … La vidéo
@@ -777,3 +785,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; remplacement de la vidéo (`/video/replace`) : même
   annonce d'état pendant le traitement ? (non vérifié) ; thème de la page de codage.
+
+### 2026-12-23 ~21:40–22:30 UTC (passage 490)
+- Audit : CI de main verte (7c71fff / 1f3ad39). Aucun item marqué EN COURS ; P2-1251 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 489) : remplacement de la vidéo (`/video/replace`). L'état pendant le traitement était déjà annoncé (« analyse de la vidéo
+  importée en cours », assemblage des parties via `parts_pending`) ; le défaut réel : remplaçant illisible accepté. **P2-1251** [x], **P3-1252** [x].
+- Tests : 2 fichiers ajoutés (3 tests), aucun test existant modifié. Suite complète locale : 7 027 passés, 24 ignorés
+  (rapidocr désélectionnés, 23 min). CI GitHub VERTE sur
+  `agent/p2-1251` puis sur `agent/p3-1252`, poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; contrôle de lisibilité à l'ajout de parties
+  (`/video/append`) en adaptant les faux fichiers des tests (vraie vidéo ffmpeg) ; CI ~12 min ce passage (pas 2–3 min).
