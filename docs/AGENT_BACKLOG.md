@@ -1140,3 +1140,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; rendu Chromium (mobile) de la liste des parties YouTube ; rapport
   portable d'un match multi-liens : n'indique pas quelles parties ont été capturées/analysées (seulement les liens) — à ajouter.
+
+### 2026-12-23 ~06:40–07:35 UTC (passage 475)
+- Audit : CI de main verte (55de9be). Aucun item marqué EN COURS ; P2-1227 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 474) : rapport portable d'un match multi-liens YouTube ; rendu mobile de la liste des parties.
+- **P2-1227** (rapport téléchargé / .zip : statut de capture de chaque partie + parties réellement couvertes par les moments automatiques).
+- Vérifié sans défaut : liste des parties `#youtubeParts` dans Chromium (iPhone 13) : aucun débordement horizontal (390 px). Rappel : la valeur
+  « téléphone » du formulaire est `input_device=phone` (`mobile` → 400 « Mode d’appareil invalide », voulu).
+- Tests : 1 fichier ajouté (1 test), aucun test existant modifié. Suite complète locale : aucun échec jusqu'à 87 % (lente, ~30 min avec le serveur
+  Chromium en parallèle). CI GitHub VERTE sur `agent/p2-1227` (~25 min), poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page résultat sur téléphone : liens « Capturer cette partie » mènent
+  au partage d'onglet (ordinateur seulement) — vérifier que la page de capture sur téléphone l'explique ; rapport portable : candidats par partie non listés.
