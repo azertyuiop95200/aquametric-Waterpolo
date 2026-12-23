@@ -261,7 +261,14 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
             for directory in directories:
                 shutil.rmtree(directory, ignore_errors=True)
             return back(f"Lecture impossible : {e}")
-    db.commit()
+    directories = [_dir(job) for job in jobs]
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        for directory in directories:
+            shutil.rmtree(directory, ignore_errors=True)
+        raise
     match = launch_match(db, user, jobs, a, b, request)
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
