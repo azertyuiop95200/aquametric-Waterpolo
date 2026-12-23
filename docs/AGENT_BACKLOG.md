@@ -681,3 +681,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; autres formulaires POST natifs à refus possible (codage :
   ajout/retrait de liens YouTube, réglages du match) à passer au même `data-form-draft` si la saisie y est perdue ; P1-644.
+
+### 2026-12-23 ~17:40–18:45 UTC (passage 486)
+- Audit : CI de main verte (4ae5355). Passage 485 encore en cours au départ (journal non écrit) : sonde d'un autre parcours (lien YouTube sur
+  téléphone), marquée P2-1242 EN COURS et poussée avant le code (le 485 a renuméroté son item vidéo en P2-1243).
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle : parcours lien YouTube de bout en bout dans Chromium (iPhone 13 : lien + 2e partie → page résultat → « Coder le match » → rapport ;
+  ordinateur : lien → page de capture par partage d'onglet), YouTube bloqué (réseau coupé).
+- **P1-1242** [x] (« Voir le rapport » enregistre d'abord les dernières actions codées ; envois mis à la file, plus de 409).
+  **P1-1244** [x] (codage sans chrono : actions toutes au même instant / buts des deux équipes au même instant signalés dans la cohérence).
+- Vérifié sans défaut : page résultat d'un lien YouTube en 2 parties sur téléphone et page de capture sur ordinateur (lecteur indisponible
+  annoncé, « Ouvrir le replay YouTube » proposé, analyse IA à 0 % tant qu'aucune image n'est décodée) ; aucun débordement, aucune erreur JS.
+- Lacunes vues, non traitées (P3) : sur la page de codage à 390 px, les libellés longs des listes de l'import (« Fichiers sans colonne équipe :
+  équipe non pr… ») sont coupés ; la page de codage garde un thème clair différent du reste du site.
+- Tests : 2 fichiers ajoutés (5 tests), aucun test existant modifié. Suite complète locale : 7 009 passés (P1-1242) puis 7 013 passés (P1-1244),
+  24 ignorés (rapidocr désélectionnés, 22 min). CI GitHub VERTE sur `agent/p1-1242` et `agent/p1-1244`, poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; codage sur téléphone sans vidéo : aide à la saisie du chrono
+  par action ; autres liens de sortie de pages avec enregistrement différé (grep `setTimeout(push` / `beforeunload`) ; P1-644.
