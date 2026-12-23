@@ -61,7 +61,7 @@ async def depot_video(request: Request, nom: str, dossier: str = "", db: Session
     return {"chemin": str(f), "nom": f.name, "octets": size}
 
 
-def _fetch(url: str) -> tuple[str, str]:
+def _fetch(url: str, positions: bool = False) -> tuple[str, str]:
     """Contenu d'un lien de feuille : Google Sheets (export CSV), CSV/JSON en ligne, page web. Pas de contournement :
     un site qui refuse la lecture automatique renvoie un message pour déposer le fichier à la place."""
     import httpx
@@ -77,7 +77,9 @@ def _fetch(url: str) -> tuple[str, str]:
     except httpx.HTTPError as e:
         raise ValueError(f"Lien injoignable : {e}") from None
     if r.content[:5] == b"%PDF-":                       # feuille en PDF (ex. extranat feuille_match.php)
-        from tracking3d.pdf_texte import pdf_text
+        from tracking3d.pdf_texte import pdf_items, pdf_text
+        if positions:
+            return json.dumps(pdf_items(r.content), ensure_ascii=False), "positions"
         return pdf_text(r.content)[0], "text"
     body = r.text
     if r.status_code in (401, 403, 429) or re.search(r"V[ée]rification de votre navigateur|captcha|Just a moment", body[:5000], re.I):
@@ -102,7 +104,7 @@ async def depot_feuille(request: Request, db: Session = Depends(get_db)):
     try:
         content, kind = (b.get("contenu") or ""), (b.get("type") or "")
         if b.get("lien") and not content:
-            content, k2 = _fetch(b["lien"])
+            content, k2 = _fetch(b["lien"], positions=b.get("brut") == 2)
             kind = kind or k2
         if not content.strip():
             raise ValueError("Rien à lire : déposez un fichier, collez le texte ou donnez un lien.")

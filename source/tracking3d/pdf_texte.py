@@ -250,7 +250,20 @@ def _lines(items) -> list[str]:
     return out
 
 
+def pdf_items(pdf: bytes) -> list[tuple[int, float, float, str]]:
+    """Morceaux de texte avec leur position (page, x, y) : pour lire les feuilles en colonnes."""
+    out = []
+    _pdf_walk(pdf, lambda k, items: out.extend((k, round(x, 1), round(y, 1), t) for x, y, t, _, _ in items if x is not None))
+    return out
+
+
 def pdf_text(pdf: bytes) -> tuple[str, list[str]]:
+    lines = []
+    links = _pdf_walk(pdf, lambda k, items: lines.extend(_lines(items) + [""]))
+    return "\n".join(lines), links
+
+
+def _pdf_walk(pdf: bytes, sink):
     """(texte ligne par ligne, liens trouvés dans le document)."""
     objs = _objects(pdf)
     links = [m.decode("latin-1") for m in re.findall(rb"/URI\s*\(((?:\\.|[^\\)])*)\)", pdf)]
@@ -271,7 +284,7 @@ def pdf_text(pdf: bytes) -> tuple[str, list[str]]:
             walk(n)
     order = order or sorted(pages)
     cache = {}
-    lines = []
+    lines = []                                            # pages déjà lues
     for p in order:
         d = objs[p][0]
         res = _dict_at(d, b"Resources", objs)
@@ -292,9 +305,9 @@ def pdf_text(pdf: bytes) -> tuple[str, list[str]]:
         refs = [int(x) for x in re.findall(rb"(\d+)\s+\d+\s+R", m.group(1))] if m else ([_ref(d, b"Contents")] if _ref(d, b"Contents") else [])
         for r in refs:
             cont += (objs.get(r, (b"", None))[1] or b"") + b"\n"
-        lines += _lines(_page_items(cont, fonts))
-        lines.append("")
-    return "\n".join(lines), list(dict.fromkeys(links))
+        sink(len(lines), _page_items(cont, fonts))
+        lines.append(p)
+    return list(dict.fromkeys(links))
 
 
 def xlsx_rows(data: bytes) -> list[list[str]]:
