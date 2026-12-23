@@ -5217,8 +5217,22 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
         own = [err for err in errors if err.startswith((label + ' ', label + ','))]
         for key, markers in checks:
             if any(m in err for err in own for m in markers) or (key == 'domicile' and label in box_venue):
-                out[key].append(str(name or 'fichier'))
+                out[key].extend(_sheet_labels(label, own, markers) if key == 'equipe' else [str(name or 'fichier')])
     return out
+
+
+def _sheet_labels(label, own, markers):
+    """P2-1221 : classeur Excel à plusieurs onglets sans colonne équipe (« Feuil1 » = notre équipe, « Feuil2 » =
+    l'adversaire) : la question d'équipe est posée ONGLET par onglet (« classeur.xlsx › Feuil1 »), comme fichier par
+    fichier (P2-1220) ; l'import lit déjà ces déclarations (`team_for`). Refus sans onglet nommé : le classeur entier."""
+    sheets = []
+    for err in own:
+        if not any(m in err for m in markers) or not err.startswith(label + ' › '):
+            continue
+        sheet = re.split(r' : | \(|, ', err[len(label) + 3:], maxsplit=1)[0].strip()
+        if sheet and f'{label} › {sheet}' not in sheets:
+            sheets.append(f'{label} › {sheet}')
+    return sheets if len(sheets) >= 2 else [label]
 
 
 # P2-732 : même joueuse dans deux feuilles de totaux avec des valeurs différentes (`box_score.parse_files`) : la ligne

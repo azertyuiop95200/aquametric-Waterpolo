@@ -1,6 +1,23 @@
 // P2-385 : à l'import de fichiers de stats, une case par fichier « A / B inversées » (fichier codé par le staff
 // adverse, où « A » désigne son équipe). Déclaration de l'utilisateur, jamais devinée : envoyée en `fichiers_inverses`.
 (function () {
+  function teamLabel(name) {
+    var tlabel = document.createElement('label');
+    tlabel.className = 'team-file';
+    tlabel.hidden = true;
+    tlabel.setAttribute('data-file', name);
+    tlabel.appendChild(document.createTextNode(' Équipe de « ' + name + ' » (sans colonne équipe) : '));
+    var tsel = document.createElement('select');
+    tsel.name = 'equipes_fichiers';
+    [['', 'non précisée'], ['A', 'notre équipe'], ['B', 'adversaire']].forEach(function (o) {
+      var opt = document.createElement('option');
+      opt.value = o[0] ? name + '=' + o[0] : '';
+      opt.textContent = o[1];
+      tsel.appendChild(opt);
+    });
+    tlabel.appendChild(tsel);
+    return tlabel;
+  }
   function render(input, archives) {
     var box = document.getElementById(input.getAttribute('data-swap-target'));
     if (!box) return;
@@ -45,21 +62,7 @@
       box.appendChild(plabel);
       // P2-1220 : équipe de CE fichier (sans colonne équipe) : montrée quand la pré-lecture la demande, pour importer
       // ensemble « feuille1.csv » (notre équipe) et « feuille2.csv » (adversaire). Jamais choisie à la place de l'utilisateur.
-      var tlabel = document.createElement('label');
-      tlabel.className = 'team-file';
-      tlabel.hidden = true;
-      tlabel.setAttribute('data-file', f.name);
-      tlabel.appendChild(document.createTextNode(' Équipe de « ' + f.name + ' » (sans colonne équipe) : '));
-      var tsel = document.createElement('select');
-      tsel.name = 'equipes_fichiers';
-      [['', 'non précisée'], ['A', 'notre équipe'], ['B', 'adversaire']].forEach(function (o) {
-        var opt = document.createElement('option');
-        opt.value = o[0] ? f.name + '=' + o[0] : '';
-        opt.textContent = o[1];
-        tsel.appendChild(opt);
-      });
-      tlabel.appendChild(tsel);
-      box.appendChild(tlabel);
+      box.appendChild(teamLabel(f.name));
     });
     if (files.length >= 2) {
       // P2-519 : feuilles par joueuse d'une période : une joueuse ABSENTE d'une feuille n'a pas joué cette période
@@ -157,9 +160,24 @@
         }
         // P2-1220 : plusieurs fichiers sans colonne équipe : un choix par fichier (en plus du choix commun).
         var teamNames = res.equipe_a_preciser || [];
+        // P2-1221 : classeur Excel à plusieurs onglets sans colonne équipe (« classeur.xlsx › Feuil1 ») : un choix par
+        // onglet, ajouté après le choix du classeur (les onglets ne sont connus que par la pré-lecture).
+        if (box && teamNames.length > 1) teamNames.forEach(function (n) {
+          var known = Array.prototype.some.call(box.querySelectorAll('label.team-file'), function (l) {
+            return l.getAttribute('data-file') === n;
+          });
+          if (known || n.indexOf(' › ') < 0) return;
+          var book = n.split(' › ')[0], after = null;
+          box.querySelectorAll('label.team-file').forEach(function (l) {
+            var f = l.getAttribute('data-file');
+            if (f === book || f.indexOf(book + ' › ') === 0) after = l;
+          });
+          var nl = teamLabel(n);
+          if (after) box.insertBefore(nl, after.nextSibling); else box.appendChild(nl);
+        });
         if (box) box.querySelectorAll('label.team-file').forEach(function (l) {
           var sel = l.querySelector('select');
-          if (teamNames.indexOf(l.getAttribute('data-file')) >= 0 && teamNames.length > 1) {
+          if (teamNames.indexOf(l.getAttribute('data-file')) >= 0 && (teamNames.length > 1 || !l.hidden)) {  // P2-1221 : reste montré quand l'autre est choisi
             l.hidden = false;
             var tdetails = box.closest('details');
             if (tdetails) tdetails.open = true;

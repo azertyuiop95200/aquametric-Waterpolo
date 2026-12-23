@@ -69,6 +69,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1221 CLASSEUR EXCEL À 2 ONGLETS SANS COLONNE ÉQUIPE (« FEUIL1 » NOUS, « FEUIL2 » EUX) : AUCUN CHOIX PAR ONGLET** (passage 470) La
+  pré-lecture ne nommait que « classeur.xlsx » (et le gardait même après déclaration) ; un seul choix commun mettait les deux onglets à la même
+  équipe. Maintenant `equipe_a_preciser` = « classeur.xlsx › Feuil1 », « classeur.xlsx › Feuil2 » (≥ 2 onglets refusés faute d'équipe ; sinon le
+  classeur entier, comme avant) ; onglet déclaré seul ou via « classeur.xlsx=A » retiré (`team_for`) ; la liste des fichiers ajoute un choix par onglet
+  après le classeur (`teamLabel`), et un choix montré reste montré quand l'autre est choisi (valait aussi pour P2-1220). Feuilles par joueuse ET journaux
+  d'actions, .xlsx et .ods. L'import lisait déjà ces déclarations. `analytics/app_bridge._sheet_labels`, `match_stats_routes.stats_import_preview`,
+  `static/stats-swap-files.js`. `tests/test_per_sheet_team_p2_1221.py` (4 tests dont Chromium).
+- [x] **P3-1222 IMPORT RAPIDE DU CODAGE (`#imp`) SANS PÉRIODES / ÉQUIPES PAR FICHIER — vérifié, rien à faire** (passage 470) `#imp` passe les fichiers
+  au formulaire complet (`handOff`, P3-520 : options par fichier, pré-lecture) ; l'envoi direct n'est qu'un secours pour navigateur sans `DataTransfer`.
 - [x] **P2-1220 DEUX FEUILLES SANS COLONNE ÉQUIPE (« FEUILLE1.CSV », « FEUILLE2.CSV », UNE PAR ÉQUIPE) : IMPORT IMPOSSIBLE** (passage 469) Le
   choix « Fichiers sans colonne équipe » valait pour tous les fichiers (les deux feuilles à la même équipe, ou refus). Liste des fichiers : « Équipe de
   « feuille1.csv » (sans colonne équipe) : non précisée / notre équipe / adversaire », montrée quand la pré-lecture la demande pour ≥ 2 fichiers ;
@@ -1016,3 +1025,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; classeur Excel à 2 onglets « Feuil1 » / « Feuil2 » (une équipe chacun,
   sans colonne équipe) : la pré-lecture ne nomme que le classeur, pas de choix par onglet (`team_for` accepte déjà « Feuil1 ») ; import rapide du codage
   (`#imp`, `match_coding.html`) : n'envoie ni périodes ni équipes par fichier.
+
+### 2026-12-23 ~01:40–02:30 UTC (passage 470)
+- Audit : CI de main verte (32a5edd). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 469) : classeur Excel / LibreOffice à 2 onglets sans colonne équipe (feuilles par joueuse et journal d'actions) ; import
+  rapide du codage.
+- **P2-1221** (choix d'équipe onglet par onglet, vérifié dans Chromium), **P3-1222** (vérifié : `#imp` passe déjà au formulaire complet).
+  Vérifié sans défaut : onglets nommés comme les équipes (« Caen », « Sète ») acceptés sans question.
+- Tests : 1 fichier ajouté (4 tests), aucun test existant modifié. Suite complète locale : 6 957 passés, 24 ignorés (rapidocr désélectionnés).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; classeur à onglets d'équipe ET de période (« Nous Q1 »…) sans
+  colonne équipe : questions combinées ? ; relire le parcours YouTube multi-liens dans Chromium (bandeaux, progression).
+

@@ -3087,11 +3087,12 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
             from analytics.app_bridge import box_sheets_needing_period
             periods = await run_in_threadpool(box_sheets_needing_period, sources, aliases, declared)
     try:  # P2-1220 : fichier dont l'équipe est déjà choisie dans sa liste : plus de question
-        from analytics.app_bridge import parse_declared_teams
-        said_teams = parse_declared_teams(equipes_fichiers)
+        from analytics.app_bridge import FileTeams, parse_declared_teams, team_for
+        said_teams = FileTeams(parse_declared_teams(equipes_fichiers))
     except ValueError:
-        said_teams = {}
-    found["equipe"] = [n for n in found["equipe"] if n not in said_teams]
+        said_teams = FileTeams({})
+    # P2-1221 : onglet « classeur.xlsx › Feuil1 » déclaré seul ou via son classeur : plus de question
+    found["equipe"] = [n for n in found["equipe"] if team_for(said_teams, n) is None]
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
                          "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods,
                          **({"fichiers_archives": archives} if archives else {})})
