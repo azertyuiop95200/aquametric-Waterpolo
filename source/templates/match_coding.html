@@ -20,6 +20,7 @@ kbd{font-size:11px;border:1px solid var(--g);border-radius:3px;padding:0 4px;col
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid var(--g);padding:4px 5px;text-align:left}
 .log{max-height:36vh;overflow:auto}@media(max-width:420px){.log td,.log th{padding:4px 2px}}.muted{color:var(--t2);font-size:12.5px}
 #ytWrap iframe{width:100%;aspect-ratio:16/9;height:auto;border:0}svg text{fill:var(--t2);font-size:10px}#pool{cursor:crosshair;max-width:340px}
+#codingImportForm select{flex:1 1 230px} /* P3-1246 : libellés lisibles à 390 px */
 .msg{padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--acc) 12%,transparent);margin:6px 0;min-height:20px}
 </style></head><body>
 <div class="wrap">
@@ -42,7 +43,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    <div class="row">
     <button data-seek="-5">−5 s <kbd>←</kbd></button><button data-seek="5">+5 s <kbd>→</kbd></button>
     <button id="slow">Vitesse ×1</button>
-    <span class="muted">Espace = lecture/pause</span>
+    <span class="muted">Espace = lecture/pause (sans vidéo : chrono en direct)</span>
    </div>
   </div>
   <div class="card" style="margin-top:14px">
@@ -99,9 +100,9 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
     <input type="file" name="files" aria-label="Fichier(s) de statistiques à importer" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel,.zip" multiple required data-swap-target="codingSwapFiles">
     <div id="codingSwapFiles" class="swap-files" hidden></div>
     <select name="mode" aria-label="Remplacer ou compléter le codage existant"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
-    <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
-    <select name="equipe_fichiers" id="fileTeam" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : équipe non précisée</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
-    <select name="colonne_temps" id="timeColumn" aria-label="Sens de la colonne Temps des fichiers"><option value="">Colonne « Temps » / « Time » (ou « Min » + « Sec ») : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé dans la période</option><option value="video_s">C’est le temps de la vidéo</option></select>
+    <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Notre équipe (Home/Away, bonnet) : ?</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
+    <select name="equipe_fichiers" id="fileTeam" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : ?</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
+    <select name="colonne_temps" id="timeColumn" aria-label="Sens de la colonne Temps des fichiers"><option value="">Colonne « Temps » : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé dans la période</option><option value="video_s">C’est le temps de la vidéo</option></select>
     <button type="submit">Importer et voir le rapport</button>
    </form>
   </div>
@@ -386,7 +387,7 @@ document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
  if(e.key==='Escape'&&st.pendingPass){st.pendingPass=null;msg('Passe annulée.');return}
  if(e.key==='Escape'&&st.repos){st.repos=null;msg('Correction de la position annulée.');return}
  if(e.ctrlKey&&e.key==='z'){$('#undo').click();e.preventDefault();return}
- if(e.key===' '){v.paused?v.play():v.pause();e.preventDefault();return}
+ if(e.key===' '){if(useYT?ytFailed:!vid.currentSrc)$('#clockRun').click();else v.paused?v.play():v.pause();e.preventDefault();return} // P2-1247 : sans vidéo lisible, Espace = chrono en direct
  if(e.key==='ArrowLeft'){v.seekBy(-5);return}if(e.key==='ArrowRight'){v.seekBy(5);return}
  if(e.key.toLowerCase()==='q')return setTeam('A');if(e.key.toLowerCase()==='w')return setTeam('B');
  const b=document.querySelector(`#evs button[data-key="${e.key.toUpperCase()}"]`);if(b)b.click()});
