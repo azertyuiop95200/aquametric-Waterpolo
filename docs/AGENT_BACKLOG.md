@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1225 EN COURS 2026-12-23 04:45 UTC (passage 473)** Relecture de l'enchaînement des parties YouTube après une capture (bandeau `#nextPartCapture`, progression) dans Chromium.
+
 - [x] **P2-1224 MATCH EN PLUSIEURS LIENS YOUTUBE : BOUTONS « ANALYSER LE LIEN » / « REPRENDRE SUR ORDINATEUR » = CAPTURE CLASSIQUE DU LIEN PRINCIPAL
   PRÉSENTÉE COMME TOUT LE MATCH ; REFUS DE PARTIE ILLISIBLES** (passage 472) La capture sans `?partie=` (lien principal seul, rattachée à aucune partie)
   remplaçait, plus récente, l'agrégat des parties sans réserve. (1) `#captureTabLink` → « Capturer la partie N » (`?partie=` = prochaine partie calée,
