@@ -64,6 +64,7 @@
     </form>
     <p class="evidence-note">Plusieurs fichiers possibles (un par période) : assemblés dans l’ordre des noms.{% if match.video_url %} AquaMetric ne télécharge pas les vidéos YouTube : sans partage d’onglet, le fichier donne l’analyse complète.{% endif %}</p>
     {% if match.video_url %}</details>{% endif %}
+    {% if match.video_url %}<script>/* P2-1228 : lien « Importer le fichier vidéo du match » depuis la page de capture (téléphone) → ouvrir l’import */(function(){if(location.hash==='#attachVideoDetails'){const d=document.getElementById('attachVideoDetails');if(d){d.open=true;d.scrollIntoView({block:'start'})}}})();</script>{% endif %}
     {% endif %}
     {% if video_unreadable and not capture_progress.active %}
     <div class="evidence-note" id="unreadableVideoReplace"><b>Le fichier vidéo importé est illisible</b> (aucune image décodable) : relancer l’analyse ou y ajouter des parties ne servirait à rien. Importe une version lisible (MP4 H.264) du même match : elle remplace le fichier illisible, le codage et les fichiers de stats du match sont gardés.</div>

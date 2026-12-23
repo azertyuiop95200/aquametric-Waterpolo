@@ -72,8 +72,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1228 PAGE DE CAPTURE YOUTUBE OUVERTE SUR TÉLÉPHONE : MESSAGE NON ACTIONNABLE** EN COURS 2026-12-23 07:45 UTC (passage 476)
-  « Utilise un navigateur desktop compatible ou l’import vidéo » sans lien : ni copie du lien pour l'ordinateur, ni accès à l'import du fichier du match.
+- [x] **P2-1228 PAGE DE CAPTURE YOUTUBE OUVERTE SUR TÉLÉPHONE : MESSAGE NON ACTIONNABLE** (passage 476) Sans partage d'onglet (téléphone,
+  tablette, navigateur ancien), la page disait seulement « Utilise un navigateur desktop compatible ou l’import vidéo », sans lien. Bloc
+  `#captureUnsupported` (caché sinon) : explication (partage d'onglet = navigateur d'ordinateur), bouton `#copyCaptureLink` « Copier le lien de cette
+  page (pour l’ordinateur) » (presse-papiers, sinon partage natif, sinon lien affiché à recopier ; `?partie=N` conservé), lien `#importMatchFileLink`
+  vers `result#attachVideoDetails`, qui ouvre désormais le volet d'import du fichier du match. Lien non YouTube : seul le lien d'import est montré.
+  `templates/browser_capture_v4.html`, `templates/analysis_result_clean_v2.html`. `tests/test_capture_page_phone_fallback_p2_1228.py` (2 tests dont
+  Chromium sans `getDisplayMedia`, échouent sans le correctif).
 
 - [x] **P2-1227 RAPPORT PORTABLE D'UN MATCH MULTI-LIENS YOUTUBE : PARTIES CAPTURÉES / ANALYSÉES NON INDIQUÉES** (passage 475) Le rapport
   téléchargé (`report.html`, et `01_report/report.html` du .zip) listait les liens des parties sans dire lesquelles avaient été capturées. Chaque partie a
