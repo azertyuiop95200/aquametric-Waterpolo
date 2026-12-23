@@ -72,7 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1253 AJOUT DE PARTIES (`/video/append`) : PARTIE ILLISIBLE ACCEPTÉE SANS CONTRÔLE IMMÉDIAT** EN COURS 2026-12-23T22:45Z (passage 491)
+- [x] **P2-1253 AJOUT DE PARTIES (`/video/append`) : PARTIE ILLISIBLE ACCEPTÉE SANS CONTRÔLE IMMÉDIAT** (passage 491) Une partie illisible (export incomplet, faux .mp4) n'était découverte qu'à l'assemblage en arrière-plan (« Ajout impossible », fichier non nommé). `premium_ingest_routes.py::append_match_video` : après le contrôle des doublons, chaque partie passe à `video_decodes` → 400 « Partie illisible (« Q3.mp4 » : aucune image décodable). Rien n’a été ajouté ; la vidéo déjà importée est conservée… », copies effacées (envoi par morceaux remis de côté), aucun job ni assemblage. Tests : `tests/test_append_unreadable_part_p2_1253.py` (2 tests, le 1er échoue sans le correctif) ; nouvel utilitaire `tests/tiny_video.py::tiny_mp4(shade)` (vraie petite vidéo mp4v, différente selon `shade`). Faux octets remplacés par `tiny_mp4` dans `test_agent_import_pipeline` (×2, `needs_conversion` neutralisé pour garder le chemin d'assemblage d'origine ; ordre vérifié sur le contenu relevé à l'assemblage, car l'analyse réécrit ensuite une vraie vidéo), `test_concurrent_analysis_start_p1_351`, `test_parts_append_state_p2_1250` : aucune assertion affaiblie. `/video/attach` (1re vidéo d'un match YouTube) NON couvert : flux P1-359 « illisible : remplace-le » existant ; nombreux tests à faux octets.
 - [x] **P2-1251 REMPLACEMENT D'UNE VIDÉO ILLISIBLE PAR UN FICHIER LUI AUSSI ILLISIBLE : ACCEPTÉ SANS AVIS** (passage 490) `POST /matches/{id}/video/replace`
   acceptait un remplaçant illisible : ancien fichier effacé, analyse relancée en échec, et la page redisait « illisible : remplace-le » sans dire
   que c'était le NOUVEAU fichier. `premium_ingest_routes.py::replace_unreadable_match_video` : chaque fichier (ou partie) passé à `video_decodes`
@@ -798,3 +798,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; contrôle de lisibilité à l'ajout de parties
   (`/video/append`) en adaptant les faux fichiers des tests (vraie vidéo ffmpeg) ; CI ~12 min ce passage (pas 2–3 min).
+
+### 2026-12-23 ~22:40–23:20 UTC (passage 491)
+- Audit : CI de main verte sur 2c07831 (en cours au départ). Aucun item marqué EN COURS ; P2-1253 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 490) : contrôle de lisibilité à l'ajout de parties. **P2-1253** [x].
+- Piège : de vraies vidéos mp4v passent par `_convert_parts` (réencodage H.264) puis sont réécrites par l'analyse : comparer les octets du fichier
+  final ne marche plus → relever le contenu dans le faux `concat_parts` / neutraliser `services.video_convert.needs_conversion`.
+- Tests : 1 fichier + 1 utilitaire ajoutés, 3 fichiers adaptés (faux octets → vraies vidéos, assertions équivalentes). Suite complète locale :
+  7 030 passés, 24 ignorés (rapidocr désélectionnés, 24 min). CI GitHub VERTE sur `agent/p2-1253` (~13 min), poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; `/video/attach` : refus immédiat d'un fichier
+  illisible (adapter les tests à faux octets avec `tests/tiny_video.py`) ; thème de la page de codage.
