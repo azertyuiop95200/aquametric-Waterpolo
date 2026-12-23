@@ -72,8 +72,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1224 PARCOURS YOUTUBE MULTI-LIENS + JOURNAUX D'ACTIONS EN ONGLETS « NOUS Q1 »… — EN COURS 2026-12-23 03:42 UTC (passage 472)**
-  Relecture : journal d'actions en onglets « Nous Q1 » … « Eux Q4 » (même lecture attendue que P2-1223) ; parcours YouTube multi-liens (bandeaux, progression).
+- [x] **P2-1224 MATCH EN PLUSIEURS LIENS YOUTUBE : BOUTONS « ANALYSER LE LIEN » / « REPRENDRE SUR ORDINATEUR » = CAPTURE CLASSIQUE DU LIEN PRINCIPAL
+  PRÉSENTÉE COMME TOUT LE MATCH ; REFUS DE PARTIE ILLISIBLES** (passage 472) La capture sans `?partie=` (lien principal seul, rattachée à aucune partie)
+  remplaçait, plus récente, l'agrégat des parties sans réserve. (1) `#captureTabLink` → « Capturer la partie N » (`?partie=` = prochaine partie calée,
+  sinon 1), « Reprendre sur ordinateur » idem ; un seul lien : inchangé. (2) Page de capture classique d'un match à ≥ 2 liens : bandeau
+  `#youtubeUnlinkedCapture` (lien principal seul, non recalé, lien « partie 1 »). (3) Rapport : 1re limite de la capture « Ce match a N liens YouTube, mais
+  cette capture n'est rattachée à aucune partie… » (`snapshot["youtube_unlinked_capture"]`, `analysis_product._note_unlinked_capture_of_multi_link_match`) ;
+  la priorité de la capture classique (P2-18 b2) N'EST PAS changée (une capture faite avant l'ajout des parties peut couvrir tout le match). (4)
+  `?partie=2` non calée (409) / `?partie=9` (404) : pour un navigateur (`Accept: text/html`), page HTML `#youtubePartRefused` + liens vers la liste des parties (statuts inchangés ; avant : JSON
+  brut / « Dossier de match indisponible ») ; autres clients : détail JSON inchangé (`test_unsaved_coding_notice_p2_525`, 1er essai CI rouge pour cette raison). `capture_turbo_routes_v16`, `templates/analysis_result_clean_v2.html`.
+  `tests/test_youtube_multi_link_capture_p2_1224.py` (3 tests). Vérifié sans défaut : journaux d'actions SANS colonne équipe en fichiers / onglets
+  « Nous Q1 » … « Eux Q4 » / « A Q1 » … : mêmes statistiques que le journal découpé par équipe, import sans question
+  (`tests/test_keyword_team_period_journals_p2_1224.py`, 7 tests, verrou).
 - [x] **P2-1223 ONGLETS / FICHIERS « NOUS Q1 » … « EUX Q4 » OU « A Q1 » … « B Q4 » (ÉQUIPE PAR MOT-CLÉ + PÉRIODE) : REFUSÉS** (passage 471)
   « Caen Q1 » … « Sète Q4 » acceptés (P0-953) ; « nous.csv » / « A.csv » seuls acceptés (P1-900) ; mais « Nous Q1 », « A Q1 » : « période(s) non lue(s) »
   + « colonne equipe absente ». `app_bridge.team_and_period_in_name` : AVEC une période dans le nom, reste du nom = « a » / « b » / « équipe a|b » ou un mot
@@ -1062,3 +1072,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; journaux d'actions en onglets « Nous Q1 »… (non testé, même lecture
   attendue) ; parcours YouTube multi-liens relu dans Chromium (bandeaux, progression).
+
+### 2026-12-23 ~03:40–04:40 UTC (passage 472)
+- Audit : CI de main en cours au départ (9be2fc4, précédente verte). Aucun item marqué EN COURS ; P2-1224 marqué et poussé avant le code (règle du 471).
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 471) : journaux d'actions en onglets « Nous Q1 »… (vérifié sans défaut) ; parcours YouTube multi-liens relu (TestClient).
+- **P2-1224** (boutons de capture d'un match multi-liens vers la partie ; capture classique signalée sur la page de capture et dans le rapport ; refus
+  de partie en HTML lisible).
+- Constat (non changé, voulu P1-1070) : journal découpé par équipe dont une équipe ne code AUCUNE situation → ses tirs « situation non codée »
+  (signalé), alors que le même journal en un seul fichier les met en « jeu placé ».
+- Tests : 2 fichiers ajoutés (10 tests), aucun test existant modifié. Suite complète locale : voir ci-dessous. CI GitHub sur `agent/p2-1224`.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; relire dans Chromium l'enchaînement des parties après une capture
+  (bandeau `#nextPartCapture`, progression). Rapport exporté : réserve P2-1224 reprise (mêmes limites du snapshot).
+

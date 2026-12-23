@@ -777,7 +777,9 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
     _, match = _owned_match(match_id, request, db)
     try:
         choice = _youtube_part_choice(db, match, request.query_params.get("partie"))
-    except HTTPException as exc:  # P2-1224 : page lisible (pas de JSON brut, pas « dossier indisponible ») ; même statut
+    except HTTPException as exc:  # P2-1224 : navigateur = page lisible (pas de JSON brut, pas « dossier indisponible ») ; même statut
+        if "text/html" not in (request.headers.get("accept") or ""):
+            raise
         return _part_refused_page(match, exc)
     response = _v15_page(match_id=match_id, request=request, db=db)
     html = _patch_report_first_ui(bytes(response.body).decode("utf-8"), match_id)

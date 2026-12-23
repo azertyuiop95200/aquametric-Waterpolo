@@ -50,15 +50,17 @@ def test_classic_capture_page_warns_and_part_refusals_are_readable():
     plain = client.get(base).text
     assert 'id="youtubeUnlinkedCapture"' in plain and "4 liens YouTube" in plain and f"{base}?partie=1" in plain
     assert 'id="youtubeUnlinkedCapture"' not in client.get(base + "?partie=1").text
-    late = client.get(base + "?partie=2")
+    html = {"accept": "text/html,application/xhtml+xml,*/*;q=0.8"}  # navigateur ; sinon détail JSON inchangé (P2-525)
+    assert client.get(base + "?partie=2").json()["detail"].startswith("Début de la partie 2 inconnu")
+    late = client.get(base + "?partie=2", headers=html)
     assert late.status_code == 409 and 'id="youtubePartRefused"' in late.text and "Début de la partie 2 inconnu" in late.text
     assert "youtubeParts" in late.text and not late.text.lstrip().startswith("{")
-    unknown = client.get(base + "?partie=9")
+    unknown = client.get(base + "?partie=9", headers=html)
     assert unknown.status_code == 404 and "partie 9 inconnue (4 lien(s)" in unknown.text
     assert "Dossier de match indisponible" not in unknown.text
     # Le match d'un autre compte reste introuvable (aucune fuite par ce chemin).
     other = _client()
-    assert "youtubePartRefused" not in other.get(base + "?partie=9").text
+    assert "youtubePartRefused" not in other.get(base + "?partie=9", headers=html).text
 
 
 def test_unlinked_capture_of_multi_link_match_is_said_in_report():
