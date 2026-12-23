@@ -3056,6 +3056,12 @@ def team_and_period_in_name(label, aliases):
         return (aliases or {}).get(name) if name not in ('', 'a', 'b') else None  # nom exact, jamais un nom court (P2-53)
     if team(words) in ('A', 'B'):
         return team(words), period
+    if period and words:  # P2-1223 : « Nous Q1 », « Eux Q4 », « A Q1 », « Équipe B 2e période » : mêmes mots que « nous.csv » / « A.csv »
+        said = {' '.join(words), ' '.join(rest)}
+        if said & ({'a', 'equipe a'} | OUR_WORDS):
+            return 'A', period
+        if said & ({'b', 'equipe b'} | THEIR_WORDS):
+            return 'B', period
     if any({team(words[:k]), team(words[k:])} == {'A', 'B'} for k in range(1, len(words))):
         return None, period
     return None, None

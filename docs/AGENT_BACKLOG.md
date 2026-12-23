@@ -72,9 +72,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1223 ONGLETS / FICHIERS « NOUS Q1 » … « EUX Q4 » OU « A Q1 » … « B Q4 » (ÉQUIPE PAR MOT-CLÉ + PÉRIODE) : REFUSÉS** EN COURS 2026-12-23 03:10 UTC (passage 471)
+- [x] **P2-1223 ONGLETS / FICHIERS « NOUS Q1 » … « EUX Q4 » OU « A Q1 » … « B Q4 » (ÉQUIPE PAR MOT-CLÉ + PÉRIODE) : REFUSÉS** (passage 471)
   « Caen Q1 » … « Sète Q4 » acceptés (P0-953) ; « nous.csv » / « A.csv » seuls acceptés (P1-900) ; mais « Nous Q1 », « A Q1 » : « période(s) non lue(s) »
-  + « colonne equipe absente ». Critère : import accepté, score = somme des 4 périodes, comme pour « Caen Q1 ».
+  + « colonne equipe absente ». `app_bridge.team_and_period_in_name` : AVEC une période dans le nom, reste du nom = « a » / « b » / « équipe a|b » ou un mot
+  de `OUR_WORDS` / `THEIR_WORDS` (« nous », « eux », « adversaire », « equipe adverse »…) → équipe A / B ; tout autre mot (« Groupe A Q1 ») : inchangé
+  (refus). Onglets d'un classeur : acceptés sans question (score = somme des 4 quarts, 6 – 2) ; fichiers séparés : période demandée comme pour
+  « Caen Q1.csv » (P1-1092 inchangé), puis import 6 – 2. `tests/test_keyword_team_period_names_p2_1223.py` (3 tests, échouent sans le correctif).
 - [x] **P2-1221 CLASSEUR EXCEL À 2 ONGLETS SANS COLONNE ÉQUIPE (« FEUIL1 » NOUS, « FEUIL2 » EUX) : AUCUN CHOIX PAR ONGLET** (passage 470) La
   pré-lecture ne nommait que « classeur.xlsx » (et le gardait même après déclaration) ; un seul choix commun mettait les deux onglets à la même
   équipe. Maintenant `equipe_a_preciser` = « classeur.xlsx › Feuil1 », « classeur.xlsx › Feuil2 » (≥ 2 onglets refusés faute d'équipe ; sinon le
