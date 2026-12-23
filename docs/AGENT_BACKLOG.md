@@ -76,10 +76,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `POST /matches/{id}/youtube/parts` refusé (lien non YouTube, doublon, vidéo déjà codée retirée → 409 « cocher Retirer… ») : retour à la page de
   codage avec le volet refermé et la liste d'avant ; les liens tapés (téléphone) sont perdus. À faire : `data-form-draft` + id sur ce formulaire,
   avis adapté quand le formulaire n'a pas de fichier.
-- [ ] **P2-1245 CODAGE AU BORD DU BASSIN SANS VIDÉO : CHRONO FIGÉ, TOUTES LES ACTIONS AU MÊME INSTANT** EN COURS 2026-12-23 18:45 UTC (passage 487)
-  Suite du P1-1244 : sans vidéo (ou lecteur YouTube bloqué), le champ « Restant » ne bouge jamais ; chaque action prend le même chrono.
-  À faire : bouton chrono en direct (démarrer / arrêter comme le chronométreur) dans `templates/match_coding.html` + avis quand une action
-  sans instant vidéo reprend le même chrono que la précédente.
+- [x] **P2-1245 CODAGE AU BORD DU BASSIN SANS VIDÉO : CHRONO FIGÉ, TOUTES LES ACTIONS AU MÊME INSTANT** (passage 487)
+  Suite du P1-1244 : sans vidéo (ou lecteur YouTube bloqué), « Restant » ne bougeait jamais : chaque action prenait le même chrono (évolution du
+  score et temps en tête faux). `templates/match_coding.html` : bouton « ▶ Chrono » / « ⏸ Arrêter » (chrono restant en direct, horloge système,
+  arrêt à 0:00, arrêté au changement de période ; ne tourne que vidéo en pause et jamais pendant une saisie dans le champ : une vidéo en lecture
+  garde la main). Une action sans instant vidéo qui reprend le même période + chrono que la précédente est signalée dans `#msg` (« ⚠ même chrono
+  que l'action précédente… ») — rien n'est corrigé en devinant. `tests/test_coding_live_clock_p2_1245.py` (3 tests dont 2 Chromium, échouent sans le correctif).
+- [x] **P2-1247 CODAGE SANS VIDÉO LISIBLE : BARRE D'ESPACE INUTILE** (passage 487) Espace (lecture/pause) ne faisait rien sans vidéo ; désormais,
+  sans vidéo chargée ou lecteur YouTube en échec, elle démarre / arrête le chrono en direct (indication « Espace = lecture/pause (sans vidéo :
+  chrono en direct) »). Test Chromium ajouté au fichier du P2-1245.
+- [x] **P3-1246 LISTES DE L'IMPORT DE STATS COUPÉES À 390 PX** (passage 487, lacune vue au passage 486) Choix par défaut raccourcis (≤ 40 caractères :
+  « Notre équipe (Home/Away, bonnet) : ? », « Fichiers sans colonne équipe : ? », « Colonne « Temps » : sens non précisé ») dans `match_coding.html`,
+  `match_new.html`, `analysis_result_clean_v2.html` ; listes de la page de codage en `flex:1 1 230px`. Mesuré dans Chromium 390 px : tous les
+  libellés tiennent. `tests/test_import_select_labels_short_p3_1246.py`.
 - [x] **P1-1244 CODAGE SANS CHRONO (TOUTES LES ACTIONS AU MÊME INSTANT) : ÉVOLUTION DU SCORE ET TEMPS EN TÊTE PRÉSENTÉS COMME MESURÉS** (passage 486)
   Même sonde (lecteur YouTube indisponible, chrono du tableau jamais réglé) : 4 actions toutes à P1 8:00, dont un but de chaque équipe ; rapport :
   « 1 égalisation… temps en tête : égalité 8:00 » et « Aucune incohérence détectée ». `analytics/consistency.py` (contrôle 4') : buts des deux
@@ -707,3 +716,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; codage sur téléphone sans vidéo : aide à la saisie du chrono
   par action ; autres liens de sortie de pages avec enregistrement différé (grep `setTimeout(push` / `beforeunload`) ; P1-644.
+
+### 2026-12-23 ~18:40–19:40 UTC (passage 487)
+- Audit : CI de main verte (2e5097a ; f5d6442 en cours au départ). Aucun item marqué EN COURS ; P2-1245 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines. grep `setTimeout(push` / `beforeunload` : seule la
+  page de codage enregistre en différé (déjà traitée au P1-1242).
+- Angle (priorités du passage 486) : codage sur téléphone / bord de bassin sans vidéo.
+- **P2-1245** [x] (chrono en direct + avis « même chrono que l'action précédente »). **P2-1247** [x] (Espace = chrono sans vidéo lisible).
+  **P3-1246** [x] (listes de l'import lisibles à 390 px ; 1er essai rouge en local ET en CI : la mention « Min » + « Sec » exigée par
+  `test_min_sec_columns_p2_97_bis` avait disparu → remise dans le libellé de « Nouvelle analyse » et en info-bulle, test inchangé).
+- Tests : 2 fichiers ajoutés (5 tests dont 3 Chromium), aucun test existant modifié. Suite complète locale : 7 015 passés, 1 échec (corrigé
+  ci-dessus, fichiers ciblés relancés : verts), 24 ignorés (rapidocr désélectionnés, 26 min). CI GitHub VERTE sur `agent/p2-1245` (poussée sur main) ;
+  `agent/p2-1247` ROUGE (même échec), `agent/p2-1247b` (correctif) : voir le commit de main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; codage en direct : rapport du chrono saisi (actions
+  avec même chrono dans le journal surlignées ?) ; thème de la page de codage (clair seulement en thème clair, cohérent avec le site ?) ; P1-644.
