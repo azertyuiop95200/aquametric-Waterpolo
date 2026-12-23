@@ -1117,3 +1117,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; partie capturée mais analyse vide/échouée comptée « capturée » par
   `next_capture_step` (proposer de la recapturer ?) ; vérifier le rendu Chromium de la liste des parties (mobile).
+
+### 2026-12-23 ~05:40–06:45 UTC (passage 474)
+- Audit : CI de main verte (109698d ; 145923e [skip ci]). Aucun item marqué EN COURS ; P2-1226 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 473) : partie YouTube capturée dont l'analyse est vide.
+- **P2-1226** (partie dont la session de capture est terminée sans aucune analyse → reproposée « Recapturer la partie N » ; capture vide plus récente
+  ne masque plus, sur la page, la capture analysée que le rapport agrégé utilisait déjà). Session sans marqueur : inchangé (jamais dit « sans mesure »
+  sans preuve) — le test P2-1225 (lignes sans session) reste valable tel quel.
+- Tests : 1 fichier ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 978 passés, 24 ignorés (rapidocr désélectionnés,
+  18 min en séquentiel : la lancer en arrière-plan avec `nohup` dès le début, `timeout` de l'outil = 10 min). CI GitHub VERTE sur `agent/p2-1226`,
+  poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; rendu Chromium (mobile) de la liste des parties YouTube ; rapport
+  portable d'un match multi-liens : n'indique pas quelles parties ont été capturées/analysées (seulement les liens) — à ajouter.
