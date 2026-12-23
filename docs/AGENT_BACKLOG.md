@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1224 PARCOURS YOUTUBE MULTI-LIENS + JOURNAUX D'ACTIONS EN ONGLETS « NOUS Q1 »… — EN COURS 2026-12-23 03:42 UTC (passage 472)**
+  Relecture : journal d'actions en onglets « Nous Q1 » … « Eux Q4 » (même lecture attendue que P2-1223) ; parcours YouTube multi-liens (bandeaux, progression).
 - [x] **P2-1223 ONGLETS / FICHIERS « NOUS Q1 » … « EUX Q4 » OU « A Q1 » … « B Q4 » (ÉQUIPE PAR MOT-CLÉ + PÉRIODE) : REFUSÉS** (passage 471)
   « Caen Q1 » … « Sète Q4 » acceptés (P0-953) ; « nous.csv » / « A.csv » seuls acceptés (P1-900) ; mais « Nous Q1 », « A Q1 » : « période(s) non lue(s) »
   + « colonne equipe absente ». `app_bridge.team_and_period_in_name` : AVEC une période dans le nom, reste du nom = « a » / « b » / « équipe a|b » ou un mot
