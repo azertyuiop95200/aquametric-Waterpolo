@@ -836,6 +836,7 @@ def insights(S, spatial=None):
             return int(p) <= 4
         except (TypeError, ValueError):
             return True
+    n_before = len(out)
     for T in 'AB':
         X = S['equipes'][T]
         # P2-1189 : une prolongation (3 à 5 min) n'est pas comparable à une période de 8 min : « Meilleure période : Prol. 1 »
@@ -853,6 +854,14 @@ def insights(S, spatial=None):
             elif g and len(best) > 1:
                 out.append(f"{E(X['nom'])} marque autant dans {each.replace('période', 'période réglementaire') if has_ot else each} ({g} but{'s' if g > 1 else ''}) ; "
                            f"{serie(S['meilleure_serie'][T])}.")
+    # P2-1218 : codage arrêté avant la fin (P3, P4 sans aucune action APRÈS la dernière codée) : « meilleure période » et
+    # « marque autant dans chaque période » ne comparent que les périodes codées -> réserve dite juste après.
+    tail = [p for p in ((S.get('qualite') or {}).get('periodes_non_codees') or [])
+            if p not in set((S.get('deroule_score') or {}).get('periodes_manquantes') or [])]
+    if tail and len(out) > n_before:
+        lab = ', '.join(period_label(p) for p in tail)
+        out.append(f"{'Périodes' if len(tail) > 1 else 'Période'} {lab} sans aucune action codée : meilleure période et "
+                   f"régularité ci-dessus ne comparent que les périodes codées (score de {'ces périodes' if len(tail) > 1 else 'cette période'} inconnu).")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})

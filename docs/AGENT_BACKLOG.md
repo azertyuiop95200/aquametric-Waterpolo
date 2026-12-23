@@ -69,11 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1218 POINTS CLÉS D'UN CODAGE ARRÊTÉ AVANT LA FIN : « MARQUE AUTANT DANS CHAQUE PÉRIODE », « MEILLEURE PÉRIODE » SANS RÉSERVE** (passage 468,
-  NON FAIT) P3, P4 sans action APRÈS la dernière codée : `report.insights` ne dit « chaque période codée » que pour un trou AVANT la dernière (P1-132,
-  `deroule_score.periodes_manquantes`). Essai : `gap` étendu à `qualite.periodes_non_codees` + « Meilleure période codée » → `test_analytics_insights`
-  (fixtures de 2 périodes, libellé exact « Meilleure période d'Équipe A : P2 ») cassé ; annulé. Piste : décider si ces tests à 2 périodes représentent un
-  « match » (alors mettre à jour leurs libellés) ; le bandeau « Score partiel » et P1-1215 / P2-1217 signalent déjà le codage partiel.
+- [x] **P2-1218 POINTS CLÉS D'UN CODAGE ARRÊTÉ AVANT LA FIN : « MARQUE AUTANT DANS CHAQUE PÉRIODE », « MEILLEURE PÉRIODE » SANS RÉSERVE** (passages
+  468–469) P3, P4 sans action APRÈS la dernière codée. Décision : libellés existants (tests à 2 périodes) gardés, réserve ajoutée juste après, seulement
+  si un point clé de période est dit : « Périodes P3, P4 sans aucune action codée : meilleure période et régularité ci-dessus ne comparent que les
+  périodes codées (score de ces périodes inconnu). » Trou AVANT la dernière période : formulation P1-132 seule. `analytics/report.insights`.
+  `tests/test_best_period_partial_coding_p2_1218.py` (3 tests).
 - [x] **P2-1217 CODAGE PARTIEL + FEUILLE / TABLEAU DU MATCH ENTIER : SCORE FINAL IMPORTÉ ABSENT DE L'EN-TÊTE** (passage 468) En-tête « 2 – 1 · Score
   partiel : périodes 3, 4… » ; le 6 – 3 importé n'était qu'en fin de rapport. `#scorePartiel` complété : « Score final 6 – 3 (feuille par joueuse
   importée | tableau d'équipes importé), sans chronologie : les périodes non codées n'y sont pas détaillées. » Rien si la feuille / le tableau ne couvre
