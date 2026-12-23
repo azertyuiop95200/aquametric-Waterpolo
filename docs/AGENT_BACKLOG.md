@@ -69,6 +69,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1218 POINTS CLÉS D'UN CODAGE ARRÊTÉ AVANT LA FIN : « MARQUE AUTANT DANS CHAQUE PÉRIODE », « MEILLEURE PÉRIODE » SANS RÉSERVE** (passage 468,
+  NON FAIT) P3, P4 sans action APRÈS la dernière codée : `report.insights` ne dit « chaque période codée » que pour un trou AVANT la dernière (P1-132,
+  `deroule_score.periodes_manquantes`). Essai : `gap` étendu à `qualite.periodes_non_codees` + « Meilleure période codée » → `test_analytics_insights`
+  (fixtures de 2 périodes, libellé exact « Meilleure période d'Équipe A : P2 ») cassé ; annulé. Piste : décider si ces tests à 2 périodes représentent un
+  « match » (alors mettre à jour leurs libellés) ; le bandeau « Score partiel » et P1-1215 / P2-1217 signalent déjà le codage partiel.
 - [x] **P2-1217 CODAGE PARTIEL + FEUILLE / TABLEAU DU MATCH ENTIER : SCORE FINAL IMPORTÉ ABSENT DE L'EN-TÊTE** (passage 468) En-tête « 2 – 1 · Score
   partiel : périodes 3, 4… » ; le 6 – 3 importé n'était qu'en fin de rapport. `#scorePartiel` complété : « Score final 6 – 3 (feuille par joueuse
   importée | tableau d'équipes importé), sans chronologie : les périodes non codées n'y sont pas détaillées. » Rien si la feuille / le tableau ne couvre
@@ -972,3 +977,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; feuille + tableau : points clés / réussite au tir d'après le tableau
   quand il compte plus de tirs que la feuille ? ; (vérifié : colonnes « … % » d'une feuille par joueuse listées « colonnes non lues », P2-108) ; nouvel angle : import de 2 feuilles par joueuse (une par équipe) + tableau d'équipes, puis « Ajouter » un codage.
 
+### 2026-12-22 ~23:40 – 12-23 ~00:30 UTC (passage 468)
+- Audit : CI de main verte (2e951e4 ; b89b4e0 [skip ci]). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 467) : feuille par joueuse en 2 fichiers (« caen.csv », « sete.csv », équipe lue au nom du fichier : OK) + tableau d'équipes
+  aux tirs DIFFÉRENTS, puis « Ajouter au codage » d'un codage arrêté à la mi-temps (tir « rate » rejeté) ; statistiques, page d'analyse, rapport exporté.
+- **P1-1214** (écarts feuille / tableau d'équipes dits « à vérifier » : points clés, comparatif, contrôles de cohérence, section tableau, rapport exporté,
+  page d'analyse), **P1-1215** (couverture : périodes non codées dites au-dessus du tableau), **P2-1216** (écarts de tirs face à un codage de buts seuls :
+  raison dite), **P2-1217** (score final importé dans l'en-tête d'un codage partiel, statistiques + page d'analyse). **P2-1218** ouvert (essai annulé).
+- Tests : 4 fichiers ajoutés (15 tests) ; `test_analytics_box_score` : liste exacte complétée (renforcé). Ciblés (feuilles, tableaux, couverture,
+  bandeaux ; ≈ 1 400) verts localement ; suite complète locale : 6 939 passés, 24 ignorés (rapidocr désélectionnés). CI GitHub VERTE sur
+  `agent/p1-1214`, `agent/p2-1217` et `agent/p2-1217b` (tous les items), poussées sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P2-1218 ; 2 feuilles par joueuse nommées « feuille1.csv » /
+  « feuille2.csv » (sans colonne équipe) : refusées, le choix « équipe de ces fichiers » vaut pour tous les fichiers (choix par fichier ?) ; rapport
+  exporté d'un codage partiel + feuille : score final importé rappelé ?
