@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1253 AJOUT DE PARTIES (`/video/append`) : PARTIE ILLISIBLE ACCEPTÉE SANS CONTRÔLE IMMÉDIAT** EN COURS 2026-12-23T22:45Z (passage 491)
 - [x] **P2-1251 REMPLACEMENT D'UNE VIDÉO ILLISIBLE PAR UN FICHIER LUI AUSSI ILLISIBLE : ACCEPTÉ SANS AVIS** (passage 490) `POST /matches/{id}/video/replace`
   acceptait un remplaçant illisible : ancien fichier effacé, analyse relancée en échec, et la page redisait « illisible : remplace-le » sans dire
   que c'était le NOUVEAU fichier. `premium_ingest_routes.py::replace_unreadable_match_video` : chaque fichier (ou partie) passé à `video_decodes`
