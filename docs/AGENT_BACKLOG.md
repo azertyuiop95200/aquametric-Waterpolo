@@ -72,6 +72,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1228 PAGE DE CAPTURE YOUTUBE OUVERTE SUR TÉLÉPHONE : MESSAGE NON ACTIONNABLE** EN COURS 2026-12-23 07:45 UTC (passage 476)
+  « Utilise un navigateur desktop compatible ou l’import vidéo » sans lien : ni copie du lien pour l'ordinateur, ni accès à l'import du fichier du match.
+
 - [x] **P2-1227 RAPPORT PORTABLE D'UN MATCH MULTI-LIENS YOUTUBE : PARTIES CAPTURÉES / ANALYSÉES NON INDIQUÉES** (passage 475) Le rapport
   téléchargé (`report.html`, et `01_report/report.html` du .zip) listait les liens des parties sans dire lesquelles avaient été capturées. Chaque partie a
   maintenant une ligne `.part-capture-status` (mêmes données que la page, `_part_captures`) : « partie non capturée — non mesurée, pas zéro » / « capture
