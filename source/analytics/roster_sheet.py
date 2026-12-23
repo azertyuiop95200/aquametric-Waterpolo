@@ -66,7 +66,7 @@ def _tables(rows):
 
 def read(label, text, aliases=None, file_team=None):
     """{(équipe, bonnet): nom} et [points à dire] ; ``None`` si la feuille n'est pas un effectif."""
-    from analytics.app_bridge import _file_stem, join_first_last, sniff_delimiter, team_from_name, type_from_name
+    from analytics.app_bridge import _file_stem, join_first_last, sniff_delimiter, team_for, team_from_name, type_from_name
     from analytics.box_score import _label_team, _name_team, is_box_score
     text = (text or '').lstrip('\ufeff')
     plain = [re.sub(r'^\s*#?(\d{1,2})\s*(?:[.):\-–]\s*|\s)(?=[^\W\d])', r'\1;', ln) if not re.search(r'[;,\t|\d].*[;,\t|\d]', ln[2:]) else ln
@@ -109,7 +109,7 @@ def read(label, text, aliases=None, file_team=None):
         if not blocks:
             if not seen_header and len(filled) == 2 and _cap(cells[filled[0]]) and _name(cells[filled[1]]):
                 # sans en-tête : « 5 ; Ana Martin » sous le nom de l'équipe, ou dans l'onglet de l'équipe
-                team = next(iter(titles.values())) if len(titles) == 1 else sheet_team or file_team
+                team = next(iter(titles.values())) if len(titles) == 1 else sheet_team or team_for(file_team, label)
                 if team is None:
                     return None
                 entries = [(team, _cap(cells[filled[0]]), _name(cells[filled[1]]))]
@@ -124,7 +124,7 @@ def read(label, text, aliases=None, file_team=None):
                     return cells[role[key]] if key in role and role[key] < len(cells) else ''
                 cap, name = _cap(cell('cap')), _name(join_first_last(cell('prenom'), cell('nom')) if 'prenom' in role else cell('nom'))
                 if cap and name:
-                    team = _label_team(cell('equipe'), aliases) if 'equipe' in role else title or (sheet_team or file_team if len(blocks) == 1 else None)
+                    team = _label_team(cell('equipe'), aliases) if 'equipe' in role else title or (sheet_team or team_for(file_team, label) if len(blocks) == 1 else None)
                     entries.append((team, cap, name))
         for team, cap, name in entries:
             if (team, cap, name) in listed:

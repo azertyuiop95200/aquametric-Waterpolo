@@ -69,6 +69,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1220 DEUX FEUILLES SANS COLONNE ÉQUIPE (« FEUILLE1.CSV », « FEUILLE2.CSV », UNE PAR ÉQUIPE) : IMPORT IMPOSSIBLE** (passage 469) Le
+  choix « Fichiers sans colonne équipe » valait pour tous les fichiers (les deux feuilles à la même équipe, ou refus). Liste des fichiers : « Équipe de
+  « feuille1.csv » (sans colonne équipe) : non précisée / notre équipe / adversaire », montrée quand la pré-lecture la demande pour ≥ 2 fichiers ;
+  envoyée en `equipes_fichiers` (« nom=A|B », prioritaire sur le choix commun ; jamais devinée). `analytics/app_bridge` (`FileTeams`, `team_for`,
+  `parse_declared_teams`, `declared_file_teams`), `box_score.parse_files`, `roster_sheet.read`, `merge_csv_files` ; routes `coding_import`,
+  `/stats/import/new`, `/stats/import/preview` (fichier déclaré retiré de `equipe_a_preciser`), `premium_create_match` ; `static/stats-swap-files.js`.
+  Vérifié dans Chromium (Nouvelle analyse → 2 choix montrés → statistiques 6 – 3). `tests/test_per_file_team_p2_1220.py` (5 tests).
 - [x] **P2-1219 RAPPORT EXPORTÉ D'UN CODAGE PARTIEL + FEUILLE DU MATCH ENTIER : SCORE FINAL IMPORTÉ NON RAPPELÉ DANS L'AVERTISSEMENT** (passage 469)
   `#missingPeriods` du rapport portable (HTML / .zip) complété (`#missingPeriodsImportedScore`) : « Score final 6 – 3 (feuille par joueuse importée), sans
   chronologie : les périodes non codées n'y sont pas détaillées. » Même règle que P2-1217 (`_imported_final_score_safe`). `analysis_result_clean_v2.

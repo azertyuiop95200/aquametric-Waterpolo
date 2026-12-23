@@ -1353,8 +1353,9 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
             context = titles[-1] if titles else _name_team(label, aliases, timed)
             if context is None and not any(
                     _title_team(ln, delimiter, aliases) for ln in text.splitlines()[1:]):
-                if file_team and '› tableau ' not in label:
-                    context, declared = file_team, True  # P2-326 : équipe déclarée dans le formulaire d'import
+                from analytics.app_bridge import team_for
+                if team_for(file_team, label) and '› tableau ' not in label:
+                    context, declared = team_for(file_team, label), True  # P2-326 : équipe déclarée dans le formulaire d'import
                 elif '› tableau ' in label:  # tableaux côte à côte : le nom du fichier ne peut pas nommer les deux
                     errors.append(f'{label} : équipe inconnue — écrire le nom exact de l\'équipe (ou A/B) au-dessus '
                                   'de chaque tableau, ou ajouter une colonne equipe.')

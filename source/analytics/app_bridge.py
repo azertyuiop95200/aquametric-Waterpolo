@@ -3117,9 +3117,62 @@ def team_from_name(label, aliases=None):
                                         'B' if key in THEIR_WORDS or key == 'equipe b' else None)
 
 
+class FileTeams(dict):
+    """P2-1220 : équipes DÉCLARÉES fichier par fichier ({nom du fichier: 'A'/'B'}) pour les fichiers sans colonne equipe
+    (« feuille1.csv » = notre équipe, « feuille2.csv » = l'adversaire), plus l'équipe commune éventuelle (``default``,
+    réglage « Fichiers sans colonne équipe »). Avant, un seul choix valait pour tous les fichiers : deux feuilles d'équipes
+    différentes ne pouvaient pas être importées ensemble. Toujours vrai (jamais construit vide)."""
+
+    def __init__(self, mapping, default=None):
+        super().__init__(mapping)
+        self.default = default
+
+    def __bool__(self):
+        return True
+
+
+def team_for(file_team, label):
+    """Équipe déclarée ('A'/'B') pour le fichier ``label`` (« feuille1.csv », « classeur.xlsx › Feuil1 »,
+    « match.zip › feuille1.csv ») ; ``file_team`` = 'A' / 'B' / None (choix commun) ou ``FileTeams``."""
+    if not isinstance(file_team, FileTeams):
+        return file_team
+    parts = [x.strip() for x in str(label or '').split('›')]
+    for key in (str(label or '').strip(), *parts):
+        if key in file_team:
+            return file_team[key]
+    return file_team.default
+
+
+def parse_declared_teams(values):
+    """P2-1220 : déclarations « nom_du_fichier=A|B » (une par fichier, envoyées par le formulaire) -> {nom: 'A'/'B'}.
+    Vide = non déclaré. Autre valeur, ou fichier déclaré deux fois avec deux équipes : ValueError."""
+    out = {}
+    for item in values if isinstance(values, (list, tuple)) else []:
+        item = str(item or '').strip()
+        if not item or '=' not in item:
+            continue
+        name, _, t = item.rpartition('=')
+        name, t = name.strip(), t.strip().upper()
+        if not name or not t:
+            continue
+        if t not in ('A', 'B'):
+            raise ValueError(f"Équipe déclarée « {t[:10]} » pour {name[:80]} : notre équipe (A) ou l'adversaire (B) attendus.")
+        if name in out and out[name] != t:
+            raise ValueError(f"{name[:80]} : deux équipes déclarées pour le même fichier.")
+        out[name] = t
+    return out
+
+
+def declared_file_teams(common, per_file):
+    """Choix commun ('A'/'B'/None, déjà normalisé) + déclarations par fichier -> valeur ``file_team`` de l'import."""
+    return FileTeams(per_file, common) if per_file else common
+
+
 def normalize_file_team(value):
     """'A' / 'B' (équipe déclarée pour les fichiers sans colonne equipe, P2-326), None si non précisée ;
-    toute autre valeur est refusée (ValueError) plutôt que devinée."""
+    toute autre valeur est refusée (ValueError) plutôt que devinée. ``FileTeams`` (P2-1220) : rendue telle quelle."""
+    if isinstance(value, FileTeams):
+        return value
     clean = str(value or '').strip().upper()
     if not clean:
         return None
@@ -4978,7 +5031,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 ignored, said = [], []
                 name_team, name_period = team_and_period_in_name(label, aliases)
                 rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
-                                  default_team=team_from_name(label, aliases) or name_team or file_team,
+                                  default_team=team_from_name(label, aliases) or name_team or team_for(file_team, label),
                                   default_type=type_from_name(label), scoreboard=bool(readings), ignored=ignored,
                                   refs=refs, time_kind=time_kind, swapped=swapped, label=label, period_s=period_s, said=said)
                 if said and conflicts is not None:
