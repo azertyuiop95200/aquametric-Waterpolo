@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1239 PARCOURS TÉLÉPHONE D'UN FICHIER DE STATS (CSV / EXCEL) ET DE PLUSIEURS VIDÉOS IMPORTÉES ENSEMBLE, RELUS DANS CHROMIUM** EN COURS 2026-12-23 15:45 UTC (passage 484)
+
 - [x] **P2-1238 TRACKING 3D : LECTURES DES NUMÉROS DE BONNET DÉPENDANTES DU MINUTAGE DES FILS OCR** (passage 483)
   `pipeline.py` décidait à l'image k qu'un numéro était « confirmé » (plus de lecture pour la piste) d'après les lectures DÉJÀ terminées par les fils
   Tesseract (`harvest()` non bloquant) : un Tesseract rapide confirmait tôt, un lent laissait relire → nombre de lectures, votes et identités différents
