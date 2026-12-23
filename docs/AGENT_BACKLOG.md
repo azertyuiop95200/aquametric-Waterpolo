@@ -1166,3 +1166,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page résultat sur téléphone : liens « Capturer cette partie » mènent
   au partage d'onglet (ordinateur seulement) — vérifier que la page de capture sur téléphone l'explique ; rapport portable : candidats par partie non listés.
+
+### 2026-12-23 ~07:40–08:30 UTC (passage 476)
+- Audit : CI de main verte (55de9be ; 0855283 [skip ci]). Aucun item marqué EN COURS ; P2-1228 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 475) : page de capture ouverte sur téléphone ; candidats par partie dans le rapport portable.
+- **P2-1228** (page de capture sans partage d'onglet : copier le lien pour l'ordinateur, lien vers l'import du fichier du match qui ouvre le volet
+  `#attachVideoDetails`). **P2-1229** (rapport portable : « partie YouTube N » sur chaque candidat agrégé).
+- Tests : 2 fichiers ajoutés (3 tests dont 1 Chromium), aucun test existant modifié. Suite complète locale : 6 981 passés, 24 ignorés (rapidocr
+  désélectionnés, 19 min en arrière-plan). CI GitHub VERTE sur `agent/p2-1228`, poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page résultat ouverte sur téléphone pour un match YouTube : le
+  bouton principal `#captureTabLink` reste « partage d'onglet » — envisager de mettre en avant l'import du fichier quand `input_device=phone`.
