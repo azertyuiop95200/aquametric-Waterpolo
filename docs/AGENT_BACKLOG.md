@@ -72,6 +72,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1242 FORMULAIRES VIDÉO DE LA PAGE RÉSULTAT (IMPORTER / REMPLACER / AJOUTER DES PARTIES) REFUSÉS : RETOUR SANS VOLET NI RÉGLAGE** (passage 485)
+  `#attachMatchVideo`, `#replaceMatchVideo`, `#appendMatchVideo` marqués `data-form-draft` : après un refus (format, taille, disque…), le volet
+  « Ajouter des parties » est rouvert avec la position choisie (« avant la partie 2 »…) et l'avis « Fichiers à choisir de nouveau ». Piège corrigé :
+  `resumable-upload.js` annule l'envoi natif pour envoyer par morceaux (`data-envoi="1"`, puis `form.submit()`), ce que `form-draft.js` prenait
+  pour un envoi annulé (brouillon jamais gardé) ; script déplacé en bas de page (hors des volets conditionnels). 2 tests Chromium ajoutés au fichier
+  du P2-1241 (envoi repris par morceaux simulé : 1 échoue sans le correctif ; envoi annulé : aucun brouillon).
 - [x] **P2-1241 IMPORT DE STATS D'UN MATCH EXISTANT REFUSÉ PAR LE SERVEUR : « REVENIR AU FORMULAIRE » PERDAIT LES RÉGLAGES ET REFERMAIT LE VOLET** (passage 485)
   Suite du P2-1239 : `POST /matches/{id}/codage/import` refusé (sens de la colonne « Temps » à préciser, fichier illisible…) → page d'erreur → retour
   à la page résultat avec le volet « Importer un fichier de stats » REFERMÉ (page longue sur téléphone : il fallait le retrouver) et les réglages

@@ -58,7 +58,7 @@
     {% if not (match.video_source == "upload" and match.video_path) and not capture_progress.active %}
     {% if match.video_url %}<div class="actions">{% if youtube_parts and youtube_capture_button %}<a class="btn" id="captureTabLink" href="{{ youtube_capture_button.href }}">{{ youtube_capture_button.label }}</a>{% else %}<a class="btn" id="captureTabLink" href="/matches/{{match.id}}/analysis/browser-capture">Analyser le lien (partage d’onglet, sur ordinateur)</a>{% endif %}</div>
     <details class="inline-details" id="attachVideoDetails"><summary>Ou importer le fichier vidéo du même match</summary>{% endif %}
-    <form method="post" action="/matches/{{match.id}}/video/attach" enctype="multipart/form-data" class="actions inline-form" id="attachMatchVideo" style="margin-top:12px;align-items:center">
+    <form method="post" action="/matches/{{match.id}}/video/attach" enctype="multipart/form-data" class="actions inline-form" id="attachMatchVideo" data-form-draft style="margin-top:12px;align-items:center">
       <label>Fichier(s) vidéo de ce match <input type="file" name="video_file" multiple data-max-mb="{{ max_upload_mb }}" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <button class="btn{{ ' secondary' if match.video_url else '' }}" type="submit">Importer la vidéo et lancer l’analyse</button>
     </form>
@@ -70,7 +70,7 @@
     {% endif %}
     {% if video_unreadable and not capture_progress.active %}
     <div class="evidence-note" id="unreadableVideoReplace"><b>Le fichier vidéo importé est illisible</b> (aucune image décodable) : relancer l’analyse ou y ajouter des parties ne servirait à rien. Importe une version lisible (MP4 H.264) du même match : elle remplace le fichier illisible, le codage et les fichiers de stats du match sont gardés.</div>
-    <form method="post" action="/matches/{{match.id}}/video/replace" enctype="multipart/form-data" class="actions inline-form" id="replaceMatchVideo" style="margin-top:12px;align-items:center">
+    <form method="post" action="/matches/{{match.id}}/video/replace" enctype="multipart/form-data" class="actions inline-form" id="replaceMatchVideo" data-form-draft style="margin-top:12px;align-items:center">
       <label>Fichier(s) vidéo lisible(s) de ce match <input type="file" name="video_file" multiple data-max-mb="{{ max_upload_mb }}" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <button class="btn" type="submit">Remplacer la vidéo et relancer l’analyse</button>
     </form>
@@ -81,7 +81,7 @@
       <button class="btn secondary" type="submit">Lancer / relancer l’analyse de la vidéo importée</button>
     </form>
     <details class="inline-details" id="appendVideoDetails"><summary>Ajouter des parties à la vidéo (ex. 3ᵉ et 4ᵉ périodes, ou une période oubliée)</summary>
-    <form method="post" action="/matches/{{match.id}}/video/append" enctype="multipart/form-data" class="actions inline-form" id="appendMatchVideo" style="margin-top:12px;align-items:center">
+    <form method="post" action="/matches/{{match.id}}/video/append" enctype="multipart/form-data" class="actions inline-form" id="appendMatchVideo" data-form-draft style="margin-top:12px;align-items:center">
       <label>Fichier(s) à ajouter <input type="file" name="video_file" multiple data-max-mb="{{ max_upload_mb }}" accept="video/mp4,video/webm,video/quicktime,video/ogg,.m4v,.mkv,.avi,.mts,.m2ts,.mpg,.mpeg,.wmv,.flv,.3gp,.ts" required></label>
       <label>Placer <select name="position" id="appendPosition">
         <option value="fin" selected>à la fin de la vidéo</option>
@@ -117,7 +117,6 @@
     {# P2-728 : script des réglages par fichier (A / B inversées, période, pré-lecture P3-726) : avant, chargé seulement
        pendant une capture en cours -> réglages absents du formulaire d'import de la page résultat. #}
     <script src="/static/stats-swap-files.js" defer></script>
-    <script src="/static/form-draft.js?r=20261223" defer></script>
     <p class="evidence-note">Lignes invalides rejetées et listées ; doublons exacts entre fichiers comptés une seule fois. Une feuille de totaux par joueuse (colonnes équipe, bonnet, buts, tirs…) est reconnue et enregistrée à part. Un tableau de totaux par équipe importé avec les actions est enregistré tel quel et comparé au codage (écarts signalés, jamais converti en actions) ; un tableau d’une seule période (fichier dont la période est déclarée, ou feuille de classeur nommée Q1…Q4) n’est additionné que si P1 à P4 sont toutes là.</p>
           </details>
         </div>
@@ -386,4 +385,5 @@
 </div>
 <script src="/static/upload-size-check.js" defer></script>
 <script src="/static/resumable-upload.js" defer></script>
+<script src="/static/form-draft.js?r=20261223" defer></script>
 {% endblock %}

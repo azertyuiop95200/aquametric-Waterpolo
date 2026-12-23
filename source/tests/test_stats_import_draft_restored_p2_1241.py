@@ -132,3 +132,80 @@ def test_successful_import_never_brings_the_old_settings_back():
     client, match_id = _client_and_match()
     state, _ = _run(client, match_id, error=False)
     assert state["open"] is False and state["time"] == "" and state["note"] == ""
+
+
+def _run_video_attach(client, match_id, envoi: bool):
+    """P2-1242 : formulaires vidéo de la page résultat (importer / remplacer / ajouter des parties). Leur envoi est
+    repris par resumable-upload.js (envoi natif annulé, data-envoi="1", puis form.submit()) : simulé ici."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        pytest.skip("playwright absent")
+    result_path = f"/matches/{match_id}/analysis/result"
+    page_html = client.get(result_path).text
+    assert 'id="attachMatchVideo" data-form-draft' in page_html
+    error_html = client.post(f"/matches/{match_id}/video/attach",
+                             headers={"accept": "text/html", "referer": f"http://testserver{result_path}"},
+                             files=[("video_file", ("notes.txt", b"pas une video", "text/plain"))],
+                             follow_redirects=False)
+    assert error_html.status_code >= 400 and "formErrorBack" in error_html.text
+    posts = []
+
+    def handle(route):
+        req = route.request
+        path = req.url.split("http://aqua.test", 1)[-1].split("?")[0]
+        if path.startswith("/static/") and (STATIC / path[len("/static/"):]).is_file():
+            return route.fulfill(body=(STATIC / path[len("/static/"):]).read_bytes(),
+                                 content_type="application/javascript" if path.endswith(".js") else "text/css")
+        if req.method == "POST":
+            posts.append(path)
+            return route.fulfill(status=400, body=error_html.text, content_type="text/html")
+        if path == result_path:
+            return route.fulfill(body=page_html, content_type="text/html")
+        return route.fulfill(body="", content_type="text/plain")
+
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as exc:
+            pytest.skip(f"chromium indisponible : {exc}")
+        page = browser.new_page()
+        # Écouteur enregistré AVANT les scripts de la page, comme resumable-upload.js (chargé avant form-draft.js).
+        page.add_init_script("""document.addEventListener('submit', e => {
+            if (e.target.id !== 'attachMatchVideo') return;
+            e.preventDefault();
+            if (!%s) return;  // envoi annulé : rien ne part
+            e.target.dataset.envoi = '1';
+            setTimeout(() => HTMLFormElement.prototype.submit.call(e.target), 50);
+        });""" % ("true" if envoi else "false"))
+        page.route("**/*", handle)
+        page.goto(f"http://aqua.test{result_path}")
+        page.wait_for_load_state("load")
+        page.evaluate("document.getElementById('attachVideoDetails').open = true")
+        page.set_input_files("#attachMatchVideo input[type=file]", files=[{
+            "name": "match.mp4", "mimeType": "video/mp4", "buffer": b"0" * 64}])
+        page.click("#attachMatchVideo button[type=submit]")
+        page.wait_for_timeout(500)
+        draft_saved = page.evaluate("!!sessionStorage.getItem('aquametric.formDraft')")
+        note = ""
+        if envoi:
+            page.wait_for_selector("#formErrorBack")
+            page.click("#formErrorBack")
+            page.wait_for_load_state("load")
+            page.wait_for_timeout(400)
+            note = page.evaluate("(document.querySelector('#attachMatchVideo #formDraftRestored') || {}).textContent || ''")
+        browser.close()
+    return posts, draft_saved, note
+
+
+def test_video_form_taken_over_by_chunked_upload_still_comes_back_ready():
+    client, match_id = _client_and_match()
+    posts, _, note = _run_video_attach(client, match_id, envoi=True)
+    assert posts == [f"/matches/{match_id}/video/attach"]
+    assert "Fichiers à choisir de nouveau" in note
+
+
+def test_cancelled_video_submit_keeps_no_draft():
+    client, match_id = _client_and_match()
+    posts, draft_saved, _ = _run_video_attach(client, match_id, envoi=False)
+    assert posts == [] and draft_saved is False

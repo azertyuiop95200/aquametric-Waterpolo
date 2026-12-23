@@ -19,8 +19,10 @@
   // Tout envoi de la page remplace le brouillon : un formulaire non marqué l'efface (jamais de saisie d'un autre
   // formulaire rétablie à tort après sa propre erreur).
   document.addEventListener('submit', event => {
-    if (event.defaultPrevented) return;  // envoi annulé (confirmation refusée) : rien n'est parti
     const form = event.target;
+    // Envoi annulé (confirmation refusée) : rien n'est parti. Exception : l'envoi par morceaux des vidéos
+    // (resumable-upload.js) annule l'envoi natif pour le faire lui-même (data-envoi="1") — le formulaire part bien.
+    if (event.defaultPrevented && !(form instanceof HTMLFormElement && form.dataset.envoi === '1')) return;
     try {
       if (!(form instanceof HTMLFormElement) || !form.id || !form.hasAttribute('data-form-draft')) {
         store.removeItem(DRAFT);
