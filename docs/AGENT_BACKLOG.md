@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1235 PAGE DU MATCH D'UN MATCH YOUTUBE (LECTEUR INTÉGRÉ) : AUCUN LIEN VERS LA CAPTURE NI L'IMPORT** EN COURS 2026-12-23 12:45 UTC (passage 481)
+
 - [x] **P2-1234 « AJOUTER UN ÉVÉNEMENT VÉRIFIÉ » (PAGE DU MATCH) : PAGE QUITTÉE VERS LE RAPPORT APRÈS ENVOI** (passage 480) `POST /matches/{id}/events`
   redirigeait vers `/matches/{id}`, que `premium-product.js` renvoie au rapport quand le statut est dans `analysis_flow` : l'événement enregistré n'était
   pas montré. Redirection → `/matches/{id}?workspace=1#matchTimeline` (`?workspace` désactive la redirection JS ; section « Chronologie » `id="matchTimeline"`).
