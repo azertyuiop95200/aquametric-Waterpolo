@@ -72,6 +72,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1229 RAPPORT PORTABLE D'UN MATCH MULTI-LIENS YOUTUBE : PARTIE D'ORIGINE DES CANDIDATS NON INDIQUÉE** (passage 476) La liste
+  « Candidats automatiques » du rapport téléchargé (HTML / .zip) donnait l'instant (chronologie du match) sans la partie ; la page résultat disait déjà
+  « Partie YouTube N ». Chaque candidat agrégé (clé `partie` posée par `youtube_parts._shift`) porte « (partie YouTube N, instant dans la chronologie
+  du match) ». `templates/analysis_report_portable.html`. `tests/test_portable_report_candidate_part_p2_1229.py` (1 test, échoue sans le correctif).
+
 - [x] **P2-1228 PAGE DE CAPTURE YOUTUBE OUVERTE SUR TÉLÉPHONE : MESSAGE NON ACTIONNABLE** (passage 476) Sans partage d'onglet (téléphone,
   tablette, navigateur ancien), la page disait seulement « Utilise un navigateur desktop compatible ou l’import vidéo », sans lien. Bloc
   `#captureUnsupported` (caché sinon) : explication (partage d'onglet = navigateur d'ordinateur), bouton `#copyCaptureLink` « Copier le lien de cette
