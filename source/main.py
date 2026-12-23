@@ -1287,7 +1287,9 @@ def add_event(
     db.flush()
     db.add(EventContext(event_id=event.id, perspective=perspective, phase_tag=phase_tag))
     db.commit()
-    return RedirectResponse(f"/matches/{match_id}", status_code=303)
+    # P2-1234 : « /matches/{id} » seul est redirigé vers le rapport par premium-product.js quand le statut est dans
+    # analysis_flow : l'événement était enregistré mais la page quittée, sans le voir dans la chronologie.
+    return RedirectResponse(f"/matches/{match_id}?workspace=1#matchTimeline", status_code=303)
 
 
 @app.get("/calendar", response_class=HTMLResponse)

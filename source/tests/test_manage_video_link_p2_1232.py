@@ -50,3 +50,14 @@ def test_match_a_lien_ouvre_le_volet_d_import():
     assert f'/matches/{mid}/analysis/result#attachVideoDetails' in link
     result = client.get(f"/matches/{mid}/analysis/result").text
     assert 'id="attachVideoDetails"' in result
+
+
+def test_p2_1233_lien_non_youtube_propose_l_import():
+    """P2-1233 : page du match d'un lien non YouTube (pas de lecteur) : seul « Ouvrir la vidéo en ligne » était proposé."""
+    client, mid = _client_and_match("https://vimeo.com/123456789")
+    page = client.get(f"/matches/{mid}").text
+    block = page.split('id="onlineVideoOnly"', 1)[1].split("</p>", 1)[0]
+    assert "https://vimeo.com/123456789" in block
+    assert f'href="/matches/{mid}/analysis/result#attachVideoDetails"' in block
+    result = client.get(f"/matches/{mid}/analysis/result").text
+    assert 'id="attachVideoDetails"' in result
