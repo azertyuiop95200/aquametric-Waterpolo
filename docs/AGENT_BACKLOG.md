@@ -72,7 +72,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1231 LISTE DES MATCHS / TABLEAU DE BORD : MATCH YOUTUBE « LIEN ENREGISTRÉ » SANS INDICATION QU'AUCUNE VIDÉO N'EST ANALYSÉE** EN COURS 2026-12-23 09:45 UTC (passage 478)
+- [x] **P2-1231 LISTE DES MATCHS / TABLEAU DE BORD : MATCH YOUTUBE « LIEN ENREGISTRÉ » SANS INDICATION QU'AUCUNE VIDÉO N'EST ANALYSÉE** (passage 478)
+  Statuts `source_link_saved` (match créé sur téléphone, ou fichier de stats + lien) et `url_reference_ready` (POST /matches avec lien : dossier de
+  référence sans pixel) affichés « Lien enregistré » seul dans la liste des matchs, le tableau de bord et le calendrier → « Lien enregistré · vidéo non
+  analysée » (`url_capture_required` garde « · à capturer »). Une capture finalisée ou un fichier importé change le statut (vérifié : v14/v15/v16,
+  `analysis_product_routes`). `templates/_match_status.html`. `tests/test_match_status_link_saved_p2_1231.py` (1 test). Parcours réel TestClient
+  (POST /matches + lien YouTube → `url_reference_ready`) : page résultat déjà juste (« aucun traitement vidéo n'a encore eu lieu »).
 
 - [x] **P2-1230 PAGE RÉSULTAT D'UN MATCH YOUTUBE OUVERTE SUR TÉLÉPHONE : BOUTON PRINCIPAL = PARTAGE D'ONGLET IMPOSSIBLE** (passage 477) Sur un
   navigateur sans `getDisplayMedia` (ou hors contexte sécurisé), la page résultat affiche `#phoneCaptureNote`, ouvre `#attachVideoDetails`, rend le
@@ -1197,3 +1202,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; tableau de bord / liste des matchs sur téléphone : un match YouTube
   « lien enregistré » (statut `source_link_saved`) devrait dire « importer le fichier ou capturer sur ordinateur » — à vérifier.
+
+### 2026-12-23 ~09:40–10:40 UTC (passage 478)
+- Audit : CI de main verte (875487e ; 4de58c8 vert sur sa branche). Aucun item marqué EN COURS ; P2-1231 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 477) : statut d'un match « lien enregistré » dans la liste des matchs / le tableau de bord.
+- **P2-1231** (« Lien enregistré · vidéo non analysée »).
+- Vérifié sans défaut : `/matches/{id}` d'un match `source_link_saved` n'est pas redirigé vers le rapport (statut hors `analysis_flow`), donc le bouton
+  « Ouvrir le match et annoter » de `#mobileLinkSaved` fonctionne.
+- Tests : 1 fichier ajouté (1 test), aucun test existant modifié. Suite complète locale : 6 986 passés, 24 ignorés (rapidocr désélectionnés, 23 min). CI GitHub lancée sur `agent/p2-1231`.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; liens « Page du match » des pages annexes (vision, tactique…) redirigés
+  vers le rapport par `premium-product.js` quand le statut est dans `analysis_flow` (url_reference_ready, analysis_ready…) — vérifier si voulu.
