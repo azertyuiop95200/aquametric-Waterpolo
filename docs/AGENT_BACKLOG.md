@@ -1183,3 +1183,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page résultat ouverte sur téléphone pour un match YouTube : le
   bouton principal `#captureTabLink` reste « partage d'onglet » — envisager de mettre en avant l'import du fichier quand `input_device=phone`.
+
+### 2026-12-23 ~08:40–09:40 UTC (passage 477)
+- Audit : CI de main verte (875487e ; 7f977c8 [skip ci]). Aucun item marqué EN COURS ; P2-1230 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 476) : page résultat d'un match YouTube ouverte sur téléphone.
+- **P2-1230** (navigateur sans partage d'onglet : note `#phoneCaptureNote`, volet d'import ouvert et principal, boutons/liens de capture marqués
+  « (sur ordinateur) » ; détection côté navigateur, comme la page de capture P2-1228 — `input_device` n'est pas conservé sur le match).
+- Tests : 1 fichier ajouté (3 tests dont 2 Chromium), aucun test existant modifié. Suite complète locale : 6 985 passés, 24 ignorés (rapidocr
+  désélectionnés, 22 min en arrière-plan). CI GitHub VERTE sur `agent/p2-1230` (4de58c8), poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; tableau de bord / liste des matchs sur téléphone : un match YouTube
+  « lien enregistré » (statut `source_link_saved`) devrait dire « importer le fichier ou capturer sur ordinateur » — à vérifier.
