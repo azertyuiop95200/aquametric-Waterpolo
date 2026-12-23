@@ -72,7 +72,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1233 PAGE DU MATCH D'UN LIEN NON YOUTUBE : AUCUN LIEN D'IMPORT** EN COURS 2026-12-23 11:45 UTC (passage 480)
+- [x] **P2-1234 « AJOUTER UN ÉVÉNEMENT VÉRIFIÉ » (PAGE DU MATCH) : PAGE QUITTÉE VERS LE RAPPORT APRÈS ENVOI** (passage 480) `POST /matches/{id}/events`
+  redirigeait vers `/matches/{id}`, que `premium-product.js` renvoie au rapport quand le statut est dans `analysis_flow` : l'événement enregistré n'était
+  pas montré. Redirection → `/matches/{id}?workspace=1#matchTimeline` (`?workspace` désactive la redirection JS ; section « Chronologie » `id="matchTimeline"`).
+  `main.add_event`, `templates/match_detail.html`. `tests/test_add_event_stays_on_match_p2_1234.py` (1 test).
+- [x] **P2-1233 PAGE DU MATCH D'UN LIEN NON YOUTUBE : AUCUN LIEN D'IMPORT** (passage 480) Seulement « Ouvrir la vidéo en ligne » (pas de lecteur) →
+  `#onlineVideoOnly` « … — lien non lisible dans cette page. Importer le fichier vidéo du match » (`result#attachVideoDetails`, volet ouvert par P2-1228).
+  `templates/match_detail.html`. Test ajouté dans `tests/test_manage_video_link_p2_1232.py`.
 
 - [x] **P2-1232 LIENS « AJOUTER / GÉRER LA VIDÉO » / « AUCUNE VIDÉO POUR CE MATCH » : PAGE SANS FORMULAIRE D'IMPORT** (passage 479)
   L'espace d'analyse détaillé (`/match-analysis/{id}`, lien « Workspace détaillé » de la bibliothèque) envoyait « Ajouter / gérer la vidéo » vers
@@ -1238,3 +1244,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page du match d'un lien non YouTube : ajouter le lien d'import ;
   formulaire « Ajouter un événement vérifié » de la page du match : après envoi, redirection `/matches/{id}` → rapport si statut `analysis_flow`
   (l'événement est enregistré mais la page quittée) — vérifier si un retour sur la page du match (`?workspace=1`) serait plus logique.
+
+### 2026-12-23 ~11:40–12:30 UTC (passage 480)
+- Audit : CI de main verte (2604289). Aucun item marqué EN COURS ; P2-1233 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 479) : page du match d'un lien non YouTube ; retour après « Ajouter un événement vérifié ».
+- **P2-1233** (lien d'import sur la page du match d'un lien non YouTube). **P2-1234** (ajout d'événement → chronologie de la page du match, plus le rapport).
+- Tests : 1 fichier ajouté + 1 test ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 990 passés, 24 ignorés (rapidocr désélectionnés, 17 min). CI GitHub VERTE sur `agent/p2-1233`, poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page du match d'un match YouTube (lecteur intégré) : aucun lien
+  vers l'import du fichier ni vers la capture — à vérifier ; autres formulaires des pages annexes qui redirigent vers `/matches/{id}` (grep `href="/matches/{{match.id}}"` dans les `action=`).
