@@ -1081,7 +1081,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   de partie en HTML lisible).
 - Constat (non changé, voulu P1-1070) : journal découpé par équipe dont une équipe ne code AUCUNE situation → ses tirs « situation non codée »
   (signalé), alors que le même journal en un seul fichier les met en « jeu placé ».
-- Tests : 2 fichiers ajoutés (10 tests), aucun test existant modifié. Suite complète locale : voir ci-dessous. CI GitHub sur `agent/p2-1224`.
+- Tests : 2 fichiers ajoutés (10 tests), aucun test existant modifié. Suite complète locale : 1 seul échec (`test_unsaved_coding_notice_p2_525`, détail JSON attendu), corrigé. CI GitHub VERTE sur `agent/p2-1224` (2e essai), poussée sur main par avance rapide.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; relire dans Chromium l'enchaînement des parties après une capture
   (bandeau `#nextPartCapture`, progression). Rapport exporté : réserve P2-1224 reprise (mêmes limites du snapshot).
