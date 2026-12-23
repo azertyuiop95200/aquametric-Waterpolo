@@ -72,7 +72,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1249 JOURNAL DE CODAGE : ACTIONS SANS VIDÉO AU MÊME CHRONO NON REPÉRABLES** EN COURS 2026-12-23T20:45Z (passage 489)
+- [x] **P2-1250 AJOUT DE PARTIES À UNE VIDÉO IMPORTÉE : RIEN N'INDIQUAIT L'ASSEMBLAGE EN COURS NI SON ÉCHEC** (passage 489) Sonde Chromium iPhone 13
+  (2 fichiers Q2+Q1 importés depuis le téléphone → page résultat, puis « Ajouter des parties » avant la partie 2) : après l'envoi, l'étape 1 disait
+  seulement « Fichier vidéo importé. » avec le tableau des parties d'AVANT (ajout pris pour perdu) ; un ajout en échec (« Ajout impossible : … La vidéo
+  déjà importée est conservée telle quelle ») n'était écrit nulle part. `analysis_result_clean_v2.py::_parts_append_state` (messages de
+  `append_match_video` / `append_parts_background`, lus jamais devinés) + `#partsAppending` / `#partsAppendFailed` dans l'étape 1.
+  `tests/test_parts_append_state_p2_1250.py` (2 tests, échouent sans le correctif). Vérifié sans défaut dans la même sonde : import de 2 fichiers
+  dans le désordre classés Q1, Q2 ; insertion avant la partie 2 → Q1, Q3, Q2 avec débuts corrects ; aucun débordement à 390 px, aucune erreur JS ;
+  rapport statistique d'un CSV importé à 390 px sans débordement.
+- [x] **P2-1249 JOURNAL DE CODAGE : ACTIONS SANS VIDÉO AU MÊME CHRONO NON REPÉRABLES** (passage 489) Suite des P1-1244 / P2-1245 : l'avis « même chrono »
+  ne s'affichait qu'une fois à la saisie ; dans le journal rien ne distinguait les actions à corriger. `templates/match_coding.html` :
+  `sameClockGroups()` (même période + même chrono, sans instant vidéo, hors TAB) → chrono préfixé « ⚠ » et surligné (`data-same-clock`, info-bulle
+  « Même chrono que N autre(s) action(s)… ») + compteur `#sameClockInfo` au-dessus du journal (« simultané possible : faute + exclusion… »).
+  Signalé seulement. `tests/test_coding_same_clock_journal_p2_1249.py` (3 tests dont 2 Chromium, échouent sans le correctif).
 - [x] **P2-1248 LIENS YOUTUBE DES PARTIES (PAGE DE CODAGE) REFUSÉS : « REVENIR AU FORMULAIRE » PERDAIT LES LIENS TAPÉS** (passage 488 ; marqué
   d'abord « P2-1246 », numéro pris en parallèle par le P3-1246 du passage 487) `POST /matches/{id}/youtube/parts` refusé (lien non YouTube, doublon,
   vidéo déjà codée retirée → 409 « cocher Retirer… ») : retour à la page de codage avec le volet refermé et la liste enregistrée d'avant ; les liens
@@ -748,3 +760,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; numéros d'items : relire le plus grand numéro sur origin/main
   juste avant de marquer (collision 1246 ce passage) ; P1-644 ; sonde Chromium d'un parcours multi-fichiers vidéo sur téléphone (ajout de parties).
+
+### 2026-12-23 ~20:40–21:30 UTC (passage 489)
+- Audit : CI de main verte (498a3c5 ; 1f3ad39 en cours au départ). Aucun item marqué EN COURS ; P2-1249 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités des 487/488) : journal de codage sans vidéo, puis sonde Chromium iPhone 13 du parcours multi-fichiers vidéo (import de 2
+  parties, ajout d'une partie au milieu) et du rapport statistique d'un CSV importé.
+- **P2-1249** [x] (chronos identiques sans vidéo surlignés dans le journal). **P2-1250** [x] (ajout de parties : assemblage en cours / échec annoncés).
+  1er essai du P2-1249 rouge en local : `test_coding_clock_edit_p2_484` exige le littéral `class="evClock"` → marque passée en attribut
+  `data-same-clock` (test inchangé).
+- Piège de l'agent : `pkill -f "<motif>"` / `pgrep -f` dans une commande dont le texte contient le motif tue le shell lui-même (exit 143) :
+  tuer uvicorn par `ps aux | grep "[u]vicorn"`. Les `sleep` > 2 min exigent un `timeout` explicite de l'outil Bash.
+- Tests : 2 fichiers ajoutés (5 tests dont 2 Chromium), aucun test existant modifié. Suite complète locale : 7 023 passés, 24 ignorés
+  (rapidocr désélectionnés, 22 min). CI GitHub VERTE sur `agent/p2-1249` puis sur `agent/p2-1250`, poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; remplacement de la vidéo (`/video/replace`) : même
+  annonce d'état pendant le traitement ? (non vérifié) ; thème de la page de codage.
