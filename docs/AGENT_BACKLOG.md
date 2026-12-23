@@ -85,7 +85,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - [x] **P2-1247 CODAGE SANS VIDÉO LISIBLE : BARRE D'ESPACE INUTILE** (passage 487) Espace (lecture/pause) ne faisait rien sans vidéo ; désormais,
   sans vidéo chargée ou lecteur YouTube en échec, elle démarre / arrête le chrono en direct (indication « Espace = lecture/pause (sans vidéo :
   chrono en direct) »). Test Chromium ajouté au fichier du P2-1245.
-- [x] **P3-1246 LISTES DE L'IMPORT DE STATS COUPÉES À 390 PX** (passage 487, lacune vue au passage 486) Choix par défaut raccourcis (≤ 40 caractères :
+- [x] **P3-1246 LISTES DE L'IMPORT DE STATS COUPÉES À 390 PX** (passage 487, lacune vue au passage 486) (numéro P3-1246 distinct du P2-1246 du passage 488) Choix par défaut raccourcis (≤ 40 caractères :
   « Notre équipe (Home/Away, bonnet) : ? », « Fichiers sans colonne équipe : ? », « Colonne « Temps » : sens non précisé ») dans `match_coding.html`,
   `match_new.html`, `analysis_result_clean_v2.html` ; listes de la page de codage en `flex:1 1 230px`. Mesuré dans Chromium 390 px : tous les
   libellés tiennent. `tests/test_import_select_labels_short_p3_1246.py`.
@@ -727,7 +727,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `test_min_sec_columns_p2_97_bis` avait disparu → remise dans le libellé de « Nouvelle analyse » et en info-bulle, test inchangé).
 - Tests : 2 fichiers ajoutés (5 tests dont 3 Chromium), aucun test existant modifié. Suite complète locale : 7 015 passés, 1 échec (corrigé
   ci-dessus, fichiers ciblés relancés : verts), 24 ignorés (rapidocr désélectionnés, 26 min). CI GitHub VERTE sur `agent/p2-1245` (poussée sur main) ;
-  `agent/p2-1247` ROUGE (même échec), `agent/p2-1247b` (correctif) : voir le commit de main.
+  `agent/p2-1247` ROUGE (même échec), `agent/p2-1247b` (correctif) VERTE, poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; codage en direct : rapport du chrono saisi (actions
   avec même chrono dans le journal surlignées ?) ; thème de la page de codage (clair seulement en thème clair, cohérent avec le site ?) ; P1-644.
