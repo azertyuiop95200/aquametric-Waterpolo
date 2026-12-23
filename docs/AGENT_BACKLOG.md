@@ -72,6 +72,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P1-1244 CODAGE SANS CHRONO (TOUTES LES ACTIONS AU MÊME INSTANT) : ÉVOLUTION DU SCORE ET TEMPS EN TÊTE PRÉSENTÉS COMME MESURÉS** (passage 486)
+  Même sonde (lecteur YouTube indisponible, chrono du tableau jamais réglé) : 4 actions toutes à P1 8:00, dont un but de chaque équipe ; rapport :
+  « 1 égalisation… temps en tête : égalité 8:00 » et « Aucune incohérence détectée ». `analytics/consistency.py` (contrôle 4') : buts des deux
+  équipes au même instant (impossible : reprise au centre) et ≥ 80 % des actions datées (≥ 4) au même instant → « chrono non saisi ou non
+  synchronisé ? … non fiables : corriger les instants » dans les contrôles de cohérence. Signalé seulement. `tests/test_consistency_same_instant_p1_1244.py`
+  (2 tests ; le 1er échoue sans le correctif ; exclusions compensées au même instant non signalées).
 - [x] **P1-1242 CODAGE : « VOIR LE RAPPORT » TOUCHÉ JUSTE APRÈS UNE ACTION → RAPPORT SANS CETTE ACTION** (passage 486)
   Sonde Chromium iPhone 13 du parcours lien YouTube (téléphone : lien + 2e partie → page résultat → « Coder le match », lecteur YouTube bloqué :
   repli honnête « codage au chrono du tableau ») : 4 actions codées puis « Voir le rapport » aussitôt → rapport « 0 événement codé ». Cause :

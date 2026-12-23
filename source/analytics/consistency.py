@@ -438,6 +438,26 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     for (p, c, team), n in sorted(seen.items()):
         if n > 1:
             issues.append(f"{names[team]} : {n} buts codés au même instant ({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d}) — doublon probable.")
+    # 4' (P1-1244). Instants non saisis : codage fait sans chrono synchronisé (lecteur vidéo indisponible, chrono du tableau
+    #     jamais réglé) -> toutes les actions au même instant. Ordre des actions, évolution du score, temps en tête et durées
+    #     de possession sont alors calculés sur des instants faux : signalé, rien n'est corrigé.
+    timed = [e for e in events if e.get('chrono') is not None and e.get('periode') is not None]
+    goal_teams = defaultdict(set)
+    for e in timed:
+        if e['type'] == 'tir' and e['issue'] == 'but' and e['equipe'] in ('A', 'B'):
+            goal_teams[(e['periode'], e['chrono'])].add(e['equipe'])
+    both = sorted(k for k, t in goal_teams.items() if len(t) == 2)
+    if both:
+        p, c = both[0]
+        issues.append(f"{names['A']} et {names['B']} marquent au même instant ({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d}"
+                      f"{', et ' + _pl(len(both) - 1, f'{len(both) - 1} autre instant', f'{len(both) - 1} autres instants') if len(both) > 1 else ''}) — impossible (reprise au centre "
+                      "après un but) : instant non saisi ou erroné ? Évolution du score et temps en tête faussés.")
+    if len(timed) >= 4:
+        (p, c), n = Counter((e['periode'], e['chrono']) for e in timed).most_common(1)[0]
+        if n >= 0.8 * len(timed):
+            issues.append(f"{n} actions sur {len(timed)} codées au même instant ({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d}) — "
+                          "chrono non saisi ou non synchronisé pendant le codage ? Ordre des actions, évolution du score, "
+                          "temps en tête et durées de possession non fiables : corriger les instants dans « Coder le match ».")
     # 4a (P1-57). Deux buts de la même équipe à moins de 3 s de jeu d'écart (instants différents, même période) :
     #     après un but, l'adversaire remet en jeu au centre avec le ballon -> rebut quasi impossible ; doublon
     #     probable avec une faute de frappe sur le chrono.
