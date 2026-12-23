@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1232 LIENS « AJOUTER / GÉRER LA VIDÉO » / « AUCUNE VIDÉO POUR CE MATCH » : PAGE SANS FORMULAIRE D'IMPORT** EN COURS 2026-12-23 10:50 UTC (passage 479)
+
 - [x] **P2-1231 LISTE DES MATCHS / TABLEAU DE BORD : MATCH YOUTUBE « LIEN ENREGISTRÉ » SANS INDICATION QU'AUCUNE VIDÉO N'EST ANALYSÉE** (passage 478)
   Statuts `source_link_saved` (match créé sur téléphone, ou fichier de stats + lien) et `url_reference_ready` (POST /matches avec lien : dossier de
   référence sans pixel) affichés « Lien enregistré » seul dans la liste des matchs, le tableau de bord et le calendrier → « Lien enregistré · vidéo non
