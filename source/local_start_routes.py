@@ -225,9 +225,10 @@ def start_page(request: Request, db: Session = Depends(get_db), erreur: str = ""
             if j is None:
                 continue
             in_match.add(jid)
-            mm = _re.search(r"\bQ(\d)", j.title or "")
-            qs.append({"id": j.id, "label": f"Q{mm.group(1)}" if mm else (j.title or f"vidéo {j.id}"),
-                       "periode": int(mm.group(1)) if mm else 1, "status": j.status, "progress": j.progress or 0})
+            from tracking3d.feuille_import import periode_fichier
+            pq = periode_fichier(j.video_name) or periode_fichier(j.title)
+            qs.append({"id": j.id, "label": f"Q{pq}" if pq else (j.title or f"vidéo {j.id}"),
+                       "periode": pq or 1, "status": j.status, "progress": j.progress or 0})
         qs.sort(key=lambda q: q["label"])
         cards.append({"id": m.id, "title": m.title, "quarters": qs,
                       "done": sum(q["status"] == "done" for q in qs), "running": any(q["status"] in ("running", "queued") for q in qs)})
