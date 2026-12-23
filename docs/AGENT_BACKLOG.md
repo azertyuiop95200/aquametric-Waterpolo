@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1226 PARTIE YOUTUBE CAPTURÉE MAIS ANALYSE VIDE / ÉCHOUÉE COMPTÉE « CAPTURÉE »** EN COURS 2026-12-23 05:45 UTC (passage 474)
+
 - [x] **P2-1225 MATCH EN PLUSIEURS LIENS YOUTUBE : BOUTON PRINCIPAL « CAPTURER LA PARTIE 1 » APRÈS DES CAPTURES** (passage 473) Le bouton `#captureTabLink`
   (et « Reprendre sur ordinateur ») retombait sur « Capturer la partie 1 » dès que la partie suivante n'était pas calée OU que toutes les parties étaient
   capturées : recapture d'une partie déjà faite présentée comme l'étape suivante. `services/youtube_parts.capture_button` : rien capturé → partie 1 ;
