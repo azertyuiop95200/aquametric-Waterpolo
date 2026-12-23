@@ -152,13 +152,15 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
 
     local = threading.local()
 
-    def detect_job(frame, cam_k):
+    def detect_job(frame, cam_k, mask_cam):
         d = getattr(local, "det", None)
         if d is None:
             d = local.det = det.clone()        # copie par fil : la caméra et les masques lui sont propres
         if cam_k is not None:
-            d.set_camera_if_moved(cam_k)
+            d.use_masks_of(mask_cam, cam_k)    # P2-1237 : masques choisis dans l'ordre des images (fil principal)
         return d.detect_raw(frame)
+
+    plan_masks = det.mask_planner()
 
     det_pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="t3d-detect")
     ocr_pool = ThreadPoolExecutor(max_workers=ocr_workers, thread_name_prefix="t3d-ocr") if ocr else None
@@ -196,7 +198,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     fut0.set_result(([], []))
                     pending.append((k, frame, cam_k, fut0))
                     continue
-                pending.append((k, frame, cam_k, det_pool.submit(detect_job, frame, cam_k)))
+                pending.append((k, frame, cam_k, det_pool.submit(detect_job, frame, cam_k,
+                                                                  plan_masks(cam_k) if cam_k is not None else None)))
             if not pending:
                 break
             k, frame, cam_k, fut = pending.popleft()

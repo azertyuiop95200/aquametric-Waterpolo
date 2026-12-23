@@ -225,6 +225,7 @@ class Detector:
                                              cfg.cap_radius_m))
         k = int(round(0.7 * r_mid)) | 1
         self.close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)) if k >= 5 else None
+        self._mask_cam = cam
         self._refresh_geometry()
         self.yolo = None
         if yolo_model:
@@ -261,6 +262,7 @@ class Detector:
 
     def set_camera(self, cam: Camera):
         self.cam = cam
+        self._mask_cam = cam                # caméra pour laquelle les masques plein cadre sont calculés
         self.water_mask, self.volume_mask = field_masks(cam, self.cfg)
         self.cap_mask = cv2.bitwise_and(self.water_mask, cv2.bitwise_not(goal_mask(cam, self.cfg)))
         self._refresh_geometry()
@@ -274,6 +276,27 @@ class Detector:
             self.set_camera(cam)
         else:
             self.cam = cam
+
+    def mask_planner(self, tol_px: float = 1.0):
+        """P2-1237 : même règle que set_camera_if_moved, mais seulement la décision (quelle caméra porte les masques),
+        appliquée dans l'ordre des images par le fil principal. Les fils de détection reçoivent cette caméra
+        (``use_masks_of``) : les masques d'une image ne dépendent plus des images qu'un fil a vues avant elle
+        (masques différents de centaines de pixels selon la répartition, mesuré), donc le résultat ne dépend
+        plus du nombre de fils ni de l'ordonnancement."""
+        state = {"cam": self._mask_cam, "key": self._mask_key}
+
+        def plan(cam: Camera) -> Camera:
+            key, prev = self._corners(cam), state["key"]
+            if not (np.all(np.isfinite(key)) and np.all(np.isfinite(prev))) or np.abs(key - prev).max() > tol_px:
+                state["cam"], state["key"] = cam, key
+            return state["cam"]
+        return plan
+
+    def use_masks_of(self, mask_cam: Camera, cam: Camera):
+        """Masques de ``mask_cam`` (choisie par ``mask_planner``), rétroprojection exacte par ``cam``."""
+        if self._mask_cam is not mask_cam:
+            self.set_camera(mask_cam)
+        self.cam = cam
 
     def use_static_reference(self, ref_cam: Camera):
         """P2-310 : carte des objets jaunes fixes tenue dans les pixels d'une caméra fixe de référence (caméra
