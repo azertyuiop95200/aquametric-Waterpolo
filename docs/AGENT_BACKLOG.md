@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1241 IMPORT DE STATS D'UN MATCH EXISTANT REFUSÉ PAR LE SERVEUR : « REVENIR AU FORMULAIRE » PERD LES RÉGLAGES ET REFERME LE VOLET** EN COURS 2026-12-23 16:45 UTC (passage 485)
 - [x] **P2-1240 PAGE RÉSULTAT : « 1 LECTURE DU SCORE » ANNONCÉE SANS JAMAIS DIRE LAQUELLE** (passage 484) Sonde du P2-1239 (2 vidéos importées) :
   « 1 lecture du score (sur 4 lectures OCR du bandeau…) » mais aucun score affiché, car une lecture n'est montrée que retenue (relue ≥ 2 fois à ≥ 65 %)
   ou « moins sûre » (relue ≥ 2 fois sous 65 %) ; seule trace : le tableau replié des lectures. `services/analysis_diagnostics.py` → `unretained_score`
