@@ -134,7 +134,9 @@ def find_reference(cfg, video_name, job_dir=None):
     import json
     import re
     from pathlib import Path
-    m = re.search(r"(?:\bQ|p[ée]riode\s*|quart\s*)(\d)", str(video_name), re.I)
+    from tracking3d.feuille_import import periode_fichier
+    _pf = periode_fichier(Path(str(video_name)).name) or periode_fichier(video_name)
+    m = re.search(r"(\d)", str(_pf)) if _pf else None
     if job_dir is not None and (Path(job_dir) / "feuille_match.json").exists():
         try:
             ref = json.loads((Path(job_dir) / "feuille_match.json").read_text(encoding="utf-8"))

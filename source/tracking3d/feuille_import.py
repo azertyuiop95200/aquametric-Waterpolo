@@ -20,6 +20,14 @@ import unicodedata
 from pathlib import Path
 
 PERIOD_S = 480
+
+
+def periode_fichier(name) -> int | None:
+    """Période lue dans un nom de fichier : « Q2 », « Quart 1 », « 3 quart », « 4e quart-temps », « période 2 »…"""
+    n = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode().lower()
+    m = re.search(r"(?:^|[^a-z0-9])(?:q|qt|quart(?:[ _-]?temps)?|periode|period|quarter|per)[ _-]*([1-4])(?![0-9])", n) \
+        or re.search(r"(?:^|[^0-9])([1-4])[ _-]*(?:e|er|ere|eme|nd|rd|th)?[ _-]*(?:quart|qt|periode|period|quarter)", n)
+    return int(m.group(1)) if m else None
 TYPES = ("but penalty", "but", "faute penalty", "exclusion", "temps mort", "carton jaune")
 
 

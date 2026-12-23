@@ -174,8 +174,8 @@ async def depot_feuille_fichier(request: Request, nom: str, equipe_a: str = "", 
 
 
 def _periode(job, i):
-    m = re.search(r"(?:\bQ|p[ée]riode\s*|quart\s*)(\d)", job.title or job.video_name or "", re.I)
-    return int(m.group(1)) if m else i + 1
+    from tracking3d.feuille_import import periode_fichier
+    return periode_fichier(job.video_name) or periode_fichier(job.title) or i + 1
 
 
 def attach_sheet(jobs, sheet, team_a="", team_b=""):

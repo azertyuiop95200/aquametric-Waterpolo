@@ -79,3 +79,10 @@ def test_feuille_ffn_extranat():
         (1, "A", 9, "but"), (1, "A", 8, "exclusion"), (1, "B", 7, "but"), (2, "B", 6, "faute penalty"), (2, "A", 9, "but penalty")]
     assert ev[0]["nom"] == "DE RYCKER Emelise" and ev[2]["nom"] == "LAPINA Veronika"
     assert s["effectifs"]["A"]["nom"] == "LILLE UC" and s["score_final"] == {"A": 2, "B": 1}
+
+
+def test_periode_fichier():
+    pf = fi.periode_fichier
+    assert [pf("Quart 1 .mp4"), pf("Quart 2 .mp4"), pf("3 quart .mp4"), pf("4 quart .mp4")] == [1, 2, 3, 4]
+    assert [pf("Q3.mp4"), pf("GWP CNM · Q4.mp4"), pf("2e période.mov"), pf("4ème quart-temps.mp4"), pf("match.mp4")] == [3, 4, 2, 4, None]
+    assert pf("lille GWP 2026 · 3 quart .mp4") == 3 and pf("IMG_4107.mov") is None

@@ -50,8 +50,15 @@ DEFAULT_NAMES = {"", "équipe a", "équipe b", "blancs", "bleus"}
 
 
 def _quarter_label(job, i: int) -> str:
-    m = re.search(r"(?:^|[^a-z0-9])(q|qt|quart)[ _-]?([1-4])(?:[^0-9]|$)", (job.video_name or "").lower())
-    return f"Q{m.group(2)}" if m else f"Partie {i + 1}"
+    from tracking3d.feuille_import import periode_fichier
+    q = periode_fichier(job.video_name)
+    return f"Q{q}" if q else f"Partie {i + 1}"
+
+
+def _ordre(name: str):
+    """R117 : quart-temps rangés par leur numéro (« 3 quart » après « Quart 2 »), puis par nom."""
+    from tracking3d.feuille_import import periode_fichier
+    return (periode_fichier(name) or 9, str(name).lower())
 
 
 def _auto_settings(jobs, a: str, b: str) -> dict:
@@ -285,7 +292,7 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
     b = " ".join(team_b_name.split())[:40] or "Équipe B"
     if a == b:
         return back("Les deux équipes doivent avoir des noms différents.")
-    paths.sort(key=lambda p: (str(p.parent).lower(), p.name.lower()))
+    paths.sort(key=lambda p: (str(p.parent).lower(),) + _ordre(p.name))
     jobs = []
     for p in paths:
         try:
@@ -336,7 +343,7 @@ def group_existing(request: Request, job_id: list[int] = Form([]), db: Session =
     jobs = [j for j in jobs if j is not None and j.owner_id == user.id and j.mode != "youtube"]
     if not jobs:
         raise HTTPException(status_code=400, detail="Choisir au moins une analyse vidéo.")
-    jobs.sort(key=lambda j: (j.video_name or "").lower())
+    jobs.sort(key=lambda j: _ordre(j.video_name or ""))
     params = {}
     try:
         params = json.loads(jobs[0].params_json or "{}")
