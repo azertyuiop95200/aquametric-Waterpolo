@@ -1002,3 +1002,17 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P2-1218 ; 2 feuilles par joueuse nommées « feuille1.csv » /
   « feuille2.csv » (sans colonne équipe) : refusées, le choix « équipe de ces fichiers » vaut pour tous les fichiers (choix par fichier ?) ; rapport
   exporté d'un codage partiel + feuille : score final importé rappelé ?
+
+### 2026-12-23 ~00:40–01:45 UTC (passage 469)
+- Audit : CI de main en cours au départ (ff66ef8, précédente verte, puis verte). Aucun item marqué EN COURS. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 468) : P2-1218, rapport exporté d'un codage partiel + feuille, 2 feuilles par joueuse sans colonne équipe (« feuille1.csv »,
+  « feuille2.csv »).
+- **P2-1218** (réserve après « meilleure période » d'un codage arrêté avant la fin ; libellés existants gardés), **P2-1219** (rapport exporté : score
+  final importé rappelé dans l'avertissement des périodes non codées), **P2-1220** (équipe déclarée fichier par fichier : `equipes_fichiers`, vérifié
+  dans Chromium).
+- Tests : 3 fichiers ajoutés (10 tests), aucun test existant modifié. Suite complète locale : 6 954 passés, 24 ignorés (rapidocr désélectionnés). CI
+  GitHub VERTE sur `agent/p2-1218` et `agent/p2-1220` (tous les items), poussées sur main par avance rapide. (CI ≈ 20 min par exécution ce passage.)
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; classeur Excel à 2 onglets « Feuil1 » / « Feuil2 » (une équipe chacun,
+  sans colonne équipe) : la pré-lecture ne nomme que le classeur, pas de choix par onglet (`team_for` accepte déjà « Feuil1 ») ; import rapide du codage
+  (`#imp`, `match_coding.html`) : n'envoie ni périodes ni équipes par fichier.
