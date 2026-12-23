@@ -76,6 +76,9 @@ def _fetch(url: str) -> tuple[str, str]:
                       headers={"User-Agent": "Mozilla/5.0 AquaMetric (lecture d'une feuille demandee par l'utilisatrice)"})
     except httpx.HTTPError as e:
         raise ValueError(f"Lien injoignable : {e}") from None
+    if r.content[:5] == b"%PDF-":                       # feuille en PDF (ex. extranat feuille_match.php)
+        from tracking3d.pdf_texte import pdf_text
+        return pdf_text(r.content)[0], "text"
     body = r.text
     if r.status_code in (401, 403, 429) or re.search(r"V[ée]rification de votre navigateur|captcha|Just a moment", body[:5000], re.I):
         raise ValueError("Ce site refuse la lecture automatique. Ouvrez la page dans votre navigateur, puis Ctrl+P → "
@@ -103,6 +106,8 @@ async def depot_feuille(request: Request, db: Session = Depends(get_db)):
             kind = kind or k2
         if not content.strip():
             raise ValueError("Rien à lire : déposez un fichier, collez le texte ou donnez un lien.")
+        if b.get("brut"):                                 # texte lu, pour contrôle
+            return {"ok": True, "texte": content[:60000], "type": kind}
         sheet, warn = fi.parse(content, kind, names)
     except ValueError as e:
         return JSONResponse({"ok": False, "erreur": str(e)})
