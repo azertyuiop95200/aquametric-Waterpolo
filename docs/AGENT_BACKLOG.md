@@ -72,7 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [~] **P2-1237 `test_tracking3d_memory_p1_833::test_one_frame_queue_and_worker_same_results` INSTABLE (2e récidive, en CI cette fois)** (passage 481)
+- [~] **P2-1237 `test_tracking3d_memory_p1_833::test_one_frame_queue_and_worker_same_results` INSTABLE (2e récidive, en CI cette fois)** (passage 481) EN COURS 2026-12-23 13:41 UTC (passage 482)
   CI de `agent/p2-1235` rouge sur ce seul test (`trajectoires.csv` différent d'un octet entre 7 fils et 1 fil), verte après relance ; 1re fois : passage
   ~427 en local. Code du Tracking 3D non modifié. Hypothèse ÉCARTÉE (mesurée sur la vidéo synthétique du test) : masques recalculés par chaque fil
   selon ses propres images (`Detector.set_camera_if_moved`, seuil 1 px) — la caméra bouge > 1 px à 38 images sur 40 et les masques restent identiques
