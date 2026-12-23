@@ -32,7 +32,7 @@ def test_upload_queues_single_tracked_workflow_and_keeps_chosen_category(monkeyp
     r = client.post(
         "/matches",
         data={"team_name": team_name, "category": "Men", "opponent": "Adversaire", "video_url": ""},
-        files={"video_file": ("match.mp4", b"fake-mp4-content", "video/mp4")},
+        files={"video_file": ("match.mp4", tiny_mp4(48), "video/mp4")},
         follow_redirects=False,
     )
     assert r.status_code == 303, r.text
@@ -59,7 +59,7 @@ def test_failed_upload_analysis_is_reported_not_hidden(monkeypatch):
     r = client.post(
         "/matches",
         data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-        files={"video_file": ("match.mp4", b"x", "video/mp4")},
+        files={"video_file": ("match.mp4", tiny_mp4(49), "video/mp4")},
         follow_redirects=False,
     )
     match_id = int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
@@ -210,6 +210,8 @@ def test_mkv_and_avi_uploads_are_converted_to_mp4_before_analysis_p2_119(tmp_pat
 
 
 def test_corrupt_mkv_upload_fails_with_french_message_p2_119(monkeypatch):
+    import services.video_readable as _vr  # P2-1255 : fichier qui passe le contrôle d’import mais échoue ensuite
+    monkeypatch.setattr(_vr, "refused_at_import", lambda path: False)
     import shutil
     import pytest
     if not shutil.which("ffmpeg"):
@@ -230,6 +232,8 @@ def test_corrupt_mkv_upload_fails_with_french_message_p2_119(monkeypatch):
 
 
 def test_unreadable_part_fails_explicitly_without_analysis(tmp_path, monkeypatch):
+    import services.video_readable as _vr  # P2-1255 : fichier qui passe le contrôle d’import mais échoue ensuite
+    monkeypatch.setattr(_vr, "refused_at_import", lambda path: False)
     import shutil
     import pytest
     if not shutil.which("ffmpeg"):

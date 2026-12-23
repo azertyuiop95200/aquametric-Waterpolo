@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from main import app
 from db import SessionLocal
 from models import Match
+from tests.tiny_video import tiny_mp4
 
 CSV = "periode,chrono,equipe,joueur,type,issue\n1,7:30,A,4,tir,but\n2,5:00,B,7,tir,arret\n"
 
@@ -34,7 +35,7 @@ def test_csv_among_video_files_is_imported_as_stats(monkeypatch):
     monkeypatch.setattr(ingest, "_queue_upload_workflow", lambda *a, **kw: None)
     client = _client()
     r = client.post("/matches", data={"team_name": f"E {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-                    files=[("video_file", ("Partie 1.mp4", b"fake-mp4", "video/mp4")),
+                    files=[("video_file", ("Partie 1.mp4", tiny_mp4(46), "video/mp4")),
                            ("video_file", ("stats.csv", CSV.encode(), "text/csv"))], follow_redirects=False)
     match_id = _match_id(r)
     with SessionLocal() as db:

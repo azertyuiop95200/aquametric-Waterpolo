@@ -12,13 +12,14 @@ from fastapi.testclient import TestClient
 
 import services.analysis_product as product
 from main import app
+from tests.tiny_video import tiny_mp4
 
 
 def _match(client):
     client.post("/register", data={"name": "Z", "email": f"z-{uuid.uuid4().hex[:10]}@example.com",
                                    "password": "password123"})
     r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-                    files={"video_file": ("match.mp4", b"fake-mp4-content", "video/mp4")}, follow_redirects=False)
+                    files={"video_file": ("match.mp4", tiny_mp4(41), "video/mp4")}, follow_redirects=False)
     return int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
 
 

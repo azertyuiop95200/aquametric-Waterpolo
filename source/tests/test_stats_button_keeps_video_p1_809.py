@@ -13,6 +13,7 @@ from sqlalchemy import select  # noqa: E402
 import video_action_routes  # noqa: E402
 from db import SessionLocal  # noqa: E402
 from models import Match  # noqa: E402
+from tests.tiny_video import tiny_mp4
 
 CSV = b"periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n1,6:00,B,3,tir,arret\n"
 
@@ -32,7 +33,7 @@ def test_both_buttons_keep_video_and_statistics(monkeypatch, url):
     monkeypatch.setattr(video_action_routes, "upload_analysis_background", lambda *a, **k: ran.append(a))
     client, opponent = _client(), f"Adv {uuid.uuid4().hex[:6]}"
     r = client.post(url, data={"team_name": "Rouen", "category": "Women", "opponent": opponent, "duree_periode": "7"},
-                    files=[("video_file", ("match.mp4", os.urandom(2048), "video/mp4")), ("files", ("s.csv", CSV, "text/csv"))],
+                    files=[("video_file", ("match.mp4", tiny_mp4(52), "video/mp4")), ("files", ("s.csv", CSV, "text/csv"))],
                     follow_redirects=False)
     assert r.status_code == 303, r.text[:800]
     with SessionLocal() as db:

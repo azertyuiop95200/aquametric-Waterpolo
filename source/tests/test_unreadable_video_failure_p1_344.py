@@ -17,7 +17,9 @@ def test_failure_message_for_undecodable_video():
     assert "relance" in _failure_message(ValueError("autre chose"))
 
 
-def test_result_page_reports_failed_analysis_of_garbage_upload():
+def test_result_page_reports_failed_analysis_of_garbage_upload(monkeypatch):
+    import services.video_readable as _vr  # P2-1255 : fichier qui passe le contrôle d’import mais échoue ensuite
+    monkeypatch.setattr(_vr, "refused_at_import", lambda path: False)
     from fastapi.testclient import TestClient
     from main import app
     client = TestClient(app)
@@ -34,9 +36,11 @@ def test_result_page_reports_failed_analysis_of_garbage_upload():
     assert re.search(r'<details class="tech-details" id="videoAnalysisDetails" open>', html)
 
 
-def test_failed_assembly_names_the_unreadable_part(tmp_path):
+def test_failed_assembly_names_the_unreadable_part(tmp_path, monkeypatch):
     """P1-345 : 2 fichiers dont un illisible — la page disait « (voir le message de l’analyse) » sans jamais l'afficher,
     puis « Aucune vidéo pour ce match » ; la raison (quel fichier) est maintenant écrite à l'étape 1."""
+    import services.video_readable as _vr  # P2-1255 : fichier qui passe le contrôle d’import mais échoue ensuite
+    monkeypatch.setattr(_vr, "refused_at_import", lambda path: False)
     import subprocess
     from fastapi.testclient import TestClient
     from main import app

@@ -19,6 +19,7 @@ from db import SessionLocal
 from main import app
 from match_stats_models import MatchStatCoding, MatchStatSettings
 from models import AnalysisJob, Match
+from tests.tiny_video import tiny_mp4
 
 CSV = ("periode,chrono,equipe,joueur,type,issue\n"
        "1,7:00,A,5,tir,but\n"
@@ -53,7 +54,7 @@ def test_video_and_stats_files_are_both_kept(monkeypatch):
     r = client.post("/matches",
                     data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": opponent, "video_url": "",
                           "duree_periode": "7"},
-                    files=[("video_file", ("match.mp4", os.urandom(2048), "video/mp4")),
+                    files=[("video_file", ("match.mp4", tiny_mp4(43), "video/mp4")),
                            ("files", ("stats.csv", CSV.encode(), "text/csv"))],
                     follow_redirects=False)
     assert r.status_code == 303, r.text
@@ -77,7 +78,7 @@ def test_rejected_stats_files_keep_match_video_and_say_so(monkeypatch):
     opponent = f"Adv {uuid.uuid4().hex[:6]}"
     r = client.post("/matches",
                     data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": opponent, "video_url": ""},
-                    files=[("video_file", ("match.mp4", os.urandom(2048), "video/mp4")),
+                    files=[("video_file", ("match.mp4", tiny_mp4(43), "video/mp4")),
                            ("files", ("notes.pdf", b"%PDF-1.4", "application/pdf"))],
                     headers={"accept": "text/html"}, follow_redirects=False)
     assert r.status_code == 400
@@ -95,7 +96,7 @@ def test_invalid_stats_settings_create_nothing(monkeypatch):
     r = client.post("/matches",
                     data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": opponent, "video_url": "",
                           "longueur_terrain": "99"},
-                    files=[("video_file", ("match.mp4", os.urandom(2048), "video/mp4")),
+                    files=[("video_file", ("match.mp4", tiny_mp4(43), "video/mp4")),
                            ("files", ("stats.csv", CSV.encode(), "text/csv"))],
                     follow_redirects=False)
     assert r.status_code == 400
@@ -108,7 +109,7 @@ def test_video_alone_unchanged(monkeypatch):
     opponent = f"Adv {uuid.uuid4().hex[:6]}"
     r = client.post("/matches", data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": opponent,
                                       "video_url": ""},
-                    files={"video_file": ("match.mp4", os.urandom(2048), "video/mp4")}, follow_redirects=False)
+                    files={"video_file": ("match.mp4", tiny_mp4(43), "video/mp4")}, follow_redirects=False)
     [match] = _matches(opponent)
     assert r.status_code == 303 and r.headers["location"] == f"/matches/{match.id}"
 
@@ -128,7 +129,7 @@ def test_rejected_stats_page_leads_to_the_created_match_not_to_resending_p2_724(
     opponent = f"Adv {uuid.uuid4().hex[:6]}"
     r = client.post("/matches",
                     data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": opponent, "video_url": ""},
-                    files=[("video_file", ("match.mp4", os.urandom(2048), "video/mp4")),
+                    files=[("video_file", ("match.mp4", tiny_mp4(43), "video/mp4")),
                            ("files", ("stats.csv", b"periode,temps,equipe,joueur,action\n1,7:00,A,5,tir\n",
                                       "text/csv"))],
                     headers={"accept": "text/html"}, follow_redirects=False)

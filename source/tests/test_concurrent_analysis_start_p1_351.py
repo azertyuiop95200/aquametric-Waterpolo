@@ -37,7 +37,7 @@ def _video_match(monkeypatch, client) -> int:
     monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
     monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
     r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-                    files={"video_file": ("match.mp4", os.urandom(2048), "video/mp4")}, follow_redirects=False)
+                    files={"video_file": ("match.mp4", tiny_mp4(42), "video/mp4")}, follow_redirects=False)
     assert r.status_code == 303, r.text
     return int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
 

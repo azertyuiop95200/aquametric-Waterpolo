@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from db import SessionLocal
 from main import app
 from models import AnalysisJob, Match
+from tests.tiny_video import tiny_mp4
 
 
 def _client():
@@ -22,8 +23,8 @@ def _pending_match(monkeypatch):
     monkeypatch.setattr(video_action_routes, "upload_parts_background", lambda *a, **kw: None)  # assemblage pas encore fait
     client = _client()
     r = client.post("/matches", data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-                    files=[("video_file", ("Q1.mp4", b"\x00\x00\x00\x18ftypmp42-un", "video/mp4")),
-                           ("video_file", ("Q2.mp4", b"\x00\x00\x00\x18ftypmp42-deux", "video/mp4"))],
+                    files=[("video_file", ("Q1.mp4", tiny_mp4(44), "video/mp4")),
+                           ("video_file", ("Q2.mp4", tiny_mp4(45), "video/mp4"))],
                     follow_redirects=False)
     assert r.status_code == 303, r.text
     return client, int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])

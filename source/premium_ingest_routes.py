@@ -410,6 +410,18 @@ def premium_create_match(
     if uploads:
         video_path, parts = _store_uploads(uploads, user.id, team.id)
         video_source = "upload"
+        # P2-1255 : une vidéo illisible (export incomplet, faux .mp4) créait le match ; l'échec n'apparaissait qu'après
+        # l'analyse en arrière-plan : refus immédiat, fichier(s) nommé(s), aucun match créé (saisie rétablie au retour).
+        from services.video_readable import refused_at_import
+        stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
+        unreadable = [name for name_stored, name in stored if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+        if unreadable:
+            _undo_stored(sorted(uploads, key=lambda f: _natural(f.filename)) if parts else uploads,
+                         [name_stored for name_stored, _ in stored])
+            listed = ", ".join(f"« {name} »" for name in unreadable)
+            raise HTTPException(status_code=400, detail=(
+                f"Fichier vidéo illisible ({listed} : aucune image décodable). Aucun match n’a été créé. Réexporte la "
+                "vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis relance l’analyse."))
     elif video_url:
         video_source = "youtube" if youtube_embed(video_url) else "url"
 
