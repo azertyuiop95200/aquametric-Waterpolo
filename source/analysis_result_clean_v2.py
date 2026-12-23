@@ -523,6 +523,8 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'box_score': _box_score_summary(db, match, snapshot),
         # P2-1201 : tableau de totaux par équipe importé — le rapport exporté n'en disait rien (« Buts : non mesuré »).
         'team_sheet_report': _team_sheet_report(db, match),
+        # P2-1219 : codage partiel + feuille / tableau du match entier : score final importé rappelé dans l'avertissement.
+        'imported_final_score': _imported_final_score_safe(db, match, stats_summary),
     }
 
 

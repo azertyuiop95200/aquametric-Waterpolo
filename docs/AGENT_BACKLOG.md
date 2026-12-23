@@ -69,6 +69,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [x] **P2-1219 RAPPORT EXPORTÉ D'UN CODAGE PARTIEL + FEUILLE DU MATCH ENTIER : SCORE FINAL IMPORTÉ NON RAPPELÉ DANS L'AVERTISSEMENT** (passage 469)
+  `#missingPeriods` du rapport portable (HTML / .zip) complété (`#missingPeriodsImportedScore`) : « Score final 6 – 3 (feuille par joueuse importée), sans
+  chronologie : les périodes non codées n'y sont pas détaillées. » Même règle que P2-1217 (`_imported_final_score_safe`). `analysis_result_clean_v2.
+  portable_report_context`, `templates/analysis_report_portable.html`. `tests/test_portable_report_imported_final_score_p2_1219.py` (2 tests).
 - [x] **P2-1218 POINTS CLÉS D'UN CODAGE ARRÊTÉ AVANT LA FIN : « MARQUE AUTANT DANS CHAQUE PÉRIODE », « MEILLEURE PÉRIODE » SANS RÉSERVE** (passages
   468–469) P3, P4 sans action APRÈS la dernière codée. Décision : libellés existants (tests à 2 périodes) gardés, réserve ajoutée juste après, seulement
   si un point clé de période est dit : « Périodes P3, P4 sans aucune action codée : meilleure période et régularité ci-dessus ne comparent que les
