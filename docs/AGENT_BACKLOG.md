@@ -657,12 +657,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (7be0e0b ; e780cde en cours au départ, puis 4ae5355 vert). Aucun item marqué EN COURS ; P2-1241 marqué et poussé avant le code.
   P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
 - Angle (priorités du passage 484) : autres formulaires refusés par le serveur (import de stats d'un match existant, ajout de parties vidéo).
-- **P2-1241** [x] (import de stats d'un match existant : volet rouvert, réglages rétablis, `static/form-draft.js` générique). **P2-1242** [x]
+- **P2-1241** [x] (import de stats d'un match existant : volet rouvert, réglages rétablis, `static/form-draft.js` générique). **P2-1243** [x]
   (formulaires vidéo de la page résultat ; envoi par morceaux de `resumable-upload.js` pris en compte).
 - Vérifié sans défaut : « Nouvelle analyse Tracking 3D » (`tracking3d.js`) envoie en XHR et affiche le refus dans la page sans la quitter (saisie
   gardée ; `wants_html_page` renvoie bien du JSON à un XHR, `sec-fetch-mode: cors`) : rien à corriger.
 - Tests : 1 fichier ajouté (5 tests dont 4 Chromium), aucun test existant modifié. Suite complète locale : 7 008 passés, 24 ignorés (rapidocr
-  désélectionnés, 28 min). CI GitHub VERTE sur `agent/p2-1241` (poussée sur main, CI de main verte), CI sur `agent/p2-1242` avant poussée.
+  désélectionnés, 28 min). CI GitHub VERTE sur `agent/p2-1241` (poussée sur main, CI de main verte), CI VERTE sur `agent/p2-1242` (= P2-1243, numéro pris entre-temps par le passage 486), poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; autres formulaires POST natifs à refus possible (codage :
   ajout/retrait de liens YouTube, réglages du match) à passer au même `data-form-draft` si la saisie y est perdue ; P1-644.
