@@ -66,6 +66,9 @@ Ordre d'enregistrement des routes (FastAPI : la PREMIÈRE route qui correspond g
 > récents, 8 derniers journaux. À refaire quand ce fichier dépasse ~150 Ko.
 
 Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <horodatage UTC> » sur l'item pris.
+> **Passage 471 : DEUX passages ont traité le même item en parallèle** (le 470 a tourné jusqu'à 02:55, après le départ du 471 à 02:40,
+> sans marque EN COURS poussée). Désormais : marquer l'item « EN COURS <horodatage> » ET pousser ce marquage sur main (`[skip ci]`) AVANT
+> d'écrire du code ; refaire `git fetch` avant de choisir l'item.
 
 ### P0 — bloque l'objectif
 
@@ -1038,3 +1041,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; classeur à onglets d'équipe ET de période (« Nous Q1 »…) sans
   colonne équipe : questions combinées ? ; relire le parcours YouTube multi-liens dans Chromium (bandeaux, progression).
 
+### 2026-12-23 ~02:40–03:35 UTC (passage 471)
+- Audit : CI de main verte (32a5edd). Aucun item marqué EN COURS au départ (main = 4329bb9). P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle : priorités du passage 469 (classeur à 2 onglets sans colonne équipe ; import rapide `#imp`). **Travail en double** : P2-1221 implémenté,
+  vérifié dans Chromium et suite complète locale verte (6 958 passés), mais le passage 470, encore en cours, l'a poussé pendant ce temps → rebase en
+  conflit, version du 470 gardée, la mienne abandonnée (branche locale seulement). Règle ajoutée en tête du backlog (marquage EN COURS poussé avant le code).
+- Vérifié sans défaut sur la version du 470 : archive « match.zip » contenant un classeur à 2 onglets sans colonne équipe → pré-lecture « classeur.xlsx ›
+  Feuil1 », « … › Feuil2 », choix par onglet, import 303, statistiques 6 – 4.
+- Tests : aucun code poussé ce passage (backlog seul).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : celles du passage 470 (onglets d'équipe ET de période « Nous Q1 »… sans colonne équipe ; parcours YouTube multi-liens dans Chromium).
