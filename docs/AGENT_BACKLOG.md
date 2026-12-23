@@ -72,13 +72,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [~] **P2-1237 `test_tracking3d_memory_p1_833::test_one_frame_queue_and_worker_same_results` INSTABLE (2e récidive, en CI cette fois)** (passage 481) EN COURS 2026-12-23 13:41 UTC (passage 482)
-  CI de `agent/p2-1235` rouge sur ce seul test (`trajectoires.csv` différent d'un octet entre 7 fils et 1 fil), verte après relance ; 1re fois : passage
-  ~427 en local. Code du Tracking 3D non modifié. Hypothèse ÉCARTÉE (mesurée sur la vidéo synthétique du test) : masques recalculés par chaque fil
-  selon ses propres images (`Detector.set_camera_if_moved`, seuil 1 px) — la caméra bouge > 1 px à 38 images sur 40 et les masques restent identiques
-  quel que soit le sous-ensemble d'images reçu par un fil (40 tirages). Correctif essayé puis ANNULÉ (aucun gain démontré). Pistes : parallélisme
-  interne d'OpenCV (`cv2.setNumThreads`) dans les fils ; `_segmenter` créé paresseusement par clone ; comparer les `detect_raw` image par image entre
-  1 et 7 fils sur 50 exécutions pour trouver l'image qui diverge.
+- [x] **P2-1237 `test_tracking3d_memory_p1_833::test_one_frame_queue_and_worker_same_results` INSTABLE — CAUSE TROUVÉE ET CORRIGÉE** (passages 481, 482)
+  Cause (mesurée passage 482, contrairement à la conclusion du 481) : chaque fil de détection appliquait `set_camera_if_moved` à SES images ; selon la
+  répartition, une image (ici les images 11 et 31, bassin bougé < 1 px) gardait les masques d'une caméra plus ancienne ou les recalculait → masques
+  différents de 500 à 900 pixels (102 répartitions sur 300 tirages aléatoires), d'où un octet différent dans `trajectoires.csv` de temps en temps.
+  Correctif : le fil principal décide, dans l'ordre des images, quelle caméra porte les masques (`Detector.mask_planner`, même règle à 1 px) et la
+  passe au fil (`Detector.use_masks_of`) : résultat identique à 1 fil quelle que soit la répartition (`tracking3d/detect.py`, `tracking3d/pipeline.py`).
+  `tests/test_tracking3d_masks_deterministic_p2_1237.py` (3 tests : 60 répartitions aléatoires ; pipeline 2 et 7 fils à tour de rôle = mêmes
+  masques image par image et mêmes CSV ; le cas 2 fils échoue sans le correctif).
 - [x] **P2-1236 « CRÉER UN EXTRAIT » / « EXTRAITS AUTOMATIQUES » (PAGE DU MATCH) : PAGE QUITTÉE VERS LE RAPPORT APRÈS ENVOI** (passage 481)
   `POST /matches/{id}/evidence` et `/evidence/auto` redirigeaient vers `/matches/{id}#evidence`, renvoyé au rapport par `premium-product.js` (statut
   dans `analysis_flow`) : l'extrait créé n'était pas montré → `/matches/{id}?workspace=1#evidence` (même correctif que P2-1234). `main.create_evidence`,
@@ -1285,3 +1286,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P2-1237 (déterminisme du Tracking 3D multi-fils) ; autres pages
   annexes (vision, tactique, autonomie) : formulaires et retours après envoi.
 
+
+### 2026-12-23 ~13:40–14:35 UTC (passage 482)
+- Audit : CI de main verte (d8aae90 ; e71db4a [skip ci]). Aucun item marqué EN COURS ; P2-1237 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 481) : déterminisme du Tracking 3D multi-fils.
+- **P2-1237** [x] (cause réelle : masques dépendant de l'historique de chaque fil — 102 répartitions sur 300 donnaient des masques différents pour les
+  images 11 / 31 de la vidéo du test ; la conclusion « hypothèse écartée » du passage 481 était fausse). Correctif : décision des masques dans le fil
+  principal (`mask_planner` / `use_masks_of`). Effet utilisateur : un même match analysé deux fois (ou sur un serveur avec un autre nombre de cœurs)
+  donne exactement les mêmes trajectoires.
+- Vérifié sans défaut : formulaires des pages annexes (vision, suivi, intelligence) : chacun revient à sa propre page (pas de redirection JS vers le rapport,
+  `premium-product.js` ne redirige que `/matches/{id}` nu).
+- Tests : 1 fichier ajouté (3 tests), aucun test existant modifié. Suite complète locale : 6 996 passés, 24 ignorés (rapidocr désélectionnés, 19 min).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; autres états de Tracking 3D partagés entre fils à relire (OCR :
+  `read_number` en parallèle) ; parcours YouTube/fichier relu dans Chromium sur téléphone de bout en bout.
