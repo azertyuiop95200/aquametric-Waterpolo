@@ -502,6 +502,16 @@ def replace_unreadable_match_video(
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)
+    # P2-1251 : un remplaçant lui aussi illisible était accepté, l'analyse échouait de nouveau et la page redisait
+    # « illisible : remplace-le » sans dire que c'était le NOUVEAU fichier : refus immédiat, fichier(s) nommé(s).
+    stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
+    unreadable = [name for name_stored, name in stored if not video_decodes(UPLOAD_DIR / Path(name_stored).name)]
+    if unreadable:
+        _discard_stored(video_path, [s for s, _ in parts])
+        listed = ", ".join(f"« {name} »" for name in unreadable)
+        raise HTTPException(status_code=400, detail=(
+            f"Le fichier choisi pour remplacer la vidéo est lui aussi illisible ({listed} : aucune image décodable). "
+            "Rien n’a été remplacé. Réexporte la vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis réessaie."))
     old = match.video_path
     try:  # P1-351 : double envoi = un seul remplacement, une seule analyse
         with workflow_start_guard(db, match.id):
