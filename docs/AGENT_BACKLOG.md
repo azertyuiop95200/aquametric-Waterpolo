@@ -1093,3 +1093,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; relire dans Chromium l'enchaînement des parties après une capture
   (bandeau `#nextPartCapture`, progression). Rapport exporté : réserve P2-1224 reprise (mêmes limites du snapshot).
 
+
+### 2026-12-23 ~04:40–05:30 UTC (passage 473)
+- Audit : CI de main verte (9be2fc4 ; be75223 [skip ci]). Aucun item marqué EN COURS ; P2-1225 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 472) : enchaînement des parties YouTube après une capture. `#nextPartCapture` et redirection de fin de capture vers
+  `result#youtubeParts` relus sans défaut ; défaut trouvé sur le bouton principal.
+- **P2-1225** (bouton `#captureTabLink` / « Reprendre sur ordinateur » : plus de « Capturer la partie 1 » quand la suivante n'est pas calée ou que
+  tout est capturé → renvoi vers la liste des parties).
+- Tests : 1 fichier ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 976 passés, 24 ignorés (rapidocr désélectionnés). CI GitHub
+  VERTE sur `agent/p2-1225`, poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; partie capturée mais analyse vide/échouée comptée « capturée » par
+  `next_capture_step` (proposer de la recapturer ?) ; vérifier le rendu Chromium de la liste des parties (mobile).
