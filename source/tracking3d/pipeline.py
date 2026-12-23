@@ -126,6 +126,10 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ocr_backoff_after = max(1, int(getattr(cfg, "ocr_backoff_after", 12)))
     ocr_backoff_every = max(ocr_every, int(round(getattr(cfg, "ocr_backoff_every_s", 5.0) * fps)))
     settled_n = max(2, int(getattr(cfg, "ocr_settled_reads", 4)))
+    # P2-1238 : à l'image k, seules les lectures lancées jusqu'à l'image k - ocr_lag comptent pour décider qu'un numéro
+    # est confirmé ; elles sont attendues si besoin. Avant, la décision dépendait des lectures déjà terminées par les
+    # fils Tesseract (minutage) : une piste était relue ou non selon la machine, d'où des votes et identités différents.
+    ocr_lag = ocr_every
     max_per_frame = max(1, int(getattr(cfg, "ocr_max_per_frame", 4)))
     log(f"[1/4] Détection + tracking sur {n} images ({n * stride / fps_src:.0f} s de vidéo, analyse à {fps:.2f} i/s "
         f"sur {fps_src:.2f}, {workers} fil(s) de détection, {ocr_workers} fil(s) OCR)")
@@ -166,8 +170,9 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
     ocr_pool = ThreadPoolExecutor(max_workers=ocr_workers, thread_name_prefix="t3d-ocr") if ocr else None
     ocr_pending: deque = deque()          # (piste, image, future)
 
-    def harvest(block=False):
-        while ocr_pending and (block or ocr_pending[0][2].done()):
+    def harvest(block=False, upto=None):
+        # FIFO : les lectures sont rangées par image de lancement croissante ; `upto` attend celles lancées jusqu'à cette image
+        while ocr_pending and (block or ocr_pending[0][2].done() or (upto is not None and ocr_pending[0][1] <= upto)):
             t_, k_, fut_ = ocr_pending.popleft()
             res_ = fut_.result()
             if res_:
@@ -218,6 +223,8 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                 # confirmation, un essai toutes les `ocr_backoff_every_s` seulement. Au plus
                 # `ocr_max_per_frame` lectures par image, les pistes non identifiées d'abord. Chaque lecture
                 # lance Tesseract : c'était l'essentiel du temps de calcul.
+                known_upto = k - ocr_lag
+                harvest(upto=known_upto)
                 cands = []
                 for t in trk.tracks:
                     if t.dead or not t.confirmed or not t.frames or t.frames[-1][0] != k or not t.frames[-1][6]:
@@ -227,7 +234,7 @@ def run(video, calib, out_dir, cfg: Config, start_s=0.0, end_s=None, overlay=Tru
                     _, _, _, u, v, r, _ = t.frames[-1]
                     if r < cfg.ocr_min_cap_radius_px:
                         continue
-                    last = [x[1] for x in t.numbers[-settled_n:]]
+                    last = [x[1] for x in t.numbers if x[0] <= known_upto][-settled_n:]
                     if len(last) == settled_n and len(set(last)) == 1:
                         t._ocr_next = float("inf")   # numéro connu : plus aucune lecture pour cette piste
                         continue
