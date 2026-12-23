@@ -118,6 +118,19 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     repeated = [v for k, v in pairs.items() if v["count"] >= 2 and (not latest or k != (latest["left"], latest["right"]))]
     if repeated:
         later_uncertain = max(repeated, key=lambda v: v["second"])
+    # P2-1240 : score lu (« 1 lecture du score ») mais ni retenu (relu ≥ 2 fois à ≥ 65 %) ni signalé « moins sûr » (relu
+    # ≥ 2 fois sous 65 %) : la page annonçait la lecture sans jamais dire laquelle. Lecture en jeu la plus récente,
+    # montrée « non retenue, à vérifier » ; jamais utilisée comme score.
+    unretained = None
+    if not latest and not later_uncertain:
+        live = [r for r in _valid_score_rows(observations) if _status_kind(r) not in {"replay", "break"}]
+        if live:
+            row = max(live, key=lambda r: float(r.get("second") or 0))
+            pair = (int(row["home_score"]), int(row["away_score"]))
+            conf = row.get("ocr_confidence")
+            unretained = {"left": pair[0], "right": pair[1], "second": float(row.get("second") or 0),
+                          "confidence": None if conf is None else float(conf),
+                          "count": sum((int(r["home_score"]), int(r["away_score"])) == pair for r in live)}
     shootout = _shootout_read(candidates)
     reason = summary.get("ocr_reason") or ("scoreboard_unreadable" if not observations else "")
     messages = {
@@ -169,6 +182,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
         "later_uncertain_score": later_uncertain,
+        "unretained_score": unretained,
         "shootout_read": shootout,
         "scoreboard_sides": sides,
         "goals_reconciliation": goals_reconciliation(observations, candidates, latest, sides),
