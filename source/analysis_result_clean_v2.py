@@ -466,6 +466,25 @@ def _video_unreadable(match, snapshot: dict) -> bool:
                 and job.get("status") == "failed" and UNREADABLE_VIDEO_FR in str(job.get("message") or ""))
 
 
+APPEND_RUNNING_PREFIXES = ("Analyse en attente : ajout", "Ajout de ", "Insertion de ")
+
+
+def _parts_append_state(match, snapshot: dict) -> dict | None:
+    """P2-1250 : parties ajoutées à une vidéo déjà importée (``/video/append``) — l'étape 1 disait seulement « Fichier vidéo
+    importé. » avec le tableau des parties d'AVANT pendant l'assemblage (ajout pris pour perdu), et un ajout refusé
+    (« Ajout impossible : … ») n'était écrit nulle part sur la page. Messages de ``append_match_video`` /
+    ``append_parts_background`` ; l'état est lu, jamais deviné."""
+    if not (match.video_source == "upload" and match.video_path):
+        return None
+    job = snapshot.get("job") or {}
+    message, status = str(job.get("message") or ""), job.get("status")
+    if job.get("stage") == "video_workflow" and status in {"queued", "running"} and message.startswith(APPEND_RUNNING_PREFIXES):
+        return {"state": "running", "message": message}
+    if status == "failed" and message.startswith("Ajout impossible"):
+        return {"state": "failed", "message": message}
+    return None
+
+
 def _imported_final_score_safe(db, match, stats_summary) -> str:
     """P2-1217 : score final des fichiers de totaux importés, seulement quand le score codé est partiel (périodes non codées)."""
     if not stats_summary or not stats_summary.get("missing_periods"):
@@ -514,6 +533,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
             "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
+            "parts_append": _parts_append_state(match, snapshot),  # P2-1250
             "stats_summary": stats_summary,
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
