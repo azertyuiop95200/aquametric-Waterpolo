@@ -36,7 +36,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    {% if video_src and video_parts|length > 1 %}<div class="row" id="fileParts"><span class="muted">Fichiers du match :</span>{% for p in video_parts %}<button type="button" data-file-offset="{{ p.offset }}" title="{{ p.name }}">Fichier {{ loop.index }}</button>{% endfor %}<span class="muted" id="filePartInfo"></span></div>
    <p class="muted">Vidéo assemblée à partir de {{ video_parts|length }} fichiers : video_s est l'instant de la vidéo assemblée ; le fichier d'origine et l'instant dans ce fichier sont affichés ci-dessus.</p>{% endif %}
    {% if not video_src %}<details id="ytPartsForm"><summary>Match en plusieurs vidéos YouTube (une par période) ?</summary>
-    <form method="post" action="/matches/{{ match.id }}/youtube/parts"><textarea name="links" aria-label="Liens YouTube des parties du match, un par ligne" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
+    <form method="post" action="/matches/{{ match.id }}/youtube/parts" id="ytPartsSave" data-form-draft><textarea name="links" aria-label="Liens YouTube des parties du match, un par ligne" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
 {% endfor %}</textarea><label class="muted"><input type="checkbox" name="force" value="1"> Retirer une vidéo déjà codée : vider les instants vidéo de ses événements (sinon refus)</label> <button type="submit">Enregistrer les liens</button></form>
     <p class="muted">Liste modifiée après codage : chaque événement déjà codé reste sur la même action (même vidéo, même instant), recalé sur la nouvelle place de sa vidéo.</p></details>{% endif %}
    <div class="row">
@@ -108,7 +108,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
  </div>
 </div>
 <script src="/static/stats-swap-files.js" defer></script>
-<script src="/static/form-draft.js?r=20261223" defer></script>
+<script src="/static/form-draft.js?r=20261223b" defer></script>
 <script>
 const $=s=>document.querySelector(s);const vid=$('#v');
 // Lecteur unique : <video> (fichier) ou lecteur YouTube (lien du match), même interface pour le codage.
