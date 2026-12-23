@@ -775,7 +775,10 @@ def _patch_youtube_part(html: str, choice: dict) -> str:
 
 def turbo_browser_capture_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
-    choice = _youtube_part_choice(db, match, request.query_params.get("partie"))
+    try:
+        choice = _youtube_part_choice(db, match, request.query_params.get("partie"))
+    except HTTPException as exc:  # P2-1224 : page lisible (pas de JSON brut, pas « dossier indisponible ») ; même statut
+        return _part_refused_page(match, exc)
     response = _v15_page(match_id=match_id, request=request, db=db)
     html = _patch_report_first_ui(bytes(response.body).decode("utf-8"), match_id)
     if choice:
@@ -784,7 +787,39 @@ def turbo_browser_capture_page(match_id: int, request: Request, db: Session = De
             html = _patch_part_start(html, choice["url"], match.video_url)
     elif _single_youtube_link(db, match):
         html = _patch_duration_field(html)
+    else:
+        html = _patch_multi_link_warning(db, match, html)
     return HTMLResponse(html, status_code=response.status_code)
+
+
+def _part_refused_page(match: Match, exc: HTTPException) -> HTMLResponse:
+    """P2-1224 : ``?partie=n`` refusée (partie inconnue, début non calé, numéro illisible) : le match existe, la page le dit
+    et renvoie vers la liste des parties, au lieu d'un JSON brut (409) ou de « Dossier de match indisponible » (404)."""
+    mid = int(match.id)
+    detail = _html_escape(str(exc.detail or "Partie indisponible."))
+    body = (f'<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
+            f'initial-scale=1"><title>Partie non capturable</title></head><body style="font-family:system-ui,sans-serif;'
+            f'max-width:720px;margin:40px auto;padding:0 16px"><h1>Partie non capturable pour l’instant</h1>'
+            f'<p id="youtubePartRefused">{detail}</p><p><a href="/matches/{mid}/analysis/result#youtubeParts">Revenir à la liste '
+            f'des parties du match</a> · <a href="/matches/{mid}/codage">Coder le match</a></p></body></html>')
+    return HTMLResponse(body, status_code=exc.status_code)
+
+
+def _patch_multi_link_warning(db: Session, match: Match, html: str) -> str:
+    """P2-1224 : capture SANS ``?partie=`` d'un match en plusieurs liens YouTube : elle ne lit que le lien principal et
+    n'est rattachée à aucune partie (le rapport ne l'agrège pas) — prévenu avant de lancer, avec le lien par partie."""
+    if getattr(match, "video_path", None):
+        return html
+    from match_stats_routes import _youtube_parts
+    count = len(_youtube_parts(db, match.id))
+    if count < 2:
+        return html
+    banner = (f'<div id="youtubeUnlinkedCapture" role="alert" style="margin:10px 0;padding:10px 14px;border-radius:10px;'
+              f'border:1px solid #f59e0b">Ce match a {count} liens YouTube : cette capture ne lit que le lien principal et '
+              f'n’est rattachée à aucune partie (rapport non recalé sur tout le match). '
+              f'<a href="/matches/{int(match.id)}/analysis/browser-capture?partie=1">Capturer partie par partie (partie 1)</a>'
+              f' · <a href="/matches/{int(match.id)}/analysis/result#youtubeParts">liste des parties</a></div>')
+    return html.replace("<main", banner + "<main", 1) if "<main" in html else html.replace("<body>", "<body>" + banner, 1)
 
 
 def _patch_part_start(html: str, part_url: str, match_url: str | None) -> str:

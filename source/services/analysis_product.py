@@ -437,6 +437,29 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     return aggregate_captures(captures, max([total, *per_part]))
 
 
+def _note_unlinked_capture_of_multi_link_match(db, match, vision, snapshot) -> None:
+    """P2-1224 : match en plusieurs liens YouTube dont la dernière capture n'est rattachée à AUCUNE partie (capture
+    « classique », lancée sans ``?partie=``). Elle ne lit que la vidéo partagée, jamais les N parties : le dire en tête
+    des limites, au lieu de la présenter comme l'analyse de tout le match. Rien n'est recalé ni deviné."""
+    try:
+        from match_stats_models import MatchCapturePart
+        from match_stats_routes import _youtube_parts
+        parts = _youtube_parts(db, match.id)
+        if len(parts) < 2 or vision is None:
+            return
+        linked = db.scalars(select(MatchCapturePart.id).where(MatchCapturePart.match_id == match.id,
+                                                              MatchCapturePart.vision_id == vision.id)).first()
+    except Exception:
+        return
+    if linked:
+        return
+    note = (f"Ce match a {len(parts)} liens YouTube, mais cette capture n'est rattachée à aucune partie : elle ne couvre que la "
+            f"vidéo partagée pendant la capture (pas les {len(parts)} parties) et ses instants ne sont pas recalés sur la "
+            "chronologie du match. Capturer partie par partie (« Capturer cette partie ») pour un rapport qui agrège tout le match.")
+    snapshot["vision"] = dict(snapshot["vision"], limitations=[note] + list(snapshot["vision"].get("limitations") or []))
+    snapshot["youtube_unlinked_capture"] = {"parts": len(parts)}
+
+
 SCOREBOARD_NOT_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des candidates ; aucune lecture du score ou du chrono "
                             "n'est faite à ce stade.")
 SCOREBOARD_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des candidates ; le passage visuel ne lit pas le "
@@ -525,6 +548,8 @@ def analysis_snapshot(db, match):
     if aggregate:
         snapshot["vision"], snapshot["automatic"] = aggregate["vision"], aggregate["automatic"]
         snapshot["youtube_capture_parts"] = {"parts": aggregate["parts"], "missing": aggregate["missing_parts"]}
+    elif snapshot["vision"].get("available") and not match.video_path:
+        _note_unlinked_capture_of_multi_link_match(db, match, vision, snapshot)
     from services.analysis_source import quarantine_stale
     quarantine_stale(snapshot["automatic"], match.video_source, match.video_path)  # P1-65
     if (snapshot["automatic"].get("stale_source") and vision and auto and vision.created_at and auto.created_at
