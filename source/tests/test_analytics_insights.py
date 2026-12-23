@@ -37,3 +37,11 @@ def test_possession_clock_label_is_rule_neutral_and_duration_filter_disclosed():
     html, _ = generate_report(HEAD + '1,7:00,A,4,possession,fin_30s\n1,6:30,B,4,possession,but\n1,6:20,B,4,tir,but\n')
     assert 'Temps de possession écoulé' in html and '30 s écoulées' not in html
     assert 'plus de 40 s exclus de la moyenne' in html
+
+
+def test_tirs_non_mesures_quand_seuls_les_buts_sont_vus():
+    from analytics.cli import generate_report
+    rows = "periode,chrono,equipe,joueur,type,issue,situation\n" + "".join(f"1,{7-i}:00,A,{i+1},tir,but,jeu_place\n" for i in range(5)) \
+        + "1,1:00,B,3,tir,arret,jeu_place\n1,0:30,B,3,tir,but,jeu_place\n"
+    html, _ = generate_report(rows, team_names=("Lille", "Granville"))
+    assert "réussite et cadrage non mesurés" in html and "Lille" in html

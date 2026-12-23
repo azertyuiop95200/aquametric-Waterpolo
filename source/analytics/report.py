@@ -784,6 +784,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         return (f'<td data-v="{v}"><div class="mb"><i style="width:{100*v/mx:.0f}%;background:var(--{T})"></i><b>{v:g}</b></div></td>')
     mx_t = max([c.get('tirs', 0) for _, c in pl] + [1])
     mx_p = max([c.get('passes', 0) for _, c in pl] + [1])
+    def _tnm(t):
+        return bool((S.get('equipes', {}).get(t) or {}).get('tirs_non_mesures'))
+
     def prow(t, j, c):
         nm = noms_j.get(t, {}).get(str(j), '')
         rm = reco.get((t, str(j)))
@@ -792,8 +795,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + f'<td data-v="{c.get("buts", 0)}" class="em">{c.get("buts", 0) or ""}</td>'
                 + bar(c.get('tirs', 0), mx_t, t) + cell(c.get('cadres', 0), cls='z') + cell(c.get('non_cadres', 0), cls='z')
                 + cell(c.get('tirs_contres', 0), cls='z')
-                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs', 0) >= 3 else None, pct_)
-                + cell(100 * c['cadres'] / c['tirs'] if c.get('tirs', 0) >= 3 else None, pct_)
+                + cell(100 * c['buts'] / c['tirs'] if c.get('tirs', 0) >= 3 and not _tnm(t) else None, pct_)
+                + cell(100 * c['cadres'] / c['tirs'] if c.get('tirs', 0) >= 3 and not _tnm(t) else None, pct_)
                 + cell(c.get('passes_dec', 0), cls='z')
                 + bar(nv(c.get('passes', 0), 'passe') or 0, mx_p, t) + cell(nv(c.get('passes_ratees', 0), 'passe'), cls='z')
                 + cell(100 * c['passes_ok'] / c['passes'] if c.get('passes', 0) >= 5 else None, pct_)
@@ -978,6 +981,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 '<li>Lignes : 2 m rouge, 5 m jaune, 6 m vert (règles World Aquatics). Périodes de 8 min.</li></ul></section>')
 
     banner_html = (f'<details><summary>Sources et fiabilité des données</summary><p style="margin:6px 0 0">{E(banner)}</p></details>') if banner else ''
+    _tn = [S['equipes'][T]['nom'] for T in 'AB' if S['equipes'][T].get('tirs_non_mesures')]
+    if _tn:      # R118
+        banner_html = (f'<p class="sub" style="margin:8px 0 0">Tirs non marqués non vus par la vidéo ({E(" et ".join(_tn))}) : '
+                       'les « tirs » comptés sont les buts ; réussite et cadrage non mesurés.</p>') + banner_html
     def _kpi(label, a, b, fmt=lambda v: f'{v:g}'):
         if a is None and b is None:
             return ''

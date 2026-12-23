@@ -248,6 +248,10 @@ def compute(events, pool=None, team_names=None):
             arrets=saves, pct_arrets=pct(saves, len(opp_on_target)),
             passes_decisives=sum(1 for e in tg if e['joueur2']),
         )
+        if len(ts) >= 5 and len(ts) == len(tg):
+            # R118 : aucun tir non marqué vu sur tout le match (suivi du ballon trop faible) : les tirs connus sont
+            # les buts, la réussite et le cadrage ne sont pas mesurés (jamais « 100 % » par défaut)
+            S['equipes'][T].update(pct_tir=None, pct_cadre=None, tirs_non_mesures=True)
 
     for T in ('A', 'B'):
         S['equipes'][T].update(passes=advanced.passing(events, T), transitions=advanced.transitions(events, T),
