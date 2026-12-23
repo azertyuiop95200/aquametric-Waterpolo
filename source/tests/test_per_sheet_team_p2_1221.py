@@ -17,20 +17,10 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _workbook(second_with_team=False):
-    import openpyxl
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Feuil1"
-    for row in (["Numero", "Nom", "Buts", "Tirs"], [3, "Ana", 4, 8], [5, "Bea", 2, 5]):
-        ws.append(row)
-    ws2 = wb.create_sheet("Feuil2")
-    rows = ((["Equipe", "Numero", "Nom", "Buts", "Tirs"], ["B", 7, "Cy", 3, 9], ["B", 9, "Di", 1, 4]) if second_with_team
-            else (["Numero", "Nom", "Buts", "Tirs"], [7, "Cy", 3, 9], [9, "Di", 1, 4]))
-    for row in rows:
-        ws2.append(row)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    from test_workbook_team_sheet_with_actions_p2_799 import _xlsx  # classeur minimal sans openpyxl (absent en CI)
+    second = ([["Equipe", "Numero", "Nom", "Buts", "Tirs"], ["B", 7, "Cy", 3, 9], ["B", 9, "Di", 1, 4]] if second_with_team
+              else [["Numero", "Nom", "Buts", "Tirs"], [7, "Cy", 3, 9], [9, "Di", 1, 4]])
+    return _xlsx([("Feuil1", [["Numero", "Nom", "Buts", "Tirs"], [3, "Ana", 4, 8], [5, "Bea", 2, 5]]), ("Feuil2", second)])
 
 
 def _client():
@@ -125,17 +115,9 @@ def test_sheet_choices_shown_in_browser():
 
 
 def test_action_journal_workbook_per_sheet():
-    import openpyxl
     from analytics.app_bridge import import_questions, team_aliases
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Feuil1"
-    for row in (["periode", "chrono", "joueur", "type", "issue"], [1, "7:00", 3, "tir", "but"]):
-        ws.append(row)
-    ws2 = wb.create_sheet("Feuil2")
-    for row in (["periode", "chrono", "joueur", "type", "issue"], [1, "6:00", 7, "tir", "but"]):
-        ws2.append(row)
-    buf = io.BytesIO()
-    wb.save(buf)
-    found = import_questions([("journal.xlsx", buf.getvalue())], team_aliases("Caen", "Sète"), True)
+    from test_workbook_team_sheet_with_actions_p2_799 import _xlsx
+    head = ["periode", "chrono", "joueur", "type", "issue"]
+    raw = _xlsx([("Feuil1", [head, [1, "7:00", 3, "tir", "but"]]), ("Feuil2", [head, [1, "6:00", 7, "tir", "but"]])])
+    found = import_questions([("journal.xlsx", raw)], team_aliases("Caen", "Sète"), True)
     assert found["equipe"] == ["journal.xlsx › Feuil1", "journal.xlsx › Feuil2"], found

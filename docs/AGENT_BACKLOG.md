@@ -75,7 +75,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   classeur entier, comme avant) ; onglet déclaré seul ou via « classeur.xlsx=A » retiré (`team_for`) ; la liste des fichiers ajoute un choix par onglet
   après le classeur (`teamLabel`), et un choix montré reste montré quand l'autre est choisi (valait aussi pour P2-1220). Feuilles par joueuse ET journaux
   d'actions, .xlsx et .ods. L'import lisait déjà ces déclarations. `analytics/app_bridge._sheet_labels`, `match_stats_routes.stats_import_preview`,
-  `static/stats-swap-files.js`. `tests/test_per_sheet_team_p2_1221.py` (4 tests dont Chromium).
+  `static/stats-swap-files.js`. `tests/test_per_sheet_team_p2_1221.py` (4 tests dont Chromium ; classeurs construits sans openpyxl, absent en CI — 1er essai CI rouge pour cette raison).
 - [x] **P3-1222 IMPORT RAPIDE DU CODAGE (`#imp`) SANS PÉRIODES / ÉQUIPES PAR FICHIER — vérifié, rien à faire** (passage 470) `#imp` passe les fichiers
   au formulaire complet (`handOff`, P3-520 : options par fichier, pré-lecture) ; l'envoi direct n'est qu'un secours pour navigateur sans `DataTransfer`.
 - [x] **P2-1220 DEUX FEUILLES SANS COLONNE ÉQUIPE (« FEUILLE1.CSV », « FEUILLE2.CSV », UNE PAR ÉQUIPE) : IMPORT IMPOSSIBLE** (passage 469) Le
