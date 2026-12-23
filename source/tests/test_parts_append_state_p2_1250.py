@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from db import SessionLocal
 from main import app
 from models import AnalysisJob, Match
+from tests.tiny_video import tiny_mp4
 
 
 def _match_with_video(monkeypatch):
@@ -38,7 +39,7 @@ def test_append_in_progress_is_announced(monkeypatch):
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="partsAppending"' not in html and 'id="partsAppendFailed"' not in html
     r = client.post(f"/matches/{match_id}/video/append", data={"position": "fin"},
-                    files={"video_file": ("Q2.mp4", b"\x00\x00\x00\x18ftypmp42-deux-" + uuid.uuid4().bytes, "video/mp4")},
+                    files={"video_file": ("Q2.mp4", tiny_mp4(2), "video/mp4")},
                     follow_redirects=False)
     assert r.status_code == 303, r.text
     html = client.get(f"/matches/{match_id}/analysis/result").text

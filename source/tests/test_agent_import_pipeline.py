@@ -10,6 +10,7 @@ from sqlalchemy import select
 from main import app
 from db import SessionLocal
 from models import AnalysisJob, Match, Team
+from tests.tiny_video import tiny_mp4
 
 
 def _client():
@@ -804,13 +805,14 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
     import services.deep_analysis_sequences as sequences
     import services.video_parts as video_parts
     from analysis_product_routes import UPLOAD_DIR
-    calls = []
+    calls, assembled = [], []
     monkeypatch.setattr(complete, "run_complete_analysis", lambda db, match, *a, **kw: calls.append(match.video_path))
     monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
 
     def fake_concat(parts, target, *, names=None, timeout=3600):
         assert [p.is_file() for p in parts] == [True] * len(parts)
         target.write_bytes(b"".join(p.read_bytes() for p in parts))
+        assembled.append(target.read_bytes())
         rows, offset = [], 0.0
         for i, name in enumerate(names):
             rows.append({"index": i + 1, "name": name, "duration": 100.0, "offset": offset}); offset += 100.0
@@ -818,6 +820,8 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
         video_parts.manifest_path(target).write_text(json.dumps(manifest), encoding="utf-8")
         return manifest
     monkeypatch.setattr(video_parts, "concat_parts", fake_concat)
+    import services.video_convert as video_convert  # parties = vraies petites vidéos (P2-1253), assemblées telles quelles
+    monkeypatch.setattr(video_convert, "needs_conversion", lambda part: False)
     client = _client()
     r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
                                                   "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -839,13 +843,15 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
     assert stranger.post(f"/matches/{match_id}/video/append",
                          files={"video_file": ("Q3.mp4", b"q3", "video/mp4")}).status_code == 404
     r = client.post(f"/matches/{match_id}/video/append",
-                    files=[("video_file", ("Q4.mp4", b"q4", "video/mp4")), ("video_file", ("Q3.mp4", b"q3", "video/mp4"))],
+                    files=[("video_file", ("Q4.mp4", tiny_mp4(4), "video/mp4")), ("video_file", ("Q3.mp4", tiny_mp4(3), "video/mp4"))],
                     follow_redirects=False)
     assert r.status_code == 303, r.text
     with SessionLocal() as db:
         match = db.get(Match, match_id)
         assert match.video_path != first and not (UPLOAD_DIR / first).exists()
-        assert (UPLOAD_DIR / match.video_path).read_bytes() == b"q12q3q4"  # ordre des noms, après la vidéo existante
+        # ordre des noms, après la vidéo existante (contenu relevé à l'assemblage : de vraies vidéos sont ensuite
+        # réécrites par l'analyse, P2-1253)
+        assert assembled == [b"q12" + tiny_mp4(3) + tiny_mp4(4)] and (UPLOAD_DIR / match.video_path).is_file()
         manifest = video_parts.read_manifest(UPLOAD_DIR / match.video_path)
         assert [(p["name"], p["offset"]) for p in manifest["parts"]] == [(first, 0.0), ("Q3.mp4", 100.0), ("Q4.mp4", 200.0)]
         assert calls[-1] == match.video_path and match.status == "analysis_ready"
@@ -944,6 +950,8 @@ def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monke
         video_parts.manifest_path(target).write_text(json.dumps(manifest), encoding="utf-8")
         return manifest
     monkeypatch.setattr(video_parts, "insert_parts", fake_insert)
+    import services.video_convert as video_convert  # partie = vraie petite vidéo (P2-1253), insérée telle quelle
+    monkeypatch.setattr(video_convert, "needs_conversion", lambda part: False)
     client = _client()
     r = client.post("/analysis/url/create", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
                                                   "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -968,12 +976,12 @@ def test_missing_part_inserted_before_existing_video_shifts_coded_instants(monke
                       files={"video_file": ("Q1.mp4", b"q1", "video/mp4")})
     assert bad.status_code == 400  # une seule partie existante : 1 ou « fin »
     r = client.post(f"/matches/{match_id}/video/append", data={"position": "1"},
-                    files={"video_file": ("Q1.mp4", b"q1", "video/mp4")}, follow_redirects=False)
+                    files={"video_file": ("Q1.mp4", tiny_mp4(1), "video/mp4")}, follow_redirects=False)
     assert r.status_code == 303, r.text
     assert seen["position"] == 0
     with SessionLocal() as db:
         match = db.get(Match, match_id)
-        assert (UPLOAD_DIR / match.video_path).read_bytes() == b"q1q24"
+        assert (UPLOAD_DIR / match.video_path).read_bytes() == tiny_mp4(1) + b"q24"
         coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == match_id))
         import csv as _csv
         import io as _io

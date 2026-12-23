@@ -285,6 +285,17 @@ def append_match_video(
     if found:  # P1-295 : partie déjà importée ou sélectionnée deux fois → durée et actions doublées
         _undo_stored(uploads, [name for name, _ in stored])
         raise HTTPException(status_code=400, detail=duplicate_message(found))
+    # P2-1253 : une partie ajoutée illisible (export incomplet, faux .mp4) n'était découverte qu'à l'assemblage en
+    # arrière-plan (« Ajout impossible », sans dire quel fichier) : refus immédiat, fichier(s) nommé(s), rien assemblé.
+    from services.video_readable import video_decodes
+    unreadable = [orig for name, orig in stored if not video_decodes(UPLOAD_DIR / name)]
+    if unreadable:
+        _undo_stored(uploads, [name for name, _ in stored])
+        listed = ", ".join(f"« {name} »" for name in unreadable)
+        raise HTTPException(status_code=400, detail=(
+            f"Partie illisible ({listed} : aucune image décodable). Rien n’a été ajouté ; la vidéo déjà importée est "
+            "conservée telle quelle. Réexporte cette partie en MP4 H.264 (ou télécharge-la de nouveau en entier), "
+            "puis ajoute-la de nouveau."))
     from video_action_routes import workflow_start_guard
     try:  # P1-351 : double envoi = parties ajoutées une seule fois, pas d'assemblage concurrent
         with workflow_start_guard(db, match.id):
