@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1233 PAGE DU MATCH D'UN LIEN NON YOUTUBE : AUCUN LIEN D'IMPORT** EN COURS 2026-12-23 11:45 UTC (passage 480)
+
 - [x] **P2-1232 LIENS « AJOUTER / GÉRER LA VIDÉO » / « AUCUNE VIDÉO POUR CE MATCH » : PAGE SANS FORMULAIRE D'IMPORT** (passage 479)
   L'espace d'analyse détaillé (`/match-analysis/{id}`, lien « Workspace détaillé » de la bibliothèque) envoyait « Ajouter / gérer la vidéo » vers
   `/matches/{id}`, qui n'a AUCUN formulaire d'import (et redirige vers le rapport si le statut est dans `analysis_flow`) ; la page du match d'un match
