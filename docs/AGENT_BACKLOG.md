@@ -72,7 +72,25 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1239 PARCOURS TÉLÉPHONE D'UN FICHIER DE STATS (CSV / EXCEL) ET DE PLUSIEURS VIDÉOS IMPORTÉES ENSEMBLE, RELUS DANS CHROMIUM** EN COURS 2026-12-23 15:45 UTC (passage 484)
+- [x] **P2-1240 PAGE RÉSULTAT : « 1 LECTURE DU SCORE » ANNONCÉE SANS JAMAIS DIRE LAQUELLE** (passage 484) Sonde du P2-1239 (2 vidéos importées) :
+  « 1 lecture du score (sur 4 lectures OCR du bandeau…) » mais aucun score affiché, car une lecture n'est montrée que retenue (relue ≥ 2 fois à ≥ 65 %)
+  ou « moins sûre » (relue ≥ 2 fois sous 65 %) ; seule trace : le tableau replié des lectures. `services/analysis_diagnostics.py` → `unretained_score`
+  (lecture en jeu la plus récente, hors ralentis / pauses, avec confiance et nombre de lectures identiques), seulement sans score retenu ni « moins
+  sûr » ; `templates/analysis_scoreboard_evidence.html` `#unretainedScore` « Aucun score retenu : la lecture la plus récente, 0–8 à 4,0 s (confiance
+  81 %), lue une seule fois, … non retenue comme score, à vérifier (peut-être une erreur de lecture) ». Jamais utilisée comme score.
+  `tests/test_unretained_score_shown_p2_1240.py` (3 tests, échouent sans le correctif).
+- [x] **P2-1239 « NOUVELLE ANALYSE » REFUSÉE PAR LE SERVEUR : « REVENIR AU FORMULAIRE » RAMENAIT UN FORMULAIRE VIDE** (passage 484)
+  Sonde Chromium iPhone 13 d'un fichier Excel de club (« Période, Temps, Équipe, Bonnet, Action, Résultat ») : refus honnête « sens de la colonne
+  Temps à préciser », mais le lien de la page d'erreur (et le bouton retour) rendait `/matches/new` vide (champs en `autocomplete="off"`, non restaurés
+  par le navigateur) : équipes, compétition, date, réglages, liens à retaper sur téléphone. Désormais la saisie (sans les fichiers, impossibles à
+  remettre) est gardée dans l'onglet à l'envoi (`static/match-new-draft.js`, sessionStorage) et rétablie UNE fois, seulement si la page d'erreur d'un
+  POST venu de ce formulaire a été affichée (marque posée par `templates/form_error.html`, absente quand l'envoi a déjà créé le match) ; mode
+  téléphone / ordinateur et volets rétablis, avis « Saisie précédente rétablie… fichiers à choisir de nouveau ». Envoi réussi puis retour : rien de
+  rétabli. `tests/test_match_new_draft_restored_p2_1239.py` (3 tests dont 2 Chromium ; 2 échouent sans le correctif).
+  Vérifié sans défaut dans la même sonde : rapport statistique de l'Excel (comptes recalculés à la main : tirs 10 / 16, cadrés 90 % / 63 %, arrêts 5 / 4,
+  supériorités 0/8 déduites du minutage, pas d'un « 0 » inventé) ; menu « Exporter » à 390 px ; 2 vidéos + Excel importés ensemble sur téléphone →
+  rapport statistique puis page résultat : chronologie assemblée (fichier 1 00:00–00:08, fichier 2 00:08–00:17), candidats « à vérifier » situés dans
+  leur fichier, aucune erreur console, aucun débordement.
 
 - [x] **P2-1238 TRACKING 3D : LECTURES DES NUMÉROS DE BONNET DÉPENDANTES DU MINUTAGE DES FILS OCR** (passage 483)
   `pipeline.py` décidait à l'image k qu'un numéro était « confirmé » (plus de lecture pour la piste) d'après les lectures DÉJÀ terminées par les fils
@@ -606,3 +624,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; parcours téléphone d'un FICHIER DE STATS (CSV / Excel) et de
   PLUSIEURS vidéos importées ensemble, relus dans Chromium (iPhone émulé) ; P1-644 (bonnets clairs sous compression JPEG).
+
+### 2026-12-23 ~15:40–16:30 UTC (passage 484)
+- Audit : CI de main verte (d8aae90 ; 9e91ee0 vert sur sa branche). Aucun item marqué EN COURS ; P2-1239 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 483) : parcours téléphone d'un fichier de stats Excel et de plusieurs vidéos importées ensemble, dans Chromium.
+- **P2-1239** [x] (saisie de « Nouvelle analyse » rétablie après un refus du serveur). **P2-1240** [x] (lecture du score isolée nommée
+  « non retenue, à vérifier » au lieu d'être seulement comptée).
+- Tests : 2 fichiers ajoutés (6 tests), aucun test existant modifié. Suite complète locale : 7 000 passés, 24 ignorés (rapidocr désélectionnés,
+  24 min) avant P2-1239 ; relancée avec P2-1240 : 7 003 passés, 24 ignorés (24 min). CI GitHub VERTE sur `agent/p2-1239` (poussée sur main), CI VERTE sur `agent/p2-1240` (poussée sur main).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; autres
+  formulaires à refus serveur (import de stats d'un match existant, ajout de parties) : saisie perdue ? ; P1-644.
