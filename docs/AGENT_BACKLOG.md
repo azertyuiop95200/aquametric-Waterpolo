@@ -72,6 +72,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1231 LISTE DES MATCHS / TABLEAU DE BORD : MATCH YOUTUBE « LIEN ENREGISTRÉ » SANS INDICATION QU'AUCUNE VIDÉO N'EST ANALYSÉE** EN COURS 2026-12-23 09:45 UTC (passage 478)
+
 - [x] **P2-1230 PAGE RÉSULTAT D'UN MATCH YOUTUBE OUVERTE SUR TÉLÉPHONE : BOUTON PRINCIPAL = PARTAGE D'ONGLET IMPOSSIBLE** (passage 477) Sur un
   navigateur sans `getDisplayMedia` (ou hors contexte sécurisé), la page résultat affiche `#phoneCaptureNote`, ouvre `#attachVideoDetails`, rend le
   bouton d'import principal et le bouton `#captureTabLink` secondaire (« … (sur ordinateur) » s'il mène à la capture, idem pour les liens de la liste des parties). Ordinateur : inchangé.
