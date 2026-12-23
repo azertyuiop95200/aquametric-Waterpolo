@@ -61,3 +61,14 @@ def test_p2_1233_lien_non_youtube_propose_l_import():
     assert f'href="/matches/{mid}/analysis/result#attachVideoDetails"' in block
     result = client.get(f"/matches/{mid}/analysis/result").text
     assert 'id="attachVideoDetails"' in result
+
+
+def test_p2_1235_lien_youtube_lecteur_propose_capture_et_import():
+    """P2-1235 : page du match d'un lien YouTube (lecteur intégré) : aucun lien vers la capture ni vers l'import."""
+    client, mid = _client_and_match("https://youtu.be/abcdefghik1")
+    page = client.get(f"/matches/{mid}").text
+    assert 'id="yt"' in page
+    block = page.split('id="embedVideoActions"', 1)[1].split("</p>", 1)[0]
+    assert f'href="/matches/{mid}/analysis/browser-capture"' in block
+    assert f'href="/matches/{mid}/analysis/result#attachVideoDetails"' in block
+    assert client.get(f"/matches/{mid}/analysis/browser-capture").status_code == 200
