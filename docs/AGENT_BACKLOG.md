@@ -72,10 +72,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1246 LIENS YOUTUBE DES PARTIES (PAGE DE CODAGE) REFUSÉS : « REVENIR AU FORMULAIRE » PERDAIT LES LIENS TAPÉS** EN COURS 2026-12-23 19:45 UTC (passage 488)
-  `POST /matches/{id}/youtube/parts` refusé (lien non YouTube, doublon, vidéo déjà codée retirée → 409 « cocher Retirer… ») : retour à la page de
-  codage avec le volet refermé et la liste d'avant ; les liens tapés (téléphone) sont perdus. À faire : `data-form-draft` + id sur ce formulaire,
-  avis adapté quand le formulaire n'a pas de fichier.
+- [x] **P2-1248 LIENS YOUTUBE DES PARTIES (PAGE DE CODAGE) REFUSÉS : « REVENIR AU FORMULAIRE » PERDAIT LES LIENS TAPÉS** (passage 488 ; marqué
+  d'abord « P2-1246 », numéro pris en parallèle par le P3-1246 du passage 487) `POST /matches/{id}/youtube/parts` refusé (lien non YouTube, doublon,
+  vidéo déjà codée retirée → 409 « cocher Retirer… ») : retour à la page de codage avec le volet refermé et la liste enregistrée d'avant ; les liens
+  tapés (téléphone) étaient perdus. Formulaire `#ytPartsSave` marqué `data-form-draft` (`templates/match_coding.html`) : volet `#ytPartsForm`
+  rouvert, liste tapée et case « Retirer… » rétablies une seule fois ; `static/form-draft.js` : formulaire sans champ fichier → avis « Saisie de
+  l'envoi précédent rétablie : corriger le point signalé, puis renvoyer » (plus « Fichiers à choisir de nouveau »). Cache `?r=20261223b`.
+  `tests/test_youtube_parts_draft_restored_p2_1248.py` (2 tests dont 1 Chromium iPhone 13 ; les 2 échouent sans le correctif).
 - [x] **P2-1245 CODAGE AU BORD DU BASSIN SANS VIDÉO : CHRONO FIGÉ, TOUTES LES ACTIONS AU MÊME INSTANT** (passage 487)
   Suite du P1-1244 : sans vidéo (ou lecteur YouTube bloqué), « Restant » ne bougeait jamais : chaque action prenait le même chrono (évolution du
   score et temps en tête faux). `templates/match_coding.html` : bouton « ▶ Chrono » / « ⏸ Arrêter » (chrono restant en direct, horloge système,
@@ -731,3 +734,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; codage en direct : rapport du chrono saisi (actions
   avec même chrono dans le journal surlignées ?) ; thème de la page de codage (clair seulement en thème clair, cohérent avec le site ?) ; P1-644.
+
+### 2026-12-23 ~19:40–20:40 UTC (passage 488)
+- Audit : CI de main verte (498a3c5). P2-1245 encore « EN COURS » du passage 487 (55 min, journal non écrit) : non touché ; le 487 a fini
+  pendant ce passage (P2-1245, P2-1247, P3-1246). Item pris et poussé « EN COURS » avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 485) : formulaires POST natifs restants à refus possible, saisie perdue au retour. **P2-1248** [x] (liens YouTube des parties).
+- Vérifié, rien à faire : seule autre page avec enregistrement différé = `video-session-builder.js` (enregistrement manuel, alerte `beforeunload`
+  seulement si modifié) ; formulaires du suivi (`match_tracking.html`) déjà préremplis par le serveur (rien de tapé à perdre, sauf champs numériques).
+- Tests : 1 fichier ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 973 passés, 63 ignorés (rapidocr exclus, 26 min) ;
+  après rebase sur le 487 : 71 tests ciblés (codage, import, brouillons) verts. CI GitHub VERTE sur `agent/p2-1246`, puis sur `agent/p2-1248` (rebasé).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; numéros d'items : relire le plus grand numéro sur origin/main
+  juste avant de marquer (collision 1246 ce passage) ; P1-644 ; sonde Chromium d'un parcours multi-fichiers vidéo sur téléphone (ajout de parties).

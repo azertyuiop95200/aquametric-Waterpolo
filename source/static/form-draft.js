@@ -4,6 +4,7 @@
 // des fichiers, sens du temps). Même principe que static/match-new-draft.js (P2-1239) pour tout formulaire marqué
 // data-form-draft : saisie gardée dans l'onglet à l'envoi (jamais les fichiers), rétablie UNE fois et seulement
 // quand la page d'erreur du serveur a été affichée pour cette page (marque posée par form_error.html).
+// P2-1248 : aussi les liens YouTube des parties (page de codage, #ytPartsSave).
 (() => {
   const DRAFT = 'aquametric.formDraft', FLAG = 'aquametric.formErrorBack', MAX_MS = 2 * 60 * 60 * 1000;
   let store = null;
@@ -70,8 +71,12 @@
   note.id = 'formDraftRestored';
   note.className = 'mode-note';
   note.setAttribute('role', 'status');
-  note.textContent = (changed.length ? 'Réglages de l’envoi précédent rétablis. ' : '')
-    + 'Fichiers à choisir de nouveau (le navigateur ne permet pas de les remettre), puis renvoyer.';
+  // P2-1248 : formulaire sans fichier (liens YouTube des parties…) : pas d'avis « fichiers à choisir ».
+  const hasFile = !!form.querySelector('input[type=file]');
+  note.textContent = hasFile
+    ? (changed.length ? 'Réglages de l’envoi précédent rétablis. ' : '')
+      + 'Fichiers à choisir de nouveau (le navigateur ne permet pas de les remettre), puis renvoyer.'
+    : 'Saisie de l’envoi précédent rétablie : corriger le point signalé, puis renvoyer.';
   form.insertBefore(note, form.firstChild);
   try { form.scrollIntoView({ block: 'center' }); } catch (e) { /* rien */ }
 })();
