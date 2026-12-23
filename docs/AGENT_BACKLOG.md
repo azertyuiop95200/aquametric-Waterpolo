@@ -72,7 +72,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P2-1227 RAPPORT PORTABLE D'UN MATCH MULTI-LIENS YOUTUBE : PARTIES CAPTURÉES / ANALYSÉES NON INDIQUÉES** EN COURS 2026-12-23 06:45 UTC (passage 475)
+- [x] **P2-1227 RAPPORT PORTABLE D'UN MATCH MULTI-LIENS YOUTUBE : PARTIES CAPTURÉES / ANALYSÉES NON INDIQUÉES** (passage 475) Le rapport
+  téléchargé (`report.html`, et `01_report/report.html` du .zip) listait les liens des parties sans dire lesquelles avaient été capturées. Chaque partie a
+  maintenant une ligne `.part-capture-status` (mêmes données que la page, `_part_captures`) : « partie non capturée — non mesurée, pas zéro » / « capture
+  analysée · M:SS lues · N candidats automatiques à vérifier » (+ capture plus récente vide/en cours) / « capture enregistrée, analyse en cours ou sans
+  mesure » / « capture terminée sans aucune mesure — non mesurée, pas zéro ». Paragraphe `#youtubePartsCoverage` : parties réellement agrégées dans les
+  moments automatiques (`snapshot.youtube_capture_parts`, parties manquantes « non couvertes : non mesurées, pas zéro »), ou capture non rattachée
+  (`youtube_unlinked_capture`) dont les captures de parties sont exclues. `templates/analysis_report_portable.html`.
+  `tests/test_portable_report_part_captures_p2_1227.py` (1 test, échoue sans le correctif).
 
 - [x] **P2-1226 MATCH EN PLUSIEURS LIENS YOUTUBE : PARTIE CAPTURÉE SANS AUCUNE ANALYSE COMPTÉE « CAPTURÉE » ; CAPTURE VIDE MASQUANT LA
   CAPTURE ANALYSÉE** (passage 474) (1) Une partie dont la session de capture est TERMINÉE (marqueur `.v16-report-ready.json`, enrichissement
