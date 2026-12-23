@@ -72,6 +72,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1246 LIENS YOUTUBE DES PARTIES (PAGE DE CODAGE) REFUSÉS : « REVENIR AU FORMULAIRE » PERDAIT LES LIENS TAPÉS** EN COURS 2026-12-23 19:45 UTC (passage 488)
+  `POST /matches/{id}/youtube/parts` refusé (lien non YouTube, doublon, vidéo déjà codée retirée → 409 « cocher Retirer… ») : retour à la page de
+  codage avec le volet refermé et la liste d'avant ; les liens tapés (téléphone) sont perdus. À faire : `data-form-draft` + id sur ce formulaire,
+  avis adapté quand le formulaire n'a pas de fichier.
 - [ ] **P2-1245 CODAGE AU BORD DU BASSIN SANS VIDÉO : CHRONO FIGÉ, TOUTES LES ACTIONS AU MÊME INSTANT** EN COURS 2026-12-23 18:45 UTC (passage 487)
   Suite du P1-1244 : sans vidéo (ou lecteur YouTube bloqué), le champ « Restant » ne bouge jamais ; chaque action prend le même chrono.
   À faire : bouton chrono en direct (démarrer / arrêter comme le chronométreur) dans `templates/match_coding.html` + avis quand une action
