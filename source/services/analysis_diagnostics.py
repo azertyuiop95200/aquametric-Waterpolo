@@ -112,9 +112,11 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     pairs: dict = {}
     for row in weak:
         pair = (int(row["home_score"]), int(row["away_score"]))
-        info = pairs.setdefault(pair, {"left": pair[0], "right": pair[1], "count": 0, "second": 0.0})
+        info = pairs.setdefault(pair, {"left": pair[0], "right": pair[1], "count": 0, "second": 0.0,
+                                       "first": float(row["second"])})
         info["count"] += 1
         info["second"] = max(info["second"], float(row["second"]))
+        info["first"] = min(info["first"], float(row["second"]))
     # P2-1258 : lectures plus récentes, moins sûres, du MÊME score que le dernier retenu : la page disait « 3–2 à 17,0 s »
     # alors que le bandeau était relu identique jusqu'à 39,8 s (confiance < 65 %), comme si la suite n'avait pas été lue.
     if latest:
@@ -124,6 +126,10 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     repeated = [v for k, v in pairs.items() if v["count"] >= 2 and (not latest or k != (latest["left"], latest["right"]))]
     if repeated:
         later_uncertain = max(repeated, key=lambda v: v["second"])
+    # P2-1280 : sonde bandeau clair « GRA 3 : 1 LIL » sous H.264 : 3–1 relu 4 fois (32–58 s, le but candidat confirmé
+    # 2–1 → 3–1) puis 33–2 relu 4 fois (64–87 s, erreur de lecture) : seul « 33–2 » était cité, le 3–1 plausible jamais.
+    # Tous les scores moins sûrs relus au moins deux fois, dans l'ordre de la vidéo ; aucun n'est retenu.
+    later_uncertain_all = sorted((dict(r) for r in repeated), key=lambda v: (v["first"], v["second"]))
     # P2-1240 : score lu (« 1 lecture du score ») mais ni retenu (relu ≥ 2 fois à ≥ 65 %) ni signalé « moins sûr » (relu
     # ≥ 2 fois sous 65 %) : la page annonçait la lecture sans jamais dire laquelle. Lecture en jeu la plus récente,
     # montrée « non retenue, à vérifier » ; jamais utilisée comme score.
@@ -209,7 +215,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "goal_candidates": sum(str(c.get("event_type", "")).startswith("goal_candidate_") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
-        "later_uncertain_score": later_uncertain,
+        "later_uncertain_score": ({k: v for k, v in later_uncertain.items() if k != "first"} if later_uncertain else None),
+        "later_uncertain_scores": later_uncertain_all,
         "unretained_score": unretained,
         "shootout_read": shootout,
         "scoreboard_sides": sides,
