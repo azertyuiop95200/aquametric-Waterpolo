@@ -58,3 +58,12 @@ def test_csv_type_cell_with_club_acronym_team_name():
     _, parsed, errors, _ = merge_csv_files([('m.csv', text.encode())], aliases=team_aliases('Lille', 'Granville'))
     assert not errors, errors
     assert [(e['equipe'], e['joueur'], e['type'], e['issue']) for e in parsed] == [('A', '7', 'tir', 'but'), ('B', '4', 'tir', 'arret')]
+
+
+def test_csv_without_team_column_reads_the_team_in_the_player_cell():
+    text = ("Période;Temps restant;Joueuse;Action;Résultat\n1;7:30;LILLE UC #7;Tir;But\n1;7:00;Granville 4;Tir;Arrêt\n"
+            "1;6:00;Paris 3;Tir;But\n")
+    _, parsed, errors, _ = merge_csv_files([('m.csv', text.encode())], aliases=team_aliases('Lille', 'Granville'))
+    assert [(e['equipe'], e['joueur'], e['type'], e['issue']) for e in parsed] == [('A', '7', 'tir', 'but'), ('B', '4', 'tir', 'arret')]
+    assert len(errors) == 1 and 'ligne 4' in errors[0], errors  # « Paris 3 » : équipe inconnue, jamais devinée
+    assert 'équipe absente' in errors[0] and 'case de type ou de joueuse' in errors[0], errors

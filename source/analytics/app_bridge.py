@@ -642,6 +642,12 @@ def venue_hint(value):
     return ''
 
 
+# P2-1270 : action sans équipe dans un fichier dont l'équipe est lue dans la case de type ou de joueuse (« LILLE UC #7 ») : avant,
+# « equipe doit être A ou B » sans dire que c'est la case qui ne nommait pas une équipe du match.
+_NO_TEAM_HINT = ("équipe absente : ni colonne équipe remplie, ni nom d'une des deux équipes du match reconnu dans la case de type "
+                 "ou de joueuse — corriger la case (ou les noms d'équipe du match) puis réimporter ; jamais devinée")
+
+
 def unknown_team_hint(value):
     """P2-390 : colonne equipe remplie d'un nom qui n'est ni A / B ni le nom exact d'une des deux équipes saisies pour
     le match (match créé « Marseille – Toulouse », fichier écrit « Lyon » / « Nice ») : « equipe doit être A ou B » ne
@@ -3852,6 +3858,12 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         named = [rec.get(mains['type']) for rec in records if (rec.get(mains['type']) or '').strip()]
         if named and 2 * sum(1 for value in named if _team_in_type(value, aliases)[0]) >= len(named):
             fields.add('equipe')
+    if aliases and 'equipe' not in fields and 'joueur' in mains:
+        # P2-1270 : AUCUNE colonne équipe mais l'équipe dans la case joueuse (« LILLE UC #7 », « Granville 4 ») pour au moins la
+        # moitié des actions : lignes lues une par une (`team_in_player`), les autres refusées et listées.
+        named = [rec.get(mains['joueur']) for rec in records if (rec.get(mains['joueur']) or '').strip()]
+        if named and 2 * sum(1 for value in named if team_in_player(value, aliases)) >= len(named):
+            fields.add('equipe')
     elapsed_only = '_ecoule' in fields and 'chrono' not in fields
     if elapsed_only:
         fields.add('chrono')
@@ -4037,6 +4049,9 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             if clean.get(key) and (_PLACEHOLDER.fullmatch(clean[key]) or _norm_name(clean[key]) in NO_PLAYER_WORDS
                                    or key in ('joueur', 'joueur2', 'gardienne', 'nom') and _norm_name(clean[key]) in TEAM_AS_PLAYER_WORDS):
                 clean[key] = ''
+        if aliases and not clean['equipe'].strip() and team_in_player(clean['joueur'], aliases):
+            # P2-1270 : aucune équipe, case joueuse « LILLE UC #7 » / « Granville 4 » -> équipe + bonnet (avant : ligne refusée).
+            clean['equipe'], clean['joueur'] = team_in_player(clean['joueur'], aliases)
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme
         # dans un fichier sans colonne bonnet (avant : le nom était effacé — buteuse perdue, but compté sans joueuse).
@@ -4731,6 +4746,32 @@ def _team_in_type(type_value, aliases):
         return '', type_value
     words = [w for w in _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).split() if w not in ('-', '/')]
     return split_team_words(words, aliases, letters=False) or ('', type_value)
+
+
+_TEAM_BARE_CAP = re.compile(r'^(?P<name>.*[^\W\d_])[\s\-–—:]+0*(?P<cap>\d{1,2})$')
+
+
+def team_side(text, aliases):
+    """P2-1270 : 'A' / 'B' si ``text`` désigne une équipe du match (A / B, nom exact, nom de club avec sigle P2-1267) ; None sinon."""
+    key = _norm_name(text)
+    if key in ('a', 'b'):
+        return key.upper()
+    return (aliases or {}).get(key) or (short_team_name(key, aliases) if aliases else None)
+
+
+def team_in_player(value, aliases):
+    """P2-1270 : case joueuse / bouton de timeline « LILLE UC #7 », « Granville 4 », « 7 - Lille » -> (côté, bonnet) quand le nom
+    désigne une équipe du match ; None sinon. Une case qui est déjà un nom d'équipe entier (« Nice 2 » quand c'est l'équipe
+    saisie) n'est pas coupée. Un bonnet nu après le nom (« Granville 4 ») n'est lu que parce que le nom est celui d'une équipe."""
+    raw = str(value or '').strip()
+    if not raw or not aliases or team_side(raw, aliases):
+        return None
+    cap, name = split_cap_name(raw)
+    bare = _TEAM_BARE_CAP.match(raw) if not name else None
+    if bare:
+        cap, name = str(int(bare.group('cap'))), bare.group('name')
+    side = team_side(name, aliases) if name and cap and cap.isdecimal() else None
+    return (side, cap) if side else None
 
 
 def split_team_words(words, aliases, letters=True):
@@ -6026,7 +6067,8 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             continue
         parsed_row, row_errors = load_events(rows_to_csv([row]), period_s=period_s or PERIOD_S, overtime_s=overtime_s)
         if row_errors:
-            hint = ((venue_hint(row.get('equipe', '')) or unknown_team_hint(row.get('equipe', '')))
+            hint = ((venue_hint(row.get('equipe', '')) or unknown_team_hint(row.get('equipe', ''))
+                     or (_NO_TEAM_HINT if not str(row.get('equipe') or '').strip() else ''))
                     if 'equipe' in row_errors[0] else '')
             errors.append(f'{label}, ligne {n} : ' + (hint or row_errors[0].split(' : ', 1)[-1]))
             continue

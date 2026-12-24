@@ -74,18 +74,6 @@ def _split_team_button(code, aliases):
     return split_team_words(words, aliases)
 
 
-_TEAM_BARE_CAP = re.compile(r'^(?P<name>.*[^\W\d_])[\s\-–—:]+0*(?P<cap>\d{1,2})$')
-
-
-def _team_side(text, aliases):
-    """'A' / 'B' si ``text`` désigne une équipe du match (nom exact, A / B, ou nom de club avec sigle P2-1267) ; None sinon."""
-    from analytics.app_bridge import _norm_name, short_team_name
-    key = _norm_name(text)
-    if key in ('a', 'b'):
-        return key.upper()
-    return (aliases or {}).get(key) or (short_team_name(key, aliases) if aliases else None)
-
-
 # P2-136 : bouton = bonnet de la joueuse (« #7 », « 7 Dupont », « Dupont (7) »), type et équipe donnés par des groupes.
 _CAP_BUTTON = re.compile(r'^\s*(?:#|n°|nº|no\.?)?\s*\d{1,2}\b|\(\s*#?\s*\d{1,2}\s*\)\s*$|#\s*\d{1,2}\s*$', re.I)
 
@@ -222,18 +210,9 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
     # « LILLE UC #7 » : ni A / B… »).
     team_cap = None
     if code_col == 'equipe' and 'joueur' not in keys and aliases:
-        team_cap = {}
-        for c in set(codes):
-            if _team_side(c, aliases):
-                continue
-            cap, name = split_cap_name(c)
-            bare = _TEAM_BARE_CAP.match(c.strip()) if not name else None
-            if bare:  # « Granville 4 » : bonnet nu après le nom (lu seulement si le nom est celui d'une équipe du match)
-                cap, name = str(int(bare.group('cap'))), bare.group('name')
-            side_ = _team_side(name, aliases) if name and cap and cap.isdecimal() else None
-            if side_:
-                team_cap[c] = (side_, cap)
-        team_cap = team_cap or None
+        from analytics.app_bridge import team_in_player
+        team_cap = {c: team_in_player(c, aliases) for c in set(codes)}
+        team_cap = {c: v for c, v in team_cap.items() if v} or None
     note_group = next((g for g in groups if mapped.get(g) == 'note'), None)
     period_group = next((g for g in groups if mapped.get(g) == 'periode'), None)
     marker_period = {}
