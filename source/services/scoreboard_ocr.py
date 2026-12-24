@@ -307,6 +307,11 @@ _REAL_PERIOD_LABEL_RE = re.compile(r"\b(?:Q|P|PER)\s*[1-4]\b|\b[1-4]\s*(?:ST|ND|
 _MISREAD_Q1_RE = re.compile(
     r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:A|@|Q[O0]?|[O0])[1IL|](?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
 )
+# P2-1280 : même confusion pour Q2 à Q4 (Q lu « 0 » / « O » : « GRA 3 - 1 LIL 02 2:09 », sonde H.264 police à chasse
+# fixe) : période laissée inconnue et le « 2 » comptait comme un nombre. Seuls les préfixes 0 / O / Q0 / QO (pas A / @).
+_MISREAD_QN_RE = re.compile(
+    r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:Q[O0]?|[O0])([2-4])(?=\s+[^\w\s]?\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
+)
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
 # jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
 _SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
@@ -501,6 +506,22 @@ def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, in
             return None
         i = hits[0]
         return i if i + 1 < len(tokens) and re.fullmatch(r"\d{1,2}", tokens[i + 1]) else None
+
+    # P2-1280 : score AU CENTRE, entre les deux noms (« GRA 3 - 1 LIL 02 2:09 », « GRA 3 - 1 LIL 28 2:09 ») : le nombre
+    # parasite qui suit le second nom (période mal lue, chrono de possession) était pris pour son score → paire attendue
+    # 3–2 / 3–28, et le vrai 3–1 refusé alors qu'il était lu sans les noms. Exactement deux nombres (tiret facultatif)
+    # entre les deux noms, chacun présent une seule fois : cette paire est le score attendu.
+    home_hits = [i for i, t in enumerate(tokens) if _matches_team(t, home_aliases)]
+    away_hits = [i for i, t in enumerate(tokens) if _matches_team(t, away_aliases)]
+    if (len(home_hits) == 1 and len(away_hits) == 1 and home_hits[0] != away_hits[0]
+            and not _matches_team(tokens[home_hits[0]], away_aliases)
+            and not _matches_team(tokens[away_hits[0]], home_aliases)):
+        lo, hi = sorted((home_hits[0], away_hits[0]))
+        middle = tokens[lo + 1:hi]
+        digits = [t for t in middle if not re.fullmatch(r"[-–—]+", t)]
+        shape_ok = len(middle) == 2 or (len(middle) == 3 and re.fullmatch(r"[-–—]+", middle[1]) is not None)
+        if shape_ok and len(digits) == 2 and all(re.fullmatch(r"\d{1,2}", t) for t in digits):
+            return canonical, (int(digits[0]), int(digits[1]))
 
     home_i, away_i = team_index(home_aliases, away_aliases), team_index(away_aliases, home_aliases)
     if home_i is None or away_i is None:
@@ -1014,6 +1035,8 @@ def parse_scoreboard_text(text: str) -> dict:
     misread_period = not _REAL_PERIOD_LABEL_RE.search(canonical) and bool(_MISREAD_Q1_RE.search(canonical))
     if misread_period:
         canonical = _MISREAD_Q1_RE.sub(" Q1 ", canonical)
+    elif not _REAL_PERIOD_LABEL_RE.search(canonical) and len(_MISREAD_QN_RE.findall(canonical)) == 1:
+        canonical = _MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} ", canonical)
     period = _parse_period(canonical)
     expected_pair = None
     if period is None and not misread_period:
