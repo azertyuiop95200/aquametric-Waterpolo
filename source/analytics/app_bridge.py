@@ -630,6 +630,26 @@ def short_team_name(value, aliases):
     return side
 
 
+def padded_team_name(value, aliases):
+    """P2-1295 : nom de FICHIER / de feuille fait du nom saisi d'une équipe suivi ou précédé de mots génériques de club seulement
+    (« LILLE_UC.csv », « Granville WP.csv », « Lille Université Club.xlsx » pour un match « Lille – Granville ») -> 'A'/'B'.
+    Jamais un nom plus COURT que celui saisi (« Nice.csv » pour « CN Nice » reste refusé, P2-53), jamais un numéro en plus
+    (« Granville 2 » : réserve ?), jamais si les mots distinctifs sont aussi dans le nom de l'autre équipe (garde-fou P2-1267)."""
+    side = short_team_name(value, aliases)
+    if side not in ('A', 'B'):
+        return None
+    words = _team_words(_norm_name(value))
+    venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
+    for name, s in (aliases or {}).items():
+        if s != side or name in venue_words or name in ('a', 'b'):
+            continue
+        parts = _team_words(name)
+        k = len(parts)
+        if k and k <= len(words) and any(parts == words[i:i + k] for i in range(len(words) - k + 1)):
+            return side
+    return None
+
+
 def venue_hint(value):
     """Explication quand la colonne equipe contient « Home »/« Away » sans que l'utilisateur ait dit où il jouait."""
     v = _norm_name(value)
@@ -3086,6 +3106,8 @@ def team_and_period_in_name(label, aliases):
         return (aliases or {}).get(name) if name not in ('', 'a', 'b') else None  # nom exact, jamais un nom court (P2-53)
     if team(words) in ('A', 'B'):
         return team(words), period
+    if words and padded_team_name(' '.join(words), aliases) in ('A', 'B'):  # P2-1295 : « LILLE_UC.csv », « Granville WP Q1.csv »
+        return padded_team_name(' '.join(words), aliases), period
     if period and words:  # P2-1223 : « Nous Q1 », « Eux Q4 », « A Q1 », « Équipe B 2e période » : mêmes mots que « nous.csv » / « A.csv »
         said = {' '.join(words), ' '.join(rest)}
         if said & ({'a', 'equipe a'} | OUR_WORDS):
@@ -3150,7 +3172,8 @@ def team_from_name(label, aliases=None):
     key = _norm_name(name)
     # P1-900 : « nous.csv » + « adversaire.csv », « équipe A.csv » (un fichier par équipe).
     return (aliases or {}).get(key) or ('A' if key in OUR_WORDS or key == 'equipe a' else
-                                        'B' if key in THEIR_WORDS or key == 'equipe b' else None)
+                                        'B' if key in THEIR_WORDS or key == 'equipe b' else None) or padded_team_name(
+        re.sub(r'[_\-–—]+', ' ', key), aliases)  # P2-1295 : « LILLE_UC.csv »
 
 
 class FileTeams(dict):
