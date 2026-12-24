@@ -18,7 +18,7 @@ import re
 
 from analytics import box_score
 from analytics.app_bridge import (_TEAM_SHEET_TEAM, _TOTAL_ROW, TEAM_TOTALS_FIRST_HEADERS, _canon_header, _decode,
-                                  _norm_name, short_team_name, team_goal_sheet)
+                                  _norm_name, short_team_name, team_acronym, team_goal_sheet)
 
 # Indicateurs d'équipe lus (hors buts, lus par ``team_goal_sheet``). Temps de jeu, +/-, passes reçues : propres à
 # une joueuse, jamais lus pour une équipe.
@@ -41,7 +41,8 @@ def _side(team, aliases):
     team = (team or '').strip()
     if team.upper() in ('A', 'B'):
         return team.upper()
-    return (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})
+    return ((aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})
+            or team_acronym(team, aliases or {}))  # P2-1311
 
 
 def _value(cell, stat, side, out, unread):

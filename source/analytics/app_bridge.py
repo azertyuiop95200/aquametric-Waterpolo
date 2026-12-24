@@ -650,6 +650,41 @@ def padded_team_name(value, aliases):
     return None
 
 
+# P2-1311 : mots de liaison sautés par un sigle de club (« Cercle des Nageurs de Marseille » = CNM).
+_ACRONYM_SKIP = frozenset({'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'en', 'sur', 'of', 'the'})
+
+
+def team_acronym(value, aliases):
+    """P2-1311 : colonne équipe écrite avec le SIGLE du club (« LUC », « L.U.C. », « GWP », « CNM ») quand le nom saisi pour le
+    match est le nom COMPLET dont ce sigle est exactement l'initiale de chaque mot (mots de liaison sautés : « Cercle des
+    Nageurs de Marseille » = CNM) -> 'A'/'B'. Conditions (rien deviné sinon) : case en MAJUSCULES, 3 à 6 lettres, sigle d'UNE
+    SEULE des deux équipes (au moins 3 mots), et jamais un mot du nom de l'autre équipe. Un match saisi « Lille – Granville »
+    ne lit donc jamais « LUC » (aucun nom complet pour le justifier)."""
+    raw = str(value or '').strip()
+    letters = raw.replace('.', '').replace(' ', '')
+    if not (3 <= len(letters) <= 6 and letters.isalpha() and letters.isupper() and letters.isascii()):
+        return None
+    if ' ' in raw and '.' not in raw:  # « L U C » : non ; « L. U. C. » : oui
+        return None
+    key = letters.lower()
+    venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
+    sides, words_by_side = set(), {}
+    for name, side in (aliases or {}).items():
+        if side not in ('A', 'B') or name in venue_words or name in ('a', 'b'):
+            continue
+        parts = _team_words(name)
+        words_by_side.setdefault(side, set()).update(parts)
+        kept = [w for w in parts if w not in _ACRONYM_SKIP]
+        if len(kept) >= 3 and ''.join(w[0] for w in kept) == key:
+            sides.add(side)
+    if len(sides) != 1:
+        return None
+    side = sides.pop()
+    if any(key in words for s, words in words_by_side.items() if s != side):
+        return None
+    return side
+
+
 def venue_hint(value):
     """Explication quand la colonne equipe contient « Home »/« Away » sans que l'utilisateur ait dit où il jouait."""
     v = _norm_name(value)
@@ -678,6 +713,12 @@ def unknown_team_hint(value):
     if v == BOTH_TEAMS:  # P1-904
         return ("les deux colonnes d'équipe sont remplies pour une seule action : laquelle l'a faite ? — garder un seul côté, "
                 "ou écrire une ligne par action")
+    letters = v.replace('.', '').replace(' ', '')
+    if 2 <= len(letters) <= 6 and letters.isalpha() and letters.isupper():
+        # P2-1311 : sigle de club (« LUC ») : il n'est lu que si le nom COMPLET du club est saisi pour le match (team_acronym).
+        return (f"équipe « {v[:40]} » : ni A / B ni le nom d'une des deux équipes saisies pour le match — si c'est le sigle "
+                "d'un club, saisir pour le match son nom complet (« Lille Université Club » pour LUC : le sigle est alors lu), "
+                "ou corriger la colonne équipe du fichier, puis réimporter ; jamais deviné")
     return (f"équipe « {v[:40]} » : ni A / B ni le nom exact d'une des deux équipes saisies pour le match — corriger "
             "les noms d'équipe du match (ou la colonne équipe du fichier) puis réimporter ; jamais deviné")
 
@@ -4440,7 +4481,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                                 f"dans la colonne situation)")
         if clean['equipe'].upper() not in ('A', 'B'):
             clean['equipe'] = ((aliases or {}).get(_norm_name(clean['equipe']))
-                               or short_team_name(clean['equipe'], aliases) or clean['equipe'])
+                               or short_team_name(clean['equipe'], aliases) or team_acronym(clean['equipe'], aliases)
+                               or clean['equipe'])
         if (clean['type'] in EARNED_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['joueur2']
                 and not clean['issue']):
             clean['type'] = EARNED_TYPES[clean['type']]

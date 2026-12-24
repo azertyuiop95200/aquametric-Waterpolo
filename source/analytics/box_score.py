@@ -1449,7 +1449,8 @@ def parse_files(files, aliases=None, ignored=None, total_checks=None, names=None
                 from analytics.app_bridge import _norm_name
                 from analytics.app_bridge import short_team_name  # P1-900 : « Nous / Adversaire », « Granville WP »
                 cell = raw.get('equipe')
-                team = (aliases or {}).get(_norm_name(cell)) or short_team_name(cell, aliases) or team
+                from analytics.app_bridge import team_acronym  # P2-1311
+                team = (aliases or {}).get(_norm_name(cell)) or short_team_name(cell, aliases) or team_acronym(cell, aliases) or team
             if team not in ('A', 'B'):
                 errors.append(f"{label}, ligne {n} : équipe « {raw.get('equipe', '')[:40]} » inconnue (A/B ou nom exact).")
                 continue
@@ -1725,8 +1726,8 @@ def _note_total_row(raw, context, aliases, file_totals):
         team = value.upper() if value.upper() in ('A', 'B') else None
         if team is None and _norm(value) not in TOTAL_LABELS:
             from analytics.app_bridge import _norm_name
-            from analytics.app_bridge import short_team_name
-            team = (aliases or {}).get(_norm_name(value)) or short_team_name(value, aliases)
+            from analytics.app_bridge import short_team_name, team_acronym  # P2-1311 : « LUC » pour « Lille Université Club »
+            team = (aliases or {}).get(_norm_name(value)) or short_team_name(value, aliases) or team_acronym(value, aliases)
     if team not in ('A', 'B') or team in file_totals:
         return
     values = {}
