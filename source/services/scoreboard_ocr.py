@@ -314,6 +314,14 @@ _MISREAD_Q1_RE = re.compile(
 _MISREAD_QN_RE = re.compile(
     r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:Q[O0]?|[O0Y])([2-4])(?=\s+[^\w\s]?\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
 )
+# P1-1350 : même confusion, COLLÉE au chrono par RapidOCR qui supprime les espaces (« GRA3-1LIL025:20 » pour « GRA 3 - 1
+# LIL Q2 5:20 », bandeau à petites lettres 360p, forte compression) : « 025:20 » n'était lu ni comme chrono ni comme
+# période, et l'image entière était perdue. Seulement le chiffre 0 (ou Q0 / QO) collé à un chrono à UNE minute (0 à 8),
+# jamais derrière un chiffre, et seulement si un score à tiret ou à deux-points est lu ailleurs (le 0 n'est alors jamais
+# un score perdu) ; un seul cas dans la lecture, sans vrai libellé de période.
+_GLUED_MISREAD_QN_RE = re.compile(r"(?<![0-9:.])(?:Q[O0]|0)([2-4])([0-8])\s*([:.])\s*([0-5]\d)(?!\d)")
+_CLOCK_RE_FOR_PAIR = re.compile(r"(?<!\d)\d{1,2}\s*[:.]\s*[0-5]\d(?!\d)")
+_DASH_OR_COLON_PAIR_RE = re.compile(r"(?<!\d)\d{1,2}\s*[-–—:]\s*\d{1,2}(?![\d:.])")
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
 # jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
 _SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
@@ -565,8 +573,10 @@ def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, in
             and not _matches_team(tokens[away_hits[0]], home_aliases)):
         lo, hi = sorted((home_hits[0], away_hits[0]))
         middle = tokens[lo + 1:hi]
-        digits = [t for t in middle if not re.fullmatch(r"[-–—]+", t)]
-        shape_ok = len(middle) == 2 or (len(middle) == 3 and re.fullmatch(r"[-–—]+", middle[1]) is not None)
+        # P1-1350 : score écrit avec deux-points (« GRA 2 : 1 LIL 20 5:59 », bandeau clair « 2Q » lu « 20 ») : même règle ;
+        # sans elle, la paire attendue devenait 2–20 et le vrai 2–1, lu sans les noms, était refusé.
+        digits = [t for t in middle if not re.fullmatch(r"[-–—:]+", t)]
+        shape_ok = len(middle) == 2 or (len(middle) == 3 and re.fullmatch(r"[-–—:]+", middle[1]) is not None)
         if shape_ok and len(digits) == 2 and all(re.fullmatch(r"\d{1,2}", t) for t in digits):
             return canonical, (int(digits[0]), int(digits[1]))
 
@@ -686,7 +696,14 @@ def _score_clean_text(text: str) -> str:
         cleaned = re.sub(r"(\bQ\s*[1-4]\s+)\d{1,2}\s*:\s*\d?\W*$", r"\1", cleaned)
     # Chrono « m:ss » éventuellement suivi des dixièmes (« 0:45.3 »), puis
     # chrono de dernière minute « 45.3 » : jamais lus comme des scores.
-    cleaned = re.sub(r"\d{1,2}\s*[:.]\s*\d{2}(?:[.,]\d)?", " ", cleaned)
+    # P1-1350 : un chrono à deux-points lu (« GRA3 LIL2. 02.4:36 », Q2 lu « 02. » collé au chrono, RapidOCR 360p CRF 44) :
+    # le chrono à point « 2. 02 » (score 2 suivi d'un point parasite, puis la période mal lue) était retiré le premier comme
+    # chrono et « 36 » restait seul → faux 3–36 à 86 %. Un seul chrono de jeu par bandeau : s'il est écrit avec « : »,
+    # seuls les chronos à deux-points sont retirés.
+    if re.search(r"\d{1,2}\s*:\s*\d{2}(?!\d)", cleaned):
+        cleaned = re.sub(r"\d{1,2}\s*:\s*\d{2}(?:[.,]\d)?", " ", cleaned)
+    else:
+        cleaned = re.sub(r"\d{1,2}\s*[:.]\s*\d{2}(?:[.,]\d)?", " ", cleaned)
     cleaned = re.sub(r"(?<![\d:.,])\d{2}[.,]\d(?![\d.,:])", " ", cleaned)
     cleaned = re.sub(r"\b(?:Q|P|PER)\s*[1-4]\b", " ", cleaned, flags=re.I)
     cleaned = re.sub(r"\b[1-4]\s*(?:Q|ST|ND|RD|TH)\b", " ", cleaned, flags=re.I)
@@ -960,7 +977,16 @@ def _unglue_centre(text: str) -> str:
     return _CLOCK_GLUED_SCORE_RE.sub(r"\1 ", text)
 
 
+# P1-1350 : période ordinale COLLÉE au nom qui précède par RapidOCR (« 3GRAILIL2nd5:25 » pour « 3 GRA 1 LIL 2nd 5:25 »,
+# bandeau sans tiret à petites lettres, 360p CRF 44 ; le « 1 » lu « I ») : le « 2 » de « 2nd » était pris pour le score
+# de la seconde équipe → faux 3–2 / 2–2 à 80–95 % sur 8 images sur 16. Séparée seulement juste devant un chrono ou en
+# fin de lecture, collée à une lettre (jamais à un chiffre : « 12nd » reste tel quel).
+_GLUED_ORDINAL_PERIOD_RE = re.compile(
+    r"(?<=[A-Za-z])([1-4])(ST|ND|RD|TH)(?![A-Za-z])(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d)|\s*$)", re.I)
+
+
 def _unglue_period(text: str) -> str:
+    text = _GLUED_ORDINAL_PERIOD_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} ", text)
     text = _unglue_centre(_unglue_word_period(text))
     text = _GLUED_ORDINAL_QUARTER_RE.sub(lambda m: f" Q{m.group(1) or 1} ", text)
 
@@ -1122,6 +1148,10 @@ def parse_scoreboard_text(text: str) -> dict:
         canonical = _MISREAD_Q1_RE.sub(" Q1 ", canonical)
     elif not _REAL_PERIOD_LABEL_RE.search(canonical) and len(_MISREAD_QN_RE.findall(canonical)) == 1:
         canonical = _MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} ", canonical)
+    elif not _REAL_PERIOD_LABEL_RE.search(canonical) and len(_GLUED_MISREAD_QN_RE.findall(canonical)) == 1:
+        unglued = _GLUED_MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} {m.group(2)}:{m.group(4)} ", canonical)
+        if _DASH_OR_COLON_PAIR_RE.search(_CLOCK_RE_FOR_PAIR.sub(" ", unglued)):
+            canonical = " ".join(unglued.split())
     period = _parse_period(canonical)
     expected_pair = None
     period_pair = None
