@@ -4008,6 +4008,15 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if 'periode' in missing and not hint and {'mi_temps', 'mi-temps', 'mitemps', 'mt', 'half'} & set(keys):  # P2-949
             hint = (" (la mi-temps ne dit pas le quart : ajouter une colonne « quart » de 1 à 4 ; ou retirer la colonne de temps pour que les actions soient "
                     "comptées sans être datées)")
+        codes = [c for c in (re.sub(r'^(?:n°|nº|no|n|num|bonnets?)[\s.:]+', '', str(f or '').strip(), flags=re.I)
+                             for f in (reader.fieldnames or [])) if 2 <= len(c.replace('.', '')) <= 6
+                 and c.replace('.', '').isalpha() and c.replace('.', '').isupper()]
+        if missing == ['equipe'] and not hint and len(codes) == 2:
+            # P2-1318 : deux colonnes « LUC » / « GWP » (une par équipe, P1-904) refusées pour un match saisi avec des noms courts : avant,
+            # « fichier d'une seule équipe », faux. Rien n'est deviné : le sigle n'est lu qu'avec le nom complet du club (P2-1317).
+            hint = (f" (colonnes « {codes[0]} » et « {codes[1]} » : une par équipe ? un sigle de club n'est lu que si le nom COMPLET "
+                    "du club est saisi pour le match (« Lille Université Club » pour LUC) ; sinon renommer ces colonnes avec les noms "
+                    "d'équipe saisis pour le match)")
         if missing == ['equipe'] and not hint:
             # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
             hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "
