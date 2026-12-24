@@ -854,13 +854,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « G8A » ≈ « GRA » avec les noms connus (P1-1360 reste) ;
   chiffre mal lu à forte confiance (relecture agrandie quand le score lu diffère de la lecture précédente ?) ; P1-644 (k = 1,3).
 
-### 2026-12-24 ~20:40–21:25 UTC (passage 513)
+### 2026-12-24 ~20:40–21:10 UTC (passage 513)
 - Audit : CI de main en cours sur fbcd5eb au départ (4dd0942 verte). Passage 512 encore actif (journal poussé à 20:4x, il a pris le numéro P1-1360 en même temps :
   conflit de marquage résolu en renumérotant mon item P1-1365). P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
 - Item : **P1-1365** [x] nom / sigle connu lu avec un chiffre à la place d'une lettre intérieure (« G8A » pour « GRA ») : jamais un score (faux 2–8 / 3–8 supprimés).
 - Tests : 1 fichier ajouté (12 tests), aucun test existant modifié. Sous-ensemble OCR / score / période / moteur local (Python 3.12 + RapidOCR) 1 665 passés ;
   5 échecs ENVIRONNEMENTAUX locaux identiques sans le correctif (Tesseract 5.3.4 : p1_810, p1_567 « second leg », p2_1285 ×3). CI GitHub verte sur `agent/p1-1365`
-  (~20 min, plus lente qu'avant) avant poussée sur main.
+  avant poussée sur main.
 - Nouvelles lacunes : sans les noms du match, « GRA 3 L1L 2 » reste lu 3–1 et « L1LLE 4 GRA 2 » 1–4 (rien deviné sans noms ; avec noms : justes).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; zone auto trop serrée du bandeau sans tiret 11 px (P1-1360 reste) ;
