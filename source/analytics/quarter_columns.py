@@ -12,13 +12,26 @@ _FILLERS = re.compile(r"(?:^|(?<=_))(?:par|quarts?|temps|periodes?|joueu(?:se|r)
 _MARKS = re.compile(r'[xX✓✔×]{1,9}')
 
 
+def _club_words():
+    from analytics.app_bridge import _GENERIC_TEAM_WORDS
+    return frozenset(w for w in _GENERIC_TEAM_WORDS if len(w) > 1 and w not in {'de', 'du', 'des', 'la', 'le', 'les', 'et', 'en', 'sur'})
+
+
 def _stat(words, aliases=None):
     """Statistique (clé de ``box_score.STATS``) qu'un titre ou un nom désigne EN ENTIER, sinon ''."""
     from analytics.app_bridge import _norm_name
     from analytics.box_score import GOALS_SHOTS, STATS, _column, _norm
     text = _norm_name(words)
+    club = '|'.join(sorted((re.escape(w) for w in _club_words()), key=len, reverse=True))
     for team in sorted((a for a in (aliases or {}) if len(a) > 2), key=len, reverse=True):
-        text = re.sub(rf'(?<!\w){re.escape(team)}(?!\w)', ' ', text)
+        # P2-1295 : « Buts Granville WP.csv », « buts_LILLE_UC » : les mots de club collés au nom de l'équipe partent avec lui (avant :
+        # statistique non reconnue, feuille par quart non lue).
+        # Jamais quand ce nom est contenu dans celui de l'autre équipe (« Lille UC » pour « Lille – Lille Métropole », garde-fou P2-1267).
+        side, words = aliases[team], set(team.split())
+        shared = any(s2 in ('A', 'B') and s2 != side and words <= set(a2.split()) for a2, s2 in aliases.items())
+        pad = '' if shared else rf'(?:[\s_.\-]+(?:{club})(?!\w))*'
+        lead = '' if shared else rf'(?:(?:{club})[\s_.\-]+)*'
+        text = re.sub(rf'(?<!\w){lead}{re.escape(team)}{pad}(?!\w)', ' ', text)
     key = _norm(re.sub(r"[-–—_:.'’\s]+", ' ', text))
     key = _PLAYING_TIME.sub(r'\1minutes\2', key)  # P1-977 : « temps » est aussi un mot de « quart-temps », retiré plus bas
     key = re.sub('_+', '_', _FILLERS.sub('', key)).strip('_')
@@ -246,7 +259,14 @@ def convert(label, text, aliases=None):
     if not stat or stat == 'minutes' or total is None and not _whole(periods):  # temps de jeu seul : jamais une feuille de totaux (dit par l'effectif)
         return None
     def sides_in(words):
-        return {side for a, side in (aliases or {}).items() if len(a) > 2 and re.search(rf'(?<!\w){re.escape(a)}(?!\w)', _norm_name(words))}
+        # P2-1295 : nom le plus long d'abord, retiré une fois lu (« Buts Lille Métropole » pour « Lille – Lille Métropole » = B, pas A et B).
+        text, found = _norm_name(words), set()
+        for a in sorted((a for a in (aliases or {}) if len(a) > 2), key=len, reverse=True):
+            pattern = rf'(?<!\w){re.escape(a)}(?!\w)'
+            if re.search(pattern, text):
+                found.add(aliases[a])
+                text = re.sub(pattern, ' ', text)
+        return found
 
     def titled(row):
         """« Buts Granville » au-dessus d'un tableau : le titre de l'équipe."""
