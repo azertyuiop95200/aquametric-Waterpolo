@@ -293,12 +293,12 @@ def append_match_video(
     # P2-1253 : une partie ajoutée illisible (export incomplet, faux .mp4) n'était découverte qu'à l'assemblage en
     # arrière-plan (« Ajout impossible », sans dire quel fichier) : refus immédiat, fichier(s) nommé(s), rien assemblé.
     from services.video_readable import refused_at_import
-    unreadable = [orig for name, orig in stored if refused_at_import(UPLOAD_DIR / name)]
+    unreadable = [(orig, UPLOAD_DIR / name) for name, orig in stored if refused_at_import(UPLOAD_DIR / name)]
     if unreadable:
+        listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
         _undo_stored(uploads, [name for name, _ in stored])
-        listed = ", ".join(f"« {name} »" for name in unreadable)
         raise HTTPException(status_code=400, detail=(
-            f"Partie illisible ({listed} : aucune image décodable). Rien n’a été ajouté ; la vidéo déjà importée est "
+            f"Partie illisible ({listed}). Rien n’a été ajouté ; la vidéo déjà importée est "
             "conservée telle quelle. Réexporte cette partie en MP4 H.264 (ou télécharge-la de nouveau en entier), "
             "puis ajoute-la de nouveau."))
     from video_action_routes import workflow_start_guard
@@ -414,13 +414,14 @@ def premium_create_match(
         # l'analyse en arrière-plan : refus immédiat, fichier(s) nommé(s), aucun match créé (saisie rétablie au retour).
         from services.video_readable import refused_at_import
         stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
-        unreadable = [name for name_stored, name in stored if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+        unreadable = [(name, UPLOAD_DIR / Path(name_stored).name) for name_stored, name in stored
+                      if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
         if unreadable:
+            listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
             _undo_stored(sorted(uploads, key=lambda f: _natural(f.filename)) if parts else uploads,
                          [name_stored for name_stored, _ in stored])
-            listed = ", ".join(f"« {name} »" for name in unreadable)
             raise HTTPException(status_code=400, detail=(
-                f"Fichier vidéo illisible ({listed} : aucune image décodable). Aucun match n’a été créé. Réexporte la "
+                f"Fichier vidéo illisible ({listed}). Aucun match n’a été créé. Réexporte la "
                 "vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis relance l’analyse."))
     elif video_url:
         video_source = "youtube" if youtube_embed(video_url) else "url"
@@ -533,12 +534,13 @@ def replace_unreadable_match_video(
     # P2-1251 : un remplaçant lui aussi illisible était accepté, l'analyse échouait de nouveau et la page redisait
     # « illisible : remplace-le » sans dire que c'était le NOUVEAU fichier : refus immédiat, fichier(s) nommé(s).
     stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
-    unreadable = [name for name_stored, name in stored if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+    unreadable = [(name, UPLOAD_DIR / Path(name_stored).name) for name_stored, name in stored
+                  if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
     if unreadable:
+        listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
         _discard_stored(video_path, [s for s, _ in parts])
-        listed = ", ".join(f"« {name} »" for name in unreadable)
         raise HTTPException(status_code=400, detail=(
-            f"Le fichier choisi pour remplacer la vidéo est lui aussi illisible ({listed} : aucune image décodable). "
+            f"Le fichier choisi pour remplacer la vidéo est lui aussi illisible ({listed}). "
             "Rien n’a été remplacé. Réexporte la vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis réessaie."))
     old = match.video_path
     try:  # P1-351 : double envoi = un seul remplacement, une seule analyse
@@ -554,6 +556,19 @@ def replace_unreadable_match_video(
         raise
     _discard_unreadable(db, match.id, old)
     return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
+
+
+def _refusal_list(refused) -> str:
+    """P2-1254 / P2-1256 : « Q2.mp4 » : aucune image décodable ; « Q3.mp4 » : fichier incomplet… (motif par fichier)."""
+    from services.video_readable import refusal_reason
+    reasons = []
+    for name, path in refused:
+        try:
+            reason = refusal_reason(path)
+        except Exception:
+            reason = "aucune image décodable"
+        reasons.append(f"« {name} » : {reason}")
+    return " ; ".join(reasons)
 
 
 def _discard_unreadable(db: Session, match_id: int, old_name: str) -> None:
@@ -598,13 +613,14 @@ def attach_match_video(
     # il fallait ensuite le « remplacer » : refus immédiat, fichier(s) nommé(s), le match garde son lien et son codage.
     from services.video_readable import refused_at_import
     stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
-    unreadable = [name for name_stored, name in stored if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+    unreadable = [(name, UPLOAD_DIR / Path(name_stored).name) for name_stored, name in stored
+                  if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
     if unreadable:
+        listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
         _undo_stored(sorted(uploads, key=lambda f: _natural(f.filename)) if parts else uploads,
                      [s for s, _ in stored])
-        listed = ", ".join(f"« {name} »" for name in unreadable)
         raise HTTPException(status_code=400, detail=(
-            f"Fichier vidéo illisible ({listed} : aucune image décodable). Rien n’a été importé ; le match garde son "
+            f"Fichier vidéo illisible ({listed}). Rien n’a été importé ; le match garde son "
             "lien et son codage. Réexporte la vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis "
             "importe-la de nouveau."))
     from video_action_routes import workflow_start_guard
