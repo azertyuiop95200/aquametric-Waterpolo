@@ -2254,6 +2254,7 @@ async def coding_import(
     periodes_fichiers: list[str] = Form([]),
     periodes_absentes_zero: str = Form(""),
     equipes_fichiers: list[str] = Form([]),
+    sigles_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
@@ -2267,7 +2268,7 @@ async def coding_import(
         _coding_locked, _coding_import, match_id, request, db, files=files, mode=mode, equipe_a=equipe_a, equipe_b=equipe_b,
         categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
         fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
-        periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers)
+        periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers, sigles_fichiers=sigles_fichiers)
 
 
 def _coding_locked(work, match_id: int, request: Request, db: Session, **options):
@@ -2280,7 +2281,7 @@ def _coding_locked(work, match_id: int, request: Request, db: Session, **options
 
 def _coding_import(match_id: int, request: Request, db: Session, *, files, mode, equipe_a, equipe_b, categorie,
                    notre_equipe, equipe_fichiers, colonne_temps, fichiers_inverses, periodes_fichiers,
-                   periodes_absentes_zero, equipes_fichiers=()):
+                   periodes_absentes_zero, equipes_fichiers=(), sigles_fichiers=()):
     user, match = _owned_match(match_id, request, db)
     try:  # P2-90 : notre équipe (A) à domicile / à l'extérieur -> colonne « Home / Away » traduite
         venue = parse_venue(notre_equipe)
@@ -2289,6 +2290,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         # P2-1220 : équipe déclarée fichier par fichier (« feuille1.csv » = A, « feuille2.csv » = B), prioritaire.
         from analytics.app_bridge import declared_file_teams, parse_declared_teams
         file_team = declared_file_teams(file_team, parse_declared_teams(equipes_fichiers))
+        # P2-1319 : sigle de club déclaré (« LUC = notre équipe ») pour un match saisi avec des noms courts, jamais deviné.
+        from analytics.app_bridge import parse_declared_acronyms, with_declared_acronyms
+        declared_acronyms = parse_declared_acronyms(sigles_fichiers)
         # P2-357 : sens déclaré d'une colonne « Temps » / « Time » ambiguë (restant, écoulé, vidéo), jamais deviné.
         time_column = normalize_time_column(colonne_temps)
         # P2-513 : période DÉCLARÉE d'un tableau d'équipes (un fichier par période), jamais devinée.
@@ -2365,7 +2369,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
     coding = _coding(db, match.id)
     default_a, default_b = _names(match, coding)
-    aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
+    aliases = with_declared_acronyms(team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue),
+                                     declared_acronyms)
     from analytics.structured import flatten_unread
     sources = flatten_unread(sources, aliases)  # P1-927 : JSON / XML rangés (équipes > joueuses, quarts > actions…)
     from analytics import bundle
@@ -3017,7 +3022,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
 async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), match_id: str = Form(""),
                                team_name: str = Form(""), opponent: str = Form(""), colonne_temps: str = Form(""),
                                notre_equipe: str = Form(""), periodes_fichiers: list[str] = Form([]),
-                               equipes_fichiers: list[str] = Form([]), db: Session = Depends(get_db)):
+                               equipes_fichiers: list[str] = Form([]), sigles_fichiers: list[str] = Form([]),
+                               db: Session = Depends(get_db)):
     """P3-726 : pré-lecture des fichiers de stats choisis, AVANT l'envoi du formulaire d'import.
 
     Renvoie ``{"temps_a_preciser": [noms]}`` : fichiers que l'import refuserait faute de sens déclaré pour leur colonne
@@ -3053,6 +3059,11 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     except ValueError:
         venue = ""
     aliases = team_aliases(*names, venue) if all(names) or venue else None
+    try:  # P2-1319 : sigles déjà déclarés : lus comme à l'import (déclaration invalide : l'import dira pourquoi)
+        from analytics.app_bridge import parse_declared_acronyms, with_declared_acronyms
+        aliases = with_declared_acronyms(aliases, parse_declared_acronyms(sigles_fichiers)) if aliases else aliases
+    except ValueError:
+        pass
     try:  # P3-729 : sens de la colonne « Temps » déjà choisi : même lecture que l'import
         time_column = normalize_time_column(colonne_temps)
     except ValueError:
@@ -3078,8 +3089,8 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     from analytics import roster_sheet
     sources = (await run_in_threadpool(roster_sheet.collect, sources, aliases))[0]  # P1-952
     sources = await run_in_threadpool(bundle.prepare, sources, aliases, None, time_column)
-    found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column) if sources
-             else {"temps": [], "equipe": [], "domicile": []})
+    found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column, True) if sources
+             else {"temps": [], "equipe": [], "domicile": [], "sigle": []})
     # P2-730 : « domicile_a_preciser » : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe ».
     periods = []
     if len(sources) >= 2:
@@ -3102,6 +3113,7 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     found["equipe"] = [n for n in found["equipe"] if team_for(said_teams, n) is None]
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
                          "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods,
+                         **({"sigle_a_preciser": found["sigle"]} if found.get("sigle") else {}),  # P2-1319 : seulement si demandé
                          **({"fichiers_archives": archives} if archives else {})})
 
 
@@ -3164,6 +3176,7 @@ async def create_match_from_stats_files(
     periodes_fichiers: list[str] = Form([]),
     periodes_absentes_zero: str = Form(""),
     equipes_fichiers: list[str] = Form([]),
+    sigles_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo importée.
@@ -3195,7 +3208,8 @@ async def create_match_from_stats_files(
             video_url="", video_file=video_file, files=files, duree_periode=duree_periode,
             longueur_terrain=longueur_terrain, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers,
             colonne_temps=colonne_temps, fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
-            periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers, db=db)
+            periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers,
+            sigles_fichiers=sigles_fichiers, db=db)
     from analytics.events import parse_period_length
     from analytics.pool import parse_pool_length
     try:   # réglages vérifiés avant de créer quoi que ce soit
@@ -3205,6 +3219,8 @@ async def create_match_from_stats_files(
         normalize_file_team(equipe_fichiers)
         from analytics.app_bridge import parse_declared_teams
         parse_declared_teams(equipes_fichiers)  # P2-1220
+        from analytics.app_bridge import parse_declared_acronyms
+        parse_declared_acronyms(sigles_fichiers)  # P2-1319
         normalize_time_column(colonne_temps)
         team_sheet_mod.parse_declared_periods(periodes_fichiers if isinstance(periodes_fichiers, (list, tuple)) else [])
         _parse_absent_zero(periodes_absentes_zero)
@@ -3246,7 +3262,8 @@ async def create_match_from_stats_files(
                                    categorie=categorie, notre_equipe=notre_equipe,
                                    equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
                                    fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
-                                   periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers, db=db)
+                                   periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers,
+                                   sigles_fichiers=sigles_fichiers, db=db)
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,

@@ -603,7 +603,7 @@ def short_team_name(value, aliases):
     venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
     sides = set()
     for name, side in (aliases or {}).items():
-        if side not in ('A', 'B') or name in venue_words or name in ('a', 'b'):
+        if side not in ('A', 'B') or name in venue_words or name in ('a', 'b') or name.startswith(ACRONYM_KEY):
             continue
         parts = _team_words(name)
         n = len(words)
@@ -624,7 +624,8 @@ def short_team_name(value, aliases):
     # P2-1267 : « Lille UC » pour un match « Lille – Lille Métropole » : les mots distinctifs de la case (« lille ») sont aussi
     # dans le nom de l'AUTRE équipe -> ambigu, refusé (avant : lu A dès que le reste était générique).
     key = {w for w in words if len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal()}
-    if any(side_b in ('A', 'B') and side_b != side and name not in venue_words and key <= set(_team_words(name))
+    if any(side_b in ('A', 'B') and side_b != side and name not in venue_words and not name.startswith(ACRONYM_KEY)
+           and key <= set(_team_words(name))
            for name, side_b in (aliases or {}).items()):
         return None
     return side
@@ -641,13 +642,62 @@ def padded_team_name(value, aliases):
     words = _team_words(_norm_name(value))
     venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
     for name, s in (aliases or {}).items():
-        if s != side or name in venue_words or name in ('a', 'b'):
+        if s != side or name in venue_words or name in ('a', 'b') or name.startswith(ACRONYM_KEY):
             continue
         parts = _team_words(name)
         k = len(parts)
         if k and k <= len(words) and any(parts == words[i:i + k] for i in range(len(words) - k + 1)):
             return side
     return None
+
+
+# P2-1319 : sigle de club DÉCLARÉ à l'import (« LUC = notre équipe ») pour un match saisi avec des noms courts (« Lille – Granville ») :
+# rangé dans le dictionnaire des noms d'équipe sous une clé que rien d'autre ne lit (« #sigle:luc »), et lu seulement par
+# ``team_acronym`` (case en MAJUSCULES, comme un sigle trouvé dans le nom complet). Une joueuse « Luc » n'est donc jamais une équipe.
+ACRONYM_KEY = '#sigle:'
+
+
+def _acronym_code(value):
+    """« LUC », « L.U.C. » -> « luc » (2 à 6 lettres ASCII en MAJUSCULES, points permis) ; '' sinon."""
+    raw = str(value or '').strip()
+    letters = raw.replace('.', '').replace(' ', '')
+    if not (2 <= len(letters) <= 6 and letters.isalpha() and letters.isupper() and letters.isascii()):
+        return ''
+    if ' ' in raw and '.' not in raw:
+        return ''
+    return letters.lower()
+
+
+def parse_declared_acronyms(values):
+    """P2-1319 : déclarations « SIGLE=A|B » (une par sigle, envoyées par le formulaire) -> {sigle minuscule: 'A'/'B'}. Vide ou « SIGLE= »
+    = non déclaré (« ni l'une ni l'autre »). Sigle mal formé, autre équipe, ou même sigle déclaré pour les deux équipes : ValueError."""
+    out = {}
+    for item in values if isinstance(values, (list, tuple)) else []:
+        item = str(item or '').strip()
+        if not item or '=' not in item:
+            continue
+        code, _, side = item.rpartition('=')
+        code, side = code.strip(), side.strip().upper()
+        if not code or not side:
+            continue
+        key = _acronym_code(code)
+        if not key:
+            raise ValueError(f"Sigle déclaré « {code[:20]} » : 2 à 6 lettres en majuscules attendues (ex. LUC).")
+        if side not in ('A', 'B'):
+            raise ValueError(f"Équipe déclarée « {side[:10]} » pour le sigle {code[:20]} : notre équipe (A) ou l'adversaire (B) attendus.")
+        if out.get(key, side) != side:
+            raise ValueError(f"Sigle {code[:20]} déclaré pour les deux équipes : un sigle désigne une seule équipe.")
+        out[key] = side
+    return out
+
+
+def with_declared_acronyms(aliases, declared):
+    """P2-1319 : ``aliases`` (``team_aliases``) complété des sigles déclarés (``parse_declared_acronyms``) ; inchangé sans déclaration."""
+    if not declared:
+        return aliases
+    out = dict(aliases or {})
+    out.update({ACRONYM_KEY + code: side for code, side in declared.items()})
+    return out
 
 
 # P2-1311 : mots de liaison sautés par un sigle de club (« Cercle des Nageurs de Marseille » = CNM).
@@ -662,15 +712,17 @@ def team_acronym(value, aliases):
     ne lit donc jamais « LUC » (aucun nom complet pour le justifier)."""
     raw = str(value or '').strip()
     letters = raw.replace('.', '').replace(' ', '')
-    if not (3 <= len(letters) <= 6 and letters.isalpha() and letters.isupper() and letters.isascii()):
+    code = _acronym_code(raw)  # « L U C » : non ; « L. U. C. » : oui
+    if not code or (len(letters) < 3 and (aliases or {}).get(ACRONYM_KEY + code) not in ('A', 'B')):
         return None
-    if ' ' in raw and '.' not in raw:  # « L U C » : non ; « L. U. C. » : oui
-        return None
-    key = letters.lower()
+    key = code
+    declared = (aliases or {}).get(ACRONYM_KEY + key)
+    if declared in ('A', 'B'):  # P2-1319 : sigle déclaré à l'import par l'utilisatrice
+        return declared
     venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
     sides, words_by_side = set(), {}
     for name, side in (aliases or {}).items():
-        if side not in ('A', 'B') or name in venue_words or name in ('a', 'b'):
+        if side not in ('A', 'B') or name in venue_words or name in ('a', 'b') or name.startswith(ACRONYM_KEY):
             continue
         parts = _team_words(name)
         words_by_side.setdefault(side, set()).update(parts)
@@ -743,7 +795,7 @@ def unknown_team_hint(value):
         # P2-1311 : sigle de club (« LUC ») : il n'est lu que si le nom COMPLET du club est saisi pour le match (team_acronym).
         return (f"équipe « {v[:40]} » : ni A / B ni le nom d'une des deux équipes saisies pour le match — si c'est le sigle "
                 "d'un club, saisir pour le match son nom complet (« Lille Université Club » pour LUC : le sigle est alors lu), "
-                "ou corriger la colonne équipe du fichier, puis réimporter ; jamais deviné")
+                "ou déclarer à l'import l'équipe de ce sigle, ou corriger la colonne équipe du fichier, puis réimporter ; jamais deviné")
     return (f"équipe « {v[:40]} » : ni A / B ni le nom exact d'une des deux équipes saisies pour le match — corriger "
             "les noms d'équipe du match (ou la colonne équipe du fichier) puis réimporter ; jamais deviné")
 
@@ -4015,8 +4067,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-1318 : deux colonnes « LUC » / « GWP » (une par équipe, P1-904) refusées pour un match saisi avec des noms courts : avant,
             # « fichier d'une seule équipe », faux. Rien n'est deviné : le sigle n'est lu qu'avec le nom complet du club (P2-1317).
             hint = (f" (colonnes « {codes[0]} » et « {codes[1]} » : une par équipe ? un sigle de club n'est lu que si le nom COMPLET "
-                    "du club est saisi pour le match (« Lille Université Club » pour LUC) ; sinon renommer ces colonnes avec les noms "
-                    "d'équipe saisis pour le match)")
+                    "du club est saisi pour le match (« Lille Université Club » pour LUC) ; sinon déclarer à l'import l'équipe de chaque "
+                    "sigle, ou renommer ces colonnes avec les noms d'équipe saisis pour le match)")
         if missing == ['equipe'] and not hint:
             # P2-326 : fichier d'une seule équipe sans colonne equipe : l'équipe peut être déclarée à l'import.
             hint = (" (fichier d'une seule équipe : choisir à l'import l'équipe de ces fichiers, ou le nommer comme "
@@ -5389,6 +5441,11 @@ TEAM_QUESTION_MARKERS = ("choisir à l'import l'équipe de ces fichiers", "chois
 VENUE_QUESTION_MARKERS = ("(champ « Notre équipe »)",)
 
 
+# P2-1319 : sigles lus dans les refus P2-1311 (colonne équipe « LUC ») et P2-1318 (colonnes « LUC ; GWP »).
+_ACRONYM_REFUSALS = re.compile(r"équipe « ([A-Z. ]{2,12}) » : ni A / B ni le nom d'une des deux équipes saisies pour le match — si c'est le sigle"
+                               r"|colonnes « ([A-Z.]{2,12}) » et « ([A-Z.]{2,12}) » : une par équipe")
+
+
 def _box_sheets_for_questions(name, raw, aliases=None):
     """P2-730 : feuilles de totaux par joueuse d'un fichier, comme le tri de l'import (`_split_box_scores`) ->
     ([(nom, texte)], le fichier va-t-il AUSSI à la fusion d'actions)."""
@@ -5418,9 +5475,11 @@ def _box_rows(sheets, aliases, timed=False):
     return len(rows), errors
 
 
-def import_questions(files, aliases=None, check_team=False, time_column=None):
+def import_questions(files, aliases=None, check_team=False, time_column=None, acronyms=False):
     """P3-726 / P3-727 : réglages d'import à DÉCLARER pour que la fusion accepte les fichiers, lus sur ses refus réels.
 
+    P2-1319 : avec ``acronyms``, clé ``'sigle'`` en plus = sigles de club refusés (« LUC ») dont l'équipe peut être déclarée
+    (remplie seulement avec ``check_team``).
     Renvoie ``{'temps': [noms], 'equipe': [noms], 'domicile': [noms]}`` : fichiers refusés faute de sens de la colonne de temps, et (si
     ``check_team``, c.-à-d. noms des deux équipes connus et passés dans ``aliases``) faute d'équipe déclarée. Sans les noms
     d'équipe, la question d'équipe n'est jamais posée (un fichier nommé comme l'équipe serait signalé à tort).
@@ -5429,7 +5488,7 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
     P2-730 : ``'domicile'`` = fichiers dont la colonne équipe dit « Home / Away » ou « Blanc / Bleu » sans réglage
     « Notre équipe » (refus `venue_hint`, posé même sans les noms d'équipe) ; feuilles de totaux par joueuse lues par
     ``box_score.parse_files`` comme à l'import (question d'équipe et de domicile)."""
-    out = {'temps': [], 'equipe': [], 'domicile': []}
+    out = {'temps': [], 'equipe': [], 'domicile': [], **({'sigle': []} if acronyms else {})}
     events, errors, box_venue = [], [], set()
     several = len(files or ()) > 1
     for name, raw in files or ():
@@ -5453,6 +5512,11 @@ def import_questions(files, aliases=None, check_team=False, time_column=None):
             errors.extend(merge_errors)
     except ValueError:
         pass
+    if check_team and acronyms:  # P2-1319 : sigles refusés (« LUC », colonnes « LUC ; GWP ») : leur équipe peut être déclarée
+        for err in errors:
+            for code in (c for found in _ACRONYM_REFUSALS.findall(err) for c in found if c):
+                if _acronym_code(code) and code not in out['sigle']:
+                    out['sigle'].append(code)
     checks = ([('temps', TIME_QUESTION_MARKERS)] + ([('equipe', TEAM_QUESTION_MARKERS)] if check_team else [])
               + [('domicile', VENUE_QUESTION_MARKERS)])
     for name, _ in files or ():

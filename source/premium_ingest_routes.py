@@ -357,6 +357,7 @@ def premium_create_match(
     periodes_fichiers: list[str] = Form([]),
     periodes_absentes_zero: str = Form(""),
     equipes_fichiers: list[str] = Form([]),
+    sigles_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -405,6 +406,8 @@ def premium_create_match(
             parse_declared_periods(periodes_fichiers)
             from analytics.app_bridge import parse_declared_teams
             parse_declared_teams(equipes_fichiers)  # P2-1220
+            from analytics.app_bridge import parse_declared_acronyms
+            parse_declared_acronyms(sigles_fichiers)  # P2-1319
             _parse_absent_zero(periodes_absentes_zero)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
@@ -455,7 +458,7 @@ def premium_create_match(
                                             fichiers_inverses=fichiers_inverses,
                                             periodes_fichiers=periodes_fichiers,
                                             periodes_absentes_zero=periodes_absentes_zero,
-                                            equipes_fichiers=equipes_fichiers)
+                                            equipes_fichiers=equipes_fichiers, sigles_fichiers=sigles_fichiers)
 
     # Compatibility: many internal tools parse the match id from this canonical
     # location. The browser then auto-opens the Ultimate result via premium JS
@@ -465,7 +468,7 @@ def premium_create_match(
 
 def _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings, notre_equipe,
                                  equipe_fichiers, colonne_temps="", fichiers_inverses=(), periodes_fichiers=(),
-                                 periodes_absentes_zero="", equipes_fichiers=()):
+                                 periodes_absentes_zero="", equipes_fichiers=(), sigles_fichiers=()):
     """P1-356 : import des fichiers de statistiques dans le match qui vient d'être créé avec sa vidéo.
 
     Même import que ``/matches/{id}/codage/import`` (mode remplacer) : succès = page d'import (lignes rejetées
@@ -486,7 +489,8 @@ def _import_stats_with_new_match(request, db, match, team, user, stats_files, st
             categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers,
             colonne_temps=colonne_temps, fichiers_inverses=list(fichiers_inverses or []),
             periodes_fichiers=list(periodes_fichiers or []), periodes_absentes_zero=periodes_absentes_zero,
-            equipes_fichiers=list(equipes_fichiers) if isinstance(equipes_fichiers, (list, tuple)) else [], db=db))
+            equipes_fichiers=list(equipes_fichiers) if isinstance(equipes_fichiers, (list, tuple)) else [],
+            sigles_fichiers=list(sigles_fichiers) if isinstance(sigles_fichiers, (list, tuple)) else [], db=db))
     except HTTPException as exc:
         db.rollback()
         from main import _form_error_page
