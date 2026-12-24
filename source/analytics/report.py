@@ -1642,7 +1642,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + (f'<tr id="situationHeritee"><td>Tirs sans situation saisie, rattachés à la situation de leur possession '
                    f'(supériorité, infériorité, contre-attaque)</td><td>{q["tirs_situation_heritee"]}/{q["tirs"]}</td></tr>'
                    if q.get('tirs_situation_heritee') else '')
-                + (f'<tr id="periodesNonCodees" class="warn"><td>Périodes réglementaires sans événement codé</td><td>{", ".join(map(str, q["periodes_non_codees"]))} — score et statistiques partiels</td></tr>'
+                + (f'<tr id="periodesNonCodees" class="warn"><td>Périodes réglementaires sans événement codé</td><td>{", ".join(f"P{p}" for p in q["periodes_non_codees"])} — score et statistiques partiels</td></tr>'
                    if q.get('periodes_non_codees') else '') +
                 '</tbody></table>' + tq + coh +
                 '<h3>Définitions</h3><ul class="sub"><li>Réussite au tir = buts / tirs (penalties inclus).</li>'
