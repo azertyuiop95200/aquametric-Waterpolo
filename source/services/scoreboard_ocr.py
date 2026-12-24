@@ -1566,8 +1566,13 @@ def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, flo
     # relu sans les logos, mais seulement corrigé si TOUTES les relectures (au moins deux) retirent ce chiffre.
     glued_suspect = (parsed["home_score"] is not None and _clean_score_read(text)
                      and 10 <= max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE)
+    # P1-1345 : score propre lu à ≥ 65 % mais avec des bribes d'une ou deux lettres (logo lu « il », « Hl ») : relu sans
+    # les logos SEULEMENT pour vérifier (« — 2 il 4 Q2 5:56 » pour 2–1, relu « 2 1 Q2 5:56 ») ; jamais remplacé.
+    noise_suspect = (parsed["home_score"] is not None and _clean_score_read(text) and not glued_suspect
+                     and conf >= _RETAINED_CONF and _logo_noise_tokens(text))
     if (parsed["home_score"] is not None and _clean_score_read(text)
-            and max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE and not glued_suspect):
+            and max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE and not glued_suspect
+            and not noise_suspect):
         return None
     masked = _logo_masked(img)
     if masked is None:
@@ -1579,6 +1584,7 @@ def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, flo
         reads += [_ocr_once(variant, "--psm 7") for variant in _variants(masked)[1:3]]
     clean = []
     for again, again_conf in reads:
+        again = _period_digit_before_clock(again, parsed)
         second = parse_scoreboard_text(again)
         if second["home_score"] is None or second["away_score"] is None or not _clean_score_read(again):
             continue
@@ -1589,15 +1595,20 @@ def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, flo
             continue
         clean.append(((second["home_score"], second["away_score"]), again, again_conf))
     scores = {score for score, _t, _c in clean}
+    had_score = parsed["home_score"] is not None and parsed["away_score"] is not None
+    contradicted = (had_score and clean and (noise_suspect or not _clean_score_read(text))
+                    and not any(_logo_glued(parsed["home_score"], h) and _logo_glued(parsed["away_score"], a)
+                                for (h, a), _t, _c in clean))
+    if noise_suspect:
+        return _contradicted(text, conf) if contradicted else None
     # Relectures propres en désaccord sur le score : rien n'est choisi (le score retenu exige ensuite, comme toute
     # lecture, d'être relu à l'identique sur d'autres images).
     if len(scores) != 1:
-        return None
+        return _contradicted(text, conf) if contradicted else None
     (home, away), = scores
     # Un seul des deux nombres peut perdre son chiffre collé (un vrai 12–10 n'est jamais relu 2–1).
     if glued_suspect and (((home != parsed["home_score"]) + (away != parsed["away_score"])) != 1 or len(clean) < 2):
         return None
-    had_score = parsed["home_score"] is not None and parsed["away_score"] is not None
     if had_score and not (_logo_glued(parsed["home_score"], home) and _logo_glued(parsed["away_score"], away)):
         # La 1re lecture avait un score : la relecture doit le confirmer, ou seulement retirer le chiffre parasite
         # lu sur le logo collé (« 12 – 1 » → 2–1). Jamais un autre score (« 3–2 » relu « 2–2 » refusé).
@@ -1608,9 +1619,50 @@ def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, flo
         straddled = _score_sides_of_clock(text, parsed) == (1, 1)
         if not (straddled and len(clean) >= 2
                 and all(_score_sides_of_clock(t, parse_scoreboard_text(t)) == (2, 0) for _s, t, _c in clean)):
-            return None
+            return _contradicted(text, conf) if contradicted else None
     _score, again, again_conf = max(clean, key=lambda item: item[2])
     return again, min(1.0, max(0.0, again_conf))
+
+
+# P1-1345 : bandeau à logos empilés sous forte compression (Tesseract) : « TE \5 1 Q2 5:29 » (logo lu « TE », 3 lu « \5 »)
+# donnait 5–1 à 75 %, au-dessus du seuil de retenue (65 %), alors que toutes les relectures sans les logos lisent un autre
+# score (« 2 1 », « 3 1 2 5:29 »). Aucune relecture n'est substituée (règle P2-1300 : jamais un autre score), mais une
+# 1re lecture NON propre que toutes les relectures propres contredisent n'est plus présentée comme sûre : confiance
+# ramenée sous le seuil (lecture gardée, « à vérifier », jamais retenue seule comme score).
+_CONTRADICTED_CONF = 0.5
+
+
+_PERIOD_SUFFIXES = {"st", "nd", "rd", "th", "ot", "so", "ps", "er", "e", "me"}
+
+
+def _logo_noise_tokens(text: str) -> bool:
+    """Bribe d'une ou deux lettres isolée (logo lu comme un caractère : « il », « Hl », « o »), hors suffixes de période."""
+    return any(re.fullmatch(r"[^\W\d_]{1,2}", tok) and tok.lower() not in _PERIOD_SUFFIXES and tok.upper() not in {"Q", "P"}
+               for tok in text.split())
+
+
+def _period_digit_before_clock(again: str, parsed: dict) -> str:
+    """P1-1345 : relecture sans logos qui perd le « Q » de la période (« 3 1 2 5:29 » pour « 3 1 Q2 5:29 ») : si la 1re
+    lecture a lu la période p ET le même chrono, le chiffre p seul juste devant ce chrono est la période (« Q2 »)."""
+    period, clock = parsed["period"], parsed["clock_seconds"]
+    if period is None or clock is None:
+        return again
+    second = parse_scoreboard_text(again)
+    if second["period"] is not None or second["clock_seconds"] != clock:
+        return again
+    fixed = re.sub(rf"(?<![\d:.])\b{int(period)}(\s+)(?=\d{{1,2}}\s*:\s*\d{{2}}(?!\d))", rf"Q{int(period)}\1", again, count=1)
+    if fixed == again:
+        return again
+    check = parse_scoreboard_text(fixed)
+    return fixed if check["period"] == period and check["clock_seconds"] == clock else again
+
+
+_RETAINED_CONF = 0.65  # seuil de retenue d'un score (analysis_diagnostics)
+
+
+def _contradicted(text: str, conf: float) -> tuple[str, float] | None:
+    """Seule une lecture qui serait prise pour sûre (≥ 65 %) est ramenée sous le seuil ; les autres restent telles quelles."""
+    return (text, _CONTRADICTED_CONF) if conf >= _RETAINED_CONF else None
 
 
 def _score_sides_of_clock(text: str, parsed: dict) -> tuple[int, int] | None:
