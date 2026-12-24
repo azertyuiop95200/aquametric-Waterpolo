@@ -1080,6 +1080,12 @@ def _overlap_team_names(conflicts: list[str], names: tuple[str, str]) -> list[st
             if OVERLAP_MARK in c else c for c in conflicts]
 
 
+def _recode_player(value) -> str:
+    """P3-1268 : « #MARTIN Léa » — le « # » ne précède qu'un numéro de bonnet ; un nom de joueuse est écrit tel quel."""
+    text = str(value or "").strip()
+    return f"#{text}" if text.isdecimal() else text
+
+
 def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = None) -> str:
     """P3-1170 : le libellé montrait le code interne de l'équipe (« P1 2:19 A #10 tir rate ») au lieu de son nom ;
     le lien garde A/B (pré-remplissage de la page de codage)."""
@@ -1096,8 +1102,9 @@ def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = Non
         shown = "Tirs au but" if per in ("9", "TAB") else (ev_period_label(per) if per.isdecimal() else f'P{per}')
         label = " ".join(x for x in (shown if per else "", row.get("chrono") or "",
                                      team_label.get(str(row.get("equipe") or "").strip().upper(), row.get("equipe") or ""),
-                                     f'#{row.get("joueur")}' if row.get("joueur") else "",
-                                     row.get("type") or "", row.get("issue") or "") if x)
+                                     _recode_player(row.get("joueur")),
+                                     str(row.get("type") or "").replace("_", " "),
+                                     str(row.get("issue") or "").replace("_", " ")) if x)
         items.append(f'<li><a href="/matches/{int(match.id)}/codage?{escape(_recode_query(row))}">'
                      f'Coder à la main : {escape(label[:120] or str(row["error"])[:80])}</a></li>')
     if not items:
