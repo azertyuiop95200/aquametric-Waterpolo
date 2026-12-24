@@ -1,7 +1,7 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
 import re
 
-from services.autonomous_engine import _stable_score, _valid_score_rows, _status_kind, unfilmed_gaps
+from services.autonomous_engine import _stable_score, _valid_score_rows, _status_kind, period_end_gaps, unfilmed_gaps
 
 
 def scoreboard_sides(observations: list, team_names=None, *, min_readings: int = 3) -> dict | None:
@@ -164,15 +164,21 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"{'cette période' if len(missing) < 2 else 'ces périodes'} n’est comptée.")
     # P2-569 : morceaux du match absents DANS une période filmée (fichiers / parties qui ne se suivent pas, coupure de
     # diffusion ou de capture), même sans changement de score.
-    gaps = unfilmed_gaps(observations)
+    gaps = sorted(unfilmed_gaps(observations) + period_end_gaps(observations), key=lambda g: g["second_before"])
     for g in gaps:
+        if g.get("kind") == "period_end":  # P2-1260
+            g["label"] = (f"fin de Q{g['period']} : dernier chrono lu {_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, "
+                          f"puis Q{g['period'] + 1} dès {_sec_fr(g['second_after'])} de la vidéo, au moins "
+                          f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+            continue
         g["label"] = (f"Q{g['period']} : chrono {_mmss(g['clock_before'])} → {_mmss(g['clock_after'])} entre "
                       f"{_sec_fr(g['second_before'])} et {_sec_fr(g['second_after'])} de la vidéo, environ "
                       f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
     if gaps:
         total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
         message += (f" {len(gaps)} morceau{'x' if len(gaps) > 1 else ''} de jeu absent{'s' if len(gaps) > 1 else ''} "
-                    f"de la vidéo à l’intérieur des périodes filmées (environ {total} s de jeu au chrono) : "
+                    f"de la vidéo à l’intérieur des périodes filmées "
+                    f"({'au moins' if any(g.get('kind') == 'period_end' for g in gaps) else 'environ'} {total} s de jeu au chrono) : "
                     "aucune action de ces moments n’est vue.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
