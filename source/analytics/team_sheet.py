@@ -42,7 +42,7 @@ def _side(team, aliases):
     if team.upper() in ('A', 'B'):
         return team.upper()
     return ((aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})
-            or team_acronym(team, aliases or {}))  # P2-1311
+            or team_acronym(team, aliases or {}, prefix=True))  # P2-1311 ; P1-1342
 
 
 def _value(cell, stat, side, out, unread):

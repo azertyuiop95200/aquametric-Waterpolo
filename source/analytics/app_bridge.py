@@ -714,7 +714,38 @@ def with_declared_acronyms(aliases, declared):
 _ACRONYM_SKIP = frozenset({'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'en', 'sur', 'of', 'the'})
 
 
-def team_acronym(value, aliases):
+# P1-1342 : code de diffusion à 3 lettres dans la COLONNE ÉQUIPE (« GRA », « LIL ») pour un match saisi « Granville – Lille ».
+# Mots courants d'un fichier de stats écrits en 3 majuscules : jamais pris pour un début de nom.
+_PREFIX_STOP = frozenset({
+    'per', 'fin', 'min', 'sec', 'set', 'tot', 'qua', 'dem', 'end', 'hal', 'ove', 'tim', 'sho', 'goa', 'but', 'sco', 'rep',
+    'pau', 'mat', 'pro', 'att', 'def', 'hom', 'awa', 'vis', 'loc', 'ext', 'dom', 'tir', 'fau', 'exc', 'pos', 'pen', 'fou',
+    'res', 'tem', 'jeu', 'par', 'cou', 'ser', 'gam', 'pla', 'nat', 'wat', 'pol', 'clu', 'con', 'arr', 'pas', 'rec', 'int',
+    'blo', 'tec', 'sup', 'inf', 'gar', 'car', 'tea', 'equ', 'adv', 'opp', 'nou', 'eux', 'all', 'tou',
+})
+
+
+def _team_prefix_side(code, aliases):
+    """P1-1342 : « gra » = 3 premières lettres d'un mot distinctif (≥ 4 lettres, pas un mot générique de club) du nom d'UNE seule
+    équipe, et début d'aucun mot de l'autre équipe -> 'A'/'B' ; None sinon (« GRA » pour « Granville – Grasse » : jamais)."""
+    if len(code) != 3 or code in _PREFIX_STOP:
+        return None
+    venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
+    starts = {}
+    for name, side in (aliases or {}).items():
+        if side not in ('A', 'B') or name in venue_words or name in ('a', 'b') or name.startswith(ACRONYM_KEY):
+            continue
+        for w in _team_words(name):
+            if w.startswith(code):
+                starts.setdefault(side, set()).add(w)
+    if len(starts) != 1:
+        return None
+    side, words = next(iter(starts.items()))
+    if not any(len(w) >= 4 and w not in _GENERIC_TEAM_WORDS for w in words):
+        return None
+    return side
+
+
+def team_acronym(value, aliases, *, prefix=False):
     """P2-1311 : colonne équipe écrite avec le SIGLE du club (« LUC », « L.U.C. », « GWP », « CNM ») quand le nom saisi pour le
     match est le nom COMPLET dont ce sigle est exactement l'initiale de chaque mot (mots de liaison sautés : « Cercle des
     Nageurs de Marseille » = CNM) -> 'A'/'B'. Conditions (rien deviné sinon) : case en MAJUSCULES, 3 à 6 lettres, sigle d'UNE
@@ -740,7 +771,8 @@ def team_acronym(value, aliases):
         if len(kept) >= 3 and ''.join(w[0] for w in kept) == key:
             sides.add(side)
     if len(sides) != 1:
-        return None
+        # P1-1342 : colonne équipe seulement (``prefix=True``) : « GRA » / « LIL » pour « Granville » / « Lille ».
+        return _team_prefix_side(key, aliases) if prefix and not sides and len(letters) == 3 and '.' not in raw else None
     side = sides.pop()
     if any(key in words for s, words in words_by_side.items() if s != side):
         return None
@@ -4582,7 +4614,7 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                                 f"dans la colonne situation)")
         if clean['equipe'].upper() not in ('A', 'B'):
             clean['equipe'] = ((aliases or {}).get(_norm_name(clean['equipe']))
-                               or short_team_name(clean['equipe'], aliases) or team_acronym(clean['equipe'], aliases)
+                               or short_team_name(clean['equipe'], aliases) or team_acronym(clean['equipe'], aliases, prefix=True)
                                or clean['equipe'])
         if (clean['type'] in EARNED_TYPES and clean['equipe'].upper() in ('A', 'B') and not clean['joueur2']
                 and not clean['issue']):
