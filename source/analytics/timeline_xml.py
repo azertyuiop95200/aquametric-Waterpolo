@@ -290,7 +290,9 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
             team, action = split.get(code) or ('', code)
             line['type'], line['equipe'] = action, team
         elif team_cap is not None and code in team_cap:
-            line['equipe'], line['joueur'] = team_cap[code]
+            line['equipe'], line['joueur'], named = team_cap[code]
+            if named:
+                note_parts.insert(0, named)
         elif cap_button and code:
             cap, name = split_cap_name(code)
             line['joueur'] = cap

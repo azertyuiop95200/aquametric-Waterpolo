@@ -67,3 +67,15 @@ def test_csv_without_team_column_reads_the_team_in_the_player_cell():
     assert [(e['equipe'], e['joueur'], e['type'], e['issue']) for e in parsed] == [('A', '7', 'tir', 'but'), ('B', '4', 'tir', 'arret')]
     assert len(errors) == 1 and 'ligne 4' in errors[0], errors  # « Paris 3 » : équipe inconnue, jamais devinée
     assert 'équipe absente' in errors[0] and 'case de type ou de joueuse' in errors[0], errors
+
+
+def test_team_name_and_cap_in_the_player_cell_keeps_the_name():
+    from analytics.app_bridge import team_in_player
+    aliases = team_aliases('Lille', 'Granville')
+    assert team_in_player('Lille - Dupont (9)', aliases) == ('A', '9', 'Dupont')
+    assert team_in_player('Paris - Dupont (9)', aliases) is None
+    assert team_in_player('7 Dupont', aliases) is None
+    text = "Période;Temps restant;Joueuse;Action;Résultat\n1;7:30;Lille - Dupont (9);Tir;But\n"
+    _, parsed, errors, _ = merge_csv_files([('m.csv', text.encode())], aliases=aliases)
+    assert not errors, errors
+    assert [(e['equipe'], e['joueur'], e['nom']) for e in parsed] == [('A', '9', 'Dupont')]

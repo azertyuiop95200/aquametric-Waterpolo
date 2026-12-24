@@ -4054,7 +4054,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 clean[key] = ''
         if aliases and not clean['equipe'].strip() and team_in_player(clean['joueur'], aliases):
             # P2-1270 : aucune équipe, case joueuse « LILLE UC #7 » / « Granville 4 » -> équipe + bonnet (avant : ligne refusée).
-            clean['equipe'], clean['joueur'] = team_in_player(clean['joueur'], aliases)
+            clean['equipe'], clean['joueur'], named = team_in_player(clean['joueur'], aliases)
+            clean['nom'] = clean['nom'] or named
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme
         # dans un fichier sans colonne bonnet (avant : le nom était effacé — buteuse perdue, but compté sans joueuse).
@@ -4763,7 +4764,7 @@ def team_side(text, aliases):
 
 
 def team_in_player(value, aliases):
-    """P2-1270 : case joueuse / bouton de timeline « LILLE UC #7 », « Granville 4 », « 7 - Lille » -> (côté, bonnet) quand le nom
+    """P2-1270 : case joueuse / bouton de timeline « LILLE UC #7 », « Granville 4 », « 7 - Lille » -> (côté, bonnet, nom) quand le nom
     désigne une équipe du match ; None sinon. Une case qui est déjà un nom d'équipe entier (« Nice 2 » quand c'est l'équipe
     saisie) n'est pas coupée. Un bonnet nu après le nom (« Granville 4 ») n'est lu que parce que le nom est celui d'une équipe."""
     raw = str(value or '').strip()
@@ -4773,8 +4774,18 @@ def team_in_player(value, aliases):
     bare = _TEAM_BARE_CAP.match(raw) if not name else None
     if bare:
         cap, name = str(int(bare.group('cap'))), bare.group('name')
-    side = team_side(name, aliases) if name and cap and cap.isdecimal() else None
-    return (side, cap) if side else None
+    if not (name and cap and cap.isdecimal()):
+        return None
+    side = team_side(name, aliases)
+    if side:
+        return side, cap, ''
+    # « Lille - Dupont (9) », « Dupont #9 Granville WP » : équipe + nom + bonnet -> le nom est gardé (lettres seulement).
+    words = [w for w in _norm_name(name).replace(':', ' ').replace('|', ' ').split() if w not in ('-', '–', '—', '/')]
+    split = split_team_words(words, aliases, letters=False)
+    if not split or not re.fullmatch(r"[^\W\d_][^\W\d_' .-]*", split[1]):
+        return None
+    kept = ' '.join(w for w in re.split(r'[\s\-–—:/|]+', name) if _norm_name(w) in split[1].split())
+    return split[0], cap, kept or split[1]
 
 
 def split_team_words(words, aliases, letters=True):
