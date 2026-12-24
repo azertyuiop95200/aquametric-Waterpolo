@@ -940,3 +940,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; même sonde réaliste en MULTI-FICHIERS
   (parties de résolutions différentes) et bandeau sur deux lignes ; banc du bandeau sous RapidOCR (Python 3.12).
+
+### 2026-12-24 ~06:40–07:50 UTC (passage 499)
+- Audit : CI de main en cours sur af0ffba au départ (8ef9546 verte). Passage 498 terminé (journal poussé) ; aucun item EN COURS ; P2-1285 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorité notée au passage 498) : sonde bandeaux réalistes sur DEUX et TROIS lignes + multi-fichiers à résolutions différentes.
+  Deux lignes : tout juste. Trois lignes : 0 lecture (ligne du chrono coupée par les zones de 20 %) → **P2-1285** [x]. Bout en bout
+  multi-fichiers 720p + 360p (TestClient, `POST /matches` deux `video_file` + `/analysis/start`, ~2 min) : score final, buts et instants par fichier justes.
+- Sonde réutilisable (scratchpad, à recréer) : générateur PIL → ffmpeg rawvideo (5 i/s, 90 s, score 2-1 → 3-1 à 30 s → 3-2 à 60 s, Q2 depuis 6:00),
+  lecture `scan_local_video` + `sample_scoreboard_observations(max_samples=24)` sous `known_team_names('Granville','Lille')`, `AQUAMETRIC_OCR_BACKEND=tesseract`.
+- Tests : 1 fichier ajouté (6 tests), aucun test existant modifié. Suite complète locale : 7 113 passés, 24 ignorés (rapidocr désélectionnés, 27 min).
+  CI GitHub VERTE sur `agent/p2-1285` avant la poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; chrono faux de quelques secondes sous forte
+  compression (« 5:05 » pour 5:09) : vérifier la cohérence chrono / temps vidéo entre lectures voisines avant de s'en servir ; banc du bandeau sous
+  RapidOCR (Python 3.12) ; bandeau à logos d'équipe (sans nom texte) + score.
