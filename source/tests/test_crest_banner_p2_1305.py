@@ -81,8 +81,8 @@ def test_glued_zero_on_clean_two_digit_score(monkeypatch):
     # une seule relecture propre, ou relectures en désaccord : rien n'est changé
     assert _masked_reads(monkeypatch, first, ("2-1 Q2 5:35", 0.7), []) is None
     assert _masked_reads(monkeypatch, first, ("2-1 Q2 5:35", 0.7), [("1-0 Q2 5:35", 0.7)]) is None
-    # un vrai 12–10 relu 2–1 : les deux nombres changent, chacun « collé » ; refusé faute de deux relectures d'accord
-    assert _masked_reads(monkeypatch, ("12-10 Q2 5:35", 0.8), ("2-1 Q2 5:35", 0.7), []) is None
+    # un vrai 12–10 relu 2–1, même deux fois : les deux nombres changeraient → refusé
+    assert _masked_reads(monkeypatch, ("12-10 Q2 5:35", 0.8), ("2-1 Q2 5:35", 0.7), [("2-1 Q2 5:35", 0.7)]) is None
 
 
 def test_clean_single_digit_score_is_never_reread(monkeypatch):

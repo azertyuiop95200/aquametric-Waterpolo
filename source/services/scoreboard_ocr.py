@@ -1461,7 +1461,8 @@ def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, flo
     if len(scores) != 1:
         return None
     (home, away), = scores
-    if glued_suspect and ((home, away) == (parsed["home_score"], parsed["away_score"]) or len(clean) < 2):
+    # Un seul des deux nombres peut perdre son chiffre collé (un vrai 12–10 n'est jamais relu 2–1).
+    if glued_suspect and (((home != parsed["home_score"]) + (away != parsed["away_score"])) != 1 or len(clean) < 2):
         return None
     had_score = parsed["home_score"] is not None and parsed["away_score"] is not None
     if had_score and not (_logo_glued(parsed["home_score"], home) and _logo_glued(parsed["away_score"], away)):
