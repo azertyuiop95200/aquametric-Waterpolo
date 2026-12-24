@@ -3682,6 +3682,8 @@ def _team_columns_header(cells, aliases):
             continue
         side = (aliases or {}).get(key) or ('A' if key in OUR_WORDS or key == 'equipe a' else
                                             'B' if key in THEIR_WORDS or key == 'equipe b' else None)
+        if side is None and ' ' not in key:  # P2-1317 : colonnes « LUC » / « GWP » (sigles du nom complet saisi)
+            side = acronym_sides(cell, aliases).get(key.replace('.', ''))
         if side in ('A', 'B') and key not in HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS:
             sides.setdefault('nom', []).append((side, i, side))
         for pair, (one, two) in (('bonnet', (WHITE_WORDS, DARK_WORDS)), ('lieu', (HOME_WORDS, AWAY_WORDS))):
