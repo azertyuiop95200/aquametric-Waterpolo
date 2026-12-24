@@ -218,22 +218,41 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
                 continue
             shown = next((i for i, r in enumerate(rows) if int(r[key]) >= goal and r.get("score_state_confirmed")), None)
             end = float(rows[shown]["second"]) if shown is not None else float(latest["second"])
-            start = max((float(r["second"]) for r in rows[:shown] if int(r[key]) < goal), default=None)
+            before_rows = [r for r in rows[:shown] if int(r[key]) < goal]
+            start_row = max(before_rows, key=lambda r: float(r["second"]), default=None)
+            start = float(start_row["second"]) if start_row is not None else None
+            # P2-1259 : intervalle qui enjambe un changement de période (fichiers Q1 puis Q2, fin de période non filmée).
+            end_row = rows[shown] if shown is not None else None
+            periods = (_period_of(start_row), _period_of(end_row))
             last = ranges[-1] if ranges else None
             if last and last["side"] == side and last["last_goal"] == goal - 1 and last["end_second"] == end:
                 last["last_goal"], last["count"] = goal, last["count"] + 1
             else:
                 ranges.append({"side": side, "team": (sides or {}).get(side) or "", "first_goal": goal, "last_goal": goal,
-                               "count": 1, "start_second": start, "end_second": end})
+                               "count": 1, "start_second": start, "end_second": end,
+                               "periods": periods if None not in periods and periods[0] != periods[1] else None})
     missing = sum(r["count"] for r in ranges)
     for r in ranges:
         who = r["team"] or ("gauche du bandeau" if r["side"] == "left" else "droite du bandeau")
         which = (f"but n° {r['first_goal']}" if r["count"] == 1 else f"buts n° {r['first_goal']} à {r['last_goal']}")
         when = (f"déjà au score à la première lecture du tableau ({_sec_fr(r['end_second'])})" if r["start_second"] is None
                 else f"entre {_sec_fr(r['start_second'])} et {_sec_fr(r['end_second'])}")
+        if r.get("periods") and r["start_second"] is not None:
+            a, b = r["periods"]
+            when += (f" (lu en Q{a} puis en Q{b} : changement de période entre ces deux lectures, "
+                     f"{'ces buts ont' if r['count'] > 1 else 'ce but a'} pu être marqué{'s' if r['count'] > 1 else ''} "
+                     f"pendant un passage absent de la vidéo, fin de Q{a} ou début de Q{b})")
         r["label"] = f"{who} : {which}, {when}"
     return {"total": total, "located": total - missing, "missing": missing,
             "ranges": sorted(ranges, key=lambda r: (r["end_second"], r["side"]))}
+
+
+def _period_of(row) -> int | None:
+    try:
+        period = int((row or {}).get("period"))
+    except (TypeError, ValueError):
+        return None
+    return period if period > 0 else None
 
 
 def _mmss(seconds) -> str:
