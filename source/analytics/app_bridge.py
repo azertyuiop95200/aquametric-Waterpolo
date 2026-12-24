@@ -4068,6 +4068,25 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
                 mention = f"joueuse « {clean['joueur'][:30]} » d'une autre équipe que la colonne équipe : non attribuée"
                 clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
                 clean['joueur'] = ''
+        if aliases and clean['equipe'].strip():
+            # P2-1272 (suite) : passeuse (même équipe) et gardienne écrites « Lille 3 », « Granville #1 » : avant, joueuse « Lille 3 »
+            # à part du bonnet 3, nom « Granville » donné à la gardienne 1. Gardienne attendue : équipe ADVERSE (face au tir), sauf
+            # sur une ligne d'arrêt / de but encaissé codée du côté de la gardienne (P2-94 / P2-107) : même équipe. Gardienne d'une
+            # équipe inattendue : case laissée telle quelle (lecture d'avant) ; passeuse de l'équipe adverse : non attribuée, dit.
+            own = team_side(clean['equipe'], aliases)
+            raw_type = _norm_name(clean['type']).rstrip('!. ').replace(' ', '_')
+            keeper_row = bool({raw_type, _vocab(clean['type'], TYPE_SYNONYMS)} & (SAVE_TYPES | GOAL_AGAINST_TYPES | PENALTY_SAVE_TYPES))
+            found = team_in_player(clean.get('joueur2'), aliases) if own in ('A', 'B') else None
+            if found and found[0] == own:
+                clean['joueur2'] = f'{found[1]} {found[2]}'.strip()  # nom repris plus bas (P2-237)
+            elif found:
+                mention = f"passeuse « {clean['joueur2'][:30]} » de l'équipe adverse : non attribuée"
+                clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+                clean['joueur2'] = ''
+            found = team_in_player(clean.get('gardienne'), aliases) if own in ('A', 'B') else None
+            if found and (found[0] == own) == keeper_row:
+                clean['gardienne'] = found[1]
+                clean['nom_gardienne'] = clean.get('nom_gardienne') or found[2]
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme
         # dans un fichier sans colonne bonnet (avant : le nom était effacé — buteuse perdue, but compté sans joueuse).

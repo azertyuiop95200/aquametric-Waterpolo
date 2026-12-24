@@ -18,3 +18,15 @@ def test_other_team_in_player_cell_is_not_attributed():
     (e,) = parsed
     assert (e['equipe'], e['joueur'], e['type'], e['issue']) == ('B', '', 'tir', 'but')  # but gardé, buteuse non attribuée
     assert "« Lille 5 » d'une autre équipe" in e['note']
+
+
+def test_passer_and_goalkeeper_cells_with_the_team_name():
+    text = ("Période;Temps restant;Équipe;Joueuse;Gardienne;Passeuse;Action;Résultat\n"
+            "1;7:30;Lille;7;Granville #1;Lille 3;Tir;Arrêt\n"
+            "1;7:00;Granville;4;Lille 13;Granville - Martin (5);Tir;But\n"
+            "1;6:00;Granville;4;;Lille - Martin (8);Tir;But\n")
+    _, parsed, errors, _ = merge_csv_files([('m.csv', text.encode())], aliases=team_aliases('Lille', 'Granville'))
+    assert not errors, errors
+    got = [(e['equipe'], e['gardienne'], e['nom_gardienne'], e['joueur2'], e['nom_joueur2']) for e in parsed]
+    assert got == [('A', '1', '', '3', ''), ('B', '13', '', '5', 'Martin'), ('B', '', '', '', '')]
+    assert "passeuse « Lille - Martin (8) » de l'équipe adverse : non attribuée" in parsed[2]['note']
