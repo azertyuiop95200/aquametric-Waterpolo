@@ -746,6 +746,33 @@ def _clocks_agree(earlier: dict, later: dict, rate: float = 1.0) -> bool:
     return elapsed >= 0 and -3 <= ce - cl <= elapsed * rate + 3
 
 
+def _bracket_start(stable: list[dict], index_prev: int, row: dict) -> dict:
+    """P1-1376 : dernière lecture de l'ANCIEN score dont le chrono a été oublié comme impossible (P1-872 : descente
+    plus rapide que la vidéo, voisines cohérentes entre elles) — image de transition mal compressée juste après le but
+    (« GRA 3 - 2 » à demi effacé relu « 3-1 », chrono « 4:55 » relu « 3:55 ») : elle ne borne plus le début de la
+    fenêtre du but (le but, marqué à 60 s, tombait HORS de la fenêtre « entre 64,1 s et 76,9 s »). La fenêtre part de
+    la lecture précédente du même score : elle ne fait que s'élargir ; rien n'est compté ni retiré."""
+    if index_prev < 1:
+        return stable[index_prev] if index_prev >= 0 else row
+    prev = stable[index_prev]
+    if prev.get("clock_rejected") is None:
+        return prev
+    for back in range(index_prev - 1, -1, -1):
+        earlier = stable[back]
+        if _status_blocked(earlier):
+            continue
+        if (int(earlier["home_score"]), int(earlier["away_score"])) == (int(prev["home_score"]), int(prev["away_score"])) \
+                and _same_period(earlier, prev):
+            return earlier
+        return prev
+    return prev
+
+
+def _widened_note(skipped: dict) -> str:
+    return (f" Lecture de l'ancien score à {_sec(float(skipped.get('second', 0) or 0))} écartée comme début de fenêtre : "
+            "son chrono est incompatible avec les lectures voisines (image mal lue).")
+
+
 def _unfilmed_gap(stable: list[dict], index_prev: int, index_row: int, rate: float = 1.0) -> dict | None:
     """P1-568 : partie du match absente de la vidéo ENTRE deux lectures en jeu de la même période.
 
@@ -1198,6 +1225,11 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
             # P1-568 : morceau du match absent de la vidéo entre les deux lectures (jamais un but vu).
             gap = _unfilmed_gap(stable, prev_index, index, max(1.0, float(time_scale or 1.0))) if (dh or da) and not reset_like and prev_index >= 0 else None
             before_count = len(candidates)
+            start_ref = _bracket_start(stable, prev_index, row) if (dh or da) and not reset_like else prev
+            if start_ref is not prev:
+                prev_for_window, prev = prev, start_ref
+            else:
+                prev_for_window = None
             if not reset_like and dh == 1 and da == 0:
                 strict = bool(row.get("score_state_confirmed")) and gap is None
                 candidates.append(_score_change_candidate(prev, narrowed, "home", 1, interesting_moments, strict_goal=strict))
@@ -1214,6 +1246,11 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                     if reset_like:
                         cand.summary += _RESET_NOTE
                     candidates.append(cand)
+            if prev_for_window is not None:
+                for cand in candidates[before_count:]:
+                    cand.summary += _widened_note(prev_for_window)
+                    cand.evidence["bracket_start_widened_from"] = round(float(prev_for_window.get("second", 0) or 0), 2)
+                prev = prev_for_window
             if gap is not None:
                 for cand in candidates[before_count:]:
                     cand.summary += _unfilmed_note(gap)
