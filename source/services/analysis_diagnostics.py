@@ -187,9 +187,14 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                       f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
     if gaps:
         total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
+        # P2-1264 : un morceau en fin / début de période (P2-1260 / P2-1261) n'est pas « à l'intérieur des périodes ».
+        at_change = sum(1 for g in gaps if str(g.get("kind") or "").startswith("period_"))
+        where = ("à l’intérieur des périodes filmées" if not at_change else
+                 "aux changements de période" if at_change == len(gaps) else
+                 "à l’intérieur des périodes filmées ou à leurs changements")
         message += (f" {len(gaps)} morceau{'x' if len(gaps) > 1 else ''} de jeu absent{'s' if len(gaps) > 1 else ''} "
-                    f"de la vidéo à l’intérieur des périodes filmées "
-                    f"({'au moins' if any(str(g.get('kind') or '').startswith('period_') for g in gaps) else 'environ'} {total} s de jeu au chrono) : "
+                    f"de la vidéo {where} "
+                    f"({'au moins' if at_change else 'environ'} {total} s de jeu au chrono) : "
                     "aucune action de ces moments n’est vue.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
