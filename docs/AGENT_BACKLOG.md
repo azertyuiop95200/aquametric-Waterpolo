@@ -869,3 +869,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; durée de période « réglée » vs défaut de la page de codage ;
   P1-644 (k = 1,3) ; sonde de bout en bout avec un bandeau au chrono « m:ss » lisible.
+
+### 2026-12-24 ~02:40–03:40 UTC (passage 495)
+- Audit : CI de main verte (83c4826). Aucun item marqué EN COURS ; P2-1262 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Items : **P2-1262** [x] (8 min par défaut de la page de codage confirmée par le bandeau) ; sonde de bout en bout (serveur TestClient, vidéos
+  OpenCV au bandeau « GRA 3 - 2 LIL Q1 6:30 » au chrono m:ss — lu correctement par Tesseract) → **P2-1263** [x] (durée de période ignorée sans fichier
+  de stats), **P2-1264** [x] (« à l'intérieur des périodes » faux), **P2-1265** [x] (score collé au nom « GRAS — 4 LIL »), **P2-1266** [x] (Q2 sautée
+  non nommée). Vérifié juste dans la même sonde : fichier unique Q1 0:20 → 0:00, pause, Q2 8:00 avec un but : aucun morceau absent, but candidat
+  dans la bonne fenêtre ; Q1 + Q3 : « Période Q2 absente de la vidéo ».
+- Astuce : la sonde OpenCV (`cv2.putText`, FONT_HERSHEY_SIMPLEX 1.2, bandeau 600 × 60 px en haut d'une image 1280 × 720) + `POST /matches` avec
+  `video_file` multiples via TestClient donne un rapport réel en ~3–4 min sans rapidocr ; les tâches de fond s'exécutent dans l'appel.
+- Tests : 5 fichiers ajoutés (15 tests), aucun test existant modifié. Suite complète locale (P2-1262) : 7 062 passés, 24 ignorés (rapidocr
+  désélectionnés, 25 min). Suite complète locale (HEAD avec P2-1265) : 7 070 passés, 24 ignorés (25 min). CI GitHub VERTE sur `agent/p2-1262`, `agent/p2-1264` (contient 1263), `agent/p2-1266` (contient 1265), `agent/p2-1263b` ; chacun poussé sur main après sa CI.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; sonde avec bandeaux plus réalistes (police à chasse fixe, fond
+  semi-transparent sur l'eau, compression H.264 forte) pour l'OCR collé ; P1-644 (k = 1,3).
