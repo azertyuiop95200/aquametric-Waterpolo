@@ -67,11 +67,11 @@ def _seconds(value):
 def _split_team_button(code, aliases):
     """P2-135 : bouton « Lyon Shot » / « Shot Lyon » / « Lyon - Shot » -> ('A', 'Shot') quand le début ou la fin du nom
     est EXACTEMENT le nom (normalisé) d'une des deux équipes du match ; None sinon (jamais deviné)."""
-    from analytics.app_bridge import _norm_name, split_team_words
+    from analytics.app_bridge import _norm_name, split_team_words, upper_words
     words = _norm_name(code).replace(':', ' ').replace('|', ' ').split()
     words = [w for w in words if w not in ('-', '–', '—', '/')]
     # P2-1270 : nom de club avec sigle (« LILLE UC Shot », « Shot Granville WP ») lu comme la colonne équipe d'un CSV (P2-1267).
-    return split_team_words(words, aliases)
+    return split_team_words(words, aliases, upper=upper_words(code))  # P2-1315 : « LUC Shot » (nom complet saisi)
 
 
 # P2-136 : bouton = bonnet de la joueuse (« #7 », « 7 Dupont », « Dupont (7) »), type et équipe donnés par des groupes.

@@ -685,6 +685,22 @@ def team_acronym(value, aliases):
     return side
 
 
+def upper_words(raw):
+    """P2-1315 : mots écrits entièrement en MAJUSCULES dans ``raw`` (« LUC Shot » -> {'luc'}), sous leur forme normalisée : seuls
+    ceux-là peuvent être lus comme sigle de club (``team_acronym``) une fois la case passée en minuscules."""
+    out = set()
+    for word in re.split(r"[\s_\-–—:|/#()]+", str(raw or '')):
+        letters = word.replace('.', '')
+        if letters.isalpha() and letters.isupper():
+            out.add(_norm_name(letters))
+    return frozenset(out)
+
+
+def _upper_in(word, raw):
+    """P2-1315 : ``word`` (normalisé) écrit en majuscules, comme mot entier, dans ``raw``."""
+    return word in upper_words(raw)
+
+
 def venue_hint(value):
     """Explication quand la colonne equipe contient « Home »/« Away » sans que l'utilisateur ait dit où il jouait."""
     v = _norm_name(value)
@@ -3144,7 +3160,10 @@ def team_and_period_in_name(label, aliases):
 
     def team(part):
         name = ' '.join(part)
-        return (aliases or {}).get(name) if name not in ('', 'a', 'b') else None  # nom exact, jamais un nom court (P2-53)
+        found = (aliases or {}).get(name) if name not in ('', 'a', 'b') else None  # nom exact, jamais un nom court (P2-53)
+        if not found and len(part) == 1 and _upper_in(part[0], _file_stem(label)):
+            found = team_acronym(part[0].upper(), aliases)  # P2-1315 : « LUC Q1.csv », « Stats GWP.csv »
+        return found
     if team(words) in ('A', 'B'):
         return team(words), period
     if words and padded_team_name(' '.join(words), aliases) in ('A', 'B'):  # P2-1295 : « LILLE_UC.csv », « Granville WP Q1.csv »
@@ -3214,7 +3233,7 @@ def team_from_name(label, aliases=None):
     # P1-900 : « nous.csv » + « adversaire.csv », « équipe A.csv » (un fichier par équipe).
     return (aliases or {}).get(key) or ('A' if key in OUR_WORDS or key == 'equipe a' else
                                         'B' if key in THEIR_WORDS or key == 'equipe b' else None) or padded_team_name(
-        re.sub(r'[_\-–—]+', ' ', key), aliases)  # P2-1295 : « LILLE_UC.csv »
+        re.sub(r'[_\-–—]+', ' ', key), aliases) or team_acronym(name, aliases)  # P2-1295 : « LILLE_UC.csv » ; P2-1315 : « LUC.csv »
 
 
 class FileTeams(dict):
@@ -4845,7 +4864,7 @@ def _team_in_type(type_value, aliases):
     if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
         return '', type_value
     words = [w for w in _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).split() if w not in ('-', '/')]
-    return split_team_words(words, aliases, letters=False) or ('', type_value)
+    return split_team_words(words, aliases, letters=False, upper=upper_words(raw)) or ('', type_value)
 
 
 _TEAM_BARE_CAP = re.compile(r'^(?P<name>.*[^\W\d_])[\s\-–—:]+0*(?P<cap>\d{1,2})$')
@@ -4856,7 +4875,8 @@ def team_side(text, aliases):
     key = _norm_name(text)
     if key in ('a', 'b'):
         return key.upper()
-    return (aliases or {}).get(key) or (short_team_name(key, aliases) if aliases else None)
+    return (aliases or {}).get(key) or (short_team_name(key, aliases) if aliases else None) or (
+        team_acronym(text, aliases) if aliases else None)  # P2-1315 : « LUC #7 », « GWP 4 »
 
 
 def team_in_player(value, aliases):
@@ -4877,23 +4897,27 @@ def team_in_player(value, aliases):
         return side, cap, ''
     # « Lille - Dupont (9) », « Dupont #9 Granville WP » : équipe + nom + bonnet -> le nom est gardé (lettres seulement).
     words = [w for w in _norm_name(name).replace(':', ' ').replace('|', ' ').split() if w not in ('-', '–', '—', '/')]
-    split = split_team_words(words, aliases, letters=False)
+    split = split_team_words(words, aliases, letters=False, upper=upper_words(name))
     if not split or not re.fullmatch(r"[^\W\d_][^\W\d_' .-]*", split[1]):
         return None
     kept = ' '.join(w for w in re.split(r'[\s\-–—:/|]+', name) if _norm_name(w) in split[1].split())
     return split[0], cap, kept or split[1]
 
 
-def split_team_words(words, aliases, letters=True):
+def split_team_words(words, aliases, letters=True, upper=frozenset()):
     """P2-135 / P2-367 / P2-1270 : mots « <équipe> <action> » ou « <action> <équipe> » -> (côté, action), si le début ou la fin
     désigne UNE équipe du match : nom exact, « A » / « B » (``letters``), ou nom de club avec sigle (« LILLE UC », « Granville
     WP » : ``short_team_name``, P2-1267). Un nom lu en entier l'emporte sur son seul début / sa seule fin (« LILLE UC Shot » :
     « lille uc » + « shot », pas « lille » + « uc shot » ; « Lille Metropole Shot » pour « Lille – Lille Metropole » : B).
-    None si aucune lecture ou plusieurs équipes possibles (jamais deviné)."""
+    None si aucune lecture ou plusieurs équipes possibles (jamais deviné). P2-1315 : ``upper`` = mots écrits en MAJUSCULES dans la
+    case d'origine (``upper_words``) ; un seul de ces mots peut être le sigle d'un club dont le nom COMPLET est saisi (« LUC Shot »)."""
     def side(part):
         if part in ('a', 'b'):
             return part.upper() if letters else None
-        return (aliases or {}).get(part) or (short_team_name(part, aliases) if aliases else None)
+        found = (aliases or {}).get(part) or (short_team_name(part, aliases) if aliases else None)
+        if not found and aliases and part in upper:
+            found = team_acronym(part.upper(), aliases)
+        return found
 
     found = set()
     for cut in range(1, len(words)):
