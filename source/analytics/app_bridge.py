@@ -4056,6 +4056,18 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
             # P2-1270 : aucune équipe, case joueuse « LILLE UC #7 » / « Granville 4 » -> équipe + bonnet (avant : ligne refusée).
             clean['equipe'], clean['joueur'], named = team_in_player(clean['joueur'], aliases)
             clean['nom'] = clean['nom'] or named
+        elif aliases and clean['equipe'].strip() and team_in_player(clean['joueur'], aliases):
+            # P2-1272 : colonne équipe remplie ET équipe répétée dans la case joueuse (« LILLE UC #7 », « Granville 4 ») : avant, nom
+            # « LILLE UC » donné à la joueuse 7, joueuse « Granville 4 » distincte du bonnet 4. Même équipe -> bonnet (et nom) ;
+            # équipe CONTRAIRE (« Lille 5 » sur une ligne Granville) : action gardée, joueuse non attribuée, dit (jamais tranché).
+            side, cap, named = team_in_player(clean['joueur'], aliases)
+            own = team_side(clean['equipe'], aliases)
+            if own == side:
+                clean['joueur'], clean['nom'] = cap, (named if not clean['nom'] or _norm_name(clean['nom']) == _norm_name(clean['joueur']) else clean['nom'])
+            elif own in ('A', 'B'):
+                mention = f"joueuse « {clean['joueur'][:30]} » d'une autre équipe que la colonne équipe : non attribuée"
+                clean['note'] = (mention + (' — ' + clean['note'] if clean.get('note') else ''))[:200]
+                clean['joueur'] = ''
         clean['gardienne'] = clean['gardienne'] or row.get('goalkeeper', '') or row.get('gardien', '')
         # P2-464 : bonnet vide / non relevé (« - », « ? ») mais nom écrit : la joueuse est désignée par son nom, comme
         # dans un fichier sans colonne bonnet (avant : le nom était effacé — buteuse perdue, but compté sans joueuse).
