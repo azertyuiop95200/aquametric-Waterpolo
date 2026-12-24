@@ -326,7 +326,10 @@ _GLUED_MISREAD_QN_RE = re.compile(r"(?<![0-9:.])(?:Q[O0]|0)([2-4])([0-8])\s*([:.
 # ailleurs (« GRA 2 LIL 205:53 » ne devient jamais 2–20).
 _IMPOSSIBLE_MINUTES_RE = re.compile(r"(?<![0-9:.])(\d{2})([0-8])\s*:\s*([0-5]\d)(?!\d)")
 _CLOCK_RE_FOR_PAIR = re.compile(r"(?<!\d)\d{1,2}\s*[:.]\s*[0-5]\d(?!\d)")
-_DASH_OR_COLON_PAIR_RE = re.compile(r"(?<!\d)\d{1,2}\s*[-–—:]\s*\d{1,2}(?![\d:.])")
+# P1-1375 : le tiret d'un bandeau à petites lettres est souvent lu « · » / « • » par RapidOCR (« GRA 2·1LIL025:47 ») :
+# compté comme séparateur de score (jamais le point simple : « 2.1 » peut être un chrono à dixièmes) ; un point collé
+# derrière le second chiffre (« 1.LIL ») n'empêche plus la paire, un point suivi d'un chiffre (« 1.5 ») si.
+_DASH_OR_COLON_PAIR_RE = re.compile(r"(?<!\d)\d{1,2}\s*[-–—:·•]\s*\d{1,2}(?![\d:]|\.\d)")
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
 # jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
 _SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
