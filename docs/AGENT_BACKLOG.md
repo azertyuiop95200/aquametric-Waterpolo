@@ -982,3 +982,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; bandeau à logos d'équipe (sans nom texte) + score ;
   banc du bandeau sous RapidOCR (Python 3.12) ; sigle seul (« LUC », « GWP ») : jamais deviné, mais pourrait être proposé à l'import comme choix à confirmer.
 
+### 2026-12-24 ~09:40–10:35 UTC (passage 502)
+- Audit : CI de main verte (afe3c97). Passage 501 terminé (journal poussé) ; aucun item EN COURS ; P2-1300 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Item (priorité notée aux passages 499–501) : sonde bandeau à logos d'équipe sans nom texte → **P2-1300** [x] (relecture sans logos, règles
+  anti-invention ; empilé 8/8 juste, en ligne amélioré, aucune lecture fausse ajoutée). Une 1re version acceptait « 2–2 » pour un « 3–2 » sale :
+  vue sur la sonde, corrigée avant poussée (règle « jamais un autre score que celui lu »).
+- Sonde réutilisable (scratchpad, à recréer) : générateur PIL → ffmpeg rawvideo (5 i/s, 90 s, 2-1 → 3-1 à 30 s → 3-2 à 60 s), dispositions « row »
+  (écusson + score + rond + Q2 chrono) et « stack » (carré + score par ligne, période + chrono dessous).
+- Tests : 1 fichier ajouté (9 tests) + 4 PNG, aucun test existant modifié. Suite complète locale : 7 131 passés, 24 ignorés (rapidocr désélectionnés, 18 min).
+  CI GitHub sur `agent/p2-1300` avant la poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; bandeau en ligne à écusson 720p (5/8 encore
+  sans score, voir P2-1300) ; banc du bandeau sous RapidOCR (Python 3.12) ; sigle seul (« LUC ») proposé à l'import comme choix à confirmer.
