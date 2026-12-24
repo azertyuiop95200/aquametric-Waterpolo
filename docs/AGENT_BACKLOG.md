@@ -867,3 +867,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; zone auto trop serrée du bandeau sans tiret 11 px (P1-1360 reste) ;
   chiffre mal lu à forte confiance (relecture agrandie quand le score diffère de la lecture précédente) ; P1-644 (k = 1,3).
+
+### 2026-12-24 ~21:40–22:40 UTC (passage 514)
+- Audit : CI de main verte (2812fea). Passage 513 terminé (journal poussé) ; aucun item EN COURS ; P1-1370 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Items : **P1-1370** [x] sigle connu lu avec un chiffre à la place de sa première / dernière lettre (« 3 6RA 1 LIL » → faux 3–6) ;
+  **P1-1371** [x] zone auto de 22 px au ras du texte (bandeau en ligne 11 px CRF 44) relue avec une marge : 0 → 4 justes sur 8, 0 fausse.
+- Tests : 2 fichiers ajoutés (9 + 5 tests, 2 zones réelles) ; `test_word_period_labels_p1_835.py` : faux moteur complété pour une largeur inconnue
+  (assertions inchangées). Sous-ensembles locaux (Python 3.12 + RapidOCR) 1 504 / 1 747 / 532 passés ; CI GitHub verte sur `agent/p1-1370` et
+  `agent/p1-1371` avant chaque poussée sur main.
+- Nouvelles lacunes : Tesseract « 3 GRA 14LIL 2nd $:22 » → 3–14 (préexistant ; « 14 » collé au nom indiscernable d'un vrai 14 sans le contexte) ;
+  bandeau en ligne 11 px CRF 44 : 3 images sur 8 encore sans lecture du tout.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; images sans lecture du bandeau 11 px CRF 44 ; chiffre mal lu à
+  forte confiance (relecture agrandie quand le score diffère de la lecture précédente) ; P1-644 (k = 1,3).
+
