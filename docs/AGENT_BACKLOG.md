@@ -921,3 +921,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; banc du bandeau sous RapidOCR
   (Python 3.12) ; sonde de feuilles de totaux par joueuse (box score) avec noms de club à sigle et bonnets « Lille 7 ».
+
+### 2026-12-24 ~05:40–06:40 UTC (passage 498)
+- Audit : CI de main verte (b3637c0 / 83d97ce). Passage 497 encore actif au départ (P2-1270 EN COURS, journal poussé à 05:4x) : item DIFFÉRENT
+  pris, P2-1280 marqué et poussé avant le code. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle : sonde du parcours vidéo avec des bandeaux RÉALISTES (priorité notée aux passages 495–496) : 8 vidéos générées (PIL, police à chasse
+  fixe DejaVu Sans Mono, fond semi-transparent sur une eau animée et bruitée, H.264 CRF 30–45, 360p–720p), lecture par le vrai moteur
+  (`scan_local_video` + `sample_scoreboard_observations`, noms du match connus) puis rapport réel de bout en bout (TestClient, `POST /matches`
+  + `/analysis/start`). Bandeaux sombres (haut, bas, noms longs, « 2nd », chrono de possession) : AUCUNE lecture fausse. Items : **P2-1280** [x]
+  (score au centre + nombre parasite refusé avec les noms ; « 02 » / « O2 » = Q2–Q4 ; tous les scores moins sûrs cités), **P2-1281** [x]
+  (bandeau clair « 3 : 2 » : 33–2 lu, Otsu jamais tenté). Bout en bout bandeau clair : AVANT « Dernier score relu : 2–1 à 19,2 s », un seul but ;
+  APRÈS « Dernier score relu : 3–2 à 89,8 s », les deux buts dans les bonnes fenêtres (28,8–32,0 s et 54,5–64,1 s ; vrais : 29,7 s et 59,4 s).
+- Constaté, non changé : CRF 45 en 360p → chrono parfois faux de 3 s (« 2:38 » pour 2:35, 75 %) et un « 2–2 » à 44 % (sous le seuil) ;
+  xdist inutilisable localement (base SQLite partagée) : `-p no:xdist` obligatoire puisque pytest-xdist est installé.
+- Tests : 3 fichiers ajoutés (8 tests), aucun test existant modifié. Suite complète locale (P2-1280) : 7 102 passés, 24 ignorés (rapidocr
+  désélectionnés, 22 min). CI GitHub VERTE sur `agent/p2-1280`, `agent/p2-1280b` (contient la suite P2-1280), `agent/p2-1281`, chacun poussé sur main après sa CI.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; même sonde réaliste en MULTI-FICHIERS
+  (parties de résolutions différentes) et bandeau sur deux lignes ; banc du bandeau sous RapidOCR (Python 3.12).
