@@ -4730,14 +4730,35 @@ def _team_in_type(type_value, aliases):
     if not raw.strip() or _known_type_word(_vocab(raw, TYPE_SYNONYMS)):
         return '', type_value
     words = [w for w in _norm_name(_TYPE_ISSUE_SEPARATORS.sub(' ', raw)).split() if w not in ('-', '/')]
+    return split_team_words(words, aliases, letters=False) or ('', type_value)
+
+
+def split_team_words(words, aliases, letters=True):
+    """P2-135 / P2-367 / P2-1270 : mots « <équipe> <action> » ou « <action> <équipe> » -> (côté, action), si le début ou la fin
+    désigne UNE équipe du match : nom exact, « A » / « B » (``letters``), ou nom de club avec sigle (« LILLE UC », « Granville
+    WP » : ``short_team_name``, P2-1267). Un nom lu en entier l'emporte sur son seul début / sa seule fin (« LILLE UC Shot » :
+    « lille uc » + « shot », pas « lille » + « uc shot » ; « Lille Metropole Shot » pour « Lille – Lille Metropole » : B).
+    None si aucune lecture ou plusieurs équipes possibles (jamais deviné)."""
+    def side(part):
+        if part in ('a', 'b'):
+            return part.upper() if letters else None
+        return (aliases or {}).get(part) or (short_team_name(part, aliases) if aliases else None)
+
     found = set()
     for cut in range(1, len(words)):
         head, tail = ' '.join(words[:cut]), ' '.join(words[cut:])
-        if aliases.get(head) in ('A', 'B') and head not in ('a', 'b'):
-            found.add((aliases[head], tail))
-        if aliases.get(tail) in ('A', 'B') and tail not in ('a', 'b'):
-            found.add((aliases[tail], head))
-    return found.pop() if len(found) == 1 else ('', type_value)
+        team = side(head)
+        if team in ('A', 'B'):
+            found.add((team, tail, head))
+        team = side(tail)
+        if team in ('A', 'B'):
+            found.add((team, head, tail))
+    found = {f for f in found if not any(len(g[2]) > len(f[2]) and (g[2].startswith(f[2] + ' ') or g[2].endswith(' ' + f[2]))
+                                         for g in found)}
+    if len(found) != 1:
+        return None
+    team, action, _ = found.pop()
+    return team, action
 
 
 def _issue_head(issue):

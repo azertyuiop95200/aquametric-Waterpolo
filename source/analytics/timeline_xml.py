@@ -67,35 +67,11 @@ def _seconds(value):
 def _split_team_button(code, aliases):
     """P2-135 : bouton « Lyon Shot » / « Shot Lyon » / « Lyon - Shot » -> ('A', 'Shot') quand le début ou la fin du nom
     est EXACTEMENT le nom (normalisé) d'une des deux équipes du match ; None sinon (jamais deviné)."""
-    from analytics.app_bridge import _norm_name, short_team_name
+    from analytics.app_bridge import _norm_name, split_team_words
     words = _norm_name(code).replace(':', ' ').replace('|', ' ').split()
     words = [w for w in words if w not in ('-', '–', '—', '/')]
-
-    def side(part):
-        if part in ('a', 'b'):
-            return part.upper()
-        # P2-1270 : nom de club avec sigle (« LILLE UC Shot », « Shot Granville WP » pour un match « Lille – Granville ») : même
-        # lecture que la colonne équipe d'un CSV (P2-1267). Avant : « lille » + type « uc shot », action refusée ou mal lue.
-        return (aliases or {}).get(part) or (short_team_name(part, aliases) if aliases else None)
-
-    found = set()
-    for cut in range(1, len(words)):
-        head, tail = ' '.join(words[:cut]), ' '.join(words[cut:])
-        team = side(head)
-        if team in ('A', 'B'):
-            found.add((team, tail, head))
-        team = side(tail)
-        if team in ('A', 'B'):
-            found.add((team, head, tail))
-    # Un nom lu en entier l'emporte sur son seul début / sa seule fin (« Lille Metropole Shot » pour « Lille – Lille Metropole » :
-    # B, pas A + type « metropole shot » ; « LILLE UC Shot » : « lille uc », pas « lille » + type « uc shot »). short_team_name
-    # n'accepte en plus du nom saisi que des mots génériques de club, jamais un mot d'action.
-    found = {f for f in found if not any(len(g[2]) > len(f[2]) and (g[2].startswith(f[2] + ' ') or g[2].endswith(' ' + f[2]))
-                                         for g in found)}
-    if len(found) != 1:
-        return None
-    team, action, _ = found.pop()
-    return team, action
+    # P2-1270 : nom de club avec sigle (« LILLE UC Shot », « Shot Granville WP ») lu comme la colonne équipe d'un CSV (P2-1267).
+    return split_team_words(words, aliases)
 
 
 _TEAM_BARE_CAP = re.compile(r'^(?P<name>.*[^\W\d_])[\s\-–—:]+0*(?P<cap>\d{1,2})$')

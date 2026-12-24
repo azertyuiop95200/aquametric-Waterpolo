@@ -50,3 +50,11 @@ def test_a_button_that_is_a_whole_team_name_stays_a_team():
     _, parsed, errors, _ = merge_csv_files([('m.xml', raw)], aliases=team_aliases('Nice', 'Nice 2'))
     assert not errors, errors
     assert [(e['equipe'], e['joueur']) for e in parsed] == [('B', ''), ('B', '5')]
+
+
+def test_csv_type_cell_with_club_acronym_team_name():
+    """Même lecture pour un CSV sans colonne équipe, nom de club dans la case de type (P2-367) : « LILLE UC Tir »."""
+    text = "Période;Temps restant;Action;Résultat;N°\n1;7:30;LILLE UC Tir;But;7\n1;7:00;Granville WP Tir;Arrêt;4\n"
+    _, parsed, errors, _ = merge_csv_files([('m.csv', text.encode())], aliases=team_aliases('Lille', 'Granville'))
+    assert not errors, errors
+    assert [(e['equipe'], e['joueur'], e['type'], e['issue']) for e in parsed] == [('A', '7', 'tir', 'but'), ('B', '4', 'tir', 'arret')]
