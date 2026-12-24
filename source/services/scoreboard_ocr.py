@@ -1142,8 +1142,46 @@ _CLOCK_GLUED_SHOT_RE = re.compile(
     r"(?:(?<=[Qq][1-4])|(?<![\d:.,]))(\d[:.][0-5]\d)([0-2]\d|30)(?=\s?[^\W\d_]{2,}\s*\d{1,2}\s*[-–]\s*\d{1,2}(?!\d))")
 
 
+# P1-1365 : nom ou sigle connu du match lu avec UN chiffre à la place d'une lettre intérieure (« 2G8AILT2md5:34 » pour
+# « 2 GRA 1 LIL 2nd 5:34 », RapidOCR, bandeau à petites lettres 360p CRF 44) : le 8 devenait le score de la seconde
+# équipe (faux 2–8 à 75 %). Seulement avec les noms connus (alias ou sigle de diffusion d'au moins 3 lettres), seulement
+# un chiffre ENTOURÉ de lettres et placé à l'intérieur du nom (jamais sa première ni sa dernière lettre), toutes les autres
+# lettres identiques au nom : le chiffre est rendu à la lettre du nom. Un score collé ENTRE deux noms (« GRA3LIL ») est au
+# bord d'un nom et n'est jamais touché.
+_DIGIT_INSIDE_WORD_RE = re.compile(r"(?<=[A-Z])\d(?=[A-Z])")
+
+
+def _repair_digit_in_known_name(text: str) -> str:
+    teams = _pair_teams()
+    if teams is None or not text:
+        return text
+    aliases = sorted({a for a in teams[0] | teams[1] if len(a) >= 3 and a.isalpha() and a.isascii()},
+                     key=len, reverse=True)
+    if not aliases:
+        return text
+    out = []
+    for token in text.split():
+        chars = list(token)
+        for m in _DIGIT_INSIDE_WORD_RE.finditer(token):
+            i = m.start()
+            for alias in aliases:
+                n = len(alias)
+                fixed = None
+                for start in range(max(0, i - n + 2), min(i, len(token) - n + 1)):
+                    window = token[start:start + n]
+                    if all(c == a or k == i - start for k, (c, a) in enumerate(zip(window, alias))):
+                        fixed = alias[i - start]
+                        break
+                if fixed is not None:
+                    chars[i] = fixed
+                    break
+        out.append("".join(chars))
+    return " ".join(out)
+
+
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
+    normalized = _repair_digit_in_known_name(normalized)
     normalized = _unglue_known_team_digits(_unglue_status(_CLOCK_GLUED_SHOT_RE.sub(r"\1 \2", normalized)))
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(
         _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", _unglue_known_zero(_unglue_period(normalized))))))
