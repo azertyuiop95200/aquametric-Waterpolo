@@ -381,14 +381,20 @@ def premium_create_match(
     if moved:
         video_file = [f for f in video_file if f not in moved]
         stats_files += moved
-    stats_settings = {}
+    # P2-1263 : durée de période / longueur du terrain choisies avec une vidéo SANS fichier de stats : elles étaient
+    # ignorées (match à 4 × 7 min codé et analysé en 4 × 8). Validées et enregistrées dans tous les cas.
+    from analytics.events import parse_period_length
+    from analytics.pool import parse_pool_length
+    try:
+        parse_period_length(duree_periode)
+        parse_pool_length(longueur_terrain)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    stats_settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain))
+                      if (v or "").strip()}
     if stats_files:
         from analytics.app_bridge import normalize_file_team, normalize_time_column, parse_venue
-        from analytics.events import parse_period_length
-        from analytics.pool import parse_pool_length
         try:
-            parse_period_length(duree_periode)
-            parse_pool_length(longueur_terrain)
             parse_venue(notre_equipe)
             normalize_file_team(equipe_fichiers)
             normalize_time_column(colonne_temps)  # P2-357
@@ -402,8 +408,6 @@ def premium_create_match(
             _parse_absent_zero(periodes_absentes_zero)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-        stats_settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain))
-                          if (v or "").strip()}
 
     uploads = _video_uploads(video_file, user.id, video_envois)
     video_source = "none"; video_path = ""; parts = []
@@ -433,6 +437,11 @@ def premium_create_match(
         video_source=video_source, video_url=video_url, video_path=video_path, status=status,
     )
     db.add(match); db.commit(); db.refresh(match)
+    if stats_settings and not stats_files:  # P2-1263 (avec fichiers de stats : enregistrées par l'import)
+        from match_stats_routes import _save_period_settings, _save_pool_length
+        _save_period_settings(db, match, user.id, stats_settings)
+        _save_pool_length(db, match, user.id, stats_settings)
+        db.commit()
 
     if video_source == "upload":
         _queue_upload_workflow(db, background_tasks, match, parts)
