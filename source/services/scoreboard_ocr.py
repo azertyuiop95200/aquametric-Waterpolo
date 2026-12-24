@@ -1292,7 +1292,7 @@ def _retry_variants(variants, text: str, conf: float) -> tuple[str, float] | Non
     return (best[0], best[1]) if best else None
 
 
-def ocr_image(img: np.ndarray) -> tuple[str, float]:
+def _ocr_image_plain(img: np.ndarray) -> tuple[str, float]:
     # Small hosted instances can use the bounded in-process backend instead of
     # starting many Tesseract subprocesses for every cropped scoreboard.
     if os.getenv("AQUAMETRIC_OCR_BACKEND", "auto").lower() == "rapidocr" and _onnx_engine() is not None:
@@ -1361,6 +1361,116 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
             if utility > best_utility:
                 best_text, best_conf, best_utility = t, c, utility
     return _second_reading(img, best_text, min(1.0, max(0.0, best_conf)))
+
+
+# P2-1300 : bandeau dont les équipes sont des LOGOS de couleur (écusson, rond) collés au score. Tesseract lit le logo
+# comme un caractère (« ‘12 - 1002 6:00 » pour « [écusson] 2 - 1 [rond] Q2 6:00 », « m2 mi Q2 6:00 » pour un bandeau
+# empilé) : aucun score, ou un score faux (12–1). Relecture une seule fois avec les taches de couleur saturée effacées.
+_LOGO_SAT, _LOGO_VAL = 110, 70
+
+
+def _logo_masked(img: np.ndarray) -> np.ndarray | None:
+    """Copie de ``img`` où chaque tache de couleur saturée de la taille d'un logo est remplacée (enveloppe convexe,
+    morceaux d'une même teinte proches regroupés : l'écusson coupé par une bande blanche est effacé entier) par la
+    couleur médiane du reste du bandeau. Grandes surfaces (eau, fond coloré du bandeau) jamais touchées. ``None`` si
+    aucune tache."""
+    if img is None or img.ndim != 3 or img.shape[2] != 3 or min(img.shape[:2]) < 12:
+        return None
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    saturated = ((hsv[..., 1] >= _LOGO_SAT) & (hsv[..., 2] >= _LOGO_VAL)).astype(np.uint8)
+    if not saturated.any():
+        return None
+    h, w = img.shape[:2]
+    min_area = max(12, int((h * 0.12) ** 2))
+    gap = max(3, int(h * 0.25)) | 1
+    hue = hsv[..., 0].astype(np.int16)
+    fill = np.zeros((h, w), np.uint8)
+    # Bandes de teinte de 30° se chevauchant de 15° : une tache dont la teinte est à cheval sur deux bandes (rouge vers
+    # 0°/180°, jaune vers 30°) est entière dans au moins l'une d'elles.
+    for low in range(0, 180, 15):
+        part = saturated & (((hue - low) % 180) < 30).astype(np.uint8)
+        if not part.any():
+            continue
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(cv2.dilate(part, np.ones((gap, gap), np.uint8)), 8)
+        for i in range(1, count):
+            _x, _y, bw, bh, _a = stats[i]
+            if bw > w * 0.5 or bw * bh > 0.4 * w * h:
+                continue
+            own = ((labels == i) & (part > 0)).astype(np.uint8)
+            if int(own.sum()) < min_area:
+                continue
+            cv2.fillConvexPoly(fill, cv2.convexHull(cv2.findNonZero(own)), 1)
+    if not fill.any():
+        return None
+    grow = max(3, int(h * 0.08)) | 1
+    fill = cv2.dilate(fill, np.ones((grow, grow), np.uint8))
+    rest = img[fill == 0]
+    if rest.size == 0:
+        return None
+    out = img.copy()
+    out[fill == 1] = np.median(rest, axis=0).astype(img.dtype)
+    return out
+
+
+def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, float] | None:
+    """P2-1300 : appelé seulement si la lecture a un chrono ou une période (bandeau présent) mais pas de score propre
+    (aucun score, nombres douteux, ou score d'au moins 20 buts) et que l'image a des taches de couleur. La relecture
+    sans les logos remplace la lecture seulement si elle donne un score PROPRE (exactement deux nombres isolés) sous
+    20 buts avec chrono ou période ; sinon ``None`` (lecture d'origine gardée, rien deviné)."""
+    parsed = parse_scoreboard_text(text)
+    if parsed["clock_seconds"] is None and parsed["period"] is None:
+        return None
+    if (parsed["home_score"] is not None and _clean_score_read(text)
+            and max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE):
+        return None
+    masked = _logo_masked(img)
+    if masked is None:
+        return None
+    reads = [_ocr_image_plain(masked)]
+    if os.getenv("AQUAMETRIC_OCR_BACKEND", "auto").lower() != "rapidocr" and tesseract_available():
+        # Le 1er prétraitement garde parfois un liseré du logo (« 3B -=2 Q2 4:56 ») : les seuillages suivants le lisent
+        # propre (« 3-2 Q2 4:56 »). Ils servent aussi de contre-lecture.
+        reads += [_ocr_once(variant, "--psm 7") for variant in _variants(masked)[1:3]]
+    clean = []
+    for again, again_conf in reads:
+        second = parse_scoreboard_text(again)
+        if second["home_score"] is None or second["away_score"] is None or not _clean_score_read(again):
+            continue
+        if max(second["home_score"], second["away_score"]) >= _DOUBTFUL_SCORE:
+            continue
+        if None not in (second["clock_seconds"], parsed["clock_seconds"]) and \
+                second["clock_seconds"] != parsed["clock_seconds"]:
+            continue
+        clean.append(((second["home_score"], second["away_score"]), again, again_conf))
+    scores = {score for score, _t, _c in clean}
+    # Relectures propres en désaccord sur le score : rien n'est choisi (le score retenu exige ensuite, comme toute
+    # lecture, d'être relu à l'identique sur d'autres images).
+    if len(scores) != 1:
+        return None
+    (home, away), = scores
+    had_score = parsed["home_score"] is not None and parsed["away_score"] is not None
+    if had_score and not (_logo_glued(parsed["home_score"], home) and _logo_glued(parsed["away_score"], away)):
+        # La 1re lecture avait un score : la relecture doit le confirmer, ou seulement retirer le chiffre parasite
+        # lu sur le logo collé (« 12 – 1 » → 2–1). Jamais un autre score (« 3–2 » relu « 2–2 » refusé).
+        return None
+    _score, again, again_conf = max(clean, key=lambda item: item[2])
+    return again, min(1.0, max(0.0, again_conf))
+
+
+def _logo_glued(first: int, again: int) -> bool:
+    """Nombre de la 1re lecture = nombre relu, éventuellement précédé ou suivi d'un chiffre parasite (logo lu « 1 »)."""
+    a, b = str(first), str(again)
+    return a == b or (len(a) == len(b) + 1 and (a.endswith(b) or a.startswith(b)))
+
+
+def ocr_image(img: np.ndarray) -> tuple[str, float]:
+    text, conf = _ocr_image_plain(img)
+    if text:
+        better = _logo_masked_read(img, text, conf)
+        if better is not None:
+            return better
+    return text, conf
+
 
 
 def _second_reading(img: np.ndarray, text: str, confidence: float) -> tuple[str, float]:
