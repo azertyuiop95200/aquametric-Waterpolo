@@ -1265,6 +1265,10 @@ def _edge_digit_name(token: str, aliases: list[str]) -> str | None:
     return None
 
 
+# P1-1381 : « 20 » / « 30 » / « 40 » (« 2Q »… mal lu) juste devant le chrono (un caractère parasite toléré).
+_QUARTER_AS_SCORE_RE = re.compile(r"(?<![\d:.,])[234]0\s*[(|]?\s*\d{1,2}[:.]\d{2}(?!\d)")
+
+
 def parse_scoreboard_text(text: str) -> dict:
     normalized = " ".join((text or "").replace("\n", " ").split())
     normalized = _repair_digit_in_known_name(normalized)
@@ -1375,6 +1379,12 @@ def parse_scoreboard_text(text: str) -> dict:
     # P1-576 : équipes du match reconnues sur le bandeau : seul le score qui suit leurs noms est accepté (« CNM 4 PART 7
     # GWP 3 » ne devient jamais 4–7).
     if expected_pair is not None and home is not None and (home, away) != expected_pair:
+        home = away = None
+    # P1-1381 : « 2Q » (« 3Q », « 4Q ») lu « 20 » JUSTE devant le chrono, sans période lue (Tesseract, bandeau clair
+    # « GRA 2 : 1 LIL 2Q 5:42 » à petites lettres) : « GRA 2 LIL 20 5:42 » devenait 2–20. Score « a – 20/30/40 » à
+    # exactement deux nombres, a ≤ 9, le second collé devant le chrono : aucun score (le « 1 » est perdu, rien deviné).
+    if (home is not None and period is None and clock is not None and len(numbers) == 2 and home <= 9
+            and away in (20, 30, 40) and _QUARTER_AS_SCORE_RE.search(canonical)):
         home = away = None
     return {
         "normalized_text": normalized,
