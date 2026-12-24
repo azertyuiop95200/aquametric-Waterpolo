@@ -37,7 +37,31 @@ def usable_readings(observations):
             continue
         out.append((second, period, clock))
     out.sort()
-    return out
+    return _drop_isolated_misreads(out)
+
+
+def _possible(a, b):
+    """Chrono restant de ``b`` atteignable depuis ``a`` (même période) : il ne remonte pas et ne descend pas plus vite
+    que le temps vidéo (il peut s'arrêter à chaque sifflet), à la tolérance des lectures entières près."""
+    dt, dc = b[0] - a[0], a[2] - b[2]
+    return -TOLERANCE_S <= dc <= dt + TOLERANCE_S
+
+
+def _drop_isolated_misreads(readings):
+    """P2-1290 : chrono mal lu de quelques secondes sous forte compression (« 5:05 » pour 5:09, confiance 88 %).
+
+    Une lecture est écartée seulement quand ses deux voisines (même période, à moins de 2 × MAX_GAP_S l'une de l'autre)
+    sont compatibles entre elles ET qu'elle est physiquement impossible face à l'une d'elles (chrono qui remonte, ou
+    qui descend plus vite que la vidéo). Jamais corrigée ni remplacée : l'instant est alors daté par ses voisines
+    cohérentes, ou laissé « à vérifier ». Toutes les lectures sont jugées sur la liste d'origine (aucun effet domino)."""
+    drop = set()
+    for i in range(1, len(readings) - 1):
+        prev, cur, nxt = readings[i - 1], readings[i], readings[i + 1]
+        if not prev[1] == cur[1] == nxt[1] or nxt[0] - prev[0] > 2 * MAX_GAP_S:
+            continue
+        if _possible(prev, nxt) and not (_possible(prev, cur) and _possible(cur, nxt)):
+            drop.add(i)
+    return [r for i, r in enumerate(readings) if i not in drop] if drop else readings
 
 
 def clock_at(second, readings):
