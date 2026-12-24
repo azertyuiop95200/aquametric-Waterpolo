@@ -1264,6 +1264,34 @@ def _onnx_with_rescale(img: np.ndarray) -> tuple[str, float]:
     return text, confidence
 
 
+# P2-1281 : un score d'équipe à partir de 20 buts déclenche la relecture par les autres prétraitements (jamais un refus).
+_DOUBTFUL_SCORE = 20
+
+
+def _retry_variants(variants, text: str, conf: float) -> tuple[str, float] | None:
+    """P2-1281 : bandeau CLAIR (texte sombre, score « 3 : 2 ») sous H.264 : la 1re lecture « GRA 33:2LIL 2Q 1:44 »
+    (deux-points lu « 3 ») avait un chrono, donc aucun autre prétraitement n'était tenté, alors que le seuillage d'Otsu
+    lisait « GRA 3: 2 LIL 2Q 1:44 ». Appelé seulement quand la 1re lecture a un chrono ou une période et un score d'au
+    moins 20 buts (aucun coût ajouté sinon) : les deux prétraitements suivants sont lus. Une lecture la remplace
+    seulement si elle a un score sous 20 buts avec chrono ou période, ET un score propre (deux nombres isolés) ou une
+    confiance au moins égale. Sinon ``None`` (lecture d'origine gardée, rien deviné)."""
+    from itertools import islice
+    best = None
+    for variant in islice(variants, 2):
+        t, c = _ocr_once(variant, "--psm 7")
+        p = parse_scoreboard_text(t)
+        if p["home_score"] is None or (p["clock_seconds"] is None and p["period"] is None):
+            continue
+        if max(p["home_score"], p["away_score"] or 0) >= _DOUBTFUL_SCORE:
+            continue
+        if not (_clean_score_read(t) or c >= conf):
+            continue
+        utility = _ocr_utility(t, c)
+        if best is None or utility > best[2]:
+            best = (t, min(1.0, max(0.0, c)), utility)
+    return (best[0], best[1]) if best else None
+
+
 def ocr_image(img: np.ndarray) -> tuple[str, float]:
     # Small hosted instances can use the bounded in-process backend instead of
     # starting many Tesseract subprocesses for every cropped scoreboard.
@@ -1285,16 +1313,23 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
     fast = bool(text) and ((parsed["clock_seconds"] is not None and not half_score)
                            or (parsed["period"] is not None and len(parsed["numbers"]) >= 2))
     if fast and _clean_score_read(text):
-        return text, min(1.0, conf)
+        if max(parsed["home_score"] or 0, parsed["away_score"] or 0) < _DOUBTFUL_SCORE:
+            return text, min(1.0, conf)
+        better = _retry_variants(variants, text, conf)
+        return better if better is not None else (text, min(1.0, conf))
     # P1-554 : pas de score (chrono seul : « Sie $ at 5:20 »), ou score tiré de nombres douteux (« C1 », « Soy ») :
     # relecture ligne par ligne si l'image est un bloc sur deux lignes (sinon aucun appel OCR de plus). Retenue seulement si elle donne un score propre avec chrono ou période.
     layout = _layout_line_read(img)
     if layout is not None and _clean_score_read(layout[0]):
         return layout[0], min(1.0, max(0.0, layout[1]))
+    from itertools import islice
     if fast:
+        if max(parsed["home_score"] or 0, parsed["away_score"] or 0) >= _DOUBTFUL_SCORE:
+            better = _retry_variants(variants, text, conf)
+            if better is not None:
+                return better
         return _second_reading(img, text, min(1.0, conf))
     best_text, best_conf, best_utility = text, conf, conf
-    from itertools import islice
     tried = [first]
     for variant in islice(variants, 2):
         tried.append(variant)
