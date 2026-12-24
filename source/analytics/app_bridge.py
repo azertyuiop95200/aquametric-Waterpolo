@@ -2299,6 +2299,9 @@ HEADER_SYNONYMS.update({
     'resultado': 'issue', 'risultato': 'issue', 'esito': 'issue', 'accion': 'type', 'azione': 'type',
     'asistencia': 'joueur2', 'portero': 'gardienne', 'portera': 'gardienne', 'portiere': 'gardienne',
     'tiempo_restante': 'chrono', 'tempo_rimanente': 'chrono', 'tempo_restante': 'chrono',
+    # P3-1271 : « Crono » / « Cronómetro » (feuilles et timelines espagnoles, italiennes, portugaises) = le chronomètre du tableau,
+    # comme « Chrono » / « Chronomètre » en français (temps restant). « Tiempo » / « Tempo » seuls restent ambigus (non lus).
+    'crono': 'chrono', 'cronometro': 'chrono', 'crono_partido': 'chrono', 'crono_partita': 'chrono',
     'situacion': 'situation', 'situazione': 'situation', 'comentario': 'note', 'commento': 'note',
 })
 TYPE_SYNONYMS.update({
