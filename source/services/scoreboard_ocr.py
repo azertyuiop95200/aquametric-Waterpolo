@@ -324,12 +324,24 @@ _GLUED_MISREAD_QN_RE = re.compile(r"(?<![0-9:.])(?:Q[O0]|0)([2-4])([0-8])\s*([:.
 # lu « 0 », espaces supprimés) : impossible (8 à 12 min par période) → l'image entière était perdue. Les deux premiers
 # chiffres sont séparés du chrono (ni période ni score affirmés), seulement si un score à tiret ou à deux-points est lu
 # ailleurs (« GRA 2 LIL 205:53 » ne devient jamais 2–20).
-_IMPOSSIBLE_MINUTES_RE = re.compile(r"(?<![0-9:.])(\d{2})([0-8])\s*:\s*([0-5]\d)(?!\d)")
+# P1-1377 : « LIL:205:42 » (deux-points parasite collé au nom, bandeau clair 11 px CRF 44) : un « : » derrière une LETTRE
+# n'empêche plus la séparation (derrière un chiffre, si : « 1:205:42 » reste intact).
+_IMPOSSIBLE_MINUTES_RE = re.compile(r"(?<![0-9.])(?<!\d:)(\d{2})([0-8])\s*:\s*([0-5]\d)(?!\d)")
 _CLOCK_RE_FOR_PAIR = re.compile(r"(?<!\d)\d{1,2}\s*[:.]\s*[0-5]\d(?!\d)")
 # P1-1375 : le tiret d'un bandeau à petites lettres est souvent lu « · » / « • » par RapidOCR (« GRA 2·1LIL025:47 ») :
 # compté comme séparateur de score (jamais le point simple : « 2.1 » peut être un chrono à dixièmes) ; un point collé
 # derrière le second chiffre (« 1.LIL ») n'empêche plus la paire, un point suivi d'un chiffre (« 1.5 ») si.
 _DASH_OR_COLON_PAIR_RE = re.compile(r"(?<!\d)\d{1,2}\s*[-–—:·•]\s*\d{1,2}(?![\d:]|\.\d)")
+
+
+def _has_score_pair(text: str) -> bool:
+    """P1-1377 : paire à tiret / deux-points / point médian dont les deux nombres sont un score possible (≤ 30) :
+    « GR42:1LIL205:00 » (« A » lu « 4 » collé au score) ne justifie plus de séparer « 20 » du chrono (faux 1–20)."""
+    for m in _DASH_OR_COLON_PAIR_RE.finditer(text):
+        a, b = (int(x) for x in re.findall(r"\d+", m.group(0))[:2])
+        if a <= 30 and b <= 30:
+            return True
+    return False
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
 # jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
 _SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
@@ -1179,8 +1191,25 @@ def _repair_digit_in_known_name(text: str) -> str:
                     chars[i] = fixed
                     break
         token = "".join(chars)
-        out.append(_edge_digit_name(token, aliases) or token)
+        out.append(_edge_digit_name(token, aliases) or _last_letter_digit_before_score(token, aliases) or token)
     return " ".join(out)
+
+
+# P1-1377 : dernière lettre d'un sigle connu lue comme un chiffre ET score collé derrière (« GR42:1LIL205:00 » pour
+# « GRA 2 : 1 LIL », bandeau clair 11 px CRF 44, RapidOCR 89 %) : le sigle est rendu seulement si une paire de score
+# (tiret ou deux-points) suit immédiatement le chiffre mal lu ; le mot ne commence pas par une autre lettre.
+_LAST_DIGIT_SCORE_RE = re.compile(r"^([A-Za-z]{2,})(\d)(\d{1,2}\s*[-–—:·•]\s*\d)")
+
+
+def _last_letter_digit_before_score(token: str, aliases: list[str]) -> str | None:
+    m = _LAST_DIGIT_SCORE_RE.match(token)
+    if not m:
+        return None
+    head, digit = m.group(1), m.group(2)
+    for alias in aliases:
+        if len(alias) == len(head) + 1 and alias[:-1] == head and alias[-1].upper() in _EDGE_DIGIT_LETTERS.get(digit, ""):
+            return alias + token[m.end(2):]
+    return None
 
 
 # P1-1370 : même défaut sur la PREMIÈRE ou la DERNIÈRE lettre d'un sigle connu lu seul (« 3 6RA 1 LIL 2nd 5:23 » pour
@@ -1228,11 +1257,11 @@ def parse_scoreboard_text(text: str) -> dict:
         canonical = _MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} ", canonical)
     elif not _REAL_PERIOD_LABEL_RE.search(canonical) and len(_GLUED_MISREAD_QN_RE.findall(canonical)) == 1:
         unglued = _GLUED_MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} {m.group(2)}:{m.group(4)} ", canonical)
-        if _DASH_OR_COLON_PAIR_RE.search(_CLOCK_RE_FOR_PAIR.sub(" ", unglued)):
+        if _has_score_pair(_CLOCK_RE_FOR_PAIR.sub(" ", unglued)):
             canonical = " ".join(unglued.split())
     if len(_IMPOSSIBLE_MINUTES_RE.findall(canonical)) == 1:
         split = _IMPOSSIBLE_MINUTES_RE.sub(r" \1 \2:\3 ", canonical)
-        if _DASH_OR_COLON_PAIR_RE.search(_CLOCK_RE_FOR_PAIR.sub(" ", split)):
+        if _has_score_pair(_CLOCK_RE_FOR_PAIR.sub(" ", split)):
             canonical = " ".join(split.split())
     period = _parse_period(canonical)
     expected_pair = None
