@@ -69,6 +69,19 @@ class MatchTeamPeriodSheets(Base):
     sheets_json: Mapped[str] = mapped_column(Text, default="")
 
 
+class MatchDeclaredAcronyms(Base):
+    """P2-1320 : sigles de club DÉCLARÉS à l'import (« LUC = notre équipe », P2-1319) pour un match saisi avec des noms courts, gardés
+    pour les imports suivants du même match (« ajouter » un quart) : JSON ``{sigle minuscule: 'A'|'B'}``. Jamais deviné : seulement
+    ce que l'utilisatrice a choisi ; un choix « non précisé » envoyé ensuite l'efface. Table nouvelle (create_all)."""
+
+    __tablename__ = "match_declared_acronyms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    acronyms_json: Mapped[str] = mapped_column(Text, default="")
+
+
 class MatchBoxScore(Base):
     """Feuille de match en totaux par joueuse (importée), sans chronologie. Table nouvelle (create_all)."""
 

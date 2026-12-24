@@ -40,7 +40,7 @@ from analytics import roster_sheet
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import (MatchBoxPeriodSheets, MatchTeamPeriodSheets, MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
+from match_stats_models import (MatchBoxPeriodSheets, MatchDeclaredAcronyms, MatchTeamPeriodSheets, MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
                                 MatchYoutubeParts)
 from services import stats_archive, youtube_parts
 from services.accords import nb, pl
@@ -1878,6 +1878,30 @@ def _sheet_forms(db: Session, match: Match, revision) -> dict | None:
         return None
 
 
+def _remembered_acronyms(db: Session, match_id: int) -> dict:
+    """P2-1320 : sigles déclarés à un import précédent de ce match ({'luc': 'A'}) ; ligne absente ou illisible : {}."""
+    row = db.scalar(select(MatchDeclaredAcronyms).where(MatchDeclaredAcronyms.match_id == match_id))
+    try:
+        data = json.loads(row.acronyms_json or "{}") if row else {}
+    except (TypeError, ValueError):
+        return {}
+    return {str(k): v for k, v in data.items() if v in ("A", "B")} if isinstance(data, dict) else {}
+
+
+def _merged_acronyms(db: Session, match: Match, user, declared: dict, cleared: set) -> dict:
+    """P2-1320 : sigles gardés de ce match, moins ceux remis à « non précisé », plus (prioritaires) ceux déclarés à cet import.
+    La ligne mise à jour est seulement ajoutée à la session : enregistrée avec l'import réussi (un import refusé n'écrit rien)."""
+    remembered = _remembered_acronyms(db, match.id)
+    merged = {**{k: v for k, v in remembered.items() if k not in cleared}, **(declared or {})}
+    if merged != remembered:
+        row = db.scalar(select(MatchDeclaredAcronyms).where(MatchDeclaredAcronyms.match_id == match.id))
+        if row is None:
+            row = MatchDeclaredAcronyms(match_id=match.id, owner_id=user.id)
+            db.add(row)
+        row.acronyms_json = json.dumps(merged, sort_keys=True)
+    return merged
+
+
 def _save_sheet_forms(db: Session, match: Match, user: User, forms: dict, revision: int) -> None:
     row = db.scalar(select(MatchStatSheetForms).where(MatchStatSheetForms.match_id == match.id))
     if not row:
@@ -2291,8 +2315,10 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         from analytics.app_bridge import declared_file_teams, parse_declared_teams
         file_team = declared_file_teams(file_team, parse_declared_teams(equipes_fichiers))
         # P2-1319 : sigle de club déclaré (« LUC = notre équipe ») pour un match saisi avec des noms courts, jamais deviné.
-        from analytics.app_bridge import parse_declared_acronyms, with_declared_acronyms
+        from analytics.app_bridge import cleared_acronyms, parse_declared_acronyms, with_declared_acronyms
         declared_acronyms = parse_declared_acronyms(sigles_fichiers)
+        # P2-1320 : sigles déclarés à un import précédent de ce match : gardés (« LUC= » les efface, une déclaration les remplace).
+        declared_acronyms = _merged_acronyms(db, match, user, declared_acronyms, cleared_acronyms(sigles_fichiers))
         # P2-357 : sens déclaré d'une colonne « Temps » / « Time » ambiguë (restant, écoulé, vidéo), jamais deviné.
         time_column = normalize_time_column(colonne_temps)
         # P2-513 : période DÉCLARÉE d'un tableau d'équipes (un fichier par période), jamais devinée.
@@ -3045,6 +3071,7 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         raise HTTPException(status_code=401, detail="Connexion requise.")
     names = (team_name.strip(), opponent.strip())
     coded = False
+    remembered = {}
     if match_id.strip():
         from security import sql_id_in_range  # P2-730 : identifiant hors plage = introuvable (P1-584), pas une 500
         mid = int(match_id) if match_id.strip().isdecimal() else None
@@ -3054,6 +3081,7 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         coding = _coding(db, match.id)
         names = _names(match, coding)
         coded = bool(coding and coding.event_count)  # P2-731 : avec des actions codées, un tableau d'équipes = contrôle
+        remembered = _remembered_acronyms(db, match.id)  # P2-1320
     try:  # P2-730 : « Notre équipe » déjà choisi : même traduction Home / Away que l'import
         venue = parse_venue(notre_equipe)
     except ValueError:
@@ -3061,7 +3089,10 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     aliases = team_aliases(*names, venue) if all(names) or venue else None
     try:  # P2-1319 : sigles déjà déclarés : lus comme à l'import (déclaration invalide : l'import dira pourquoi)
         from analytics.app_bridge import parse_declared_acronyms, with_declared_acronyms
-        aliases = with_declared_acronyms(aliases, parse_declared_acronyms(sigles_fichiers)) if aliases else aliases
+        from analytics.app_bridge import cleared_acronyms
+        remembered = {k: v for k, v in remembered.items() if k not in cleared_acronyms(sigles_fichiers)}  # P2-1320
+        aliases = (with_declared_acronyms(aliases, {**remembered, **parse_declared_acronyms(sigles_fichiers)})
+                   if aliases else aliases)
     except ValueError:
         pass
     try:  # P3-729 : sens de la colonne « Temps » déjà choisi : même lecture que l'import
@@ -3114,6 +3145,8 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
                          "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods,
                          **({"sigle_a_preciser": found["sigle"]} if found.get("sigle") else {}),  # P2-1319 : seulement si demandé
+                         # P2-1320 : choix gardés d'un import précédent du match (montrés pour pouvoir les changer)
+                         **({"sigles_gardes": {k.upper(): v for k, v in sorted(remembered.items())}} if remembered else {}),
                          **({"fichiers_archives": archives} if archives else {})})
 
 
@@ -3267,7 +3300,8 @@ async def create_match_from_stats_files(
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
-                      MatchTeamSheet, MatchStatSheetForms, MatchBoxPeriodSheets, MatchTeamPeriodSheets):
+                      MatchTeamSheet, MatchStatSheetForms, MatchBoxPeriodSheets, MatchTeamPeriodSheets,
+                      MatchDeclaredAcronyms):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)

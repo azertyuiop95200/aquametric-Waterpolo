@@ -20,17 +20,22 @@
   }
   // P2-1319 : sigle de club refusé (« LUC » pour un match saisi « Lille – Granville ») : l'utilisatrice dit quelle équipe il
   // désigne ; envoyé en `sigles_fichiers` (« LUC=A »). Montré seulement quand la pré-lecture le demande, jamais choisi pour elle.
-  function acronymLabel(code) {
+  // P2-1320 : `kept` = choix gardé d'un import précédent de ce match (« A » / « B ») : présélectionné ; « non précisé » envoie
+  // alors « LUC= », qui l'efface.
+  function acronymLabel(code, kept) {
     var label = document.createElement('label');
     label.className = 'acronym-file';
     label.setAttribute('data-code', code);
-    label.appendChild(document.createTextNode(' Sigle « ' + code + ' » (nom de club non saisi en entier pour le match) : '));
+    if (kept) label.setAttribute('data-kept', kept);
+    label.appendChild(document.createTextNode(' Sigle « ' + code + ' » (nom de club non saisi en entier pour le match'
+      + (kept ? ' ; choix gardé d’un import précédent' : '') + ') : '));
     var sel = document.createElement('select');
     sel.name = 'sigles_fichiers';
     [['', 'non précisé (lignes refusées)'], ['A', 'notre équipe'], ['B', 'adversaire']].forEach(function (o) {
       var opt = document.createElement('option');
-      opt.value = o[0] ? code + '=' + o[0] : '';
+      opt.value = o[0] ? code + '=' + o[0] : (kept ? code + '=' : '');
       opt.textContent = o[1];
+      if (kept && o[0] === kept) opt.selected = true;
       sel.appendChild(opt);
     });
     label.appendChild(sel);
@@ -210,13 +215,20 @@
           box.querySelectorAll('label.acronym-file').forEach(function (l) {
             if (codes.indexOf(l.getAttribute('data-code')) < 0 && !l.querySelector('select').value) l.remove();
           });
+          var kept = res.sigles_gardes || {};
+          Object.keys(kept).forEach(function (c) {
+            var known = Array.prototype.some.call(box.querySelectorAll('label.acronym-file'), function (l) {
+              return l.getAttribute('data-code') === c;
+            });
+            if (!known) box.insertBefore(acronymLabel(c, kept[c]), box.querySelector('label:not(.acronym-file)'));
+          });
           codes.forEach(function (c) {
             var known = Array.prototype.some.call(box.querySelectorAll('label.acronym-file'), function (l) {
               return l.getAttribute('data-code') === c;
             });
             if (!known) box.insertBefore(acronymLabel(c), box.querySelector('label:not(.acronym-file)'));
           });
-          if (codes.length) {
+          if (codes.length || Object.keys(kept).length) {
             box.hidden = false;
             var adetails = box.closest('details');
             if (adetails) adetails.open = true;

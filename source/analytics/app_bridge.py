@@ -691,6 +691,16 @@ def parse_declared_acronyms(values):
     return out
 
 
+def cleared_acronyms(values):
+    """P2-1320 : sigles envoyés « non précisé » (« LUC= ») -> {'luc'} : efface un choix gardé d'un import précédent. Mal formé : ignoré."""
+    out = set()
+    for item in values if isinstance(values, (list, tuple)) else []:
+        item = str(item or '').strip()
+        if item.endswith('=') and _acronym_code(item[:-1].strip()):
+            out.add(_acronym_code(item[:-1].strip()))
+    return out
+
+
 def with_declared_acronyms(aliases, declared):
     """P2-1319 : ``aliases`` (``team_aliases``) complété des sigles déclarés (``parse_declared_acronyms``) ; inchangé sans déclaration."""
     if not declared:
