@@ -737,3 +737,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; sigle proposé à l’import comme choix à confirmer
   (match saisi avec nom court) ; banc du bandeau sous RapidOCR (Python 3.12).
+
+### 2026-12-24 ~12:40–13:50 UTC (passage 505)
+- Audit : CI de main en cours sur a84feda / 8ea69f7 au départ (5573972 verte, puis 8ea69f7 verte). Passage 504 terminé (journal poussé) ; aucun item EN COURS ;
+  P2-1315 marqué et poussé avant le code. P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Items (suite du P2-1311, sigle seul du club quand le nom complet est saisi) : **P2-1315** [x] nom de fichier, bouton de timeline, case de type, case joueuse ;
+  **P2-1316** [x] titres de bloc de feuille de totaux, feuille par quart « Buts LUC.csv » ; **P2-1317** [x] colonnes par équipe « LUC ; GWP » ;
+  **P2-1318** [x] refus expliqué pour ces colonnes avec des noms courts (plus de question d'équipe à tort). **P2-1319** [ ] noté (sigle à déclarer à l'import, plan écrit).
+- Tests : 4 fichiers ajoutés (6 + 3 + 2 + 2 tests), aucun test existant modifié. Sous-ensembles locaux import / équipes / box score / timeline / analytics :
+  2 136, 2 070, 1 961 puis 2 115 passés (22 ignorés) ; suite complète = CI GitHub sur `agent/p2-1315` puis `agent/p2-1318` (pile complète) avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P2-1319 (sigle déclaré à l'import) ; P1-644 (k = 1,3) ;
+  banc du bandeau sous RapidOCR (Python 3.12).
