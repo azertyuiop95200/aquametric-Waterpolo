@@ -1022,8 +1022,16 @@ def _unglue_known_team_digits(text: str) -> str:
     return " ".join(out)
 
 
+# P1-1335 : chrono de possession collé au chrono de jeu par le moteur du site, devant « NOM score-score NOM »
+# (« Q25:3505GRA3-1LIL » pour « Q2 5:35 05 GRA 3-1 LIL ») : ni période, ni chrono, ni score. Les secondes n'ont que deux
+# chiffres : les deux suivants (00 à 30) sont séparés, seulement si un nom suivi d'un score à tiret vient ensuite.
+_CLOCK_GLUED_SHOT_RE = re.compile(
+    r"(?:(?<=[Qq][1-4])|(?<![\d:.,]))(\d[:.][0-5]\d)([0-2]\d|30)(?=\s?[^\W\d_]{2,}\s*\d{1,2}\s*[-–]\s*\d{1,2}(?!\d))")
+
+
 def parse_scoreboard_text(text: str) -> dict:
-    normalized = _unglue_known_team_digits(_unglue_status(" ".join((text or "").replace("\n", " ").split())))
+    normalized = " ".join((text or "").replace("\n", " ").split())
+    normalized = _unglue_known_team_digits(_unglue_status(_CLOCK_GLUED_SHOT_RE.sub(r"\1 \2", normalized)))
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(
         _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", _unglue_known_zero(_unglue_period(normalized))))))
     if _PAREN_PAIR_RE.search(canonical):
@@ -1238,12 +1246,43 @@ def _clean_score_read(text: str) -> bool:
     return len(tokens) == 2 and all(clean for _n, clean in tokens)
 
 
+# P1-1335 : banc du bandeau sous le moteur du site (RapidOCR). En 360p, une zone d'une seule ligne de ~21 px de haut
+# (lettres de ~13 px) : le détecteur ne voit qu'une partie du texte (« P25:35 » pour « GRANVILLE 3 - 1 LILLE P2 5:35 ») ou
+# rien → 0 score lu sur toute la vidéo, alors que Tesseract lisait 8/8. Une zone plus basse que 32 px est agrandie
+# (jusqu'à ~64 px de haut, 960 px de large au plus) et relue ; les zones plus hautes sont lues telles quelles.
+_SMALL_BAND_H = 32
+_SMALL_BAND_TARGET_H = 64
+
+
+def _small_band_upscaled(img: np.ndarray) -> np.ndarray:
+    if img is None or img.size == 0:
+        return img
+    height, width = img.shape[:2]
+    if height >= _SMALL_BAND_H or height < 8:
+        return img
+    scale = min(_SMALL_BAND_TARGET_H / height, 960.0 / max(1, width), 4.0)
+    if scale < 1.25:
+        return img
+    return cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+
+def _band_rank(text: str, confidence: float) -> tuple[bool, float]:
+    return parse_scoreboard_text(text)["home_score"] is not None, _ocr_utility(text, confidence) if text else 0.0
+
+
 def _onnx_with_rescale(img: np.ndarray) -> tuple[str, float]:
     """P1-837 : en 720p, le moteur ne détecte pas un « 0 » isolé entre deux textes (« ROUEN 0 Q1 7:59 NICE ») : le 0–0 et le
     1–0 du début n'étaient jamais lus, donc ni le premier but. Les DEUX équipes du match, un chrono ou une période, mais moins
     de deux nombres : l'image est relue à une autre échelle ; retenu seulement avec la même période, le même chrono et
     exactement deux nombres, dont celui déjà lu."""
     text, confidence = _onnx_image(img)
+    bigger = _small_band_upscaled(img)
+    if bigger is not img:
+        # Agrandie, une zone mal vue est souvent lue en entier, mais une zone déjà bien lue peut perdre un libellé
+        # (« 2Q6:08 » relu « 206:08 ») : la lecture avec un score l'emporte, puis la plus utile (chrono, période…).
+        again, conf = _onnx_image(bigger)
+        if _band_rank(again, conf) > _band_rank(text, confidence):
+            text, confidence, img = again, conf, bigger
     teams = _KNOWN_TEAMS.get()
     if not text or teams is None or min(img.shape[:2]) < 24:
         return text, confidence
@@ -1252,10 +1291,14 @@ def _onnx_with_rescale(img: np.ndarray) -> tuple[str, float]:
             first["clock_seconds"] is None and first["period"] is None):
         return text, confidence
     words = re.findall(r"[A-Z]{2,}", _ascii_fold(text))
-    if not all(any(word in side or (len(word) >= 3 and any(a.startswith(word) for a in side)) for word in words)
+    # P1-1335 : bandeau à logos sans nom (« [logo] 3 / [logo] 1 / Q2 5:36 », 360p) : aucun mot à contrôler ; les petits
+    # chiffres isolés ne sont vus par le détecteur qu'agrandis ×2. Mêmes conditions de retenue ci-dessous.
+    if words and not all(any(word in side or (len(word) >= 3 and any(a.startswith(word) for a in side)) for word in words)
                for side in teams):
         return text, confidence
-    for scale in (0.7, 1.5):
+    for scale in (0.7, 1.5, 2.0):
+        if scale > 1 and max(img.shape[:2]) * scale > 960:
+            continue  # réduite ensuite à 960 px : rien de plus à voir
         again, conf = _onnx_image(cv2.resize(img, None, fx=scale, fy=scale,
                                              interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC))
         second = parse_scoreboard_text(again)
