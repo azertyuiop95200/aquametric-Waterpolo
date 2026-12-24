@@ -309,8 +309,10 @@ _MISREAD_Q1_RE = re.compile(
 )
 # P2-1280 : même confusion pour Q2 à Q4 (Q lu « 0 » / « O » : « GRA 3 - 1 LIL 02 2:09 », sonde H.264 police à chasse
 # fixe) : période laissée inconnue et le « 2 » comptait comme un nombre. Seuls les préfixes 0 / O / Q0 / QO (pas A / @).
+# P2-1310 : « Q » lu « Y » (« 3-1 Y2 5:09 », sonde bandeau à écusson P2-1305, police à chasse fixe) : même lecture,
+# seulement juste devant le chrono et sans vrai libellé de période ailleurs (comme 0 / O).
 _MISREAD_QN_RE = re.compile(
-    r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:Q[O0]?|[O0])([2-4])(?=\s+[^\w\s]?\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
+    r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:Q[O0]?|[O0Y])([2-4])(?=\s+[^\w\s]?\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
 )
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
 # jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
