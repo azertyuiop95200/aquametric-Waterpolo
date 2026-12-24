@@ -80,7 +80,7 @@ def label_candidate_sides(candidates: list, sides: dict | None) -> list:
     return out
 
 
-def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None) -> dict:
+def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -164,12 +164,23 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"{'cette période' if len(missing) < 2 else 'ces périodes'} n’est comptée.")
     # P2-569 : morceaux du match absents DANS une période filmée (fichiers / parties qui ne se suivent pas, coupure de
     # diffusion ou de capture), même sans changement de score.
-    gaps = sorted(unfilmed_gaps(observations) + period_end_gaps(observations), key=lambda g: g["second_before"])
+    gaps = sorted(unfilmed_gaps(observations) + period_end_gaps(observations, period_s=period_s), key=lambda g: g["second_before"])
     for g in gaps:
         if g.get("kind") == "period_end":  # P2-1260
             g["label"] = (f"fin de Q{g['period']} : dernier chrono lu {_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, "
                           f"puis Q{g['period'] + 1} dès {_sec_fr(g['second_after'])} de la vidéo, au moins "
                           f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+            continue
+        if g.get("kind") == "period_start":  # P2-1261
+            g["label"] = (f"début de Q{g['period'] + 1} : premier chrono lu {_mmss(g['clock_after'])} à "
+                          f"{_sec_fr(g['second_after'])} de la vidéo (période réglée à {_mmss(g['period_length_s'])}), au moins "
+                          f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+            continue
+        if g.get("kind") == "period_junction":  # P2-1261 : un seul morceau, vidéo écoulée comptée une fois
+            g["label"] = (f"fin de Q{g['period']} et début de Q{g['period'] + 1} : dernier chrono lu "
+                          f"{_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, puis Q{g['period'] + 1} lu "
+                          f"{_mmss(g['clock_after'])} dès {_sec_fr(g['second_after'])} de la vidéo (période réglée à "
+                          f"{_mmss(g['period_length_s'])}), au moins {int(round(float(g['missing_play_s'])))} s de jeu absentes")
             continue
         g["label"] = (f"Q{g['period']} : chrono {_mmss(g['clock_before'])} → {_mmss(g['clock_after'])} entre "
                       f"{_sec_fr(g['second_before'])} et {_sec_fr(g['second_after'])} de la vidéo, environ "
@@ -178,7 +189,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
         message += (f" {len(gaps)} morceau{'x' if len(gaps) > 1 else ''} de jeu absent{'s' if len(gaps) > 1 else ''} "
                     f"de la vidéo à l’intérieur des périodes filmées "
-                    f"({'au moins' if any(g.get('kind') == 'period_end' for g in gaps) else 'environ'} {total} s de jeu au chrono) : "
+                    f"({'au moins' if any(str(g.get('kind') or '').startswith('period_') for g in gaps) else 'environ'} {total} s de jeu au chrono) : "
                     "aucune action de ces moments n’est vue.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",

@@ -39,6 +39,17 @@ INTERESTING_EVENT_TYPES = {
 }
 
 
+
+def _explicit_period_s(db, match) -> int | None:
+    """P2-1261 : durée de période RÉGLÉE pour ce match (jamais le défaut 480 s), ou None."""
+    try:
+        from sqlalchemy import select
+        from match_stats_models import MatchStatSettings
+        row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match.id))
+    except Exception:
+        return None
+    return int(row.period_s) if row is not None and row.period_s else None
+
 def _safe_json(raw, fallback):
     try:
         value = json.loads(raw or "")
@@ -567,7 +578,8 @@ def analysis_snapshot(db, match):
     from services.analysis_diagnostics import analysis_diagnostics
     from services.scoreboard_ocr import match_team_names
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
-                                                   team_names=match_team_names(match))  # P2-577
+                                                   team_names=match_team_names(match),  # P2-577
+                                                   period_s=_explicit_period_s(db, match))  # P2-1261
     from services.analysis_diagnostics import label_candidate_sides
     sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
     if sides and snapshot["automatic"].get("candidates"):

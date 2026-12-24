@@ -800,32 +800,48 @@ def unfilmed_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
     return gaps
 
 
-def period_end_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
+def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int | None = None) -> list[dict]:
     """P2-1260 : FIN de période absente de la vidéo. Dernière lecture en jeu de Qp avec encore ``clock_before`` au chrono,
     puis première lecture de Qp+1 seulement ``video_elapsed_s`` plus tard : le reste de Qp dure au moins ``clock_before``
     de jeu (le chrono décompte et ne s'arrête que plus souvent), donc au moins ``clock_before - video_elapsed_s`` de jeu
     manquent (fichiers Q1 puis Q2 dont le premier s'arrête avant la fin de la période…). Avant, seul un trou À
     L'INTÉRIEUR d'une période était signalé. Exigé contre une erreur d'OCR : la lecture de Qp est corroborée par une
     lecture précédente de Qp au chrono cohérent ET qui DÉCOMPTE (un chrono qui monte n'indique pas le temps restant), et
-    celle de Qp+1 par la lecture suivante, aussi en Qp+1. Rien n'est compté : morceau signalé « à vérifier »."""
+    celle de Qp+1 par la lecture suivante, aussi en Qp+1. Rien n'est compté : morceau signalé « à vérifier ».
+
+    P2-1261 : DÉBUT de période absent. Seulement avec une durée de période RÉGLÉE (``period_s`` ; jamais le défaut
+    480 s : un match à 4 × 7 min ferait signaler 60 s à tort) et pour Q2 à Q4 (la prolongation a sa propre durée) :
+    première lecture de Qp+1 à ``clock_after`` (corroborée par la suivante, qui décompte) → ``period_s - clock_after``
+    de jeu déjà joués avant. Si la fin de Qp manque aussi à la même jonction : UN seul morceau
+    (``clock_before + period_s - clock_after - video_elapsed_s``), sinon la vidéo écoulée serait comptée deux fois."""
     stable = [r for r in _stable_score([dict(o) for o in observations or []]) if not _status_blocked(r)]
     rate = max(1.0, float(rate or 1.0))
+    length = int(period_s) if period_s else None
     gaps: list[dict] = []
-    for i in range(1, len(stable) - 1):
-        before, prev, row, after = stable[i - 1], stable[i], stable[i + 1], stable[i + 2] if i + 2 < len(stable) else None
+    for i in range(len(stable) - 1):
+        prev, row = stable[i], stable[i + 1]
+        before = stable[i - 1] if i > 0 else None
+        after = stable[i + 2] if i + 2 < len(stable) else None
         if prev.get("period") is None or row.get("period") is None or after is None or after.get("period") is None:
             continue
         p = int(prev["period"])
         if int(row["period"]) != p + 1 or int(after["period"]) != p + 1:
             continue
-        pc, bc = _clock(prev), _clock(before)
-        if pc is None or bc is None or not _clocks_agree(before, prev, rate) or bc - pc < 2:
+        pc = _clock(prev)
+        bc = _clock(before) if before is not None else None
+        end_ok = (pc is not None and bc is not None and _clocks_agree(before, prev, rate) and bc - pc >= 2)
+        rc, ac = _clock(row), _clock(after)
+        start_ok = (length is not None and p + 1 <= 4 and rc is not None and ac is not None
+                    and _clocks_agree(row, after, rate) and rc - ac >= 2 and rc < length)
+        if not end_ok and not start_ok:
             continue
         elapsed = max(0.0, float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0)) * rate
-        missing = pc - elapsed
+        missing = (pc if end_ok else 0) + ((length - rc) if start_ok else 0) - elapsed
         if missing <= UNFILMED_GAP_TOLERANCE_S:
             continue
-        gaps.append({"kind": "period_end", "period": p, "clock_before": pc, "clock_after": None,
+        kind = "period_junction" if end_ok and start_ok else ("period_end" if end_ok else "period_start")
+        gaps.append({"kind": kind, "period": p, "clock_before": pc if end_ok else None,
+                     "clock_after": rc if start_ok else None, "period_length_s": length if start_ok else None,
                      "video_elapsed_s": round(elapsed, 2), "missing_play_s": round(missing, 1),
                      "second_before": float(prev.get("second", 0) or 0), "second_after": float(row.get("second", 0) or 0)})
     return gaps
