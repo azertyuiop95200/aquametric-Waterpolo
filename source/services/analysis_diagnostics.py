@@ -217,6 +217,11 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     }
 
 
+def _periods_fr(periods) -> str:
+    names = [f"Q{p}" for p in periods]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " et " + names[-1]
+
+
 def goals_reconciliation(observations: list, candidates: list, latest: dict | None, sides: dict | None = None) -> dict | None:
     """P1-866 : chaque but du dernier score relu a-t-il une fenêtre à revoir ? Un match part de 0–0 : le n-ième but d'un côté
     du bandeau est « repéré » si un candidat fait passer ce côté de moins de n à n ou plus. Les autres (tableau masqué
@@ -263,7 +268,10 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
             a, b = r["periods"]
             when += (f" (lu en Q{a} puis en Q{b} : changement de période entre ces deux lectures, "
                      f"{'ces buts ont' if r['count'] > 1 else 'ce but a'} pu être marqué{'s' if r['count'] > 1 else ''} "
-                     f"pendant un passage absent de la vidéo, fin de Q{a} ou début de Q{b})")
+                     f"pendant un passage absent de la vidéo, fin de Q{a}"
+                     # P2-1266 : période sautée (Q1 puis Q3) : la période entière manque, pas seulement fin / début.
+                     + (f", {_periods_fr(range(a + 1, b))} (absente{'s' if b - a > 2 else ''} de la vidéo)" if b - a > 1 else "")
+                     + f" ou début de Q{b})")
         r["label"] = f"{who} : {which}, {when}"
     return {"total": total, "located": total - missing, "missing": missing,
             "ranges": sorted(ranges, key=lambda r: (r["end_second"], r["side"]))}
