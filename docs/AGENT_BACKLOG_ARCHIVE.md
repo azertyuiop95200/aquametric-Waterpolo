@@ -15423,3 +15423,292 @@ Suite : `docs/AGENT_BACKLOG.md`. Consulter par recherche (`grep`).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; rendu Chromium (mobile) de la liste des parties YouTube ; rapport
   portable d'un match multi-liens : n'indique pas quelles parties ont été capturées/analysées (seulement les liens) — à ajouter.
+
+### 2026-12-23 ~06:40–07:35 UTC (passage 475)
+- Audit : CI de main verte (55de9be). Aucun item marqué EN COURS ; P2-1227 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 474) : rapport portable d'un match multi-liens YouTube ; rendu mobile de la liste des parties.
+- **P2-1227** (rapport téléchargé / .zip : statut de capture de chaque partie + parties réellement couvertes par les moments automatiques).
+- Vérifié sans défaut : liste des parties `#youtubeParts` dans Chromium (iPhone 13) : aucun débordement horizontal (390 px). Rappel : la valeur
+  « téléphone » du formulaire est `input_device=phone` (`mobile` → 400 « Mode d’appareil invalide », voulu).
+- Tests : 1 fichier ajouté (1 test), aucun test existant modifié. Suite complète locale : aucun échec jusqu'à 87 % (lente, ~30 min avec le serveur
+  Chromium en parallèle). CI GitHub VERTE sur `agent/p2-1227` (~25 min), poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page résultat sur téléphone : liens « Capturer cette partie » mènent
+  au partage d'onglet (ordinateur seulement) — vérifier que la page de capture sur téléphone l'explique ; rapport portable : candidats par partie non listés.
+
+### 2026-12-23 ~07:40–08:30 UTC (passage 476)
+- Audit : CI de main verte (55de9be ; 0855283 [skip ci]). Aucun item marqué EN COURS ; P2-1228 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 475) : page de capture ouverte sur téléphone ; candidats par partie dans le rapport portable.
+- **P2-1228** (page de capture sans partage d'onglet : copier le lien pour l'ordinateur, lien vers l'import du fichier du match qui ouvre le volet
+  `#attachVideoDetails`). **P2-1229** (rapport portable : « partie YouTube N » sur chaque candidat agrégé).
+- Tests : 2 fichiers ajoutés (3 tests dont 1 Chromium), aucun test existant modifié. Suite complète locale : 6 981 passés, 24 ignorés (rapidocr
+  désélectionnés, 19 min en arrière-plan). CI GitHub VERTE sur `agent/p2-1228`, poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page résultat ouverte sur téléphone pour un match YouTube : le
+  bouton principal `#captureTabLink` reste « partage d'onglet » — envisager de mettre en avant l'import du fichier quand `input_device=phone`.
+
+### 2026-12-23 ~08:40–09:40 UTC (passage 477)
+- Audit : CI de main verte (875487e ; 7f977c8 [skip ci]). Aucun item marqué EN COURS ; P2-1230 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 476) : page résultat d'un match YouTube ouverte sur téléphone.
+- **P2-1230** (navigateur sans partage d'onglet : note `#phoneCaptureNote`, volet d'import ouvert et principal, boutons/liens de capture marqués
+  « (sur ordinateur) » ; détection côté navigateur, comme la page de capture P2-1228 — `input_device` n'est pas conservé sur le match).
+- Tests : 1 fichier ajouté (3 tests dont 2 Chromium), aucun test existant modifié. Suite complète locale : 6 985 passés, 24 ignorés (rapidocr
+  désélectionnés, 22 min en arrière-plan). CI GitHub VERTE sur `agent/p2-1230` (4de58c8), poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; tableau de bord / liste des matchs sur téléphone : un match YouTube
+  « lien enregistré » (statut `source_link_saved`) devrait dire « importer le fichier ou capturer sur ordinateur » — à vérifier.
+
+### 2026-12-23 ~09:40–10:40 UTC (passage 478)
+- Audit : CI de main verte (875487e ; 4de58c8 vert sur sa branche). Aucun item marqué EN COURS ; P2-1231 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 477) : statut d'un match « lien enregistré » dans la liste des matchs / le tableau de bord.
+- **P2-1231** (« Lien enregistré · vidéo non analysée »).
+- Vérifié sans défaut : `/matches/{id}` d'un match `source_link_saved` n'est pas redirigé vers le rapport (statut hors `analysis_flow`), donc le bouton
+  « Ouvrir le match et annoter » de `#mobileLinkSaved` fonctionne.
+- Tests : 1 fichier ajouté (1 test), aucun test existant modifié. Suite complète locale : 6 986 passés, 24 ignorés (rapidocr désélectionnés, 23 min). CI GitHub lancée sur `agent/p2-1231`.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; liens « Page du match » des pages annexes (vision, tactique…) redirigés
+  vers le rapport par `premium-product.js` quand le statut est dans `analysis_flow` (url_reference_ready, analysis_ready…) — vérifier si voulu.
+
+### 2026-12-23 ~10:40–11:40 UTC (passage 479)
+- Audit : CI de main verte (875487e ; 6a38d03 vert sur sa branche). Aucun item marqué EN COURS ; P2-1232 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 478) : liens « Page du match » des pages annexes redirigés vers le rapport (`premium-product.js`) → voulu ; en
+  vérifiant, trouvé le lien « Ajouter / gérer la vidéo » mort.
+- **P2-1232** (« Ajouter / gérer la vidéo » et « Aucune vidéo pour ce match » → formulaire d'import de la page résultat).
+- Tests : 1 fichier ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 988 passés, 24 ignorés (rapidocr désélectionnés, 24 min).
+  CI GitHub VERTE sur `agent/p2-1232`, poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page du match d'un lien non YouTube : ajouter le lien d'import ;
+  formulaire « Ajouter un événement vérifié » de la page du match : après envoi, redirection `/matches/{id}` → rapport si statut `analysis_flow`
+  (l'événement est enregistré mais la page quittée) — vérifier si un retour sur la page du match (`?workspace=1`) serait plus logique.
+
+### 2026-12-23 ~11:40–12:30 UTC (passage 480)
+- Audit : CI de main verte (2604289). Aucun item marqué EN COURS ; P2-1233 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 479) : page du match d'un lien non YouTube ; retour après « Ajouter un événement vérifié ».
+- **P2-1233** (lien d'import sur la page du match d'un lien non YouTube). **P2-1234** (ajout d'événement → chronologie de la page du match, plus le rapport).
+- Tests : 1 fichier ajouté + 1 test ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 990 passés, 24 ignorés (rapidocr désélectionnés, 17 min). CI GitHub VERTE sur `agent/p2-1233`, poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; page du match d'un match YouTube (lecteur intégré) : aucun lien
+  vers l'import du fichier ni vers la capture — à vérifier ; autres formulaires des pages annexes qui redirigent vers `/matches/{id}` (grep `href="/matches/{{match.id}}"` dans les `action=`).
+
+### 2026-12-23 ~12:40–13:45 UTC (passage 481)
+- Audit : CI de main verte (d8aae90). Aucun item marqué EN COURS ; P2-1235 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 480) : page du match d'un match YouTube (lecteur intégré) ; formulaires de la page du match qui redirigent vers `/matches/{id}`.
+- **P2-1235** (capture / import proposés sous le lecteur YouTube). **P2-1236** (création d'extrait → section des extraits, plus le rapport).
+  **P2-1237** [~] (test Tracking 3D instable, hypothèse des masques écartée, correctif annulé).
+- Tests : 1 fichier ajouté (2 tests) + 1 test ajouté, aucun test existant modifié. Suite complète locale : 6 993 passés, 24 ignorés (rapidocr désélectionnés, 35 min).
+  CI GitHub de `agent/p2-1235` : 1er essai rouge sur P2-1237 seul (sans lien avec le changement), relancée.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P2-1237 (déterminisme du Tracking 3D multi-fils) ; autres pages
+  annexes (vision, tactique, autonomie) : formulaires et retours après envoi.
+
+
+### 2026-12-23 ~13:40–14:35 UTC (passage 482)
+- Audit : CI de main verte (d8aae90 ; e71db4a [skip ci]). Aucun item marqué EN COURS ; P2-1237 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 481) : déterminisme du Tracking 3D multi-fils.
+- **P2-1237** [x] (cause réelle : masques dépendant de l'historique de chaque fil — 102 répartitions sur 300 donnaient des masques différents pour les
+  images 11 / 31 de la vidéo du test ; la conclusion « hypothèse écartée » du passage 481 était fausse). Correctif : décision des masques dans le fil
+  principal (`mask_planner` / `use_masks_of`). Effet utilisateur : un même match analysé deux fois (ou sur un serveur avec un autre nombre de cœurs)
+  donne exactement les mêmes trajectoires.
+- Vérifié sans défaut : formulaires des pages annexes (vision, suivi, intelligence) : chacun revient à sa propre page (pas de redirection JS vers le rapport,
+  `premium-product.js` ne redirige que `/matches/{id}` nu).
+- Tests : 1 fichier ajouté (3 tests), aucun test existant modifié. Suite complète locale : 6 996 passés, 24 ignorés (rapidocr désélectionnés, 19 min).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; autres états de Tracking 3D partagés entre fils à relire (OCR :
+  `read_number` en parallèle) ; parcours YouTube/fichier relu dans Chromium sur téléphone de bout en bout.
+
+### 2026-12-23 ~14:40–15:35 UTC (passage 483)
+- Audit : CI de main verte (d8aae90 ; 8a3dc1b vert sur sa branche). Aucun item marqué EN COURS ; P2-1238 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 482) : autres états du Tracking 3D partagés entre fils ; parcours fichier sur téléphone dans Chromium.
+- **P2-1238** [x] (confirmation des numéros de bonnet indépendante de la vitesse de Tesseract).
+- Vérifié sans défaut : parcours réel sur iPhone 13 émulé (Chromium, serveur uvicorn) : `/matches/new` mode téléphone → « Importer un fichier vidéo »
+  → envoi d'un .mp4 de 12 s → page résultat : aucune erreur console, aucun débordement horizontal, analyse terminée présentée honnêtement
+  (« Analyse sans mesures sportives », « non mesurées, pas zéro », moteur d'actions non connecté signalé).
+- Archivage : items terminés jusqu'à P2-1213 / P1-975 et journaux 453–474 déplacés dans `docs/AGENT_BACKLOG_ARCHIVE.md` (167 Ko → 70 Ko).
+- Tests : 1 fichier ajouté (1 test), aucun test existant modifié ; sous-ensemble `test_tracking3d_*` : 200 passés. CI GitHub VERTE sur `agent/p2-1238`,
+  poussée sur main par avance rapide.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; parcours téléphone d'un FICHIER DE STATS (CSV / Excel) et de
+  PLUSIEURS vidéos importées ensemble, relus dans Chromium (iPhone émulé) ; P1-644 (bonnets clairs sous compression JPEG).
+
+### 2026-12-23 ~15:40–16:30 UTC (passage 484)
+- Audit : CI de main verte (d8aae90 ; 9e91ee0 vert sur sa branche). Aucun item marqué EN COURS ; P2-1239 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 483) : parcours téléphone d'un fichier de stats Excel et de plusieurs vidéos importées ensemble, dans Chromium.
+- **P2-1239** [x] (saisie de « Nouvelle analyse » rétablie après un refus du serveur). **P2-1240** [x] (lecture du score isolée nommée
+  « non retenue, à vérifier » au lieu d'être seulement comptée).
+- Tests : 2 fichiers ajoutés (6 tests), aucun test existant modifié. Suite complète locale : 7 000 passés, 24 ignorés (rapidocr désélectionnés,
+  24 min) avant P2-1239 ; relancée avec P2-1240 : 7 003 passés, 24 ignorés (24 min). CI GitHub VERTE sur `agent/p2-1239` (poussée sur main), CI VERTE sur `agent/p2-1240` (poussée sur main).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; autres
+  formulaires à refus serveur (import de stats d'un match existant, ajout de parties) : saisie perdue ? ; P1-644.
+
+### 2026-12-23 ~16:40–17:45 UTC (passage 485)
+- Audit : CI de main verte (7be0e0b ; e780cde en cours au départ, puis 4ae5355 vert). Aucun item marqué EN COURS ; P2-1241 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du passage 484) : autres formulaires refusés par le serveur (import de stats d'un match existant, ajout de parties vidéo).
+- **P2-1241** [x] (import de stats d'un match existant : volet rouvert, réglages rétablis, `static/form-draft.js` générique). **P2-1243** [x]
+  (formulaires vidéo de la page résultat ; envoi par morceaux de `resumable-upload.js` pris en compte).
+- Vérifié sans défaut : « Nouvelle analyse Tracking 3D » (`tracking3d.js`) envoie en XHR et affiche le refus dans la page sans la quitter (saisie
+  gardée ; `wants_html_page` renvoie bien du JSON à un XHR, `sec-fetch-mode: cors`) : rien à corriger.
+- Tests : 1 fichier ajouté (5 tests dont 4 Chromium), aucun test existant modifié. Suite complète locale : 7 008 passés, 24 ignorés (rapidocr
+  désélectionnés, 28 min). CI GitHub VERTE sur `agent/p2-1241` (poussée sur main, CI de main verte), CI VERTE sur `agent/p2-1242` (= P2-1243, numéro pris entre-temps par le passage 486), poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; autres formulaires POST natifs à refus possible (codage :
+  ajout/retrait de liens YouTube, réglages du match) à passer au même `data-form-draft` si la saisie y est perdue ; P1-644.
+
+### 2026-12-23 ~17:40–18:45 UTC (passage 486)
+- Audit : CI de main verte (4ae5355). Passage 485 encore en cours au départ (journal non écrit) : sonde d'un autre parcours (lien YouTube sur
+  téléphone), marquée P2-1242 EN COURS et poussée avant le code (le 485 a renuméroté son item vidéo en P2-1243).
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle : parcours lien YouTube de bout en bout dans Chromium (iPhone 13 : lien + 2e partie → page résultat → « Coder le match » → rapport ;
+  ordinateur : lien → page de capture par partage d'onglet), YouTube bloqué (réseau coupé).
+- **P1-1242** [x] (« Voir le rapport » enregistre d'abord les dernières actions codées ; envois mis à la file, plus de 409).
+  **P1-1244** [x] (codage sans chrono : actions toutes au même instant / buts des deux équipes au même instant signalés dans la cohérence).
+- Vérifié sans défaut : page résultat d'un lien YouTube en 2 parties sur téléphone et page de capture sur ordinateur (lecteur indisponible
+  annoncé, « Ouvrir le replay YouTube » proposé, analyse IA à 0 % tant qu'aucune image n'est décodée) ; aucun débordement, aucune erreur JS.
+- Lacunes vues, non traitées (P3) : sur la page de codage à 390 px, les libellés longs des listes de l'import (« Fichiers sans colonne équipe :
+  équipe non pr… ») sont coupés ; la page de codage garde un thème clair différent du reste du site.
+- Tests : 2 fichiers ajoutés (5 tests), aucun test existant modifié. Suite complète locale : 7 009 passés (P1-1242) puis 7 013 passés (P1-1244),
+  24 ignorés (rapidocr désélectionnés, 22 min). CI GitHub VERTE sur `agent/p1-1242` et `agent/p1-1244`, poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; codage sur téléphone sans vidéo : aide à la saisie du chrono
+  par action ; autres liens de sortie de pages avec enregistrement différé (grep `setTimeout(push` / `beforeunload`) ; P1-644.
+
+### 2026-12-23 ~18:40–19:40 UTC (passage 487)
+- Audit : CI de main verte (2e5097a ; f5d6442 en cours au départ). Aucun item marqué EN COURS ; P2-1245 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines. grep `setTimeout(push` / `beforeunload` : seule la
+  page de codage enregistre en différé (déjà traitée au P1-1242).
+- Angle (priorités du passage 486) : codage sur téléphone / bord de bassin sans vidéo.
+- **P2-1245** [x] (chrono en direct + avis « même chrono que l'action précédente »). **P2-1247** [x] (Espace = chrono sans vidéo lisible).
+  **P3-1246** [x] (listes de l'import lisibles à 390 px ; 1er essai rouge en local ET en CI : la mention « Min » + « Sec » exigée par
+  `test_min_sec_columns_p2_97_bis` avait disparu → remise dans le libellé de « Nouvelle analyse » et en info-bulle, test inchangé).
+- Tests : 2 fichiers ajoutés (5 tests dont 3 Chromium), aucun test existant modifié. Suite complète locale : 7 015 passés, 1 échec (corrigé
+  ci-dessus, fichiers ciblés relancés : verts), 24 ignorés (rapidocr désélectionnés, 26 min). CI GitHub VERTE sur `agent/p2-1245` (poussée sur main) ;
+  `agent/p2-1247` ROUGE (même échec), `agent/p2-1247b` (correctif) VERTE, poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; codage en direct : rapport du chrono saisi (actions
+  avec même chrono dans le journal surlignées ?) ; thème de la page de codage (clair seulement en thème clair, cohérent avec le site ?) ; P1-644.
+
+### 2026-12-23 ~19:40–20:40 UTC (passage 488)
+- Audit : CI de main verte (498a3c5). P2-1245 encore « EN COURS » du passage 487 (55 min, journal non écrit) : non touché ; le 487 a fini
+  pendant ce passage (P2-1245, P2-1247, P3-1246). Item pris et poussé « EN COURS » avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 485) : formulaires POST natifs restants à refus possible, saisie perdue au retour. **P2-1248** [x] (liens YouTube des parties).
+- Vérifié, rien à faire : seule autre page avec enregistrement différé = `video-session-builder.js` (enregistrement manuel, alerte `beforeunload`
+  seulement si modifié) ; formulaires du suivi (`match_tracking.html`) déjà préremplis par le serveur (rien de tapé à perdre, sauf champs numériques).
+- Tests : 1 fichier ajouté (2 tests), aucun test existant modifié. Suite complète locale : 6 973 passés, 63 ignorés (rapidocr exclus, 26 min) ;
+  après rebase sur le 487 : 71 tests ciblés (codage, import, brouillons) verts. CI GitHub VERTE sur `agent/p2-1246`, puis sur `agent/p2-1248` (rebasé).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; numéros d'items : relire le plus grand numéro sur origin/main
+  juste avant de marquer (collision 1246 ce passage) ; P1-644 ; sonde Chromium d'un parcours multi-fichiers vidéo sur téléphone (ajout de parties).
+
+### 2026-12-23 ~20:40–21:30 UTC (passage 489)
+- Audit : CI de main verte (498a3c5 ; 1f3ad39 en cours au départ). Aucun item marqué EN COURS ; P2-1249 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités des 487/488) : journal de codage sans vidéo, puis sonde Chromium iPhone 13 du parcours multi-fichiers vidéo (import de 2
+  parties, ajout d'une partie au milieu) et du rapport statistique d'un CSV importé.
+- **P2-1249** [x] (chronos identiques sans vidéo surlignés dans le journal). **P2-1250** [x] (ajout de parties : assemblage en cours / échec annoncés).
+  1er essai du P2-1249 rouge en local : `test_coding_clock_edit_p2_484` exige le littéral `class="evClock"` → marque passée en attribut
+  `data-same-clock` (test inchangé).
+- Piège de l'agent : `pkill -f "<motif>"` / `pgrep -f` dans une commande dont le texte contient le motif tue le shell lui-même (exit 143) :
+  tuer uvicorn par `ps aux | grep "[u]vicorn"`. Les `sleep` > 2 min exigent un `timeout` explicite de l'outil Bash.
+- Tests : 2 fichiers ajoutés (5 tests dont 2 Chromium), aucun test existant modifié. Suite complète locale : 7 023 passés, 24 ignorés
+  (rapidocr désélectionnés, 22 min). CI GitHub VERTE sur `agent/p2-1249` puis sur `agent/p2-1250`, poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; remplacement de la vidéo (`/video/replace`) : même
+  annonce d'état pendant le traitement ? (non vérifié) ; thème de la page de codage.
+
+### 2026-12-23 ~21:40–22:30 UTC (passage 490)
+- Audit : CI de main verte (7c71fff / 1f3ad39). Aucun item marqué EN COURS ; P2-1251 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 489) : remplacement de la vidéo (`/video/replace`). L'état pendant le traitement était déjà annoncé (« analyse de la vidéo
+  importée en cours », assemblage des parties via `parts_pending`) ; le défaut réel : remplaçant illisible accepté. **P2-1251** [x], **P3-1252** [x].
+- Tests : 2 fichiers ajoutés (3 tests), aucun test existant modifié. Suite complète locale : 7 027 passés, 24 ignorés
+  (rapidocr désélectionnés, 23 min). CI GitHub VERTE sur
+  `agent/p2-1251` puis sur `agent/p3-1252`, poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; contrôle de lisibilité à l'ajout de parties
+  (`/video/append`) en adaptant les faux fichiers des tests (vraie vidéo ffmpeg) ; CI ~12 min ce passage (pas 2–3 min).
+
+### 2026-12-23 ~22:40–23:20 UTC (passage 491)
+- Audit : CI de main verte sur 2c07831 (en cours au départ). Aucun item marqué EN COURS ; P2-1253 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 490) : contrôle de lisibilité à l'ajout de parties. **P2-1253** [x].
+- Piège : de vraies vidéos mp4v passent par `_convert_parts` (réencodage H.264) puis sont réécrites par l'analyse : comparer les octets du fichier
+  final ne marche plus → relever le contenu dans le faux `concat_parts` / neutraliser `services.video_convert.needs_conversion`.
+- Tests : 1 fichier + 1 utilitaire ajoutés, 3 fichiers adaptés (faux octets → vraies vidéos, assertions équivalentes). Suite complète locale :
+  7 030 passés, 24 ignorés (rapidocr désélectionnés, 24 min). CI GitHub VERTE sur `agent/p2-1253` (~13 min), poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; `/video/attach` : refus immédiat d'un fichier
+  illisible (adapter les tests à faux octets avec `tests/tiny_video.py`) ; thème de la page de codage.
+
+### 2026-12-23 ~23:40 – 2026-12-24 ~00:35 UTC (passage 492)
+- Audit : CI de main verte (2c07831 / 3cfc6fa). Aucun item marqué EN COURS ; P2-1254 marqué et poussé avant le code (P2-1255, lacune
+  découverte pendant le passage, préparé dans un worktree pendant la CI du 1254, sans marque séparée : aucun autre passage actif).
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 491) : refus immédiat des vidéos illisibles sur TOUTES les entrées d'import. **P2-1254** [x] (`/video/attach`),
+  **P2-1255** [x] (`POST /matches`, donc aussi `/stats/import/new` qui y délègue). Nouvel utilitaire `services/video_readable.py::refused_at_import`
+  (OpenCV lit une image, OU fichier à convertir avec piste vidéo vue par ffprobe → accepté), désormais commun à append / replace / attach / création.
+  Les 4 entrées d'import vidéo refusent maintenant un faux .mp4 avant tout match / job / assemblage.
+- Piège : la vraie petite vidéo mp4v est convertie en H.264 par l'analyse réelle (comparer au fichier enregistré, pas à `tiny_mp4`) et sa durée
+  (0,6 s) fait retirer les instants codés au-delà (P1-225) : neutraliser `match_stats_routes._video_duration` quand le test simule une vidéo longue.
+  `monkeypatch.context()` pour ne neutraliser `refused_at_import` que pendant la création (sinon le test P2-1251 importé de P1-359 perdait son objet).
+- Tests : 2 fichiers ajoutés (7 tests), 15 fichiers adaptés (faux octets → `tiny_mp4`, ou contrôle neutralisé pour les tests d'échec en aval),
+  aucune assertion affaiblie. Suite complète locale (version P2-1254 avant `refused_at_import`) : 7 033 passés, 24 ignorés (rapidocr désélectionnés,
+  23 min). CI GitHub VERTE sur `agent/p2-1254` puis sur `agent/p2-1255` (~17 min chacune), poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; vérifier dans Chromium la page d'erreur de
+  la création refusée (retour au formulaire + saisie rétablie, P2-1239) ; vidéo lisible au début mais tronquée plus loin (contrôle des 12 premières
+  images seulement) : durée ffprobe vs. images réellement lues ?
+
+### 2026-12-24 ~00:40–01:30 UTC (passage 493)
+- Audit : CI de main verte (84df110). Aucun item marqué EN COURS ; P2-1256 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 492) : vidéo tronquée (contrôle limité aux 12 premières images) → **P2-1256** [x] ; vérification Chromium de la page
+  d'erreur de la création refusée → lacune trouvée **P2-1257** [x] (source « fichier » perdue au retour) ; sondes de bout en bout (serveur réel,
+  vidéos ffmpeg avec bandeau, fichier unique puis Q2 + Q1) → **P2-1258** [x], **P2-1259** [x], **P2-1260** [x] ; **P2-1261** [ ] noté.
+- Piège : `refused_at_import` est neutralisé par plusieurs tests (monkeypatch) : le garder comme point d'entrée unique ; le motif affiché vient
+  de `refusal_reason`, appelé seulement pour les fichiers refusés, AVANT `_undo_stored` (les copies sont effacées ensuite).
+- Tests : 5 fichiers ajoutés (16 tests), aucun test existant modifié. Suite complète locale : 7 044 passés, 24 ignorés (P2-1256 ; rapidocr
+  désélectionnés, 17 min) puis HEAD complet (P2-1260) : 7 053 passés, 24 ignorés (16 min). CI GitHub VERTE sur `agent/p2-1256`, `agent/p2-1257`, `agent/p2-1258`,
+  `agent/p2-1259`, `agent/p2-1260` (~17 min chacune, lancées en parallèle), chaque commit poussé sur main après sa CI.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P2-1261 ; P1-644 (k = 1,3) ; sonde de bout en bout avec un
+  bandeau au chrono « m:ss » lisible (les vidéos synthétiques de ce passage avaient un chrono sans « : », non lu comme chrono).
+
+### 2026-12-24 ~01:45–02:45 UTC (passage 494)
+- Audit : CI de main en cours sur 83c4826 au départ (passage 493 verte sur ses branches). Aucun item marqué EN COURS ; P2-1261 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Item : **P2-1261** [x] (début de période absent de la vidéo, durée réglée uniquement ; fin + début = un seul morceau).
+- Tests : 1 fichier ajouté (5 tests), aucun test existant modifié. Suite complète locale : 7 058 passés, 24 ignorés (rapidocr désélectionnés, 20 min).
+  CI GitHub VERTE sur `agent/p2-1261`, poussée sur main.
+- Lacune notée : `period_s` enregistré par défaut (8 min) par la page de codage n'est pas distinguable d'un choix explicite (voir P2-1261) ;
+  piste : enregistrer un drapeau « réglé par l'utilisateur » (`MatchStatSettings`) ou ne pas sauver le sélecteur tant qu'il n'a pas été touché.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; durée de période « réglée » vs défaut de la page de codage ;
+  P1-644 (k = 1,3) ; sonde de bout en bout avec un bandeau au chrono « m:ss » lisible.
+
+### 2026-12-24 ~02:40–03:40 UTC (passage 495)
+- Audit : CI de main verte (83c4826). Aucun item marqué EN COURS ; P2-1262 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Items : **P2-1262** [x] (8 min par défaut de la page de codage confirmée par le bandeau) ; sonde de bout en bout (serveur TestClient, vidéos
+  OpenCV au bandeau « GRA 3 - 2 LIL Q1 6:30 » au chrono m:ss — lu correctement par Tesseract) → **P2-1263** [x] (durée de période ignorée sans fichier
+  de stats), **P2-1264** [x] (« à l'intérieur des périodes » faux), **P2-1265** [x] (score collé au nom « GRAS — 4 LIL »), **P2-1266** [x] (Q2 sautée
+  non nommée). Vérifié juste dans la même sonde : fichier unique Q1 0:20 → 0:00, pause, Q2 8:00 avec un but : aucun morceau absent, but candidat
+  dans la bonne fenêtre ; Q1 + Q3 : « Période Q2 absente de la vidéo ».
+- Astuce : la sonde OpenCV (`cv2.putText`, FONT_HERSHEY_SIMPLEX 1.2, bandeau 600 × 60 px en haut d'une image 1280 × 720) + `POST /matches` avec
+  `video_file` multiples via TestClient donne un rapport réel en ~3–4 min sans rapidocr ; les tâches de fond s'exécutent dans l'appel.
+- Tests : 5 fichiers ajoutés (15 tests), aucun test existant modifié. Suite complète locale (P2-1262) : 7 062 passés, 24 ignorés (rapidocr
+  désélectionnés, 25 min). Suite complète locale (HEAD avec P2-1265) : 7 070 passés, 24 ignorés (25 min). CI GitHub VERTE sur `agent/p2-1262`, `agent/p2-1264` (contient 1263), `agent/p2-1266` (contient 1265), `agent/p2-1263b` ; chacun poussé sur main après sa CI.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; sonde avec bandeaux plus réalistes (police à chasse fixe, fond
+  semi-transparent sur l'eau, compression H.264 forte) pour l'OCR collé ; P1-644 (k = 1,3).
