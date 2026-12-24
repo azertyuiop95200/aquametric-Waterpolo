@@ -1166,10 +1166,39 @@ _CLOCK_GLUED_SHOT_RE = re.compile(
 _DIGIT_INSIDE_WORD_RE = re.compile(r"(?<=[A-Z])\d(?=[A-Z])")
 
 
+# P1-1378 : chiffres du score lus comme des lettres ENTRE les deux noms connus (« GRA Z- I LIL Q2 6:00 » pour
+# « GRA 2 - 1 LIL », Tesseract, bandeau 13 px CRF 44) : aucun score. Rendus en chiffres seulement si, entre les deux
+# noms, il n'y a QUE deux caractères isolés séparés par un tiret / deux-points (au moins un des deux est une lettre).
+_LETTER_DIGITS = {"Z": "2", "I": "1", "l": "1", "|": "1", "O": "0", "o": "0", "S": "5", "B": "8"}
+_LETTER_PAIR_RE = re.compile(r"^\s*([0-9ZIlOoSB|])\s*([-–—:])\s*([0-9ZIlOoSB|])\s*$")
+
+
+def _letter_pair_between_known_names(text: str) -> str:
+    teams = _pair_teams()
+    if teams is None or not text:
+        return text
+    words = list(re.finditer(r"\S+", text))
+    for i, first in enumerate(words):
+        for side, other in ((teams[0], teams[1]), (teams[1], teams[0])):
+            if not _matches_team(first.group(0), side):
+                continue
+            for j in range(i + 1, min(i + 5, len(words))):
+                if _matches_team(words[j].group(0), other):
+                    between = text[first.end():words[j].start()]
+                    m = _LETTER_PAIR_RE.match(between)
+                    if m and not (m.group(1).isdigit() and m.group(3).isdigit()):
+                        a = _LETTER_DIGITS.get(m.group(1), m.group(1))
+                        b = _LETTER_DIGITS.get(m.group(3), m.group(3))
+                        return f"{text[:first.end()]} {a} - {b} {text[words[j].start():]}"
+                    break
+    return text
+
+
 def _repair_digit_in_known_name(text: str) -> str:
     teams = _pair_teams()
     if teams is None or not text:
         return text
+    text = _letter_pair_between_known_names(text)
     aliases = sorted({a for a in teams[0] | teams[1] if len(a) >= 3 and a.isalpha() and a.isascii()},
                      key=len, reverse=True)
     if not aliases:
