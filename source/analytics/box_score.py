@@ -681,13 +681,15 @@ def _title_words_team(cell, aliases):
     """P0-918 : « Statistiques de Granville », « Équipe : Cherbourg (bleus) », « GRANVILLE - bonnets blancs ». Avant, un titre non reconnu
     entre deux blocs laissait les joueuses du 2e bloc à la PREMIÈRE équipe, sans un mot. Le reste du titre ne doit nommer aucune autre
     équipe."""
-    from analytics.app_bridge import _norm_name, short_team_name
+    from analytics.app_bridge import _norm_name, acronym_sides, short_team_name
     key = _TITLE_FILLERS.sub('', _norm_name(cell))
     key = re.sub(r'\s*\([^()]*\)\s*$|\s*[-–:, ]\s*(?:bonnets? )?(?:blancs?|bleus?|fonces?|noirs?|domicile|exterieur|recevant|visiteur|visiteuses?)\s*$', '',
                  key).strip(' :-–')
     if len(key) < 2:
         return None
     team = (aliases or {}).get(key) or _label_team(key, aliases) or short_team_name(key, aliases or {})
+    if team not in ('A', 'B') and ' ' not in key:  # P2-1316 : « LUC », « Statistiques GWP (bleus) » (nom complet saisi)
+        team = acronym_sides(cell, aliases).get(key.replace('.', ''))
     return team if team in ('A', 'B') else None
 
 

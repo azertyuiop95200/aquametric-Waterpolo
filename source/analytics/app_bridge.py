@@ -696,6 +696,15 @@ def upper_words(raw):
     return frozenset(out)
 
 
+def acronym_sides(raw, aliases):
+    """P2-1316 : {mot normalisé: 'A'/'B'} des sigles de club écrits en MAJUSCULES dans ``raw`` (« Buts LUC », « Statistiques GWP »)
+    et lus par ``team_acronym`` (nom complet saisi pour le match) ; {} sinon."""
+    if not aliases:
+        return {}
+    found = {w: team_acronym(w.upper(), aliases) for w in upper_words(raw)}
+    return {w: s for w, s in found.items() if s in ('A', 'B')}
+
+
 def _upper_in(word, raw):
     """P2-1315 : ``word`` (normalisé) écrit en majuscules, comme mot entier, dans ``raw``."""
     return word in upper_words(raw)

@@ -19,9 +19,11 @@ def _club_words():
 
 def _stat(words, aliases=None):
     """Statistique (clé de ``box_score.STATS``) qu'un titre ou un nom désigne EN ENTIER, sinon ''."""
-    from analytics.app_bridge import _norm_name
+    from analytics.app_bridge import _norm_name, acronym_sides
     from analytics.box_score import GOALS_SHOTS, STATS, _column, _norm
     text = _norm_name(words)
+    for word in acronym_sides(words, aliases):  # P2-1316 : « Buts LUC.csv » (sigle du nom complet saisi)
+        text = re.sub(rf'(?<!\w){re.escape(word)}(?!\w)', ' ', text)
     club = '|'.join(sorted((re.escape(w) for w in _club_words()), key=len, reverse=True))
     for team in sorted((a for a in (aliases or {}) if len(a) > 2), key=len, reverse=True):
         # P2-1295 : « Buts Granville WP.csv », « buts_LILLE_UC » : les mots de club collés au nom de l'équipe partent avec lui (avant :
@@ -266,6 +268,8 @@ def convert(label, text, aliases=None):
             if re.search(pattern, text):
                 found.add(aliases[a])
                 text = re.sub(pattern, ' ', text)
+        from analytics.app_bridge import acronym_sides
+        found.update(acronym_sides(words, aliases).values())  # P2-1316 : « Buts LUC », sigle du nom complet saisi
         return found
 
     def titled(row):
