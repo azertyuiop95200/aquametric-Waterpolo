@@ -1367,6 +1367,7 @@ def _ocr_image_plain(img: np.ndarray) -> tuple[str, float]:
 # comme un caractère (« ‘12 - 1002 6:00 » pour « [écusson] 2 - 1 [rond] Q2 6:00 », « m2 mi Q2 6:00 » pour un bandeau
 # empilé) : aucun score, ou un score faux (12–1). Relecture une seule fois avec les taches de couleur saturée effacées.
 _LOGO_SAT, _LOGO_VAL = 110, 70
+_LOGO_SOLIDITY = 0.35
 
 
 def _logo_masked(img: np.ndarray) -> np.ndarray | None:
@@ -1385,6 +1386,7 @@ def _logo_masked(img: np.ndarray) -> np.ndarray | None:
     gap = max(3, int(h * 0.25)) | 1
     hue = hsv[..., 0].astype(np.int16)
     fill = np.zeros((h, w), np.uint8)
+    specks = np.zeros((h, w), np.uint8)
     # Bandes de teinte de 30° se chevauchant de 15° : une tache dont la teinte est à cheval sur deux bandes (rouge vers
     # 0°/180°, jaune vers 30°) est entière dans au moins l'une d'elles.
     for low in range(0, 180, 15):
@@ -1399,11 +1401,18 @@ def _logo_masked(img: np.ndarray) -> np.ndarray | None:
             own = ((labels == i) & (part > 0)).astype(np.uint8)
             if int(own.sum()) < min_area:
                 continue
-            cv2.fillConvexPoly(fill, cv2.convexHull(cv2.findNonZero(own)), 1)
+            hull = cv2.convexHull(cv2.findNonZero(own))
+            # P2-1305 : tache ÉPARSE (liseré bleuté laissé par la compression autour des chiffres blancs, regroupé par la
+            # dilatation) : son enveloppe convexe couvrait le haut du chrono (« 4:31 » relu « 4:21 »). Seuls ses propres
+            # pixels colorés sont effacés, sans marge : un chiffre blanc n'est jamais touché.
+            if own.sum() < _LOGO_SOLIDITY * max(1.0, cv2.contourArea(hull)):
+                specks |= own
+                continue
+            cv2.fillConvexPoly(fill, hull, 1)
     if not fill.any():
         return None
     grow = max(3, int(h * 0.08)) | 1
-    fill = cv2.dilate(fill, np.ones((grow, grow), np.uint8))
+    fill = cv2.dilate(fill, np.ones((grow, grow), np.uint8)) | specks
     rest = img[fill == 0]
     if rest.size == 0:
         return None
@@ -1420,8 +1429,12 @@ def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, flo
     parsed = parse_scoreboard_text(text)
     if parsed["clock_seconds"] is None and parsed["period"] is None:
         return None
+    # P2-1305 : un score propre à deux chiffres (« 2-10 Q2 5:35 ») peut venir d'un rond collé au score lu « 0 » (« 2 - 1● ») :
+    # relu sans les logos, mais seulement corrigé si TOUTES les relectures (au moins deux) retirent ce chiffre.
+    glued_suspect = (parsed["home_score"] is not None and _clean_score_read(text)
+                     and 10 <= max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE)
     if (parsed["home_score"] is not None and _clean_score_read(text)
-            and max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE):
+            and max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE and not glued_suspect):
         return None
     masked = _logo_masked(img)
     if masked is None:
@@ -1448,13 +1461,36 @@ def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, flo
     if len(scores) != 1:
         return None
     (home, away), = scores
+    if glued_suspect and ((home, away) == (parsed["home_score"], parsed["away_score"]) or len(clean) < 2):
+        return None
     had_score = parsed["home_score"] is not None and parsed["away_score"] is not None
     if had_score and not (_logo_glued(parsed["home_score"], home) and _logo_glued(parsed["away_score"], away)):
         # La 1re lecture avait un score : la relecture doit le confirmer, ou seulement retirer le chiffre parasite
         # lu sur le logo collé (« 12 – 1 » → 2–1). Jamais un autre score (« 3–2 » relu « 2–2 » refusé).
-        return None
+        # P2-1305 : seule exception, la 1re lecture a pris ses deux nombres DE PART ET D'AUTRE du chrono (« CE - 1@ 02
+        # 6:00 7 » : écusson lu « CE », bruit « 7 » après le chrono → 1–7) alors qu'au moins deux relectures sans logos,
+        # toutes d'accord, lisent les deux nombres AVANT le chrono (« 2-1 Q2 6:00 ») : la paire de la 1re lecture ne
+        # correspond pas à la disposition du bandeau. Un bandeau « 3 Q2 6:00 1 » relu ainsi garde sa lecture.
+        straddled = _score_sides_of_clock(text, parsed) == (1, 1)
+        if not (straddled and len(clean) >= 2
+                and all(_score_sides_of_clock(t, parse_scoreboard_text(t)) == (2, 0) for _s, t, _c in clean)):
+            return None
     _score, again, again_conf = max(clean, key=lambda item: item[2])
     return again, min(1.0, max(0.0, again_conf))
+
+
+def _score_sides_of_clock(text: str, parsed: dict) -> tuple[int, int] | None:
+    """P2-1305 : nombres candidats au score avant / après le chrono (le numéro de période juste devant le chrono
+    retiré). ``None`` sans chrono."""
+    canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(parsed["normalized_text"])))
+    clocks = list(re.finditer(r"(?<!\d)\d{1,2}\s*[:.]\s*\d{2}(?!\d)", canonical))
+    if parsed["clock_seconds"] is None or not clocks:
+        return None
+    head = canonical[:clocks[-1].start()]
+    if parsed["period"] is not None:
+        # « Q2 » mal lu « 02 » juste devant le chrono (P2-1280) : ce n'est pas un score.
+        head = re.sub(rf"(?<!\d)0{parsed['period']}\s*$", " ", head)
+    return len(_extract_number_tokens(head)), len(_extract_number_tokens(canonical[clocks[-1].end():]))
 
 
 def _logo_glued(first: int, again: int) -> bool:
