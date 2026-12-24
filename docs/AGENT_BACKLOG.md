@@ -786,3 +786,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   suite complète = CI GitHub sur `agent/p2-1330` (verte, ~20 min) avant poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; banc du bandeau sous RapidOCR (Python 3.12).
+
+### 2026-12-24 ~16:40–17:50 UTC (passage 509)
+- Audit : CI de main verte (1eabd63). Passage 508 terminé (journal poussé) ; aucun item EN COURS ; P1-1335 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Item : **P1-1335** [x] banc du bandeau sous RapidOCR (moteur du site en ligne, jamais sondé jusqu'ici) : 3 bandeaux 360p jamais lus → lus ;
+  RapidOCR 119 → 143 justes sur 144, 0 fausse ; CRF 44 360p 0 → 14 sur 48, 0 fausse ; Tesseract inchangé.
+- Environnement : RapidOCR s'installe sous Python 3.12 (`uv venv -p /usr/bin/python3.12` + `uv pip install -r requirements.txt pytest` +
+  `uv pip install --no-deps rapidocr-onnxruntime==1.4.4`) → suite complète locale SANS les 4 échecs environnementaux : 7 119 passés, 114 ignorés (33 min).
+  Banc : scripts de la sonde décrits dans l'item (à recréer, non versionnés). NE PAS faire `git stash` pendant une suite locale en arrière-plan.
+- Tests : 1 fichier ajouté (17 tests), aucun test existant modifié ; CI GitHub sur `agent/p1-1335` verte avant poussée sur main.
+- Nouvelles lacunes : sous RapidOCR, CRF 44 360p : bandeau en ligne, trois lignes, long en bas, clair : 0–1 lecture sur 8 ; sous Tesseract (logiciel local) :
+  fausses lectures « 7 GRA 3 LIL 1 2nd » → 7–3 (les noms connus ne servent pas quand une période est lue), « 4 1 » sur logos empilés 360p.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; noms connus appliqués aussi quand la période est lue (« 7 GRA 3 LIL 1 2nd ») ;
+  RapidOCR en CRF 44 360p ; P1-644 (k = 1,3).
