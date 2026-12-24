@@ -804,3 +804,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; noms connus appliqués aussi quand la période est lue (« 7 GRA 3 LIL 1 2nd ») ;
   RapidOCR en CRF 44 360p ; P1-644 (k = 1,3).
+
+### 2026-12-24 ~17:40–18:30 UTC (passage 510)
+- Audit : CI de main en cours sur 7a48593 au départ (1eabd63 verte). Passage 509 terminé (journal poussé) ; aucun item EN COURS ; P1-1340 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Items : **P1-1340** [x] noms connus consultés aussi quand la période est lue (« 7 GRA 3 LIL 1 2nd » → 3–1, statistique intercalée → aucun score) ;
+  **P1-1341** [x] sigles de diffusion à 3 lettres (« GRA », « LIL ») reconnus pour lire le bandeau d'un match saisi « Granville – Lille » ;
+  **P1-1342** [x] même code à 3 lettres lu dans la colonne équipe des fichiers de stats.
+- Tests : 3 fichiers ajoutés (4 + 4 + 5 tests), aucun test existant modifié. Sous-ensembles locaux (Python 3.12 + RapidOCR) : OCR / diagnostics 1 291 passés,
+  import / analytics 2 562 passés ; CI GitHub verte sur `agent/p1-1340`, `agent/p1-1341`, `agent/p1-1342` (empilées) avant chaque poussée sur main.
+- Nouvelles lacunes : la vraie fausse lecture Tesseract « 4 1 » (logos empilés 360p) n'est pas reproductible sur les zones versionnées (banc à recréer) ;
+  le code à 3 lettres n'est PAS lu dans les noms de fichier / boutons de timeline / cases de type (choix : risque « TIR », « ROU » = Rouen…).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; banc Tesseract logos empilés 360p (« 4 1 ») ; RapidOCR en CRF 44 360p ; P1-644 (k = 1,3).
