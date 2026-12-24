@@ -320,6 +320,11 @@ _MISREAD_QN_RE = re.compile(
 # jamais derrière un chiffre, et seulement si un score à tiret ou à deux-points est lu ailleurs (le 0 n'est alors jamais
 # un score perdu) ; un seul cas dans la lecture, sans vrai libellé de période.
 _GLUED_MISREAD_QN_RE = re.compile(r"(?<![0-9:.])(?:Q[O0]|0)([2-4])([0-8])\s*([:.])\s*([0-5]\d)(?!\d)")
+# P1-1355 : chrono à TROIS chiffres de minutes (« GRA2:1LIL205:53 », bandeau clair « 2Q 5:53 » lu par RapidOCR à 97 %, « Q »
+# lu « 0 », espaces supprimés) : impossible (8 à 12 min par période) → l'image entière était perdue. Les deux premiers
+# chiffres sont séparés du chrono (ni période ni score affirmés), seulement si un score à tiret ou à deux-points est lu
+# ailleurs (« GRA 2 LIL 205:53 » ne devient jamais 2–20).
+_IMPOSSIBLE_MINUTES_RE = re.compile(r"(?<![0-9:.])(\d{2})([0-8])\s*:\s*([0-5]\d)(?!\d)")
 _CLOCK_RE_FOR_PAIR = re.compile(r"(?<!\d)\d{1,2}\s*[:.]\s*[0-5]\d(?!\d)")
 _DASH_OR_COLON_PAIR_RE = re.compile(r"(?<!\d)\d{1,2}\s*[-–—:]\s*\d{1,2}(?![\d:.])")
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
@@ -1152,6 +1157,10 @@ def parse_scoreboard_text(text: str) -> dict:
         unglued = _GLUED_MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} {m.group(2)}:{m.group(4)} ", canonical)
         if _DASH_OR_COLON_PAIR_RE.search(_CLOCK_RE_FOR_PAIR.sub(" ", unglued)):
             canonical = " ".join(unglued.split())
+    if len(_IMPOSSIBLE_MINUTES_RE.findall(canonical)) == 1:
+        split = _IMPOSSIBLE_MINUTES_RE.sub(r" \1 \2:\3 ", canonical)
+        if _DASH_OR_COLON_PAIR_RE.search(_CLOCK_RE_FOR_PAIR.sub(" ", split)):
+            canonical = " ".join(split.split())
     period = _parse_period(canonical)
     expected_pair = None
     period_pair = None
