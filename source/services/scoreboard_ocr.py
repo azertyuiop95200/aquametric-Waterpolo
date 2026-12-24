@@ -952,8 +952,55 @@ def _unglue_status(text: str) -> str:
     return " ".join(text.split())
 
 
+# P2-1265 : Tesseract colle souvent le score au nom de l'équipe et lit le 5 comme un S (« GRA 5 - 4 LIL » → « GRAS — 4
+# LIL », « GRA 6 - 5 LIL » → « GRA6—-—S LIL ») : aucun score lu. Avec les noms CONNUS du match seulement : un mot qui
+# commence par un nom connu (3 lettres au moins, le mot entier n'étant pas lui-même un nom connu) suivi d'un ou deux
+# caractères de chiffre (chiffres, ou S/O/I/Z/B lus à la place de 5/0/1/2/8), éventuellement tiret et second nombre,
+# est décollé. Symétrique devant le nom (« 4LIL » / « SLIL »). Rien n'est décollé sans les noms du match.
+_DIGIT_LIKE = str.maketrans({"S": "5", "O": "0", "I": "1", "Z": "2", "B": "8"})
+_GLUED_AFTER_NAME_RE = re.compile(r"([0-9SOIZB]{1,2})(?:([-–—]+)([0-9SOIZB]{1,2}))?")
+_GLUED_BEFORE_NAME_RE = re.compile(r"(?:([0-9SOIZB]{1,2})([-–—]+))?([0-9SOIZB]{1,2})")
+
+
+def _unglue_known_team_digits(text: str) -> str:
+    teams = _KNOWN_TEAMS.get()
+    if teams is None:
+        return text
+    aliases = sorted((a for a in teams[0] | teams[1] if len(a) >= 3), key=len, reverse=True)
+    if not aliases:
+        return text
+    out = []
+    for token in (text or "").split():
+        word = _ascii_fold(token)
+        if word in teams[0] | teams[1] or not re.fullmatch(r"[A-Z0-9\-–—]+", word):
+            out.append(token)
+            continue
+        done = False
+        for alias in aliases:
+            if word.startswith(alias) and len(word) > len(alias):
+                m = _GLUED_AFTER_NAME_RE.fullmatch(word[len(alias):])
+                if m:
+                    parts = [alias, m.group(1).translate(_DIGIT_LIKE)]
+                    if m.group(3):
+                        parts += [m.group(2), m.group(3).translate(_DIGIT_LIKE)]
+                    out.extend(parts)
+                    done = True
+                    break
+            if word.endswith(alias) and len(word) > len(alias):
+                m = _GLUED_BEFORE_NAME_RE.fullmatch(word[:-len(alias)])
+                if m:
+                    parts = ([m.group(1).translate(_DIGIT_LIKE), m.group(2)] if m.group(1) else []) + [
+                        m.group(3).translate(_DIGIT_LIKE), alias]
+                    out.extend(parts)
+                    done = True
+                    break
+        if not done:
+            out.append(token)
+    return " ".join(out)
+
+
 def parse_scoreboard_text(text: str) -> dict:
-    normalized = _unglue_status(" ".join((text or "").replace("\n", " ").split()))
+    normalized = _unglue_known_team_digits(_unglue_status(" ".join((text or "").replace("\n", " ").split())))
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(
         _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", _unglue_known_zero(_unglue_period(normalized))))))
     if _PAREN_PAIR_RE.search(canonical):
