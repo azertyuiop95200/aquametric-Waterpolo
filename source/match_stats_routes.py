@@ -156,7 +156,32 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "review": _review_candidates(db, match, a, b),
         "board": _board_for_coding(db, match),
         "timebase_notice": _timebase_notice(db, match, coding),
+        "kept_acronyms": sorted((code.upper(), side) for code, side in _remembered_acronyms(db, match.id).items()),  # P2-1330
     })
+
+
+@router.post("/matches/{match_id}/codage/sigles/effacer")
+def clear_kept_acronym(match_id: int, request: Request, sigle: str = Form(""), db: Session = Depends(get_db)):
+    """P2-1330 : efface un sigle gardé (P2-1320) depuis la page « Coder le match », sans devoir refaire un import ; sigle vide = tous.
+    Ne change ni le codage ni les imports déjà faits : seul le choix proposé aux prochains imports est oublié."""
+    from services.match_write_lock import match_write_lock
+    with match_write_lock("codage", match_id, db):
+        _, match = _owned_match(match_id, request, db)
+        code = (sigle or "").strip().lower()[:12]
+        row = db.scalar(select(MatchDeclaredAcronyms).where(MatchDeclaredAcronyms.match_id == match.id))
+        if row is not None:
+            kept = _remembered_acronyms(db, match.id)
+            if code and code not in kept:
+                raise HTTPException(404, detail=f"Aucun choix gardé pour le sigle « {(sigle or '').strip()[:12]} ».")
+            kept = {k: v for k, v in kept.items() if code and k != code}
+            if kept:
+                row.acronyms_json = json.dumps(kept, sort_keys=True)
+            else:
+                db.delete(row)
+            db.commit()
+        elif code:
+            raise HTTPException(404, detail=f"Aucun choix gardé pour le sigle « {(sigle or '').strip()[:12]} ».")
+        return RedirectResponse(f"/matches/{match.id}/codage#keptAcronymsCoding", status_code=303)
 
 
 MAX_BOARD_READINGS = 20000
