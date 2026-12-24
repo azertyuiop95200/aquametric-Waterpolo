@@ -10,9 +10,12 @@
   let store = null;
   try { store = window.sessionStorage; store.getItem(DRAFT); } catch (e) { return; }
   const SKIP = ['file', 'hidden', 'password', 'submit', 'button', 'reset', 'image'];
+  // P2-1257 : choix de la source (lien / fichier) sans attribut name, donc non envoyé : sans lui, le retour après un
+  // refus (vidéo illisible ou incomplète…) réaffichait le volet « lien » et masquait le champ fichier à rechoisir.
+  const UNNAMED = ['desktopSource', 'phoneSource'];
   function fields() {
     const seen = {};
-    return [...form.elements].filter(el => el.name && el.tagName !== 'BUTTON' && !SKIP.includes(el.type)).map(el => {
+    return [...form.elements].filter(el => (el.name || UNNAMED.includes(el.id)) && el.tagName !== 'BUTTON' && !SKIP.includes(el.type)).map(el => {
       seen[el.name] = (seen[el.name] || 0) + 1;
       return [el.id || `${el.name}#${seen[el.name]}`, el];
     });
