@@ -40,15 +40,26 @@ INTERESTING_EVENT_TYPES = {
 
 
 
-def _explicit_period_s(db, match) -> int | None:
-    """P2-1261 : durée de période RÉGLÉE pour ce match (jamais le défaut 480 s), ou None."""
+def _explicit_period_s(db, match, observations: list[dict] | None = None) -> int | None:
+    """P2-1261 : durée de période RÉGLÉE pour ce match (jamais le défaut 480 s), ou None.
+
+    P2-1262 : la page de codage enregistre la durée dès la 1re sauvegarde, sélecteur à 8 min par défaut : une ligne
+    4 × 8 min (sans prolongation) ne se distingue pas d'un réglage jamais touché. Elle n'est retenue que si les
+    ``observations`` du bandeau la confirment (``period_length_evidenced`` : une période lue au-delà de 7:00) ;
+    sinon None (début de période non signalé, plutôt que 60 s « absentes » à tort sur un match à 4 × 7 min)."""
     try:
         from sqlalchemy import select
         from match_stats_models import MatchStatSettings
         row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match.id))
     except Exception:
         return None
-    return int(row.period_s) if row is not None and row.period_s else None
+    if row is None or not row.period_s:
+        return None
+    if int(row.period_s) == 480 and not int(row.overtime_s or 0):
+        from services.autonomous_engine import period_length_evidenced
+        if not period_length_evidenced(observations or [], 480):
+            return None
+    return int(row.period_s)
 
 def _safe_json(raw, fallback):
     try:
@@ -579,7 +590,8 @@ def analysis_snapshot(db, match):
     from services.scoreboard_ocr import match_team_names
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
                                                    team_names=match_team_names(match),  # P2-577
-                                                   period_s=_explicit_period_s(db, match))  # P2-1261
+                                                   period_s=_explicit_period_s(  # P2-1261 / P2-1262
+                                                       db, match, snapshot["automatic"].get("observations")))
     from services.analysis_diagnostics import label_candidate_sides
     sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
     if sides and snapshot["automatic"].get("candidates"):

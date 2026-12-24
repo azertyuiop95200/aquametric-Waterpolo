@@ -847,6 +847,21 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
     return gaps
 
 
+def period_length_evidenced(observations: list[dict], length: int, rate: float = 1.0) -> bool:
+    """P2-1262 : la vidéo montre-t-elle qu'une période dure bien ``length`` ? Deux lectures en jeu consécutives de la
+    même période, aux chronos cohérents, toutes deux à plus de ``length - 60`` s restantes (8 min réglées : au moins
+    une période vue au-delà de 7:00). Sert à écarter une durée qui peut n'être que la valeur par défaut enregistrée par
+    la page de codage (un match à 4 × 7 min aurait 60 s « absentes » signalées au début de chaque période)."""
+    stable = [r for r in _stable_score([dict(o) for o in observations or []]) if not _status_blocked(r)]
+    floor = int(length) - 60
+    rate = max(1.0, float(rate or 1.0))
+    for a, b in zip(stable, stable[1:]):
+        ca, cb = _clock(a), _clock(b)
+        if ca is not None and cb is not None and ca > floor and cb > floor and _clocks_agree(a, b, rate):
+            return True
+    return False
+
+
 def _mmss(seconds: int) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
