@@ -775,3 +775,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; banc du bandeau sous RapidOCR (Python 3.12) ;
   page « Coder le match » : afficher / effacer les sigles gardés hors import (aujourd'hui seulement via la pré-lecture d'un import).
+
+### 2026-12-24 ~15:40–16:15 UTC (passage 508)
+- Audit : CI de main verte (7cdff51). Passage 507 terminé (journal poussé) ; aucun item EN COURS ; P2-1330 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines. NB : le dépôt a été renommé `aquametric-Waterpolo`
+  (redirection GitHub ; remote mis à jour localement, `gh api` sur l'ancien nom fonctionne encore).
+- Item : **P2-1330** [x] sigles gardés affichés et effaçables depuis la page « Coder le match » (priorité notée au passage 507).
+- Tests : 1 fichier ajouté (2 tests), aucun test existant modifié. Sous-ensemble local codage / sigles : 338 passés, 22 ignorés ;
+  suite complète = CI GitHub sur `agent/p2-1330` (verte, ~20 min) avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; banc du bandeau sous RapidOCR (Python 3.12).
