@@ -551,6 +551,36 @@ def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, in
     return " ".join(tokens), expected
 
 
+def _period_pair_outside_noise(canonical: str, pair: tuple[int, int]) -> bool:
+    """P1-1340 : vrai si la lecture a exactement un nombre propre en plus de la paire des noms connus, placé avant le
+    premier nom ou après le score du second (« 7 GRA 3 LIL 1 2nd », « GRA 3 - 1 LIL 7 Q2 »), jamais entre eux
+    (« CNM 4 TOL 2 GWP 3 » : statistique intercalée)."""
+    teams = _KNOWN_TEAMS.get()
+    if teams is None:
+        return False
+    home_aliases, away_aliases = teams
+    tokens = _LEADING_CLOCK_RE.sub(" ", canonical).split()
+    home_hits = [i for i, t in enumerate(tokens) if _matches_team(t, home_aliases)]
+    away_hits = [i for i, t in enumerate(tokens) if _matches_team(t, away_aliases)]
+    if len(home_hits) != 1 or len(away_hits) != 1:
+        return False
+    numeric = [i for i, t in enumerate(tokens) if re.fullmatch(r"\d{1,2}", t)]
+    if len(numeric) != 3:
+        return False
+    lo, hi = sorted((home_hits[0], away_hits[0]))
+    between = [i for i in numeric if lo < i < hi]
+    if len(between) == 2:
+        # Score au centre (« GRA 3 - 1 LIL 7 Q2 ») : le nombre en trop est forcément hors des noms.
+        inside = between
+    elif len(between) == 1 and lo + 1 in between and hi + 1 in numeric:
+        # Un score après chaque nom (« 7 GRA 3 LIL 1 2nd ») : le nombre en trop est avant le premier nom ou après
+        # le score du second.
+        inside = [lo + 1, hi + 1]
+    else:
+        return False
+    return tuple(int(tokens[i]) for i in inside) == tuple(pair)
+
+
 # P1-574 (b) : sonde Tesseract réelle « ΠΕΡΙΟΔΟΣ 3 CNM 4 3 GWP » lu « NEPIOAO2 3 CNM 4 3 GWP » (Σ final lu « 2 » collé
 # au mot) → faux 2–3. Chiffre collé à la fin d'un mot d'au moins 4 lettres, suivi du numéro 1–4 puis d'une paire encadrée
 # par deux noms : bruit de lecture, retiré. « GRANVILLE4 3 CNM » (score collé au nom, sans paire derrière) inchangé.
@@ -1049,10 +1079,16 @@ def parse_scoreboard_text(text: str) -> dict:
         canonical = _MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} ", canonical)
     period = _parse_period(canonical)
     expected_pair = None
+    period_pair = None
     if period is None and not misread_period:
         canonical, expected_pair = _strip_label_between_known_teams(canonical)
         if expected_pair is None:
             canonical = _strip_label_before_stacked_teams(_strip_unknown_period_number(canonical))
+    elif period is not None and not misread_period:
+        # P1-1340 : période lue (« 2nd », « Q2 ») : les noms connus du match n'étaient jamais consultés → « 7 GRA 3 LIL 1
+        # 2nd » (nombre parasite devant le premier nom) lu 7–3. La lecture n'est PAS modifiée ; seule la paire qui suit
+        # les deux noms (ou se trouve entre eux) sert, plus bas, de score attendu.
+        _unchanged, period_pair = _strip_label_between_known_teams(canonical)
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
     replay, break_flag, final = _broadcast_status(normalized)
@@ -1103,6 +1139,13 @@ def parse_scoreboard_text(text: str) -> dict:
             adjacent = _adjacent_pair_after_name(canonical)
             if adjacent is not None:
                 home, away = adjacent
+        if period_pair is not None and (home, away) != period_pair:
+            # P1-1340 : un autre score que celui qui suit les noms connus. La paire des noms est retenue seulement si
+            # ses deux nombres sont des chiffres propres de la lecture et que le seul nombre en trop est HORS des noms
+            # (avant le premier ou après le second) ; sinon aucun score (jamais un score fabriqué).
+            home = away = None
+            if len(numbers) == 3 and _period_pair_outside_noise(canonical, period_pair):
+                home, away = period_pair
     elif (final or break_flag) and not replay and len(status_numbers) == 2 and _STATUS_SCORE_RE.search(status_text):
         # P1-539 : écran de fin / pause sans période ni chrono (« GRANVILLE 10 - 9 CNM FINAL ») : le score n'était jamais
         # lu, la ligne était jetée et un but à la sirène finale disparaissait. Seulement deux nombres séparés par un
