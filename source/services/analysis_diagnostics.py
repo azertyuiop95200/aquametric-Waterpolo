@@ -115,6 +115,12 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         info = pairs.setdefault(pair, {"left": pair[0], "right": pair[1], "count": 0, "second": 0.0})
         info["count"] += 1
         info["second"] = max(info["second"], float(row["second"]))
+    # P2-1258 : lectures plus récentes, moins sûres, du MÊME score que le dernier retenu : la page disait « 3–2 à 17,0 s »
+    # alors que le bandeau était relu identique jusqu'à 39,8 s (confiance < 65 %), comme si la suite n'avait pas été lue.
+    if latest:
+        same = pairs.get((int(latest["left"]), int(latest["right"])))
+        if same and same["second"] > float(latest["second"]):
+            latest["weak_same_count"], latest["weak_same_until"] = same["count"], same["second"]
     repeated = [v for k, v in pairs.items() if v["count"] >= 2 and (not latest or k != (latest["left"], latest["right"]))]
     if repeated:
         later_uncertain = max(repeated, key=lambda v: v["second"])
