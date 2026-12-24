@@ -65,7 +65,8 @@ ZONES = [dict(name="gauche", x=0.0, y=0.1, w=0.3, h=0.2), dict(name="droite", x=
 
 def _reader(monkeypatch, joined):
     def ocr(img):
-        return {300: ("ROUEN1-0 NICE", 0.9), 400: ("R4:11", 0.9), 1000: (joined, 0.95)}[img.shape[1]]
+        # P1-1370 : zone de 20 px relue avec une marge (autre largeur) : relecture sans texte.
+        return {300: ("ROUEN1-0 NICE", 0.9), 400: ("R4:11", 0.9), 1000: (joined, 0.95)}.get(img.shape[1], ("", 0.0))
     monkeypatch.setattr(so, "ocr_image", ocr)
     return so.read_frame_observation(_Cap(), 3.0, ZONES)
 

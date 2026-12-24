@@ -1962,6 +1962,33 @@ def _joined_band(second: float, reads: list[tuple[dict, str, float, dict]], fram
     return _observation(second, name, text, confidence, parsed)
 
 
+# P1-1370 : zone détectée automatiquement au ras d'un bandeau à petites lettres (11 px, 360p, CRF 44 : zone de 22 px de
+# haut, bords gauche / droit sur le texte) : le moteur ne lisait que « GRA2 LIL Q25:38 » / « Q25:28 », score perdu sur
+# 8 images sur 8. Zone de moins de 32 px de haut lue sans score : relue sur la même image avec une marge (20 % puis 40 %
+# de sa hauteur, au moins 4 px) ; gardée seulement si cette relecture donne un score (lecture réelle, jamais devinée ;
+# la retenue exige ensuite, comme toujours, des lectures répétées).
+_SMALL_ZONE_PX = 32
+
+
+def _padded_small_zone(second: float, frame: np.ndarray, primary: list[dict]) -> ScoreboardObservation | None:
+    fh, fw = frame.shape[:2]
+    for roi_info in primary:
+        x, y, rw, rh = (float(roi_info[k]) for k in ("x", "y", "w", "h"))
+        zone_h = rh * fh
+        if zone_h <= 0 or zone_h >= _SMALL_ZONE_PX:
+            continue
+        for share in (0.2, 0.4):
+            pad = max(4.0, share * zone_h)
+            px, py = pad / fw, pad / fh
+            x1, y1 = max(0.0, x - px), max(0.0, y - py)
+            rect = (x1, y1, min(1.0, x + rw + px) - x1, min(1.0, y + rh + py) - y1)
+            text, confidence = ocr_image(_roi(frame, rect))
+            parsed = parse_scoreboard_text(text)
+            if parsed["home_score"] is not None:
+                return _observation(second, str(roi_info.get("name", "candidate")), text, confidence, parsed)
+    return None
+
+
 def read_frame_observation(cap, second: float, candidates: list[dict]) -> ScoreboardObservation | None:
     """Lit le bandeau sur l'image à ``second`` (zones candidates de la première passe) ; ``None`` sans lecture utile.
 
@@ -1995,4 +2022,7 @@ def read_frame_observation(cap, second: float, candidates: list[dict]) -> Scoreb
         joined = _joined_band(second, reads, frame, list(candidates[2:]))
         if joined is not None:
             return joined
+        padded = _padded_small_zone(second, frame, primary)
+        if padded is not None:
+            return padded
     return best
