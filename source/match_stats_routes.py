@@ -1326,6 +1326,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{_import_counts(summary)}'
                        + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
                        (f' {escape(str(summary["team_sheet"]))}.' if summary.get("team_sheet") else '') +
+                       _kept_acronyms_html(summary.get("kept_acronyms")) +
                        f'{_rejected_shots_html(match, _coding(db, match.id), summary.get("rejected_shots"))}'
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
                        f'{conflict_html}{_recode_links_html(match, summary.get("recode"), _names(match, _coding(db, match.id)))}</div>')
@@ -1878,6 +1879,17 @@ def _sheet_forms(db: Session, match: Match, revision) -> dict | None:
         return None
 
 
+def _kept_acronyms_html(kept) -> str:
+    """P2-1325 : bandeau d'import : sigles lus avec le choix gardé d'un import précédent (P2-1320), pour qu'un choix ancien et faux
+    se voie (à changer dans la liste du sigle au prochain import)."""
+    if not isinstance(kept, dict) or not kept:
+        return ''
+    said = ", ".join(f"{escape(str(code))[:8]} = {'notre équipe' if side == 'A' else 'adversaire'}"
+                     for code, side in sorted(kept.items()) if side in ("A", "B"))
+    return (f' <span id="keptAcronyms">Sigle{"s" if len(kept) > 1 else ""} lu{"s" if len(kept) > 1 else ""} avec le choix gardé '
+            f'd’un import précédent : {said} (à changer dans la liste du sigle au prochain import si c’est faux).</span>') if said else ''
+
+
 def _remembered_acronyms(db: Session, match_id: int) -> dict:
     """P2-1320 : sigles déclarés à un import précédent de ce match ({'luc': 'A'}) ; ligne absente ou illisible : {}."""
     row = db.scalar(select(MatchDeclaredAcronyms).where(MatchDeclaredAcronyms.match_id == match_id))
@@ -2316,9 +2328,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         file_team = declared_file_teams(file_team, parse_declared_teams(equipes_fichiers))
         # P2-1319 : sigle de club déclaré (« LUC = notre équipe ») pour un match saisi avec des noms courts, jamais deviné.
         from analytics.app_bridge import cleared_acronyms, parse_declared_acronyms, with_declared_acronyms
-        declared_acronyms = parse_declared_acronyms(sigles_fichiers)
+        said_acronyms = parse_declared_acronyms(sigles_fichiers)
         # P2-1320 : sigles déclarés à un import précédent de ce match : gardés (« LUC= » les efface, une déclaration les remplace).
-        declared_acronyms = _merged_acronyms(db, match, user, declared_acronyms, cleared_acronyms(sigles_fichiers))
+        declared_acronyms = _merged_acronyms(db, match, user, said_acronyms, cleared_acronyms(sigles_fichiers))
+        # P2-1325 : sigles lus avec un choix gardé (non redit à cet import) : rappelés dans le bandeau d'import.
+        kept_used = {k.upper(): v for k, v in sorted(declared_acronyms.items()) if k not in said_acronyms}
+        kept_info = {"kept_acronyms": kept_used} if kept_used else {}
         # P2-357 : sens déclaré d'une colonne « Temps » / « Time » ambiguë (restant, écoulé, vidéo), jamais deviné.
         time_column = normalize_time_column(colonne_temps)
         # P2-513 : période DÉCLARÉE d'un tableau d'équipes (un fichier par période), jamais devinée.
@@ -2779,7 +2794,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 coding.team_a = equipe_a.strip()[:80] or coding.team_a
                 coding.team_b = equipe_b.strip()[:80] or coding.team_b
             db.commit()
-            request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": 0, "duplicates": 0,
+            request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": 0, "duplicates": 0,
                                                "box_players": len(box_rows), "error_count": len(box_errors),
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
                                                "ignored_columns": [c[:400] for c in box_ignored[:10]],
@@ -2804,7 +2819,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             coding.team_a = equipe_a.strip()[:80] or coding.team_a
             coding.team_b = equipe_b.strip()[:80] or coding.team_b
         db.commit()
-        request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
+        request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
                                            "team_sheet": f"{team_sheet_label} : tableau de totaux par équipe importé "
                                                          f"(score {team_sheet_mod.score(team_sheet)})"[:300],
                                            "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
@@ -3015,7 +3030,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
                  and not c.startswith("instant vidéo")]
     conflicts = _overlap_team_names(conflicts, _names(match, coding))  # P3-1170
-    request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
+    request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:400] for c in conflicts[:20]],
