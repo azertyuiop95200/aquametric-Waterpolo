@@ -67,3 +67,9 @@ def test_invalid_setting_refuses_creation(monkeypatch):
     assert r.status_code == 400
     with SessionLocal() as db:
         assert db.scalar(select(func.count(Match.id))) == before
+
+
+def test_form_says_settings_apply_to_video_only(monkeypatch):
+    client = _client(monkeypatch)
+    page = client.get("/matches/new").text
+    assert "Durée des périodes et longueur du terrain (comptent aussi pour une vidéo ou un lien seuls)" in page
