@@ -422,6 +422,7 @@ def _strip_label_before_stacked_teams(canonical: str) -> str:
 # équipe est reconnue par EXACTEMENT un mot suivi d'un nombre, il reste un SEUL autre nombre (1–4), précédé d'un mot
 # qui n'est ni une équipe ni un libellé de statistique (≥ 3 lettres ou « SET »). Période laissée inconnue.
 _KNOWN_TEAMS: ContextVar[tuple[frozenset, frozenset] | None] = ContextVar("scoreboard_known_teams", default=None)
+_KNOWN_PREFIXES: ContextVar[tuple[frozenset, frozenset] | None] = ContextVar("scoreboard_known_prefixes", default=None)
 _TEAM_STOPWORDS = frozenset({"DE", "DES", "DU", "D", "LA", "LE", "LES", "L", "ET", "AND", "THE", "OF", "&"})
 _TEAM_GENERIC = frozenset({"WATER", "POLO", "WATERPOLO", "CLUB", "NATATION", "ASSOCIATION", "SPORT", "SPORTS",
                            "SPORTIF", "SPORTIVE", "TEAM", "EQUIPE", "VILLE", "CERCLE", "NAGEURS", "OLYMPIQUE"})
@@ -456,6 +457,40 @@ def _side_aliases(names) -> frozenset:
     return frozenset(aliases)
 
 
+# P1-1341 : sigle de diffusion à 3 lettres = début du nom (« GRA » pour Granville, « LIL » pour Lille, « MAR » pour Cercle
+# des Nageurs de Marseille). Seulement pour lire le bandeau (jamais pour comparer deux noms entre eux : « Granville » et
+# « Grasse » ne sont pas la même équipe) ; un sigle commun aux deux équipes, ou qui est un mot de bandeau courant
+# (« PER », « FIN », « SET »…), n'est jamais pris.
+_BROADCAST_PREFIX_STOP = frozenset({
+    "PER", "FIN", "MIN", "SEC", "SET", "TOT", "QUA", "DEM", "END", "HAL", "OVE", "TIM", "SHO", "GOA", "BUT", "SCO",
+    "LIV", "REP", "PAU", "NEX", "MAT", "PRO", "ATT", "DEF", "HOM", "AWA", "VIS", "LOC", "EXT", "DOM", "TIR", "FAU",
+    "EXC", "POS", "PEN", "FOU", "RES", "TEM", "JEU", "PAR", "COU", "SER", "GAM", "PLA", "NAT", "WAT", "POL", "CLU",
+})
+
+
+def _prefix_aliases(names) -> frozenset:
+    if names is None or isinstance(names, str):
+        names = [names or ""]
+    out: set = set()
+    for name in names:
+        for w in re.findall(r"[A-Z]+", _ascii_fold(str(name or ""))):
+            if len(w) >= 4 and w not in _TEAM_STOPWORDS and w not in _TEAM_GENERIC:
+                prefix = w[:3]
+                if prefix not in _BROADCAST_PREFIX_STOP and not _STAT_LABEL_RE.fullmatch(prefix):
+                    out.add(prefix)
+    return frozenset(out)
+
+
+def broadcast_side_aliases(home, away) -> tuple[frozenset, frozenset]:
+    """Alias des deux équipes pour lire un bandeau : ceux de ``_side_aliases`` + sigles à 3 lettres (P1-1341) qui ne
+    sont pas aussi un alias, ou un sigle, de l'autre équipe."""
+    home_full, away_full = _side_aliases(home), _side_aliases(away)
+    home_pre, away_pre = _prefix_aliases(home), _prefix_aliases(away)
+    home_pre = frozenset(p for p in home_pre if p not in away_pre and p not in away_full)
+    away_pre = frozenset(p for p in away_pre if p not in _prefix_aliases(home) and p not in home_full)
+    return home_full | home_pre, away_full | away_pre
+
+
 def match_team_names(match) -> tuple[list[str], list[str]]:
     """Noms connus des deux équipes d'un ``Match`` : (équipe suivie + son club, adversaire). Ordre sans importance."""
     team = getattr(match, "team", None)
@@ -472,10 +507,20 @@ def known_team_names(home, away):
     home_aliases, away_aliases = _side_aliases(home), _side_aliases(away)
     usable = bool(home_aliases) and bool(away_aliases) and not (home_aliases & away_aliases)
     token = _KNOWN_TEAMS.set((home_aliases, away_aliases) if usable else None)
+    # P1-1341 : sigles à 3 lettres gardés à part : ils servent à trouver la paire qui suit les noms, jamais à décoller
+    # un score d'un nom (« NICO » pour « Nicosie » n'est pas « NIC » + 0).
+    home_broadcast, away_broadcast = broadcast_side_aliases(home, away)
+    prefix_token = _KNOWN_PREFIXES.set((home_broadcast, away_broadcast) if usable else None)
     try:
         yield
     finally:
+        _KNOWN_PREFIXES.reset(prefix_token)
         _KNOWN_TEAMS.reset(token)
+
+
+def _pair_teams() -> tuple[frozenset, frozenset] | None:
+    """Alias pour repérer la paire qui suit les noms du match : noms connus + sigles de diffusion (P1-1341)."""
+    return _KNOWN_PREFIXES.get() or _KNOWN_TEAMS.get()
 
 
 def _matches_team(token: str, aliases: frozenset) -> bool:
@@ -488,7 +533,7 @@ def _matches_team(token: str, aliases: frozenset) -> bool:
 def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, int] | None]:
     """Retourne (lecture, paire attendue). Paire attendue = nombres suivant les deux noms reconnus, dans l'ordre du
     bandeau : les heuristiques sans noms ne s'appliquent plus et aucun autre score n'est accepté."""
-    teams = _KNOWN_TEAMS.get()
+    teams = _pair_teams()
     if teams is None:
         return canonical, None
     home_aliases, away_aliases = teams
@@ -555,7 +600,7 @@ def _period_pair_outside_noise(canonical: str, pair: tuple[int, int]) -> bool:
     """P1-1340 : vrai si la lecture a exactement un nombre propre en plus de la paire des noms connus, placé avant le
     premier nom ou après le score du second (« 7 GRA 3 LIL 1 2nd », « GRA 3 - 1 LIL 7 Q2 »), jamais entre eux
     (« CNM 4 TOL 2 GWP 3 » : statistique intercalée)."""
-    teams = _KNOWN_TEAMS.get()
+    teams = _pair_teams()
     if teams is None:
         return False
     home_aliases, away_aliases = teams

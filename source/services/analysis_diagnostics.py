@@ -13,12 +13,12 @@ def scoreboard_sides(observations: list, team_names=None, *, min_readings: int =
     l'ordre inverse → rien n'est dit). Sinon None : l'ordre gauche/droite reste « équipes à confirmer »."""
     if not team_names or len(team_names) != 2:
         return None
-    from services.scoreboard_ocr import _matches_team, _side_aliases
+    from services.scoreboard_ocr import _matches_team, broadcast_side_aliases
     own_names, opp_names = ([n for n in ([s] if isinstance(s, str) else (s or [])) if (n or "").strip()]
                             for s in team_names)
     if not own_names or not opp_names:
         return None
-    own, opp = _side_aliases(own_names), _side_aliases(opp_names)
+    own, opp = broadcast_side_aliases(own_names, opp_names)  # P1-1341 : « GRA » / « LIL » aussi
     if not own or not opp or own & opp:
         return None
     orders: list = []
