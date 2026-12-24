@@ -1,0 +1,52 @@
+"""P2-1270 : timeline XML à boutons « <club avec sigle> <action> » (« LILLE UC Shot », « Shot Granville WP ») pour un match saisi
+« Lille – Granville ». Avant : bouton coupé en « lille » + type « uc shot » (action refusée), « Granville WP Shot » en « wp shot »."""
+from analytics.app_bridge import merge_csv_files, team_aliases
+from analytics.timeline_xml import _split_team_button
+from tests.test_analytics_timeline_xml import _instance, _xml
+
+
+def test_club_acronym_buttons_are_read_for_the_match_teams():
+    raw = _xml(_instance(100, 'LILLE UC Shot', [('Period', '1'), ('Clock', '7:30'), ('Player', '7'), ('Result', 'Goal')]),
+               _instance(130, 'Granville WP Shot', [('Period', '1'), ('Clock', '7:00'), ('Player', '4'), ('Result', 'Saved')]),
+               _instance(160, 'Exclusion - Lille Université Club', [('Period', '1'), ('Clock', '6:40'), ('Player', '3')]))
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)], aliases=team_aliases('Lille', 'Granville'))
+    assert not errors, errors
+    got = sorted((e['equipe'], e['joueur'], e['type'], e['issue']) for e in parsed)
+    assert got == [('A', '3', 'exclusion', ''), ('A', '7', 'tir', 'but'), ('B', '4', 'tir', 'arret')]
+
+
+def test_full_team_name_wins_over_its_first_word():
+    aliases = team_aliases('Lille', 'Lille Metropole')
+    assert _split_team_button('Lille Metropole Shot', aliases) == ('B', 'shot')
+    assert _split_team_button('Shot Lille Metropole', aliases) == ('B', 'shot')
+    assert _split_team_button('Lille Shot', aliases) == ('A', 'shot')
+
+
+def test_ambiguous_or_unknown_buttons_are_never_guessed():
+    aliases = team_aliases('Lille', 'Granville')
+    assert _split_team_button('Natation Shot', aliases) is None
+    assert _split_team_button('Shot', aliases) is None
+    # « Lille UC » pour « Lille – Lille Metropole » : ambigu -> pas de nom long lu ; le type « uc shot » reste refusé à l'import.
+    raw = _xml(_instance(100, 'Lille UC Shot', [('Period', '1'), ('Clock', '7:30'), ('Result', 'Goal')]))
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)], aliases=team_aliases('Lille', 'Lille Metropole'))
+    assert not parsed and len(errors) == 1, (parsed, errors)
+
+
+def test_player_buttons_of_a_team_fill_team_and_cap():
+    raw = _xml(_instance(100, 'LILLE UC #7', [('Period', '1'), ('Clock', '7:30'), ('Action', 'Shot'), ('Result', 'Goal')]),
+               _instance(130, 'Granville 4', [('Period', '1'), ('Clock', '7:00'), ('Action', 'Shot'), ('Result', 'Saved')]),
+               _instance(140, '7 - Lille', [('Period', '1'), ('Clock', '6:30'), ('Action', 'Exclusion')]),
+               _instance(150, 'Lille', [('Period', '1'), ('Clock', '6:00'), ('Action', 'Timeout')]),
+               _instance(160, 'Paris 3', [('Period', '1'), ('Clock', '5:00'), ('Action', 'Shot'), ('Result', 'Goal')]))
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)], aliases=team_aliases('Lille', 'Granville'))
+    got = [(e['equipe'], e['joueur'], e['type'], e['issue']) for e in parsed]
+    assert got == [('A', '7', 'tir', 'but'), ('B', '4', 'tir', 'arret'), ('A', '7', 'exclusion', ''), ('A', '', 'temps_mort', '')]
+    assert len(errors) == 1 and '« Paris 3 »' in errors[0], errors  # équipe inconnue : jamais devinée
+
+
+def test_a_button_that_is_a_whole_team_name_stays_a_team():
+    raw = _xml(_instance(100, 'Nice 2', [('Period', '1'), ('Clock', '7:30'), ('Action', 'Shot'), ('Result', 'Goal')]),
+               _instance(110, 'Nice 2 #5', [('Period', '1'), ('Clock', '7:00'), ('Action', 'Shot'), ('Result', 'Goal')]))
+    _, parsed, errors, _ = merge_csv_files([('m.xml', raw)], aliases=team_aliases('Nice', 'Nice 2'))
+    assert not errors, errors
+    assert [(e['equipe'], e['joueur']) for e in parsed] == [('B', ''), ('B', '5')]

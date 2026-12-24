@@ -67,19 +67,47 @@ def _seconds(value):
 def _split_team_button(code, aliases):
     """P2-135 : bouton « Lyon Shot » / « Shot Lyon » / « Lyon - Shot » -> ('A', 'Shot') quand le début ou la fin du nom
     est EXACTEMENT le nom (normalisé) d'une des deux équipes du match ; None sinon (jamais deviné)."""
-    from analytics.app_bridge import _norm_name
+    from analytics.app_bridge import _norm_name, short_team_name
     words = _norm_name(code).replace(':', ' ').replace('|', ' ').split()
     words = [w for w in words if w not in ('-', '–', '—', '/')]
+
+    def side(part):
+        if part in ('a', 'b'):
+            return part.upper()
+        # P2-1270 : nom de club avec sigle (« LILLE UC Shot », « Shot Granville WP » pour un match « Lille – Granville ») : même
+        # lecture que la colonne équipe d'un CSV (P2-1267). Avant : « lille » + type « uc shot », action refusée ou mal lue.
+        return (aliases or {}).get(part) or (short_team_name(part, aliases) if aliases else None)
+
     found = set()
     for cut in range(1, len(words)):
         head, tail = ' '.join(words[:cut]), ' '.join(words[cut:])
-        team = (aliases or {}).get(head) if head not in ('a', 'b') else head.upper()
+        team = side(head)
         if team in ('A', 'B'):
-            found.add((team, tail))
-        team = (aliases or {}).get(tail) if tail not in ('a', 'b') else tail.upper()
+            found.add((team, tail, head))
+        team = side(tail)
         if team in ('A', 'B'):
-            found.add((team, head))
-    return found.pop() if len(found) == 1 else None
+            found.add((team, head, tail))
+    # Un nom lu en entier l'emporte sur son seul début / sa seule fin (« Lille Metropole Shot » pour « Lille – Lille Metropole » :
+    # B, pas A + type « metropole shot » ; « LILLE UC Shot » : « lille uc », pas « lille » + type « uc shot »). short_team_name
+    # n'accepte en plus du nom saisi que des mots génériques de club, jamais un mot d'action.
+    found = {f for f in found if not any(len(g[2]) > len(f[2]) and (g[2].startswith(f[2] + ' ') or g[2].endswith(' ' + f[2]))
+                                         for g in found)}
+    if len(found) != 1:
+        return None
+    team, action, _ = found.pop()
+    return team, action
+
+
+_TEAM_BARE_CAP = re.compile(r'^(?P<name>.*[^\W\d_])[\s\-–—:]+0*(?P<cap>\d{1,2})$')
+
+
+def _team_side(text, aliases):
+    """'A' / 'B' si ``text`` désigne une équipe du match (nom exact, A / B, ou nom de club avec sigle P2-1267) ; None sinon."""
+    from analytics.app_bridge import _norm_name, short_team_name
+    key = _norm_name(text)
+    if key in ('a', 'b'):
+        return key.upper()
+    return (aliases or {}).get(key) or (short_team_name(key, aliases) if aliases else None)
 
 
 # P2-136 : bouton = bonnet de la joueuse (« #7 », « 7 Dupont », « Dupont (7) »), type et équipe donnés par des groupes.
@@ -212,6 +240,24 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
     codes = [r[2] for r in rows if r[2]]
     cap_button = code_col is None and 'joueur' not in keys and bool(codes) and all(_CAP_BUTTON.search(c) for c in codes)
     from analytics.app_bridge import split_cap_name
+    # P2-1270 : type donné par un groupe, aucun groupe équipe ni joueuse, boutons = joueuse d'une équipe (« LILLE UC #7 »,
+    # « Granville 4 », « 7 - Lille ») -> équipe ET bonnet. Le nom doit désigner une équipe du match ; un bouton qui est déjà un
+    # nom d'équipe entier (« Nice 2 » quand c'est l'équipe saisie) reste une équipe. Avant : action refusée (« équipe
+    # « LILLE UC #7 » : ni A / B… »).
+    team_cap = None
+    if code_col == 'equipe' and 'joueur' not in keys and aliases:
+        team_cap = {}
+        for c in set(codes):
+            if _team_side(c, aliases):
+                continue
+            cap, name = split_cap_name(c)
+            bare = _TEAM_BARE_CAP.match(c.strip()) if not name else None
+            if bare:  # « Granville 4 » : bonnet nu après le nom (lu seulement si le nom est celui d'une équipe du match)
+                cap, name = str(int(bare.group('cap'))), bare.group('name')
+            side_ = _team_side(name, aliases) if name and cap and cap.isdecimal() else None
+            if side_:
+                team_cap[c] = (side_, cap)
+        team_cap = team_cap or None
     note_group = next((g for g in groups if mapped.get(g) == 'note'), None)
     period_group = next((g for g in groups if mapped.get(g) == 'periode'), None)
     marker_period = {}
@@ -264,7 +310,7 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
             notices.append(f"{n} action{'s' if n > 1 else ''} sans période datée{'s' if n > 1 else ''} par les segments "
                            f"de période de la timeline ({', '.join(sorted({p for *_, p in markers}))}) — à vérifier si un segment déborde")
     header = list(groups)
-    extra = [c for c in ('video_s', 'periode' if marker_period and not period_group else None, code_col, 'equipe' if split else None, 'joueur' if cap_button else None, 'note')
+    extra = [c for c in ('video_s', 'periode' if marker_period and not period_group else None, code_col, 'equipe' if split else None, 'joueur' if cap_button or team_cap else None, 'note')
              if c and c not in keys]
     header += extra
     out = io.StringIO()
@@ -288,6 +334,8 @@ def timeline_to_csv(raw, rejects=None, aliases=None, notices=None, refs=None) ->
         if split is not None:
             team, action = split.get(code) or ('', code)
             line['type'], line['equipe'] = action, team
+        elif team_cap is not None and code in team_cap:
+            line['equipe'], line['joueur'] = team_cap[code]
         elif cap_button and code:
             cap, name = split_cap_name(code)
             line['joueur'] = cap
