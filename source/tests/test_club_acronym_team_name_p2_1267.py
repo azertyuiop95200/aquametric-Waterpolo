@@ -28,3 +28,15 @@ def test_score_from_file_with_acronyms():
     text, _, errors, _ = merge_csv_files([('f.csv', csv)], aliases=team_aliases('Lille', 'Granville'))
     assert errors == []
     assert [line.split(',')[2] for line in text.strip().splitlines()[1:]] == ['A', 'B', 'B', 'A', 'A']
+
+
+@pytest.mark.parametrize('value, side', [('Lille U.C.', 'A'), ('Lille Univ. Club', 'A'), ('Granville W.P.', 'B')])
+def test_dotted_acronyms_read(value, side):
+    assert short_team_name(value, team_aliases('Lille', 'Granville')) == side
+
+
+def test_punctuation_only_differences_read():
+    al = team_aliases("Pays d'Aix Natation", 'CN Marseille')
+    assert short_team_name('PAYS D AIX', al) == 'A' and short_team_name('C.N. Marseille', al) == 'B'
+    assert short_team_name('Aix', al) is None and short_team_name('L.U.C.', team_aliases('Lille', 'Granville')) is None
+    assert short_team_name('C.N. Marseille', team_aliases('CN Marseille', 'CN Marseille')) is None  # même nom des deux côtés

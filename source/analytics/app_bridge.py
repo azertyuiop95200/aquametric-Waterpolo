@@ -583,6 +583,12 @@ THEIR_WORDS = frozenset({'eux', 'adversaire', 'adversaires', 'adverse', 'adv', '
                          'avversarie', 'gegner'})
 
 
+def _team_words(text):
+    """P2-1267 : mots d'un nom d'équipe déjà normalisé, sigles à points recollés (« C.N. » -> « cn », « Univ. » -> « univ »)
+    et apostrophe = séparation (« pays d'aix » = « pays d aix »)."""
+    return text.replace('.', '').replace("'", ' ').split()
+
+
 def short_team_name(value, aliases):
     """P2-397 : colonne équipe écrite avec un nom COURT du club (« Nice » pour un match « OGC Nice Natation – Lyon
     Natation Métropole ») -> 'A'/'B', seulement si les mots de la case forment une suite consécutive des mots du nom
@@ -591,7 +597,7 @@ def short_team_name(value, aliases):
     name_key = _norm_name(value)
     if name_key in OUR_WORDS or name_key in THEIR_WORDS:  # P1-900 (un nom d'équipe exact est déjà lu avant)
         return 'A' if name_key in OUR_WORDS else 'B'
-    words = name_key.split()
+    words = _team_words(name_key)
     if not words or not any(len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal() for w in words):
         return None
     venue_words = set(HOME_WORDS + AWAY_WORDS + WHITE_WORDS + DARK_WORDS)
@@ -599,8 +605,10 @@ def short_team_name(value, aliases):
     for name, side in (aliases or {}).items():
         if side not in ('A', 'B') or name in venue_words or name in ('a', 'b'):
             continue
-        parts = name.split()
+        parts = _team_words(name)
         n = len(words)
+        if parts == words:  # P2-1267 : même nom à la ponctuation près (« C.N. Marseille », « Pays d Aix Natation »)
+            sides.add(side)
         if n < len(parts) and any(parts[i:i + n] == words for i in range(len(parts) - n + 1)):
             sides.add(side)
         # P1-900 : l'inverse, case plus LONGUE que le nom saisi (« Granville WP », « Nice Natation Féminines » pour « Granville »,
@@ -616,7 +624,7 @@ def short_team_name(value, aliases):
     # P2-1267 : « Lille UC » pour un match « Lille – Lille Métropole » : les mots distinctifs de la case (« lille ») sont aussi
     # dans le nom de l'AUTRE équipe -> ambigu, refusé (avant : lu A dès que le reste était générique).
     key = {w for w in words if len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal()}
-    if any(side_b in ('A', 'B') and side_b != side and name not in venue_words and key <= set(name.split())
+    if any(side_b in ('A', 'B') and side_b != side and name not in venue_words and key <= set(_team_words(name))
            for name, side_b in (aliases or {}).items()):
         return None
     return side
