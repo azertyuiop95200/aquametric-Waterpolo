@@ -834,3 +834,21 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; RapidOCR CRF 44 360p avec lettres de ~13 px ;
   fausses lectures sous 65 % (« a2 » pour Q2 : préfixe A exclu volontairement pour Q2–Q4 au P2-1280) ; P1-644 (k = 1,3).
+
+### 2026-12-24 ~19:40–20:45 UTC (passage 512)
+- Audit : CI de main verte (90d7957). Passage 511 terminé (journal poussé) ; aucun item EN COURS ; P1-1350 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Items : **P1-1350** [x] bandeau à petites lettres (11–13 px, 360p, CRF 38 / 44) sous RapidOCR : Q2 lu « 0 » collé au chrono, faux 3–36
+  (chrono à point), score à deux-points au centre avec les noms, « 2nd » collé au nom (faux 3–2 / 2–2 à 80–95 %) ; banc 320 images :
+  212 → 225 justes, 11 → 3 fausses ; **P1-1355** [x] chrono à trois chiffres de minutes (« 205:20 », bandeau clair « 2Q ») : clair 21 → 47 justes sur 64 ;
+  **P1-1360** [x] « 2nd » mal lu « 2d » / « 2md » collé au nom (zone auto) : faux 2–2 supprimés.
+- Tests : 3 fichiers ajoutés (34 + 12 + 10 tests, 4 zones réelles), aucun test existant modifié. Sous-ensemble local OCR / score / YouTube / moteur
+  (Python 3.12 + RapidOCR, moteur par défaut) : 1 722 → 1 734 → 1 764 passés, 24 ignorés ; avec `AQUAMETRIC_OCR_BACKEND=rapidocr` forcé,
+  `test_ocr_lazy_preprocessing` ×2 rouge AUSSI sans le correctif (environnemental : ne pas forcer cette variable pour la suite). CI GitHub verte sur
+  `agent/p1-1350`, `agent/p1-1355`, `agent/p1-1360` (empilées) avant chaque poussée sur main.
+- Nouvelles lacunes : fausses lectures restantes = chiffres mal lus par le moteur (« 3 » lu « 2 » à 87–90 %, clair 11 px CRF 44 : 3 images de suite → but
+  daté ~15 s trop tard, aucun but inventé) ; « 2G8AILT2md5:34 » → 2–8 à 75 % (« GRA » lu « G8A ») ; tiret perdu « GRANVILLE31LILLE » non tranché exprès ;
+  zone auto du bandeau sans tiret 11 px trop serrée (16 px de haut).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; « G8A » ≈ « GRA » avec les noms connus (P1-1360 reste) ;
+  chiffre mal lu à forte confiance (relecture agrandie quand le score lu diffère de la lecture précédente ?) ; P1-644 (k = 1,3).
