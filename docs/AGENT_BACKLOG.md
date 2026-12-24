@@ -812,3 +812,22 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 ; `/video/attach` : refus immédiat d'un fichier
   illisible (adapter les tests à faux octets avec `tests/tiny_video.py`) ; thème de la page de codage.
+
+### 2026-12-23 ~23:40 – 2026-12-24 ~00:35 UTC (passage 492)
+- Audit : CI de main verte (2c07831 / 3cfc6fa). Aucun item marqué EN COURS ; P2-1254 marqué et poussé avant le code (P2-1255, lacune
+  découverte pendant le passage, préparé dans un worktree pendant la CI du 1254, sans marque séparée : aucun autre passage actif).
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Angle (priorités du 491) : refus immédiat des vidéos illisibles sur TOUTES les entrées d'import. **P2-1254** [x] (`/video/attach`),
+  **P2-1255** [x] (`POST /matches`, donc aussi `/stats/import/new` qui y délègue). Nouvel utilitaire `services/video_readable.py::refused_at_import`
+  (OpenCV lit une image, OU fichier à convertir avec piste vidéo vue par ffprobe → accepté), désormais commun à append / replace / attach / création.
+  Les 4 entrées d'import vidéo refusent maintenant un faux .mp4 avant tout match / job / assemblage.
+- Piège : la vraie petite vidéo mp4v est convertie en H.264 par l'analyse réelle (comparer au fichier enregistré, pas à `tiny_mp4`) et sa durée
+  (0,6 s) fait retirer les instants codés au-delà (P1-225) : neutraliser `match_stats_routes._video_duration` quand le test simule une vidéo longue.
+  `monkeypatch.context()` pour ne neutraliser `refused_at_import` que pendant la création (sinon le test P2-1251 importé de P1-359 perdait son objet).
+- Tests : 2 fichiers ajoutés (7 tests), 15 fichiers adaptés (faux octets → `tiny_mp4`, ou contrôle neutralisé pour les tests d'échec en aval),
+  aucune assertion affaiblie. Suite complète locale (version P2-1254 avant `refused_at_import`) : 7 033 passés, 24 ignorés (rapidocr désélectionnés,
+  23 min). CI GitHub VERTE sur `agent/p2-1254` puis sur `agent/p2-1255` (~17 min chacune), poussées sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (images SYNTHÉTIQUES ; en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; vérifier dans Chromium la page d'erreur de
+  la création refusée (retour au formulaire + saisie rétablie, P2-1239) ; vidéo lisible au début mais tronquée plus loin (contrôle des 12 premières
+  images seulement) : durée ffprobe vs. images réellement lues ?
