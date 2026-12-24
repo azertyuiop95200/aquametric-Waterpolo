@@ -968,7 +968,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; bandeau à logos d'équipe (sans nom texte) + score ;
   banc du bandeau sous RapidOCR (Python 3.12) ; sonde de feuilles de totaux par joueuse (box score) avec sigles de club.
 
-### 2026-12-24 ~08:40–09:35 UTC (passage 501)
+### 2026-12-24 ~08:40–09:15 UTC (passage 501)
 - Audit : CI de main verte (d20bf6f). Passage 500 terminé (journal poussé) ; aucun item EN COURS ; P2-1295 marqué et poussé avant le code.
   P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
 - Item (priorité notée au passage 500) : sonde des feuilles de totaux par joueuse avec sigles de club → **P2-1295** [x] : colonnes, titres, onglets,
