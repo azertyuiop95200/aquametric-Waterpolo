@@ -566,7 +566,11 @@ _GENERIC_TEAM_WORDS = {
     'aquatique', 'aquatic', 'aquatics', 'team', 'equipe', 'pro', 'feminin', 'feminine', 'feminines', 'masculin',
     'masculine', 'dames', 'hommes', 'femmes', 'senior', 'seniors', 'espoirs', 'jeunes', 'de', 'du', 'des', 'la', 'le',
     'les', 'l', 'd', 'et', 'en', 'sur', 'ville', 'metropole', 'agglo', 'association', 'union', 'swimming', 'swim',
-    'nuoto', 'natacion', 'pallanuoto', 'waterpolo', 'vk', 'csk', 'cnm', 'ufc'}
+    'nuoto', 'natacion', 'pallanuoto', 'waterpolo', 'vk', 'csk', 'cnm', 'ufc',
+    # P2-1267 : sigles / mots de forme juridique ou universitaire (« Lille UC », « Lille Université Club », « ASPTT Nancy »,
+    # « ES Vitrolles ») : « LILLE UC » pour un match saisi « Lille » était refusé alors que « Granville WP » était lu.
+    'uc', 'universite', 'universitaire', 'university', 'univ', 'etudiant', 'etudiants', 'asptt', 'es', 'ec', 'cs', 'ca',
+    'sa', 'ss', 'ssd', 'asd'}
 
 
 # P1-900 : colonne équipe écrite du point de vue du club (« Nous / Adversaire », « Nous / Eux ») : l'équipe A est TOUJOURS celle
@@ -606,7 +610,16 @@ def short_team_name(value, aliases):
                 parts == words[i:i + k] and all(w in _GENERIC_TEAM_WORDS or w in ('f', 'h', 'fem') for w in words[:i] + words[i + k:])
                 for i in range(n - k + 1)):
             sides.add(side)
-    return sides.pop() if len(sides) == 1 else None
+    if len(sides) != 1:
+        return None
+    side = sides.pop()
+    # P2-1267 : « Lille UC » pour un match « Lille – Lille Métropole » : les mots distinctifs de la case (« lille ») sont aussi
+    # dans le nom de l'AUTRE équipe -> ambigu, refusé (avant : lu A dès que le reste était générique).
+    key = {w for w in words if len(w) >= 4 and w not in _GENERIC_TEAM_WORDS and not w.isdecimal()}
+    if any(side_b in ('A', 'B') and side_b != side and name not in venue_words and key <= set(name.split())
+           for name, side_b in (aliases or {}).items()):
+        return None
+    return side
 
 
 def venue_hint(value):
