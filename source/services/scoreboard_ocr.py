@@ -1175,8 +1175,33 @@ def _repair_digit_in_known_name(text: str) -> str:
                 if fixed is not None:
                     chars[i] = fixed
                     break
-        out.append("".join(chars))
+        token = "".join(chars)
+        out.append(_edge_digit_name(token, aliases) or token)
     return " ".join(out)
+
+
+# P1-1370 : même défaut sur la PREMIÈRE ou la DERNIÈRE lettre d'un sigle connu lu seul (« 3 6RA 1 LIL 2nd 5:23 » pour
+# « 3 GRA 1 LIL », bandeau sans tiret à petites lettres 360p CRF 44) : le 6 devenait le score de la seconde équipe (faux
+# 3–6). Seulement un mot ENTIER de la longueur du nom, un seul chiffre, à son bord, qui ressemble à la lettre remplacée
+# (6/G, 5/S, 0/O, 1/I ou L, 2/Z, 8/B, 7/T, 4/A), le reste identique au nom et n'étant pas lui-même un nom connu. Un
+# score collé au nom (« 3GRA », « GRA3 ») est plus long que le nom : jamais touché.
+_EDGE_DIGIT_LETTERS = {"6": "G", "5": "S", "0": "OQD", "1": "IL", "2": "Z", "8": "B", "7": "T", "4": "A"}
+
+
+def _edge_digit_name(token: str, aliases: list[str]) -> str | None:
+    if len(token) < 3 or sum(c.isdigit() for c in token) != 1:
+        return None
+    alias_set = set(aliases)
+    for alias in aliases:
+        if len(alias) != len(token):
+            continue
+        for i, rest in ((0, token[1:]), (len(token) - 1, token[:-1])):
+            digit = token[i]
+            letters = _EDGE_DIGIT_LETTERS.get(digit, "")
+            other = alias[1:] if i == 0 else alias[:-1]
+            if rest == other and alias[i].upper() in letters and other not in alias_set:
+                return alias
+    return None
 
 
 def parse_scoreboard_text(text: str) -> dict:
