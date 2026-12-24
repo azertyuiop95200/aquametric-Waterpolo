@@ -990,8 +990,15 @@ _GLUED_ORDINAL_PERIOD_RE = re.compile(
     r"(?<=[A-Za-z])([1-4])(ST|ND|RD|TH)(?![A-Za-z])(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d)|\s*$)", re.I)
 
 
+# P1-1360 : même ordinal collé, mal lu (« 2GRA2d6:00 », « 2GRATUF2d5:47 », « 2G8AILT2md5:34 » pour « 2 GRA 1 LIL 2nd »,
+# zone détectée automatiquement, 11 px, CRF 44) : faux 2–2 à 69–71 %. Chiffre collé à une lettre puis à une ou deux
+# minuscules (n, d, m, r) juste devant un chrono : retiré (ni score, ni période affirmée).
+_GLUED_MISREAD_ORDINAL_RE = re.compile(r"(?<=[A-Za-z])[1-4](?:n|d|nd|md|rn|m|rd)(?![A-Za-z])(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))")
+
+
 def _unglue_period(text: str) -> str:
     text = _GLUED_ORDINAL_PERIOD_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} ", text)
+    text = _GLUED_MISREAD_ORDINAL_RE.sub(" ", text)
     text = _unglue_centre(_unglue_word_period(text))
     text = _GLUED_ORDINAL_QUARTER_RE.sub(lambda m: f" Q{m.group(1) or 1} ", text)
 
