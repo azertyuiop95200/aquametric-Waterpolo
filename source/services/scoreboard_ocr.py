@@ -1220,6 +1220,7 @@ def _repair_digit_in_known_name(text: str) -> str:
                     chars[i] = fixed
                     break
         token = "".join(chars)
+        token = _last_letter_digit_after_score(token, aliases) or token
         out.append(_edge_digit_name(token, aliases) or _last_letter_digit_before_score(token, aliases) or token)
     return " ".join(out)
 
@@ -1238,6 +1239,23 @@ def _last_letter_digit_before_score(token: str, aliases: list[str]) -> str | Non
     for alias in aliases:
         if len(alias) == len(head) + 1 and alias[:-1] == head and alias[-1].upper() in _EDGE_DIGIT_LETTERS.get(digit, ""):
             return alias + token[m.end(2):]
+    return None
+
+
+# P1-1382 : même défaut sur le sigle DE DROITE, collé entre le score et le chrono (« GRA2:1LI1205:00 » pour « GRA 2 : 1
+# LIL 2Q 5:00 », bandeau clair 11 px CRF 44) : ni score ni chrono. Le sigle est rendu seulement si une paire de score à
+# tiret / deux-points / point médian le précède immédiatement et qu'un chrono le suit (minutes collées comprises).
+_LAST_DIGIT_AFTER_SCORE_RE = re.compile(r"(\d{1,2}\s*[-–—:·•]\s*\d{1,2})([A-Za-z]{2,})(\d)(?=\d{0,3}[:.]\d{2}(?!\d))")
+
+
+def _last_letter_digit_after_score(token: str, aliases: list[str]) -> str | None:
+    m = _LAST_DIGIT_AFTER_SCORE_RE.search(token)
+    if not m:
+        return None
+    head, digit = m.group(2), m.group(3)
+    for alias in aliases:
+        if len(alias) == len(head) + 1 and alias[:-1] == head and alias[-1].upper() in _EDGE_DIGIT_LETTERS.get(digit, ""):
+            return token[:m.start(2)] + alias + token[m.end(3):]
     return None
 
 
