@@ -684,3 +684,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Écarté exprès : 3 exclusions simultanées ou plus d'une même équipe (rare mais réglementaire) ; passe « ratée » vers une receveuse qui marque 2 s après (ballon récupéré possible) ; deux temps morts au même instant après un but (les deux équipes peuvent en demander un).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
+
+### 2026-12-25 ~16:40–17:40 UTC (passage 533)
+- Audit : CI de main verte (64c672e). Passage 532 terminé ; aucun item EN COURS ; P2-1430 puis P2-1431 / P2-1432 / P2-1433 marqués et poussés avant le code. Environnement : pip OK. P0-886 / P0-887 / P1-530 / P1-534 / P1-1092 / P2-1106 : décisions humaines.
+- Sondes `checks` (gardiennes, relances, contres, sprints, temps morts, tirs au but) et `parse_files` feuille de totaux (colonnes de gardienne) : 4 défauts de contrôle → items ci-dessous. Sains : sprint gagné des deux côtés (déjà « 2 sprints »), faute de penalty sans tir, exclusion en séance de tirs au but (refusée à l'import), bonnet hors 1–14 en gardienne.
+- Items : **P2-1430** [x] arrêts / buts encaissés sur une joueuse de champ (feuille de totaux) ; **P2-1431** [x] gardienne d'un tir codée avec un bonnet de champ ; **P2-1432** [x] contre au même instant qu'un but adverse ; **P2-1433** [x] relance codée pour une joueuse de champ.
+- Tests : 4 fichiers ajoutés (12 tests), aucun test existant modifié. Local : 603 (feuilles / box / statistiques), 1 723, 1 533 et 1 555 (analytics / cohérence / codage / gardienne / tirs) passés. CI GitHub `agent/p2-1430` … `agent/p2-1433` (chaque branche contient les précédentes) VERTES avant poussée sur main.
+- Écarté exprès : deux temps morts au même instant sans but (règle « équipe en possession ou après un but » ; cas du début de période incertain) ; passe réussie + interception adverse à la même seconde (réception puis vol possibles) ; tir de penalty > 30 s après la seule faute de penalty (comptes justes, seul l'instant serait faux).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
