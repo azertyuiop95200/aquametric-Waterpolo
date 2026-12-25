@@ -33,7 +33,7 @@ def detect(frame, max_ball=12, max_heads=24):
         blobs=[];kept_comps=set();split_comps=set()
         for i in range(1,n):
             blob=(*map(int,stats[i]),*map(float,centres[i]))
-            parts=[blob] if cls=='ball_candidate' else _split_touching_caps(labels,i,blob,scale,skin,.65 if tag else .75)
+            parts=[blob] if cls=='ball_candidate' else _split_touching_caps(labels,i,blob,scale,skin,.65 if tag else .75,.99 if tag else .9)
             if len(parts)>1:split_comps.add(i)
             blobs.extend((*b,(cls+tag,i) if len(parts)>1 else None,i) for b in parts)
         for x,y,bw,bh,a,cx,cy,split,comp in blobs:
@@ -62,7 +62,7 @@ def detect(frame, max_ball=12, max_heads=24):
             # été coupée. Dans les deux cas, la seconde chance ne sert qu'à COUPER une forme allongée en deux bonnets :
             # elle ne retient que DEUX bonnets ou plus trouvés dans la même forme (coupée, ou séparée une fois le liseré
             # retiré) ; une tache claire rejetée ne devient pas un bonnet en perdant son bord.
-            longs={c for c in range(1,n) if c not in split_comps and max(stats[c][2],stats[c][3])>=1.3*min(stats[c][2],stats[c][3])}
+            longs={c for c in range(1,n) if c not in split_comps and max(stats[c][2],stats[c][3])>=1.2*min(stats[c][2],stats[c][3])}
             if longs:
                 rim=cv2.dilate(skin,np.ones((3,3),np.uint8))>0
                 retry=np.isin(labels,list(longs))&(mask>0)&~rim
@@ -87,7 +87,7 @@ def detect(frame, max_ball=12, max_heads=24):
         out.extend({k:v for k,v in p.items() if k not in ('_split','_comp')} for p in kept)
     return out
 
-def _split_touching_caps(labels,i,blob,scale,skin=None,cover=.75):
+def _split_touching_caps(labels,i,blob,scale,skin=None,cover=.75,col=.9):
     """P1-643 : deux bonnets de MÊME couleur qui se touchent (coéquipières l'une derrière l'autre, à moins de ~2 rayons
     à l'image : ~0,6-0,9 m dans la profondeur) formaient UNE seule composante connexe, donc un seul bonnet au centre
     des deux : 1 joueuse perdue (banc synthétique : 5 joueuses sur 6 par image, distance de l'équipe -20 %). Une
@@ -124,7 +124,7 @@ def _split_touching_caps(labels,i,blob,scale,skin=None,cover=.75):
         if sep<max(3.,1.2*r2) or r2<max(.6*r1,3*scale):continue
         m=max(2,int(sep*2))
         line=[dt[int(round(p1[0]+(p2[0]-p1[0])*k/m)),int(round(p1[1]+(p2[1]-p1[1])*k/m))] for k in range(m+1)]
-        if min(line)>.9*r2:continue
+        if min(line)>(col if bh>bw else .9)*r2:continue
         discs=np.zeros_like(filled)
         for (py,px),r in [(p1,r1),(p2,r2)]:cv2.circle(discs,(int(px),int(py)),int(round(r)),1,-1)
         both=float(np.count_nonzero(discs&filled))
@@ -178,9 +178,11 @@ def _drop_chin_rims(heads,w,h):
     def geom(p):
         x0,y0,x1,y1=p['bbox'];bw,bh=(x1-x0)*w,(y1-y0)*h
         return p['x']*w,p['y']*h,max(bw,bh)/2,bw*bh
+    def same_split(p,q):return p.get('_split') is not None and p.get('_split')==q.get('_split')
     g=[geom(p) for p in heads];drop=set()
     for i,(x,y,r,a) in enumerate(g):
         for j,(qx,qy,qr,qa) in enumerate(g):
+            if same_split(heads[i],heads[j]):continue
             if i!=j and 0<y-qy<=2.2*qr and abs(x-qx)<=1.3*qr and a<.6*qa:drop.add(i);break
     return [p for i,p in enumerate(heads) if i not in drop]
 
