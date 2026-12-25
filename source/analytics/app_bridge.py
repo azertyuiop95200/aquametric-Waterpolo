@@ -2389,6 +2389,43 @@ def _relative_to_named_part(label, name, rows, part_spans, conflicts):
                          f"comptent depuis le début de ce fichier vidéo, ajouter une colonne « partie » = {index}")
 
 
+def _note_file_times(file_times, name, rows):
+    """P2-1395 : étendue des périodes et des instants vidéo d'un fichier (lignes sans colonne « partie » seulement)."""
+    for _, row in rows:
+        if (row.get('_partie') or '').strip() or row.get('_erreur'):
+            continue
+        try:
+            period = int(str(row.get('periode') or '').strip())
+            video = float(str(row.get('video_s') or '').strip().replace(',', '.'))
+        except ValueError:
+            continue
+        if not math.isfinite(video):
+            continue
+        span = file_times.setdefault(name, [period, period, video, video])
+        span[0], span[1] = min(span[0], period), max(span[1], period)
+        span[2], span[3] = min(span[2], video), max(span[3], video)
+
+
+def _part_relative_hint(file_times, conflicts):
+    """P2-1395 : match en plusieurs parties vidéo, un journal par partie nommé autrement que sa vidéo (« journal_partie2.csv »),
+    sans colonne « partie » : ses instants, comptés depuis le début de SA partie, étaient lus comme instants de la vidéo
+    assemblée sans un mot. Signalé quand un fichier ne contient QUE des périodes postérieures à celles d'un autre mais
+    des instants vidéo qui FINISSENT avant les siens (impossible dans une même vidéo) ; rien n'est changé ni deviné."""
+    if conflicts is None or len(file_times) < 2:
+        return
+    said = set()
+    for late, (p0, p1, v0, v1) in file_times.items():
+        for early, (q0, q1, w0, w1) in file_times.items():
+            if late == early or late in said or not (p0 > q1 and v1 < w1):
+                continue
+            said.add(late)
+            conflicts.append(
+                f"{late} : périodes postérieures à celles de {early} mais instants vidéo ({_fmt_video(v0)}–{_fmt_video(v1)}) "
+                f"qui finissent avant les siens ({_fmt_video(w0)}–{_fmt_video(w1)}) — instants comptés depuis le début de leur partie "
+                f"vidéo ? Gardés comme instants de la vidéo assemblée (liens vidéo et lecture du tableau à vérifier) : "
+                f"ajouter une colonne « partie » (n° du fichier vidéo) ou nommer le fichier comme sa partie vidéo")
+
+
 def _apply_part_offset(row, part_offsets, part_count=None):
     """Colonne optionnelle « partie » (n° de la partie vidéo, 1 = première) : video_s y est relatif.
 
@@ -5376,6 +5413,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     roster = {}  # P2-230 : (équipe, bonnet) -> nom lu dans les fichiers
     forms = {}  # P1-963 : feuille d'un quart -> son en-tête
     slots = {}  # (periode, chrono, equipe, type) -> fichier de la 1re occurrence
+    file_times = {}  # P2-1395 : fichier -> [période min, période max, instant vidéo min, max] (lignes sans « partie »)
     video_index = {}  # P1-336/P1-320 : action sans colonnes complémentaires -> [(fichier, ligne gardée, valeurs)]
     for name, raw in files:
         label = str(name or 'fichier')[:80]
@@ -5469,6 +5507,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 continue
             rows = list(rows)
             _relative_to_named_part(label, name, rows, part_spans, conflicts)  # P2-1394
+            _note_file_times(file_times, str(name or 'fichier')[:80], rows)  # P2-1395
             _collect_names(label, rows, roster, conflicts)
             hint = _integer_minutes_hint(label, rows, period_s)
             if hint and conflicts is not None:
@@ -5484,6 +5523,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             conflicts.append(f"{str(name or 'fichier')[:80]} : inversion A / B demandée mais aucune ligne n'y porte la "
                              "lettre A ou B dans la colonne équipe (noms d'équipe, domicile / extérieur ou équipe du nom "
                              "de fichier : déjà attribués) — rien n'a été inversé")
+    if max(len(part_spans or []), len(part_offsets or []), part_count or 0) > 1:
+        _part_relative_hint(file_times, conflicts)  # P2-1395
     for key, known in (known_names or {}).items():
         roster.setdefault(key, known)
     _attach_orphan_assists(orphans, kept, errors, conflicts)

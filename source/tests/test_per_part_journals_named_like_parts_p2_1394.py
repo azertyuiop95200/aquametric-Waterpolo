@@ -86,3 +86,24 @@ def test_pure_merge_requires_exact_part_name():
     with_column = merge_csv_files([("Q2.csv", H.replace("\n", ",partie\n") + "2,7:00,A,4,tir,but,3,1\n")],
                                   part_offsets=[0.0, 20.0], part_spans=spans)[0]
     assert _video_s(with_column) == [3]  # colonne « partie » écrite : elle prime
+
+
+def test_p2_1395_per_part_journal_named_otherwise_is_flagged_not_changed():
+    spans = [("Q1.mp4", 0.0, 20.0), ("Q2.mp4", 20.0, 12.0)]
+    q1 = H + "1,7:00,A,7,tir,but,5\n1,6:00,A,7,tir,arret,15\n"
+    q2 = H + "2,7:00,A,4,tir,but,7\n2,6:30,A,4,tir,arret,11\n"
+    conflicts = []
+    text = merge_csv_files([("journal_partie1.csv", q1), ("journal_partie2.csv", q2)], conflicts=conflicts,
+                           part_offsets=[0.0, 20.0], part_spans=spans)[0]
+    assert _video_s(text) == [5, 7, 11, 15]  # rien n'est deviné
+    said = [c for c in conflicts if c.startswith("journal_partie2.csv : périodes postérieures")]
+    assert len(said) == 1 and "colonne « partie »" in said[0], conflicts
+    # vidéo d'un seul fichier : pas de parties, pas de signalement (ordre des instants seul ne prouve rien ici)
+    conflicts = []
+    merge_csv_files([("journal_partie1.csv", q1), ("journal_partie2.csv", q2)], conflicts=conflicts)
+    assert not any("postérieures" in c for c in conflicts)
+    # instants cohérents (absolus) : rien
+    conflicts = []
+    merge_csv_files([("a.csv", q1), ("b.csv", H + "2,7:00,A,4,tir,but,25\n")], conflicts=conflicts,
+                    part_offsets=[0.0, 20.0], part_spans=spans)
+    assert not any("postérieures" in c for c in conflicts)
