@@ -1076,8 +1076,9 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     # 4j-bis (P1-39). Temps mort demandé par une équipe alors que la dernière possession codée de la période est adverse :
     #     règle World Aquatics, seule l'équipe en possession du ballon peut demander un temps mort -> équipe du temps
     #     mort ou possession à vérifier. Seulement quand des possessions sont codées.
+    timeout_wrong = []  # P2-1442 : réutilisé par le contrôle 10 sexies (pas de double signalement)
     if poss:
-        wrong = []
+        wrong = timeout_wrong
         for e in events:
             if e['type'] != 'temps_mort' or e['equipe'] not in ('A', 'B'):
                 continue
@@ -1323,6 +1324,37 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"entre les deux (1er : {what.replace('  ', ' ')} à {_clock(x)}, puis tir de {names[shot['equipe']]} "
                       f"{cap_ref(shot['joueur']) + ' ' if shot['joueur'] else ''}« {ISSUE_LABEL.get(shot.get('issue'), shot.get('issue') or '?')} » à {_clock(shot)}) "
                       "— le ballon venait de passer à l'adversaire : équipe d'une ligne inversée ou chrono à vérifier.")
+    # 10 sexies (P2-1442). Temps mort demandé par une équipe 1 à 3 s de jeu après qu'elle a perdu le ballon (sa perte,
+    #     une interception ou une relance réussie adverse), même période, sans aucune autre ligne codée entre les deux
+    #     (faute adverse, but, reprise…) : seule l'équipe en possession (ou l'une ou l'autre après un but) peut demander un
+    #     temps mort -> équipe du temps mort ou chrono à vérifier. Complète 4j-bis, qui ne regarde que les possessions
+    #     codées (temps morts déjà signalés là : pas répétés). Même instant que la perte (ordre inconnu, P1-178) : rien.
+    already = {id(w) for w in timeout_wrong}
+    def _loss_of(g, team):
+        if g['type'] == 'perte':
+            return g['equipe'] == team
+        return g['equipe'] == other_team(team) and (g['type'] == 'interception' or (g['type'] == 'relance' and g.get('issue') == 'reussie'))
+    late_to = []
+    for to in events:
+        if to['type'] != 'temps_mort' or to['equipe'] not in ('A', 'B') or id(to) in already or not isinstance(to.get('t'), (int, float)):
+            continue
+        losses = [g for g in events if g['periode'] == to['periode'] and isinstance(g.get('t'), (int, float))
+                  and 0 < to['t'] - g['t'] <= 3 and _loss_of(g, to['equipe'])]
+        if not losses:
+            continue
+        x = max(losses, key=lambda g: g['t'])
+        if not any(o is not to and o['periode'] == to['periode'] and isinstance(o.get('t'), (int, float))
+                   and x['t'] <= o['t'] <= to['t'] and not (o['t'] <= x['t'] and _loss_of(o, to['equipe']))
+                   and not (o['t'] > x['t'] and o['type'] == 'temps_mort' and o['equipe'] == to['equipe'])
+                   for o in events):
+            late_to.append((x, to))
+    if late_to:
+        x, to = late_to[0]
+        kind = {'perte': 'perte', 'interception': 'interception', 'relance': 'relance réussie de la gardienne'}[x['type']]
+        issues.append(f"{_pl(len(late_to), '1 temps mort codé', f'{len(late_to)} temps morts codés')} pour l'équipe qui vient de perdre le ballon, "
+                      f"sans autre action codée entre les deux (1er : {kind} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de "
+                      f"{names[x['equipe']]} à {_clock(x)}, puis temps mort de {names[to['equipe']]} à {_clock(to)}) — seule l'équipe en "
+                      "possession (ou l'une ou l'autre après un but) peut demander un temps mort : équipe du temps mort ou chrono à vérifier.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
