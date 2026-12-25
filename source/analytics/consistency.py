@@ -1071,6 +1071,31 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
             issues.append(f"{names[T]} : {_pl(len(alone), '1 interception codée', f'{len(alone)} interceptions codées')} sans perte de balle de "
                           f"{names[O]} au même instant (1re : {_clock(alone[0])}), alors que {paired} {_pl(paired, 'autre est codée avec elle', 'autres sont codées avec elle')} — perte oubliée ? "
                           f"« Pertes de balle » de {names[O]} peut-être sous-comptées (rien n'est ajouté).")
+    # 8 (P1-1428). Contre codé pour l'équipe dont le tir est contré au même instant (≤ 1 s), ou interception codée pour
+    #    l'équipe qui perd le ballon au même instant (≤ 2 s), sans la ligne de l'adversaire à cet instant : une joueuse ne
+    #    contre pas le tir de sa coéquipière ni n'intercepte son ballon -> équipe inversée probable (contres / interceptions
+    #    comptés à la mauvaise équipe). Signalé, rien n'est inversé.
+    def _near(kind, team, e, gap, issue=None):
+        return [x for x in events if x['type'] == kind and x['equipe'] == team and x['periode'] == e['periode']
+                and isinstance(x.get('t'), (int, float)) and abs(x['t'] - e['t']) <= gap
+                and (issue is None or x.get('issue') == issue)]
+    for kind, against, gap, issue, what, lost, counted in (
+            ('contre', 'tir', 1, 'contre', 'contre', 'le tir contré', 'comptés'),
+            ('interception', 'perte', 2, None, 'interception', 'la perte de balle', 'comptées')):
+        wrong = []
+        for e in events:
+            if e['type'] != kind or e['equipe'] not in ('A', 'B') or not isinstance(e.get('t'), (int, float)):
+                continue
+            own = _near(against, e['equipe'], e, gap, issue)
+            if own and not _near(against, other_team(e['equipe']), e, gap, issue):
+                wrong.append((e, own[0]))
+        if wrong:
+            e, x = wrong[0]
+            n = len(wrong)
+            issues.append(f"{_pl(n, f'1 {what} codé' if what == 'contre' else f'1 {what} codée', f'{n} {what}s codé' + ('s' if what == 'contre' else 'es'))} pour l'équipe "
+                          f"dont c'est {lost} au même instant (1er cas : {names[e['equipe']]} {cap_ref(e['joueur']) if e['joueur'] else ''}"
+                          f"{' ' if e['joueur'] else ''}à {_clock(e)}, {lost.split(' ', 1)[1]} de {names[x['equipe']]} à {_clock(x)}) — équipe inversée ? "
+                          f"{what.capitalize()}s {counted} à la mauvaise équipe, à vérifier (rien n'est inversé).")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
