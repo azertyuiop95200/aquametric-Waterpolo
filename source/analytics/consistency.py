@@ -1355,6 +1355,36 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"{_clock(x)}, puis tir de {names[shot['equipe']]} {cap_ref(shot['joueur']) + ' ' if shot['joueur'] else ''}"
                       f"« {ISSUE_LABEL.get(shot.get('issue'), shot.get('issue') or '?')} » à {_clock(shot)}) — la receveuse adverse avait "
                       "le ballon : équipe d'une ligne inversée ou chrono à vérifier.")
+    # 10 octies (P2-1445). Tir ou passe d'une équipe 1 s après SA PROPRE faute (ordinaire, exclusion, penalty concédé),
+    #     même période, sans aucune autre ligne codée entre les deux : après sa faute, le jeu s'arrête et le ballon est à
+    #     l'adversaire (coup franc ou penalty) -> équipe d'une ligne inversée ou chrono à vérifier. Seules les autres fautes
+    #     de la même équipe au même instant (faute + exclusion de la même action) n'excusent pas ; une faute adverse au même
+    #     instant (double faute : le ballon reste à l'équipe qui l'avait) excuse. Même instant (ordre inconnu), 2 s ou plus,
+    #     tirs au but : rien. Tirs déjà signalés par 10 quinquies / septies : pas répétés. Signalé seulement.
+    foul_types = ('faute', 'exclusion', 'penalty_concede')
+    after_own_foul = []
+    for x in events:
+        if x['type'] not in foul_types or x['equipe'] not in ('A', 'B') or not isinstance(x.get('t'), (int, float)):
+            continue
+        for y in events:
+            if (y['type'] in ('tir', 'passe') and y['equipe'] == x['equipe'] and y['periode'] == x['periode']
+                    and isinstance(y.get('t'), (int, float)) and 0 < y['t'] - x['t'] <= 1
+                    and y.get('situation') != 'tirs_au_but' and id(y) not in flagged_shots
+                    and not any(o is not x and o is not y and o['periode'] == x['periode'] and isinstance(o.get('t'), (int, float))
+                                and x['t'] <= o['t'] <= y['t']
+                                and not (o['t'] == x['t'] and o['equipe'] == x['equipe'] and o['type'] in foul_types)
+                                for o in events)):
+                after_own_foul.append((x, y))
+                flagged_shots.add(id(y))
+                break
+    if after_own_foul:
+        x, y = after_own_foul[0]
+        n = len(after_own_foul)
+        what = f"{'tir' if y['type'] == 'tir' else 'passe'} {cap_ref(y['joueur']) + ' ' if y['joueur'] else ''}de {names[y['equipe']]}"
+        issues.append(f"{_pl(n, '1 tir / passe codé', f'{n} tirs / passes codés')} 1 s après une faute de la même équipe, sans autre action "
+                      f"codée entre les deux (1er : {TYPE_LABEL.get(x['type'], x['type']).lower()} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}"
+                      f"de {names[x['equipe']]} à {_clock(x)}, puis {what} à {_clock(y)}) — après sa faute, le ballon est à l'adversaire "
+                      "(coup franc ou penalty) : équipe d'une ligne inversée ou chrono à vérifier.")
     # 10 sexies (P2-1442). Temps mort demandé par une équipe 1 à 3 s de jeu après qu'elle a perdu le ballon (sa perte,
     #     une interception ou une relance réussie adverse), même période, sans aucune autre ligne codée entre les deux
     #     (faute adverse, but, reprise…) : seule l'équipe en possession (ou l'une ou l'autre après un but) peut demander un
