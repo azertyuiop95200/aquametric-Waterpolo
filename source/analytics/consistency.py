@@ -113,6 +113,7 @@ def shootout_checks(events, shootout, names=None):
             issues.append(f"Séance de tirs au but : {_pl(n, '1 tir de séance codé', f'{n} tirs de séance codés')} avant "
                           f"le dernier événement du match (période {early[0]['periode']}) — une séance se tire après la "
                           f"fin du temps de jeu : période / chrono ou situation tirs_au_but à vérifier.")
+    issues += _shootout_shooter_checks(events, shootout, names)
     scored = Counter(e['equipe'] for e in shootout if e['issue'] == 'but')
     if scored.get('A', 0) == scored.get('B', 0):
         issues.append(f"Séance de tirs au but à égalité ({scored.get('A', 0)}–{scored.get('B', 0)}) : une séance se "
@@ -123,6 +124,40 @@ def shootout_checks(events, shootout, names=None):
 
 
 SHOOTOUT_FIRST_THROWS = 5  # World Aquatics, CR 2026, annexe 3 art. 1.4.1 : 5 tirs par équipe, puis mort subite
+
+
+def _shootout_shooter_checks(events, shootout, names):
+    """P1-1438 : tireuses de la séance de tirs au but. (a) Une joueuse exclue pour le reste du match (3e faute
+    personnelle, exclusion définitive / brutalité) ne participe pas à la séance ; (b) les 5 premiers tirs d'une équipe
+    sont tirés par 5 joueuses différentes (annexe 3 art. 1.4.1). Avant, une tireuse de séance exclue ou un même bonnet
+    codé deux fois dans les 5 premiers tirs passaient sans un mot (bonnet mal saisi, ou action d'une autre joueuse).
+    Signalé seulement : rien n'est retiré ni réattribué."""
+    from analytics.events import definitive_foul
+    out = []
+    fouls, gone = Counter(), {}
+    for x in sorted((e for e in events if isinstance(e.get('t'), (int, float))), key=lambda e: e['t']):
+        if definitive_foul(x, fouls) and (x['equipe'], x['joueur']) not in gone:
+            gone[(x['equipe'], x['joueur'])] = x
+    excluded = [(e, gone[(e['equipe'], e['joueur'])]) for e in shootout
+                if e.get('joueur') and (e['equipe'], e['joueur']) in gone]
+    if excluded:
+        e, x = excluded[0]
+        n = len(excluded)
+        out.append(f"Séance de tirs au but : {_pl(n, '1 tir codé', f'{n} tirs codés')} pour une joueuse exclue pour le reste du match "
+                   f"(1er : {names.get(e['equipe'], e['equipe'])} {cap_ref(e['joueur'])}, exclue à {_clock(x)}) — une joueuse exclue "
+                   "pour le reste du match ne participe pas à la séance : bonnet de la tireuse ou fautes à vérifier.")
+    repeats = []
+    for team in ('A', 'B'):
+        firsts = [e for e in shootout if e['equipe'] == team][:SHOOTOUT_FIRST_THROWS]
+        caps = Counter(e['joueur'] for e in firsts if e.get('joueur'))
+        repeats += [(team, cap, n) for cap, n in caps.items() if n > 1]
+    if repeats:
+        team, cap, n = repeats[0]
+        others = len(repeats) - 1
+        out.append(f"Séance de tirs au but : {names.get(team, team)} {cap_ref(cap)} codée sur {n} des {SHOOTOUT_FIRST_THROWS} premiers tirs de son "
+                   f"équipe{f' (et {others} autre cas)' if others == 1 else f' (et {others} autres cas)' if others else ''} — les 5 premiers tirs "
+                   "sont tirés par 5 joueuses différentes (World Aquatics annexe 3 art. 1.4.1) : bonnet d'une tireuse à vérifier.")
+    return out
 
 
 def shootout_decided(n_a, n_b, g_a, g_b):
