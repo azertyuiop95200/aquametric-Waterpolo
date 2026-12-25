@@ -280,7 +280,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   foncé, 504 cas) : 5 coupées à tort AVANT comme APRÈS (toutes foncées JPEG 60, préexistantes) ; banc P2-307 IDENTIQUE (rappel 0,9931, fausses
   têtes 0,8167 / image). `tests/test_light_pair_close_p1_644.py` (4 tests, le 1er échoue sans le correctif). RESTE : r = 8, k = 1,3, JPEG 70 (aucun
   col : plateau de la carte de distance, non séparable) ; r = 6 (P1-643) ; foncées JPEG 60 coupées à tort (ellipse couchée + visage) ; vraie vidéo.
-- [ ] **P1-1411 PAIRE DE BONNETS CLAIRS SOUS JPEG 50–60 (compression de téléphone / H.264 en mouvement) : PERDUE MÊME À 1,6–1,9 RAYON** (passage 524, constaté,
+- [ ] **EN COURS 2026-12-25 08:50 UTC (passage 525)** **P1-1411 PAIRE DE BONNETS CLAIRS SOUS JPEG 50–60 (compression de téléphone / H.264 en mouvement) : PERDUE MÊME À 1,6–1,9 RAYON** (passage 524, constaté,
   NON corrigé) Grille paires (r 6–12, k 1,2–2,6, JPEG 50 / 60) : 99 justes sur 168 (clairs : 48 cas faux, presque tous « 1 bonnet »). Deux causes mesurées :
   (a) dans la seconde chance P1-644, le remplacement retrouve la forme d'origine par le CENTRE du bonnet trouvé (`labels0[centre]`) ; sous JPEG 50 le centre
   du bonnet de derrière tombe dans un trou du masque clair (comme le trou d'un numéro sur un vrai bonnet) → paire jetée. Essai : composante la plus présente
