@@ -625,3 +625,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 1 fichier ajouté (4 tests), aucun test existant modifié. Local : analytics + 108 fichiers chrono / temps / xlsx / période / en-têtes = 2 423 passés ; 150 fichiers vidéo / parties = 412 passés. Suite complète locale > 10 min (abandonnée) : juge = CI GitHub sur `agent/p1-1413` avant poussée sur main (la CI prend ~16–20 min désormais).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (LEN : tir de 6 m ? à confirmer sur un vrai export).
+
+### 2026-12-25 ~11:40–12:30 UTC (passage 528)
+- Audit : CI de main verte (e0b752b). Passage 527 terminé ; aucun item EN COURS ; P1-1414 marqué et poussé avant le code. P0-886 / P0-887 / P1-530 / P1-534 / P1-1092 / P2-1106 : décisions humaines.
+- Sondes TestClient /stats/import/new : journal 4 quarts (sprints, supériorités, penalty, temps mort) : temps en tête 25:38 / égalité 6:22, plus longue période sans marquer, % arrêts, cadrés, situations par joueuse recalculés à la main = justes ; tir « en supériorité » hors fenêtre signalé. Feuille de totaux seule (buts / tirs / exclusions / arrêts) : 4 défauts de contrôle → items ci-dessous.
+- Items : **P1-1414** [x] arrêts + buts adverses > tirs adverses ; **P1-1415** [x] plus de 3 fautes personnelles ; **P2-1416** [x] bonnet hors 1–14 ; **P1-1417** [x] buts > tirs dans une situation (feuilles de totaux).
+- Tests : 4 fichiers ajoutés (10 tests), aucun test existant modifié. Local : 233 fichiers feuille / totaux / box = 1 796 passés (3 échecs environnementaux rapidocr attendus). CI GitHub `agent/p1-1414` VERTE ; P1-1415 poussé sur main avec P1-1414 (couvert par la CI `agent/p2-1416`, lancée avant) ; `agent/p2-1416` et `agent/p1-1417` VERTES avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; autres contrôles croisés des feuilles de totaux (exclusions provoquées vs commises adverses, à signaler seulement si sûr).
