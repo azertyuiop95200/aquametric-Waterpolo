@@ -645,3 +645,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 2 fichiers ajoutés (5 tests), aucun test existant modifié. Local : 121 fichiers feuille / box / sprints = 1 217 passés ; 40 fichiers tableau d'équipes = 351 passés. CI GitHub `agent/p1-1418` et `agent/p1-1419` avant poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; tirs de penalty d'une équipe > penalties concédés adverses (feuilles, à signaler seulement si complet).
+
+### 2026-12-25 ~13:40–14:10 UTC (passage 530)
+- Audit : CI de main verte (b9341eb). Passage 529 terminé ; aucun item EN COURS ; P1-1420 marqué et poussé avant le code. P0-886 / P0-887 / P1-530 / P1-534 / P1-1092 / P2-1106 : décisions humaines.
+- Sonde `parse_files` feuille de totaux avec situations (sup., penalty, contre-attaque) : 2 défauts de contrôle → items ci-dessous.
+- Items : **P1-1420** [x] penalties tirés > penalties concédés adverses, buts sup. > exclusions commises adverses (feuille + tableau d'équipes) ; **P2-1421** [x] somme des buts / tirs par situation > total.
+- Tests : 2 fichiers ajoutés (6 tests), aucun test existant modifié. Local : 155 fichiers feuille / box / tableau / situations / import stats = 820 passés. CI GitHub `agent/p1-1420` et `agent/p2-1421` VERTES avant poussée sur main.
+- Écarté exprès : contres d'une équipe > tirs adverses (les « tirs » d'une feuille n'incluent pas toujours les tirs contrés : faux signalements possibles).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
