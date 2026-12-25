@@ -2192,6 +2192,29 @@ def foul_checks(rows, names):
     return out
 
 
+def cap_checks(rows, names):
+    """P2-1416 : bonnet hors 1–14 sur une ligne de la feuille de totaux (« 0 », « 21 », « 15 ») : signalé « à vérifier »
+    comme pour le codage (consistency, contrôle 2), jamais corrigé ni retiré. Avant : accepté sans un mot (chiffres d'une
+    autre colonne lus comme bonnet, ligne de staff…). 15 : 3e gardienne de certains tournois à 15 joueuses, dit tel quel."""
+    bad = {}
+    for r in rows:
+        cap = str(r.get('joueur') or '').strip()
+        if cap.isdecimal() and not 1 <= int(cap) <= 14:
+            bad.setdefault(r['equipe'], []).append(int(cap))
+    out = []
+    for T in ('A', 'B'):
+        caps = sorted(set(bad.get(T, [])))
+        if caps:
+            out.append(f"{names[T]} : {_nb_caps(caps)} sur la feuille, hors 1–14 — à vérifier (numéro mal saisi ? autre colonne ?)"
+                       + (" ; le 15 n'existe que pour une 3e gardienne, dans certains tournois" if 15 in caps else '') + '.')
+    return out
+
+
+def _nb_caps(caps):
+    refs = ', '.join(cap_ref(str(c)) for c in caps)
+    return f"bonnet{'s' if len(caps) > 1 else ''} {refs}"
+
+
 def conceded_checks(rows, names):
     """P2-494 : buts encaissés des gardiennes d'une équipe (somme de ses lignes) comparés aux buts de l'adversaire, seulement
     si TOUTES les lignes adverses donnent les buts. Écart = « à vérifier » (but dans le but vide, gardienne non notée,
