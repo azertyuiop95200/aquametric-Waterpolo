@@ -1188,6 +1188,28 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"adverse entre les deux (1er : {names[g['equipe']]}, but {cap_ref(g['joueur']) + ' ' if g['joueur'] else ''}à {_clock(g)} puis tir "
                       f"{cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}« {ISSUE_LABEL.get(x.get('issue'), x.get('issue') or '?')} » à {_clock(x)}) "
                       "— après un but, l'adversaire remet en jeu au centre : chrono ou équipe du tir à vérifier.")
+    # 10 ter (P2-1436). Relance (action de gardienne) codée pour l'équipe qui vient de TIRER (≤ 3 s après son tir arrêté, hors
+    #     cadre ou marqué, même période), sans relance adverse à cet instant : après ce tir, le ballon est à la gardienne
+    #     ADVERSE (ou remis en jeu au centre par l'adversaire) -> équipe de la relance inversée probable (relances comptées
+    #     à la mauvaise gardienne). Tir contré / au poteau exclu (ballon disputé). Signalé, rien n'est inversé.
+    wrong_relances = []
+    for r in events:
+        if r['type'] != 'relance' or r['equipe'] not in ('A', 'B') or not isinstance(r.get('t'), (int, float)):
+            continue
+        own = [x for x in timed_shots if x['equipe'] == r['equipe'] and x['periode'] == r['periode']
+               and x.get('issue') in ('arret', 'hors_cadre', 'but') and -1 <= r['t'] - x['t'] <= 3]
+        theirs = [o for o in events if o['type'] == 'relance' and o['equipe'] == other_team(r['equipe']) and o['periode'] == r['periode']
+                  and isinstance(o.get('t'), (int, float)) and abs(o['t'] - r['t']) <= 3]
+        if own and not theirs:
+            wrong_relances.append((r, own[0]))
+    if wrong_relances:
+        r, x = wrong_relances[0]
+        n = len(wrong_relances)
+        issues.append(f"{_pl(n, '1 relance codée', f'{n} relances codées')} pour l'équipe qui vient de tirer (1re : {names[r['equipe']]} "
+                      f"{cap_ref(r['joueur']) + ' ' if r['joueur'] else ''}à {_clock(r)}, juste après son tir "
+                      f"{cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}« {ISSUE_LABEL.get(x.get('issue'), x.get('issue'))} » à {_clock(x)}) "
+                      "— après ce tir, le ballon revient à l'adversaire (gardienne, ou remise en jeu au centre après un but) : équipe de la relance "
+                      "inversée ? Relances à vérifier.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
