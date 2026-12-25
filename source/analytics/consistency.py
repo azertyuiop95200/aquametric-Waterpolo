@@ -1210,6 +1210,32 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"{cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}« {ISSUE_LABEL.get(x.get('issue'), x.get('issue'))} » à {_clock(x)}) "
                       "— après ce tir, le ballon revient à l'adversaire (gardienne, ou remise en jeu au centre après un but) : équipe de la relance "
                       "inversée ? Relances à vérifier.")
+    # 10 quater (P2-1437). Possession ou passe de l'équipe qui vient de marquer, moins de 3 s de jeu après son but (même
+    #     période), sans aucune action adverse codée entre les deux : l'adversaire remet en jeu au centre avec le ballon
+    #     -> équipe de la ligne ou chrono à vérifier (possessions, buts par possession, passes faussés). Même règle que
+    #     10 bis (tirs). Signalé, rien n'est corrigé.
+    ball_after_goal = []
+    for g in timed_shots:
+        if g.get('issue') != 'but':
+            continue
+        for x in events:
+            # Possession « but » (celle du but, instant de fin saisi ?) et passe vers la buteuse (passe décisive saisie en
+            # retard ?) exclues : seule une ligne qui ne peut pas être celle du but est signalée.
+            if x['type'] == 'possession' and x.get('issue') == 'but' or x['type'] == 'passe' and g['joueur'] and x.get('joueur2') == g['joueur']:
+                continue
+            if (x['type'] in ('possession', 'passe') and x['equipe'] == g['equipe'] and x['periode'] == g['periode']
+                    and isinstance(x.get('t'), (int, float)) and 0 < x['t'] - g['t'] < 3
+                    and not any(o['equipe'] == other_team(g['equipe']) and o['periode'] == g['periode']
+                                and isinstance(o.get('t'), (int, float)) and g['t'] < o['t'] <= x['t'] for o in events)):
+                ball_after_goal.append((g, x))
+    if ball_after_goal:
+        g, x = ball_after_goal[0]
+        n = len(ball_after_goal)
+        what = 'possession' if x['type'] == 'possession' else f"passe {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}".rstrip()
+        issues.append(f"{_pl(n, '1 possession / passe codée', f'{n} possessions / passes codées')} pour l'équipe qui vient de marquer moins de 3 s "
+                      f"de jeu après son but, sans action adverse entre les deux (1re : {names[g['equipe']]}, but "
+                      f"{cap_ref(g['joueur']) + ' ' if g['joueur'] else ''}à {_clock(g)} puis {what} à {_clock(x)}) — après un but, l'adversaire "
+                      "remet en jeu au centre avec le ballon : équipe de la ligne ou chrono à vérifier.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
