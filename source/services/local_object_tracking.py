@@ -66,16 +66,40 @@ def detect(frame, max_ball=12, max_heads=24):
             if longs:
                 rim=cv2.dilate(skin,np.ones((3,3),np.uint8))>0
                 retry=np.isin(labels,list(longs))&(mask>0)&~rim
+                # P1-1411 : sous JPEG 50-60, un liseré clair d'un ou deux pixels, désaturé (S < 25 : non retiré avec le
+                # liseré de peau), fait le tour des visages et relie encore les deux bonnets. Ouverture 3×3 du masque de la
+                # seconde chance, SEULEMENT pour une forme PLUS HAUTE QUE LARGE (deux joueuses l'une derrière l'autre) de la
+                # taille d'une paire de bonnets (largeur ≥ 16 px en 720p, au plus 110 px et 2 600 px² : la limite de
+                # `_split_touching_caps`) ; une forme couchée (ellipse claire 2:1 sous JPEG 60 coupée en deux à l'essai), plus
+                # petite (bonnets de 6 px de rayon) ou très grande (plage, bande de flotteurs) garde son masque tel quel.
+                kernel=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(3,3))
+                for c in longs:
+                    bw0,bh0,a0=int(stats[c][2]),int(stats[c][3]),int(stats[c][4])
+                    if bh0<=bw0 or bw0<16*scale or bh0>110*scale or a0>2600*scale**2:continue
+                    x0,y0=int(stats[c][0]),int(stats[c][1])
+                    sub=retry[y0:y0+bh0,x0:x0+bw0];own=labels[y0:y0+bh0,x0:x0+bw0]==c
+                    opened=cv2.morphologyEx((sub&own).astype(np.uint8),cv2.MORPH_OPEN,kernel)>0
+                    sub[own]=opened[own]
                 if retry.any():
-                    pending_light=(labels,longs)
+                    pending_light=(labels,longs,stats,centres)
                     work.append(('cap_light',retry.astype(np.uint8)*255,'_rim'))
         if tag=='_rim' and pending_light:
-            labels0,longs=pending_light
+            labels0,longs,stats0,centres0=pending_light
             new=[];drop_old=set()
             for c in longs:
-                inside=[q for q in result[start:] if labels0[min(h-1,int(q['y']*h)),min(w-1,int(q['x']*w))]==c]
+                inside=[q for q in result[start:] if _comp_under(labels0,q,w,h)==c]
                 if len(inside)>=2:drop_old.add(c);new.extend(inside)
-            result[:]=[q for q in result[:start] if q.get('_comp') not in drop_old]+new
+            # P1-1411 : un bout du liseré clair sous le visage de devant, rejeté jusque-là comme bord de menton de la
+            # grande forme (P1-639), restait un 3e « bonnet » une fois la forme remplacée par deux bonnets plus petits :
+            # les morceaux que la forme d'origine expliquait comme liseré de menton sont retirés avec elle.
+            def rim_of_old(q):
+                if q.get('colour')!='cap_light':return False
+                x0,y0,x1,y1=q['bbox'];qa=(x1-x0)*w*(y1-y0)*h
+                for c in drop_old:
+                    bw,bh=int(stats0[c][2]),int(stats0[c][3]);cx,cy=map(float,centres0[c]);r=max(bw,bh)/2
+                    if 0<q['y']*h-cy<=2.2*r and abs(q['x']*w-cx)<=1.3*r and qa<.6*bw*bh:return True
+                return False
+            result[:]=[q for q in result[:start] if q.get('_comp') not in drop_old and not rim_of_old(q)]+new
     out=[]
     for kind,limit in [('ball',max_ball),('head',max_heads)]:
         kept=[]
@@ -86,6 +110,14 @@ def detect(frame, max_ball=12, max_heads=24):
         if kind=='head':kept=_drop_chin_rims(kept,w,h)
         out.extend({k:v for k,v in p.items() if k not in ('_split','_comp')} for p in kept)
     return out
+
+def _comp_under(labels,q,w,h):
+    """P1-1411 : forme d'origine d'un bonnet trouvé par la seconde chance = composante la plus présente dans sa boîte. Sous
+    JPEG 50-60, le CENTRE du bonnet de derrière tombe souvent dans un trou du masque clair (comme le trou d'un numéro) :
+    lu au seul centre, la paire était jetée."""
+    x0,y0,x1,y1=q['bbox'];roi=labels[max(0,int(y0*h)):min(h,int(round(y1*h))),max(0,int(x0*w)):min(w,int(round(x1*w)))]
+    v=roi[roi>0]
+    return int(np.bincount(v).argmax()) if v.size else 0
 
 def _split_touching_caps(labels,i,blob,scale,skin=None,cover=.75,col=.9):
     """P1-643 : deux bonnets de MÊME couleur qui se touchent (coéquipières l'une derrière l'autre, à moins de ~2 rayons
