@@ -1096,6 +1096,19 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                           f"dont c'est {lost} au même instant (1er cas : {names[e['equipe']]} {cap_ref(e['joueur']) if e['joueur'] else ''}"
                           f"{' ' if e['joueur'] else ''}à {_clock(e)}, {lost.split(' ', 1)[1]} de {names[x['equipe']]} à {_clock(x)}) — équipe inversée ? "
                           f"{what.capitalize()}s {counted} à la mauvaise équipe, à vérifier (rien n'est inversé).")
+    # 9 (P2-1429). Duel codé pour les deux équipes au même instant (≤ 1 s, même période) avec la MÊME issue (gagné des deux
+    #    côtés, ou perdu des deux côtés) : un duel gagné par l'une est perdu par l'autre -> issue d'une des deux lignes
+    #    inversée (duels gagnés / perdus faux). Issues opposées (gagné / perdu) : cohérent, rien. Signalé, rien n'est corrigé.
+    duels = [e for e in events if e['type'] == 'duel' and e['equipe'] in ('A', 'B') and isinstance(e.get('t'), (int, float))]
+    clash = [(d, o) for d in duels if d['equipe'] == 'A' for o in duels
+             if o['equipe'] == 'B' and o['periode'] == d['periode'] and abs(o['t'] - d['t']) <= 1 and o.get('issue') == d.get('issue')]
+    if clash:
+        d, o = clash[0]
+        n = len(clash)
+        word = 'gagné' if d.get('issue') == 'gagne' else 'perdu'
+        issues.append(f"{_pl(n, '1 duel codé', f'{n} duels codés')} avec la même issue par les deux équipes au même instant (1er : « {word} » pour {names['A']} "
+                      f"{cap_ref(d['joueur']) + ' ' if d['joueur'] else ''}et {names['B']} {cap_ref(o['joueur']) + ' ' if o['joueur'] else ''}à {_clock(d)}) "
+                      "— un duel gagné par l'une est perdu par l'autre : issue d'une ligne inversée ? Duels gagnés / perdus à vérifier.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
