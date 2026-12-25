@@ -346,6 +346,7 @@ def premium_create_match(
     competition: str = Form(""),
     match_date: str = Form(""),
     video_url: str = Form(""),
+    extra_video_urls: str = Form(""),
     video_file: list[UploadFile] | None = File(None),
     video_envois: list[str] = Form([]),
     files: list[UploadFile] | None = File(None),
@@ -367,6 +368,23 @@ def premium_create_match(
     if not opponent:
         raise HTTPException(status_code=400, detail="Indiquer l’adversaire.")
     video_url = (video_url or "").strip()
+    # P2-1402 : liens YouTube d'un match en plusieurs vidéos (« Autres liens YouTube du même match », ou plusieurs liens
+    # dans le champ principal « Q1 : lien ; Q2 : lien ») : cette route les ignorait — partie 2 perdue sans un mot, lignes
+    # « partie 2 » des stats importées avec le match rejetées. Même lecture que /analysis/url/create (P2-407 / P2-1397).
+    from services.video import normalize_video_url, youtube_links
+    raw_url, main_links = video_url, youtube_links(video_url)
+    youtube_list = []
+    if main_links and (len(main_links) > 1 or not is_http_url(video_url)):
+        video_url = normalize_video_url(video_url) or video_url  # lien entouré de texte (« Q1 : https://… »)
+    if video_url and is_http_url(video_url) and (len(main_links) > 1 or (extra_video_urls or "").strip()):
+        from analysis_input_routes_v3 import _youtube_parts_from_form
+        main_text = "\n".join(line for line in raw_url.splitlines() if youtube_links(line))
+        try:
+            youtube_list = _youtube_parts_from_form(video_url, extra_video_urls, main_text if len(main_links) > 1 else "")
+        except HTTPException:
+            # fichier vidéo choisi aussi : c'est lui la vidéo du match, les liens ne servent pas (rien n'est refusé)
+            if not any(f is not None and (f.filename or "").strip() for f in (video_file or [])) and not video_envois:
+                raise
     if video_url and not is_http_url(video_url):
         raise HTTPException(status_code=400, detail="Seuls les liens vidéo http/https sont acceptés.")
     # P1-356 : fichiers de statistiques choisis dans le même formulaire que la vidéo (champ « files ») : avant,
@@ -441,6 +459,11 @@ def premium_create_match(
         video_source=video_source, video_url=video_url, video_path=video_path, status=status,
     )
     db.add(match); db.commit(); db.refresh(match)
+    if youtube_list and video_source == "youtube":  # P2-1402 (fichier vidéo importé : c'est lui la vidéo du match)
+        from match_stats_models import MatchYoutubeParts
+        from services.youtube_parts import dumps
+        db.add(MatchYoutubeParts(match_id=match.id, owner_id=user.id, parts_json=dumps(youtube_list)))
+        db.commit()
     if stats_settings and not stats_files:  # P2-1263 (avec fichiers de stats : enregistrées par l'import)
         from match_stats_routes import _save_period_settings, _save_pool_length
         _save_period_settings(db, match, user.id, stats_settings)
