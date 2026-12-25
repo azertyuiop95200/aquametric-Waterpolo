@@ -64,3 +64,18 @@ def test_reference_keys_are_labelled_in_french():
     for key in ("team_a", "score_a", "official_source_url", "tactical_summary", "players", "association"):
         assert key in LABELS and "_" not in LABELS[key]
     assert LABELS["valeur:source_quality:federation_official"] == "Fédération (officiel)"
+
+
+def test_dated_sheets_are_matched_by_the_match_day():
+    import json
+
+    def dated(i, a, b, day):
+        item = _item(i, a, b, competition="Nationale 1 Féminine")
+        item.team_stats_json = json.dumps({"_aquametric": {"match_date": day}})
+        return item
+    db = _DB([dated(20, "Granville Water Polo", "AS Montgeron Water Polo", "2026-03-14"),
+              dated(14, "AS Montgeron Water Polo", "Granville Water Polo", "2025-11-08")])
+    assert ap._public_reference(db, _match("Granville", "Montgeron", date="14/03/2026")).id == 20
+    assert ap._public_reference(db, _match("Granville", "Montgeron", date="2025-11-08")).id == 14
+    assert ap._public_reference(db, _match("Granville", "Montgeron", date="2025-11-09")) is None
+    assert ap._public_reference(db, _match("Granville", "Montgeron")) is None

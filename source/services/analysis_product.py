@@ -316,22 +316,37 @@ def build_exact_evidence_pack(
     return created
 
 
-def _match_season(match_date) -> str:
-    """Saison « 2025-2026 » (septembre → août) d'une date de match libre (« 2026-03-14 », « 14/03/2026 »), sinon ""."""
+def _match_iso_date(match_date) -> str:
+    """Date libre (« 2026-03-14 », « 14/03/2026 ») → « 2026-03-14 », sinon ""."""
     import re
     text = str(match_date or "").strip()
     m = re.search(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", text)
     if m:
-        year, month = int(m.group(1)), int(m.group(2))
+        year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
     else:
         m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b", text)
         if not m:
             return ""
-        year, month = int(m.group(3)), int(m.group(2))
-    if not 1 <= month <= 12:
+        year, month, day = int(m.group(3)), int(m.group(2)), int(m.group(1))
+    if not (1 <= month <= 12 and 1 <= day <= 31):
         return ""
+    return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+def _match_season(match_date) -> str:
+    """Saison « 2025-2026 » (août → juillet) d'une date de match libre, sinon ""."""
+    iso = _match_iso_date(match_date)
+    if not iso:
+        return ""
+    year, month = int(iso[:4]), int(iso[5:7])
     start = year if month >= 8 else year - 1
     return f"{start}-{start + 1}"
+
+
+def _item_date(item) -> str:
+    """Date du match d'une feuille de la bibliothèque, quand la source l'enregistre (« _aquametric.match_date »)."""
+    meta = _safe_json(getattr(item, "team_stats_json", "") or "{}", {})
+    return _match_iso_date(((meta or {}).get("_aquametric") or {}).get("match_date", "")) if isinstance(meta, dict) else ""
 
 
 def _public_reference(db, match):
@@ -340,9 +355,11 @@ def _public_reference(db, match):
     P1-1449 : les noms d'équipes seuls ne désignent pas un match (aller / retour, plusieurs saisons) : avant, la plus
     récente des feuilles « Lille – Nice » était affichée comme « feuille publique associée » d'un match « Lille – Nice »
     quelconque. Désormais : saison de la date du match (si renseignée) exigée, et une seule feuille candidate au meilleur
-    score, sinon aucune (ambigu : rien n'est associé plutôt qu'un autre match)."""
+    score, sinon aucune (ambigu : rien n'est associé plutôt qu'un autre match). Feuille datée (« _aquametric.match_date ») et
+    match daté : même jour exigé."""
     wanted = {str(match.team.name or "").strip().lower(), str(match.opponent or "").strip().lower()}
     season = _match_season(getattr(match, "match_date", ""))
+    day = _match_iso_date(getattr(match, "match_date", ""))
     scored = []
     for item in db.scalars(select(MatchLibraryItem).order_by(MatchLibraryItem.id.desc())).all():
         pair = {str(item.team_a or "").strip().lower(), str(item.team_b or "").strip().lower()}
@@ -356,6 +373,11 @@ def _public_reference(db, match):
         item_season = str(item.season or "").strip()
         if season and item_season and item_season != season:
             continue
+        item_day = _item_date(item)
+        if day and item_day:
+            if item_day != day:  # aller / retour : la date du match les sépare
+                continue
+            score += 20
         if match.competition and item.competition and match.competition.lower() in item.competition.lower():
             score += 2
         scored.append((score, item))
@@ -377,8 +399,9 @@ def _reference_payload(db, item):
     return {
         "id": item.id,
         "title": item.title,
-        "association": "seule feuille publique de ces deux équipes (dans la saison de la date du match, si elle est "
-        "renseignée) — rapprochement par les noms : vérifier qu'il s'agit bien du même match (date, score)",
+        "association": "seule feuille publique de ces deux équipes compatible avec la date du match (même jour si la "
+        "feuille est datée, même saison sinon ; sans date de match : noms d'équipes seuls) — vérifier qu'il s'agit bien "
+        "du même match (date, score)",
         "competition": item.competition,
         "season": item.season,
         "team_a": item.team_a,
