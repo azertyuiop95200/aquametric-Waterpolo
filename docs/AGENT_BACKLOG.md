@@ -532,3 +532,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Nouvelles lacunes : aucune de bloquante. Noté (voulu, P1-306) : « Pertes de balle – » pour l'équipe sans ligne « perte » même quand l'adversaire a codé une interception.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; autres en-têtes de temps non lus (sonder des exports réels d'applis de stats).
+
+### 2026-12-25 ~06:40–07:35 UTC (passage 523)
+- Audit : CI de main en cours sur 9e9702c au départ. Passage 522 terminé ; aucun item EN COURS ; P2-1408 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Sonde `merge_csv_files` d'en-têtes d'exports réels (unités, play-by-play, Sportscode, horodatage, équipes domicile / extérieur, valeurs d'actions anglaises) :
+  justes sauf les deux défauts ci-dessous.
+- Items : **P2-1408** [x] en-tête de temps avec unité / format (« Temps restant (s) », « Chrono (mm:ss) ») lu ; **P2-1409** [x] colonne « Play » = type (sans autre colonne de type).
+- Tests : 2 fichiers ajoutés (4 + 2 tests), aucun test existant modifié. Local (Python 3.12) : 431 fichiers en-têtes / import = 3 447 passés, 69 ignorés ;
+  542 fichiers import / feuilles de totaux = 3 705 passés, 98 ignorés. CI GitHub sur `agent/p2-1408`, `agent/p2-1409` (empilées) avant poussée sur main.
+- Écarté exprès (noté pour les suivants) : « Timestamp » / « Horodateur » NON rendus ambigus — c'est la 1re colonne des exports Google Forms (heure de saisie) :
+  à côté d'une colonne « Temps » déclarée, deux colonnes ambiguës annuleraient la déclaration (`_declared_time` exige une seule). « LOSC Lille » pour « Lille » :
+  refus voulu (mot en plus non générique, P1-900 ; déclaration de sigle P2-1319 possible). « Video (sec) » reste non lu, comme « Video » seul (lien ? clip ?).
+  Exports Sportscode (« Start time, Code, Label ») : structure différente (une ligne = un clip codé), non lue — chantier à part si demandé.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; import d'exports Sportscode / Hudl (timeline de clips) si un vrai fichier est fourni.
