@@ -2241,11 +2241,31 @@ def team_cross_checks(rows, names, goals=None, periods=4):
                 what_r = what_r if n >= 2 else what_r.replace('penalties', 'penalty').replace('exclusions', 'exclusion').rstrip('s')
                 out.append(f"{names[T]} : {tot[T][left]} {what_l} pour {n} {what_r} par {names[O]} "
                            f"sur la feuille — à vérifier (colonnes inversées ? lignes adverses incomplètes ?).")
+        out.extend(_situation_cross_checks(T, O, tot, names, lambda k: complete(O, k)))
     sprints = sum(tot[T].get('sprints', 0) for T in ('A', 'B'))
     if sprints > periods:
         out.append(f"{_nb(sprints, 'sprints')} gagnés au total sur la feuille, plus que les {periods} périodes "
                    f"(un sprint par période) — à vérifier"
                    + (" (prolongations : un sprint par période de prolongation)" if periods == 4 else '') + '.')
+    return out
+
+
+def _situation_cross_checks(T, O, tot, names, complete):
+    """P1-1420 : penalties tirés (sinon buts sur penalty) par ``T`` > penalties concédés par ``O`` (chaque penalty tiré suit une
+    faute de penalty adverse ; hors séance de tirs au but), et buts en supériorité de ``T`` > exclusions commises par ``O``
+    (un but met fin à l'exclusion, sauf brutalité : 4 min). Côté droit complet requis ; signalé « à vérifier », jamais corrigé."""
+    out = []
+    pen = 'tirs_pen' if 'tirs_pen' in tot[T] else ('buts_pen' if 'buts_pen' in tot[T] else None)
+    if pen and complete('penalties_concedes') and tot[T][pen] > tot[O]['penalties_concedes']:
+        n = tot[O]['penalties_concedes']
+        what = 'penalties tirés' if pen == 'tirs_pen' else 'buts sur penalty'
+        out.append(f"{names[T]} : {tot[T][pen]} {what} pour {n} {'penalties concédés' if n >= 2 else 'penalty concédé'} par "
+                   f"{names[O]} sur la feuille (chaque penalty suit une faute adverse) — à vérifier (séance de tirs au but "
+                   f"comptée ? colonnes décalées ?).")
+    if 'buts_sup' in tot[T] and complete('exclusions') and tot[T]['buts_sup'] > tot[O]['exclusions']:
+        n = tot[O]['exclusions']
+        out.append(f"{names[T]} : {tot[T]['buts_sup']} buts en supériorité pour {n} {'exclusions commises' if n >= 2 else 'exclusion commise'} "
+                   f"par {names[O]} sur la feuille (un but met fin à l'exclusion, sauf brutalité) — à vérifier.")
     return out
 
 

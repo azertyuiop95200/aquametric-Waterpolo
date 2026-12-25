@@ -203,6 +203,14 @@ def checks(sheet):
             if left in s and right in o and s[left] > o[right]:
                 out.append(f"équipe {T} : {box_score.FULL_LABELS[left]} {s[left]} > {box_score.FULL_LABELS[right]} "
                            f"de l'équipe {O} {o[right]}")
+        # P1-1420 : penalties tirés (ou marqués) > penalties concédés adverses ; buts en supériorité > exclusions commises adverses
+        pen = 'tirs_pen' if 'tirs_pen' in s else ('buts_pen' if 'buts_pen' in s else None)
+        if pen and 'penalties_concedes' in o and s[pen] > o['penalties_concedes']:
+            out.append(f"équipe {T} : {box_score.FULL_LABELS[pen]} {s[pen]} > {box_score.FULL_LABELS['penalties_concedes']} "
+                       f"de l'équipe {O} {o['penalties_concedes']} (séance de tirs au but comptée ?)")
+        if 'buts_sup' in s and 'exclusions' in o and s['buts_sup'] > o['exclusions']:
+            out.append(f"équipe {T} : {box_score.FULL_LABELS['buts_sup']} {s['buts_sup']} > {box_score.FULL_LABELS['exclusions']} "
+                       f"de l'équipe {O} {o['exclusions']} (un but met fin à l'exclusion, sauf brutalité)")
     sprints = [(sheet.get(T) or {}).get('sprints') for T in ('A', 'B')]
     if any(v is not None for v in sprints) and sum(v or 0 for v in sprints) > 4:
         out.append(f"{sum(v or 0 for v in sprints)} sprints gagnés au total, plus que les 4 périodes (un sprint par période ; "
