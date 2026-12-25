@@ -322,6 +322,12 @@ def _shot_order_error(row):
     if 'passes_reussies' in row and 'passes_tot' in row and row['passes_reussies'] > row['passes_tot']:
         return (f"{row['passes_reussies']} passes réussies pour {row['passes_tot']} passes "
                 "(passes réussies ≤ passes)")
+    for k in ('sup', 'pen', 'ca'):
+        # P1-1417 : buts ≤ tirs DANS chaque situation (supériorité, penalty, contre-attaque) ; avant, « Buts sup. 2 / Tirs sup. 1 »
+        # accepté sans un mot (le contrôle « situation ≤ total » ne compare pas buts et tirs d'une même situation).
+        g, t = row.get(f'buts_{k}'), row.get(f'tirs_{k}')
+        if g is not None and t is not None and g > t:
+            return f"{g} buts pour {t} tirs en {_SITUATION_NAMES[k]} (buts ≤ tirs)"
     on = row.get('tirs_cadres')
     if on is None:
         return None
