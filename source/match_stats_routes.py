@@ -981,6 +981,15 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
     from analytics.scoreboard_clock import board_goals_messages, coded_goals_vs_board
     goals = (coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]})
              + board_goals_messages(rows, readings, {"A": names[0], "B": names[1]}))  # P2-1386
+    try:  # P2-1387 : côté du bandeau de l'équipe A prouvé par les noms lus → équipe du but codé contrôlée
+        from analytics.scoreboard_clock import coded_goal_team_mismatch
+        from services import analysis_product
+        from services.analysis_diagnostics import coded_team_side
+        ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        a_side = coded_team_side({"A": names[0], "B": names[1]}, ocr)
+        goals += coded_goal_team_mismatch(rows, readings, a_side, {"A": names[0], "B": names[1]})
+    except Exception:
+        pass
     if goals:
         items = "".join(f"<li>{escape(m)}</li>" for m in goals)
         out += (f'<div class="sub warn" id="goalBoardCheck" style="margin:8px 0 0">Contrôle des buts codés avec le score '

@@ -162,8 +162,14 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         from services.analysis_diagnostics import coded_team_side
+        a_side = coded_team_side(names, ocr)
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
-                                             a_side=coded_team_side(names, ocr))  # P2-577
+                                             a_side=a_side)  # P2-577
+        if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
+            from analytics.events import load_events
+            from analytics.scoreboard_clock import coded_goal_team_mismatch
+            rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+            summary["coherence"] = list(summary.get("coherence") or []) + coded_goal_team_mismatch(rows, readings, a_side, names)
         summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
         parts = _timeline_parts(db, match)
         if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé

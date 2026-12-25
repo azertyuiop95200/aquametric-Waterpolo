@@ -240,7 +240,19 @@ def board_goals_without_coded_goal(events, observations):
     if not readings or not goals:
         return []
     first, last = min(v for v, _g in coded), max(v for v, _g in coded)
-    # suites d'au moins deux lectures consécutives du même score
+    out = []
+    for start, end, before, after in _board_goal_changes(readings):
+        if start < first - GOAL_MARGIN_S or end > last + GOAL_MARGIN_S:
+            continue
+        if not any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S for g in goals):
+            out.append((start, end, before, after))
+    return out
+
+
+def _board_goal_changes(readings):
+    """Passages d'un score à ce score + 1 but : [(dernière lecture avant s, première lecture après s, avant, après)].
+    Chaque score doit être lu au moins deux fois de suite ; score qui redescend ou saute de plusieurs buts (lecture
+    douteuse, partie absente) : ignoré, rien n'est dit."""
     runs = []
     for second, score in readings:
         if runs and runs[-1][2] == score:
@@ -251,13 +263,52 @@ def board_goals_without_coded_goal(events, observations):
     out = []
     for prev, nxt in zip(runs, runs[1:]):
         (a, b), (c, d) = prev[2], nxt[2]
-        if not (c >= a and d >= b and (c - a) + (d - b) == 1):
-            continue  # score qui redescend ou saute de plusieurs buts : lecture douteuse ou partie absente, rien n'est dit
-        start, end = prev[1], nxt[0]
-        if start < first - GOAL_MARGIN_S or end > last + GOAL_MARGIN_S:
+        if c >= a and d >= b and (c - a) + (d - b) == 1:
+            out.append((prev[1], nxt[0], prev[2], nxt[2]))
+    return out
+
+
+def coded_goal_team_mismatch(events, observations, a_side, names=None):
+    """P2-1387 : but codé pour une équipe pendant que le tableau montre, au même moment, un but de L'AUTRE équipe.
+
+    Seulement quand le côté du bandeau de l'équipe A est PROUVÉ par les noms lus (``a_side`` « left » / « right »,
+    ``analysis_diagnostics.coded_team_side``) ; sinon rien. Le but codé doit tomber à moins de 20 s d'UN SEUL passage
+    d'un but au tableau (S → S + 1), aucun but codé de l'autre équipe ne doit être proche de ce passage. Signalé,
+    jamais corrigé : équipe du but (ou instant vidéo) à vérifier."""
+    if a_side not in ('left', 'right'):
+        return []
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    changes = _board_goal_changes(_score_readings(observations))
+    if not changes:
+        return []
+    goals = []
+    for e in events or []:
+        if e.get('type') != 'tir' or e.get('issue') != 'but' or e.get('situation') == 'tirs_au_but' or e.get('equipe') not in ('A', 'B'):
             continue
-        if not any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S for g in goals):
-            out.append((start, end, prev[2], nxt[2]))
+        try:
+            video = float(e.get('video_s'))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(video):
+            goals.append((video, e))
+    out = []
+    for video, e in goals:
+        near = [ch for ch in changes if ch[0] - GOAL_MARGIN_S <= video <= ch[1] + GOAL_MARGIN_S]
+        if len(near) != 1:
+            continue
+        start, end, before, after = near[0]
+        board_side = 'left' if after[0] > before[0] else 'right'
+        board_team = 'A' if board_side == a_side else 'B'
+        if board_team == e['equipe']:
+            continue
+        if any(o['equipe'] == board_team and start - GOAL_MARGIN_S <= v <= end + GOAL_MARGIN_S for v, o in goals):
+            continue
+        out.append(f"{names.get(e['equipe'], e['equipe'])} but codé à {_fr(round(video, 1))} s de vidéo ; au même moment "
+                   f"le tableau montre un but de {names.get(board_team, board_team)} ({before[0]}–{before[1]} → "
+                   f"{after[0]}–{after[1]} entre {_fr(round(start, 1))} s et {_fr(round(end, 1))} s) — équipe du but à vérifier.")
+    if len(out) > MAX_CHECK_MESSAGES:
+        out = out[:MAX_CHECK_MESSAGES] + [f"{len(out) - MAX_CHECK_MESSAGES} autre(s) but(s) codé(s) pour l'autre équipe que "
+                                          "celle du tableau — à vérifier."]
     return out
 
 
