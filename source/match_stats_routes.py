@@ -2292,7 +2292,8 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                  missing,
                                  ([period_note] if period_note else [])  # P1-1090
                                  + box_score.minutes_checks(rows, label, period_s, overtime_s)
-                                 + box_score.conceded_checks(rows, label))
+                                 + box_score.conceded_checks(rows, label)
+                                 + box_score.foul_checks(rows, label))
 
 
 # P2-1390 : parties vidéo importées À LA CRÉATION du match, pas encore assemblées (assemblage en tâche de fond) quand

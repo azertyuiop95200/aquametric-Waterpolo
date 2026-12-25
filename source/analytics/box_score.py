@@ -2169,6 +2169,29 @@ def minutes_checks(rows, names=None, period_s=480, overtime_s=None):
                        f"pendant tout le match ({fmt(7 * cap)} min) — à vérifier.")
     return out
 
+def foul_checks(rows, names):
+    """P1-1415 : plus de 3 fautes personnelles pour une joueuse sur la feuille (la 3e l'exclut pour le reste du match) :
+    impossible, signalé « à vérifier », jamais corrigé. Fautes = colonne « fautes personnelles » si donnée, sinon exclusions
+    commises + penalties concédés (colonnes données). Avant : « 4 exclusions » affiché sans un mot (colonne d'exclusions
+    PROVOQUÉES lue comme commises ? colonne décalée ?), « 5 » fautes perso. seulement marqué ⛔ comme une 3e faute."""
+    out = []
+    for r in rows:
+        if 'fautes_perso' in r:
+            n, what = r['fautes_perso'], 'fautes personnelles'
+        else:
+            parts = [(r[k], lab) for k, lab in (('exclusions', 'exclusions commises'), ('penalties_concedes', 'penalties concédés'))
+                     if k in r]
+            if not parts:
+                continue
+            n = sum(v for v, _ in parts)
+            what = ' + '.join(lab for _, lab in parts)
+        if isinstance(n, (int, float)) and n > 3:
+            out.append(f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {n:g} {what} sur la feuille, plus que les 3 fautes "
+                       f"personnelles possibles (la 3e exclut pour le reste du match) — à vérifier (exclusions provoquées ? "
+                       f"colonne décalée ?).")
+    return out
+
+
 def conceded_checks(rows, names):
     """P2-494 : buts encaissés des gardiennes d'une équipe (somme de ses lignes) comparés aux buts de l'adversaire, seulement
     si TOUTES les lignes adverses donnent les buts. Écart = « à vérifier » (but dans le but vide, gardienne non notée,
