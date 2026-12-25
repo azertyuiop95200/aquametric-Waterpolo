@@ -972,11 +972,19 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
     period_s, overtime_s = _period_settings(db, match.id)
     rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
     messages = coding_vs_board(rows, usable_readings(readings), {"A": names[0], "B": names[1]})
-    if not messages:
-        return ""
-    items = "".join(f"<li>{escape(m)}</li>" for m in messages)
-    return (f'<div class="sub warn" id="clockBoardCheck" style="margin:8px 0 0">Contrôle du chrono codé avec le tableau '
-            f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
+    out = ""
+    if messages:
+        items = "".join(f"<li>{escape(m)}</li>" for m in messages)
+        out = (f'<div class="sub warn" id="clockBoardCheck" style="margin:8px 0 0">Contrôle du chrono codé avec le tableau '
+               f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
+    # P2-1385 : chaque but codé comparé au score lu au tableau autour de son instant vidéo.
+    from analytics.scoreboard_clock import coded_goals_vs_board
+    goals = coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]})
+    if goals:
+        items = "".join(f"<li>{escape(m)}</li>" for m in goals)
+        out += (f'<div class="sub warn" id="goalBoardCheck" style="margin:8px 0 0">Contrôle des buts codés avec le score '
+                f'lu au tableau par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
+    return out
 
 
 # P2-686 : les lignes rejetées d'un import n'étaient montrées qu'UNE fois (résumé retiré de la session à l'affichage) :

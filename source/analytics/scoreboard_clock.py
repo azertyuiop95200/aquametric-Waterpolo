@@ -145,3 +145,77 @@ def coding_vs_board(events, readings, names=None):
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) événement(s) codé(s) en écart avec le tableau — à vérifier.")
     return out
+
+
+GOAL_MARGIN_S = 20.0    # P2-1385 : délai d'affichage du but au tableau / instant noté à la main : rien n'est jugé à moins de 20 s
+GOAL_SPAN_S = 90.0      # lectures du score cherchées jusqu'à 90 s avant / après le but codé
+SCORE_CONFIDENCE = 0.65  # seuil de retenue des lectures du score (comme le moteur)
+
+
+def _score_readings(observations):
+    """Lectures du score fiables [(seconde vidéo, (gauche, droite))] triées ; replays / pauses / faible confiance écartés."""
+    out = []
+    for o in observations or []:
+        if not isinstance(o, dict) or o.get('is_replay') or o.get('is_break'):
+            continue
+        try:
+            second, left, right = float(o.get('second')), int(o.get('home_score')), int(o.get('away_score'))
+            confidence = float(o.get('ocr_confidence') if o.get('ocr_confidence') is not None else 1.0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not (math.isfinite(second) and math.isfinite(confidence)) or second < 0 or confidence < SCORE_CONFIDENCE:
+            continue
+        if not (0 <= left <= 40 and 0 <= right <= 40):
+            continue
+        out.append((second, (left, right)))
+    out.sort()
+    return out
+
+
+def coded_goals_vs_board(events, observations, names=None):
+    """P2-1385 : chaque but CODÉ (instant vidéo connu) comparé au score lu au tableau autour de cet instant.
+
+    Le contrôle P1-64 ne regardait que la période / le chrono codés : un but codé à un instant où le tableau n'a pas
+    bougé (but en trop, mauvais instant vidéo, autre fichier) passait sans un mot dès que le total concordait. Signalé
+    (jamais corrigé ni retiré) seulement quand le score est lu IDENTIQUE au moins deux fois de suite de 20 à 90 s AVANT
+    le but codé, au moins deux fois de suite de 20 à 90 s APRÈS, et à chaque lecture fiable entre les deux : le tableau
+    n'a donc changé à aucun moment autour du but. Lectures absentes, peu sûres ou différentes : rien n'est affirmé."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    readings = _score_readings(observations)
+    if not readings:
+        return []
+    times = [r[0] for r in readings]
+    checked, bad = 0, []
+    for e in events or []:
+        if e.get('type') != 'tir' or e.get('issue') != 'but' or e.get('situation') == 'tirs_au_but':
+            continue
+        try:
+            video = float(e.get('video_s'))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(video):
+            continue
+        before = readings[bisect_left(times, video - GOAL_SPAN_S):bisect_right(times, video - GOAL_MARGIN_S)][-2:]
+        after = readings[bisect_left(times, video + GOAL_MARGIN_S):bisect_right(times, video + GOAL_SPAN_S)][:2]
+        if len(before) < 2 or len(after) < 2:
+            continue
+        checked += 1
+        span = readings[bisect_left(times, before[0][0]):bisect_right(times, after[-1][0])]
+        if len({score for _s, score in span}) == 1:
+            bad.append((e, video, span[0][1], before[0][0], after[-1][0]))
+    if not bad:
+        return []
+    if checked >= 3 and len(bad) >= 0.6 * checked:
+        return [f"{len(bad)} des {checked} buts codés contrôlés tombent à un instant vidéo où le tableau lu ne change pas "
+                "(même score lu de 20 à 90 s avant et après) — vidéo du codage décalée ou autre fichier vidéo : "
+                "synchronisation à vérifier."]
+    out = []
+    for e, video, (left, right), start, end in bad[:MAX_CHECK_MESSAGES]:
+        who = names.get(e.get('equipe'), e.get('equipe', ''))
+        when = f"P{e['periode']} {_mmss(e['chrono'])}" if e.get('periode') not in (None, '') and e.get('chrono') not in (None, '') else ''
+        out.append(f"{who} but codé {when + ' ' if when else ''}à {_fr(round(video, 1))} s de vidéo ; le tableau lu "
+                   f"affiche {left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s — but, "
+                   "instant vidéo ou fichier vidéo à vérifier.")
+    if len(bad) > MAX_CHECK_MESSAGES:
+        out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) but(s) codé(s) sans changement du tableau — à vérifier.")
+    return out
