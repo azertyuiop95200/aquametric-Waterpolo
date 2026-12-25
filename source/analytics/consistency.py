@@ -1360,10 +1360,15 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #     (faute adverse, but, reprise…) : seule l'équipe en possession (ou l'une ou l'autre après un but) peut demander un
     #     temps mort -> équipe du temps mort ou chrono à vérifier. Complète 4j-bis, qui ne regarde que les possessions
     #     codées (temps morts déjà signalés là : pas répétés). Même instant que la perte (ordre inconnu, P1-178) : rien.
+    #     P2-1444 : idem après une faute COMMISE par l'équipe du temps mort (faute ordinaire, exclusion, penalty concédé) :
+    #     le ballon revient à l'adversaire (coup franc, supériorité, penalty). Faute adverse au même instant (double
+    #     faute) : excuse, comme toute autre ligne.
     already = {id(w) for w in timeout_wrong}
     def _loss_of(g, team):
         if g['type'] == 'perte':
             return g['equipe'] == team
+        if g['type'] in ('faute', 'exclusion', 'penalty_concede'):  # P2-1444 : faute commise -> ballon à l'adversaire
+            return g['equipe'] == team and g.get('issue') not in drawn_words
         return g['equipe'] == other_team(team) and (g['type'] == 'interception' or (g['type'] == 'relance' and g.get('issue') == 'reussie'))
     late_to = []
     for to in events:
@@ -1381,8 +1386,12 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
             late_to.append((x, to))
     if late_to:
         x, to = late_to[0]
-        kind = {'perte': 'perte', 'interception': 'interception', 'relance': 'relance réussie de la gardienne'}[x['type']]
-        issues.append(f"{_pl(len(late_to), '1 temps mort codé', f'{len(late_to)} temps morts codés')} pour l'équipe qui vient de perdre le ballon, "
+        kind = {'perte': 'perte', 'interception': 'interception', 'relance': 'relance réussie de la gardienne', 'faute': 'faute',
+                'exclusion': 'exclusion', 'penalty_concede': 'penalty concédé'}[x['type']]
+        just_did = ("commettre une faute (le ballon revient à l'adversaire)" if x['type'] in ('faute', 'exclusion', 'penalty_concede')
+                    else 'perdre le ballon')
+        issues.append(f"{_pl(len(late_to), '1 temps mort codé', f'{len(late_to)} temps morts codés')} pour l'équipe qui vient de "
+                      f"{just_did}, "
                       f"sans autre action codée entre les deux (1er : {kind} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de "
                       f"{names[x['equipe']]} à {_clock(x)}, puis temps mort de {names[to['equipe']]} à {_clock(to)}) — seule l'équipe en "
                       "possession (ou l'une ou l'autre après un but) peut demander un temps mort : équipe du temps mort ou chrono à vérifier.")
