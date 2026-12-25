@@ -265,9 +265,9 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
     try:
         db.commit()
     except Exception:
+        # Commit outcome may be ambiguous (e.g. connection lost after commit).
+        # Preserve staged files for recovery rather than delete persisted videos.
         db.rollback()
-        for directory in directories:
-            shutil.rmtree(directory, ignore_errors=True)
         raise
     match = launch_match(db, user, jobs, a, b, request)
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
