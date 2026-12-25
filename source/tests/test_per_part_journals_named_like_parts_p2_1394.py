@@ -107,3 +107,34 @@ def test_p2_1395_per_part_journal_named_otherwise_is_flagged_not_changed():
     merge_csv_files([("a.csv", q1), ("b.csv", H + "2,7:00,A,4,tir,but,25\n")], conflicts=conflicts,
                     part_offsets=[0.0, 20.0], part_spans=spans)
     assert not any("postérieures" in c for c in conflicts)
+
+
+def test_after_assembly_manifest_names_used(env, monkeypatch):
+    """Même journal importé depuis la page de codage APRÈS l'assemblage : noms des parties lus dans le manifeste."""
+    from pathlib import Path
+
+    import video_action_routes
+    from analysis_product_routes import UPLOAD_DIR
+    from db import SessionLocal
+    from models import Match
+    from services.video_parts import concat_parts
+    client, clip, coding = env
+    captured = {}
+    monkeypatch.setattr(video_action_routes, "upload_parts_background",
+                        lambda match_id, job_id, part_names, original_names, include_audio:
+                        captured.update(m=match_id, p=part_names, n=original_names))
+    opponent = f"Lille {uuid.uuid4().hex[:6]}"
+    assert _post(client, clip, opponent, []).status_code == 303
+    target = UPLOAD_DIR / f"assembled_p21394_{uuid.uuid4().hex[:6]}.mp4"
+    concat_parts([UPLOAD_DIR / Path(p).name for p in captured["p"]], target, names=list(captured["n"]))
+    with SessionLocal() as db:
+        match = db.get(Match, captured["m"])
+        match.video_path = target.name
+        db.commit()
+    r = client.post(f"/matches/{captured['m']}/codage/import", data={"mode": "remplacer"},
+                    files=[("files", ("Q1.csv", Q1.encode(), "text/csv")),
+                           ("files", ("Q2.csv", (H + "2,7:00,Granville,4,tir,but,7\n").encode(), "text/csv"))],
+                    follow_redirects=False)
+    assert r.status_code in (200, 303), r.text
+    _, csv_text = coding(opponent)
+    assert _video_s(csv_text) == [5, 15, 27], csv_text
