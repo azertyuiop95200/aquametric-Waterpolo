@@ -115,6 +115,29 @@ _CLOCK_NOT_NOTED = {'n/a', 'na', 'n.a', 'nc', 'n.c', 'nd', 'n.d', 'none', 'null'
                     'xx:xx', 'x:xx', '??:??'}
 
 
+_EXCEL_FRACTION = re.compile(r'0?[.,](\d{3,})')
+
+
+def _excel_day_fraction(s):
+    """P1-1413 : « 0.003472222 » / « 0,3125 » = heure d'Excel (fraction de journée) exportée en nombre, jamais un temps de jeu
+    (un tableau affiche au plus les centièmes). Avant : lu 0,003 s / 0,31 s, l'action placée à la dernière seconde de la période
+    sans un mot. Renvoie le motif du refus (avec la lecture probable, jamais appliquée) ou None."""
+    m = _EXCEL_FRACTION.fullmatch(s)
+    if not m:
+        return None
+    value = float('0.' + m.group(1))
+    if value <= 0:
+        return None
+    guesses = []
+    for seconds, typed in ((value * 86400, 'saisi 0:m:ss'), (value * 1440, 'saisi m:ss, compté en heures:minutes')):
+        if seconds <= 1200 and abs(seconds - round(seconds)) < 0.02:
+            whole = int(round(seconds))
+            guesses.append(f"{whole // 60}:{whole % 60:02d} ({typed})")
+    hint = f" — sans doute {' ou '.join(guesses)}" if guesses else ''
+    return (f"chrono « {s[:20]} » : heure d'Excel exportée en nombre (fraction de journée), pas un temps de jeu{hint} : "
+            "formater la colonne en texte m:ss (ex. 7:30) puis réimporter")
+
+
 def parse_clock(s):
     s = str(s).strip().replace('\uff1a', ':')
     if not s:
@@ -145,6 +168,9 @@ def parse_clock(s):
         if not 0 <= sec < 60:
             raise ValueError(f"chrono '{s}' : secondes entre 00 et 59")
         return m * 60 + sec
+    excel = _excel_day_fraction(s)
+    if excel:
+        raise ValueError(excel)
     try:
         return float(s)
     except ValueError:

@@ -6341,6 +6341,8 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
         if 'non relevé' in str(exc):  # P2-456 : « - » / « ? » / « n/a » = temps non noté, pas une valeur illisible
             return (f"temps écoulé « {raw[:20]} » non relevé : sans temps de jeu l'action ne peut pas être placée dans "
                     "le match — écrire m:ss, ex. 0:30")
+        if "heure d'Excel" in str(exc):  # P1-1413 : fraction de journée d'Excel, lecture probable dite
+            return str(exc).replace('chrono', 'temps écoulé', 1).replace('ex. 7:30', 'ex. 0:30')
         return f"temps écoulé « {raw[:20]} » illisible — écrire m:ss, ex. 0:30"
     if spent is None or period < 1:
         return 'temps écoulé ou période manquant'
