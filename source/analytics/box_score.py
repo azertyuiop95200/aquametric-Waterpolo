@@ -2198,6 +2198,24 @@ def foul_checks(rows, names):
     return out
 
 
+def situation_sum_checks(rows, names):
+    """P2-1421 : buts (ou tirs) en supériorité + sur penalty + en contre-attaque d'une joueuse > ses buts (tirs) au total :
+    chaque but n'a qu'une situation (catégories World Aquatics exclusives), signalé « à vérifier », jamais corrigé. Avant :
+    seule une situation SEULE plus grande que le total était refusée ; « 1 + 1 + 1 pour 2 buts » passait sans un mot."""
+    out = []
+    for r in rows:
+        for kind, total, what in (('buts', 'buts', 'buts'), ('tirs', 'tirs', 'tirs')):
+            parts = [(r[f'{kind}_{k}'], _SITUATION_NAMES[k]) for k in ('sup', 'pen', 'ca') if f'{kind}_{k}' in r]
+            if len(parts) < 2 or total not in r:
+                continue
+            n = sum(v for v, _ in parts)
+            if n > r[total]:
+                detail = ' + '.join(f"{v:g} en {lab}" for v, lab in parts)
+                out.append(f"{names[r['equipe']]} {cap_ref(r['joueur'])} : {what} {detail} = {n:g}, plus que ses {r[total]:g} {what} "
+                           f"au total (une seule situation par {what[:-1]}) — à vérifier (colonnes décalées ?).")
+    return out
+
+
 def cap_checks(rows, names):
     """P2-1416 : bonnet hors 1–14 sur une ligne de la feuille de totaux (« 0 », « 21 », « 15 ») : signalé « à vérifier »
     comme pour le codage (consistency, contrôle 2), jamais corrigé ni retiré. Avant : accepté sans un mot (chiffres d'une

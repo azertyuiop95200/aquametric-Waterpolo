@@ -189,6 +189,12 @@ def checks(sheet):
                             ('relances_reussies', 'relances')):
             if made in s and tried in s and s[made] > s[tried]:
                 out.append(f"équipe {T} : {box_score.LABELS[made]} {s[made]} > {box_score.LABELS[tried]} {s[tried]}")
+        # P2-1421 : buts (tirs) en supériorité + penalty + contre-attaque > buts (tirs) de l'équipe : une seule situation par but
+        for kind in ('buts', 'tirs'):
+            parts = [s[f'{kind}_{k}'] for k in ('sup', 'pen', 'ca') if isinstance(s.get(f'{kind}_{k}'), int)]
+            if parts and isinstance(s.get(kind), int) and sum(parts) > s[kind]:
+                out.append(f"équipe {T} : {kind} en supériorité / sur penalty / en contre-attaque = {sum(parts)}, plus que les "
+                           f"{s[kind]} {kind} de l'équipe (une seule situation par {kind[:-1]})")
     # P1-1419 : contrôles croisés entre les deux équipes (comme la feuille par joueuse, P1-1414 / P1-1418) ; avant, acceptés
     # sans un mot. Arrêts + buts adverses > tirs adverses (chaque arrêt et chaque but est un tir) ; passes décisives > buts ;
     # exclusions provoquées > exclusions commises adverses ; penalties obtenus > concédés adverses ; sprints > 4.
