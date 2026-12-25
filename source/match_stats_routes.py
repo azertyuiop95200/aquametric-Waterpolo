@@ -3472,7 +3472,13 @@ async def create_match_from_stats_files(
         url = normalize_video_url(video_url)
         if not url or not is_http_url(url):
             raise HTTPException(400, detail="Lien vidéo invalide (http/https attendu) : corrige-le ou vide le champ.")
-        parts = _youtube_parts_from_form(url, extra_video_urls)  # liste refusée -> 400, rien n'est créé
+        # P2-1401 : plusieurs liens dans le champ principal (« Q1 : lien ; Q2 : lien ») : comme /analysis/url/create
+        # (P2-407 / P2-1397) — avant, seul le 1er était gardé, les autres parties perdues sans un mot et les lignes
+        # « partie 2 » du fichier de stats rejetées (« partie 2 inconnue »), buts compris.
+        from services.video import youtube_links
+        main_text = "\n".join(line for line in (video_url or "").splitlines() if youtube_links(line))
+        parts = _youtube_parts_from_form(url, extra_video_urls, main_text if len(youtube_links(video_url)) > 1 else "")
+        # liste refusée -> 400, rien n'est créé
     elif (extra_video_urls or "").strip():
         raise HTTPException(400, detail="Autres liens YouTube sans lien principal : renseigne le lien de la partie 1.")
     team = _resolve_team(db, user, team_id, team_name, category)
