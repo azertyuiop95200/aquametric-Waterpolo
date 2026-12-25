@@ -347,14 +347,18 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         for e in events:
             if not (e['periode'] == x['periode'] and 0 < e['t'] - x['t'] <= excl_s):
                 continue
+            # P1-1422 : la joueuse exclue ne peut pas marquer elle-même le but qui mettrait fin à son exclusion ;
+            # son action est regardée AVANT la sortie sur but (avant : son propre but n'était jamais signalé). Son but
+            # dans les 3 dernières secondes de l'exclusion reste accepté (chrono saisi à la seconde, réentrée juste avant).
+            own_goal_late = e['type'] == 'tir' and e['issue'] == 'but' and e['t'] - x['t'] > excl_s - 3
+            if e['equipe'] == team and e['joueur'] == x['joueur'] and e['type'] in PLAY and not own_goal_late:
+                early.append((x, e))
+                break
             if (e['type'] == 'tir' and (e['equipe'] == opp or e['issue'] == 'but')) \
                     or (e['type'] == 'perte' and e['equipe'] == opp) \
                     or (e['type'] in ('possession', 'interception', 'relance') and e['equipe'] == team
                         and e['joueur'] != x['joueur']):
                 break  # but ou changement de possession : l'exclusion peut avoir pris fin
-            if e['equipe'] == team and e['joueur'] == x['joueur'] and e['type'] in PLAY:
-                early.append((x, e))
-                break
     if early:
         x, e = early[0]
         issues.append(f"{len(early)} {_pl(len(early), 'action', 'actions')} d'une joueuse pendant ses {excl_s} s d'exclusion, sans but ni changement "
