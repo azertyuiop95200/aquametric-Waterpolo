@@ -2257,16 +2257,20 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
 # parties enregistrées, dans l'ordre d'assemblage. Avant : chaque ligne « partie 2 » était rejetée (« aucune vidéo
 # assemblée en plusieurs parties »). Posé seulement pendant cet import (``pending_parts``), jamais deviné.
 _PENDING_PARTS: dict[int, tuple[list[float], float]] = {}
+_PENDING_PART_NAMES: dict[int, list[str]] = {}  # P2-1394 : noms des fichiers vidéo, même ordre que les décalages
 
 
 @contextmanager
-def pending_parts(match_id: int, offsets: list[float] | None, duration: float | None):
+def pending_parts(match_id: int, offsets: list[float] | None, duration: float | None, names=None):
     if offsets and len(offsets) > 1 and duration:
         _PENDING_PARTS[match_id] = (list(offsets), float(duration))
+        if names and len(names) == len(offsets):
+            _PENDING_PART_NAMES[match_id] = [str(n or "") for n in names]
     try:
         yield
     finally:
         _PENDING_PARTS.pop(match_id, None)
+        _PENDING_PART_NAMES.pop(match_id, None)
 
 
 def _pending(match: Match):
@@ -2297,6 +2301,32 @@ def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
         except (TypeError, ValueError, AttributeError):
             return []
     return offsets
+
+
+def _part_spans(match: Match) -> list[tuple[str, float, float | None]]:
+    """P2-1394 : (nom du fichier vidéo, début, durée) de chaque partie d'une vidéo IMPORTÉE en plusieurs fichiers — parties
+    en attente d'assemblage (``pending_parts``) ou manifeste de la vidéo assemblée. Vide sinon (liens YouTube, une partie)."""
+    pending = _pending(match)
+    if pending:
+        names = _PENDING_PART_NAMES.get(getattr(match, "id", None)) or []
+        offsets, total = pending
+        if len(names) != len(offsets):
+            return []
+        ends = list(offsets[1:]) + [total]
+        return [(names[i], float(offsets[i]), float(ends[i]) - float(offsets[i])) for i in range(len(offsets))]
+    if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
+        return []
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import read_manifest
+    manifest = read_manifest(UPLOAD_DIR / Path(match.video_path).name) or {}
+    spans = []
+    for part in manifest.get("parts") or []:
+        try:
+            duration = float(part.get("duration") or 0) or None
+            spans.append((str(part.get("name") or ""), float(part.get("offset") or 0), duration))
+        except (TypeError, ValueError, AttributeError):
+            return []
+    return spans if len(spans) > 1 else []
 
 
 _NO_ASSEMBLY = "(aucune vidéo assemblée en plusieurs parties) — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée"
@@ -3048,6 +3078,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
                                                            part_offsets=_part_offsets(match, db),
                                                            part_count=_part_count(match, db),
+                                                           part_spans=_part_spans(match),
                                                            period_s=period_s, overtime_s=overtime_s,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),

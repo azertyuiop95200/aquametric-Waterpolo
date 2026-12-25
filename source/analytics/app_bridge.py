@@ -9,6 +9,7 @@ import re
 
 from .translit import fold_ascii
 import io
+from pathlib import PurePath
 from contextvars import ContextVar
 
 # P2-689 : lignes brutes des lignes rejetées, pour proposer de les coder à la main (page de codage pré-remplie).
@@ -2339,6 +2340,53 @@ def _apply_subtype(clean, value, column):
 
 TECHNIQUE_COLUMNS = ('shot_type', 'shottype', 'type_de_tir', 'technique', 'technique_de_tir', 'shot_technique',
                      'tir_technique', 'technique_tir')
+
+
+def _relative_to_named_part(label, name, rows, part_spans, conflicts):
+    """P2-1394 : un journal par partie vidéo (« Q2.csv » importé avec « Q1.mp4 » + « Q2.mp4 »), SANS colonne « partie » :
+    son video_s était lu comme instant de la vidéo assemblée — les actions de la partie 2 tombaient dans la partie 1 (lien
+    vidéo, tableau lu et contrôles au mauvais endroit), sans un mot. Seulement quand le nom du fichier de stats est
+    EXACTEMENT celui d'UNE partie vidéo (extension à part) et que ses instants ne tiennent QUE relatifs à cette partie
+    (tous dans sa durée, au moins un avant son début) : la partie est alors posée sur ses lignes et c'est dit. S'ils tiennent
+    des deux façons, rien n'est changé et c'est dit (colonne « partie » à ajouter) ; jamais deviné autrement."""
+    spans = list(part_spans or [])
+    if len(spans) < 2 or not rows:
+        return
+    stem = PurePath(str(name or '')).stem.strip().casefold()
+    if not stem:
+        return
+    found = [i for i, span in enumerate(spans) if PurePath(str(span[0] or '')).stem.strip().casefold() == stem]
+    if len(found) != 1 or any((row.get('_partie') or '').strip() for _, row in rows):
+        return
+    index = found[0] + 1
+    part_name, offset, length = spans[found[0]]
+    if not offset or not length:
+        return  # première partie : relatif = absolu ; durée inconnue : rien n'est décidé
+    values = []
+    for _, row in rows:
+        try:
+            value = float(str(row.get('video_s') or '').strip().replace(',', '.'))
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            values.append(value)
+    if not values:
+        return
+    low, high = min(values), max(values)
+    relative = low >= 0 and high <= length + VIDEO_END_TOLERANCE_S
+    absolute = low >= offset - VIDEO_END_TOLERANCE_S and high <= offset + length + VIDEO_END_TOLERANCE_S
+    if relative and not absolute:
+        for _, row in rows:
+            if (row.get('video_s') or '').strip():
+                row['_partie'] = str(index)
+        if conflicts is not None:
+            conflicts.append(f"{label} : instants vidéo lus relatifs à la partie vidéo {index} « {str(part_name)[:60]} » "
+                             f"(même nom de fichier, aucune colonne « partie », tous dans sa durée) — début de la partie "
+                             f"({_fmt_video(offset)}) ajouté ; sinon ajouter une colonne « partie »")
+    elif relative and absolute and conflicts is not None:
+        conflicts.append(f"{label} : instants vidéo lisibles relatifs à la partie vidéo {index} « {str(part_name)[:60]} » "
+                         f"(même nom) OU à la vidéo assemblée — gardés comme instants de la vidéo assemblée ; s'ils "
+                         f"comptent depuis le début de ce fichier vidéo, ajouter une colonne « partie » = {index}")
 
 
 def _apply_part_offset(row, part_offsets, part_count=None):
@@ -5274,7 +5322,8 @@ def _merge_assists(out):
 
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
                     scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None,
-                    swapped_files=None, sheet_periods=None, known_names=None, prior_forms=None, forms_out=None):
+                    swapped_files=None, sheet_periods=None, known_names=None, prior_forms=None, forms_out=None,
+                    part_spans=None):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``prior_forms`` / ``forms_out`` (P2-1072) : formes des feuilles d'un quart qui composent le codage (``{'label': source du codage
@@ -5419,6 +5468,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     errors.append(f'{label} : {exc}{hint}')
                 continue
             rows = list(rows)
+            _relative_to_named_part(label, name, rows, part_spans, conflicts)  # P2-1394
             _collect_names(label, rows, roster, conflicts)
             hint = _integer_minutes_hint(label, rows, period_s)
             if hint and conflicts is not None:
