@@ -1112,6 +1112,24 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                           f"dont c'est {lost} au même instant (1er cas : {names[e['equipe']]} {cap_ref(e['joueur']) if e['joueur'] else ''}"
                           f"{' ' if e['joueur'] else ''}à {_clock(e)}, {lost.split(' ', 1)[1]} de {names[x['equipe']]} à {_clock(x)}) — équipe inversée ? "
                           f"{what.capitalize()}s {counted} à la mauvaise équipe, à vérifier (rien n'est inversé).")
+    # 8 bis (P2-1432). Contre codé au même instant (≤ 1 s, même période) qu'un BUT adverse, sans aucun autre tir adverse non
+    #     marqué à cet instant : un tir contré ne finit pas au fond -> issue du tir (« but » au lieu de « contré ») ou contre
+    #     en trop (contres comptés en trop). Un tir « hors cadre » / « arrêt » avec un contre peut être une déviation : rien.
+    #     Signalé, rien n'est corrigé.
+    goal_blocks = []
+    for e in events:
+        if e['type'] != 'contre' or e['equipe'] not in ('A', 'B') or not isinstance(e.get('t'), (int, float)):
+            continue
+        shots = _near('tir', other_team(e['equipe']), e, 1)
+        if shots and all(x.get('issue') == 'but' for x in shots):
+            goal_blocks.append((e, shots[0]))
+    if goal_blocks:
+        e, x = goal_blocks[0]
+        n = len(goal_blocks)
+        issues.append(f"{_pl(n, '1 contre codé', f'{n} contres codés')} au même instant qu'un but adverse, sans autre tir à cet instant "
+                      f"(1er : {names[e['equipe']]} {cap_ref(e['joueur']) + ' ' if e['joueur'] else ''}à {_clock(e)}, but de "
+                      f"{names[x['equipe']]} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}à {_clock(x)}) — un tir contré ne finit pas "
+                      "au fond : issue du tir ou contre à vérifier (contres comptés en trop ?).")
     # 9 (P2-1429). Duel codé pour les deux équipes au même instant (≤ 1 s, même période) avec la MÊME issue (gagné des deux
     #    côtés, ou perdu des deux côtés) : un duel gagné par l'une est perdu par l'autre -> issue d'une des deux lignes
     #    inversée (duels gagnés / perdus faux). Issues opposées (gagné / perdu) : cohérent, rien. Signalé, rien n'est corrigé.
