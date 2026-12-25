@@ -623,6 +623,17 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
             issues.append(f"{names[team]} : {_pl(pen_shots, f'{pen_shots} tir', f'{pen_shots} tirs')} de penalty pour {_pl(pen_fouls, f'{pen_fouls} faute de penalty adverse codée', f'{pen_fouls} fautes de penalty adverses codées')} — "
                           "« penalties obtenus » / « concédés » comptés d'après les tirs, mais fautes personnelles adverses "
                           "sous-comptées (fautive inconnue) ; fautes probablement non codées.")
+        # 4c bis (P1-1406). L'inverse : fautes de penalty adverses codées sans tir de penalty de l'équipe (« penalties
+        #     obtenus 1 » sans aucun tir de penalty, et « Aucune incohérence détectée »). Seulement quand les tirs
+        #     manqués de l'équipe sont codés (codage des seuls buts : un penalty manqué n'y figure jamais). Signalé, rien
+        #     n'est retiré : un penalty n'est pas tiré si l'attaquante marque malgré la faute (avantage).
+        elif pen_fouls > pen_shots and any(e['type'] == 'tir' and e['equipe'] == team and e['issue'] != 'but'
+                                           for e in events):
+            first = next(e for e in events if e['type'] == 'penalty_concede' and e['equipe'] == opp)
+            when = f" (1re : {_clock(first)})" if first.get('chrono') is not None else ''
+            issues.append(f"{names[team]} : {_pl(pen_fouls, f'{pen_fouls} faute de penalty adverse codée', f'{pen_fouls} fautes de penalty adverses codées')}{when} "
+                          f"pour {_pl(pen_shots, f'{pen_shots} tir', f'{pen_shots} tirs')} de penalty — penalty tiré non codé, ou "
+                          "codé sans la situation « penalty » (sauf but marqué malgré la faute) : réussite sur penalty à vérifier.")
     # 4d. Temps morts au-delà du nombre réglementaire (2 par équipe en temps réglementaire).
     for team in ('A', 'B'):
         regular = sum(1 for e in events if e['type'] == 'temps_mort' and e['equipe'] == team
