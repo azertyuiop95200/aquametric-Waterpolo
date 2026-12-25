@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1431 GARDIENNE D'UN TIR CODÉE AVEC UN BONNET DE JOUEUSE DE CHAMP (CODAGE) : SILENCIEUX** EN COURS 2026-12-25 17:00 UTC (passage 533)
 - [ ] **P2-1430 ARRÊTS / BUTS ENCAISSÉS SUR UNE JOUEUSE DE CHAMP (FEUILLE DE TOTAUX) : SILENCIEUX** EN COURS 2026-12-25 16:45 UTC (passage 533)
 - [x] **P2-1429 DUEL CODÉ « GAGNÉ » (OU « PERDU ») POUR LES DEUX ÉQUIPES AU MÊME INSTANT : SILENCIEUX** (passage 532, sonde `checks`) `analytics/consistency.py` contrôle 9 : duels A et B à ≤ 1 s (même période) avec la même issue → « N duels codés avec la même issue par les deux équipes au même instant … issue d'une ligne inversée ? ». Issues opposées, > 1 s, autre période, même équipe : rien. Rien corrigé. `tests/test_duel_same_outcome_both_teams_p2_1429.py` (2 tests).
 - [x] **P1-1428 CONTRE CODÉ POUR L'ÉQUIPE DONT LE TIR EST CONTRÉ / INTERCEPTION CODÉE POUR L'ÉQUIPE QUI PERD LE BALLON (MÊME INSTANT) : SILENCIEUX** (passage 532, sonde `checks` : « tir contré de A + contre de A » → rien) `analytics/consistency.py` contrôle 8 : contre à ≤ 1 s d'un tir « contre » de la même équipe, interception à ≤ 2 s d'une perte de la même équipe, sans la ligne adverse à cet instant → « … équipe inversée ? Contres / interceptions comptés à la mauvaise équipe ». Lignes des deux équipes au même instant, contre isolé, tir non contré : rien. Rien inversé. `tests/test_block_steal_same_team_p1_1428.py` (3 tests).
