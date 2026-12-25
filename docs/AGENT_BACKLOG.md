@@ -697,3 +697,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Écarté exprès : deux temps morts au même instant sans but (règle « équipe en possession ou après un but » ; cas du début de période incertain) ; passe réussie + interception adverse à la même seconde (réception puis vol possibles) ; tir de penalty > 30 s après la seule faute de penalty (comptes justes, seul l'instant serait faux).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
+
+### 2026-12-25 ~17:40–18:50 UTC (passage 534)
+- Audit : CI de main verte (caff48c ; 6c6fa20 en cours au départ). Passage 533 terminé ; aucun item EN COURS ; P2-1434 / P2-1435 marqués et poussés avant le code (P2-1436 / P2-1437 enchaînés sans autre passage en cours). Environnement : pip OK. P0-886 / P0-887 / P1-530 / P1-534 / P1-1092 / P2-1106 : décisions humaines.
+- Sondes `checks` (tirs proches des deux équipes, actions juste après un but, relances, possessions, passes, exclusions multiples) : 4 défauts de contrôle → items ci-dessous. Sains : temps mort au même instant qu'un but, tir contré avec gardienne, 3 exclusions simultanées (réglementaire, déjà écarté).
+- Items : **P2-1434** [x] tirs des deux équipes au même instant ; **P2-1435** [x] tir de l'équipe qui vient de marquer < 3 s après son but ; **P2-1436** [x] relance codée pour l'équipe qui vient de tirer ; **P2-1437** [x] possession / passe de l'équipe qui vient de marquer < 3 s après son but.
+- Tests : 3 fichiers ajoutés (8 tests), aucun test existant modifié. Local : les 752 fichiers de tests qui touchent analytics / cohérence / statistiques, en 6 lots parallèles (bases distinctes) = 4 816 passés, 22 ignorés (avant et après P2-1437) ; 33 fichiers « relance » = 316 passés. CI GitHub `agent/p2-1434`, `agent/p2-1436`, `agent/p2-1437` (chaque branche contient les précédentes) avant poussée sur main.
+- Astuce : la suite complète locale dépasse 10 min ; lancer les fichiers ciblés en 6 lots `nohup … &` (chacun ses `DATABASE_URL` / `UPLOAD_DIR` / `EVIDENCE_DIR`), ~5 min.
+- Écarté exprès : exclusion + penalty concédé de la même joueuse au même instant (cas de règlement incertain) ; interception juste après un but de la même équipe (remise en jeu interceptée possible) ; tir adverse 2 s après un tir (contre-attaque éclair).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
