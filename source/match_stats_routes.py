@@ -172,7 +172,7 @@ def _recal_notice(recal: dict) -> str:
                     "maintenant que la durée des parties précédentes est relevée (instant dans la partie + début de la partie)")
     if waiting:
         said.append(f"{waiting} {'instant vidéo' if waiting < 2 else 'instants vidéo'} du fichier importé en attente : "
-                    "ouvrir chaque partie précédente (sa durée est relevée), ils seront posés"
+                    f"ouvrir chaque partie dans le lecteur (sa durée est relevée), {'il sera posé' if waiting < 2 else 'ils seront posés'}"
                     + (" — " + " ; ".join(check[:3]) if check else ""))
     return " · ".join(said)
 

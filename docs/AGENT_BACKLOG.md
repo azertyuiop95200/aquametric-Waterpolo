@@ -506,6 +506,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Items : **P2-1400** [x] instants « partie N » retirés faute de calage gardés et posés quand la durée des parties est relevée (rappel sur la page de codage) ;
   **P2-1401** [x] /stats/import/new : plusieurs liens YouTube dans le champ principal → toutes les parties (avant : partie 2 perdue, lignes rejetées) ;
   **P2-1402** [x] POST /matches : autres liens YouTube (et champ principal à libellés) lus → parties enregistrées avant l'import des stats.
+- Chromium (uvicorn + Playwright) : `#pendingPartInstants` affiché, `recalDone` relit le codage (5:00 → 700 s, révision suivie), aucune erreur JS.
 - Sonde complémentaire : liens des rapports (/statistiques, report.html) d'un match 2 liens après recalage : partie 2 à 1:40 (début 10:00), justes.
 - Tests : 3 fichiers ajoutés (6 + 2 + 3 tests), aucun test existant modifié. Local (Python 3.12) : 184 fichiers youtube / parties / codage / import = 992 passés,
   55 ignorés ; 33 fichiers postant sur /matches = 183 passés ; CI GitHub sur `agent/p2-1402` (empilée sur `agent/p2-1401`, `agent/p2-1400`) avant poussée sur main.
