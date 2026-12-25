@@ -280,15 +280,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   foncé, 504 cas) : 5 coupées à tort AVANT comme APRÈS (toutes foncées JPEG 60, préexistantes) ; banc P2-307 IDENTIQUE (rappel 0,9931, fausses
   têtes 0,8167 / image). `tests/test_light_pair_close_p1_644.py` (4 tests, le 1er échoue sans le correctif). RESTE : r = 8, k = 1,3, JPEG 70 (aucun
   col : plateau de la carte de distance, non séparable) ; r = 6 (P1-643) ; foncées JPEG 60 coupées à tort (ellipse couchée + visage) ; vraie vidéo.
-- [ ] **EN COURS 2026-12-25 08:50 UTC (passage 525)** **P1-1411 PAIRE DE BONNETS CLAIRS SOUS JPEG 50–60 (compression de téléphone / H.264 en mouvement) : PERDUE MÊME À 1,6–1,9 RAYON** (passage 524, constaté,
-  NON corrigé) Grille paires (r 6–12, k 1,2–2,6, JPEG 50 / 60) : 99 justes sur 168 (clairs : 48 cas faux, presque tous « 1 bonnet »). Deux causes mesurées :
-  (a) dans la seconde chance P1-644, le remplacement retrouve la forme d'origine par le CENTRE du bonnet trouvé (`labels0[centre]`) ; sous JPEG 50 le centre
-  du bonnet de derrière tombe dans un trou du masque clair (comme le trou d'un numéro sur un vrai bonnet) → paire jetée. Essai : composante la plus présente
-  dans la boîte du bonnet (`_comp_under`) → +8 cas justes ; (b) MAIS le visage de celle de derrière, désaturé, est lu « clair » et relie les bonnets : coupe
-  bonnet + visage (399 / 407 au lieu de 400 / 415, r = 8, k = 1,9, JPEG 50) → 2 cas devenus faux dont un à 3 têtes (un « rouge » de compression n'est plus
-  absorbé). Essai retiré (aucun cas devenu faux accepté). Piste : avant (a), refuser une coupe dont un morceau est entouré de liseré de peau sur ses deux côtés
-  (visage) — essai « chaque disque ≥ 30 % de clair non désaturé (S < 25) » SANS effet (visage lu S < 25 sous JPEG 50) ; critère : grille JPEG 50 / 60 améliorée, 0 cas devenu faux, jamais > 2 têtes,
-  banc P2-307 identique. Script de grille : voir journal du passage 524.
+- [~] **P1-1411 PAIRE DE BONNETS CLAIRS SOUS JPEG 50–60 (compression de téléphone / H.264 en mouvement) : PERDUE MÊME À 1,6–1,9 RAYON** (passage 524, constaté ;
+  PARTIEL passage 525) Grille paires (clair + foncé, r 6–12, k 1,2–2,6, JPEG 50 / 60) : **99 → 117 justes sur 168**, 0 cas devenu faux, jamais > 2 têtes ;
+  sans compression / JPEG 70 / 85 : 214 → 214 ; ellipses + visage (clair / foncé, r 5–12, 3 allongements, debout / couchée, 5 qualités) : IDENTIQUES ;
+  banc P2-307 IDENTIQUE (rappel 0,9931, fausses têtes 0,8167 / image). `services/local_object_tracking.detect`, seconde chance P1-644 : (a) liseré clair
+  DÉSATURÉ (S < 25, non retiré avec le liseré de peau) d'un ou deux pixels autour des visages → ouverture 3×3 du masque de la seconde chance, SEULEMENT pour
+  une forme plus haute que large, largeur ≥ 16 px (720p), ≤ 110 px et 2 600 px² (limite de `_split_touching_caps`) — essais écartés : ouverture partout
+  (L6 k 1,9 JPEG 60 perdu), ouverture 5×5 (banc P2-307 : rappel 0,974, fausses têtes 0,95), formes couchées comprises (ellipse claire 2:1 r 6 JPEG 60 coupée
+  en deux) ; (b) forme d'origine d'un bonnet trouvé = composante la plus présente dans sa boîte (`_comp_under`, au lieu du seul centre, tombé dans un trou) ;
+  (c) bout de liseré sous le visage de devant, retiré jusque-là comme bord de menton de la grande forme (P1-639), retiré avec la forme remplacée (sinon 3e
+  tête : L12 k 1,3 JPEG 50). Chacun des trois est nécessaire (sans (c) : 3 têtes ; sans (b) : +6 seulement). `tests/test_light_pair_low_jpeg_p1_1411.py`
+  (3 tests, le 1er échoue sans le correctif). RESTE : r = 6 px (P1-643), paires à 1,2 rayon, L7 / L8 à 1,2–1,4, L9 k 1,6 JPEG 60, L6–L7 k 2,2 ; PRÉEXISTANT
+  (avant comme après) : ellipse claire couchée 2:1 r 6 JPEG 50 et 3 ellipses foncées JPEG 50–60 coupées en deux ; non vérifié sur vraie vidéo H.264.
 ### P2 — exhaustivité
 - [~] **P2-202** (passage 143) Lecture des numéros de bonnet (`services/cap_number_vision.py`, non branchée) — **évaluée, NE PAS BRANCHER en l'état**. (a) FAIT : `sample_cap_numbers` lisait 56 images régulières (une toutes les ~45 s sur un match de 40 min), toujours au-delà de la fenêtre de continuité de 8 s de `_compatible` : aucune lecture répétée possible, donc aucun numéro jamais retenu → lecture par paires rapprochées (`BURST_GAP_S` = 2 s, même budget d'images). `tests/test_cap_number_bursts_p2_202.py` (2 tests, le 1er échoue sans le correctif ; lecture isolée toujours rejetée, `identity_status` = `player_indeterminate`). (b) BLOQUÉ : essai sur image synthétique 1280×720 (eau bleue bruitée, 3 bonnets blancs « 7 », « 12 », « 3 » de ~32 px) : **23 s de calcul par image** (Tesseract psm 11 sur l'image entière agrandie ×3), **0 numéro sur 3 lu, 2 faux numéros** (« 4 », « 17 ») sur le bruit de l'eau avec confiance 0,70–0,82. Brancher cette brique fabriquerait des bonnets. Piste : détecter d'abord les bonnets (blobs/YOLO des joueuses), OCR seulement sur de petites vignettes autour de la tête, exiger ≥ 3 lectures concordantes ; évaluer sur vraies vidéos 1080p avant tout affichage (même condition que P0-10 (e)).
 ### P3 — nettoyage / optimisation
@@ -585,3 +588,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Scripts de sonde (non versionnés) : grille = deux `_player` (tests/test_marked_pair_p1_642) clair / foncé, r × k × qualité JPEG, juste si 2 têtes à ±3 px.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-1411 (paires claires JPEG 50–60) ; P1-644 r = 8 / k = 1,3.
+
+### 2026-12-25 ~08:40–09:30 UTC (passage 525)
+- Audit : CI de main en cours sur 391ad94 au départ (310452e verte). Passage 524 terminé ; aucun item EN COURS ; P1-1411 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Sonde sans défaut (`generate_report`, journal 4 quarts : sprints, supériorités, penalty, 3e faute puis faute en plus, temps morts) : temps en tête, plus longue
+  période sans marquer, arrêts %, infériorité défendue recalculés à la main = justes ; action après exclusion définitive et tir « en supériorité » hors fenêtre signalés.
+- Item : **P1-1411** [~] paires claires JPEG 50–60 : 99 → 117 justes sur 168, 0 devenu faux, banc P2-307 identique (détail dans l'item).
+- Tests : 1 fichier ajouté (3 tests, le 1er échoue sans le correctif), aucun test existant modifié. Local : 25 fichiers détection / suivi / pipeline = 85 passés
+  (banc P2-307, suivi synthétique de bout en bout). CI GitHub sur `agent/p1-1411` avant poussée sur main.
+- Scripts de sonde (non versionnés) : grille du passage 524 (+ JPEG 50 / 60), ellipses + visage × 5 qualités, banc P2-307 via `_recall_and_false_positives`.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 (paires à 1,2–1,4 rayon, r = 6) ; vraie vidéo H.264.
