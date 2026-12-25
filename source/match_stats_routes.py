@@ -2299,6 +2299,29 @@ def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
     return offsets
 
 
+_NO_ASSEMBLY = "(aucune vidéo assemblée en plusieurs parties) — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée"
+
+
+def _assembling_parts_hint(db: Session, match: Match, errors: list[str]) -> list[str]:
+    """P2-1392 : lignes « partie 2 » importées pendant que les parties vidéo du match sont ENCORE en cours d'assemblage
+    (fichiers importés, vidéo assemblée pas encore enregistrée) : le refus parlait de liens YouTube. Il dit désormais
+    d'attendre la fin de l'assemblage puis de réimporter (rien n'est deviné : les lignes restent refusées)."""
+    if not (getattr(match, "video_source", None) == "upload" and not getattr(match, "video_path", None)):
+        return errors
+    if not any(_NO_ASSEMBLY in e for e in errors):
+        return errors
+    try:
+        from video_action_routes import workflow_active
+        active = workflow_active(db, match.id)
+    except Exception:
+        active = False
+    if not active:
+        return errors
+    hint = ("(les parties vidéo importées sont en cours d’assemblage) — réimporter ce fichier quand l’analyse de la "
+            "vidéo a démarré : les débuts des parties seront alors connus")
+    return [e.replace(_NO_ASSEMBLY, hint) for e in errors]
+
+
 def _part_count(match: Match, db: Session) -> int:
     """P1-317 : nombre de parties vidéo du match, calées ou non (liens YouTube dont les durées ne sont pas toutes
     relevées). 0 pour une vidéo importée : son manifeste cale toutes ses parties (``_part_offsets``)."""
@@ -3036,6 +3059,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         raise HTTPException(400, detail=str(exc))
     finally:
         REJECTED_ROWS.reset(_sink)
+    errors = _assembling_parts_hint(db, match, errors)  # P2-1392
     if side_sheet is not None and not side_periods and len(side_sheets) >= 2:
         # P2-798 : plusieurs tableaux d'équipes NON déclarés au même score, réunis comme tableaux du match complet —
         # mais si leur SOMME est exactement le score codé (et pas leur score commun), ce sont très probablement des
