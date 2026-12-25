@@ -924,3 +924,18 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; sonde du rapport vidéo de bout en bout avec stats importées + vidéo réellement analysée
   (réconciliation buts codés / bandeau) ; P1-644 (k = 1,3).
+
+### 2026-12-25 ~00:40–01:45 UTC (passage 517)
+- Audit : CI de main en cours sur 38e0c03 au départ (4c2d760 verte, puis 38e0c03 verte). Passage 516 terminé (journal poussé) ; aucun item EN COURS ; P2-1385 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Sonde de bout en bout RÉELLE (priorité notée au passage 516) : TestClient sur `main:app`, `POST /matches` avec vidéo Q2 synthétique (PIL DejaVu Sans Mono Bold 20 px, 640×360,
+  CRF 30, 90 à 150 s, 2-1 → 3-1 à 30 s → 3-2 à 60 s) + journal de stats, `AQUAMETRIC_OCR_BACKEND=rapidocr`, analyse complète, page résultat et /statistiques lues (script non versionné).
+- Items : **P2-1385** [x] but codé à un instant où le score lu ne change pas → signalé ; **P2-1386** [x] but lu au tableau sans but codé proche → localisé ;
+  **P2-1387** [x] but codé pour l'autre équipe que celle du but lu au même moment → signalé (côtés prouvés) ; **P1-1388** [x] côtés du bandeau jamais prouvés sous RapidOCR
+  (« GRANVILLE2-1LILLE ») → prouvés (16 lectures sur 16 dans la sonde).
+- Tests : 4 fichiers ajoutés (6 + 3 + 3 + 3 tests), aucun test existant modifié. Sous-ensemble lectures / cohérence / diagnostics / rapport (≈ 1 140 tests) : 2 échecs ENVIRONNEMENTAUX
+  connus (Tesseract 5.3.4 local : p1_561, p1_567). CI GitHub verte sur chaque branche `agent/p2-1385`, `agent/p2-1386`, `agent/p1-1388` (empilées) avant poussée sur main.
+- Nouvelles lacunes : aucune de plus sur ce parcours. Vérifié : avec des sigles « GRA » / « LIL » collés (« GRA3-2LIL »), les côtés sont désormais prouvés et
+  `coded_team_side` rend « left » (les libellés `left_team` / `right_team` sont les noms saisis du match, pas le texte du bandeau).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; sonde bout en bout multi-fichiers vidéo (Q1 + Q2) + stats avec codage décalé d'une partie ; P1-644 (k = 1,3).
