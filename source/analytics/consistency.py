@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import DEFINITIVE_EXCLUSION_NOTES, brutality_second_row, cap_ref, SITUATION_LABEL, definitive_foul, lineup_order, period_label
+from analytics.events import DEFINITIVE_EXCLUSION_NOTES, brutality_second_row, cap_ref, ISSUE_LABEL, SITUATION_LABEL, definitive_foul, lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -471,6 +471,20 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     for (p, c, team), n in sorted(seen.items()):
         if n > 1:
             issues.append(f"{names[team]} : {n} buts codés au même instant ({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d}) — doublon probable.")
+    # 4 bis (P2-1424). Même tir non marqué (même tireuse, même équipe, même issue) codé deux fois au même instant : un
+    #     second tir de la même joueuse dans la même seconde est quasi impossible -> doublon probable (deux clics, ligne
+    #     présente dans deux fichiers) qui gonfle tirs, arrêts / tirs cadrés. Les buts ont leur propre contrôle (4).
+    #     Signalé seulement, jamais fusionné.
+    same_shot = Counter((e['periode'], e['chrono'], e['equipe'], e['joueur'], e.get('issue')) for e in events
+                        if e['type'] == 'tir' and e.get('issue') != 'but' and e['joueur'] and e.get('chrono') is not None)
+    dup_shots = sorted((k, n) for k, n in same_shot.items() if n > 1)
+    if dup_shots:
+        (p, c, team, player, issue), n = dup_shots[0]
+        more = len(dup_shots) - 1
+        issues.append(f"{names[team]} {cap_ref(player)} : {n} tirs « {ISSUE_LABEL.get(issue, issue or 'sans issue').lower()} » codés au même instant "
+                      f"({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d})"
+                      f"{_pl(more, f' (et {more} autre cas)', f' (et {more} autres cas)') if more else ''} — doublon probable : "
+                      "tirs (et arrêts / tirs cadrés) comptés en trop, à vérifier.")
     # 4' (P1-1244). Instants non saisis : codage fait sans chrono synchronisé (lecteur vidéo indisponible, chrono du tableau
     #     jamais réglé) -> toutes les actions au même instant. Ordre des actions, évolution du score, temps en tête et durées
     #     de possession sont alors calculés sur des instants faux : signalé, rien n'est corrigé.
