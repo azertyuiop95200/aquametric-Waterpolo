@@ -659,3 +659,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Écarté exprès : contres d'une équipe > tirs adverses (les « tirs » d'une feuille n'incluent pas toujours les tirs contrés : faux signalements possibles).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
+
+### 2026-12-25 ~14:40–15:30 UTC (passage 531)
+- Audit : CI de main verte (c2eb50b). Passage 530 terminé ; aucun item EN COURS ; P1-1422 puis P1-1423 marqués et poussés avant le code (P2-1424 / P1-1425 / P2-1426 enchaînés sans autre passage en cours). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt pytest`). P0-886 / P0-887 / P1-530 / P1-534 / P1-1092 / P2-1106 : décisions humaines.
+- Sondes `checks` sur journaux play-by-play (exclusions, penalties, doublons, 2e joueuse) : 5 défauts de contrôle → items ci-dessous. Sains : 3e temps mort, 2 sprints dans une période, but en supériorité sans exclusion adverse, buts simultanés.
+- Items : **P1-1422** [x] joueuse exclue qui marque elle-même pendant ses 20 s ; **P1-1423** [x] même exclusion / penalty concédé codé deux fois ; **P2-1424** [x] même tir non marqué codé deux fois au même instant ; **P1-1425** [x] joueuse exclue en 2e joueuse (passeuse d'un but, receveuse, provocatrice) ; **P2-1426** [x] tir de penalty de l'équipe qui vient de concéder le penalty.
+- Tests : 5 fichiers ajoutés (12 tests), aucun test existant modifié (le test existant `test_clean_coding_has_no_issue` — but à 20 s pile de l'exclusion — a imposé la tolérance de 3 s de P1-1422). Local : analytics + tous les fichiers exclusion / penalty / cohérence / passe = 3 442 passés. CI GitHub `agent/p1-1422` … `agent/p2-1426` (chaque branche contient les précédentes) avant poussée sur main.
+- Écarté exprès : faute provoquée par une joueuse dans ses 20 s d'exclusion (son équipe a sans doute repris le ballon → réentrée) ; temps mort suivi d'un tir adverse sans possessions codées (perte non codée possible).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
