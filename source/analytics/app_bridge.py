@@ -2929,7 +2929,10 @@ def _canon_header(field):
     if unit and unit != plain and (HEADER_SYNONYMS.get(unit, unit) in ('chrono', '_ecoule', 'video_s')
                                    or unit in AMBIGUOUS_TIME_HEADERS):
         return unit
-    split =_norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
+    hinted = _hinted_header(field)
+    if hinted:
+        return hinted
+    split = _norm_name(_CAMEL.sub(' ', str(field))).replace(' ', '_')
     if split != key and (split in HEADER_SYNONYMS or split in COLS or split in NAME_HEADERS):
         return split
     # P1-1121 : bonnet d'un rôle de joueuse (« Shooter number », « Scorer # », « Player2 number » : JSON « shooter: {number: 5} »).
@@ -2942,6 +2945,37 @@ def _canon_header(field):
         if target in _ROLE_CAP_KEY:
             return _ROLE_CAP_KEY[target]  # colonne de bonnet : prime sur une colonne de nom du même rôle (P1-54)
     return key
+
+
+# P2-1410 : en-tête de gabarit suivi des valeurs attendues entre parenthèses (« Équipe (A/B) », « Période (1-4) »,
+# « Résultat (but/arrêt/raté) », « Cap (1-13) ») : avant, colonne non lue -> fichier entier refusé. L'indication n'est retirée que si
+# elle ressemble à une liste / un format (« / », « , », « - », chiffre, « … », « ou », « à », « nom », « n° ») et ne nomme aucune
+# AUTRE colonne (« Joueuse (passeuse/receveuse) » reste non lue) ; jamais pour un temps (« Chrono (min) » : minutes, voir P2-1408).
+# Parenthèses seulement : « player [2 objets] » est une liste JSON aplatie (P1-230), jamais une indication.
+_HINT_RE = re.compile(r'^(?P<base>[^()\[\]]*?)\s*\((?P<hint>[^()\[\]]+)\)\s*$')
+_HINT_LIST = re.compile(r'[/,\-–—\d…]|\.\.\.|(?:^|\s)(?:ou|or|a|à|to|et|and)(?:\s|$)')
+_HINT_FORMAT_WORDS = {'nom', 'name', 'n', 'no', 'n°', 'numero', 'number', 'num', 'texte', 'text', 'q', 'libre', 'free'}
+
+
+def _hinted_header(field):
+    found = _HINT_RE.match(str(field or ''))
+    if not found or not found.group('base').strip():
+        return ''
+    base = _canon_header(found.group('base'))
+    target = HEADER_SYNONYMS.get(base, base if base in COLS else None)
+    if not target or target in ('chrono', '_ecoule', 'video_s') or base in AMBIGUOUS_TIME_HEADERS:
+        return ''
+    hint = _norm_name(found.group('hint'))
+    words = [w for w in re.split(r'[^\w°]+', hint) if w]
+    if not words:
+        return ''
+    if not (_HINT_LIST.search(hint) or all(w in _HINT_FORMAT_WORDS for w in words)):
+        return ''
+    for w in words:
+        other = HEADER_SYNONYMS.get(w, w if w in COLS else None)
+        if other and other != target and w not in _HINT_FORMAT_WORDS:
+            return ''
+    return base
 
 
 _TIME_UNIT_SUFFIX = re.compile(r'_(?:en_|in_)?(?:s|sec|secs|seconde|secondes|second|seconds|mm_ss|m_ss|mmss|min_sec|mn_s'
