@@ -50,3 +50,21 @@ def test_plausible_timeouts_not_flagged():
 def test_not_repeated_when_possession_check_already_flags():
     msgs = _all("1,5:10,B,,possession,perte,,,\n1,5:00,A,5,perte,,,,\n1,4:59,A,,temps_mort,,,,\n")
     assert [m for m in msgs if KEY_4J in m] and not [m for m in msgs if KEY in m], msgs
+
+
+def test_timeout_right_after_own_foul_flagged_p2_1444():
+    """P2-1444 : temps mort 1 à 3 s après une faute COMMISE par l'équipe du temps mort : le ballon revient à l'adversaire."""
+    key = "temps mort codé pour l'équipe qui vient de commettre une faute"
+    msgs = [m for m in _all("1,5:00,A,5,faute,,,,\n1,4:58,A,,temps_mort,,,,\n") if key in m]
+    assert msgs == ["1 temps mort codé pour l'équipe qui vient de commettre une faute (le ballon revient à l'adversaire), sans autre "
+                    "action codée entre les deux (1er : faute #5 de Nice à P1 05:00, puis temps mort de Nice à P1 04:58) — seule "
+                    "l'équipe en possession (ou l'une ou l'autre après un but) peut demander un temps mort : équipe du temps mort ou "
+                    "chrono à vérifier."], msgs
+    assert "(1er : exclusion #5 de Nice" in [m for m in _all("1,5:00,A,5,exclusion,,,,\n1,4:59,A,,temps_mort,,,,\n") if key in m][0]
+    assert "(1er : penalty concédé #5 de Nice" in [m for m in _all(
+        "1,5:00,A,5,penalty_concede,,,,\n1,4:59,A,,temps_mort,,,,\n1,4:50,B,6,tir,but,penalty,,\n") if key in m][0]
+    for body in ("1,5:00,A,5,exclusion,,,,\n1,5:00,B,6,exclusion,,,,\n1,4:59,A,,temps_mort,,,,\n",  # double exclusion
+                 "1,5:00,A,5,faute,,,,\n1,5:00,A,,temps_mort,,,,\n",  # même instant
+                 "1,5:00,A,5,faute,,,,\n1,4:59,B,,temps_mort,,,,\n",  # temps mort de l'équipe qui a le ballon
+                 "1,5:00,A,5,faute,,,,\n1,4:59,B,7,perte,,,,\n1,4:58,A,,temps_mort,,,,\n"):  # perte adverse entre les deux
+        assert not [m for m in _all(body) if "temps mort codé pour l'équipe qui vient de" in m], body
