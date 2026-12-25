@@ -1385,6 +1385,47 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"codée entre les deux (1er : {TYPE_LABEL.get(x['type'], x['type']).lower()} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}"
                       f"de {names[x['equipe']]} à {_clock(x)}, puis {what} à {_clock(y)}) — après sa faute, le ballon est à l'adversaire "
                       "(coup franc ou penalty) : équipe d'une ligne inversée ou chrono à vérifier.")
+    # 10 nonies (P2-1446). Passe d'une équipe 1 s après qu'elle a perdu le ballon (sa perte, une interception, une relance
+    #     réussie ou une passe réussie de l'adversaire), même période, sans aucune autre ligne codée entre les deux : le
+    #     ballon est à l'adversaire -> équipe d'une ligne inversée ou chrono à vérifier. Complète 10 quinquies / septies
+    #     (tirs). Seules les lignes adverses de récupération au même instant que la perte (interception qui accompagne la
+    #     perte) et les autres passes réussies / possessions de l'équipe qui a le ballon n'excusent pas. Même instant (ordre
+    #     inconnu), 2 s ou plus, passes déjà signalées par 10 octies : rien. Signalé seulement.
+    def _gives_ball(g):
+        """Équipe qui perd le ballon sur la ligne g (ou None)."""
+        if g['equipe'] not in ('A', 'B'):
+            return None
+        if g['type'] == 'perte':
+            return g['equipe']
+        if g['type'] == 'interception' or (g['type'] in ('relance', 'passe') and g.get('issue') == 'reussie'):
+            return other_team(g['equipe'])
+        return None
+    pass_after_loss = []
+    for x in events:
+        loser = _gives_ball(x)
+        if loser is None or not isinstance(x.get('t'), (int, float)):
+            continue
+        for y in events:
+            if (y['type'] == 'passe' and y['equipe'] == loser and y['periode'] == x['periode']
+                    and isinstance(y.get('t'), (int, float)) and 0 < y['t'] - x['t'] <= 1 and id(y) not in flagged_shots
+                    and not any(o is not x and o is not y and o['periode'] == x['periode'] and isinstance(o.get('t'), (int, float))
+                                and x['t'] <= o['t'] <= y['t']
+                                and not (o['t'] == x['t'] and _gives_ball(o) == loser)
+                                and not (o['equipe'] == other_team(loser) and (o['type'] == 'possession' or (
+                                    o['type'] == 'passe' and o.get('issue') == 'reussie')))
+                                for o in events)):
+                pass_after_loss.append((x, y))
+                flagged_shots.add(id(y))
+                break
+    if pass_after_loss:
+        x, y = pass_after_loss[0]
+        n = len(pass_after_loss)
+        kind = {'perte': 'perte', 'interception': 'interception', 'relance': 'relance réussie de la gardienne',
+                'passe': 'passe réussie'}[x['type']]
+        issues.append(f"{_pl(n, '1 passe codée', f'{n} passes codées')} 1 s après que l'équipe qui passe a perdu le ballon, sans autre action "
+                      f"codée entre les deux (1re : {kind} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]} à "
+                      f"{_clock(x)}, puis passe {cap_ref(y['joueur']) + ' ' if y['joueur'] else ''}de {names[y['equipe']]} à {_clock(y)}) "
+                      "— le ballon était à l'adversaire : équipe d'une ligne inversée ou chrono à vérifier.")
     # 10 sexies (P2-1442). Temps mort demandé par une équipe 1 à 3 s de jeu après qu'elle a perdu le ballon (sa perte,
     #     une interception ou une relance réussie adverse), même période, sans aucune autre ligne codée entre les deux
     #     (faute adverse, but, reprise…) : seule l'équipe en possession (ou l'une ou l'autre après un but) peut demander un
