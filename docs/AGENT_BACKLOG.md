@@ -745,3 +745,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Écarté exprès : tir 2 s après sa propre faute (perte adverse non codée possible) ; possession codée après sa propre perte (sémantique début / fin de possession).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
+
+### 2026-12-25 ~21:40–22:20 UTC (passage 538)
+- Audit : CI de main verte (167b458). Passage 537 terminé (journal poussé) ; aucun item EN COURS ; P2-1447 puis P2-1448 marqués et poussés avant le code. Environnement : pip OK (Python 3.13), 2 processeurs. Dépôt renommé côté GitHub (`aquametric-Waterpolo`, redirection automatique : push et `gh api` fonctionnent avec l'ancien nom).
+- Sonde `generate_report` d'un match codé de 22 lignes (supériorités, penalty, contre-attaque, temps mort, règles d'avant / après juillet 2025) recalculée à la main : TOUT juste (comparatif, par période, gardiennes par situation, exclusions ≤ 20 s / ≤ 18 s, temps en tête, plus longue période sans marquer, séries, fautes personnelles). Sondes `checks` : 2 défauts → items ci-dessous.
+- Items : **P2-1447** [x] tir / passe / temps mort juste après son propre tir hors cadre ; **P2-1448** [x] passe / temps mort de l'équipe qui vient de perdre le sprint.
+- Tests : 2 fichiers ajoutés (4 tests), aucun test existant modifié. Local : 66 fichiers cohérence = 360 passés ; 284 fichiers (incohérence / rapport / statistiques / hors cadre) = 1 542 passés ; 101 fichiers (cohérence + sprint) = 646 passés. CI GitHub `agent/p2-1447`, `agent/p2-1448` (contient P2-1447) VERTES avant poussée sur main.
+- Écarté exprès : passe / tir juste après son propre tir « arrêt » ou « poteau » (rebond ou corner possibles) ; tir codé « supériorité » 19–20 s après l'exclusion sous les règles 2025 (tolérance de saisie de 2 s, voulue) ; « 6m goal » (toujours non traité : sens à confirmer sur un vrai export).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Les contrôles de cohérence du codage arrivent à saturation (chaque sonde ne trouve plus que des cas rares) : préférer désormais des sondes de bout en bout (TestClient / Chromium) des 3 entrées.
