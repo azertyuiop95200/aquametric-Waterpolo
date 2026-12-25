@@ -482,9 +482,14 @@ def export_complete_analysis(match_id: int, request: Request, db: Session = Depe
     archive = build_analysis_zip(db, match, EVIDENCE_DIR)
     root = _zip_root(match)
     cards = sequence_gallery(db, match, max_total=72)
-    append_sequence_manifest(archive, cards, root)
+    try:  # P2-1450 : instants des séquences situés aussi dans leur fichier d'origine (vidéo assemblée)
+        from analysis_result_clean_v2 import _video_parts
+        file_parts = _video_parts(match)
+    except Exception:
+        file_parts = []
+    append_sequence_manifest(archive, cards, root, file_parts)
     append_research_to_zip(archive, build_research_context(db, match), root)
-    append_scoring_patterns_to_zip(archive, build_team_scoring_patterns(db, match), root)
+    append_scoring_patterns_to_zip(archive, build_team_scoring_patterns(db, match), root, file_parts)
     from match_stats_routes import append_statistics_to_zip
     append_statistics_to_zip(archive, db, match, root)
     if pending:

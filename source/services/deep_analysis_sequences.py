@@ -615,8 +615,13 @@ def _csv_text(headers, rows):
     return buf.getvalue()
 
 
-def append_sequence_manifest(zip_buffer: io.BytesIO, cards: list[dict], root: str):
-    """Append the complete sequence catalogue to an already-built AquaMetric ZIP."""
+def append_sequence_manifest(zip_buffer: io.BytesIO, cards: list[dict], root: str, file_parts: list | None = None):
+    """Append the complete sequence catalogue to an already-built AquaMetric ZIP.
+
+    P2-1450 : vidéo assemblée depuis plusieurs fichiers (``file_parts``, au moins 2) → colonnes ``fichier_partie`` /
+    ``instant_fichier_s`` (instant de la carte dans son fichier d'origine), comme les autres CSV du dossier (P2-527)."""
+    from services.analysis_product import PART_COLS, _with_file_part
+    file_parts = file_parts if file_parts and len(file_parts) >= 2 else []
     zip_buffer.seek(0, io.SEEK_END)
     rows = []
     for card in cards:
@@ -634,11 +639,13 @@ def append_sequence_manifest(zip_buffer: io.BytesIO, cards: list[dict], root: st
             "external_url": card.get("external_url", ""),
             "summary": card["summary"],
         })
+    rows = _with_file_part(rows, file_parts)
     with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             f"{root}/04_sequences/sequence_manifest.csv",
             _csv_text(
-                ["kind", "title", "second", "start_second", "end_second", "confidence", "confidence_label", "phase", "source", "downloadable", "external_url", "summary"],
+                ["kind", "title", "second", "start_second", "end_second", "confidence", "confidence_label", "phase", "source", "downloadable", "external_url", "summary"]
+                + (PART_COLS if file_parts else []),
                 rows,
             ),
         )

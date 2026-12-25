@@ -468,7 +468,11 @@ def _csv_text(headers, rows):
     return buffer.getvalue()
 
 
-def append_scoring_patterns_to_zip(zip_buffer: io.BytesIO, report: dict, root: str):
+def append_scoring_patterns_to_zip(zip_buffer: io.BytesIO, report: dict, root: str, file_parts: list | None = None):
+    """P2-1450 : ``file_parts`` (vidéo assemblée, au moins 2 fichiers) → scoring_sequences.csv porte aussi
+    ``fichier_partie`` / ``instant_fichier_s``, comme les autres CSV du dossier (P2-527)."""
+    from services.analysis_product import PART_COLS, _with_file_part
+    file_parts = file_parts if file_parts and len(file_parts) >= 2 else []
     zip_buffer.seek(0, io.SEEK_END)
     with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(f"{root}/02_kpis/scoring_patterns.json", json.dumps(report, ensure_ascii=False, indent=2, default=str))
@@ -488,7 +492,8 @@ def append_scoring_patterns_to_zip(zip_buffer: io.BytesIO, report: dict, root: s
                     habit_rows.append({"side": side, "category": category, **row})
         archive.writestr(
             f"{root}/04_sequences/scoring_sequences.csv",
-            _csv_text(["side", "second", "period", "phase", "scorer", "signature", "source", "media_url"], sequence_rows),
+            _csv_text(["side", "second", "period", "phase", "scorer", "signature", "source", "media_url"]
+                      + (PART_COLS if file_parts else []), _with_file_part(sequence_rows, file_parts)),
         )
         archive.writestr(
             f"{root}/02_kpis/team_habits.csv",

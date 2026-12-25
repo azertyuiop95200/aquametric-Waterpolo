@@ -854,7 +854,7 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             readme += (
                 f"\nVIDÉO ASSEMBLÉE À PARTIR DE {len(file_parts)} FICHIERS : les instants (second, start_second…) sont "
                 "exprimés sur la vidéo assemblée. 06_sources/video_parts.csv donne le début de chaque fichier ; les colonnes "
-                "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques et de preuves situent l'instant de chaque ligne (colonne second) dans "
+                "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques, de preuves et de séquences situent l'instant de chaque ligne (colonne second) dans "
                 "son fichier d'origine.\n"
             )
         # P2-579 : buts candidats lus au tableau dont le côté du bandeau est prouvé par les noms lus (P2-578) — le rapport
