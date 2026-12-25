@@ -1324,6 +1324,37 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"entre les deux (1er : {what.replace('  ', ' ')} à {_clock(x)}, puis tir de {names[shot['equipe']]} "
                       f"{cap_ref(shot['joueur']) + ' ' if shot['joueur'] else ''}« {ISSUE_LABEL.get(shot.get('issue'), shot.get('issue') or '?')} » à {_clock(shot)}) "
                       "— le ballon venait de passer à l'adversaire : équipe d'une ligne inversée ou chrono à vérifier.")
+    # 10 septies (P2-1443). Tir d'une équipe 1 s après une passe RÉUSSIE de l'adversaire (même période) : la receveuse
+    #     adverse a le ballon -> équipe d'une ligne inversée ou chrono à vérifier. Toute autre ligne codée entre les deux
+    #     (perte, interception, faute, tir… ; même au même instant que la passe, ordre inconnu) excuse ; seules d'autres
+    #     passes réussies / possessions de l'équipe qui passe n'excusent pas. Tirs déjà signalés par 10 quinquies : pas
+    #     répétés. Même instant (ordre inconnu), 2 s ou plus : rien. Signalé seulement.
+    flagged_shots = {id(y) for _, y in shot_after_loss}
+    shot_after_pass = []
+    for x in events:
+        if (x['type'] != 'passe' or x.get('issue') != 'reussie' or x['equipe'] not in ('A', 'B')
+                or not isinstance(x.get('t'), (int, float))):
+            continue
+        for shot in timed_shots:
+            if (shot['equipe'] == other_team(x['equipe']) and shot['periode'] == x['periode'] and 0 < shot['t'] - x['t'] <= 1
+                    and id(shot) not in flagged_shots
+                    and not any(o is not x and o is not shot and o['periode'] == x['periode'] and isinstance(o.get('t'), (int, float))
+                                and x['t'] <= o['t'] <= shot['t']
+                                and not (o['equipe'] == x['equipe'] and (o['type'] == 'possession' or (
+                                    o['type'] == 'passe' and o.get('issue') == 'reussie')))
+                                for o in events)):
+                shot_after_pass.append((x, shot))
+                flagged_shots.add(id(shot))
+                break
+    if shot_after_pass:
+        x, shot = shot_after_pass[0]
+        n = len(shot_after_pass)
+        to = f" vers {cap_ref(x['joueur2'])}" if x.get('joueur2') else ''
+        issues.append(f"{_pl(n, '1 tir codé', f'{n} tirs codés')} 1 s après une passe réussie de l'adversaire, sans autre action codée entre "
+                      f"les deux (1er : passe réussie {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]}{to} à "
+                      f"{_clock(x)}, puis tir de {names[shot['equipe']]} {cap_ref(shot['joueur']) + ' ' if shot['joueur'] else ''}"
+                      f"« {ISSUE_LABEL.get(shot.get('issue'), shot.get('issue') or '?')} » à {_clock(shot)}) — la receveuse adverse avait "
+                      "le ballon : équipe d'une ligne inversée ou chrono à vérifier.")
     # 10 sexies (P2-1442). Temps mort demandé par une équipe 1 à 3 s de jeu après qu'elle a perdu le ballon (sa perte,
     #     une interception ou une relance réussie adverse), même période, sans aucune autre ligne codée entre les deux
     #     (faute adverse, but, reprise…) : seule l'équipe en possession (ou l'une ou l'autre après un but) peut demander un
