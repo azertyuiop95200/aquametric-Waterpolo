@@ -189,6 +189,24 @@ def checks(sheet):
                             ('relances_reussies', 'relances')):
             if made in s and tried in s and s[made] > s[tried]:
                 out.append(f"équipe {T} : {box_score.LABELS[made]} {s[made]} > {box_score.LABELS[tried]} {s[tried]}")
+    # P1-1419 : contrôles croisés entre les deux équipes (comme la feuille par joueuse, P1-1414 / P1-1418) ; avant, acceptés
+    # sans un mot. Arrêts + buts adverses > tirs adverses (chaque arrêt et chaque but est un tir) ; passes décisives > buts ;
+    # exclusions provoquées > exclusions commises adverses ; penalties obtenus > concédés adverses ; sprints > 4.
+    for T, O in (('A', 'B'), ('B', 'A')):
+        s, o = sheet.get(T) or {}, sheet.get(O) or {}
+        if 'arrets' in s and 'tirs' in o and isinstance(o.get('buts'), int) and s['arrets'] + o['buts'] > o['tirs']:
+            out.append(f"équipe {T} : {s['arrets']} arrêts + {o['buts']} buts adverses = {s['arrets'] + o['buts']} tirs subis, "
+                       f"plus que les {o['tirs']} tirs de l'équipe {O} (chaque arrêt et chaque but est un tir) ; % d'arrêts non fiable")
+        if 'passes_dec' in s and isinstance(s.get('buts'), int) and s['passes_dec'] > s['buts']:
+            out.append(f"équipe {T} : {s['passes_dec']} passes décisives pour {s['buts']} buts (chaque passe décisive mène à un but)")
+        for left, right in (('excl_provoquees', 'exclusions'), ('penalties_obtenus', 'penalties_concedes')):
+            if left in s and right in o and s[left] > o[right]:
+                out.append(f"équipe {T} : {box_score.FULL_LABELS[left]} {s[left]} > {box_score.FULL_LABELS[right]} "
+                           f"de l'équipe {O} {o[right]}")
+    sprints = [(sheet.get(T) or {}).get('sprints') for T in ('A', 'B')]
+    if any(v is not None for v in sprints) and sum(v or 0 for v in sprints) > 4:
+        out.append(f"{sum(v or 0 for v in sprints)} sprints gagnés au total, plus que les 4 périodes (un sprint par période ; "
+                   f"prolongations : un par période de prolongation)")
     per = sheet.get('periodes') or {}
     if per and all(p in per for p in (1, 2, 3, 4)):
         for T in ('A', 'B'):
