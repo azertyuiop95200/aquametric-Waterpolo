@@ -9,6 +9,7 @@ inventé.
 from __future__ import annotations
 
 import json
+import re
 
 from services.video import youtube_links, youtube_video_id
 
@@ -28,7 +29,9 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
         if not line:
             continue
         # « Q1 : https://youtu.be/… », « www.youtube.com/watch?v=… » sans https:// : lien extrait et complété (P2-56).
-        for url in youtube_links(line) or [line]:
+        found = youtube_links(line)
+        label = _line_label(line) if len(found) == 1 else ""
+        for url in found or [line]:
             video_id = youtube_video_id(url)
             if not video_id:
                 errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
@@ -37,12 +40,31 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
                 errors.append(f"ligne {number} : vidéo {video_id} déjà listée")
                 continue
             seen.add(video_id)
-            parts.append({"url": url[:500], "video_id": video_id, "duration_s": None})
+            part = {"url": url[:500], "video_id": video_id, "duration_s": None}
+            if label:
+                part["label"] = label  # P2-1397 : « Q2 : https://… » → libellé « Q2 » (journal « Q2.csv » de cette partie)
+            parts.append(part)
     if len(parts) > MAX_PARTS:
         errors.append(f"trop de liens ({len(parts)}, max {MAX_PARTS})")
     if not parts and not errors:
         errors.append("aucun lien YouTube fourni")
     return parts, errors
+
+
+_LINK_START = re.compile(r"(?:https?://|(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/)", re.I)
+
+
+def _line_label(line: str) -> str:
+    """P2-1397 : texte écrit DEVANT l'unique lien d'une ligne (« Q2 : https://… », « Partie 2 - youtu.be/… ») — séparateurs
+    de fin retirés ; vide s'il n'y en a pas, s'il est trop long (> 40 caractères) ou sans lettre ni chiffre. Jamais deviné :
+    seulement ce que l'utilisatrice a écrit, utilisé pour reconnaître un journal de stats nommé comme cette partie."""
+    match = _LINK_START.search(line or "")
+    if not match:
+        return ""
+    label = re.sub(r"[\s:;,\-–—=>.]+$", "", line[:match.start()]).strip()
+    if not label or len(label) > 40 or not re.search(r"\w", label) or "://" in label:
+        return ""
+    return label
 
 
 def keep_known_durations(new_parts: list[dict], old_parts: list[dict]) -> list[dict]:
@@ -224,8 +246,12 @@ def loads(text: str) -> list[dict]:
     parts = []
     for item in data if isinstance(data, list) else []:
         if isinstance(item, dict) and item.get("video_id"):
-            parts.append({"url": str(item.get("url") or ""), "video_id": str(item["video_id"]),
-                          "duration_s": valid_duration(item.get("duration_s"))})
+            part = {"url": str(item.get("url") or ""), "video_id": str(item["video_id"]),
+                    "duration_s": valid_duration(item.get("duration_s"))}
+            label = str(item.get("label") or "").strip()[:40]
+            if label:
+                part["label"] = label  # P2-1397
+            parts.append(part)
     return parts
 
 

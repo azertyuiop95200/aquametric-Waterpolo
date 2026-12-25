@@ -2303,7 +2303,7 @@ def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
     return offsets
 
 
-def _part_spans(match: Match) -> list[tuple[str, float, float | None]]:
+def _part_spans(match: Match, db: Session | None = None) -> list[tuple[str, float, float | None]]:
     """P2-1394 : (nom du fichier vidéo, début, durée) de chaque partie d'une vidéo IMPORTÉE en plusieurs fichiers — parties
     en attente d'assemblage (``pending_parts``) ou manifeste de la vidéo assemblée. Vide sinon (liens YouTube, une partie)."""
     pending = _pending(match)
@@ -2314,6 +2314,8 @@ def _part_spans(match: Match) -> list[tuple[str, float, float | None]]:
             return []
         ends = list(offsets[1:]) + [total]
         return [(names[i], float(offsets[i]), float(ends[i]) - float(offsets[i])) for i in range(len(offsets))]
+    if db is not None and not getattr(match, "video_path", None):
+        return _youtube_spans(_youtube_parts(db, match.id))
     if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
         return []
     from analysis_product_routes import UPLOAD_DIR
@@ -2327,6 +2329,16 @@ def _part_spans(match: Match) -> list[tuple[str, float, float | None]]:
         except (TypeError, ValueError, AttributeError):
             return []
     return spans if len(spans) > 1 else []
+
+
+def _youtube_spans(parts: list[dict]) -> list[tuple[str, float, float | None]]:
+    """P2-1397 : (libellé écrit devant le lien, début, durée) des liens YouTube d'un match en plusieurs parties, pour les
+    parties dont le début est calé (durées précédentes relevées). Libellé absent → nom vide (aucun journal reconnu)."""
+    if len(parts or []) < 2:
+        return []
+    offsets = youtube_parts.offsets(parts)
+    return [(str(parts[i].get("label") or ""), float(offsets[i]), youtube_parts.valid_duration(parts[i].get("duration_s")))
+            for i in range(len(offsets))]
 
 
 _NO_ASSEMBLY = "(aucune vidéo assemblée en plusieurs parties) — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée"
@@ -3078,7 +3090,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
                                                            part_offsets=_part_offsets(match, db),
                                                            part_count=_part_count(match, db),
-                                                           part_spans=_part_spans(match),
+                                                           part_spans=_part_spans(match, db),
+                                                           youtube_links=not match.video_path and len(_youtube_parts(db, match.id)) > 1,
                                                            period_s=period_s, overtime_s=overtime_s,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),

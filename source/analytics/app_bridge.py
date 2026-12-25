@@ -2381,7 +2381,7 @@ def _relative_to_named_part(label, name, rows, part_spans, conflicts):
                 row['_partie'] = str(index)
         if conflicts is not None:
             conflicts.append(f"{label} : instants vidéo lus relatifs à la partie vidéo {index} « {str(part_name)[:60]} » "
-                             f"(même nom de fichier, aucune colonne « partie », tous dans sa durée) — début de la partie "
+                             f"(même nom, aucune colonne « partie », tous dans sa durée) — début de la partie "
                              f"({_fmt_video(offset)}) ajouté ; sinon ajouter une colonne « partie »")
     elif relative and absolute and conflicts is not None:
         conflicts.append(f"{label} : instants vidéo lisibles relatifs à la partie vidéo {index} « {str(part_name)[:60]} » "
@@ -2406,11 +2406,13 @@ def _note_file_times(file_times, name, rows):
         span[2], span[3] = min(span[2], video), max(span[3], video)
 
 
-def _part_relative_hint(file_times, conflicts):
+def _part_relative_hint(file_times, conflicts, youtube_links=False):
     """P2-1395 : match en plusieurs parties vidéo, un journal par partie nommé autrement que sa vidéo (« journal_partie2.csv »),
     sans colonne « partie » : ses instants, comptés depuis le début de SA partie, étaient lus comme instants de la vidéo
     assemblée sans un mot. Signalé quand un fichier ne contient QUE des périodes postérieures à celles d'un autre mais
-    des instants vidéo qui FINISSENT avant les siens (impossible dans une même vidéo) ; rien n'est changé ni deviné."""
+    des instants vidéo qui FINISSENT avant les siens (impossible dans une même vidéo) ; rien n'est changé ni deviné.
+    P2-1396 : parties = liens YouTube (aucun nom de fichier vidéo) → le conseil dit « n° du lien YouTube dans la liste des
+    parties » et ne propose plus de nommer le fichier comme sa partie (sans effet pour un lien)."""
     if conflicts is None or len(file_times) < 2:
         return
     said = set()
@@ -2422,8 +2424,11 @@ def _part_relative_hint(file_times, conflicts):
             conflicts.append(
                 f"{late} : périodes postérieures à celles de {early} mais instants vidéo ({_fmt_video(v0)}–{_fmt_video(v1)}) "
                 f"qui finissent avant les siens ({_fmt_video(w0)}–{_fmt_video(w1)}) — instants comptés depuis le début de leur partie "
-                f"vidéo ? Gardés comme instants de la vidéo assemblée (liens vidéo et lecture du tableau à vérifier) : "
-                f"ajouter une colonne « partie » (n° du fichier vidéo) ou nommer le fichier comme sa partie vidéo")
+                + (f"vidéo ? Gardés comme instants de la suite des liens YouTube (liens vidéo et lecture du tableau à "
+                   f"vérifier) : ajouter une colonne « partie » (n° du lien YouTube dans la liste des parties, 1 = premier)"
+                   if youtube_links else
+                   f"vidéo ? Gardés comme instants de la vidéo assemblée (liens vidéo et lecture du tableau à vérifier) : "
+                   f"ajouter une colonne « partie » (n° du fichier vidéo) ou nommer le fichier comme sa partie vidéo"))
 
 
 def _apply_part_offset(row, part_offsets, part_count=None):
@@ -5360,7 +5365,7 @@ def _merge_assists(out):
 def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, period_s=None, overtime_s=None,
                     scoreboard=None, video_duration_s=None, part_count=None, file_team=None, time_column=None,
                     swapped_files=None, sheet_periods=None, known_names=None, prior_forms=None, forms_out=None,
-                    part_spans=None):
+                    part_spans=None, youtube_links=False):
     """Fusionne un ou plusieurs CSV d'événements (ex. un fichier par période).
 
     ``prior_forms`` / ``forms_out`` (P2-1072) : formes des feuilles d'un quart qui composent le codage (``{'label': source du codage
@@ -5524,7 +5529,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                              "lettre A ou B dans la colonne équipe (noms d'équipe, domicile / extérieur ou équipe du nom "
                              "de fichier : déjà attribués) — rien n'a été inversé")
     if max(len(part_spans or []), len(part_offsets or []), part_count or 0) > 1:
-        _part_relative_hint(file_times, conflicts)  # P2-1395
+        _part_relative_hint(file_times, conflicts, youtube_links=youtube_links)  # P2-1395 / P2-1396
     for key, known in (known_names or {}).items():
         roster.setdefault(key, known)
     _attach_orphan_assists(orphans, kept, errors, conflicts)
