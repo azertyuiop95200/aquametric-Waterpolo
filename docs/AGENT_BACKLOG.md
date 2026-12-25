@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P2-1443 TIR D'UNE ÉQUIPE 1 S APRÈS UNE PASSE RÉUSSIE ADVERSE : SILENCIEUX** EN COURS 2026-12-25 20:02 UTC (passage 536, sonde : passe réussie Nice #5 → #7 à 05:00 + tir de Lille à 04:59 → rien).
 - [ ] **P2-1442 TEMPS MORT DEMANDÉ PAR UNE ÉQUIPE ≤ 3 S APRÈS QU'ELLE A PERDU LE BALLON : SILENCIEUX** EN COURS 2026-12-25 20:20 UTC (passage 536, sonde : perte de Nice à 05:00 + temps mort de Nice à 04:59 → rien ; le contrôle 4j-bis ne regarde que les possessions codées ; temps mort réservé à l'équipe en possession, ou après un but).
 - [ ] **P2-1440 MÊME ACTION (perte, interception, faute, contre, passe, duel, relance, possession, temps mort) CODÉE DEUX FOIS À L'IDENTIQUE DANS UN MÊME FICHIER : SILENCIEUX** EN COURS 2026-12-25 19:50 UTC (passage 536, sonde : 2 lignes « perte #5 de Nice à P1 05:00 » identiques → rien, pertes comptées 2 fois ; les doublons entre fichiers sont déjà ignorés, ceux d'un même fichier gardés).
 - [ ] **P2-1441 TIR D'UNE ÉQUIPE 1 S APRÈS UNE RELANCE RÉUSSIE ADVERSE : SILENCIEUX** EN COURS 2026-12-25 19:50 UTC (passage 536, sonde : relance réussie de la gardienne de Lille à 05:00 + tir de Nice à 04:59 → rien ; même logique que P2-1439).
