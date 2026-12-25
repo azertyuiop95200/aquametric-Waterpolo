@@ -2484,8 +2484,14 @@ def _apply_part_offset(row, part_offsets, part_count=None):
         except ValueError:
             relative = None
         if relative is not None and length > 0 and relative > length + VIDEO_END_TOLERANCE_S:
+            # P2-1398 : instant qui tombe dans CETTE partie lu comme instant de la vidéo assemblée (colonne « partie »
+            # remplie mais instants absolus) : dit, la ligne reste refusée (rien n'est deviné).
+            absolute = (f" ; lu comme instant de la vidéo assemblée, il tombe dans cette partie "
+                        f"({_fmt_video(offset)}–{_fmt_video(offset + length)}) : si les instants comptent depuis le "
+                        f"début de la vidéo assemblée, vider la colonne « partie »"
+                        if offset - VIDEO_END_TOLERANCE_S <= relative <= offset + length + VIDEO_END_TOLERANCE_S else "")
             return (f"instant vidéo {_fmt_video(relative)} au-delà de la durée de la partie {index} "
-                    f"({_fmt_video(length)}) — numéro de partie ou instant à vérifier")
+                    f"({_fmt_video(length)}) — numéro de partie ou instant à vérifier{absolute}")
     if video and offset:
         try:
             row['video_s'] = f"{float(video) + offset:.3f}".rstrip('0').rstrip('.')
