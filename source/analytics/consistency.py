@@ -533,6 +533,22 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d})"
                       f"{_pl(more, f' (et {more} autre cas)', f' (et {more} autres cas)') if more else ''} — doublon probable : "
                       "tirs (et arrêts / tirs cadrés) comptés en trop, à vérifier.")
+    # 4 ter (P2-1427). Même tireuse, deux tirs au même instant avec des issues DIFFÉRENTES (ex. « hors cadre » puis « but ») :
+    #     un seul tir, codé deux fois avec deux issues (correction ajoutée sans effacer la 1re ligne) -> tirs comptés en
+    #     trop et réussite faussée. Le contrôle 4 bis ne regardait que la même issue. Signalé, rien n'est retiré.
+    shot_issues = defaultdict(set)
+    for e in events:
+        if e['type'] == 'tir' and e['joueur'] and e.get('chrono') is not None and e['equipe'] in ('A', 'B'):
+            shot_issues[(e['periode'], e['chrono'], e['equipe'], e['joueur'])].add(e.get('issue'))
+    mixed = sorted(((k, v) for k, v in shot_issues.items() if len(v) > 1), key=lambda kv: (kv[0][0], -kv[0][1]))  # ordre du match (chrono décroissant)
+    if mixed:
+        (p, c, team, player), iss = mixed[0]
+        more = len(mixed) - 1
+        labels = ' / '.join(ISSUE_LABEL.get(i, i or 'sans issue').lower() for i in sorted(iss, key=lambda i: i or ''))
+        issues.append(f"{names[team]} {cap_ref(player)} : tirs aux issues différentes ({labels}) codés au même instant "
+                      f"({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d})"
+                      f"{_pl(more, f' (et {more} autre cas)', f' (et {more} autres cas)') if more else ''} — un seul tir codé deux fois "
+                      "avec deux issues ? Tirs comptés en trop et réussite faussée : garder la bonne ligne, à vérifier.")
     # 4' (P1-1244). Instants non saisis : codage fait sans chrono synchronisé (lecteur vidéo indisponible, chrono du tableau
     #     jamais réglé) -> toutes les actions au même instant. Ordre des actions, évolution du score, temps en tête et durées
     #     de possession sont alors calculés sur des instants faux : signalé, rien n'est corrigé.
