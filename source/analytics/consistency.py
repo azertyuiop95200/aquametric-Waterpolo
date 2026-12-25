@@ -461,6 +461,22 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         # P3-890 : 15 = 3e gardienne des tournois à 15 joueuses (World Aquatics 2026, art. 21.4.6.4 ; FFN, art. 12.1).
         tail = (" ; le 15 n'existe que pour une 3e gardienne, dans certains tournois" if rules_2025 and int(cap) == 15 else '')
         issues.append(f"Bonnet #{cap} ({who}) utilisé {n} fois : les bonnets vont de 1 à 14{tail}.")
+    # 2a (P2-1431). Gardienne d'un tir (colonne « gardienne ») codée avec un bonnet de joueuse de CHAMP (2–12, 14) : ses
+    #     arrêts / buts encaissés comptent dans le tableau des gardiennes (bonnet de la tireuse ou d'une défenseuse qui
+    #     contre saisi dans la mauvaise colonne ?). Signalé seulement si sûr : la même équipe a aussi une gardienne codée
+    #     1 / 13 / 15, ou au moins 3 bonnets de champ différents y sont codés en gardienne. Rien n'est corrigé.
+    keeper_caps = {}
+    for e in events:
+        keeper = (e.get('gardienne') or '').strip()
+        if e['type'] == 'tir' and e['equipe'] in ('A', 'B') and keeper.isdecimal() and int(keeper) in CAPS:
+            keeper_caps.setdefault(other_team(e['equipe']), Counter())[str(int(keeper))] += 1
+    for team, seen in sorted(keeper_caps.items()):
+        field = sorted((c for c in seen if c not in ('1', '13', '15')), key=int)
+        if field and (any(c in ('1', '13', '15') for c in seen) or len(field) >= 3):
+            refs = ', '.join(f"{cap_ref(c)} ({_pl(seen[c], '1 tir', f'{seen[c]} tirs')})" for c in field)
+            issues.append(f"{names[team]} : gardienne codée avec {_pl(len(field), 'un bonnet', 'des bonnets')} de joueuse de champ ({refs}) "
+                          "— les gardiennes portent les bonnets 1 et 13 : bonnet d'une autre joueuse saisi dans la colonne « gardienne » ? "
+                          "Tableau des gardiennes (arrêts, buts encaissés) à vérifier.")
     # 2b. Même équipe identifiée tantôt par numéro, tantôt par nom (fichiers d'outils différents).
     for team in ('A', 'B'):
         # P1-281 : le « joueur » d'une ligne temps mort (décision de l'entraîneur : « temps_mort », « coach »…) n'est pas
