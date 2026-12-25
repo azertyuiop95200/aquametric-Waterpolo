@@ -57,3 +57,10 @@ def test_match_season():
     assert ap._match_season("2025-09-01") == "2025-2026"
     assert ap._match_season("31/07/2026") == "2025-2026"
     assert ap._match_season("") == "" and ap._match_season("samedi") == ""
+
+
+def test_reference_keys_are_labelled_in_french():
+    from services.measurement_report import LABELS
+    for key in ("team_a", "score_a", "official_source_url", "tactical_summary", "players", "association"):
+        assert key in LABELS and "_" not in LABELS[key]
+    assert LABELS["valeur:source_quality:federation_official"] == "Fédération (officiel)"
