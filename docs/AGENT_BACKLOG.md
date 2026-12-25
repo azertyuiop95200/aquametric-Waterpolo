@@ -709,3 +709,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Écarté exprès : exclusion + penalty concédé de la même joueuse au même instant (cas de règlement incertain) ; interception juste après un but de la même équipe (remise en jeu interceptée possible) ; tir adverse 2 s après un tir (contre-attaque éclair).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
+
+### 2026-12-25 ~18:40–19:25 UTC (passage 535)
+- Audit : CI de main verte (8baacf3). Passage 534 terminé ; aucun item EN COURS ; P1-1438 puis P2-1439 marqués et poussés avant le code. Environnement : pip OK (Python 3.13). P0-886 / P0-887 / P1-530 / P1-534 / P1-1092 / P2-1106 : décisions humaines.
+- Sondes `compute` / `checks` (séance de tirs au but : tireuses, passeuse, issue « contre » ; passe décisive à soi-même ; perte / interception suivie d'un tir ; relances, gardiennes) : 2 défauts → items ci-dessous. Sains : passeuse = tireuse (contrôle 4g ; NB : une sonde qui repasse les lignes ANALYSÉES de `merge_csv_files` par `rows_to_csv` perd `passeuse_identique` — utiliser le texte renvoyé en 1er, comme l'appli), tir de séance en période 1 (P1-266), sprint au milieu d'une période.
+- Items : **P1-1438** [x] tireuse de séance exclue pour le reste du match / même bonnet deux fois dans les 5 premiers tirs ; **P2-1439** [x] tir 1 s après sa propre perte / une interception adverse.
+- Tests : 2 fichiers ajoutés (5 tests), aucun test existant modifié. Local : 273 fichiers (séance / cohérence / analytics / checks) en 6 lots = 1 484 passés. CI GitHub `agent/p2-1439` (contient P1-1438) VERTE avant poussée sur main.
+- Écarté exprès : même bonnet deux fois en mort subite (règle de répétition incertaine) ; passeuse ou issue « contre » sur un tir de séance (sans effet sur les comptes) ; deux tireuses différentes de la même équipe à la même seconde (reprise de volée possible) ; gardiennes 1 et 13 alternées (changement de gardienne réglementaire).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
