@@ -504,7 +504,11 @@ def shootout_summary(shootout):
     # « 3/3 – 2/2 » affiché comme une séance parfaite. Les buts (et le vainqueur) restent comptés.
     missed = {T: any(e['equipe'] == T and e['issue'] != 'but' for e in shootout) for T in ('A', 'B')}
     loser = other(out['vainqueur']) if out['vainqueur'] else None
-    out['tirs_mesures'] = {T: not (out[T]['tirs'] and not missed[T] and (not any(missed.values()) or T == loser))
+    # P1-1405 : une équipe SANS AUCUN tir codé dans une séance codée n'a pas « 0 tir » (les deux équipes tirent en
+    # alternance, au moins 2 tirs chacune avant qu'un vainqueur soit acquis) : ses tirs ne sont pas codés -> inconnus
+    # (« 0/– »), jamais « 0/0 ». Ses buts restent comptés à 0 (séance codée avec ses seuls buts, P1-258).
+    out['tirs_mesures'] = {T: bool(out[T]['tirs'])
+                           and not (not missed[T] and (not any(missed.values()) or T == loser))
                            for T in ('A', 'B')}
     # Détail tir par tir dans l'ordre codé (P2-57) : tireuse (vide si non codée) et issue.
     out['detail'] = [dict(equipe=e['equipe'], joueur=e.get('joueur') or '', issue=e['issue'],

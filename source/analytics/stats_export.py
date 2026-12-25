@@ -253,6 +253,9 @@ def _shootout_rows(S):
     measured = so.get('tirs_mesures') or {}
     win = so.get('vainqueur')
     acquired = bool(win) and shootout_winner_acquired(so.get('detail') or [])
+    eq = S.get('equipes') or {}
+    if all(isinstance((eq.get(T) or {}).get('buts'), int) for T in ('A', 'B')) and eq['A']['buts'] != eq['B']['buts']:
+        acquired = False  # P1-1405 : séance alors que le score codé du match n'est pas à égalité -> vainqueur non affirmé
     return [['Tirs au but : buts'] + [_fmt(so[T]['buts']) for T in ('A', 'B')],
             ['Tirs au but : tirs'] + [_fmt(so[T]['tirs']) if measured.get(T, True) else '' for T in ('A', 'B')],
             ['Tirs au but : vainqueur'] + [('oui' if win == T else 'non') if acquired else '' for T in ('A', 'B')]]

@@ -1690,12 +1690,23 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             # acquis » (Nice pouvait encore égaliser) : le vainqueur n'est plus affirmé, seule l'équipe en tête.
             verdict = (f" — {E(S['noms'][win])} en tête, vainqueur non acquis d'après les tirs codés (tir manquant ou "
                        f"issue à vérifier, voir Qualité des données)")
+        if win and A['buts'] != B['buts']:
+            # P1-1405 : une séance ne se joue qu'à égalité à la fin du temps de jeu ; score codé du match non nul -> la
+            # séance contredit le score (but manquant / en trop, ou tirs mal étiquetés) : vainqueur non affirmé.
+            verdict = (f" — {E(S['noms'][win])} devant, vainqueur non affirmé : le score codé du match est "
+                       f"{A['buts']}–{B['buts']} (pas d'égalité, une séance ne se joue qu'à égalité ; voir Qualité des données)")
         # P1-258 : tirs tentés inconnus (séance codée avec ses seuls buts) -> « 3/– », jamais « 3/3 ».
         def _so(T):
             return f'{so[T]["buts"]}/{so[T]["tirs"] if (so.get("tirs_mesures") or {}).get(T, True) else "–"}'
-        unmeasured = [S['noms'][T] for T in ('A', 'B') if not (so.get('tirs_mesures') or {}).get(T, True)]
+        unmeasured = [S['noms'][T] for T in ('A', 'B')
+                      if so[T]['tirs'] and not (so.get('tirs_mesures') or {}).get(T, True)]
         so_note = (f' Tirs manqués non codés pour {E(" et ".join(unmeasured))} (seuls les buts) : tirs tentés et arrêts '
                    f'non mesurés.') if unmeasured else ''
+        # P1-1405 : équipe sans aucun tir codé dans la séance (« 0/– », jamais « 0/0 »).
+        none_coded = [S['noms'][T] for T in ('A', 'B') if not so[T]['tirs']]
+        if none_coded:
+            so_note += (f' Aucun tir de la séance codé pour {E(" et ".join(none_coded))} : ses tirs tentés ne sont pas '
+                        f'connus (les deux équipes tirent en alternance).')
         banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {_so("A")} – '
                        f'{_so("B")}{verdict}. Non comptés dans le score ni dans les statistiques du match.{so_note}</p>'
                        + _shootout_detail(so, S['noms'])) + banner_html
