@@ -943,3 +943,19 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   `coded_team_side` rend « left » (les libellés `left_team` / `right_team` sont les noms saisis du match, pas le texte du bandeau).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; sonde bout en bout multi-fichiers vidéo (Q1 + Q2) + stats avec codage décalé d'une partie ; P1-644 (k = 1,3).
+
+### 2026-12-25 ~01:40–02:40 UTC (passage 518)
+- Audit : CI de main en cours sur abdf38e au départ (8ab6fd1 verte). Passage 517 terminé (journal poussé) ; aucun item EN COURS ; P2-1390 marqué et poussé avant le code.
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Sonde de bout en bout RÉELLE (priorité notée au passage 517) : TestClient sur `main:app`, `POST /matches` avec Q1.mp4 + Q2.mp4 (PIL DejaVu Sans Mono Bold 20 px, 640×360,
+  CRF 30, 90 s chacune, 0-0 → 1-0 → 1-1 puis 1-1 → 2-1 → 2-2) + journal `partie` / `video_s` relatif, Q2 codée 25 s trop tôt, `AQUAMETRIC_OCR_BACKEND=rapidocr`
+  (RapidOCR à installer à part dans le venv : `uv pip install rapidocr-onnxruntime==1.4.4`).
+- Items : **P2-1390** [x] lignes « partie 2 » rejetées à la création du match multi-fichiers → importées (décalages mesurés avant l'assemblage) ;
+  **P1-1391** [x] instant négatif relatif à sa partie refusé ; **P2-1392** [x] refus pendant l'assemblage expliqué ; **P2-1393** [x] écart constant localisé.
+  APRÈS (même sonde) : Q2 importée, « Écart constant d'environ 24 s … (de 96 s à 145 s de vidéo ; les 2 … avant concordent : décalage limité à ce morceau…) ».
+- Tests : 4 fichiers ajoutés (2 + 3 + 1 + 3 tests), aucun test existant modifié. Sous-ensembles locaux (Python 3.12) : import / parties / nouvelle analyse 308 passés ;
+  tests `partie` / `video_s` (150 fichiers) verts ; CI GitHub sur `agent/p2-1390`, `agent/p2-1392`, `agent/p2-1393` (empilées) avant poussée sur main.
+- Nouvelles lacunes : aucune de plus sur ce parcours (buts candidats, fenêtres et changements de période justes sur les 2 fichiers).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~96 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; même sonde avec deux journaux (un par partie, sans colonne « partie », video_s relatif à
+  chaque fichier : lu comme absolu ?) ; liens YouTube en 2 parties + journal « partie » ; P1-644 (k = 1,3).
