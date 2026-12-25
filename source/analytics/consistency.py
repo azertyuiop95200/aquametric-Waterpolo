@@ -364,6 +364,35 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         issues.append(f"{len(early)} {_pl(len(early), 'action', 'actions')} d'une joueuse pendant ses {excl_s} s d'exclusion, sans but ni changement "
                       f"de possession codé entre les deux (1re : {names[x['equipe']]} {cap_ref(x['joueur'])}, exclue à {_clock(x)}, "
                       f"{e['type']} à {_clock(e)}) — numéro, équipe ou instant à vérifier.")
+    # 1c (P1-1423). Même faute personnelle (exclusion, ou penalty concédé) de la même joueuse codée deux fois au même
+    #     instant ou pendant ses 20 s d'exclusion, sans but ni changement de possession codé entre les deux : la joueuse
+    #     est dans la zone de réentrée -> doublon probable (deux clics, deux fichiers), qui compte 2 fautes personnelles
+    #     (3e faute avancée). Jamais fusionné ici (P1-1050 : deux lignes du même type au même instant ne le sont pas).
+    twice_fouls = []
+    for i, x in enumerate(events):
+        if x['type'] not in PERSONAL_FOUL_TYPES or not x['joueur']:
+            continue
+        team, opp = x['equipe'], other_team(x['equipe'])
+        for j, e in enumerate(events):
+            if j == i or e['periode'] != x['periode'] or not (0 <= e['t'] - x['t'] <= excl_s):
+                continue
+            if e['t'] == x['t'] and j < i:
+                continue  # même instant : la paire n'est comptée qu'une fois, depuis sa 1re ligne
+            if e['type'] == x['type'] and e['equipe'] == team and e['joueur'] == x['joueur']:
+                twice_fouls.append((x, e))
+                break
+            if e['t'] > x['t'] and ((e['type'] == 'tir' and (e['equipe'] == opp or e['issue'] == 'but'))
+                                    or (e['type'] == 'perte' and e['equipe'] == opp)
+                                    or (e['type'] in ('possession', 'interception', 'relance') and e['equipe'] == team)):
+                break  # but ou changement de possession : réentrée possible, nouvelle faute possible
+    if twice_fouls:
+        x, e = twice_fouls[0]
+        what = 'exclusion' if x['type'] == 'exclusion' else 'penalty concédé'
+        when = f"au même instant ({_clock(x)})" if e['t'] == x['t'] else f"à {_g(e['t'] - x['t'])} s d'écart ({_clock(x)} puis {_clock(e)})"
+        n = len(twice_fouls)
+        issues.append(f"{_pl(n, f'{n} faute personnelle peut-être codée', f'{n} fautes personnelles peut-être codées')} deux fois (1re : "
+                      f"{names[x['equipe']]} {cap_ref(x['joueur'])}, {what} {when}, sans but ni changement de possession codé "
+                      f"entre les deux{', pendant son exclusion' if x['type'] == 'exclusion' else ''}) — doublon probable : 2 fautes personnelles comptées, à vérifier.")
     # 2. Bonnets hors 1–14.
     rules_2025 = bool(rules) and rules.exclusion_s == 18
     bad_caps = Counter()
