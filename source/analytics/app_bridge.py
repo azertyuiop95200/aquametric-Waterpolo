@@ -4860,7 +4860,8 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
         if clean.pop('_plus_penalty', False) and clean['type'] == 'exclusion' and not clean.get('_erreur'):
             out.append((n, clean))  # P1-743 : « Exclusion + penalty » : les deux fautes comptées
             clean = dict(clean, type='penalty_concede')
-        if clean['type'] in BRUTALITY_TYPES and not clean['issue']:
+        if clean['type'] in BRUTALITY_TYPES and not clean['issue'] and not clean.get('_erreur'):
+            # Ligne refusée (équipe, chrono…) : non dédoublée, sinon motif écrit et ligne comptée deux fois (P2-1412).
             note = ('brutalité' + (' — ' + clean['note'] if clean['note'] else ''))[:200]
             clean['type'], clean['note'] = 'exclusion', note
             out.append((n, clean))
@@ -6454,7 +6455,21 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
     if sink is not None:
         for n, r in rows:
             sink.setdefault(f'{label}, ligne {n} :', {k: str(r.get(k) or '').strip()[:40] for k in REJECTED_ROW_FIELDS})
+    twin = [None]  # P2-1412 : (nb de rejets, nb de penalties en attente) avant la ligne précédente
+
+    def _drop_twin_rejection():
+        # Une ligne du fichier dédoublée à la lecture (brutalité = exclusion + penalty concédé, « Exclusion + penalty »)
+        # et refusée (équipe, chrono…) : même motif, même n° de ligne écrit deux fois -> un seul (ligne refusée une fois).
+        if twin[0] is None:
+            return
+        before, pending = twin[0]
+        if (len(errors) == before + 1 and before and errors[-1] == errors[-2]
+                and len(bare_penalties or ()) == pending):
+            errors.pop()
+
     for index, (n, row) in enumerate(rows):
+        _drop_twin_rejection()
+        twin[0] = (len(errors), len(bare_penalties or ()))
         board = row.pop('_tableau', False)
         if row.pop('_penalty_nu', False) and bare_penalties is not None and row.get('_erreur'):
             reason = row.pop('_erreur')
@@ -6565,6 +6580,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         kept.append(row)
         if len(kept) > MAX_EVENTS:
             raise ValueError(f"Trop d'événements (max {MAX_EVENTS}).")
+    _drop_twin_rejection()
     if unknown_part and conflicts is not None:
         k = len(unknown_part)
         lines = ', '.join(str(n) for n in unknown_part[:4]) + ('…' if k > 4 else '')
