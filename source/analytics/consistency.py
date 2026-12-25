@@ -364,6 +364,54 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         issues.append(f"{len(early)} {_pl(len(early), 'action', 'actions')} d'une joueuse pendant ses {excl_s} s d'exclusion, sans but ni changement "
                       f"de possession codé entre les deux (1re : {names[x['equipe']]} {cap_ref(x['joueur'])}, exclue à {_clock(x)}, "
                       f"{e['type']} à {_clock(e)}) — numéro, équipe ou instant à vérifier.")
+    # 1d (P1-1425). Les contrôles 1 / 1a / 1b ne regardaient que la joueuse de la ligne : une passeuse (passe décisive), une
+    #     receveuse ou une provocatrice déjà exclue pour le reste du match, ou une passeuse / receveuse dans ses 20 s
+    #     d'exclusion sans but ni changement de possession codé entre les deux (comme 1b), passait sans un mot.
+    gone = {}
+    for k, rec in thirds.items():
+        gone[k] = rec
+    for x in events:
+        note = (x.get('note') or '').strip().lower()
+        k = (x['equipe'], x['joueur'])
+        if x['type'] == 'exclusion' and x['joueur'] and note.startswith(DEFINITIVE_EXCLUSION_NOTES) \
+                and (k not in gone or x['t'] < gone[k]['t']):
+            gone[k] = x
+    ROLE2 = {'tir': 'passeuse', 'passe': 'receveuse'}
+    second = []
+    for e in events:
+        p2 = e.get('joueur2')
+        team2 = _second_player_team(e)
+        if not p2 or team2 not in ('A', 'B'):
+            continue
+        k = (team2, p2)
+        if k in gone and gone[k]['t'] < e['t']:
+            second.append((gone[k], e, 'pour le reste du match'))
+            continue
+        if e['type'] not in ROLE2:
+            continue  # faute provoquée : son équipe a sans doute repris le ballon (réentrée), comme 1b
+        opp2 = other_team(team2)
+        for x in events:
+            if x['type'] != 'exclusion' or (x['equipe'], x['joueur']) != k or x['periode'] != e['periode'] \
+                    or not (0 < e['t'] - x['t'] <= excl_s):
+                continue
+            if e['type'] == 'tir' and e.get('issue') == 'but' and e['t'] - x['t'] > excl_s - 3:
+                continue  # tolérance de saisie, comme pour son propre but (P1-1422)
+            ended = any(o['periode'] == x['periode'] and x['t'] < o['t'] < e['t'] and (
+                (o['type'] == 'tir' and (o['equipe'] == opp2 or o['issue'] == 'but'))
+                or (o['type'] == 'perte' and o['equipe'] == opp2)
+                or (o['type'] in ('possession', 'interception', 'relance') and o['equipe'] == team2 and o['joueur'] != p2))
+                for o in events)
+            if not ended:
+                second.append((x, e, f'pendant ses {excl_s} s'))
+                break
+    if second:
+        x, e, when = second[0]
+        role = ROLE2.get(e['type'], 'provocatrice')
+        what = 'passe décisive' if e['type'] == 'tir' and e.get('issue') == 'but' else e['type']
+        n = len(second)
+        issues.append(f"{_pl(n, f'{n} action', f'{n} actions')} avec une joueuse exclue en 2e joueuse (passeuse, receveuse ou provocatrice ; "
+                      f"1re : {names[x['equipe']]} {cap_ref(x['joueur'])}, exclue {when} à {_clock(x)}, {role} ({what}) à {_clock(e)}) — "
+                      "numéro ou équipe à vérifier ; passe décisive ou faute provoquée peut-être créditée à tort.")
     # 1c (P1-1423). Même faute personnelle (exclusion, ou penalty concédé) de la même joueuse codée deux fois au même
     #     instant ou pendant ses 20 s d'exclusion, sans but ni changement de possession codé entre les deux : la joueuse
     #     est dans la zone de réentrée -> doublon probable (deux clics, deux fichiers), qui compte 2 fautes personnelles
