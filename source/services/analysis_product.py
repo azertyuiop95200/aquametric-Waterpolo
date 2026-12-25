@@ -316,10 +316,34 @@ def build_exact_evidence_pack(
     return created
 
 
+def _match_season(match_date) -> str:
+    """Saison « 2025-2026 » (septembre → août) d'une date de match libre (« 2026-03-14 », « 14/03/2026 »), sinon ""."""
+    import re
+    text = str(match_date or "").strip()
+    m = re.search(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", text)
+    if m:
+        year, month = int(m.group(1)), int(m.group(2))
+    else:
+        m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b", text)
+        if not m:
+            return ""
+        year, month = int(m.group(3)), int(m.group(2))
+    if not 1 <= month <= 12:
+        return ""
+    start = year if month >= 8 else year - 1
+    return f"{start}-{start + 1}"
+
+
 def _public_reference(db, match):
+    """Feuille publique (bibliothèque FFN…) du MÊME match, ou None.
+
+    P1-1449 : les noms d'équipes seuls ne désignent pas un match (aller / retour, plusieurs saisons) : avant, la plus
+    récente des feuilles « Lille – Nice » était affichée comme « feuille publique associée » d'un match « Lille – Nice »
+    quelconque. Désormais : saison de la date du match (si renseignée) exigée, et une seule feuille candidate au meilleur
+    score, sinon aucune (ambigu : rien n'est associé plutôt qu'un autre match)."""
     wanted = {str(match.team.name or "").strip().lower(), str(match.opponent or "").strip().lower()}
-    best = None
-    best_score = -1
+    season = _match_season(getattr(match, "match_date", ""))
+    scored = []
     for item in db.scalars(select(MatchLibraryItem).order_by(MatchLibraryItem.id.desc())).all():
         pair = {str(item.team_a or "").strip().lower(), str(item.team_b or "").strip().lower()}
         score = 0
@@ -327,11 +351,19 @@ def _public_reference(db, match):
             score += 10
         elif wanted and all(any(token and token in name for name in pair) for token in wanted):
             score += 5
+        if score < 5:
+            continue
+        item_season = str(item.season or "").strip()
+        if season and item_season and item_season != season:
+            continue
         if match.competition and item.competition and match.competition.lower() in item.competition.lower():
             score += 2
-        if score > best_score:
-            best, best_score = item, score
-    return best if best_score >= 5 else None
+        scored.append((score, item))
+    if not scored:
+        return None
+    best_score = max(score for score, _ in scored)
+    best = [item for score, item in scored if score == best_score]
+    return best[0] if len(best) == 1 else None
 
 
 def _reference_payload(db, item):
@@ -345,6 +377,8 @@ def _reference_payload(db, item):
     return {
         "id": item.id,
         "title": item.title,
+        "association": "seule feuille publique de ces deux équipes (dans la saison de la date du match, si elle est "
+        "renseignée) — rapprochement par les noms : vérifier qu'il s'agit bien du même match (date, score)",
         "competition": item.competition,
         "season": item.season,
         "team_a": item.team_a,
