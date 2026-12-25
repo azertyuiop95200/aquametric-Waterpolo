@@ -4,7 +4,7 @@ Chaque contrôle renvoie un message « à vérifier » ; aucune ligne n'est modi
 """
 from collections import Counter, defaultdict
 
-from analytics.events import DEFINITIVE_EXCLUSION_NOTES, brutality_second_row, cap_ref, ISSUE_LABEL, SITUATION_LABEL, definitive_foul, lineup_order, period_label
+from analytics.events import DEFINITIVE_EXCLUSION_NOTES, brutality_second_row, cap_ref, ISSUE_LABEL, SITUATION_LABEL, TYPE_LABEL, definitive_foul, lineup_order, period_label
 
 PERSONAL_FOUL_TYPES = ('exclusion', 'penalty_concede')  # fautes personnelles (3 = exclusion définitive)
 MAX_PERSONAL_FOULS = 3
@@ -610,6 +610,28 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"({period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d})"
                       f"{_pl(more, f' (et {more} autre cas)', f' (et {more} autres cas)') if more else ''} — un seul tir codé deux fois "
                       "avec deux issues ? Tirs comptés en trop et réussite faussée : garder la bonne ligne, à vérifier.")
+    # 4 quater (P2-1440). Même action (hors tirs, exclusions / penalties, sprints, entrées / sorties, qui ont leurs propres
+    #     contrôles) codée deux fois À L'IDENTIQUE au même instant : même période, chrono, équipe, bonnet, type, issue,
+    #     situation et 2e joueuse. Les doublons entre fichiers sont déjà ignorés à l'import ; ceux d'un même fichier (deux
+    #     clics, ligne copiée) étaient gardés sans rien dire -> pertes, interceptions, fautes, passes… comptées deux fois.
+    #     Pas de signalement quand les instants ne sont pas saisis (presque toutes les actions au même instant, 4').
+    #     Signalé seulement, rien n'est retiré.
+    dup_kinds = ('perte', 'interception', 'faute', 'contre', 'passe', 'duel', 'relance', 'possession', 'temps_mort')
+    timed_all = [e for e in events if e.get('chrono') is not None and e.get('periode') is not None]
+    untimed = (len(timed_all) >= 4
+               and Counter((e['periode'], e['chrono']) for e in timed_all).most_common(1)[0][1] >= 0.8 * len(timed_all))
+    same_action = Counter((e['periode'], e['chrono'], e['equipe'], e['joueur'], e['type'], e.get('issue') or '',
+                           e.get('situation') or '', e.get('joueur2') or '')
+                          for e in timed_all if e['type'] in dup_kinds and e['equipe'] in ('A', 'B'))
+    dup_actions = sorted(((k, n) for k, n in same_action.items() if n > 1), key=lambda kv: (kv[0][0], -kv[0][1]))
+    if dup_actions and not untimed:
+        (p, c, team, player, kind, issue, _sit, _p2), n = dup_actions[0]
+        extra = sum(n - 1 for _, n in dup_actions)
+        what = TYPE_LABEL.get(kind, kind).lower() + (f" « {ISSUE_LABEL.get(issue, issue).lower()} »" if issue else '')
+        issues.append(f"{_pl(extra, '1 action codée', f'{extra} actions codées')} en double à l'identique au même instant (1re : {what} "
+                      f"{cap_ref(player) + ' ' if player else ''}de {names[team]} à {period_label(p)} {int(c) // 60:02d}:{int(c) % 60:02d}"
+                      f"{', ' + str(n) + ' fois' if n > 2 else ''}) — doublon probable (deux clics, ligne copiée) : "
+                      "comptée plusieurs fois dans les statistiques (pertes, interceptions, fautes, passes…), garder une seule ligne, à vérifier.")
     # 4' (P1-1244). Instants non saisis : codage fait sans chrono synchronisé (lecteur vidéo indisponible, chrono du tableau
     #     jamais réglé) -> toutes les actions au même instant. Ordre des actions, évolution du score, temps en tête et durées
     #     de possession sont alors calculés sur des instants faux : signalé, rien n'est corrigé.
@@ -1276,10 +1298,14 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #     équipe d'une ligne inversée ou chrono à vérifier (tirs, pertes / interceptions comptés à la mauvaise équipe).
     #     Lignes adverses au MÊME instant que la perte (interception qui l'accompagne) ne comptent pas comme reprise. Tir au
     #     même instant (ordre inconnu : tir puis perte possible) et 2 s ou plus (ballon repris) : rien. Signalé seulement.
+    #     P2-1441 : idem 1 s après une relance RÉUSSIE de la gardienne adverse (le ballon est à l'adversaire) ; relance ratée :
+    #     rien (ballon disputé).
     shot_after_loss = []
     for x in events:
-        if x['type'] not in ('perte', 'interception') or x['equipe'] not in ('A', 'B') or not isinstance(x.get('t'), (int, float)):
+        if x['type'] not in ('perte', 'interception', 'relance') or x['equipe'] not in ('A', 'B') or not isinstance(x.get('t'), (int, float)):
             continue
+        if x['type'] == 'relance' and x.get('issue') != 'reussie':
+            continue  # P2-1441 : relance ratée -> ballon disputé, interception possible
         loser = x['equipe'] if x['type'] == 'perte' else other_team(x['equipe'])
         for shot in timed_shots:
             if (shot['equipe'] == loser and shot['periode'] == x['periode'] and 0 < shot['t'] - x['t'] <= 1
@@ -1291,8 +1317,8 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     if shot_after_loss:
         x, shot = shot_after_loss[0]
         n = len(shot_after_loss)
-        what = (f"perte {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]}" if x['type'] == 'perte'
-                else f"interception {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]}")
+        kind = {'perte': 'perte', 'interception': 'interception', 'relance': 'relance réussie de la gardienne'}[x['type']]
+        what = f"{kind} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]}"
         issues.append(f"{_pl(n, '1 tir codé', f'{n} tirs codés')} 1 s après que l'équipe qui tire a perdu le ballon, sans action adverse "
                       f"entre les deux (1er : {what.replace('  ', ' ')} à {_clock(x)}, puis tir de {names[shot['equipe']]} "
                       f"{cap_ref(shot['joueur']) + ' ' if shot['joueur'] else ''}« {ISSUE_LABEL.get(shot.get('issue'), shot.get('issue') or '?')} » à {_clock(shot)}) "
