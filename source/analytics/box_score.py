@@ -42,7 +42,7 @@ FULL_LABELS = {'buts_sup': 'Buts en supériorité', 'tirs_sup': 'Tirs en supéri
                'penalties_obtenus': 'Penalties obtenus', 'fautes_ord': 'Fautes ordinaires', 'fautes_perso': 'Fautes personnelles', 'arrets': 'Arrêts gardienne', 'buts_encaisses': 'Buts encaissés (gardienne)',
                'interceptions': 'Interceptions',
                'pertes': 'Pertes de balle', 'sprints': 'Sprints gagnés'}
-_SINGULAR = {'buts': 'but', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
+_SINGULAR = {'buts': 'but', 'arrêts': 'arrêt', 'tirs': 'tir', 'exclusions': 'exclusion', 'tirs cadrés': 'tir cadré',
              'buts encaissés': 'but encaissé', 'duels': 'duel', 'duels gagnés': 'duel gagné',
              'relances': 'relance', 'relances réussies': 'relance réussie', 'passes': 'passe',
              'passes réussies': 'passe réussie', 'passes reçues': 'passe reçue'}
@@ -2232,6 +2232,37 @@ def cap_checks(rows, names):
             out.append(f"{names[T]} : {_nb_caps(caps)} sur la feuille, hors 1–14 — à vérifier (numéro mal saisi ? autre colonne ?)"
                        + (" ; le 15 n'existe que pour une 3e gardienne, dans certains tournois" if 15 in caps else '') + '.')
     return out
+
+
+KEEPER_CAPS = ('1', '13', '15')  # bonnets réglementaires des gardiennes (World Aquatics : 1 et 13 ; 15 en 15 joueuses)
+
+
+def keeper_checks(rows, names):
+    """P2-1430 : arrêts / buts encaissés (colonnes de gardienne) sur une joueuse de CHAMP (bonnet 2–12 ou 14) : signalé
+    « à vérifier », jamais corrigé ni retiré. Avant : la joueuse apparaissait sans un mot dans le tableau des gardiennes et
+    ses arrêts comptaient dans le % d'arrêts de l'équipe (colonne décalée ? contres saisis en « arrêts » ?). Seulement si
+    c'est sûr : l'équipe a aussi une gardienne au bonnet réglementaire (1 / 13 / 15) avec des arrêts ou buts encaissés,
+    ou au moins 3 joueuses de champ en ont (plus que les gardiennes d'une feuille). Sinon (1 ou 2 bonnets non
+    réglementaires, aucune gardienne 1 / 13) : numérotation propre à la compétition possible, rien n'est dit."""
+    out = []
+    for T in ('A', 'B'):
+        mine = [r for r in rows if r.get('equipe') == T]
+        def _keeps(r):
+            return any(isinstance(r.get(k), (int, float)) and r[k] > 0 for k in ('arrets', 'buts_encaisses'))
+        caps = lambda r: str(r.get('joueur') or '').strip()
+        field = [r for r in mine if _keeps(r) and caps(r).isdecimal() and 1 <= int(caps(r)) <= 14 and caps(r) not in KEEPER_CAPS]
+        regular = any(_keeps(r) and caps(r) in KEEPER_CAPS for r in mine)
+        if field and (regular or len(field) >= 3):
+            detail = ', '.join(f"{cap_ref(caps(r))} ({' / '.join(_nb(int(r[k]) if float(r[k]).is_integer() else r[k], lab) for k, lab in (('arrets', 'arrêts'), ('buts_encaisses', 'buts encaissés')) if isinstance(r.get(k), (int, float)) and r[k] > 0)})"
+                               for r in field)
+            out.append(f"{names[T]} : arrêts / buts encaissés de gardienne sur {_pl_word(len(field), 'une joueuse', 'des joueuses')} de champ "
+                       f"({detail}) — les gardiennes portent les bonnets 1 et 13 : à vérifier (colonne décalée ? contres saisis en "
+                       f"« arrêts » ?) ; comptés dans le % d'arrêts de l'équipe.")
+    return out
+
+
+def _pl_word(n, one, many):
+    return one if n < 2 else many
 
 
 def team_cross_checks(rows, names, goals=None, periods=4):

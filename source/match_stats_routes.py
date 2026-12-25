@@ -2295,6 +2295,7 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                  + box_score.conceded_checks(rows, label)
                                  + box_score.foul_checks(rows, label)
                                  + box_score.cap_checks(rows, label)
+                                 + box_score.keeper_checks(rows, label)  # P2-1430
                                  + box_score.situation_sum_checks(rows, label)  # P2-1421
                                  # P1-1418 : passes décisives > buts, exclusions / penalties obtenus > commis adverses, sprints > périodes
                                  + box_score.team_cross_checks(rows, label, goals=_box_goals(db, match),
