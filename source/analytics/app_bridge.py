@@ -2552,7 +2552,7 @@ HEADER_SYNONYMS = {
     'team_name': 'equipe', 'nom_equipe': 'equipe',
     # P2-241 : abréviations de feuilles (« Eq », « Éq. », « Res ») ; « Side » / « Play type » en dernier recours (``_CLUB_HEADERS``).
     'eq': 'equipe', 'eq.': 'equipe', 'equ': 'equipe', 'eqp': 'equipe', 'side': 'equipe', 'team_side': 'equipe',
-    'play_type': 'type', 'res': 'issue', 'res.': 'issue', 'result.': 'issue',
+    'play_type': 'type', 'play': 'type', 'res': 'issue', 'res.': 'issue', 'result.': 'issue',
     # P2-106 : « Club » = équipe seulement en DERNIER recours (traité après « Team » / « Équipe », voir ``_header_map``).
     'club': 'equipe', 'club_name': 'equipe', 'nom_club': 'equipe', 'nom_du_club': 'equipe',
     **{h: 'joueur' for h in ('n', 'n_', 'no.', 'n.', 'player_#', 'player_number', 'player_no', 'cap_n', 'numero_joueuse',
@@ -2974,7 +2974,10 @@ _CAP_HEADERS += ('maillot', 'bonnets')
 # Mots vagues : dernier recours, jamais comparés à une vraie colonne « Type » / « Résultat » déjà présente.
 WEAK_HEADERS = ('nature', 'nature_de_l_action', 'libelle', 'libelle_action', 'conclusion', 'finalite', 'resultats', 'contexte',
                 'configuration', 'type_d_attaque', 'type_attaque', 'camp', 'auteur', 'auteure', 'autrice', 'actions',
-                'evenements', 'fait_de_jeu', 'faits_de_jeu', 'action_de_jeu', 'type_d_evenement', 'type_evenement')
+                'evenements', 'fait_de_jeu', 'faits_de_jeu', 'action_de_jeu', 'type_d_evenement', 'type_evenement',
+                # P2-1409 : « Play » (exports play-by-play) = type SEULEMENT sans autre colonne de type (souvent un n° d'action
+                # à côté de « Event ») ; avant, fichier entier refusé (« colonnes obligatoires absentes : type »).
+                'play')
 # P2-228 : colonne « receveuse » d'un export (passe : joueur = passeuse, joueur2 = receveuse). Avant : listée « non lue »,
 # réseau de passes et passes reçues perdus. Lue seulement sur les lignes « passe » (une receveuse n'a pas de sens sur un
 # tir, où joueur2 = passeuse décisive) ; ailleurs, la valeur n'est jamais recopiée.
