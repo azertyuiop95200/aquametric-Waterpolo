@@ -729,6 +729,23 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
             issues.append(f"{names[team]} : {_pl(pen_fouls, f'{pen_fouls} faute de penalty adverse codée', f'{pen_fouls} fautes de penalty adverses codées')}{when} "
                           f"pour {_pl(pen_shots, f'{pen_shots} tir', f'{pen_shots} tirs')} de penalty — penalty tiré non codé, ou "
                           "codé sans la situation « penalty » (sauf but marqué malgré la faute) : réussite sur penalty à vérifier.")
+    # 4c ter (P2-1426). Tir de penalty dont la seule faute de penalty codée juste avant (≤ 30 s, même période) est celle de
+    #     l'équipe qui tire : une équipe ne tire pas le penalty qu'elle a concédé -> équipe du tir ou de la faute inversée
+    #     (le contrôle 4c ne disait que « fautes probablement non codées »). Signalé, rien n'est inversé.
+    swapped = []
+    for e in events:
+        if e['type'] != 'tir' or e.get('situation') != 'penalty' or e['equipe'] not in ('A', 'B') or e.get('t') is None:
+            continue
+        before = [f for f in events if f['type'] == 'penalty_concede' and f['periode'] == e['periode']
+                  and f.get('t') is not None and 0 <= e['t'] - f['t'] <= 30]
+        if before and all(f['equipe'] == e['equipe'] for f in before):
+            swapped.append((max(before, key=lambda f: f['t']), e))
+    if swapped:
+        f, e = swapped[0]
+        n = len(swapped)
+        issues.append(f"{_pl(n, f'{n} tir de penalty', f'{n} tirs de penalty')} de l'équipe qui vient de concéder le penalty (1er : "
+                      f"{names[e['equipe']]}, faute de penalty à {_clock(f)}, tir de penalty à {_clock(e)}, aucune faute de penalty "
+                      f"de {names[other_team(e['equipe'])]} juste avant) — équipe du tir ou de la faute inversée ? Penalties obtenus / concédés à vérifier.")
     # 4d. Temps morts au-delà du nombre réglementaire (2 par équipe en temps réglementaire).
     for team in ('A', 'B'):
         regular = sum(1 for e in events if e['type'] == 'temps_mort' and e['equipe'] == team
