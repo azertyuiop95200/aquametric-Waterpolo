@@ -2294,7 +2294,11 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                  + box_score.minutes_checks(rows, label, period_s, overtime_s)
                                  + box_score.conceded_checks(rows, label)
                                  + box_score.foul_checks(rows, label)
-                                 + box_score.cap_checks(rows, label))
+                                 + box_score.cap_checks(rows, label)
+                                 # P1-1418 : passes décisives > buts, exclusions / penalties obtenus > commis adverses, sprints > périodes
+                                 + box_score.team_cross_checks(rows, label, goals=_box_goals(db, match),
+                                                               periods=max([4] + [p for p in (_int_or_none(e.get("periode")) for e in events)
+                                                                                  if p is not None])))
 
 
 # P2-1390 : parties vidéo importées À LA CRÉATION du match, pas encore assemblées (assemblage en tâche de fond) quand

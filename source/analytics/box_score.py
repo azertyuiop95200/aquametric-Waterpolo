@@ -2216,6 +2216,39 @@ def cap_checks(rows, names):
     return out
 
 
+def team_cross_checks(rows, names, goals=None, periods=4):
+    """P1-1418 : contrôles croisés d'ÉQUIPE d'une feuille de totaux, signalés « à vérifier », jamais corrigés. Avant : acceptés
+    sans un mot (« aucune incohérence ») :
+    - passes décisives d'une équipe > ses buts (chaque passe décisive mène à un but de l'équipe) — buts complets requis
+      (toutes ses lignes, ou ``goals`` complétés par un tableau d'équipes) ;
+    - exclusions provoquées par une équipe > exclusions commises par l'adversaire (toutes ses lignes les donnent) ;
+    - penalties obtenus par une équipe > penalties concédés par l'adversaire (toutes ses lignes les donnent) ;
+    - sprints gagnés des deux équipes > un par période (``periods`` : 4, ou plus si des prolongations sont codées).
+    Le côté gauche peut être partiel (une somme partielle déjà trop grande reste impossible) ; le côté droit doit être complet.
+    Le sens inverse (moins d'exclusions provoquées que commises) n'est jamais signalé : exclusion non attribuée à une joueuse."""
+    out = []
+    tot = team_totals(rows)
+    complete = lambda T, k: any(r['equipe'] == T for r in rows) and all(k in r for r in rows if r['equipe'] == T)
+    for T, O in (('A', 'B'), ('B', 'A')):
+        own = goals.get(T) if goals and goals.get(T) is not None else (tot[T]['buts'] if complete(T, 'buts') else None)
+        if 'passes_dec' in tot[T] and own is not None and tot[T]['passes_dec'] > own:
+            out.append(f"{names[T]} : {tot[T]['passes_dec']} passes décisives pour {_nb(own, 'buts')} de l'équipe sur la feuille "
+                       f"(chaque passe décisive mène à un but) — à vérifier (colonne de passes décalée ? passes réussies ?).")
+        for left, right, what_l, what_r in (('excl_provoquees', 'exclusions', 'exclusions provoquées', 'exclusions commises'),
+                                            ('penalties_obtenus', 'penalties_concedes', 'penalties obtenus', 'penalties concédés')):
+            if left in tot[T] and complete(O, right) and tot[T][left] > tot[O][right]:
+                n = tot[O][right]
+                what_r = what_r if n >= 2 else what_r.replace('penalties', 'penalty').replace('exclusions', 'exclusion').rstrip('s')
+                out.append(f"{names[T]} : {tot[T][left]} {what_l} pour {n} {what_r} par {names[O]} "
+                           f"sur la feuille — à vérifier (colonnes inversées ? lignes adverses incomplètes ?).")
+    sprints = sum(tot[T].get('sprints', 0) for T in ('A', 'B'))
+    if sprints > periods:
+        out.append(f"{_nb(sprints, 'sprints')} gagnés au total sur la feuille, plus que les {periods} périodes "
+                   f"(un sprint par période) — à vérifier"
+                   + (" (prolongations : un sprint par période de prolongation)" if periods == 4 else '') + '.')
+    return out
+
+
 def _nb_caps(caps):
     refs = ', '.join(cap_ref(str(c)) for c in caps)
     return f"bonnet{'s' if len(caps) > 1 else ''} {refs}"
