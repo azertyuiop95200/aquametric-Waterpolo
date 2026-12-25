@@ -2176,9 +2176,10 @@ def conceded_checks(rows, names):
     out = []
     tot = team_totals(rows)
     for T, O in (('A', 'B'), ('B', 'A')):
+        theirs = [r for r in rows if r['equipe'] == O]
+        out.extend(_saves_over_shots(T, O, tot, theirs, names))
         if 'buts_encaisses' not in tot[T]:
             continue
-        theirs = [r for r in rows if r['equipe'] == O]
         if theirs and all('buts' in r for r in theirs) and tot[T]['buts_encaisses'] != tot[O]['buts']:
             out.append(f"{names[T]} : buts encaissés par les gardiennes {tot[T]['buts_encaisses']}, buts de {names[O]} "
                        f"{tot[O]['buts']} sur la feuille — à vérifier (but dans le but vide ? gardienne non notée ?).")
@@ -2187,6 +2188,31 @@ def conceded_checks(rows, names):
             out.append(f"{names[T]} : {tot[T]['arrets']} arrêts + {tot[T]['buts_encaisses']} buts encaissés pour "
                        f"{tot[O]['tirs_cadres']} tirs cadrés de {names[O]} sur la feuille — à vérifier.")
     return out
+
+
+def _saves_over_shots(T, O, tot, theirs, names):
+    """P1-1414 : arrêts des gardiennes de ``T`` + buts subis > TOUS les tirs de ``O`` sur la feuille (chaque arrêt et chaque but
+    est un tir) : impossible, signalé « à vérifier », jamais corrigé. Avant : contrôlé seulement avec les colonnes « tirs
+    cadrés » ET « buts encaissés » ; une feuille buts / tirs / arrêts (la plus courante) donnait « aucune incohérence » et un
+    % d'arrêts sur un dénominateur supérieur aux tirs adverses. Buts subis = buts encaissés des gardiennes s'ils sont donnés,
+    sinon buts de ``O`` (toutes ses lignes les donnent). Tirs de ``O`` : seulement si toutes ses lignes les donnent (sinon
+    total partiel) ; si les tirs cadrés sont complets, le contrôle plus strict existant (P2-494) s'en charge."""
+    if 'arrets' not in tot[T] or not theirs or not all('tirs' in r for r in theirs):
+        return []
+    if 'buts_encaisses' in tot[T]:
+        conceded, what = tot[T]['buts_encaisses'], 'buts encaissés'
+        if all('tirs_cadres' in r for r in theirs):
+            return []  # contrôle sur les tirs cadrés (P2-494), plus strict
+    elif all('buts' in r for r in theirs):
+        conceded, what = tot[O]['buts'], f"buts de {names[O]}"
+    else:
+        return []
+    shots = tot[O]['tirs']
+    if tot[T]['arrets'] + conceded <= shots:
+        return []
+    return [f"{names[T]} : {tot[T]['arrets']} arrêts + {conceded} {what} = {tot[T]['arrets'] + conceded} tirs subis, plus que les "
+            f"{shots} tirs de {names[O]} sur la feuille (chaque arrêt et chaque but est un tir) — à vérifier "
+            f"(arrêts mal reportés ? tirs incomplets ?) ; % d'arrêts non fiable."]
 
 
 def save_rate(rows, T):
@@ -2342,6 +2368,10 @@ def key_points(rows, names, masculine=False, goals=None):
     if by_goals:
         out.append("Arrêts % (arrêts / (arrêts + buts de l'adversaire), buts encaissés absents de la feuille) : "
                    + ', '.join(by_goals) + '.')
+    if saves or by_goals:  # P1-1414 : % d'arrêts sur plus de tirs subis que de tirs adverses : dit dans les points clés
+        tot = team_totals(rows)
+        for T, O in (('A', 'B'), ('B', 'A')):
+            out.extend(E(m) for m in _saves_over_shots(T, O, tot, [r for r in rows if r['equipe'] == O], names))
     if out:
         out[-1] += ' (Feuille de totaux importée, sans chronologie.)'
     return out
