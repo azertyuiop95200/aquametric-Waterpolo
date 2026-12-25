@@ -6524,8 +6524,9 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         k = len(uncalibrated)
         conflicts.append(f"instant vidéo : {label}, {k} {'ligne' if k < 2 else 'lignes'} ({lines}) en "
                          f"{'partie' if len(parts) < 2 else 'parties'} {', '.join(map(str, parts))} non calée"
-                         f"{'' if len(parts) < 2 else 's'} — événements gardés, lien vidéo retiré ; ouvrir les parties "
-                         "précédentes dans « Coder le match » (durée relevée) puis réimporter en « Remplacer »")
+                         f"{'' if len(parts) < 2 else 's'} — événements gardés, lien vidéo retiré ; ouvrir chaque partie "
+                         "dans « Coder le match » (sa durée est relevée) : les instants du fichier seront alors posés "
+                         "sans réimporter")
 
 
 def group_rejections(errors, min_group=3, shown=4):

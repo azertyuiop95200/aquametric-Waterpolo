@@ -129,3 +129,19 @@ def test_changing_the_links_forgets_pending_instants():
     client.post(f"/api/matches/{match_id}/youtube/parts/2/duration", json={"duration_s": 500})
     assert _videos(client, match_id)[("2", "5:00")] == ""
     assert 'id="pendingPartInstants"' not in client.get(f"/matches/{match_id}/codage").text
+
+
+def test_stats_imported_when_creating_the_youtube_match_are_placed_later():
+    client = _client()
+    r = client.post("/stats/import/new", files=[("files", ("ev.csv", (HEAD + ROWS).encode(), "text/csv"))],
+                    data={"team_name": "Granville", "category": "Women", "opponent": "Rivales",
+                          "video_url": "https://youtu.be/AAAAAAAAAAA",
+                          "extra_video_urls": "https://youtu.be/BBBBBBBBBBB\nhttps://youtu.be/CCCCCCCCCCC"},
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/")[2])
+    assert _videos(client, match_id)[("2", "5:00")] == ""
+    for number, duration in ((1, 600), (2, 500)):
+        client.post(f"/api/matches/{match_id}/youtube/parts/{number}/duration", json={"duration_s": duration})
+    videos = _videos(client, match_id)
+    assert (videos[("2", "5:00")], videos[("3", "4:00")], videos[("4", "2:00")]) == ("700", "1150", "1190"), videos
