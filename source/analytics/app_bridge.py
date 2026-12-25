@@ -3058,7 +3058,11 @@ HEADER_SYNONYMS.update({h: 'zone' for h in ('zone_tir', 'zone_de_tir', 'zone_du_
 # « Minute » / « Heure » n'en font pas partie : une colonne « Minute » contient le plus souvent des minutes entières
 # (« 5 » = 5 min, lu 5 s comme chrono) et « Heure » l'heure du jour ; elles restent refusées (renommer la colonne).
 AMBIGUOUS_TIME_HEADERS = frozenset({'time', 'temps', 'tps', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme', 'tijd',
-                                    'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'})  # P2-427 / P2-429 / P2-431 / P2-432
+                                    'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure',
+                                    # P2-1407 : « Temps match » / « Match time » (temps depuis le début du match ? restant ?
+                                    # vidéo ?) : colonne non lue -> journal compté comme feuille de totaux sans chronologie.
+                                    'temps_match', 'temps_de_match', 'temps_du_match', 'match_time', 'game_time',
+                                    'tps_match', 'chrono_match'})  # P2-427 / P2-429 / P2-431 / P2-432
 _TIME_KINDS = {'chrono': 'chrono', 'restant': 'chrono', 'temps_restant': 'chrono', 'remaining': 'chrono',
                'temps_ecoule': '_ecoule', 'ecoule': '_ecoule', '_ecoule': '_ecoule', 'elapsed': '_ecoule',
                'video_s': 'video_s', 'video': 'video_s'}
@@ -4173,9 +4177,11 @@ def _file_rows(text, aliases=None, default_period=None, default_team=None, score
     if missing:
         hint = ''
         temps_cols = fields & {'time', 'temps', 'heure', 'minute', 'tiempo', 'tempo', 'zeit', 'ido', 'vrijeme', 'vreme',
-                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'}
+                               'tijd', 'minuto', 'minuti', 'minuut', 'vremja', 'chronos', 'xronos', 'cas', 'timp', 'czas', 'sure'} | (
+                                   fields & AMBIGUOUS_TIME_HEADERS)
         temps_hint = ("une colonne « temps » existe mais ne dit pas lequel : la renommer « chrono » si c'est le temps "
-                      "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période, « video_s » si c'est "
+                      "RESTANT au tableau, « temps_ecoule » si c'est le temps écoulé dans la période (ou depuis le début "
+                      "du match, ramené à chaque période), « video_s » si c'est "
                       "le temps de la vidéo" + (" — ou choisir à l'import le sens de la colonne « Temps »"
                                                 if fields & AMBIGUOUS_TIME_HEADERS else ""))
         if 'chrono' in missing and 'video_s' in fields:
