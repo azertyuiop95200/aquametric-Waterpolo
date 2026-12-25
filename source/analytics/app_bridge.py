@@ -2379,6 +2379,12 @@ def _apply_part_offset(row, part_offsets, part_count=None):
                 " — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée")
     offset = float(offsets[index - 1]) if offsets else 0.0
     video = (row.get('video_s') or '').strip()
+    if video and offset:
+        # P1-1391 : instant NÉGATIF dans sa partie (« -10 » en partie 2) : le décalage le rendait positif et l'action
+        # tombait à la fin de la partie précédente (lien vidéo et tableau lus au mauvais endroit). Refusé, jamais deviné.
+        if re.match(r'-\s*\d', video) and re.search(r'[1-9]', video):
+            return (f"video_s négatif ({video[:20]}) dans la partie {index} — instant vidéo relatif au début de la "
+                    "partie, à vérifier")
     if video and index < len(offsets):
         # P1-226 : instant relatif plus long que sa partie (durée = écart au décalage suivant) : il tomberait dans la
         # partie suivante (lien vers une autre action, tableau lu au mauvais endroit). Ligne rejetée, rien n'est deviné.
