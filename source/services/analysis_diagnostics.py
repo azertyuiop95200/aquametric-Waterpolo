@@ -27,7 +27,9 @@ def scoreboard_sides(observations: list, team_names=None, *, min_readings: int =
         if _status_kind(row) in {"replay", "break"} or float(row.get("ocr_confidence") or 0) < .65:
             continue
         text = str(row.get("raw_text") or row.get("normalized_text") or "")
-        tokens = [t for t in re.split(r"[^\w]+", text) if t]
+        # P1-1388 : RapidOCR (moteur en ligne) colle le score aux noms (« GRANVILLE2-1LILLE ») : coupé aussi entre
+        # lettres et chiffres, sinon aucun nom n'était jamais reconnu et les côtés restaient « équipes à confirmer ».
+        tokens = [t for t in re.split(r"[^\w]+|(?<=\d)(?=[^\W\d_])|(?<=[^\W\d_])(?=\d)", text) if t]
         own_hits = [i for i, t in enumerate(tokens) if _matches_team(t, own)]
         opp_hits = [i for i, t in enumerate(tokens) if _matches_team(t, opp)]
         if not own_hits or not opp_hits or set(own_hits) & set(opp_hits):
