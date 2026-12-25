@@ -35,3 +35,13 @@ def test_elapsed_column_says_excel_fraction():
     _, parsed, errors, _ = merge_csv_files([('stats.csv', text)], aliases=team_aliases('Lille', 'Nice'))
     assert len(parsed) == 1
     assert len(errors) == 1 and 'temps écoulé' in errors[0] and "heure d'Excel" in errors[0] and '1:00' in errors[0]
+
+
+def test_video_column_excel_fraction_refused_with_probable_reading():
+    text = ("Période,Chrono,Équipe,Bonnet,Action,Résultat,video_s\n"
+            "1,7:30,Lille,7,Tir,But,0.045405093\n"
+            "1,7:00,Lille,7,Tir,But,95.5\n"
+            "1,6:30,Lille,7,Tir,But,0.5\n")
+    csv_text, parsed, errors, _ = merge_csv_files([('stats.csv', text)], aliases=team_aliases('Lille', 'Nice'))
+    assert len(parsed) == 2 and ',95.5,' in csv_text and ',0.5,' in csv_text
+    assert len(errors) == 1 and 'video_s' in errors[0] and "heure d'Excel" in errors[0] and '1:05:23' in errors[0]

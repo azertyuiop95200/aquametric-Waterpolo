@@ -255,6 +255,15 @@ def _number(value, name):
         raise ValueError(f"{name} illisible « {value[:20]} » (nombre attendu, ex. 3.5)") from None
     if number != number or number in (float('inf'), float('-inf')):
         raise ValueError(f"{name} illisible « {value[:20]} » (nombre attendu, ex. 3.5)")
+    if name == 'video_s' and 0 < number < 1 and _EXCEL_FRACTION.fullmatch(value):
+        # P1-1413 : « 0.0454 » = heure d'Excel (1:05:23) exportée en nombre ; avant : action placée à 0,05 s de vidéo.
+        seconds = number * 86400
+        hint = ''
+        if abs(seconds - round(seconds)) < 0.02:
+            whole = int(round(seconds))
+            hint = f" — sans doute {whole // 3600}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
+        raise ValueError(f"video_s « {value[:20]} » : heure d'Excel exportée en nombre (fraction de journée){hint} : "
+                         "formater la colonne en texte h:mm:ss ou en secondes puis réimporter")
     return number
 
 
