@@ -106,6 +106,21 @@ def _mmss(seconds):
     return f'{whole // 60:02d}:{whole % 60:02d}'
 
 
+def _shift_span(bad, ok):
+    """P2-1393 : où se trouve l'écart constant dans la vidéo. Si les événements en écart forment un seul morceau
+    continu (aucun événement concordant entre eux) et que d'autres concordent hors de ce morceau, le décalage est dit
+    LIMITÉ à ce morceau (ex. une partie / un fichier codé à part) : à recaler là seulement."""
+    times = sorted(float(e['video_s']) for e, *_x in bad)
+    if not times or not ok:
+        return ""
+    lo, hi = times[0], times[-1]
+    if any(lo < t < hi for t in ok):
+        return f" (de {_fr(lo)} s à {_fr(hi)} s de vidéo, mêlés à des événements qui concordent)"
+    side = "avant" if all(t < lo for t in ok) else "après" if all(t > hi for t in ok) else "avant et après"
+    return (f" (de {_fr(lo)} s à {_fr(hi)} s de vidéo ; les {len(ok)} événement(s) contrôlé(s) {side} concordent : "
+            "décalage limité à ce morceau de la vidéo — une partie ou un fichier codé à part ?)")
+
+
 def coding_vs_board(events, readings, names=None):
     """P1-64 : période/chrono CODÉS comparés au tableau lu à l'instant vidéo de chaque événement codé.
 
@@ -115,7 +130,7 @@ def coding_vs_board(events, readings, names=None):
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not readings:
         return []
-    checked, bad = 0, []
+    checked, bad, ok = 0, [], []
     for e in events:
         video = e.get('video_s')
         if video in (None, '') or e.get('situation') == 'tirs_au_but':
@@ -127,6 +142,8 @@ def coding_vs_board(events, readings, names=None):
         coded_p, coded_c = int(e['periode']), float(e['chrono'])
         if coded_p != period or abs(coded_c - clock) > CHECK_TOLERANCE_S:
             bad.append((e, period, clock, coded_c - clock if coded_p == period else None))
+        else:
+            ok.append(float(video))
     if not bad:
         return []
     deltas = sorted(d for *_x, d in bad if d is not None)
@@ -134,8 +151,8 @@ def coding_vs_board(events, readings, names=None):
         median = deltas[len(deltas) // 2]
         if all(abs(d - median) <= 3 for d in deltas):
             return [f"Écart constant d'environ {abs(median):.0f} s entre le chrono codé et le tableau lu par la vidéo "
-                    f"sur {len(deltas)} des {checked} événements contrôlés — vidéo du codage décalée ou autre fichier "
-                    "vidéo : synchronisation à vérifier."]
+                    f"sur {len(deltas)} des {checked} événements contrôlés{_shift_span(bad, ok)} — vidéo du codage "
+                    "décalée ou autre fichier vidéo : synchronisation à vérifier."]
     out = []
     for e, period, clock, _d in bad[:MAX_CHECK_MESSAGES]:
         who = names.get(e.get('equipe'), e.get('equipe', ''))
