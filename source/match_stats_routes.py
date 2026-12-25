@@ -42,7 +42,7 @@ from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
 from match_stats_models import (MatchBoxPeriodSheets, MatchDeclaredAcronyms, MatchTeamPeriodSheets, MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
-                                MatchYoutubeParts)
+                                MatchYoutubeParts, MatchPendingPartInstants)
 from services import stats_archive, youtube_parts
 from services.accords import nb, pl
 from models import Match, User
@@ -138,10 +138,12 @@ def unsaved_coding_notice(db: Session, match: Match) -> str:
 @router.get("/matches/{match_id}/codage", response_class=HTMLResponse)
 def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
+    recal = {} if match.video_path else _recalibrate_pending(db, match, _youtube_parts(db, match.id))  # P2-1400
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
     from analytics.rules import rules_for
     return templates.TemplateResponse(request, "match_coding.html", {
+        "recal_notice": _recal_notice(recal),
         "match": match, "team_a": a, "team_b": b,
         "events": _rows(coding.csv_text) if coding else [],
         "revision": coding.revision if coding else 0,
@@ -159,6 +161,20 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "timebase_notice": _timebase_notice(db, match, coding),
         "kept_acronyms": sorted((code.upper(), side) for code, side in _remembered_acronyms(db, match.id).items()),  # P2-1330
     })
+
+
+def _recal_notice(recal: dict) -> str:
+    """P2-1400 : phrase de la page de codage sur les instants vidéo recalés / encore en attente."""
+    done, waiting, check = recal.get("instants_recales") or 0, recal.get("instants_en_attente") or 0, recal.get("instants_a_verifier") or []
+    said = []
+    if done:
+        said.append(f"{done} {'instant vidéo du fichier importé posé' if done < 2 else 'instants vidéo du fichier importé posés'} "
+                    "maintenant que la durée des parties précédentes est relevée (instant dans la partie + début de la partie)")
+    if waiting:
+        said.append(f"{waiting} {'instant vidéo' if waiting < 2 else 'instants vidéo'} du fichier importé en attente : "
+                    "ouvrir chaque partie précédente (sa durée est relevée), ils seront posés"
+                    + (" — " + " ; ".join(check[:3]) if check else ""))
+    return " · ".join(said)
 
 
 @router.post("/matches/{match_id}/codage/sigles/effacer")
@@ -544,6 +560,10 @@ def _youtube_parts_save(match_id: int, request: Request, links: str, force: str,
         db.add(row)
     row.parts_json = youtube_parts.dumps(new_parts)
     row.updated_at = datetime.now(timezone.utc)
+    if [p.get("video_id") for p in old_parts] != [p.get("video_id") for p in new_parts]:
+        # P2-1400 : instants en attente rattachés à un N° de partie de l'ANCIENNE liste : plus sûrs, oubliés.
+        from services import pending_part_instants
+        pending_part_instants.store(db, match, user.id, [], replace=True)
     if not match.video_path:
         match.video_url = parts[0]["url"]
         if getattr(match, "video_source", None) in (None, "", "none", "url", "youtube"):
@@ -584,7 +604,30 @@ async def youtube_part_duration(match_id: int, number: int, request: Request, db
     row.parts_json = youtube_parts.dumps(parts)
     row.updated_at = datetime.now(timezone.utc)
     db.commit()
-    return {"offsets": youtube_parts.offsets(parts), "parties": len(parts)}
+    answer = {"offsets": youtube_parts.offsets(parts), "parties": len(parts)}
+    answer.update(_recalibrate_pending(db, match, parts, payload.get("revision") if isinstance(payload, dict) else None))
+    return answer
+
+
+def _recalibrate_pending(db: Session, match: Match, parts: list, revision=None) -> dict:
+    """P2-1400 : instants « partie N » retirés faute de calage (P1-317) posés dès que leur partie est calée.
+
+    ``revision`` : révision du codage tenu par la page (envoyée seulement sans modification en attente). Différente de
+    celle enregistrée = la page a des actions non enregistrées : rien n'est changé ici (sinon son prochain envoi serait
+    refusé « modifié ailleurs »), les instants restent en attente et sont posés à la prochaine ouverture de la page."""
+    from services import pending_part_instants
+    if not pending_part_instants.load(db, match.id):
+        return {}
+    coding = _coding(db, match.id)
+    if revision is not None and (not isinstance(revision, int) or coding is None or revision != coding.revision):
+        return {"instants_a_recaler": len(pending_part_instants.load(db, match.id))}
+    done = pending_part_instants.recalibrate(db, match, parts)
+    db.commit()
+    out = {"instants_recales": done["recales"], "instants_en_attente": done["en_attente"],
+           "instants_a_verifier": done["a_verifier"][:6]}
+    if coding is not None:
+        out["revision"] = coding.revision
+    return out
 
 
 @router.get("/api/matches/{match_id}/codage")
@@ -3082,9 +3125,11 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             prior_forms["label"] = "codage existant"
     forms_out: dict = {}
     conflicts: list[str] = [] if box_files else list(bundle_notes)
-    from analytics.app_bridge import REJECTED_ROWS, rejected_row_for
+    from analytics.app_bridge import REJECTED_ROWS, rejected_row_for, PENDING_PART_INSTANTS
     raw_rows: dict = {}
     _sink = REJECTED_ROWS.set(raw_rows)  # P2-689 : champs bruts des lignes rejetées (pré-remplir le codage)
+    pending_instants: list = []
+    _pending_sink = PENDING_PART_INSTANTS.set(pending_instants)  # P2-1400
     try:
         period_s, overtime_s = _period_settings(db, match.id)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
@@ -3103,6 +3148,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         raise HTTPException(400, detail=str(exc))
     finally:
         REJECTED_ROWS.reset(_sink)
+        PENDING_PART_INSTANTS.reset(_pending_sink)
     errors = _assembling_parts_hint(db, match, errors)  # P2-1392
     if side_sheet is not None and not side_periods and len(side_sheets) >= 2:
         # P2-798 : plusieurs tableaux d'équipes NON déclarés au même score, réunis comme tableaux du match complet —
@@ -3161,6 +3207,10 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     coding.revision = (coding.revision or 0) + 1
     coding.updated_at = datetime.now(timezone.utc)
     _save_sheet_forms(db, match, user, forms_out, coding.revision)  # P2-1072
+    from services import pending_part_instants
+    # P2-1400 : instants relatifs à une partie YouTube non calée, gardés pour être recalés quand sa durée sera relevée.
+    pending_part_instants.store(db, match, user.id, [] if match.video_path else pending_instants,
+                                replace=carry_from is None)
     db.commit()
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
@@ -3457,7 +3507,7 @@ async def create_match_from_stats_files(
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
                       MatchTeamSheet, MatchStatSheetForms, MatchBoxPeriodSheets, MatchTeamPeriodSheets,
-                      MatchDeclaredAcronyms):
+                      MatchDeclaredAcronyms, MatchPendingPartInstants):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)

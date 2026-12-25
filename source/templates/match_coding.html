@@ -31,6 +31,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card">
    <div class="row" style="justify-content:space-between"><h1>Codage · {{ team_a }} – {{ team_b }}</h1><span><a href="/matches/{{ match.id }}/analysis/result">← Rapport du match</a> · <a href="/matches/{{ match.id }}/statistiques">Rapport statistique</a></span></div>
    <div class="row"><input type="file" id="file" accept="video/*" aria-label="Choisir la vidéo du match sur cet appareil"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}<span id="ytStatus">Lecteur YouTube du match en cours de chargement…</span> ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
+   {% if recal_notice %}<p class="muted" id="pendingPartInstants" role="note" style="color:#b45309">{{ recal_notice }}</p>{% endif %}
    {% if timebase_notice %}<p class="muted" id="youtubeTimebaseNotice" role="note" style="color:#b45309">⚠ {{ timebase_notice }}</p>{% endif %}
    <video id="v" controls preload="metadata"{% if video_src %} src="{{ video_src }}"{% endif %}></video>
    {% if youtube_id %}<div id="ytWrap"><div id="yt" data-youtube-id="{{ youtube_id }}"></div></div>
@@ -127,7 +128,14 @@ function showPart(){if(!multi)return;document.querySelectorAll('[data-part]').fo
  const o=partOffset(cur);const el=document.getElementById('ytPartInfo');if(el)el.textContent=isFinite(o)?'partie '+(cur+1)+' : début à '+fmt(o)+' de la chronologie':'partie '+(cur+1)+' : ouvrir d\'abord les parties précédentes pour caler la chronologie'}
 function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;ytRestore();cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
 function notePartDuration(){if(!yt||!yt.getDuration)return;if(!PARTS.length&&YT_ID)PARTS.push({video_id:YT_ID,duration_s:null});if(!multi&&cur!==0)return;const d=yt.getDuration(),p=PARTS[cur];if(!p)return;if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
- p.duration_s=Math.round(d*1000)/1000;showPart();fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({duration_s:p.duration_s})}).catch(()=>{})}
+ p.duration_s=Math.round(d*1000)/1000;showPart();const idle=!dirty&&!inflight;fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(idle?{duration_s:p.duration_s,revision:st.rev}:{duration_s:p.duration_s})}).then(r=>r.ok?r.json():null).then(j=>recalDone(j,idle)).catch(()=>{})}
+// P2-1400 : instants vidéo d'un fichier importé avant le calage de leur partie, posés par le serveur dès que la durée
+// des parties précédentes est relevée : le codage est relu (page sans modification en attente) ; sinon ils le seront à
+// la prochaine ouverture de la page (rien n'est écrasé).
+async function recalDone(j,idle){if(!j)return;const n=$('#saveinfo');
+ if(j.instants_recales>0&&idle&&!dirty){try{const r=await fetch('/api/matches/'+MID+'/codage',{credentials:'same-origin'});const c=await r.json();if(r.ok&&Array.isArray(c.events)){st.ev=c.events;st.rev=c.revision;render()}}catch(e){}
+  n.textContent=j.instants_recales+(j.instants_recales>1?' instants vidéo du fichier importé posés':' instant vidéo du fichier importé posé')+' (durée de la partie relevée)'+(j.instants_en_attente?' · '+j.instants_en_attente+' encore en attente':'')}
+ else if(j.instants_a_recaler>0)n.textContent=j.instants_a_recaler+' instant(s) vidéo du fichier importé seront posés à la prochaine ouverture de la page (modifications en cours ici)'}
 const v={get currentTime(){if(!useYT)return vid.currentTime;const t=yt&&yt.getCurrentTime?yt.getCurrentTime():0;return multi?partOffset(cur)+t:t},
  set currentTime(t){if(!isFinite(t))return;if(useYT){if(!(yt&&yt.seekTo))return;if(multi){const[i,l]=locate(Math.max(0,t));if(i!==cur)loadPart(i,l);else yt.seekTo(Math.max(0,l),true)}else yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},
  // Saut relatif : dans une partie non calée (instant de chronologie inconnu), on se déplace DANS la partie au lieu de ne rien faire.

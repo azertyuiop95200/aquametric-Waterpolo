@@ -16,6 +16,10 @@ from contextvars import ContextVar
 # L'appelant pose un dict ; `_merge_rows` y range {« fichier, ligne N : » : champs bruts}. Aucun effet sinon.
 REJECTED_ROW_FIELDS = ('periode', 'chrono', 'equipe', 'joueur', 'type', 'issue')
 REJECTED_ROWS: ContextVar = ContextVar('aquametric_rejected_rows', default=None)
+# P2-1400 : l'appelant pose une liste ; `_merge_rows` y range les instants vidéo relatifs retirés faute de calage de
+# leur partie (P1-317) : {partie, video_rel, periode, chrono, equipe, joueur, type, issue}. Aucun effet sinon.
+PENDING_KEY_FIELDS = ('periode', 'chrono', 'equipe', 'joueur', 'type', 'issue')
+PENDING_PART_INSTANTS: ContextVar = ContextVar('aquametric_pending_part_instants', default=None)
 
 
 def rejected_row_for(error: str, sink: dict | None):
@@ -2459,6 +2463,7 @@ def _apply_part_offset(row, part_offsets, part_count=None):
         return f"partie « {raw[:20]} » illisible (numéro 1, 2, 3…)"
     offsets = list(part_offsets or [])
     if len(offsets) < index <= (part_count or 0):
+        row['_video_rel'] = (row.get('video_s') or '').strip()  # P2-1400 : gardé pour un recalage ultérieur
         row['video_s'] = ''
         row['_video_non_calee'] = index
         return None
@@ -6494,8 +6499,14 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
         # P1-345 (tirs) / P1-346 (possessions) : source sans aucune situation codée.
         row['_sit_open'] = e['type'] in ('tir', 'possession') and sit_open and e['situation'] != SHOOTOUT
         row['_jeu'] = e['type'] not in OPPONENT_LOGGED_TYPES  # P1-301 : action de jeu (pas une faute / un temps mort)
+        relative = row.pop('_video_rel', '')
         if row.get('_video_non_calee'):
-            uncalibrated.append((n, row.pop('_video_non_calee')))
+            part = row.pop('_video_non_calee')
+            uncalibrated.append((n, part))
+            pending = PENDING_PART_INSTANTS.get()
+            if pending is not None and relative:
+                pending.append({'partie': part, 'video_rel': relative,
+                                **{k: str(row.get(k) or '').strip() for k in PENDING_KEY_FIELDS}})
         if row.pop('_video_partie_inconnue', None):
             unknown_part.append(n)
         kept.append(row)

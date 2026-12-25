@@ -239,3 +239,18 @@ class MatchCodingTimebase(Base):
     keys_json: Mapped[str] = mapped_column(Text, default="[]")
     link_duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
+class MatchPendingPartInstants(Base):
+    """P2-1400 : instants vidéo RELATIFS à une partie YouTube non calée (durées des liens précédents pas encore
+    relevées), retirés du codage à l'import (P1-317). Gardés tels que le fichier les donnait (partie, instant dans la
+    partie, action) pour être recalés quand la durée des parties précédentes est relevée — jamais devinés.
+    Table nouvelle (create_all)."""
+
+    __tablename__ = "match_pending_part_instants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), unique=True, index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    items_json: Mapped[str] = mapped_column(Text, default="[]")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
