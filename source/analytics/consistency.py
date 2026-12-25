@@ -1153,6 +1153,41 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         issues.append(f"{_pl(n, '1 duel codé', f'{n} duels codés')} avec la même issue par les deux équipes au même instant (1er : « {word} » pour {names['A']} "
                       f"{cap_ref(d['joueur']) + ' ' if d['joueur'] else ''}et {names['B']} {cap_ref(o['joueur']) + ' ' if o['joueur'] else ''}à {_clock(d)}) "
                       "— un duel gagné par l'une est perdu par l'autre : issue d'une ligne inversée ? Duels gagnés / perdus à vérifier.")
+    # 10 (P2-1434). Tirs des DEUX équipes au même instant (≤ 1 s, même période) : un tir adverse ne peut pas suivre un tir
+    #     d'aussi près (arrêt, relance, contre-attaque, ou but puis remise en jeu au centre prennent plusieurs secondes)
+    #     -> équipe d'une des deux lignes inversée, ou chrono mal saisi (tirs, buts, score et temps en tête faussés).
+    #     Tirs au but exclus (séance). Signalé, rien n'est corrigé.
+    timed_shots = [e for e in events if e['type'] == 'tir' and e['equipe'] in ('A', 'B') and isinstance(e.get('t'), (int, float))
+                   and e.get('situation') != 'tirs_au_but']
+    both = [(a, b) for a in timed_shots if a['equipe'] == 'A' for b in timed_shots
+            if b['equipe'] == 'B' and b['periode'] == a['periode'] and abs(b['t'] - a['t']) <= 1]
+    if both:
+        a, b = both[0]
+        n = len(both)
+        issues.append(f"{_pl(n, '1 paire de tirs codée', f'{n} paires de tirs codées')} pour les deux équipes au même instant (1re : {names['A']} "
+                      f"{cap_ref(a['joueur']) + ' ' if a['joueur'] else ''}« {ISSUE_LABEL.get(a.get('issue'), a.get('issue') or '?')} » à {_clock(a)}, "
+                      f"{names['B']} {cap_ref(b['joueur']) + ' ' if b['joueur'] else ''}« {ISSUE_LABEL.get(b.get('issue'), b.get('issue') or '?')} » à {_clock(b)}) "
+                      "— un tir adverse ne peut pas suivre un tir d'aussi près : équipe d'une ligne inversée ou chrono à vérifier "
+                      "(tirs, buts et score faussés ?).")
+    # 10 bis (P2-1435). Tir (non marqué) de l'équipe qui vient de marquer, moins de 3 s de jeu après son but (même période),
+    #     sans aucune action adverse codée entre les deux : après un but, l'adversaire remet en jeu au centre avec le ballon
+    #     -> chrono ou équipe du tir à vérifier (le contrôle 4a ne regardait que deux BUTS). Signalé, rien n'est corrigé.
+    after_goal = []
+    for g in timed_shots:
+        if g.get('issue') != 'but':
+            continue
+        for x in timed_shots:
+            if (x['equipe'] == g['equipe'] and x['periode'] == g['periode'] and x.get('issue') != 'but' and 0 < x['t'] - g['t'] < 3
+                    and not any(o['equipe'] == other_team(g['equipe']) and o['periode'] == g['periode']
+                                and isinstance(o.get('t'), (int, float)) and g['t'] < o['t'] <= x['t'] for o in events)):
+                after_goal.append((g, x))
+    if after_goal:
+        g, x = after_goal[0]
+        n = len(after_goal)
+        issues.append(f"{_pl(n, '1 tir codé', f'{n} tirs codés')} pour l'équipe qui vient de marquer moins de 3 s de jeu après son but, sans action "
+                      f"adverse entre les deux (1er : {names[g['equipe']]}, but {cap_ref(g['joueur']) + ' ' if g['joueur'] else ''}à {_clock(g)} puis tir "
+                      f"{cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}« {ISSUE_LABEL.get(x.get('issue'), x.get('issue') or '?')} » à {_clock(x)}) "
+                      "— après un but, l'adversaire remet en jeu au centre : chrono ou équipe du tir à vérifier.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
