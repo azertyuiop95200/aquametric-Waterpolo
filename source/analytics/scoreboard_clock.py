@@ -219,3 +219,54 @@ def coded_goals_vs_board(events, observations, names=None):
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) but(s) codé(s) sans changement du tableau — à vérifier.")
     return out
+
+
+def board_goals_without_coded_goal(events, observations):
+    """P2-1386 : buts lus au tableau (le score passe de S à S + 1 but, chaque score lu au moins deux fois de suite) sans
+    aucun but codé à moins de 20 s de la fenêtre entre les deux lectures. Contrôlé seulement à l'intérieur de la partie
+    de la vidéo couverte par le codage (du premier au dernier événement codé AVEC instant vidéo) : un codage d'une seule
+    période ne fait pas signaler les buts des autres. Signalé (jamais ajouté au codage) : but oublié au codage, ou
+    instant vidéo du but codé à vérifier. Retourne [(début de fenêtre s, fin s, score avant, score après)]."""
+    readings = _score_readings(observations)
+    coded = []
+    for e in events or []:
+        try:
+            video = float(e.get('video_s'))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(video) and e.get('situation') != 'tirs_au_but':
+            coded.append((video, e.get('type') == 'tir' and e.get('issue') == 'but'))
+    goals = [v for v, is_goal in coded if is_goal]
+    if not readings or not goals:
+        return []
+    first, last = min(v for v, _g in coded), max(v for v, _g in coded)
+    # suites d'au moins deux lectures consécutives du même score
+    runs = []
+    for second, score in readings:
+        if runs and runs[-1][2] == score:
+            runs[-1][1], runs[-1][3] = second, runs[-1][3] + 1
+        else:
+            runs.append([second, second, score, 1])
+    runs = [r for r in runs if r[3] >= 2]
+    out = []
+    for prev, nxt in zip(runs, runs[1:]):
+        (a, b), (c, d) = prev[2], nxt[2]
+        if not (c >= a and d >= b and (c - a) + (d - b) == 1):
+            continue  # score qui redescend ou saute de plusieurs buts : lecture douteuse ou partie absente, rien n'est dit
+        start, end = prev[1], nxt[0]
+        if start < first - GOAL_MARGIN_S or end > last + GOAL_MARGIN_S:
+            continue
+        if not any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S for g in goals):
+            out.append((start, end, prev[2], nxt[2]))
+    return out
+
+
+def board_goals_messages(events, observations, names=None):
+    """Messages du contrôle P2-1386 (5 au plus, reste compté)."""
+    found = board_goals_without_coded_goal(events, observations)
+    out = [f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de vidéo, sans but "
+           "codé à moins de 20 s — but oublié au codage, ou instant vidéo du but codé à vérifier."
+           for s, e, (a, b), (c, d) in found[:MAX_CHECK_MESSAGES]]
+    if len(found) > MAX_CHECK_MESSAGES:
+        out.append(f"{len(found) - MAX_CHECK_MESSAGES} autre(s) but(s) lu(s) au tableau sans but codé proche — à vérifier.")
+    return out

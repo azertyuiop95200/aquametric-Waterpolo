@@ -978,8 +978,9 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
         out = (f'<div class="sub warn" id="clockBoardCheck" style="margin:8px 0 0">Contrôle du chrono codé avec le tableau '
                f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
     # P2-1385 : chaque but codé comparé au score lu au tableau autour de son instant vidéo.
-    from analytics.scoreboard_clock import coded_goals_vs_board
-    goals = coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]})
+    from analytics.scoreboard_clock import board_goals_messages, coded_goals_vs_board
+    goals = (coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]})
+             + board_goals_messages(rows, readings, {"A": names[0], "B": names[1]}))  # P2-1386
     if goals:
         items = "".join(f"<li>{escape(m)}</li>" for m in goals)
         out += (f'<div class="sub warn" id="goalBoardCheck" style="margin:8px 0 0">Contrôle des buts codés avec le score '
