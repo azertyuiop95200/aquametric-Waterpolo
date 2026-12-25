@@ -725,7 +725,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; « 6m goal » (export LEN à confirmer).
 
-### 2026-12-25 ~19:40–21:30 UTC (passage 536)
+### 2026-12-25 ~19:40–20:50 UTC (passage 536)
 - Audit : CI de main verte (8baacf3). Passage 535 terminé ; aucun item EN COURS ; P2-1440 / P2-1441 puis P2-1442 marqués et poussés avant le code. Environnement : pip OK (Python 3.13). P0-886 / P0-887 / P1-530 / P1-534 / P1-1092 / P2-1106 : décisions humaines.
 - Sondes `checks` (lignes identiques dans un fichier, actions juste après une relance / un duel / un sprint / un temps mort, pertes et interceptions successives, temps morts, possessions) : 3 défauts → items ci-dessous. Sains : doublon entre deux fichiers (ignoré à l'import), exclusion en double (1c), double exclusion simultanée.
 - Items : **P2-1440** [x] même action codée deux fois à l'identique dans un fichier ; **P2-1441** [x] tir 1 s après une relance réussie adverse ; **P2-1442** [x] temps mort 1 à 3 s après sa propre perte de balle ; **P2-1443** [x] tir 1 s après une passe réussie adverse ; **P2-1444** [x] temps mort 1 à 3 s après sa propre faute.
