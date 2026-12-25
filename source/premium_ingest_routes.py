@@ -456,7 +456,7 @@ def premium_create_match(
     if stats_files:
         from match_stats_routes import pending_parts
         offsets, duration = _pending_part_offsets(parts) if video_source == "upload" else (None, None)
-        with pending_parts(match.id, offsets, duration):  # P2-1390
+        with pending_parts(match.id, offsets, duration, [name for _, name in parts] if offsets else None):  # P2-1390 / P2-1394
             return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
                                                 notre_equipe, equipe_fichiers, colonne_temps,
                                                 fichiers_inverses=fichiers_inverses,
