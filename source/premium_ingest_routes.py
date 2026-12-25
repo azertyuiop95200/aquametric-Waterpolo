@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import uuid
 from pathlib import Path
@@ -453,17 +454,46 @@ def premium_create_match(
         background_tasks.add_task(tracked(match.id, _run_remote_reference), match.id)
 
     if stats_files:
-        return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
-                                            notre_equipe, equipe_fichiers, colonne_temps,
-                                            fichiers_inverses=fichiers_inverses,
-                                            periodes_fichiers=periodes_fichiers,
-                                            periodes_absentes_zero=periodes_absentes_zero,
-                                            equipes_fichiers=equipes_fichiers, sigles_fichiers=sigles_fichiers)
+        from match_stats_routes import pending_parts
+        offsets, duration = _pending_part_offsets(parts) if video_source == "upload" else (None, None)
+        with pending_parts(match.id, offsets, duration):  # P2-1390
+            return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
+                                                notre_equipe, equipe_fichiers, colonne_temps,
+                                                fichiers_inverses=fichiers_inverses,
+                                                periodes_fichiers=periodes_fichiers,
+                                                periodes_absentes_zero=periodes_absentes_zero,
+                                                equipes_fichiers=equipes_fichiers, sigles_fichiers=sigles_fichiers)
 
     # Compatibility: many internal tools parse the match id from this canonical
     # location. The browser then auto-opens the Ultimate result via premium JS
     # whenever analysis is queued/running/ready.
     return RedirectResponse(f"/matches/{match.id}", status_code=303)
+
+
+def _pending_part_offsets(parts) -> tuple[list[float] | None, float | None]:
+    """P2-1390 : décalages des parties pas encore assemblées, mesurés comme l'assemblage (``concat_parts`` : durée
+    ffprobe de chaque partie, cumulée dans l'ordre d'assemblage). Rien si une seule partie, si une durée est inconnue
+    (WebM sans durée, réparée seulement à l'assemblage) ou si une partie doit être convertie (durée possiblement
+    changée) : les lignes « partie » restent alors refusées comme avant, aucun instant n'est deviné."""
+    if len(parts or []) < 2:
+        return None, None
+    from services.browser_capture_media import ffprobe_video
+    from services.video_convert import needs_conversion
+    offsets, total = [], 0.0
+    for stored, _ in parts:
+        path = UPLOAD_DIR / Path(stored).name
+        try:
+            if needs_conversion(path):
+                return None, None
+            meta = ffprobe_video(path)
+            duration = float(meta.get("duration") or 0) if meta.get("ok") else 0.0
+        except Exception:
+            return None, None
+        if not (duration > 0 and math.isfinite(duration)):
+            return None, None
+        offsets.append(round(total, 3))
+        total += duration
+    return offsets, round(total, 3)
 
 
 def _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings, notre_equipe,

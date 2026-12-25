@@ -12,6 +12,7 @@ déjà saisis dans l'appli (convertis, chronologie approximée et signalée).
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import copy
 import csv
 import hashlib
@@ -2251,9 +2252,35 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                  + box_score.conceded_checks(rows, label))
 
 
+# P2-1390 : parties vidéo importées À LA CRÉATION du match, pas encore assemblées (assemblage en tâche de fond) quand
+# les fichiers de stats créés avec elles sont importés : {match_id: (décalages, durée totale)} lus par ffprobe sur les
+# parties enregistrées, dans l'ordre d'assemblage. Avant : chaque ligne « partie 2 » était rejetée (« aucune vidéo
+# assemblée en plusieurs parties »). Posé seulement pendant cet import (``pending_parts``), jamais deviné.
+_PENDING_PARTS: dict[int, tuple[list[float], float]] = {}
+
+
+@contextmanager
+def pending_parts(match_id: int, offsets: list[float] | None, duration: float | None):
+    if offsets and len(offsets) > 1 and duration:
+        _PENDING_PARTS[match_id] = (list(offsets), float(duration))
+    try:
+        yield
+    finally:
+        _PENDING_PARTS.pop(match_id, None)
+
+
+def _pending(match: Match):
+    if getattr(match, "video_source", None) == "upload" and not getattr(match, "video_path", None):
+        return _PENDING_PARTS.get(getattr(match, "id", None))
+    return None
+
+
 def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
     """Décalages (s) des parties d'une vidéo importée en plusieurs fichiers, sinon des liens YouTube du
     match dont les durées précédentes sont relevées (vide sinon : aucune partie au-delà n'est calée)."""
+    pending = _pending(match)
+    if pending:
+        return list(pending[0])
     if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
         if db is not None and not getattr(match, "video_path", None):
             parts = _youtube_parts(db, match.id)
@@ -2285,6 +2312,9 @@ def _video_duration(match: Match, db: Session | None = None) -> float | None:
     """P1-225 : durée (s) de la vidéo du match à laquelle se rapporte video_s, si elle est connue sans deviner :
     fichier(s) importé(s) (manifeste d'assemblage, sinon ffprobe) ou liens YouTube dont toutes les durées sont relevées.
     None sinon (capture navigateur, lien unique sans durée…) : aucun instant n'est alors retiré."""
+    pending = _pending(match)
+    if pending:
+        return pending[1]
     try:
         if getattr(match, "video_source", None) == "upload" and getattr(match, "video_path", None):
             from analysis_product_routes import UPLOAD_DIR
