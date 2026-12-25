@@ -247,7 +247,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   conservée, pas affaiblie ; ses contrôles `test-mobile-and-core` et `test-integrated-source` sont VERTS. **Reste : fusion
   de la PR #111 par un humain** (l'agent ne fusionne pas de PR).
 
-- [~] **P1-644 EN COURS 2026-12-25 07:55 UTC (passage 524) Paire de bonnets CLAIRS perdue sous compression JPEG forte** (passage 363, constaté ; PARTIEL passages 364 et 365, voir ci-dessous) Deux
+- [~] **P1-644 Paire de bonnets CLAIRS perdue sous compression JPEG forte** (passage 363, constaté ; PARTIEL passages 364 et 365, voir ci-dessous) Deux
   joueuses à bonnet blanc l'une derrière l'autre (1,2 à 2,6 rayons d'écart), image JPEG qualité 70–85 : souvent 0
   bonnet détecté (ni l'une ni l'autre), avant comme après P1-643 ; un bonnet blanc seul est vu. Cause probable : le
   liseré clair (désaturé par le sous-échantillonnage de la chrominance) autour des visages relie les deux bonnets et
@@ -271,6 +271,24 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   IDENTIQUES image par image (rappel 0,993, fausses têtes 0,82). `tests/test_light_pair_retry_p1_644.py` (3 tests, celui
   de la paire échoue sans la seconde chance). RESTE (critère complet non atteint) : k = 1,3 (bonnets presque superposés,
   3 cas r = 8-10) ; r = 6 relève de la fusion même couleur < 17 px (P1-643). Non vérifié sur vraie vidéo H.264.
+  SUITE (passage 524) : `detect` — (a) seconde chance ouverte dès 1,2 d'allongement (forme claire 25×32 px = 1,28 : jamais retraitée) ;
+  (b) dans la seconde chance SEULEMENT et pour une forme plus HAUTE que large, col de la carte de distance accepté jusqu'à 0,99 × le petit sommet
+  (`_split_touching_caps(col=…)` ; le bonnet de devant, posé sur le visage de celle de derrière, perd ses bords une fois le liseré retiré : col 8,0
+  pour un sommet 8,2) ; ellipses couchées laissées à 0,9 (un 1er essai coupait une ellipse claire 2:1 sous JPEG 70) ; (c) `_drop_chin_rims` ne retire
+  plus un morceau d'une même forme coupée (le bonnet de devant rétréci était pris pour le liseré du menton). Grille paires (clair + foncé, r 6–12,
+  k 1,2–2,6, sans compression / JPEG 70 / 85, 252 cas) : 200 → 214 justes, 0 cas devenu faux, jamais plus de 2 bonnets ; ellipses + visage (clair /
+  foncé, 504 cas) : 5 coupées à tort AVANT comme APRÈS (toutes foncées JPEG 60, préexistantes) ; banc P2-307 IDENTIQUE (rappel 0,9931, fausses
+  têtes 0,8167 / image). `tests/test_light_pair_close_p1_644.py` (4 tests, le 1er échoue sans le correctif). RESTE : r = 8, k = 1,3, JPEG 70 (aucun
+  col : plateau de la carte de distance, non séparable) ; r = 6 (P1-643) ; foncées JPEG 60 coupées à tort (ellipse couchée + visage) ; vraie vidéo.
+- [ ] **P1-1411 PAIRE DE BONNETS CLAIRS SOUS JPEG 50–60 (compression de téléphone / H.264 en mouvement) : PERDUE MÊME À 1,6–1,9 RAYON** (passage 524, constaté,
+  NON corrigé) Grille paires (r 6–12, k 1,2–2,6, JPEG 50 / 60) : 99 justes sur 168 (clairs : 48 cas faux, presque tous « 1 bonnet »). Deux causes mesurées :
+  (a) dans la seconde chance P1-644, le remplacement retrouve la forme d'origine par le CENTRE du bonnet trouvé (`labels0[centre]`) ; sous JPEG 50 le centre
+  du bonnet de derrière tombe dans un trou du masque clair (comme le trou d'un numéro sur un vrai bonnet) → paire jetée. Essai : composante la plus présente
+  dans la boîte du bonnet (`_comp_under`) → +8 cas justes ; (b) MAIS le visage de celle de derrière, désaturé, est lu « clair » et relie les bonnets : coupe
+  bonnet + visage (399 / 407 au lieu de 400 / 415, r = 8, k = 1,9, JPEG 50) → 2 cas devenus faux dont un à 3 têtes (un « rouge » de compression n'est plus
+  absorbé). Essai retiré (aucun cas devenu faux accepté). Piste : avant (a), refuser une coupe dont un morceau est entouré de liseré de peau sur ses deux côtés
+  (visage) — essai « chaque disque ≥ 30 % de clair non désaturé (S < 25) » SANS effet (visage lu S < 25 sous JPEG 50) ; critère : grille JPEG 50 / 60 améliorée, 0 cas devenu faux, jamais > 2 têtes,
+  banc P2-307 identique. Script de grille : voir journal du passage 524.
 ### P2 — exhaustivité
 - [~] **P2-202** (passage 143) Lecture des numéros de bonnet (`services/cap_number_vision.py`, non branchée) — **évaluée, NE PAS BRANCHER en l'état**. (a) FAIT : `sample_cap_numbers` lisait 56 images régulières (une toutes les ~45 s sur un match de 40 min), toujours au-delà de la fenêtre de continuité de 8 s de `_compatible` : aucune lecture répétée possible, donc aucun numéro jamais retenu → lecture par paires rapprochées (`BURST_GAP_S` = 2 s, même budget d'images). `tests/test_cap_number_bursts_p2_202.py` (2 tests, le 1er échoue sans le correctif ; lecture isolée toujours rejetée, `identity_status` = `player_indeterminate`). (b) BLOQUÉ : essai sur image synthétique 1280×720 (eau bleue bruitée, 3 bonnets blancs « 7 », « 12 », « 3 » de ~32 px) : **23 s de calcul par image** (Tesseract psm 11 sur l'image entière agrandie ×3), **0 numéro sur 3 lu, 2 faux numéros** (« 4 », « 17 ») sur le bruit de l'eau avec confiance 0,70–0,82. Brancher cette brique fabriquerait des bonnets. Piste : détecter d'abord les bonnets (blobs/YOLO des joueuses), OCR seulement sur de petites vignettes autour de la tête, exiger ≥ 3 lectures concordantes ; évaluer sur vraies vidéos 1080p avant tout affichage (même condition que P0-10 (e)).
 ### P3 — nettoyage / optimisation
@@ -550,3 +568,20 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   Exports Sportscode (« Start time, Code, Label ») : structure différente (une ligne = un clip codé), non lue — chantier à part si demandé.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-644 (k = 1,3) ; import d'exports Sportscode / Hudl (timeline de clips) si un vrai fichier est fourni.
+
+### 2026-12-25 ~07:40–08:40 UTC (passage 524)
+- Audit : CI de main verte (93f53e4) puis en cours sur f396cf0. Passage 523 terminé ; aucun item EN COURS ; P1-644 marqué et poussé avant le code.
+  Un AUTRE passage a poussé P2-1410 (en-têtes de gabarit) à 07:59 sur main pendant ce passage : pas de conflit (fichiers différents).
+  P0-886 / P0-887 / P1-530 / P1-534 / PR #111 / P1-1092 / P2-1106 : décisions humaines.
+- Sondes sans défaut (`generate_report`, `stats_export`, `merge_csv_files`) : match complet codé (supériorités 2/4 et 1/2, temps en tête, plus longue période
+  sans marquer, arrêts par période, situations par joueuse — tout recalculé à la main = juste), règles 2025 (fenêtre de 18 s appliquée partout), entrées /
+  sorties (+/- et minutes justes, minutes arrêtées à la 3e faute), gardienne codée, prolongations 3 min + séance « TAB », passes décisives et réseau,
+  noms « DUPONT Marie » / « Lea MARTIN » reliés au bonnet (« Dupont » seul signalé, jamais deviné — voulu : sœurs possibles), encodages UTF-16 /
+  cp1252 / fins de ligne Mac. 1 090 lignes : rapport en 0,06 s. Contrôle de propriété des routes `{match_id}` : toutes vérifiées.
+- Item : **P1-644** [~] paires claires presque superposées (1,2–1,4 rayon, JPEG 70–85) : 200 → 214 justes sur 252, 0 devenu faux ; reste r = 8 / k = 1,3 / JPEG 70.
+  Nouveau : **P1-1411** [ ] paires claires sous JPEG 50–60 (causes mesurées, essai retiré car 2 cas devenus faux).
+- Tests : 1 fichier ajouté (4 tests, le 1er échoue sans le correctif), aucun test existant modifié. CI GitHub `agent/p1-644-close` VERTE, poussé sur main (391ad94). Local : 28 fichiers détection / suivi /
+  pipeline = 153 passés (dont banc P2-307 et suivi synthétique de bout en bout) ; banc P2-307 mesuré identique ; CI GitHub sur `agent/p1-644-close`.
+- Scripts de sonde (non versionnés) : grille = deux `_player` (tests/test_marked_pair_p1_642) clair / foncé, r × k × qualité JPEG, juste si 2 têtes à ±3 px.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; P1-1411 (paires claires JPEG 50–60) ; P1-644 r = 8 / k = 1,3.
