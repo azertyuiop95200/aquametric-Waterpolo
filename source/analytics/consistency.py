@@ -1421,6 +1421,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #     (tirs). Seules les lignes adverses de récupération au même instant que la perte (interception qui accompagne la
     #     perte) et les autres passes réussies / possessions de l'équipe qui a le ballon n'excusent pas. Même instant (ordre
     #     inconnu), 2 s ou plus, passes déjà signalées par 10 octies : rien. Signalé seulement.
+    #     P2-1448 : le sprint gagné par l'adversaire (début de période) compte comme une perte de ballon.
     def _gives_ball(g):
         """Équipe qui perd le ballon sur la ligne g (ou None)."""
         if g['equipe'] not in ('A', 'B'):
@@ -1428,6 +1429,8 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         if g['type'] == 'perte':
             return g['equipe']
         if g['type'] == 'interception' or (g['type'] in ('relance', 'passe') and g.get('issue') == 'reussie'):
+            return other_team(g['equipe'])
+        if g['type'] == 'sprint' and g.get('issue') in ('', None, 'gagne'):  # P2-1448 : la gagnante du sprint a le ballon
             return other_team(g['equipe'])
         return None
     pass_after_loss = []
@@ -1451,7 +1454,7 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
         x, y = pass_after_loss[0]
         n = len(pass_after_loss)
         kind = {'perte': 'perte', 'interception': 'interception', 'relance': 'relance réussie de la gardienne',
-                'passe': 'passe réussie'}[x['type']]
+                'passe': 'passe réussie', 'sprint': 'sprint gagné'}[x['type']]
         issues.append(f"{_pl(n, '1 passe codée', f'{n} passes codées')} 1 s après que l'équipe qui passe a perdu le ballon, sans autre action "
                       f"codée entre les deux (1re : {kind} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]} à "
                       f"{_clock(x)}, puis passe {cap_ref(y['joueur']) + ' ' if y['joueur'] else ''}de {names[y['equipe']]} à {_clock(y)}) "
@@ -1464,6 +1467,8 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     #     P2-1444 : idem après une faute COMMISE par l'équipe du temps mort (faute ordinaire, exclusion, penalty concédé) :
     #     le ballon revient à l'adversaire (coup franc, supériorité, penalty). Faute adverse au même instant (double
     #     faute) : excuse, comme toute autre ligne.
+    #     P2-1447 / P2-1448 : idem après un tir hors cadre de l'équipe du temps mort (renvoi adverse) ou un sprint gagné
+    #     par l'adversaire.
     already = {id(w) for w in timeout_wrong}
     def _loss_of(g, team):
         if g['type'] == 'perte':
@@ -1472,7 +1477,8 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
             return g['equipe'] == team and g.get('issue') not in drawn_words
         if g['type'] == 'tir':  # P2-1447 : tir hors cadre -> renvoi pour l'adversaire
             return (g['equipe'] == team and g.get('issue') == 'hors_cadre' and g.get('situation') != 'tirs_au_but')
-        return g['equipe'] == other_team(team) and (g['type'] == 'interception' or (g['type'] == 'relance' and g.get('issue') == 'reussie'))
+        return g['equipe'] == other_team(team) and (g['type'] == 'interception' or (g['type'] == 'relance' and g.get('issue') == 'reussie')
+                                                    or (g['type'] == 'sprint' and g.get('issue') in ('', None, 'gagne')))  # P2-1448
     late_to = []
     for to in events:
         if to['type'] != 'temps_mort' or to['equipe'] not in ('A', 'B') or id(to) in already or not isinstance(to.get('t'), (int, float)):
@@ -1490,9 +1496,11 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
     if late_to:
         x, to = late_to[0]
         kind = {'perte': 'perte', 'interception': 'interception', 'relance': 'relance réussie de la gardienne', 'faute': 'faute',
-                'exclusion': 'exclusion', 'penalty_concede': 'penalty concédé', 'tir': 'tir hors cadre'}[x['type']]
+                'exclusion': 'exclusion', 'penalty_concede': 'penalty concédé', 'tir': 'tir hors cadre',
+                'sprint': 'sprint gagné'}[x['type']]
         just_did = ("commettre une faute (le ballon revient à l'adversaire)" if x['type'] in ('faute', 'exclusion', 'penalty_concede')
-                    else "tirer hors cadre (renvoi pour l'adversaire)" if x['type'] == 'tir' else 'perdre le ballon')
+                    else "tirer hors cadre (renvoi pour l'adversaire)" if x['type'] == 'tir'
+                    else "perdre le sprint (le ballon est à l'adversaire)" if x['type'] == 'sprint' else 'perdre le ballon')
         issues.append(f"{_pl(len(late_to), '1 temps mort codé', f'{len(late_to)} temps morts codés')} pour l'équipe qui vient de "
                       f"{just_did}, "
                       f"sans autre action codée entre les deux (1er : {kind} {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de "
