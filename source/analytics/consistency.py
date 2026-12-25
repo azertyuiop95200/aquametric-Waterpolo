@@ -1271,6 +1271,32 @@ def checks(events, pool=None, names=None, shootout=None, rules=None):
                       f"de jeu après son but, sans action adverse entre les deux (1re : {names[g['equipe']]}, but "
                       f"{cap_ref(g['joueur']) + ' ' if g['joueur'] else ''}à {_clock(g)} puis {what} à {_clock(x)}) — après un but, l'adversaire "
                       "remet en jeu au centre avec le ballon : équipe de la ligne ou chrono à vérifier.")
+    # 10 quinquies (P2-1439). Tir d'une équipe 1 s après sa propre perte de balle, ou 1 s après une interception adverse
+    #     (même période), sans aucune ligne adverse codée entre les deux : le ballon vient de passer à l'adversaire ->
+    #     équipe d'une ligne inversée ou chrono à vérifier (tirs, pertes / interceptions comptés à la mauvaise équipe).
+    #     Lignes adverses au MÊME instant que la perte (interception qui l'accompagne) ne comptent pas comme reprise. Tir au
+    #     même instant (ordre inconnu : tir puis perte possible) et 2 s ou plus (ballon repris) : rien. Signalé seulement.
+    shot_after_loss = []
+    for x in events:
+        if x['type'] not in ('perte', 'interception') or x['equipe'] not in ('A', 'B') or not isinstance(x.get('t'), (int, float)):
+            continue
+        loser = x['equipe'] if x['type'] == 'perte' else other_team(x['equipe'])
+        for shot in timed_shots:
+            if (shot['equipe'] == loser and shot['periode'] == x['periode'] and 0 < shot['t'] - x['t'] <= 1
+                    and not any(shot is y for _, y in shot_after_loss)
+                    and not any(o is not x and o['equipe'] == other_team(loser) and o['periode'] == x['periode']
+                                and isinstance(o.get('t'), (int, float)) and x['t'] < o['t'] <= shot['t'] for o in events)):
+                shot_after_loss.append((x, shot))
+                break
+    if shot_after_loss:
+        x, shot = shot_after_loss[0]
+        n = len(shot_after_loss)
+        what = (f"perte {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]}" if x['type'] == 'perte'
+                else f"interception {cap_ref(x['joueur']) + ' ' if x['joueur'] else ''}de {names[x['equipe']]}")
+        issues.append(f"{_pl(n, '1 tir codé', f'{n} tirs codés')} 1 s après que l'équipe qui tire a perdu le ballon, sans action adverse "
+                      f"entre les deux (1er : {what.replace('  ', ' ')} à {_clock(x)}, puis tir de {names[shot['equipe']]} "
+                      f"{cap_ref(shot['joueur']) + ' ' if shot['joueur'] else ''}« {ISSUE_LABEL.get(shot.get('issue'), shot.get('issue') or '?')} » à {_clock(shot)}) "
+                      "— le ballon venait de passer à l'adversaire : équipe d'une ligne inversée ou chrono à vérifier.")
     if len(issues) > MAX_ISSUES:
         issues = issues[:MAX_ISSUES] + [f"… et {len(issues) - MAX_ISSUES} {_pl(len(issues) - MAX_ISSUES, 'autre point', 'autres points')}."]
     return issues
