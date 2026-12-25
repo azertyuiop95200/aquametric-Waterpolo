@@ -86,13 +86,18 @@ def _scope_query(scope_mode: str, scope_start_second: float, scope_end_second: f
     return urlencode({"scope_mode": mode, "scope_start": f"{start:.3f}", "scope_end": f"{end:.3f}"})
 
 
-def _youtube_parts_from_form(url: str, extra: str) -> list[dict]:
+def _youtube_parts_from_form(url: str, extra: str, main_text: str = "") -> list[dict]:
     """Autres liens YouTube du même match (une vidéo par période/partie), un par ligne, après le lien principal.
 
     Aucun lien supplémentaire : [] (match à une vidéo, comportement inchangé). Liste invalide (lien non YouTube,
     doublon, trop de liens) : 400 et rien n'est créé, pour ne pas décaler la chronologie en silence."""
     extra = (extra or "").strip()
-    if not extra:
+    if main_text:
+        # P2-1397 : plusieurs liens dans le champ principal — texte d'origine lu tel quel (libellés « Q2 : » gardés).
+        if len(main_text) > 20_000:
+            raise HTTPException(status_code=413, detail="Liste de liens trop longue.")
+        url = main_text
+    elif not extra:
         return []
     if len(extra) > 20_000:
         raise HTTPException(status_code=413, detail="Liste de liens trop longue.")
@@ -135,9 +140,8 @@ def create_flexible_url_analysis(
     # était gardé et les autres parties du match perdues sans le dire. Les suivants passent avant les liens « autres
     # parties » (même ordre que dans le texte ; doublon = 400 comme ailleurs).
     main_links = youtube_links(video_url)
-    if len(main_links) > 1:
-        extra_video_urls = "\n".join(main_links[1:]) + "\n" + (extra_video_urls or "")
-    parts = _youtube_parts_from_form(url, extra_video_urls)
+    main_text = "\n".join(line for line in (video_url or "").splitlines() if youtube_links(line))  # lignes sans lien : ignorées
+    parts = _youtube_parts_from_form(url, extra_video_urls, main_text if len(main_links) > 1 else "")
 
     team = _free_team(db, user, team_name, competition, category)
     match = Match(

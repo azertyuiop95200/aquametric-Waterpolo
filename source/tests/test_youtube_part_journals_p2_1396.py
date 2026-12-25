@@ -48,8 +48,8 @@ def test_link_label_kept_from_the_line():
     assert not errors
     assert [p.get("label") for p in parts] == ["Q1", "Partie 2", None]
     assert yp.loads(yp.dumps(parts)) == parts
-    # deux liens sur une ligne : aucun libellé deviné
-    parts, _ = yp.parse_links("Q1 : https://youtu.be/AAAAAAAAAAA Q2 : https://youtu.be/BBBBBBBBBBB")
+    # texte sans lettre ni chiffre, ou trop long : aucun libellé
+    parts, _ = yp.parse_links("-> https://youtu.be/AAAAAAAAAAA\n" + "x" * 41 + " https://youtu.be/BBBBBBBBBBB")
     assert all("label" not in p for p in parts)
 
 
@@ -67,7 +67,9 @@ def test_journal_named_like_link_label_gets_its_offset():
     assert seconds == [5, 15, 27, 31]  # avant : 5, 7, 11, 15 (partie 2 dans la partie 1)
     assert "relatifs à la partie vidéo 2 « Q2 »" in page
     # libellé repris dans la liste à modifier : il n'est pas perdu au prochain enregistrement
-    assert "Q2 : https://youtu.be/AAAAAAAAAAA" in client.get(f"/matches/{match_id}/codage").text
+    coding = client.get(f"/matches/{match_id}/codage").text
+    assert "Q2 : https://youtu.be/AAAAAAAAAAA" in coding
+    assert ">Partie 2 · Q2</button>" in coding  # bouton de la partie : libellé écrit repris
 
 
 def test_unknown_duration_of_the_part_decides_nothing():
@@ -75,3 +77,29 @@ def test_unknown_duration_of_the_part_decides_nothing():
     seconds, page = _import(client, match_id, ("Q1.csv", "Q2.csv"))
     assert seconds == [5, 7, 11, 15]
     assert "relatifs à la partie vidéo 2" not in page
+
+
+def test_labels_of_several_links_on_one_line_and_in_main_field(monkeypatch):
+    parts, errors = yp.parse_links("Q1 https://youtu.be/AAAAAAAAAAA ; Q2 : https://youtu.be/BBBBBBBBBBB")
+    assert not errors and [p.get("label") for p in parts] == ["Q1", "Q2"]
+    parts, _ = yp.parse_links("https://youtu.be/AAAAAAAAAAAhttps://youtu.be/BBBBBBBBBBB")
+    assert [p["video_id"] for p in parts] == ["AAAAAAAAAAA", "BBBBBBBBBBB"] and all("label" not in p for p in parts)
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    from tests.test_agent_import_pipeline import _client
+    from db import SessionLocal
+    from match_stats_models import MatchYoutubeParts
+    client = _client()
+    r = client.post("/analysis/url/create", data={
+        "team_name": "Granville", "opponent": "Lille", "input_device": "desktop",
+        "video_url": "Match du 12/12\nQ1 : https://youtu.be/AAAAAAAAAAA\nQ2 : https://youtu.be/BBBBBBBBBBB",
+        "extra_video_urls": "Q3 - https://youtu.be/CCCCCCCCCCC"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    with SessionLocal() as db:
+        parts = yp.loads(db.query(MatchYoutubeParts).filter_by(match_id=match_id).first().parts_json)
+    assert [(p["video_id"], p.get("label")) for p in parts] == [
+        ("AAAAAAAAAAA", "Q1"), ("BBBBBBBBBBB", "Q2"), ("CCCCCCCCCCC", "Q3")]
+    assert parts[0]["url"] == "https://youtu.be/AAAAAAAAAAA"

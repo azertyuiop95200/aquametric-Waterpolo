@@ -30,8 +30,9 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
             continue
         # « Q1 : https://youtu.be/… », « www.youtube.com/watch?v=… » sans https:// : lien extrait et complété (P2-56).
         found = youtube_links(line)
-        label = _line_label(line) if len(found) == 1 else ""
-        for url in found or [line]:
+        labels = _line_labels(line, len(found))
+        for position, url in enumerate(found or [line]):
+            label = labels[position] if position < len(labels) else ""
             video_id = youtube_video_id(url)
             if not video_id:
                 errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
@@ -51,20 +52,25 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
     return parts, errors
 
 
-_LINK_START = re.compile(r"(?:https?://|(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/)", re.I)
+_LINK_START = re.compile(r"(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/", re.I)
 
 
-def _line_label(line: str) -> str:
-    """P2-1397 : texte écrit DEVANT l'unique lien d'une ligne (« Q2 : https://… », « Partie 2 - youtu.be/… ») — séparateurs
-    de fin retirés ; vide s'il n'y en a pas, s'il est trop long (> 40 caractères) ou sans lettre ni chiffre. Jamais deviné :
+def _line_labels(line: str, count: int) -> list[str]:
+    """P2-1397 : texte écrit DEVANT chaque lien d'une ligne (« Q2 : https://… », « Q1 lien ; Q2 lien », « Partie 2 - … ») —
+    séparateurs retirés ; vide s'il n'y en a pas, s'il est trop long (> 40 caractères) ou sans lettre ni chiffre. Rien
+    si les débuts de liens repérés ne correspondent pas aux liens lus (liens enveloppés, collés…). Jamais deviné :
     seulement ce que l'utilisatrice a écrit, utilisé pour reconnaître un journal de stats nommé comme cette partie."""
-    match = _LINK_START.search(line or "")
-    if not match:
-        return ""
-    label = re.sub(r"[\s:;,\-–—=>.]+$", "", line[:match.start()]).strip()
-    if not label or len(label) > 40 or not re.search(r"\w", label) or "://" in label:
-        return ""
-    return label
+    starts = [m.start() for m in _LINK_START.finditer(line or "")]
+    if not count or len(starts) != count:
+        return []
+    labels, previous_end = [], 0
+    for k, start in enumerate(starts):
+        if k:
+            gap = re.search(r"\s", line[starts[k - 1]:start])
+            previous_end = starts[k - 1] + gap.start() if gap else start
+        label = re.sub(r"^[\s;|,…]+|[\s:;,\-–—=>.|]+$", "", line[previous_end:start]).strip()
+        labels.append(label if label and len(label) <= 40 and re.search(r"\w", label) and "://" not in label else "")
+    return labels
 
 
 def keep_known_durations(new_parts: list[dict], old_parts: list[dict]) -> list[dict]:
