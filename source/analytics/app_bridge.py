@@ -7117,7 +7117,7 @@ def _fr_num(value):
 
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
-                later_uncertain=None, end_score=None):
+                later_uncertain=None, end_score=None, start_coded=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7136,6 +7136,9 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     P2-1486 : avec ``start_score`` et des périodes non codées, un écart (tableau au-dessus du codage) ne s'arrête plus à
     « le codage incomplet peut l'expliquer » : les buts marqués PENDANT la vidéo (dernier score relu − score de départ)
     sont donnés et comparés au codage, pour le cas où celui-ci ne couvre que les moments filmés. Statut « écart » inchangé.
+    P2-1487 : ``start_coded`` (``coded_score_at_video_start``) = score codé au moment de la première lecture d'une vidéo
+    commencée en cours de match, codage du match entier (aucune période manquante) : un écart dit s'il porte sur les buts
+    marqués pendant la vidéo (codage égal au tableau à ce moment) ou en partie sur ceux d'avant. Statut inchangé.
     P2-1484 : ``end_score`` (``coded_score_at_video_end``) = score codé au moment de la fin de la vidéo (vidéo arrêtée
     avant la fin du match, codage du match entier) : quand le dernier score relu est en dessous du score codé, la phrase
     dit si le codage donnait déjà ce score à ce moment (buts codés ensuite non filmés) ou un autre (à vérifier). Le statut
@@ -7148,6 +7151,10 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
             base = str(check["message"]).replace("le codage incomplet peut l'expliquer.",
                                                  "le codage incomplet peut en expliquer une partie.")
             check = dict(check, message=f"{base} {note}", start_seen_mismatch=True)
+    if check and check.get("status") == "ecart" and start_coded and not missing_periods and source != "feuille":
+        note = _video_start_coded_note(start_coded, a_side)
+        if note:
+            check = dict(check, message=f"{check['message']} {note[0]}", start_score_match=note[1])
     if check and check.get("status") == "partiel" and end_score and source != "feuille":
         note = _video_end_note(end_score, ocr_score, a_side)
         if note:
@@ -7183,6 +7190,54 @@ def _video_start_seen_note(coded_score, ocr_score, start_score, a_side):
     return (f"Le tableau affichait déjà {sl}–{sr} à sa première lecture ({_fr_num(since)} s : vidéo commencée en cours de "
             f"match), soit {seen}, différent du codage ({a}–{b}) : si le codage ne couvre que les moments filmés, des buts "
             f"y manquent, y sont en trop ou sont attribués à la mauvaise équipe.")
+
+
+def coded_score_at_video_start(rows, debut_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):
+    """P2-1487 : score codé à la première lecture d'une vidéo commencée en cours de match (``video_start_clock`` :
+    période, chrono, score lu ``left`` / ``right``). None si un but codé n'a pas de chrono, si un but est codé à
+    ± ``margin_s`` de ce moment, ou si aucun but n'est codé avant (codage des seuls moments filmés : P2-1461 / P2-1486)."""
+    try:
+        period, clock = int(debut_video["period"]), float(debut_video["clock"])
+        left, right = int(debut_video["left"]), int(debut_video["right"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not 1 <= period <= 4 or clock < 0:
+        return None
+    from analytics.events import elapsed
+    start = elapsed(period, clock, period_s, overtime_s)
+    goals = [e for e in split_shootout(rows or [])[0] if e.get("type") == "tir" and e.get("issue") == "but"]
+    if not goals or any(e.get("t") is None for e in goals):
+        return None
+    if any(abs(float(e["t"]) - start) <= margin_s for e in goals):
+        return None
+    before = [e for e in goals if float(e["t"]) < start]
+    if not before:
+        return None
+    return {"A": sum(e.get("equipe") == "A" for e in before), "B": sum(e.get("equipe") == "B" for e in before),
+            "period": period, "clock": clock, "second": debut_video.get("second"), "left": left, "right": right}
+
+
+def _video_start_coded_note(start_coded, a_side):
+    """P2-1487 : (phrase, score codé au début de la vidéo égal au tableau ?) ou None."""
+    try:
+        a, b = int(start_coded["A"]), int(start_coded["B"])
+        l, r = int(start_coded["left"]), int(start_coded["right"])
+        period, clock = int(start_coded["period"]), float(start_coded["clock"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
+    at = f", à {_fr_num(start_coded['second'])} s" if start_coded.get("second") is not None else ""
+    moment = (f"À la première lecture du tableau (Q{period} {clock_txt}{at} : vidéo commencée en cours de match, "
+              f"tableau à {l}–{r})")
+    if a_side in ("left", "right"):
+        same = ((l, r) if a_side == "left" else (r, l)) == (a, b)
+    else:
+        same = sorted((l, r)) == sorted((a, b))
+    if same:
+        return (f"{moment}, le codage donnait {a}–{b}, comme le tableau : l'écart porte sur les buts marqués pendant "
+                f"la vidéo.", True)
+    return (f"{moment}, le codage donnait {a}–{b} : une partie de l'écart porte sur les buts d'avant la vidéo (chrono "
+            f"ou équipe d'un but codé, ou lecture du tableau).", False)
 
 
 def coded_score_at_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):

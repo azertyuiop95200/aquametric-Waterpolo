@@ -262,6 +262,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "scoreboard_sides": sides,
         "goals_reconciliation": goals_reconciliation(observations, candidates, latest, sides),
         "video_start_score": video_start_score(observations, latest),
+        "video_start_clock": video_start_clock(observations, latest),  # P2-1487
         "impossible_early_readings": len(impossible),
     }
 
@@ -291,6 +292,30 @@ def video_start_score(observations: list, latest: dict | None) -> dict | None:
     if second > BEFORE_VIDEO_S or left + right == 0 or left > int(latest["left"]) or right > int(latest["right"]):
         return None
     return {"left": left, "right": right, "second": second}
+
+
+def video_start_clock(observations: list, latest: dict | None) -> dict | None:
+    """P2-1487 : période et chrono de la première lecture quand le score était déjà au tableau dès la première image
+    (``video_start_score``), corroborés par la lecture suivante de la même période (chronos cohérents) ; None sinon.
+    Sert à comparer le score CODÉ à ce moment (codage du match entier) au score déjà affiché. Rien n'est compté."""
+    start = video_start_score(observations, latest)
+    if not start:
+        return None
+    stable = [r for r in _stable_score([dict(o) for o in observations or []]) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return None
+    first, second = stable[0], stable[1]
+    if abs(float(first.get("second") or 0) - float(start["second"])) > 0.01:
+        return None
+    try:
+        p, q = int(first.get("period")), int(second.get("period"))
+    except (TypeError, ValueError):
+        return None
+    c1, c2 = _clock(first), _clock(second)
+    if p != q or not 1 <= p <= 4 or c1 is None or c2 is None or not _clocks_agree(first, second):
+        return None
+    return {"period": p, "clock": float(c1), "second": float(start["second"]),
+            "left": start["left"], "right": start["right"]}
 
 
 def goals_reconciliation(observations: list, candidates: list, latest: dict | None, sides: dict | None = None) -> dict | None:

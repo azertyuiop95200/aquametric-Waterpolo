@@ -1067,11 +1067,17 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 from analytics.app_bridge import coded_score_at_video_end
                 rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
                 end_score = coded_score_at_video_end(rows, diag["video_end_unfilmed"], period_s, overtime_s)
+            start_coded = None
+            if diag.get("video_start_clock") and not summary.get("missing_periods"):  # P2-1487
+                from analytics import events as ev
+                from analytics.app_bridge import coded_score_at_video_start
+                rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+                start_coded = coded_score_at_video_start(rows, diag["video_start_clock"], period_s, overtime_s)
             check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                 a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                 start_score=diag.get("video_start_score"),  # P2-1461
                                 later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
-                                end_score=end_score)
+                                end_score=end_score, start_coded=start_coded)
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
