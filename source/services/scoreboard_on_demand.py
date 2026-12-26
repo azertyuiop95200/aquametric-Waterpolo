@@ -16,11 +16,13 @@ from __future__ import annotations
 import json
 import logging
 import math
+import time
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-MAX_INSTANTS = 40      # instants relus par import (2 images chacun ; ~0,3–1 s par image avec Tesseract)
+MAX_INSTANTS = 240     # instants relus par import (2 images chacun ; ~0,2–0,5 s par instant avec Tesseract en 480p)
+MAX_SECONDS = 45.0     # P2-1465 : durée de relecture par import (une timeline de match entier : 150–300 lignes)
 OFFSETS_S = (-3.0, 3.0)
 PAIR_MIN_CONFIDENCE = 0.30  # deux relectures concordantes (voir ``corroborated``) : confiance Tesseract basse admise
 
@@ -83,10 +85,11 @@ class BoardReader:
     """Relit le bandeau de la vidéo téléversée du match aux instants demandés (secondes de la vidéo du match)."""
 
     def __init__(self, video_path: Path, rois: list[dict], duration_s: float, team_names=("", ""),
-                 max_instants: int = MAX_INSTANTS):
+                 max_instants: int = MAX_INSTANTS, max_seconds: float = MAX_SECONDS):
         self.video_path, self.rois, self.duration_s = Path(video_path), list(rois)[:3], float(duration_s or 0)
         self.team_names, self.max_instants = team_names, int(max_instants)
-        self.used, self.skipped, self._cap = 0, 0, None
+        self.max_seconds = float(max_seconds)
+        self.used, self.skipped, self._cap, self._spent = 0, 0, None, 0.0
         self._done: set[float] = set()
 
     def _open(self):
@@ -111,7 +114,7 @@ class BoardReader:
         key = round(s * 2) / 2
         if key in self._done:
             return []
-        if self.used >= self.max_instants:
+        if self.used >= self.max_instants or self._spent >= self.max_seconds:
             self.skipped += 1
             return []
         cap = self._open()
@@ -119,6 +122,13 @@ class BoardReader:
             return []
         self._done.add(key)
         self.used += 1
+        started = time.monotonic()
+        try:
+            return self._read(s, cap, context)
+        finally:
+            self._spent += time.monotonic() - started
+
+    def _read(self, s, cap, context):
         from services.scoreboard_ocr import known_team_names, read_frame_observation
         observations = []
         with known_team_names(*self.team_names):

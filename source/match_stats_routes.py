@@ -3194,7 +3194,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         if board_reader is not None:
             board_reader.close()
     if board_reader is not None and board_reader.skipped:
-        conflicts.append(f"tableau relu sur la vidéo pour {board_reader.used} instants au plus par import : "
+        conflicts.append(f"tableau relu sur la vidéo pour {board_reader.used} instants (relecture bornée par import) : "
                          f"{board_reader.skipped} {'ligne datée' if board_reader.skipped < 2 else 'lignes datées'} par le seul "
                          "temps vidéo non relue(s), restée(s) rejetée(s) ci-dessus — les importer à part (mode ajouter) ou les "
                          "coder à la main")

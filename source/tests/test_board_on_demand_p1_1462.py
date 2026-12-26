@@ -135,3 +135,17 @@ def test_relecture_reelle_sur_une_video_a_bandeau(tmp_path):
     from analytics.scoreboard_clock import clock_at
     period, clock, reason = clock_at(20.0, got)
     assert reason is None and period == 1 and abs(clock - 460) <= 2
+
+
+def test_relecture_bornee_en_duree(monkeypatch):
+    # P2-1465 : timeline d'un match entier (150–300 lignes) : relecture bornée en durée, pas seulement en nombre.
+    import services.scoreboard_ocr as ocr
+    import services.scoreboard_on_demand as mod
+    clock = iter(range(0, 1000, 10))
+    monkeypatch.setattr(mod.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(ocr, "read_frame_observation", lambda cap, at, rois: None)
+    reader = BoardReader(Path("/nexiste/pas.mp4"), [{"x": 0, "y": 0, "w": 1, "h": .1}], 6000, max_seconds=25)
+    reader._open = lambda: object()
+    for s in (20, 100, 200, 300, 400):
+        reader(s)
+    assert (reader.used, reader.skipped) == (3, 2)  # 10 s par instant : arrêt après 30 s ≥ 25 s
