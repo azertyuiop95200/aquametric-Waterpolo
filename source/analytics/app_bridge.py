@@ -7117,7 +7117,7 @@ def _fr_num(value):
 
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
-                later_uncertain=None, end_score=None, start_coded=None, reading_coded=None):
+                later_uncertain=None, end_score=None, start_coded=None, reading_coded=None, video_end_bounded=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7157,6 +7157,9 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     statut « partiel » au lieu d'un écart « des buts manquent » ; sinon phrase précisant le codage à ce moment.
     P2-1492 : contrôle P2-1490 aussi pour une vidéo commencée en cours de match quand le codage contient les buts d'avant
     la vidéo (``start_coded``, codage du match entier) : le score codé à la dernière lecture se compare au tableau.
+    P2-1507 : ``video_end_bounded`` (``coding_bounded_by_video_end``) = fin d'une vidéo arrêtée avant la fin du match
+    quand TOUT le codage s'arrête avec elle : un écart (tableau au-dessus) avec seulement des périodes non codées APRÈS
+    la fin de la vidéo ne dit plus « le codage incomplet peut l'expliquer » (ces périodes ne sont pas au tableau lu).
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
     if (check and check.get("status") == "partiel" and reading_coded and not end_score and (not start_score or start_coded)
@@ -7188,6 +7191,13 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         note = _video_end_note(end_score, ocr_score, a_side)
         if note:
             check = dict(check, message=f"{check['message']} {note[0]}", end_score_match=note[1])
+    if (check and check.get("status") == "ecart" and missing_periods and video_end_bounded and not start_score
+            and not shootout and source != "feuille"
+            and str(check.get("message", "")).endswith(" : le codage incomplet peut l'expliquer.")):
+        note = _missing_after_video_end_note(missing_periods, video_end_bounded)
+        if note:
+            check = dict(check, message=str(check["message"])[:-len(" : le codage incomplet peut l'expliquer.")] + note,
+                         missing_after_video_end=True)
     if check and check.get("status") == "partiel" and later_uncertain:
         note = _uncertain_match_note(coded_score, later_uncertain, a_side, source)
         if note:
@@ -7484,6 +7494,42 @@ def coded_score_at_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None
             "after": after, "period": period, "clock": clock, "second": fin_video.get("second")}
 
 
+def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):
+    """P2-1507 : ``fin_video`` (``video_end_unfilmed`` : période, chrono, instant) si CHAQUE événement codé (séance de
+    tirs au but exclue) a un chrono et tombe au plus tard ``margin_s`` après la fin de la vidéo (codage des seuls moments
+    filmés) ; sinon None (événement sans chrono, codage prolongé après la vidéo : rien n'est affirmé)."""
+    try:
+        period, clock = int(fin_video["period"]), float(fin_video["clock"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not 1 <= period <= 4 or clock < 0:
+        return None
+    from analytics.events import elapsed
+    end = elapsed(period, clock, period_s, overtime_s)
+    events = split_shootout(rows or [])[0]
+    if not events or any(e.get("t") is None or float(e["t"]) > end + margin_s for e in events):
+        return None
+    return {"period": period, "clock": clock, "second": fin_video.get("second")}
+
+
+def _missing_after_video_end_note(missing_periods, video_end):
+    """P2-1507 : fin de phrase remplaçant « : le codage incomplet peut l'expliquer. » (None si une période non codée est
+    avant ou pendant la période de la fin de la vidéo)."""
+    try:
+        period, clock = int(video_end["period"]), float(video_end["clock"])
+        missing = [int(p) for p in missing_periods]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not missing or min(missing) <= period:
+        return None
+    clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
+    at = f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else ""
+    return (f", non {'filmée' if len(missing) < 2 else 'filmées'} (vidéo arrêtée à Q{period} {clock_txt}{at}, dernier "
+            f"chrono lu au tableau) : {'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} pas cet écart. "
+            "Le codage s'arrête avec la vidéo : des buts des moments filmés manquent au codage ou y sont attribués à la "
+            "mauvaise équipe.")
+
+
 def _video_end_note(end_score, ocr_score, a_side):
     """P2-1484 : (phrase, score codé à la fin de la vidéo égal au tableau ?) ou None."""
     try:
@@ -7597,8 +7643,11 @@ def _score_check(coded_score, ocr_score, shootout=None, missing_periods=None, so
                                                   f"la lecture du tableau peut s'arrêter avant la fin du match.")
         if missing_periods and read_a >= a and read_b >= b:
             periods = ', '.join(map(str, missing_periods))
-            return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed}, au-dessus "
-                                                f"pour chaque équipe ; {'période' if len(missing_periods) < 2 else 'périodes'} "
+            # P2-1507 : « au-dessus pour chaque équipe » était dit aussi quand une équipe est égale (1–1 lu, 1–0 codé).
+            above = ("au-dessus pour chaque équipe" if read_a > a and read_b > b else
+                     "égal pour une équipe, au-dessus pour l'autre")
+            return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed}, {above} "
+                                                f"; {'période' if len(missing_periods) < 2 else 'périodes'} "
                                                 f"{periods} sans événement codé : le codage incomplet peut l'expliquer.")
         return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed} : des buts "
                                             f"manquent ou sont attribués à la mauvaise équipe {where}.")
