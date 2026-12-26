@@ -190,7 +190,8 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
             from analytics.app_bridge import coded_score_at_reading
             from analytics.events import load_events
             reading_rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
-            reading_coded = coded_score_at_reading(reading_rows, ocr.get("second"))
+            reading_coded = coded_score_at_reading(reading_rows, ocr.get("second"),
+                                                   same_seconds=diag.get("latest_same_seconds"))  # P2-1493
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                              a_side=a_side,  # P2-577
                                              start_score=diag.get("video_start_score"),  # P2-1461

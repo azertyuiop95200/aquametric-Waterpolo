@@ -1078,7 +1078,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 from analytics import events as ev
                 from analytics.app_bridge import coded_score_at_reading
                 rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
-                reading_coded = coded_score_at_reading(rows, ocr.get("second"))
+                reading_coded = coded_score_at_reading(rows, ocr.get("second"),
+                                                       same_seconds=diag.get("latest_same_seconds"))  # P2-1493
             check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                 a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                 start_score=diag.get("video_start_score"),  # P2-1461

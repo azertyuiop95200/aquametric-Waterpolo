@@ -108,6 +108,18 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                and float(old["second"]) < float(row["second"])
                for old in in_play):
             latest = {"left": pair[0], "right": pair[1], "second": row["second"]}
+    # P2-1493 : instants des lectures sûres (≥ 65 %) du dernier score retenu, relu sans interruption (aucune lecture sûre
+    # d'un autre score entre elles) jusqu'à la dernière : le contrôle tableau / codage P2-1490 peut prendre l'une d'elles
+    # quand un but est codé tout près de la dernière lecture (sinon indécidable). Les plus récentes d'abord.
+    latest_same = []
+    if latest:
+        pair = (latest["left"], latest["right"])
+        for row in sorted(scores, key=lambda r: float(r.get("second") or 0), reverse=True):
+            if float(row.get("second") or 0) > float(latest["second"]):
+                continue
+            if (row["home_score"], row["away_score"]) != pair:
+                break
+            latest_same.append(float(row.get("second") or 0))
     # P2-544 : lectures en jeu PLUS RÉCENTES que le dernier score retenu, sous le seuil de 65 %, mais relues au moins deux
     # fois à l'identique (bandeau 3–2 relu 4 fois à 54–64 % → seul « 2–2 » était affiché, sans mention). Jamais retenues
     # comme score : signalées « moins sûres, à vérifier ».
@@ -255,6 +267,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "goal_candidates": sum(str(c.get("event_type", "")).startswith("goal_candidate_") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
+        "latest_same_seconds": latest_same[:200],  # P2-1493
         "later_uncertain_score": ({k: v for k, v in later_uncertain.items() if k != "first"} if later_uncertain else None),
         "later_uncertain_scores": later_uncertain_all,
         "unretained_score": unretained,

@@ -7195,19 +7195,33 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     return check
 
 
-def coded_score_at_reading(rows, second, margin_s=20):
+def coded_score_at_reading(rows, second, margin_s=20, same_seconds=None):
     """P2-1490 : score codé au moment du dernier score relu au tableau (``second`` : instant vidéo de cette lecture),
     d'après l'instant vidéo (``video_s``) de chaque but codé (séance de tirs au but exclue).
 
     None si un but codé n'a pas d'instant vidéo, si un but est codé à ± ``margin_s`` de la lecture (le tableau peut
     changer quelques secondes après le but, l'instant codé est approximatif : indécidable). ``after`` = buts codés après la
-    lecture (0 : tous les buts codés sont avant, le tableau aurait dû les montrer). Rien n'est écrit dans le codage."""
+    lecture (0 : tous les buts codés sont avant, le tableau aurait dû les montrer). Rien n'est écrit dans le codage.
+
+    P2-1493 : ``same_seconds`` = instants des lectures sûres du MÊME score relu sans interruption jusqu'à la dernière
+    (``latest_same_seconds`` des diagnostics) : quand un but est codé à ± ``margin_s`` de la dernière lecture, la plus
+    récente de ces lectures à plus de ``margin_s`` de tout but codé est prise (``last`` = instant de la dernière lecture)."""
     try:
         at = float(second)
     except (TypeError, ValueError):
         return None
     if not math.isfinite(at) or at < 0:
         return None
+    last = at
+    candidates = [at]
+    for value in same_seconds or []:
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value) and 0 <= value < at:
+            candidates.append(value)
+    candidates = sorted(set(candidates), reverse=True)
     goals = [e for e in split_shootout(rows or [])[0] if e.get("type") == "tir" and e.get("issue") == "but"]
     times = []
     for e in goals:
@@ -7218,11 +7232,27 @@ def coded_score_at_reading(rows, second, margin_s=20):
         if not math.isfinite(video):
             return None
         times.append((video, e.get("equipe")))
-    if not times or any(abs(video - at) <= margin_s for video, _team in times):
+    if not times:
+        return None
+    at = next((c for c in candidates if not any(abs(video - c) <= margin_s for video, _team in times)), None)
+    if at is None:
         return None
     before = [team for video, team in times if video < at]
     after = len(times) - len(before)
-    return {"A": before.count("A"), "B": before.count("B"), "after": after, "second": at}
+    out = {"A": before.count("A"), "B": before.count("B"), "after": after, "second": at}
+    if at != last:
+        out["last"] = last
+    return out
+
+
+def _reading_at(reading_coded):
+    """P2-1493 : instant de la lecture comparée, avec la dernière lecture du même score quand elle est plus tardive."""
+    at = f"{float(reading_coded['second']):.0f} s"
+    try:
+        last = float(reading_coded.get("last"))
+    except (TypeError, ValueError):
+        return at
+    return f"{at}, même score relu sans interruption jusqu'à {last:.0f} s" if math.isfinite(last) else at
 
 
 def _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side):
@@ -7236,7 +7266,7 @@ def _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side):
         return check
     if after < 0 or a + b + after != ca + cb:
         return check
-    at = f"{float(reading_coded['second']):.0f} s"
+    at = _reading_at(reading_coded)
     if a_side in ("left", "right"):
         read_a, read_b = (l, r) if a_side == "left" else (r, l)
         same = (read_a, read_b) == (a, b)
@@ -7273,7 +7303,7 @@ def _seen_until_reading(check, coded_score, ocr_score, start_score, reading_code
     incalculable → None (contrôle inchangé)."""
     try:
         a, b, after = int(reading_coded["A"]), int(reading_coded["B"]), int(reading_coded["after"])
-        at = f"{float(reading_coded['second']):.0f} s"
+        at = _reading_at(reading_coded)
         ca, cb = int(coded_score["A"]), int(coded_score["B"])
         l, r = int(ocr_score["left"]), int(ocr_score["right"])
         sl, sr = int(start_score["left"]), int(start_score["right"])
