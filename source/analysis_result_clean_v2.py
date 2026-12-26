@@ -180,7 +180,7 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
             end_rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
             end_score = coded_score_at_video_end(end_rows, diag["video_end_unfilmed"], period_s, overtime_s)
         start_coded = None
-        if diag.get("video_start_clock") and not summary.get("missing_periods"):  # P2-1487
+        if diag.get("video_start_clock"):  # P2-1487
             from analytics.app_bridge import coded_score_at_video_start
             from analytics.events import load_events
             start_rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)

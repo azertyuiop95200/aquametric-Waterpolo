@@ -1068,7 +1068,7 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
                 end_score = coded_score_at_video_end(rows, diag["video_end_unfilmed"], period_s, overtime_s)
             start_coded = None
-            if diag.get("video_start_clock") and not summary.get("missing_periods"):  # P2-1487
+            if diag.get("video_start_clock"):  # P2-1487
                 from analytics import events as ev
                 from analytics.app_bridge import coded_score_at_video_start
                 rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)

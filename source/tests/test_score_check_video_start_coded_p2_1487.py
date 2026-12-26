@@ -44,9 +44,11 @@ def test_codage_different_au_debut_et_cas_sans_phrase():
     check = score_check({"A": 6, "B": 4}, {"left": 6, "right": 5, "second": 60.0}, a_side="left",
                         start_score={"left": 4, "right": 3, "second": 0.0}, start_coded=start)
     assert check["start_score_match"] is False and "une partie de l'écart porte sur les buts d'avant la vidéo" in check["message"]
-    # périodes non codées (codage des moments filmés) : pas de phrase ; concordant : pas de phrase
-    gap = score_check({"A": 6, "B": 4}, {"left": 6, "right": 5}, missing_periods=[1], start_coded=start)
-    assert "start_score_match" not in gap
+    # période non codée après la vidéo (Q4) : la phrase remplace celle de P2-1486 (codage sans but avant la vidéo)
+    gap = score_check({"A": 6, "B": 4}, {"left": 6, "right": 5}, missing_periods=[4], start_coded=start,
+                      start_score={"left": 4, "right": 3, "second": 0.0})
+    assert gap["start_score_match"] is False and "start_seen_mismatch" not in gap
+    # concordant : pas de phrase
     ok = score_check({"A": 6, "B": 5}, {"left": 6, "right": 5}, a_side="left", start_coded=start)
     assert ok["status"] == "concordant" and "start_score_match" not in ok
     # aucun but codé avant, but codé à ± 2 s du moment, but sans chrono : None
