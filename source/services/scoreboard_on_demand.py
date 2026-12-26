@@ -81,11 +81,65 @@ def corroborated(observations: list[dict], context=None) -> list[tuple[float, in
     return pair if _fits_neighbours(pair, sorted(context or [])) else sure
 
 
+STORE_DIR = ".board_reads"
+MAX_STORED = 20000
+NEAR_S = 11.0  # une relecture (s ± 3) encadre les instants jusqu'à ~8 s plus loin (fenêtre de ``clock_at``)
+
+
+class ReadStore:
+    """P2-1466 : relectures à la demande GARDÉES par vidéo (``UPLOAD_DIR/.board_reads/match_<id>.json``).
+
+    Clé = nom + taille du fichier vidéo : une vidéo remplacée (parties ajoutées, autre fichier) invalide le fichier.
+    Seules des lectures réelles admises par ``corroborated`` y sont écrites [(seconde, période, chrono)] ; elles
+    servent ensuite au rapport sans codage (événements vérifiés), à la page de codage et aux imports suivants, sans
+    jamais relire la vidéo à l'affichage."""
+
+    def __init__(self, upload_dir, match_id: int, video_path):
+        self.path = Path(upload_dir) / STORE_DIR / f"match_{int(match_id)}.json"
+        video = Path(video_path)
+        try:
+            size = video.stat().st_size
+        except OSError:
+            size = -1
+        self.key = {"video": video.name, "size": size}
+
+    def load(self) -> list[tuple[float, int, int]]:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        if not isinstance(data, dict) or data.get("video") != self.key["video"] or data.get("size") != self.key["size"]:
+            return []
+        out = set()
+        for r in data.get("readings") or []:
+            try:
+                sec, per, clock = float(r[0]), int(r[1]), int(r[2])
+            except (TypeError, ValueError, IndexError, OverflowError):
+                continue
+            if math.isfinite(sec) and sec >= 0 and 1 <= per <= 8 and 0 <= clock <= 15 * 60:
+                out.add((round(sec, 2), per, clock))
+        return sorted(out)
+
+    def add(self, readings) -> None:
+        new = {(round(float(s), 2), int(p), int(c)) for s, p, c in readings or []}
+        if not new:
+            return
+        rows = sorted(set(self.load()) | new)[-MAX_STORED:]
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({**self.key, "readings": [list(r) for r in rows]}), encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError:
+            log.exception("relectures du tableau non gardées (%s)", self.path)
+
+
 class BoardReader:
     """Relit le bandeau de la vidéo téléversée du match aux instants demandés (secondes de la vidéo du match)."""
 
     def __init__(self, video_path: Path, rois: list[dict], duration_s: float, team_names=("", ""),
-                 max_instants: int = MAX_INSTANTS, max_seconds: float = MAX_SECONDS):
+                 max_instants: int = MAX_INSTANTS, max_seconds: float = MAX_SECONDS, store: ReadStore | None = None):
+        self.store, self._stored = store, None
         self.video_path, self.rois, self.duration_s = Path(video_path), list(rois)[:3], float(duration_s or 0)
         self.team_names, self.max_instants = team_names, int(max_instants)
         self.max_seconds = float(max_seconds)
@@ -111,22 +165,39 @@ class BoardReader:
             return []
         if not math.isfinite(s) or s < 0 or (self.duration_s and s > self.duration_s + 1):
             return []
+        near = self._near(s, context)
+        if near:  # P2-1466 : relectures déjà gardées pour cette vidéo autour de l'instant : pas de nouvelle relecture
+            from analytics.scoreboard_clock import clock_at
+            if not clock_at(s, sorted(set(context or []) | set(near)))[2]:
+                return near
         key = round(s * 2) / 2
         if key in self._done:
-            return []
+            return near
         if self.used >= self.max_instants or self._spent >= self.max_seconds:
             self.skipped += 1
-            return []
+            return near
         cap = self._open()
         if cap is None:
-            return []
+            return near
         self._done.add(key)
         self.used += 1
         started = time.monotonic()
         try:
-            return self._read(s, cap, context)
+            got = self._read(s, cap, context)
         finally:
             self._spent += time.monotonic() - started
+        if got and self.store is not None:
+            self.store.add(got)
+            self._stored = None
+        return sorted(set(near) | set(got))
+
+    def _near(self, s, context):
+        if self.store is None:
+            return []
+        if self._stored is None:
+            self._stored = self.store.load()
+        known = set(context or [])
+        return [r for r in self._stored if abs(r[0] - s) <= NEAR_S and r not in known]
 
     def _read(self, s, cap, context):
         from services.scoreboard_ocr import known_team_names, read_frame_observation
@@ -152,32 +223,51 @@ def board_reader_for(db, match, upload_dir) -> BoardReader | None:
     Jamais pour une capture d'un lien tiers (pixels non conservés) ni une analyse faite sur une ancienne version de la
     vidéo (zones et instants peut-être décalés)."""
     try:
-        if getattr(match, "video_source", "") != "upload" or not match.video_path:
-            return None
         from services.scoreboard_ocr import match_team_names, ocr_available
         if not ocr_available():
             return None
-        from models import VisionAnalysis
-        from sqlalchemy import select
-        vision = db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id)
-                           .order_by(VisionAnalysis.id.desc()).limit(1))
-        if vision is None or (vision.source_kind or "upload") != "upload":
+        found = _reader_inputs(db, match, upload_dir)
+        if found is None:
             return None
-        rois = [r for r in json.loads(vision.scoreboard_candidates_json or "[]")
-                if isinstance(r, dict) and all(k in r for k in ("x", "y", "w", "h"))]
-        if not rois:
-            return None
-        from services.analysis_product import cached_snapshot
-        automatic = cached_snapshot(db, match).get("automatic") or {}
-        if automatic.get("stale_source") or not automatic.get("observations"):
-            return None
-        summary = automatic.get("summary") or {}
-        if float(summary.get("source_time_scale") or 1.0) != 1.0 or float(summary.get("source_time_offset_seconds") or 0.0):
-            return None
-        path = Path(upload_dir) / Path(match.video_path).name
-        if not path.is_file():
-            return None
-        return BoardReader(path, rois, float(vision.duration_seconds or 0), match_team_names(match))
+        path, rois, duration = found
+        return BoardReader(path, rois, duration, match_team_names(match), store=ReadStore(upload_dir, match.id, path))
     except Exception:  # noqa: BLE001 - sans lecteur, l'import garde son comportement (lignes rejetées avec raison)
         log.exception("lecteur du tableau à la demande indisponible (match %s)", getattr(match, "id", "?"))
         return None
+
+
+def stored_readings(db, match, upload_dir) -> list[tuple[float, int, int]]:
+    """P2-1466 : relectures gardées pour la vidéo actuelle du match (mêmes conditions que le lecteur ; [] sinon)."""
+    try:
+        found = _reader_inputs(db, match, upload_dir)
+        return ReadStore(upload_dir, match.id, found[0]).load() if found else []
+    except Exception:  # noqa: BLE001
+        log.exception("relectures gardées illisibles (match %s)", getattr(match, "id", "?"))
+        return []
+
+
+def _reader_inputs(db, match, upload_dir):
+    """(chemin de la vidéo, zones du bandeau, durée) ou None (voir ``board_reader_for``)."""
+    if getattr(match, "video_source", "") != "upload" or not match.video_path:
+        return None
+    from models import VisionAnalysis
+    from sqlalchemy import select
+    vision = db.scalar(select(VisionAnalysis).where(VisionAnalysis.match_id == match.id)
+                       .order_by(VisionAnalysis.id.desc()).limit(1))
+    if vision is None or (vision.source_kind or "upload") != "upload":
+        return None
+    rois = [r for r in json.loads(vision.scoreboard_candidates_json or "[]")
+            if isinstance(r, dict) and all(k in r for k in ("x", "y", "w", "h"))]
+    if not rois:
+        return None
+    from services.analysis_product import cached_snapshot
+    automatic = cached_snapshot(db, match).get("automatic") or {}
+    if automatic.get("stale_source") or not automatic.get("observations"):
+        return None
+    summary = automatic.get("summary") or {}
+    if float(summary.get("source_time_scale") or 1.0) != 1.0 or float(summary.get("source_time_offset_seconds") or 0.0):
+        return None
+    path = Path(upload_dir) / Path(match.video_path).name
+    if not path.is_file():
+        return None
+    return path, rois, float(vision.duration_seconds or 0)

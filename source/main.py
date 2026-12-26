@@ -1,4 +1,5 @@
 import os
+import logging
 import re
 import uuid
 import asyncio
@@ -1287,6 +1288,14 @@ def add_event(
     db.flush()
     db.add(EventContext(event_id=event.id, perspective=perspective, phase_tag=phase_tag))
     db.commit()
+    if match.video_source == "upload" and match.video_path:
+        # P2-1466 : tableau relu (2 images) à l'instant de l'action validée s'il n'y a aucune lecture proche, et gardé :
+        # le rapport sans codage lit alors période et chrono au tableau au lieu de les approximer.
+        try:
+            from match_stats_routes import read_board_at
+            read_board_at(db, match, [second])
+        except Exception:  # noqa: BLE001 - l'action est enregistrée ; seule la datation au tableau manque
+            logging.getLogger(__name__).exception("relecture du tableau à l'action %s impossible", event.id)
     # P2-1234 : « /matches/{id} » seul est redirigé vers le rapport par premium-product.js quand le statut est dans
     # analysis_flow : l'événement était enregistré mais la page quittée, sans le voir dans la chronologie.
     return RedirectResponse(f"/matches/{match_id}?workspace=1#matchTimeline", status_code=303)

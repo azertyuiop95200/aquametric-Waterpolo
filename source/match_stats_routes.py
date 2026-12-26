@@ -207,8 +207,7 @@ MAX_BOARD_READINGS = 20000
 def _board_for_coding(db: Session, match: Match) -> list[list]:
     """P2-67 : lectures fiables du tableau [seconde vidéo, période, chrono restant] pour que la page de codage lise
     la période et le chrono à l'instant vidéo (au lieu du chrono qui défile depuis la synchronisation manuelle)."""
-    from analytics.scoreboard_clock import usable_readings
-    readings = usable_readings(_scoreboard_readings(db, match))
+    readings = _board_readings(db, match)
     if len(readings) > MAX_BOARD_READINGS:
         step = len(readings) / MAX_BOARD_READINGS
         readings = [readings[int(i * step)] for i in range(MAX_BOARD_READINGS)]
@@ -657,9 +656,8 @@ def coding_board_at(match_id: int, request: Request, s: float, db: Session = Dep
     reader = _board_reader(db, match)
     if reader is None:
         return {"lectures": [], "disponible": False}
-    from analytics.scoreboard_clock import usable_readings
     try:
-        got = reader(s, usable_readings(_scoreboard_readings(db, match)))
+        got = reader(s, _board_readings(db, match))
     finally:
         reader.close()
     return {"lectures": [[round(sec, 2), per, clock] for sec, per, clock in got], "disponible": True}
@@ -729,7 +727,6 @@ def _stats_source(db: Session, match: Match):
         text, category = _named_by_box(db, match, coding.csv_text), coding.category
     else:
         from services.event_evidence import verified_events
-        from analytics.scoreboard_clock import usable_readings
         from analytics.app_bridge import complete_period_bounds, even_period_bounds
         verified = verified_events(match.events)
         detected = _detected_period_bounds(db, match)
@@ -737,7 +734,7 @@ def _stats_source(db: Session, match: Match):
         period_s = _period_settings(db, match.id)[0]
         even = [] if bounds else even_period_bounds(verified, period_s)
         rows = app_events_to_rows(verified, period_bounds=bounds or even, period_s=period_s,
-                                  readings=usable_readings(_scoreboard_readings(db, match)))
+                                  readings=_board_readings(db, match))
         text, category = rows_to_csv(rows), _default_category(match, None)
         timing = (f"périodes reprises des {len(detected)} fenêtres détectées au tableau (candidates), chrono approximé"
                   + (f" ; {added} {'période suivante non détectée, approximée' if added < 2 else 'périodes suivantes non détectées, approximées'} en partageant à parts égales "
@@ -1702,6 +1699,46 @@ def _scoreboard_readings(db: Session, match: Match) -> list[dict]:
         return list(cached_snapshot(db, match).get("automatic", {}).get("observations") or [])
     except Exception:
         return []
+
+
+def _board_readings(db: Session, match: Match) -> list[tuple[float, int, int]]:
+    """P2-1466 : lectures fiables du tableau de l'analyse + relectures à la demande GARDÉES pour la vidéo actuelle
+    (lectures réelles des deux côtés ; [] quand l'analyse n'en donne aucune, ex. analyse en cours)."""
+    from analytics.scoreboard_clock import usable_readings
+    base = usable_readings(_scoreboard_readings(db, match))
+    if not base or not match.video_path:
+        return base
+    from analysis_product_routes import UPLOAD_DIR
+    from services.scoreboard_on_demand import stored_readings
+    stored = stored_readings(db, match, UPLOAD_DIR)
+    return sorted(set(base) | set(stored)) if stored else base
+
+
+def read_board_at(db: Session, match: Match, seconds) -> int:
+    """P2-1466 : relit le tableau sur la vidéo téléversée aux instants donnés (événements validés) qui n'ont aucune
+    lecture proche, et GARDE ces relectures pour le rapport ; nombre d'instants nouvellement lus au tableau. Appelé à la
+    validation d'un événement, jamais à l'affichage d'un rapport."""
+    from analytics.scoreboard_clock import clock_at
+    todo = [float(s) for s in seconds or [] if s is not None]
+    if not todo:
+        return 0
+    readings = _board_readings(db, match)
+    todo = [s for s in todo if 'aucune lecture du tableau' in (clock_at(s, readings)[2] or '')] if readings else []
+    if not todo:
+        return 0
+    reader = _board_reader(db, match)
+    if reader is None:
+        return 0
+    done = 0
+    try:
+        for s in todo:
+            added = reader(s, readings) or []
+            if added:
+                readings = sorted(set(readings) | set(added))
+                done += not clock_at(s, readings)[2]
+    finally:
+        reader.close()
+    return done
 
 
 def _board_reader(db: Session, match: Match):
