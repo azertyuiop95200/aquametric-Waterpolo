@@ -174,7 +174,8 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         a_side = coded_team_side(names, ocr)
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                              a_side=a_side,  # P2-577
-                                             start_score=((snapshot or {}).get("diagnostics") or {}).get("video_start_score"))  # P2-1461
+                                             start_score=((snapshot or {}).get("diagnostics") or {}).get("video_start_score"),  # P2-1461
+                                             later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
         if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
             from analytics.events import load_events
             from analytics.scoreboard_clock import coded_goal_team_mismatch
@@ -329,7 +330,8 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         from match_stats_routes import _names
         from services.analysis_diagnostics import coded_team_side
         check = score_check(goals, ocr, source="feuille",
-                            a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr))  # P2-577
+                            a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr),  # P2-577
+                            later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
                    for T in ("A", "B"))

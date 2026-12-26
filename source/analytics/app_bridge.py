@@ -7116,7 +7116,8 @@ def _fr_num(value):
     return f"{float(value):.1f}".replace(".", ",")
 
 
-def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None):
+def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
+                later_uncertain=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7128,7 +7129,45 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     P2-1461 : ``start_score`` ({'left','right','second'}) = score déjà au tableau dès la première image (vidéo commencée
     en cours de match) : un codage égal aux buts VUS pendant la vidéo (dernier score relu − score de départ) est dit
     concordant pour les moments filmés, avec les buts d'avant la vidéo non codés (jamais pour une feuille de totaux).
+    P2-1478 : ``later_uncertain`` (liste des diagnostics ``later_uncertain_scores`` : {'left','right','count','second'}) =
+    scores relus au moins deux fois APRÈS le dernier score retenu, sous 65 % de confiance. Quand le score retenu est en
+    dessous et que l'une de ces lectures correspond au score comparé (dans l'ordre si les côtés sont prouvés), c'est dit :
+    le statut reste « partiel » (lecture moins sûre, jamais retenue comme score).
     """
+    check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
+    if check and check.get("status") == "partiel" and later_uncertain:
+        note = _uncertain_match_note(coded_score, later_uncertain, a_side, source)
+        if note:
+            check = dict(check, message=f"{check['message']} {note}", uncertain_match=True)
+    return check
+
+
+def _uncertain_match_note(coded_score, later_uncertain, a_side, source):
+    """P2-1478 : phrase « lectures plus récentes, moins sûres, égales au score codé » (None si aucune ne correspond)."""
+    try:
+        a, b = int(coded_score['A']), int(coded_score['B'])
+    except (KeyError, TypeError, ValueError):
+        return None
+    for item in sorted(later_uncertain or [], key=lambda v: -float((v or {}).get("second") or 0)):
+        try:
+            l, r, count = int(item["left"]), int(item["right"]), int(item.get("count") or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if count < 2:
+            continue
+        if a_side in ("left", "right"):
+            ok = ((l, r) if a_side == "left" else (r, l)) == (a, b)
+        else:
+            ok = sorted((l, r)) == sorted((a, b))
+        if ok:
+            lab = "au total de la feuille importée" if source == "feuille" else "au score codé"
+            until = f", jusqu'à {_fr_num(item['second'])} s" if item.get("second") is not None else ""
+            return (f"Des lectures plus récentes, moins sûres (confiance < 65 %), affichent {l}–{r} ({count} fois{until}) : "
+                    f"cela correspond {lab}, à vérifier sur la vidéo (non retenu comme score).")
+    return None
+
+
+def _score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None):
     lab = "total de la feuille importée" if source == "feuille" else "score codé"
     where = "dans la feuille de totaux" if source == "feuille" else "dans le codage"
     if not coded_score or not ocr_score:
@@ -7185,8 +7224,11 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         read_a, read_b = (l, r) if a_side == "left" else (r, l)
         placed = (f"d'après les noms lus sur le bandeau, cela fait {read_a}–{read_b} dans l'ordre du {lab} ({a}–{b})")
         if read_a <= a and read_b <= b:
-            return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r} ; {placed}, en dessous "
-                                                  f"pour chaque équipe : la lecture du tableau peut s'arrêter avant la fin du match.")
+            # P2-1478 : « en dessous pour chaque équipe » était dit aussi quand une équipe est égale (1–0 lu, 1–1 codé).
+            below = ("en dessous pour chaque équipe" if read_a < a and read_b < b else
+                     "égal pour une équipe, en dessous pour l'autre")
+            return dict(status='partiel', message=f"Dernier score relu au tableau{at} : {l}–{r} ; {placed}, {below} : "
+                                                  f"la lecture du tableau peut s'arrêter avant la fin du match.")
         if missing_periods and read_a >= a and read_b >= b:
             periods = ', '.join(map(str, missing_periods))
             return dict(status='ecart', message=f"Écart à vérifier : le tableau affiche {l}–{r}{at} ; {placed}, au-dessus "
