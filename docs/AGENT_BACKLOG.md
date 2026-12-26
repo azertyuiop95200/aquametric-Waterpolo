@@ -528,6 +528,10 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sondes encore à faire : capture YouTube de bout en bout AVEC fichier de stats (codage + candidats réunis dans le rapport), sonde Chromium de deux fichiers vidéo qui se recouvrent.
 
-### 2026-12-26 ~12:45 UTC (passage 553) — EN COURS 2026-12-26 12:45 UTC
-- Sonde EN COURS : capture YouTube de bout en bout AVEC fichier de stats (codage + candidats de la capture réunis dans le rapport).
-
+### 2026-12-26 ~12:40–13:50 UTC (passage 553)
+- Audit : CI de main verte (f5c98c8). Passage 552 terminé ; aucun item EN COURS ; sonde puis P2-1478 marqués et poussés avant le code. Environnement : pip OK (Python 3.13), 2 processeurs ; suite complète locale trop lente ce passage (~30 % en 40 min, lancée en parallèle de la sonde) : CI GitHub seule juge.
+- Sonde (TestClient, de bout en bout, sans simulation) : capture d'un lien YouTube (webm 60 s généré, bandeau « GRANVILLE a - b LILLE  Q1 m:ss », vitesse ×1 ; NB : sans `playback_rate`, la session prend ×2 par défaut) + fichier de stats codé (5 lignes, période + chrono, sans `video_s`) → score, comparatif, déroulé (« vidéo arrêtée à P1 7:01 ») justes ; défauts : **P2-1478** (contrôle tableau / codage) et **P2-1479** (lignes codées sans instant vidéo jamais placées).
+- Items : **P2-1478** [x], **P2-1479** [x].
+- Tests : 2 fichiers ajoutés (6 tests) ; aucun test existant modifié. Ciblés : 202 tests (score_check, chronologie unifiée, scoreboard_clock) verts. CI GitHub `agent/p2-1478` (2 commits) VERTE avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Pistes : « Liste des buts » de la page Statistiques sans lien vidéo pour un but codé sans `video_s` (même placement que P2-1479, à afficher « ≈ … à vérifier ») ; sonde Chromium de deux fichiers vidéo qui se recouvrent.
