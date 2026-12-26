@@ -6371,7 +6371,7 @@ def _board_clock(row, readings):
     period, clock, reason = clock_at(video, readings)
     reader = BOARD_READER.get()
     if reason and reader is not None and isinstance(readings, list) and 'aucune lecture du tableau' in reason:
-        added = reader(video) or []
+        added = reader(video, readings) or []
         if added:  # P1-1462 : lectures relues sur la vidéo autour de l'instant, jugées par les mêmes règles
             readings[:] = sorted(set(readings) | {tuple(r) for r in added})
             period, clock, reason = clock_at(video, readings)

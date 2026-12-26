@@ -657,8 +657,9 @@ def coding_board_at(match_id: int, request: Request, s: float, db: Session = Dep
     reader = _board_reader(db, match)
     if reader is None:
         return {"lectures": [], "disponible": False}
+    from analytics.scoreboard_clock import usable_readings
     try:
-        got = reader(s)
+        got = reader(s, usable_readings(_scoreboard_readings(db, match)))
     finally:
         reader.close()
     return {"lectures": [[round(sec, 2), per, clock] for sec, per, clock in got], "disponible": True}

@@ -30,10 +30,10 @@ def test_sans_lecteur_les_lignes_loin_des_lectures_restent_rejetees():
 def test_lecteur_a_la_demande_date_les_lignes_par_des_lectures_reelles():
     asked = []
 
-    def reader(second):
+    def reader(second, context=None):
         s = float(second)
         asked.append(s)
-        return corroborated([_obs(s - 3, int(480 - (s - 3))), _obs(s + 3, int(480 - (s + 3)))])
+        return corroborated([_obs(s - 3, int(480 - (s - 3))), _obs(s + 3, int(480 - (s + 3)))], context)
 
     token = BOARD_READER.set(reader)
     try:
@@ -47,7 +47,7 @@ def test_lecteur_a_la_demande_date_les_lignes_par_des_lectures_reelles():
 
 def test_lecteur_non_appele_quand_une_lecture_encadre_deja_l_instant():
     calls = []
-    token = BOARD_READER.set(lambda s: calls.append(s) or [])
+    token = BOARD_READER.set(lambda s, ctx=None: calls.append(s) or [])
     try:
         _, parsed, errors, _ = merge_csv_files([("t.csv", "video_s,equipe,type,issue\n40,A,tir,but\n")], scoreboard=SPARSE)
     finally:
@@ -56,7 +56,7 @@ def test_lecteur_non_appele_quand_une_lecture_encadre_deja_l_instant():
 
 
 def test_relecture_sans_resultat_garde_la_raison_du_rejet():
-    token = BOARD_READER.set(lambda s: [])
+    token = BOARD_READER.set(lambda s, ctx=None: [])
     try:
         _, parsed, errors, _ = merge_csv_files([("t.csv", TEXT)], scoreboard=SPARSE)
     finally:
@@ -65,14 +65,28 @@ def test_relecture_sans_resultat_garde_la_raison_du_rejet():
 
 
 def test_deux_relectures_faibles_admises_seulement_si_elles_se_confirment():
-    # Tesseract note 0,39–0,44 des lectures exactes (sonde 543) : deux relectures concordantes suffisent.
-    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 457, .40)]) == [(17.0, 1, 463), (23.0, 1, 457)]
-    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 462, .40)]) == [(17.0, 1, 463), (23.0, 1, 462)]  # arrêté
-    assert corroborated([_obs(17.0, 463, .41)]) == []                                  # une seule : jamais
-    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 433, .40)]) == []            # incohérentes
-    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 457, .40, period=2)]) == []  # périodes différentes
-    assert corroborated([_obs(17.0, 463, .25), _obs(23.0, 457, .40)]) == []            # trop faible
-    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 466, .40)]) == []            # chrono qui remonte
+    # Tesseract note 0,39–0,44 des lectures exactes (sonde 543) : deux relectures concordantes suffisent, si elles
+    # cadrent aussi avec les lectures fiables voisines de la même période.
+    ctx = [(0.0, 1, 480), (40.0, 1, 440)]
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 457, .40)], ctx) == [(17.0, 1, 463), (23.0, 1, 457)]
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 462, .40)], [(0.0, 1, 480), (40.0, 1, 445)]) == [(17.0, 1, 463), (23.0, 1, 462)]  # arrêté
+    assert corroborated([_obs(17.0, 463, .41)], ctx) == []                                  # une seule : jamais
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 433, .40)], ctx) == []            # incohérentes
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 457, .40, period=2)], ctx) == []  # périodes différentes
+    assert corroborated([_obs(17.0, 463, .25), _obs(23.0, 457, .40)], ctx) == []            # trop faible
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 466, .40)], ctx) == []            # chrono qui remonte
+
+
+def test_erreur_systematique_des_deux_relectures_ecartee_par_les_lectures_voisines():
+    # « 7:43 » / « 7:37 » lus « 1:43 » / « 1:37 » sur les deux images (même chiffre mal lu) : la paire se confirme
+    # elle-même, mais le chrono aurait perdu 6 min en 17 s de vidéo depuis la lecture fiable précédente.
+    ctx = [(0.0, 1, 480), (40.0, 1, 440)]
+    assert corroborated([_obs(17.0, 103, .41), _obs(23.0, 97, .40)], ctx) == []
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 457, .40)]) == []                  # rien pour confirmer
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 457, .40)], [(0.0, 2, 480)]) == []  # autre période seulement
+    assert corroborated([_obs(17.0, 463, .41), _obs(23.0, 457, .40)], [(0.0, 1, 480)]) == [(17.0, 1, 463), (23.0, 1, 457)]
+    # Lectures fiables (≥ 0,45) : règles habituelles de ``usable_readings``, sans exigence de voisines.
+    assert corroborated([_obs(17.0, 463), _obs(23.0, 457)]) == [(17.0, 1, 463), (23.0, 1, 457)]
 
 
 def test_lecteur_borne_par_import(monkeypatch):

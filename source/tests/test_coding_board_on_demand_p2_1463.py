@@ -35,7 +35,7 @@ class _Reader:
     def __init__(self):
         self.asked, self.closed = [], False
 
-    def __call__(self, s):
+    def __call__(self, s, context=None):
         self.asked.append(s)
         return [(s - 3, 1, int(480 - (s - 3))), (s + 3, 1, int(480 - (s + 3)))]
 

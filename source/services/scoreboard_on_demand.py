@@ -25,14 +25,31 @@ OFFSETS_S = (-3.0, 3.0)
 PAIR_MIN_CONFIDENCE = 0.30  # deux relectures concordantes (voir ``corroborated``) : confiance Tesseract basse admise
 
 
-def corroborated(observations: list[dict]) -> list[tuple[float, int, int]]:
+def _fits_neighbours(pair, context) -> bool:
+    """P1-1464 : paire faible confrontée aux lectures fiables de la MÊME période, avant et après (à toute distance) :
+    le chrono ne remonte pas et ne descend pas plus vite que la vidéo. Une erreur de lecture systématique (même chiffre
+    mal lu sur les deux images : « 7:23 » lu « 1:23 ») se confirme elle-même ; elle est écartée ici. Sans lecture fiable
+    de la même période de part ou d'autre, rien ne confirme la paire : refusée."""
+    from analytics.scoreboard_clock import _possible
+
+    first, last = pair
+    same = [r for r in (context or []) if r[1] == first[1]]
+    before = [r for r in same if r[0] < first[0]]
+    after = [r for r in same if r[0] > last[0]]
+    if not before and not after:
+        return False
+    return (not before or _possible(before[-1], first)) and (not after or _possible(last, after[0]))
+
+
+def corroborated(observations: list[dict], context=None) -> list[tuple[float, int, int]]:
     """Lectures [(seconde, période, chrono)] tirées des relectures d'UN instant.
 
     Lectures fiables (``usable_readings``) d'abord. Tesseract note souvent 0,39–0,44 des lectures pourtant exactes
     (« GRANVILLE 1-1LILLE Q1 0:16 », sonde du passage 543) : sous le seuil général de 0,45. Deux relectures de part
     et d'autre de l'instant, chacune à au moins 0,30, sont admises ensemble seulement si elles se confirment : même
     période et chrono compatible avec le temps écoulé entre les deux images (arrêté, ou qui tourne au rythme de la
-    vidéo, à la tolérance des lectures entières près). Une seule lecture faible n'est jamais admise."""
+    vidéo, à la tolérance des lectures entières près) ET compatibles avec les lectures fiables voisines de la même
+    période (``context``, voir ``_fits_neighbours``). Une seule lecture faible n'est jamais admise."""
     from analytics.scoreboard_clock import TOLERANCE_S, usable_readings
 
     sure = usable_readings(observations)
@@ -58,7 +75,8 @@ def corroborated(observations: list[dict]) -> list[tuple[float, int, int]]:
     running = abs(dc - dt) <= TOLERANCE_S
     if p1 != p2 or dt <= 0 or not (stopped or running):
         return sure
-    return [(t1, p1, c1), (t2, p2, c2)]
+    pair = [(t1, p1, c1), (t2, p2, c2)]
+    return pair if _fits_neighbours(pair, sorted(context or [])) else sure
 
 
 class BoardReader:
@@ -82,7 +100,8 @@ class BoardReader:
             self._cap.release()
             self._cap = None
 
-    def __call__(self, second) -> list[tuple[float, int, int]]:
+    def __call__(self, second, context=None) -> list[tuple[float, int, int]]:
+        """``context`` : lectures fiables déjà connues [(seconde, période, chrono)], pour juger une paire faible."""
         try:
             s = float(second)
         except (TypeError, ValueError):
@@ -114,7 +133,7 @@ class BoardReader:
                     obs = None
                 if obs is not None:
                     observations.append({**obs.to_dict(), "second": round(at, 2)})
-        return corroborated(observations)
+        return corroborated(observations, context)
 
 
 def board_reader_for(db, match, upload_dir) -> BoardReader | None:
