@@ -410,7 +410,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (4812459). Passage 557 terminé ; aucun item EN COURS ; sonde puis P2-1490 marqués et poussés avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
 - Sonde (TestClient, de bout en bout) : 2 liens YouTube capturés (captures insérées comme P1-865) + 2 fichiers de stats (un par partie, colonne partie) importés ensemble → score, but à la jonction des vidéos, contrôle tableau justes ; sans durée de partie relevée, les instants de la partie 2 sont retirés ET c'est dit (P1-317 / P2-1400, correct). Défaut : **P2-1490**.
 - Item : **P2-1490** [x].
-- Tests : 1 fichier ajouté (3 tests) ; aucun test existant modifié. Ciblés : 173 tests (contrôle du score, pages) verts ; suite complète locale > 90 % sans échec (rapidocr désélectionné) ; CI GitHub `agent/p2-1490` VERTE avant poussée sur main.
+- Tests : 1 fichier ajouté (3 tests) ; aucun test existant modifié. Ciblés : 173 tests (contrôle du score, pages) verts ; suite complète locale : 7 603 passés, 0 échec (rapidocr désélectionné : environnemental) ; CI GitHub `agent/p2-1490` VERTE avant poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Pistes : contrôle par but P2-1385 aveugle dans les 90 dernières secondes lues (fenêtre « après » vide) : une lecture unique après le but pourrait suffire quand c'est la fin de la vidéo ; même contrôle P2-1490 avec `start_score` (vidéo commencée en cours de match, buts codés depuis le début de la vidéo).
 
