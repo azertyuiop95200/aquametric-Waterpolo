@@ -7,7 +7,7 @@ from datetime import date
 import numpy as np
 
 from analytics.consistency import shootout_winner_acquired
-from analytics.events import GOALS_ONLY_TEAM_MIN, SITUATION_LABEL, SITUATIONS, other, period_label, shots_measured
+from analytics.events import GOALS_ONLY_TEAM_MIN, SHOOTOUT, SITUATION_LABEL, SITUATIONS, other, period_label, shots_measured
 
 # P3-14 : issues de tir en français dans les infobulles des cartes de tirs (avant : codes bruts « hors_cadre », « arret »).
 SHOT_ISSUE_LABEL = {'but': 'but', 'arret': 'arrêt', 'hors_cadre': 'hors cadre', 'contre': 'contré', 'poteau': 'poteau'}
@@ -447,8 +447,36 @@ def _video_play(link, vs, parts=None):
     return out
 
 
-def goals_table(S, video_link=None, video_parts=None):
-    """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé."""
+def _board_play(link, period, clock, readings, parts=None):
+    """P2-1480 : but codé SANS instant vidéo (capture d'un lien, fichier de stats sans video_s) : lien « ≈ ▶ m:ss »
+    vers le premier instant où le tableau lu affiche sa période et son chrono (``video_second_at``, comme la chronologie
+    unifiée, P2-1479), fenêtre écrite et « à vérifier » ; rien n'est écrit dans le codage. '' si rien ne le situe."""
+    if not link or not readings:
+        return ''
+    from analytics.scoreboard_clock import video_second_at
+    try:
+        placed = video_second_at(period, float(clock), readings)
+    except (TypeError, ValueError, OverflowError):
+        return ''
+    if not placed:
+        return ''
+    vs, low, high = float(math.floor(placed['second'])), placed['low'], placed['high']  # lien et libellé à la même seconde
+    window = (f"vers {_fr1(low)} s" if high - low < 0.5 else f"entre {_fr1(low)} et {_fr1(high)} s")
+    play = _video_play(link, vs, parts).replace('▶', '≈ ▶', 1).replace(
+        f'title="Revoir à {vs:.0f} s"',
+        f'title="Instant vidéo non codé : situé d\'après le chrono lu au tableau ({window}), à vérifier"', 1)
+    return (play + '<br><span class="sub board-placed">instant non codé : d\'après le chrono lu au tableau '
+            f'({E(window)}), à vérifier</span>')
+
+
+def _fr1(x):
+    return f'{float(x):.1f}'.replace('.', ',')
+
+
+def goals_table(S, video_link=None, video_parts=None, board_readings=None):
+    """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé.
+    ``board_readings`` (P2-1480) : lectures fiables du tableau de la vidéo du match (non périmée) pour situer un but
+    codé sans instant vidéo."""
     tl = S['timeline']
     if not tl:
         return ''
@@ -458,6 +486,8 @@ def goals_table(S, video_link=None, video_parts=None):
         c = int(g.get('chrono') or 0)
         vs = g.get('video_s')
         play = _video_play(link, vs, video_parts)
+        if vs is None and g.get('chrono') is not None and g.get('situation') != SHOOTOUT:
+            play = _board_play(link, g.get('periode'), c, board_readings, video_parts) or play
         passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
@@ -1273,7 +1303,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     elif goals_known:
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                     f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
-                    f'{goals_table(S, meta.get("video_link"), meta.get("video_parts"))}</section>')
+                    f'{goals_table(S, meta.get("video_link"), meta.get("video_parts"), meta.get("lectures_tableau"))}</section>')
     elif meta.get('score_feuille'):  # P2-972 : le score est dans l'en-tête : ne pas écrire ici qu'il est « non mesuré »
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Score final {E(S["noms"]["A"])} {E(meta["score_feuille"])} '
                     f'{E(S["noms"]["B"])}, d\'après la feuille importée. Déroulé du score (temps en tête, séries, égalisations) non mesuré : la feuille ne donne '

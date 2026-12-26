@@ -920,7 +920,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
                                          "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
                                          "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
-                                         "trous_video": _video_diag(db, match, "unfilmed_gaps")},  # P2-1474
+                                         "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
+                                         "lectures_tableau": _goal_list_readings(db, match)},  # P2-1480
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))
     from tracking_routes import linked_tactics
@@ -1007,6 +1008,19 @@ def build_stats_report(db: Session, match: Match) -> str:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#feuilleTotaux">Feuille importée</a><a href="#qualite">', 1)
     return html
+
+
+def _goal_list_readings(db: Session, match: Match) -> list:
+    """P2-1480 : lectures fiables du tableau (analyse + relectures gardées, ``_board_readings``) pour situer dans la
+    « Liste des buts » un but codé sans instant vidéo ; jamais celles d'une ancienne vidéo (``stale_source``) ; [] sans
+    analyse (jamais bloquant)."""
+    try:
+        from services import analysis_product
+        if ((analysis_product.cached_snapshot(db, match) or {}).get("automatic") or {}).get("stale_source"):
+            return []
+        return _board_readings(db, match)
+    except Exception:  # noqa: BLE001 — un lien facultatif ne casse jamais la page
+        return []
 
 
 def _video_diag(db: Session, match: Match, key: str) -> dict | None:
