@@ -514,6 +514,10 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
         return ''
     link = str(video_link or '')
     rows = []
+    # P2-1510 : but absent du codage (lu au tableau, P2-1509, ou marqué pendant un morceau non filmé, P2-1474) : le score
+    # codé des buts suivants est faux ; avant, « 2–0 » affiché sans réserve alors que le tableau montrait 2–1.
+    cut = (S.get('deroule_score') or {}).get('coupure_non_filmee')
+    after = [g for g in tl if cut and g.get('t') is not None and g['t'] > cut['debut']]
     for g in tl:
         c = int(g.get('chrono') or 0)
         play = _play_cell(link, g, board_readings, video_parts)
@@ -524,10 +528,24 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
         rows.append(f'<tr><td>{period_label(g["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{g["equipe"]})"></span>{E(S["noms"][g["equipe"]])}</td>'
                     f'<td>{_hash(g["joueur"] or "?")}{E(g["joueur"] or "?")}{_pname(S, g["equipe"], g["joueur"])}</td><td>{passer}</td>'
-                    f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b></td><td>{play}</td></tr>')
+                    f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b>'
+                    + (' <span class="sub">score codé, à vérifier</span>' if any(g is x for x in after) else '')
+                    + f'</td><td>{play}</td></tr>')
+    note = ''
+    if after:
+        if cut.get('tableau'):
+            b = cut['tableau']
+            why = (f"but {b['avant'][0]}–{b['avant'][1]} → {b['apres'][0]}–{b['apres'][1]} lu au tableau, absent du "
+                   "codage")
+        else:
+            why = (f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
+                   f"({_gap_span(cut)}) et absent{'s' if cut['buts'] > 1 else ''} du codage")
+        note = (f'<p class="sub warn" id="scoreCodeFauxApres">Score codé faux à partir de {_gap_from(cut)} ({why}) : '
+                f'colonne « Score » {"du but suivant" if len(after) == 1 else f"des {len(after)} buts suivants"} à '
+                'vérifier.</p>')
     return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
             '<th>Buteuse</th><th>Passe déc.</th><th>Situation</th><th>Score</th><th>Vidéo</th></tr></thead><tbody>'
-            + ''.join(rows) + '</tbody></table></div>' + assist_coverage_note(S) + uncoded_situations_note(S))
+            + ''.join(rows) + '</tbody></table></div>' + note + assist_coverage_note(S) + uncoded_situations_note(S))
 
 
 def uncoded_situations_note(S):
