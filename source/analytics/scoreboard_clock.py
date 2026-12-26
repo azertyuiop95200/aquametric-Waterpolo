@@ -13,6 +13,8 @@ MIN_CONFIDENCE = 0.45
 MAX_GAP_S = 8.0       # lecture du tableau à plus de 8 s de l'instant : trop loin pour savoir ce qu'a fait le chrono
 TOLERANCE_S = 1.5     # lectures entières du tableau, échantillonnage de la vidéo
 EXACT_S = 0.5
+NARROW_WINDOW_S = 3.0  # P2-1499 : fenêtre certaine maximale pour situer un chrono entre deux lectures espacées de 8 à 15 s
+WIDE_GAP_S = 15.0      # P2-1499 : écart maximal entre deux lectures pour situer un chrono (fenêtre étroite exigée au-delà de 8 s)
 
 
 
@@ -79,11 +81,16 @@ def clock_at(second, readings):
     i = bisect_right(times, s)
     prev = readings[i - 1] if i > 0 else None
     nxt = readings[i] if i < len(readings) else None
-    if not prev or not nxt or s - prev[0] > MAX_GAP_S or nxt[0] - s > MAX_GAP_S:
+    if not prev or not nxt:
         return None, None, f"aucune lecture du tableau à moins de {_fr(MAX_GAP_S)} s avant ET après {_fr(s)} s"
+    dt, dc = nxt[0] - prev[0], prev[2] - nxt[2]
+    if s - prev[0] > MAX_GAP_S or nxt[0] - s > MAX_GAP_S:
+        # P2-1499 : lectures espacées de 8 à 15 s (analyse d'un fichier) gardées seulement si le chrono a couru sans
+        # arrêt entre elles (ou est resté arrêté) : sa valeur à l'instant est alors connue à la tolérance de lecture près.
+        if not (dt <= WIDE_GAP_S and prev[1] == nxt[1] and (abs(dc - dt) <= TOLERANCE_S or 0 <= dc <= TOLERANCE_S)):
+            return None, None, f"aucune lecture du tableau à moins de {_fr(MAX_GAP_S)} s avant ET après {_fr(s)} s"
     if prev[1] != nxt[1]:
         return None, None, f"changement de période au tableau autour de {_fr(s)} s — instant à vérifier"
-    dt, dc = nxt[0] - prev[0], prev[2] - nxt[2]
     if 0 <= dc <= TOLERANCE_S:
         return prev[1], float(prev[2]) - min(dc, s - prev[0]), None  # chrono arrêté (ou presque)
     if abs(dc - dt) <= TOLERANCE_S:
@@ -109,11 +116,16 @@ def video_second_at(period, clock, readings):
         return None
     found = []
     for a, b in zip(readings or [], (readings or [])[1:]):
-        if a[1] != p or b[1] != p or b[0] - a[0] > MAX_GAP_S or not (a[2] > c >= b[2]) or not _possible(a, b):
+        if a[1] != p or b[1] != p or b[0] - a[0] > WIDE_GAP_S or not (a[2] > c >= b[2]) or not _possible(a, b):
             continue
         # Chronos lus en secondes entières : ± 1 s sur chaque lecture.
         low = a[0] + min(max(0.0, a[2] - c - 1), b[0] - a[0])  # au plus tôt : le chrono a couru dès la 1re lecture
         high = max(low, b[0] - max(0.0, c - b[2] - 1))  # au plus tard : il a couru juste avant la 2e
+        if b[0] - a[0] > MAX_GAP_S and high - low > NARROW_WINDOW_S:
+            # P2-1499 : lectures espacées de 8 à 15 s (analyse d'un fichier : une lecture toutes les ~12,6 s) admises
+            # seulement si la fenêtre certaine reste étroite, c.-à-d. si le chrono a couru presque sans arrêt entre elles
+            # (le chrono ne court jamais plus vite que la vidéo : la fenêtre est une borne sûre).
+            continue
         second = min(max(a[0] + (a[2] - c) - 0.5, low), high)
         found.append({"second": round(second, 1), "low": round(low, 1), "high": round(high, 1)})
     if not found:
