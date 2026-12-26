@@ -1683,6 +1683,15 @@ def _scoreboard_readings(db: Session, match: Match) -> list[dict]:
         return []
 
 
+def _board_reader(db: Session, match: Match):
+    """P1-1462 : lecteur du tableau à la demande sur la vidéo téléversée (None sans vidéo locale analysée)."""
+    if not match.video_path or not _scoreboard_readings(db, match):
+        return None
+    from analysis_product_routes import UPLOAD_DIR
+    from services.scoreboard_on_demand import board_reader_for
+    return board_reader_for(db, match, UPLOAD_DIR)
+
+
 def _detected_period_bounds(db: Session, match: Match) -> list[tuple[float, float]]:
     """Fenêtres vidéo des périodes détectées par l'analyse (lecture du tableau), si complètes ; [] sinon."""
     try:
@@ -3134,11 +3143,13 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             prior_forms["label"] = "codage existant"
     forms_out: dict = {}
     conflicts: list[str] = [] if box_files else list(bundle_notes)
-    from analytics.app_bridge import REJECTED_ROWS, rejected_row_for, PENDING_PART_INSTANTS
+    from analytics.app_bridge import BOARD_READER, REJECTED_ROWS, rejected_row_for, PENDING_PART_INSTANTS
     raw_rows: dict = {}
     _sink = REJECTED_ROWS.set(raw_rows)  # P2-689 : champs bruts des lignes rejetées (pré-remplir le codage)
     pending_instants: list = []
     _pending_sink = PENDING_PART_INSTANTS.set(pending_instants)  # P2-1400
+    board_reader = _board_reader(db, match)
+    _reader_sink = BOARD_READER.set(board_reader)  # P1-1462 : tableau relu sur la vidéo aux instants sans lecture
     try:
         period_s, overtime_s = _period_settings(db, match.id)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
@@ -3158,6 +3169,14 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     finally:
         REJECTED_ROWS.reset(_sink)
         PENDING_PART_INSTANTS.reset(_pending_sink)
+        BOARD_READER.reset(_reader_sink)
+        if board_reader is not None:
+            board_reader.close()
+    if board_reader is not None and board_reader.skipped:
+        conflicts.append(f"tableau relu sur la vidéo pour {board_reader.used} instants au plus par import : "
+                         f"{board_reader.skipped} {'ligne datée' if board_reader.skipped < 2 else 'lignes datées'} par le seul "
+                         "temps vidéo non relue(s), restée(s) rejetée(s) ci-dessus — les importer à part (mode ajouter) ou les "
+                         "coder à la main")
     errors = _assembling_parts_hint(db, match, errors)  # P2-1392
     if side_sheet is not None and not side_periods and len(side_sheets) >= 2:
         # P2-798 : plusieurs tableaux d'équipes NON déclarés au même score, réunis comme tableaux du match complet —

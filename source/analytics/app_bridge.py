@@ -20,6 +20,10 @@ REJECTED_ROWS: ContextVar = ContextVar('aquametric_rejected_rows', default=None)
 # leur partie (P1-317) : {partie, video_rel, periode, chrono, equipe, joueur, type, issue}. Aucun effet sinon.
 PENDING_KEY_FIELDS = ('periode', 'chrono', 'equipe', 'joueur', 'type', 'issue')
 PENDING_PART_INSTANTS: ContextVar = ContextVar('aquametric_pending_part_instants', default=None)
+# P1-1462 : l'appelant pose un lecteur à la demande (``services.scoreboard_on_demand.BoardReader``) : appelé avec
+# l'instant vidéo d'une ligne datée par le seul temps vidéo quand aucune lecture du tableau ne l'encadre ; il rend des
+# lectures RÉELLES [(seconde, période, chrono)] relues sur la vidéo, ajoutées aux lectures. Aucun effet sinon.
+BOARD_READER: ContextVar = ContextVar('aquametric_board_reader', default=None)
 
 
 def rejected_row_for(error: str, sink: dict | None):
@@ -5532,7 +5536,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 name_team, name_period = team_and_period_in_name(label, aliases)
                 rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
                                   default_team=team_from_name(label, aliases) or name_team or team_for(file_team, label),
-                                  default_type=type_from_name(label), scoreboard=bool(readings), ignored=ignored,
+                                  default_type=type_from_name(label), scoreboard=bool(readings) or (readings is not None and BOARD_READER.get() is not None), ignored=ignored,
                                   refs=refs, time_kind=time_kind, swapped=swapped, label=label, period_s=period_s, said=said)
                 if said and conflicts is not None:
                     conflicts.extend(f'{label} : {s}' for s in said)
@@ -6365,6 +6369,12 @@ def _board_clock(row, readings):
     if not video:
         return 'ni chrono ni temps vidéo : instant inconnu'
     period, clock, reason = clock_at(video, readings)
+    reader = BOARD_READER.get()
+    if reason and reader is not None and isinstance(readings, list) and 'aucune lecture du tableau' in reason:
+        added = reader(video) or []
+        if added:  # P1-1462 : lectures relues sur la vidéo autour de l'instant, jugées par les mêmes règles
+            readings[:] = sorted(set(readings) | {tuple(r) for r in added})
+            period, clock, reason = clock_at(video, readings)
     if reason:
         return f'période/chrono non lus au tableau — {reason}'
     given = (row.get('periode') or '').strip()
