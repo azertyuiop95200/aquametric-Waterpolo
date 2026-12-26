@@ -91,14 +91,17 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     scores = _valid_score_rows(observations)
     # P1-309 : lectures OCR du bandeau où un score a réellement été reconnu (les autres : texte illisible, chrono…).
     score_readings = len(scores)
-    scores = [r for r in scores if _status_kind(r) not in {"replay", "break"}
-              and float(r.get("ocr_confidence") or 0) >= .65]
+    in_play = [r for r in scores if _status_kind(r) not in {"replay", "break"}]
+    scores = [r for r in in_play if float(r.get("ocr_confidence") or 0) >= .65]
     latest = None
-    for index, row in enumerate(scores):
+    # P2-1453 : une lecture sûre (≥ 65 %) déjà précédée d'une lecture en jeu du MÊME score, même moins sûre, est retenue
+    # (bandeau 1–1 relu à 61 %, 63 % puis 77 % en fin de vidéo : « Dernier score relu : 1–0 », la lecture sûre 1–1 citée
+    # nulle part, alors que le but 1–0 → 1–1 était listé). Une lecture sûre isolée reste non retenue.
+    for row in scores:
         pair = (row["home_score"], row["away_score"])
         if any((old["home_score"], old["away_score"]) == pair
                and float(old["second"]) < float(row["second"])
-               for old in scores[:index]):
+               for old in in_play):
             latest = {"left": pair[0], "right": pair[1], "second": row["second"]}
     # P2-544 : lectures en jeu PLUS RÉCENTES que le dernier score retenu, sous le seuil de 65 %, mais relues au moins deux
     # fois à l'identique (bandeau 3–2 relu 4 fois à 54–64 % → seul « 2–2 » était affiché, sans mention). Jamais retenues
