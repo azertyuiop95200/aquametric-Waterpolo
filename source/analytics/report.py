@@ -1075,6 +1075,46 @@ def shots_rejected_notes(S, rows, rejected):
     return out
 
 
+def on_target_rejected_notes(S, rows, rejected):
+    """P2-1503 : un tir non marqué rejeté (issue ambiguë « raté » : arrêté ou hors cadre ?) manque aussi au cadrage de
+    l'équipe qui tire et aux arrêts de la gardienne ADVERSE : « Arrêts % 0 % » / « Tirs cadrés % 100 % » étaient affichés
+    sans réserve (seule la réussite au tir était dite surestimée). Phrases avec l'intervalle exact (tous arrêtés / tous
+    hors cadre) ; rien quand ni le cadrage ni les arrêts adverses ne sont affichés."""
+    if not isinstance(rejected, dict):
+        return []
+    shown = {}
+    for label, a, b, _ in rows:
+        if label in ('Tirs cadrés %', 'Arrêts %'):
+            shown[label] = {'A': a is not None, 'B': b is not None}
+    out = []
+    for T in ('A', 'B'):
+        try:
+            n = int(rejected.get(T) or 0)
+        except (TypeError, ValueError):
+            continue
+        if n <= 0:
+            continue
+        O = 'B' if T == 'A' else 'A'
+        X, Y = S['equipes'][T], S['equipes'][O]
+        parts = []
+        if shown.get('Tirs cadrés %', {}).get(T) and X.get('tirs') and X.get('cadres') is not None:
+            c, t = int(X['cadres']), int(X['tirs'])
+            parts.append(f'cadrage de {E(X["nom"])} entre {c}/{t + n} = {p0(100 * c / (t + n))} (tous hors cadre) et '
+                         f'{c + n}/{t + n} = {p0(100 * (c + n) / (t + n))} (tous arrêtés), affiché {p0(X["pct_cadre"])}')
+        if (shown.get('Arrêts %', {}).get(O) and Y.get('pct_arrets') is not None and Y.get('arrets') is not None
+                and X.get('cadres')):
+            sv, faced = int(Y['arrets']), int(X['cadres'])  # tirs cadrés reçus = tirs cadrés de l'équipe qui tire
+            if faced:
+                parts.append(f'arrêts de la gardienne de {E(Y["nom"])} entre {sv}/{faced} = {p0(100 * sv / faced)} '
+                             f'(tous hors cadre) et {sv + n}/{faced + n} = {p0(100 * (sv + n) / (faced + n))} '
+                             f'(tous arrêtés), affiché {p0(Y["pct_arrets"])}')
+        if parts:
+            out.append((T, f'{nb(n, "tir non marqué", "tirs non marqués")} de {E(X["nom"])} '
+                           f'{"rejeté" if n == 1 else "rejetés"} au dernier import (arrêté{"" if n == 1 else "s"} ou hors cadre ?) '
+                           f'{"manque" if n == 1 else "manquent"} aussi au ' + ' ; '.join(parts) + '.'))
+    return out
+
+
 def rejected_caps_note(S, caps):
     """P1-716 (c) : tireuses dont un tir non marqué a été rejeté à l'import (issue ambiguë) : leurs tirs et leur %
     individuels sont calculés sans ce tir, donc leur réussite est surestimée. Dit au-dessus du tableau des joueuses."""
@@ -1299,6 +1339,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                                                                              and excl_obtained_known(T)))
         rows = [(l, None if hide('A', l) else a, None if hide('B', l) else b, f) for l, a, b, f in rows]
     rejected_notes = shots_rejected_notes(S, rows, meta.get('tirs_non_marques_rejetes'))
+    on_target_notes = on_target_rejected_notes(S, rows, meta.get('tirs_non_marques_rejetes'))
+    if on_target_notes:  # P2-1503 : cadrage de l'équipe qui tire, arrêts de la gardienne adverse
+        rows = [(l + ' (sans les tirs rejetés)', a, b, f) if l in ('Tirs cadrés %', 'Arrêts %') else (l, a, b, f)
+                for l, a, b, f in rows]
     if rejected_notes:
         # P1-716 (b) : tirs non marqués rejetés à l'import (issue ambiguë) : réussite au tir SURESTIMÉE, dit sur place.
         rows = [(l + ' (surestimée : tirs rejetés)', a, b, f) if l == 'Réussite au tir %' else
@@ -1311,6 +1355,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'<span><span class="chip" style="background:var(--B)"></span>{E(B["nom"])}</span></div>'
                 + ''.join(cmp_row(l, a, b, f or g) for l, a, b, f in rows)
                 + ''.join(f'<p class="sub rejectedShotsNote">{n}</p>' for _, n in rejected_notes)
+                + ''.join(f'<p class="sub rejectedOnTargetNote">{n}</p>' for _, n in on_target_notes)
                 + ''.join(f'<p class="sub bppIncoherent">Buts / possession non affiché pour {E(X["nom"])} : '
                           f'{nb(X["buts_par_possession_incoherent"][0], "but")} dans les périodes à possessions codées pour '
                           f'{nb(X["buts_par_possession_incoherent"][1], "possession")} pouvant finir par un but (les autres '
