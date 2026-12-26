@@ -284,6 +284,17 @@ def score_flow_html(S):
         dv = S.get('debut_video') if d.get('debut_filme') is not None else None
         bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
+        cut = d.get('coupure_non_filmee')
+        if cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
+            bounds.append(f"mesuré jusqu'à {period_label(cut['periode'])} {_mmss(cut['chrono_avant'])} : "
+                          f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
+                          f"({period_label(cut['periode'])} {_mmss(cut['chrono_avant'])} → {_mmss(cut['chrono_apres'])}) "
+                          f"et absent{'s' if cut['buts'] > 1 else ''} du codage, score codé faux ensuite")
+        holes = d.get('trous_non_filmes') or []
+        if holes:  # P2-1474 : but codé pendant un morceau non filmé : instant exact non vu, équipe en tête inconnue
+            bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} non filmées où le score a changé ("
+                          + ', '.join(f"{period_label(h['periode'])} {_mmss(h['chrono_avant'])} → {_mmss(h['chrono_apres'])}"
+                                      for h in holes) + ")")
         scope = (f"sur {_mmss(t['total'])} de jeu filmé : {', '.join(bounds)}" if bounds
                  else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
@@ -302,6 +313,8 @@ def score_flow_html(S):
         parts.append(f"plus longue période sans marquer (temps de jeu) : {E(n['A'])} {_mmss(dr['A'])}, "
                      f"{E(n['B'])} {_mmss(dr['B'])}")
     lm = d.get('derniere_minute')
+    if lm is None and d.get('fin_filmee') is None and (d.get('coupure_non_filmee') or d.get('trous_non_filmes')):
+        parts.append("buts dans la dernière minute d'une période non mesurés (but marqué pendant un morceau non filmé)")
     if lm is None and d.get('fin_filmee') is not None:
         parts.append("buts dans la dernière minute d'une période non mesurés (fin de période non filmée)")
     if lm:

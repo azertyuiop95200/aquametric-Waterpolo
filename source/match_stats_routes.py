@@ -892,7 +892,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
                                          "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
-                                         "debut_video": _video_diag(db, match, "video_start_in_period")},  # P2-1469
+                                         "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
+                                         "trous_video": _video_diag(db, match, "unfilmed_gaps")},  # P2-1474
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))
     from tracking_routes import linked_tactics

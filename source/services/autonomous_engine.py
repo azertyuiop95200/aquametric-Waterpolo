@@ -885,6 +885,12 @@ def unfilmed_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
                 gap.update({"period": int(row["period"]),
                             "second_before": float(stable[prev_index].get("second", 0) or 0),
                             "second_after": float(row.get("second", 0) or 0)})
+                # P2-1474 : score retenu juste avant / juste après le morceau absent (but marqué pendant le morceau ?)
+                for key, src in (("score_before", stable[prev_index]), ("score_after", row)):
+                    try:
+                        gap[key] = [int(src["home_score"]), int(src["away_score"])]
+                    except (KeyError, TypeError, ValueError):
+                        pass
                 gaps.append(gap)
         prev_index = index
     return gaps

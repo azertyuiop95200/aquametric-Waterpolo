@@ -45,6 +45,30 @@ def filmed_start(debut_video, rows, period_s, overtime_s=None, tolerance_s=10):
     return start
 
 
+def filmed_gaps(trous, rows, period_s, overtime_s=None):
+    """P2-1474 : morceaux absents de la vidéo À L'INTÉRIEUR d'une période codée (``unfilmed_gaps`` du diagnostic, sans
+    ``kind``) pendant lesquels le score lu au tableau a changé → ``{'debut', 'fin', 'buts', 'periode', 'chrono_avant',
+    'chrono_apres'}`` en temps écoulé. Un morceau sans changement de score, d'une période non codée ou sans scores lus :
+    ignoré (rien à borner)."""
+    out = []
+    periods = {e['periode'] for e in rows or []}
+    for g in trous or []:
+        try:
+            if g.get('kind'):
+                continue
+            period = int(g['period'])
+            before, after = [int(x) for x in g['score_before']], [int(x) for x in g['score_after']]
+            cb, ca = float(g['clock_before']), float(g['clock_after'])
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+        goals = sum(after) - sum(before)
+        if period not in periods or goals <= 0 or min(a - b for a, b in zip(after, before)) < 0 or ca >= cb:
+            continue
+        out.append({'debut': ev.elapsed(period, cb, period_s, overtime_s), 'fin': ev.elapsed(period, ca, period_s, overtime_s),
+                    'buts': goals, 'periode': period, 'chrono_avant': cb, 'chrono_apres': ca})
+    return out
+
+
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
                     tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
                     pool_length=None, box_rows=None, rules=None, team_sheet=None):
@@ -66,9 +90,10 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         S['fin_video'] = dict(meta['fin_video'])
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
-    if (end is not None or begin is not None) and S.get('deroule_score'):
+    holes = filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    if (end is not None or begin is not None or holes) and S.get('deroule_score'):
         S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end,
-                                           filmed_start=begin)
+                                           filmed_start=begin, unfilmed=holes)
     rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:

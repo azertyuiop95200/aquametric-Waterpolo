@@ -1283,8 +1283,16 @@ def playing_time(events):
     return dict(total), dict(pm), seen
 
 
-def score_flow(timeline, bornes, filmed_end=None, filmed_start=None):
-    """``filmed_end`` (P2-1468) : temps écoulé où s'arrête la vidéo qui a servi au codage (dernière lecture du tableau,
+def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=None):
+    """``unfilmed`` (P2-1474) : morceaux du match absents de la vidéo À L'INTÉRIEUR d'une période codée PENDANT LESQUELS LE
+    SCORE A CHANGÉ (score lu au tableau avant ≠ après) : liste de ``{'debut', 'fin', 'buts'}`` (temps écoulés, buts
+    marqués pendant le morceau d'après le tableau). Un morceau sans changement de score ne change rien (score de chaque
+    équipe croissant : même équipe en tête avant, pendant et après). Si les buts du morceau sont codés (instant dans le
+    morceau) : le morceau est retiré du temps mesuré (moment exact du but non vu : équipe en tête inconnue pendant le
+    morceau ; ``temps['non_filme']``) et coupe les périodes sans marquer. Sinon (but non filmé absent du codage : score
+    codé faux ensuite) : temps en tête, disette et dernière minute mesurés jusqu'au début du morceau (comme ``filmed_end``).
+
+    ``filmed_end`` (P2-1468) : temps écoulé où s'arrête la vidéo qui a servi au codage (dernière lecture du tableau,
     vidéo arrêtée en cours de période) : le temps en tête, la plus longue période sans marquer et les buts de la dernière
     minute ne sont mesurés que jusque-là (la suite de la période n'est pas filmée : score inconnu). ``filmed_start``
     (P2-1469) : même borne au début (vidéo commencée en cours de période, score encore 0–0 à la première lecture).
@@ -1313,6 +1321,7 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None):
     # inconnu pendant ce temps : avant, ce temps était compté « en tête » / « à égalité » et dans la plus longue période
     # sans marquer (« 31:00 sans but » à travers une P2 non codée). Temps en tête et disette non mesurés, raison écrite.
     gaps = [p for p in range(1, max(bornes) + 1) if p not in bornes] if bornes else []
+    holes, cut = [], None
     if bornes and not gaps:
         start = min(b[0] for b in bornes.values())
         end = max(b[1] for b in bornes.values())
@@ -1320,15 +1329,39 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None):
             end = filmed_end
         if filmed_start is not None and start < filmed_start < end:
             start = filmed_start
-        if end > start and all(start <= g['t'] <= end for g in timeline):
+        for u in sorted(unfilmed or [], key=lambda u: u['debut']):
+            if not start < u['debut'] < u['fin'] <= end:
+                continue
+            coded = sum(1 for g in timeline if u['debut'] < g['t'] < u['fin'])
+            if coded >= int(u.get('buts') or 0):
+                holes.append(dict(u, codes=coded))
+            else:
+                cut = dict(u, codes=coded)  # P2-1474 : but non filmé et non codé : score codé faux à partir d'ici
+                end = u['debut']
+                break
+        holes = [h for h in holes if h['fin'] <= end]
+        flow = [g for g in timeline if g['t'] <= end] if cut else timeline
+        if end > start and all(start <= g['t'] <= end for g in flow):
             time = {'A': 0.0, 'B': 0.0, 'egalite': 0.0}
             state, last = None, start
-            for g in timeline:
+            for g in flow:
                 time[state or 'egalite'] += g['t'] - last
                 diff = g['A'] - g['B']
                 state, last = ('A' if diff > 0 else 'B' if diff < 0 else None), g['t']
             time[state or 'egalite'] += end - last
             time['total'] = end - start
+            if holes:  # P2-1474 : équipe en tête inconnue pendant un morceau non filmé où le score a changé
+                for h in holes:
+                    before = [g for g in timeline if g['t'] <= h['debut']]
+                    diff = (before[-1]['A'] - before[-1]['B']) if before else 0
+                    inside = [g for g in timeline if h['debut'] < g['t'] < h['fin']]
+                    # temps compté pendant le morceau, état par état (buts codés dans le morceau à un instant non vu)
+                    marks = [h['debut']] + [g['t'] for g in inside] + [h['fin']]
+                    states = [diff] + [g['A'] - g['B'] for g in inside]
+                    for (a, b), dv in zip(zip(marks, marks[1:]), states):
+                        time['A' if dv > 0 else 'B' if dv < 0 else 'egalite'] -= b - a
+                    time['total'] -= h['fin'] - h['debut']
+                time['non_filme'] = sum(h['fin'] - h['debut'] for h in holes)
     last_minute = None
     if bornes and all(g.get('periode') in bornes for g in timeline):
         last_minute = {'A': 0, 'B': 0}
@@ -1337,6 +1370,9 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None):
                 last_minute[g['equipe']] += 1
         if filmed_end is not None and any(b[0] < filmed_end < b[1] for b in bornes.values()):
             last_minute = None  # P2-1468 : dernière minute d'une période codée non filmée : non mesurée
+        if last_minute is not None and time is not None and (cut or any(
+                b[1] - 60 < h['fin'] and h['debut'] < b[1] for h in holes for b in bornes.values())):
+            last_minute = None  # P2-1474 : but non filmé dans (ou avant) une dernière minute : non mesurée
     # Plus longue série de buts consécutifs sans réponse adverse, par équipe (P2-41).
     runs, cur, cur_team = {'A': 0, 'B': 0}, 0, None
     for g in timeline:
@@ -1348,14 +1384,24 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None):
     if time is not None:
         drought = {}
         for team in ('A', 'B'):
-            marks = [start] + [g['t'] for g in timeline if g['equipe'] == team] + [end]
-            drought[team] = max(b - a for a, b in zip(marks, marks[1:]))
+            marks = [start] + [g['t'] for g in timeline if g['equipe'] == team and g['t'] <= end] + [end]
+            # P2-1474 : un morceau non filmé où le score a changé coupe la période sans marquer (but à un instant non vu)
+            spans = []
+            for a, b in zip(marks, marks[1:]):
+                for h in holes:
+                    if a < h['fin'] and h['debut'] < b:
+                        spans.append(max(0.0, h['debut'] - a))
+                        a = max(a, h['fin'])
+                spans.append(max(0.0, b - a))
+            drought[team] = max(spans)
     return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
             'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought, 'periodes_manquantes': gaps,
             'fin_filmee': filmed_end if time is not None and filmed_end is not None and time['total'] and
             start + time['total'] == filmed_end else None,
             'debut_filme': filmed_start if time is not None and filmed_start is not None and start == filmed_start
-            else None}
+            else None,
+            'trous_non_filmes': holes if time is not None and holes else [],
+            'coupure_non_filmee': cut if time is not None and cut else None}
 
 
 TIMEOUT_WINDOW_S = 35
