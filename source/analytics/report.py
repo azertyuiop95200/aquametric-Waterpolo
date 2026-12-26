@@ -469,6 +469,16 @@ def _board_play(link, period, clock, readings, parts=None):
             f'({E(window)}), à vérifier</span>')
 
 
+def _play_cell(link, row, readings, parts=None):
+    """Lien vidéo d'une ligne codée : son instant codé, sinon (P2-1480 / P2-1481) l'instant situé d'après le tableau lu
+    (jamais pour un tir au but), sinon « – »."""
+    vs = row.get('video_s')
+    play = _video_play(link, vs, parts)
+    if vs is None and row.get('chrono') is not None and row.get('situation') != SHOOTOUT:
+        play = _board_play(link, row.get('periode'), int(row.get('chrono') or 0), readings, parts) or play
+    return play
+
+
 def _fr1(x):
     return f'{float(x):.1f}'.replace('.', ',')
 
@@ -484,10 +494,7 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
     rows = []
     for g in tl:
         c = int(g.get('chrono') or 0)
-        vs = g.get('video_s')
-        play = _video_play(link, vs, video_parts)
-        if vs is None and g.get('chrono') is not None and g.get('situation') != SHOOTOUT:
-            play = _board_play(link, g.get('periode'), c, board_readings, video_parts) or play
+        play = _play_cell(link, g, board_readings, video_parts)
         passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
@@ -549,8 +556,9 @@ def assist_coverage_note(S):
             + '.</p>')
 
 
-def fouls_table(S, video_link=None, video_parts=None):
-    """Exclusions et penalties concédés (instant, fautive, provoquée par, but adverse dans les 20 s, lien vidéo)."""
+def fouls_table(S, video_link=None, video_parts=None, board_readings=None):
+    """Exclusions et penalties concédés (instant, fautive, provoquée par, but adverse dans les 20 s, lien vidéo).
+    ``board_readings`` : P2-1481, faute codée sans instant vidéo située d'après le tableau lu (comme P2-1480)."""
     rows_in = S.get('fautes_graves') or []
     if not rows_in:
         return ''
@@ -575,8 +583,7 @@ def fouls_table(S, video_link=None, video_parts=None):
     show_precision = any(precision(f) for f in rows_in)
     for f in rows_in:
         c = int(f.get('chrono') or 0)
-        vs = f.get('video_s')
-        play = _video_play(link, vs, video_parts)
+        play = _play_cell(link, f, board_readings, video_parts)
         kind = 'Penalty concédé' if f['type'] == 'penalty_concede' else 'Exclusion'
         rows.append(f'<tr><td>{period_label(f["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
@@ -598,7 +605,7 @@ def fouls_table(S, video_link=None, video_parts=None):
             + '.</p>')
 
 
-def annotated_actions(S, events, video_link=None, video_parts=None):
+def annotated_actions(S, events, video_link=None, video_parts=None, board_readings=None):
     """P2-479 : actions dont le codage porte une note (raison d'une perte, « brutalité », « vu en vidéo »…), dans l'ordre
     du jeu. Avant, ces notes n'apparaissaient que dans le CSV / l'export : jamais dans le rapport. Texte repris tel que
     codé, rien n'est déduit ; '' si aucune note."""
@@ -617,7 +624,7 @@ def annotated_actions(S, events, video_link=None, video_parts=None):
         action = coded_label(e.get('type'), TYPE_LABEL) + (f' · {coded_label(e.get("issue"), ISSUE_LABEL)}' if e.get('issue') else '')
         rows.append(f'<tr><td>{period_label(e["periode"])} {c // 60:02d}:{c % 60:02d}</td><td>{team}</td><td>{who}</td>'
                     f'<td>{E(action)}</td><td>{E(str(e["note"]).strip())}</td>'
-                    f'<td>{_video_play(link, e.get("video_s"), video_parts)}</td></tr>')
+                    f'<td>{_play_cell(link, e, board_readings, video_parts)}</td></tr>')
     return ('<section id="annotees"><h2>Actions annotées</h2><p class="sub">Notes saisies au codage ou dans le fichier '
             'importé (raison d\'une perte, nature d\'une faute…), reprises telles quelles, dans l\'ordre du jeu.</p>'
             '<div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th><th>Joueuse</th><th>Action</th>'
@@ -1080,7 +1087,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         nav.append(('spatial', 'Occupation & physique'))
     if snaps:
         nav.append(('tir3d', 'Tirs en 3D'))
-    annotated = annotated_actions(S, events, meta.get('video_link'), meta.get('video_parts'))
+    annotated = annotated_actions(S, events, meta.get('video_link'), meta.get('video_parts'), meta.get('lectures_tableau'))
     if annotated:
         nav.append(('annotees', 'Actions annotées'))
     nav.append(('qualite', 'Qualité des données'))
@@ -1574,7 +1581,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f' Exclusions {de(S["noms"][T])} non codées ({E(S["noms"][other(T)])} : {n}, {E(S["noms"][T])} : '
                           'aucune) : une équipe sans aucune exclusion face à une adversaire qui en commet autant est rare — à vérifier.'
                           for T, n in (S.get('exclusions_un_seul_cote') or {}).items() if T not in uncoded)
-                + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link'), (meta or {}).get('video_parts')) + player_fouls_table(S) + '</section>')
+                + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link'), (meta or {}).get('video_parts'), (meta or {}).get('lectures_tableau')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def nv(value, *types):
