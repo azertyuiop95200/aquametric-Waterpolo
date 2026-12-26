@@ -798,7 +798,11 @@ def insights(S, spatial=None):
                            else 'exclusions non toutes codées')
                     return (f"{Y['sup_buts']} supériorité{'s' if Y['sup_buts'] > 1 else ''} sur au moins {Y['sup_occasions']} "
                             f"({why}, % non mesuré)")
-                return f"{Y['sup_buts']}/{Y['sup_occasions']} supériorités ({p0(Y['sup_pct'])})"
+                late = int(Y.get('sup_occasions_fin_periode') or 0)
+                # P2-1504 : occasion sur exclusion à moins de 18 s de la fin d'une période (surnombre écourté), dite
+                # dans la section Supériorité mais pas ici : « 0/1 supériorités (0 %) » se lisait comme un échec entier.
+                tail = (f", dont {late} écourtée{'s' if late > 1 else ''} par la fin de période" if late else '')
+                return f"{Y['sup_buts']}/{Y['sup_occasions']} supériorités ({p0(Y['sup_pct'])}{tail})"
             vs = (f" ; adversaire : {conv(O)}" if O['sup_occasions'] else '')
             out.append(f"<b>{E(n)}</b> convertit {conv(X)}{vs}.")
         z = X['par_zone']
