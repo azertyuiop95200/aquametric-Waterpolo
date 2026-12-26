@@ -164,7 +164,8 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         from services.analysis_diagnostics import coded_team_side
         a_side = coded_team_side(names, ocr)
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
-                                             a_side=a_side)  # P2-577
+                                             a_side=a_side,  # P2-577
+                                             start_score=((snapshot or {}).get("diagnostics") or {}).get("video_start_score"))  # P2-1461
         if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
             from analytics.events import load_events
             from analytics.scoreboard_clock import coded_goal_team_mismatch

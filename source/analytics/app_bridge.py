@@ -7046,7 +7046,38 @@ def _coded_situations(rows, shots, uncoded, misses_known, goals_only):
     return out
 
 
-def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None):
+def _goals_seen_in_video(l, r, a, b, start_score, a_side, at):
+    """P2-1461 : codage (a–b) égal aux buts marqués PENDANT la vidéo (l–r relu − score de départ) ; dict ou None."""
+    try:
+        sl, sr = int(start_score['left']), int(start_score['right'])
+        since = float(start_score.get('second') or 0)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    dl, dr = l - sl, r - sr
+    if sl + sr == 0 or dl < 0 or dr < 0:
+        return None
+    if a_side in ("left", "right"):
+        da, db = (dl, dr) if a_side == "left" else (dr, dl)
+        if (da, db) != (a, b):
+            return None
+        order = "équipes placées d'après leurs noms lus sur le bandeau"
+    else:
+        if sorted((dl, dr)) != sorted((a, b)):
+            return None
+        order = "ordre des équipes à confirmer"
+    before = sl + sr
+    return dict(status='concordant', message=(
+        f"Le score codé ({a}–{b}) correspond aux buts marqués pendant la vidéo : le tableau affichait déjà {sl}–{sr} "
+        f"à sa première lecture ({_fr_num(since)} s : vidéo commencée en cours de match), puis {l}–{r}{at}, soit +{dl} / +{dr} "
+        f"({order}) ; {'le but marqué' if before == 1 else f'les {before} buts marqués'} avant le début de la vidéo "
+        f"{'n’est' if before == 1 else 'ne sont'} pas dans le codage : score du match au dernier relevé du tableau, {l}–{r}."))
+
+
+def _fr_num(value):
+    return f"{float(value):.1f}".replace(".", ",")
+
+
+def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7055,6 +7086,9 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     ``source="feuille"`` : mêmes règles pour les buts d'une feuille de totaux importée (P1-61).
     P2-577 : ``a_side`` (« left » / « right ») = côté du bandeau de l'équipe A, PROUVÉ par les noms lus sur le bandeau ;
     la paire est alors comparée dans l'ordre (un score inversé devient un écart à vérifier).
+    P2-1461 : ``start_score`` ({'left','right','second'}) = score déjà au tableau dès la première image (vidéo commencée
+    en cours de match) : un codage égal aux buts VUS pendant la vidéo (dernier score relu − score de départ) est dit
+    concordant pour les moments filmés, avec les buts d'avant la vidéo non codés (jamais pour une feuille de totaux).
     """
     lab = "total de la feuille importée" if source == "feuille" else "score codé"
     where = "dans la feuille de totaux" if source == "feuille" else "dans le codage"
@@ -7103,6 +7137,9 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         return dict(status='concordant', message=f"Le {lab} correspond au dernier score relu au tableau{at} "
                                                  f"({read[0]}–{read[1]}, ordre des équipes à confirmer).")
     l, r, a, b = int(ocr_score['left']), int(ocr_score['right']), int(coded_score['A']), int(coded_score['B'])
+    seen = _goals_seen_in_video(l, r, a, b, start_score, a_side, at) if source != "feuille" else None
+    if seen:
+        return seen
     if a_side in ("left", "right"):
         # P2-578 : côtés prouvés par les noms lus → « partiel » / « au-dessus » jugés dans l'ordre des équipes : un score
         # lu sous le score codé mais pour l'équipe inverse n'est pas une lecture arrêtée tôt, c'est un écart.
