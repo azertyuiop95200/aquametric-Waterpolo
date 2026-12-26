@@ -341,6 +341,51 @@ def board_goals_without_coded_goal(events, observations, placed_goals=False):
     return out
 
 
+def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_goals=True):
+    """P2-1509 : premier but lu au tableau (S → S + 1, ``_board_goal_changes``) qui MANQUE au codage à ce moment : aucun
+    but codé à moins de 20 s de la fenêtre ET, depuis le premier but lu dans la partie couverte par le codage, moins de
+    buts codés (instant vidéo, ou chrono situé au tableau lu, P2-1506) que de buts lus. Le score codé est alors faux à
+    partir de là : le déroulé du score (temps en tête, disette, dernière minute) n'est mesuré que jusqu'à la dernière
+    lecture avant ce but (comme un but non filmé absent du codage, P2-1474). Un but codé au mauvais chrono (même nombre
+    de buts) n'est pas une coupure (le message P2-1386 reste). Renvoie un morceau au format ``filmed_gaps`` (temps
+    écoulés, ``tableau`` : fenêtre vidéo et scores) ou None (rien de sûr : lectures sans chrono, changement de période…)."""
+    from analytics import events as ev
+    readings = _score_readings(observations)
+    coded, cache = [], {}
+    for e in events or []:
+        if e.get('situation') == 'tirs_au_but':
+            continue
+        video, placed = _event_instant(e, observations, cache)
+        if video is not None and (placed_goals or not placed):
+            coded.append((video, e.get('type') == 'tir' and e.get('issue') == 'but'))
+    if not readings or not coded:
+        return None
+    first, last = min(v for v, _g in coded), max(v for v, _g in coded)
+    goals = sorted(v for v, g in coded if g)
+    changes = [ch for ch in _board_goal_changes(readings)
+               if first - GOAL_MARGIN_S <= ch[0] and ch[1] <= last + GOAL_MARGIN_S]
+    if not changes:
+        return None
+    origin = changes[0][0] - GOAL_MARGIN_S
+    for n, (start, end, before, after) in enumerate(changes, 1):
+        if any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S for g in goals):
+            continue
+        if sum(1 for g in goals if origin <= g <= end + GOAL_MARGIN_S) >= n:
+            continue  # autant de buts codés que de buts lus : but codé ailleurs (chrono à vérifier), pas une coupure
+        clocks = cache.get('readings')
+        if clocks is None:
+            clocks = cache['readings'] = usable_readings(observations)
+        p0, c0, _r0 = clock_at(start, clocks)
+        p1, c1, _r1 = clock_at(end, clocks)
+        if p0 is None or p1 is None or p0 != p1 or c1 > c0:
+            return None
+        t0 = ev.elapsed(p0, c0, period_s or ev.PERIOD_S, overtime_s)
+        t1 = max(ev.elapsed(p1, c1, period_s or ev.PERIOD_S, overtime_s), t0 + 0.5)
+        return {'debut': t0, 'fin': t1, 'buts': 1, 'periode': p0, 'chrono_avant': c0, 'chrono_apres': c1,
+                'tableau': {'debut_s': start, 'fin_s': end, 'avant': list(before), 'apres': list(after)}}
+    return None
+
+
 def _board_goal_changes(readings):
     """Passages d'un score à ce score + 1 but : [(dernière lecture avant s, première lecture après s, avant, après)].
     Chaque score doit être lu au moins deux fois de suite ; score qui redescend ou saute de plusieurs buts (lecture

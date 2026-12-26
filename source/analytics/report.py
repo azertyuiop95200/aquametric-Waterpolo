@@ -301,7 +301,13 @@ def score_flow_html(S):
         bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
         cut = d.get('coupure_non_filmee')
-        if cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
+        if cut and cut.get('tableau'):  # P2-1509 : but lu au tableau (filmé), absent du codage à ce moment
+            from analytics.scoreboard_clock import _fr as _sc_fr
+            b = cut['tableau']
+            bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : but lu au tableau ({b['avant'][0]}–{b['avant'][1]} → "
+                          f"{b['apres'][0]}–{b['apres'][1]}, entre {_sc_fr(round(b['debut_s'], 1))} s et {_sc_fr(round(b['fin_s'], 1))} s "
+                          "de vidéo) absent du codage à ce moment, score codé faux ensuite")
+        elif cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
             bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
                           f"({_gap_span(cut)}) "
@@ -318,8 +324,10 @@ def score_flow_html(S):
             scope = (f"sur {_mmss(t['total'])} de jeu{known} : {', '.join(bounds)}" if bounds
                      else f"sur {_mmss(t['total'])} de périodes codées{known}")
         else:
-            scope = (f"sur {_mmss(t['total'])} de jeu filmé : {', '.join(bounds)}" if bounds
-                     else f"sur {_mmss(t['total'])} de périodes codées")
+            # P2-1509 : seule borne = but lu au tableau absent du codage : rien ne dit que tout ce temps est filmé
+            only_board = bool(cut and cut.get('tableau')) and not (fv or dv or holes)
+            scope = (f"sur {_mmss(t['total'])} de {'périodes codées' if only_board else 'jeu filmé'} : {', '.join(bounds)}"
+                     if bounds else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
                      f"égalité {_mmss(t['egalite'])} ({scope})")
     elif d.get('periodes_manquantes'):
@@ -336,7 +344,9 @@ def score_flow_html(S):
         parts.append(f"plus longue période sans marquer (temps de jeu) : {E(n['A'])} {_mmss(dr['A'])}, "
                      f"{E(n['B'])} {_mmss(dr['B'])}")
     lm = d.get('derniere_minute')
-    if lm is None and d.get('fin_filmee') is None and (d.get('coupure_non_filmee') or d.get('trous_non_filmes')):
+    if lm is None and d.get('fin_filmee') is None and (d.get('coupure_non_filmee') or {}).get('tableau'):
+        parts.append("buts dans la dernière minute d'une période non mesurés (but lu au tableau absent du codage)")
+    elif lm is None and d.get('fin_filmee') is None and (d.get('coupure_non_filmee') or d.get('trous_non_filmes')):
         parts.append("buts dans la dernière minute d'une période non mesurés (but marqué pendant un morceau non filmé)")
     if lm is None and d.get('fin_filmee') is not None:
         parts.append("buts dans la dernière minute d'une période non mesurés (fin de période non filmée)")

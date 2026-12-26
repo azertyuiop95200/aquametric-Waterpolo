@@ -921,7 +921,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
                                          "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
                                          "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
-                                         "lectures_tableau": _goal_list_readings(db, match)},  # P2-1480
+                                         "lectures_tableau": _goal_list_readings(db, match),  # P2-1480
+                                         "observations_tableau": _score_observations(db, match)},  # P2-1509
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))
     from tracking_routes import linked_tactics
@@ -1020,6 +1021,18 @@ def _goal_list_readings(db: Session, match: Match) -> list:
             return []
         return _board_readings(db, match)
     except Exception:  # noqa: BLE001 — un lien facultatif ne casse jamais la page
+        return []
+
+
+def _score_observations(db: Session, match: Match) -> list:
+    """P2-1509 : lectures du tableau (score + chrono) de l'analyse de la vidéo ACTUELLE (jamais ``stale_source``), pour
+    borner le déroulé du score codé au premier but lu absent du codage ; [] sans analyse (jamais bloquant)."""
+    try:
+        from services import analysis_product
+        if ((analysis_product.cached_snapshot(db, match) or {}).get("automatic") or {}).get("stale_source"):
+            return []
+        return _scoreboard_readings(db, match)
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return []
 
 

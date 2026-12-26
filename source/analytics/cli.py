@@ -136,6 +136,12 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
     holes = filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    if (meta or {}).get('observations_tableau') and S.get('deroule_score'):
+        # P2-1509 : but lu au tableau, filmé, absent du codage : score codé faux ensuite (déroulé mesuré jusque-là)
+        from analytics.scoreboard_clock import board_goal_cut
+        board_cut = board_goal_cut(rows, meta['observations_tableau'], period_s or ev.PERIOD_S, overtime_s)
+        if board_cut:
+            holes = sorted(holes + [board_cut], key=lambda g: g['debut'])
     if (end is not None or begin is not None or holes) and S.get('deroule_score'):
         S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end,
                                            filmed_start=begin, unfilmed=holes)
