@@ -356,14 +356,25 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
     changes = _board_goal_changes(_score_readings(observations))
     if not changes:
         return []
-    goals = []
+    goals, placed = [], {}
+    clock_readings = None
     for e in events or []:
         if e.get('type') != 'tir' or e.get('issue') != 'but' or e.get('situation') == 'tirs_au_but' or e.get('equipe') not in ('A', 'B'):
             continue
         try:
             video = float(e.get('video_s'))
         except (TypeError, ValueError):
-            continue
+            video = None
+        if video is None:
+            # P2-1505 : but codé sans instant vidéo (période + chrono : fichier de stats, capture d'un lien) situé d'après
+            # le chrono lu au tableau (même règle que la chronologie, P2-1479) ; avant, jamais contrôlé.
+            if clock_readings is None:
+                clock_readings = usable_readings(observations)
+            at = video_second_at(e.get('periode'), e.get('chrono'), clock_readings) if e.get('periode') is not None else None
+            if not at:
+                continue
+            video = float(at['second'])
+            placed[id(e)] = at
         if math.isfinite(video):
             goals.append((video, e))
     out = []
@@ -378,7 +389,10 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
             continue
         if any(o['equipe'] == board_team and start - GOAL_MARGIN_S <= v <= end + GOAL_MARGIN_S for v, o in goals):
             continue
-        out.append(f"{names.get(e['equipe'], e['equipe'])} but codé à {_fr(round(video, 1))} s de vidéo ; au même moment "
+        at = placed.get(id(e))
+        when = (f"à {_fr(round(video, 1))} s de vidéo" if at is None else
+                f"à P{e['periode']} {clock_label(e['chrono'])} (≈ {_fr(round(video, 1))} s de vidéo d'après le chrono lu au tableau)")
+        out.append(f"{names.get(e['equipe'], e['equipe'])} but codé {when} ; au même moment "
                    f"le tableau montre un but de {names.get(board_team, board_team)} ({before[0]}–{before[1]} → "
                    f"{after[0]}–{after[1]} entre {_fr(round(start, 1))} s et {_fr(round(end, 1))} s) — équipe du but à vérifier.")
     if len(out) > MAX_CHECK_MESSAGES:
