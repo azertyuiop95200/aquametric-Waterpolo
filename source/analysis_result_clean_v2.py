@@ -434,6 +434,15 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
             row["match_time"] = f"{period_label(period)} {clock_label(clock)} (tableau)"
 
 
+def _board_readings_for_coded(automatic: dict) -> list:
+    """P2-1479 : lectures fiables du tableau pour situer les lignes codées sans instant vidéo ; jamais celles d'une
+    ancienne vidéo (``stale_source``)."""
+    if automatic.get("stale_source"):
+        return []
+    from analytics.scoreboard_clock import usable_readings
+    return usable_readings(automatic.get("observations"))
+
+
 def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | None = None, match=None) -> dict:
     """Chronologie unique (codé / vérifié / candidat à vérifier), triée par instant vidéo."""
     from services.unified_timeline import unified_timeline
@@ -445,6 +454,7 @@ def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | 
         candidates=(snapshot.get("automatic") or {}).get("candidates"),
         video_actions=(snapshot.get("video_actions") or {}).get("events"),
         names=stats_summary.get("names"),
+        board_readings=_board_readings_for_coded(snapshot.get("automatic") or {}),  # P2-1479
     )
     _add_board_clock(timeline, snapshot.get("automatic") or {})
     # P2-246 : vidéo assemblée depuis plusieurs fichiers — chaque ligne placée indique aussi le fichier d'origine et

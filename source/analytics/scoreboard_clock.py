@@ -92,6 +92,37 @@ def clock_at(second, readings):
                         "— instant à vérifier")
 
 
+def video_second_at(period, clock, readings):
+    """P2-1479 : instant vidéo où le tableau affiche ``period`` / ``clock`` (chrono restant, s) — l'inverse de
+    ``clock_at``, pour situer sur la vidéo une action codée sans instant vidéo (capture d'un lien, codage sans lecteur).
+
+    Seul le PREMIER passage du chrono à cette valeur compte (un sifflet arrête le chrono : l'action a lieu quand il
+    s'arrête). Il faut deux lectures fiables consécutives de la même période, à moins de ``MAX_GAP_S`` l'une de l'autre,
+    l'une au-dessus du chrono, l'autre à ou sous lui, compatibles (chrono qui ne remonte pas, ne court pas plus vite que
+    la vidéo). Renvoie {'second', 'low', 'high'} (instant estimé et fenêtre où il se trouve forcément) ou None :
+    aucune paire, ou plusieurs passages éloignés (vidéos qui se recouvrent, lectures fausses) — rien n'est deviné."""
+    try:
+        p, c = int(period), float(clock)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(c):
+        return None
+    found = []
+    for a, b in zip(readings or [], (readings or [])[1:]):
+        if a[1] != p or b[1] != p or b[0] - a[0] > MAX_GAP_S or not (a[2] > c >= b[2]) or not _possible(a, b):
+            continue
+        # Chronos lus en secondes entières : ± 1 s sur chaque lecture.
+        low = a[0] + min(max(0.0, a[2] - c - 1), b[0] - a[0])  # au plus tôt : le chrono a couru dès la 1re lecture
+        high = max(low, b[0] - max(0.0, c - b[2] - 1))  # au plus tard : il a couru juste avant la 2e
+        second = min(max(a[0] + (a[2] - c) - 0.5, low), high)
+        found.append({"second": round(second, 1), "low": round(low, 1), "high": round(high, 1)})
+    if not found:
+        return None
+    if found[-1]["second"] - found[0]["second"] > 3.0:
+        return None
+    return found[0]
+
+
 def clock_label(seconds):
     whole = int(round(seconds))
     return f'{whole // 60}:{whole % 60:02d}'
