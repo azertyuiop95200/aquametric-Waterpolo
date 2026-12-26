@@ -509,3 +509,57 @@ def missing_periods(candidates: list) -> list[int]:
     for _second, _before, skipped in changes:
         missing.update(q for q in skipped if 1 <= q <= 8)
     return sorted(missing)
+
+
+def uploaded_parts_overlaps(observations: list, parts: list) -> list[dict]:
+    """P2-1470 : fichiers vidéo importés ensemble (vidéo assemblée, manifeste ``services.video_parts``) qui se RECOUVRENT :
+    le 2e fichier reprend avant la fin du 1er (deux téléphones, enregistrement relancé). Les buts revus ne sont comptés
+    qu'une fois (un score ne redescend pas), mais ce passage était analysé deux fois sans que rien ne le dise.
+
+    Même mesure que pour les liens YouTube (P1-1043, ``youtube_parts.measured_overlap``) : un même chrono du tableau lu à
+    la fin d'un fichier et au début du suivant ; rien n'est affirmé sans au moins 3 écarts concordants. ``parts`` :
+    lignes du manifeste (``index``, ``name``, ``offset``, ``duration``), instants de la vidéo assemblée."""
+    if not isinstance(parts, list) or len(parts) < 2:
+        return []
+    from services.youtube_parts import measured_overlap
+    try:
+        bounds = sorted((float(p.get("offset") or 0), int(p.get("index") or i + 1), str(p.get("name") or ""))
+                        for i, p in enumerate(parts) if isinstance(p, dict))
+    except (TypeError, ValueError):
+        return []
+    buckets: list[list[dict]] = [[] for _ in bounds]
+    for row in observations or []:
+        if not isinstance(row, dict) or row.get("is_replay"):
+            continue
+        try:
+            second = float(row.get("second"))
+        except (TypeError, ValueError):
+            continue
+        k = max((i for i, b in enumerate(bounds) if second >= b[0]), default=None)
+        if k is not None:
+            buckets[k].append(row)
+    out = []
+    for k in range(1, len(bounds)):
+        lap = measured_overlap(buckets[k - 1], buckets[k])
+        if lap is None:
+            continue
+        out.append({"parts": [bounds[k - 1][1], bounds[k][1]], "names": [bounds[k - 1][2], bounds[k][2]],
+                    "seconds": lap, "junction_second": bounds[k][0]})
+    return out
+
+
+def overlaps_note(overlaps: list) -> str:
+    """Phrase du diagnostic pour ``uploaded_parts_overlaps`` (vide sans recouvrement mesuré)."""
+    notes = []
+    for o in overlaps or []:
+        lap = float(o["seconds"])
+        mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
+        a, b = o["parts"]
+        na, nb = (o.get("names") or ["", ""])[:2]
+        notes.append(f"le fichier {b}{f' ({nb})' if nb else ''} reprend environ {mins} avant la fin du fichier "
+                     f"{a}{f' ({na})' if na else ''} (même chrono du tableau lu aux deux bouts)")
+    if not notes:
+        return ""
+    return (" Fichiers vidéo qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : "
+            "un but revu n’est compté qu’une fois, mais les actions candidates de ce passage peuvent apparaître en double "
+            "(à vérifier) et les durées analysées le comptent deux fois.")

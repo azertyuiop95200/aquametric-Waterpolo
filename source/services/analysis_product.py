@@ -6,6 +6,7 @@ import csv
 import html
 import io
 import json
+import logging
 import re
 import zipfile
 from pathlib import Path
@@ -550,6 +551,27 @@ VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de l
 _SNAPSHOT_CACHE_KEY = "aquametric_snapshot_cache"
 
 
+def _note_uploaded_overlaps(match, snapshot) -> None:
+    """P2-1470 : fichiers vidéo importés ensemble qui se recouvrent (mesuré par le chrono du tableau) : dit au diagnostic."""
+    diag = snapshot.get("diagnostics")
+    if not isinstance(diag, dict) or match.video_source != "upload" or not match.video_path:
+        return
+    if snapshot["automatic"].get("stale_source"):
+        return
+    try:
+        from analysis_product_routes import UPLOAD_DIR
+        from services.analysis_diagnostics import overlaps_note, uploaded_parts_overlaps
+        from services.video_parts import read_manifest
+        parts = (read_manifest(Path(UPLOAD_DIR) / Path(match.video_path).name) or {}).get("parts") or []
+        overlaps = uploaded_parts_overlaps(snapshot["automatic"].get("observations") or [], parts)
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        logging.getLogger(__name__).exception("recouvrement des fichiers non mesuré (match %s)", match.id)
+        return
+    if overlaps:
+        diag["uploaded_overlaps"] = overlaps
+        diag["message"] = str(diag.get("message") or "") + overlaps_note(overlaps)
+
+
 def _drop_snapshot_cache(session, *_args):
     session.info.pop(_SNAPSHOT_CACHE_KEY, None)
 
@@ -649,6 +671,7 @@ def analysis_snapshot(db, match):
                                                    team_names=match_team_names(match),  # P2-577
                                                    period_s=_explicit_period_s(  # P2-1261 / P2-1262
                                                        db, match, snapshot["automatic"].get("observations")))
+    _note_uploaded_overlaps(match, snapshot)  # P2-1470
     from services.analysis_diagnostics import label_candidate_sides
     sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
     if sides and snapshot["automatic"].get("candidates"):
