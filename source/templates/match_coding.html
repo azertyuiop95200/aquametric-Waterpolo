@@ -246,10 +246,16 @@ v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':
  if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
  if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';
  if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
-function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
+// P2-1451 : changer d'équipe gardait le bonnet de l'autre équipe (but de A #7 puis tir de B sans bonnet choisi → « B #7 »,
+// joueuse qui n'a pas tiré) : le bonnet est vidé au changement d'équipe.
+function setTeam(t){if(t!==st.team)selectCap('');st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
-for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);
- document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'};$('#caps').appendChild(b)}
+// P2-1451 : toucher le bonnet déjà sélectionné le DÉSÉLECTIONNAIT (bascule) : 2 tirs de suite de #7, ou tir de la receveuse
+// sélectionnée après une passe (« #7 est sélectionnée »), puis toucher « 7 » → but enregistré SANS buteuse, en silence.
+// Un numéro touché est toujours sélectionné ; « sans n° » (bouton dédié) vide le bonnet.
+for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}selectCap(String(i))};$('#caps').appendChild(b)}
+{const b=document.createElement('button');b.textContent='sans n°';b.id='capNone';b.style.width='auto';b.style.padding='6px 8px';b.title='Action sans numéro de bonnet';
+ b.onclick=()=>{if(st.pendingPass){finishPass('');return}selectCap('')};$('#caps').appendChild(b)}
 // P2-1182 : « Prol. 1 / 2 » (périodes 5 / 6) comme le rapport ; la 2e prolongation n'était pas proposée.
 const perLab=p=>(+p>=5&&+p<9)?'Prol. '+(+p-4):String(p);
 const SIT={jeu_place:'Jeu placé',superiorite:'Supériorité 6c5',inferiorite:'Infériorité',contre_attaque:'Contre-attaque',penalty:'Penalty',centre:'Centre',coup_franc:'Coup franc +6 m',tirs_au_but:'Tirs au but (hors score)'};
@@ -278,14 +284,14 @@ P.onclick=e=>{const r=P.getBoundingClientRect(),sx=(e.clientX-r.left)*340/r.widt
 function msg(t){$('#msg').textContent=t}
 function selectCap(c){st.cap=c;document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'}
 // Passe : bonnet de la passeuse, bouton « Passe réussie », puis bonnet de la receveuse (qui devient la passeuse suivante).
-function finishPass(rec){const e=st.pendingPass;st.pendingPass=null;e.joueur2=rec;st.ev.push(e);render();save();selectCap(rec);msg('Passe #'+e.joueur+' → #'+rec+' ajoutée. #'+rec+' est sélectionnée.')}
+function finishPass(rec){const e=st.pendingPass;st.pendingPass=null;e.joueur2=rec;st.ev.push(e);render();save();selectCap(rec);msg(rec?'Passe #'+e.joueur+' → #'+rec+' ajoutée. #'+rec+' est sélectionnée.':'Passe de #'+e.joueur+' ajoutée (receveuse sans numéro).')}
 const CAP_REQUIRED=['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'];
 function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
  if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null)return;issue=r.trim()}
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
  if(CAP_REQUIRED.includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
  const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.');return}
- const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:isFinite(v.currentTime)&&v.currentTime?v.currentTime.toFixed(1):'',note:''};
+ const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:type==='temps_mort'?'':st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:isFinite(v.currentTime)&&v.currentTime?v.currentTime.toFixed(1):'',note:''};
  if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
  if(type==='tir'&&issue==='but'&&e.situation!=='penalty'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
