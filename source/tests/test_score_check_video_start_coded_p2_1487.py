@@ -54,3 +54,16 @@ def test_codage_different_au_debut_et_cas_sans_phrase():
     # aucun but codé avant, but codé à ± 2 s du moment, but sans chrono : None
     assert coded_score_at_video_start(_rows(FULL[7:]), START, 480) is None
     assert coded_score_at_video_start(_rows(FULL + ["3,5:01,A,4,tir,but"]), START, 480) is None
+
+
+def test_p2_1489_statut_partiel_aussi():
+    start = coded_score_at_video_start(_rows(FULL), START, 480)
+    last = {"left": 6, "right": 5, "second": 60.0}
+    check = score_check({"A": 6, "B": 6}, last, a_side="left", start_score={"left": 4, "right": 3, "second": 0.0},
+                        start_coded=start)
+    assert check["status"] == "partiel" and check["start_score_match"] is True
+    assert "l'écart porte sur les buts marqués pendant la vidéo" in check["message"]
+    # vidéo arrêtée avant la fin : phrase de fin de vidéo (P2-1484) seule
+    end = {"A": 5, "B": 5, "after": 2, "period": 4, "clock": 200.0, "second": 60.0}
+    late = score_check({"A": 6, "B": 6}, last, a_side="left", start_coded=start, end_score=end)
+    assert late["status"] == "partiel" and "start_score_match" not in late

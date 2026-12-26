@@ -7141,14 +7141,16 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     P2-1487 : ``start_coded`` (``coded_score_at_video_start``) = score codé au moment de la première lecture d'une vidéo
     commencée en cours de match, codage qui contient des buts d'avant la vidéo : un écart dit s'il porte sur les buts
     marqués pendant la vidéo (codage égal au tableau à ce moment) ou en partie sur ceux d'avant. Statut inchangé. Il
-    remplace alors la phrase P2-1486 (réservée au codage sans but avant la vidéo).
+    remplace alors la phrase P2-1486 (réservée au codage sans but avant la vidéo). P2-1489 : aussi pour un statut
+    « partiel » (tableau sous le codage) quand la vidéo n'est pas arrêtée avant la fin (sinon phrase P2-1484).
     P2-1484 : ``end_score`` (``coded_score_at_video_end``) = score codé au moment de la fin de la vidéo (vidéo arrêtée
     avant la fin du match, codage du match entier) : quand le dernier score relu est en dessous du score codé, la phrase
     dit si le codage donnait déjà ce score à ce moment (buts codés ensuite non filmés) ou un autre (à vérifier). Le statut
     reste « partiel » : le score final n'est pas vérifié par le tableau.
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
-    if check and check.get("status") == "ecart" and start_coded and source != "feuille":
+    if check and start_coded and source != "feuille" and (
+            check.get("status") == "ecart" or (check.get("status") == "partiel" and not end_score)):  # P2-1489 : partiel
         note = _video_start_coded_note(start_coded, a_side)
         if note:
             check = dict(check, message=f"{check['message']} {note[0]}", start_score_match=note[1])
