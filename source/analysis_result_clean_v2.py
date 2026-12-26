@@ -182,10 +182,29 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
             rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
             summary["coherence"] = list(summary.get("coherence") or []) + coded_goal_team_mismatch(rows, readings, a_side, names)
         summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
+        _place_untimed_on_board(summary, snapshot)  # P2-1482
         parts = _timeline_parts(db, match)
         if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé
-            summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s"), parts)} for e in summary["timeline"]]
+            summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s") if e.get("video_s") is not None
+                                                                   else (e.get("board_s") or {}).get("second"), parts)}
+                                   for e in summary["timeline"]]
     return summary
+
+
+def _place_untimed_on_board(summary: dict, snapshot: dict | None) -> None:
+    """P2-1482 : événements codés de la page résultat sans instant vidéo (capture d'un lien, fichier de stats sans
+    video_s) : ``board_s`` = {second, low, high}, premier instant où le tableau lu affiche leur période et leur chrono
+    (même règle que la chronologie unifiée, P2-1479) ; lien « ≈ » à vérifier, rien n'est écrit dans le codage. Jamais
+    d'après une analyse d'une ancienne vidéo."""
+    board = _board_readings_for_coded((snapshot or {}).get("automatic") or {})
+    if not board or not summary.get("timeline"):
+        return
+    from services.unified_timeline import _board_placed
+    for e in summary["timeline"]:
+        if e.get("video_s") is None and e.get("situation") != "tirs_au_but":
+            placed = _board_placed(e, board)
+            if placed:
+                e["board_s"] = placed
 
 
 def _last_import_rejected(match, coding) -> dict | None:
