@@ -304,9 +304,12 @@ def score_flow_html(S):
         if cut and cut.get('tableau'):  # P2-1509 : but lu au tableau (filmé), absent du codage à ce moment
             from analytics.scoreboard_clock import _fr as _sc_fr
             b = cut['tableau']
-            bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : but lu au tableau ({b['avant'][0]}–{b['avant'][1]} → "
+            who = f" de {E(n[b['equipe']])}" if b.get('equipe') in n else ''
+            how = ("codé pour l'autre équipe (ou absent du codage)" if b.get('autre_equipe')
+                   else "absent du codage à ce moment")
+            bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : but{who} lu au tableau ({b['avant'][0]}–{b['avant'][1]} → "
                           f"{b['apres'][0]}–{b['apres'][1]}, entre {_sc_fr(round(b['debut_s'], 1))} s et {_sc_fr(round(b['fin_s'], 1))} s "
-                          "de vidéo) absent du codage à ce moment, score codé faux ensuite")
+                          f"de vidéo) {how}, score codé faux ensuite")
         elif cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
             bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
@@ -345,7 +348,9 @@ def score_flow_html(S):
                      f"{E(n['B'])} {_mmss(dr['B'])}")
     lm = d.get('derniere_minute')
     if lm is None and d.get('fin_filmee') is None and (d.get('coupure_non_filmee') or {}).get('tableau'):
-        parts.append("buts dans la dernière minute d'une période non mesurés (but lu au tableau absent du codage)")
+        other = d['coupure_non_filmee']['tableau'].get('autre_equipe')
+        parts.append("buts dans la dernière minute d'une période non mesurés (but lu au tableau "
+                     + ("codé pour l'autre équipe)" if other else "absent du codage)"))
     elif lm is None and d.get('fin_filmee') is None and (d.get('coupure_non_filmee') or d.get('trous_non_filmes')):
         parts.append("buts dans la dernière minute d'une période non mesurés (but marqué pendant un morceau non filmé)")
     if lm is None and d.get('fin_filmee') is not None:
@@ -537,8 +542,9 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
     if after:
         if cut.get('tableau'):
             b = cut['tableau']
-            why = (f"but {b['avant'][0]}–{b['avant'][1]} → {b['apres'][0]}–{b['apres'][1]} lu au tableau, absent du "
-                   "codage")
+            who = f" de {E(S['noms'][b['equipe']])}" if b.get('equipe') in S['noms'] else ''
+            why = (f"but{who} {b['avant'][0]}–{b['avant'][1]} → {b['apres'][0]}–{b['apres'][1]} lu au tableau, "
+                   + ("codé pour l'autre équipe" if b.get('autre_equipe') else "absent du codage"))
         else:
             why = (f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
                    f"({_gap_span(cut)}) et absent{'s' if cut['buts'] > 1 else ''} du codage")

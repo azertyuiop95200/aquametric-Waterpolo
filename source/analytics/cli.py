@@ -139,7 +139,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     if (meta or {}).get('observations_tableau') and S.get('deroule_score'):
         # P2-1509 : but lu au tableau, filmé, absent du codage : score codé faux ensuite (déroulé mesuré jusque-là)
         from analytics.scoreboard_clock import board_goal_cut
-        board_cut = board_goal_cut(rows, meta['observations_tableau'], period_s or ev.PERIOD_S, overtime_s)
+        board_cut = board_goal_cut(rows, meta['observations_tableau'], period_s or ev.PERIOD_S, overtime_s,
+                                   a_side=meta.get('cote_equipe_a'))  # P2-1512 : côté du bandeau prouvé : par équipe
         if board_cut:
             holes = sorted(holes + [board_cut], key=lambda g: g['debut'])
     if (end is not None or begin is not None or holes) and S.get('deroule_score'):

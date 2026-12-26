@@ -922,7 +922,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
                                          "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
                                          "lectures_tableau": _goal_list_readings(db, match),  # P2-1480
-                                         "observations_tableau": _score_observations(db, match)},  # P2-1509
+                                         "observations_tableau": _score_observations(db, match),  # P2-1509
+                                         "cote_equipe_a": _coded_a_side(db, match, (a, b))},  # P2-1512
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))
     from tracking_routes import linked_tactics
@@ -1034,6 +1035,18 @@ def _score_observations(db: Session, match: Match) -> list:
         return _scoreboard_readings(db, match)
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return []
+
+
+def _coded_a_side(db: Session, match: Match, names: tuple[str, str]) -> str | None:
+    """P2-1512 : côté du bandeau (« left » / « right ») de l'équipe A du codage, prouvé par les noms lus sur le bandeau
+    (``coded_team_side``, comme P2-1387) ; None sinon (jamais deviné, jamais bloquant)."""
+    try:
+        from services import analysis_product
+        from services.analysis_diagnostics import coded_team_side
+        ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        return coded_team_side({"A": names[0], "B": names[1]}, ocr)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _video_diag(db: Session, match: Match, key: str) -> dict | None:

@@ -341,14 +341,19 @@ def board_goals_without_coded_goal(events, observations, placed_goals=False):
     return out
 
 
-def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_goals=True):
+def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_goals=True, a_side=None):
     """P2-1509 : premier but lu au tableau (S → S + 1, ``_board_goal_changes``) qui MANQUE au codage à ce moment : aucun
     but codé à moins de 20 s de la fenêtre ET, depuis le premier but lu dans la partie couverte par le codage, moins de
     buts codés (instant vidéo, ou chrono situé au tableau lu, P2-1506) que de buts lus. Le score codé est alors faux à
     partir de là : le déroulé du score (temps en tête, disette, dernière minute) n'est mesuré que jusqu'à la dernière
     lecture avant ce but (comme un but non filmé absent du codage, P2-1474). Un but codé au mauvais chrono (même nombre
     de buts) n'est pas une coupure (le message P2-1386 reste). Renvoie un morceau au format ``filmed_gaps`` (temps
-    écoulés, ``tableau`` : fenêtre vidéo et scores) ou None (rien de sûr : lectures sans chrono, changement de période…)."""
+    écoulés, ``tableau`` : fenêtre vidéo et scores) ou None (rien de sûr : lectures sans chrono, changement de période…).
+
+    P2-1512 : avec le côté du bandeau de l'équipe A PROUVÉ par les noms lus (``a_side``, ``coded_team_side``), le compte
+    se fait par équipe : un but de Lille lu au tableau, codé pour Granville (même total), est aussi une coupure
+    (``tableau['equipe']`` : équipe du but lu ; ``tableau['autre_equipe']`` : un but de l'autre équipe est codé à ce
+    moment)."""
     from analytics import events as ev
     readings = _score_readings(observations)
     coded, cache = [], {}
@@ -357,20 +362,28 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
             continue
         video, placed = _event_instant(e, observations, cache)
         if video is not None and (placed_goals or not placed):
-            coded.append((video, e.get('type') == 'tir' and e.get('issue') == 'but'))
+            coded.append((video, e.get('type') == 'tir' and e.get('issue') == 'but', e.get('equipe')))
     if not readings or not coded:
         return None
-    first, last = min(v for v, _g in coded), max(v for v, _g in coded)
-    goals = sorted(v for v, g in coded if g)
+    first, last = min(c[0] for c in coded), max(c[0] for c in coded)
+    sided = a_side in ('left', 'right')
+    goals = sorted(v for v, g, _t in coded if g)
+    team_goals = {T: sorted(v for v, g, t in coded if g and t == T) for T in 'AB'}
     changes = [ch for ch in _board_goal_changes(readings)
                if first - GOAL_MARGIN_S <= ch[0] and ch[1] <= last + GOAL_MARGIN_S]
     if not changes:
         return None
     origin = changes[0][0] - GOAL_MARGIN_S
+    seen = {'A': 0, 'B': 0}
     for n, (start, end, before, after) in enumerate(changes, 1):
-        if any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S for g in goals):
+        team = None
+        if sided:
+            team = 'A' if (after[0] > before[0]) == (a_side == 'left') else 'B'
+            seen[team] += 1
+        pool = team_goals[team] if team else goals
+        if any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S for g in pool):
             continue
-        if sum(1 for g in goals if origin <= g <= end + GOAL_MARGIN_S) >= n:
+        if sum(1 for g in pool if origin <= g <= end + GOAL_MARGIN_S) >= (seen[team] if team else n):
             continue  # autant de buts codés que de buts lus : but codé ailleurs (chrono à vérifier), pas une coupure
         clocks = cache.get('readings')
         if clocks is None:
@@ -382,7 +395,9 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
         t0 = ev.elapsed(p0, c0, period_s or ev.PERIOD_S, overtime_s)
         t1 = max(ev.elapsed(p1, c1, period_s or ev.PERIOD_S, overtime_s), t0 + 0.5)
         return {'debut': t0, 'fin': t1, 'buts': 1, 'periode': p0, 'chrono_avant': c0, 'chrono_apres': c1,
-                'tableau': {'debut_s': start, 'fin_s': end, 'avant': list(before), 'apres': list(after)}}
+                'tableau': {'debut_s': start, 'fin_s': end, 'avant': list(before), 'apres': list(after), 'equipe': team,
+                            'autre_equipe': bool(team) and any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S
+                                                               for g in team_goals['B' if team == 'A' else 'A'])}}
     return None
 
 

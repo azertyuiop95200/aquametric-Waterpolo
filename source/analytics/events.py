@@ -1321,7 +1321,9 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
             if not start < u['debut'] < u['fin'] <= end:
                 continue
             coded = sum(1 for g in timeline if u['debut'] < g['t'] < u['fin'])
-            if coded >= int(u.get('buts') or 0):
+            # P2-1509 / P2-1512 : coupure décidée au tableau (but filmé absent du codage, ou codé pour l'autre équipe) :
+            # jamais un « trou » (un but de l'AUTRE équipe codé dans la fenêtre ne la comble pas)
+            if coded >= int(u.get('buts') or 0) and not u.get('tableau'):
                 holes.append(dict(u, codes=coded))
             else:
                 cut = dict(u, codes=coded)  # P2-1474 : but non filmé et non codé : score codé faux à partir d'ici
