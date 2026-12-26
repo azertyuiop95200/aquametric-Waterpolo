@@ -48,3 +48,26 @@ def test_sans_instant_video_ou_sans_score_de_depart_inchange():
     plain = score_check({"A": 6, "B": 4}, OCR, reading_coded={"A": 5, "B": 4, "after": 1, "second": 1197.0})
     assert plain["status"] == "partiel"
     assert rc["after"] == 1
+
+
+START_CODED = {"A": 4, "B": 3, "period": 3, "clock": 300, "second": 0.0, "left": 4, "right": 3}
+
+
+def test_p2_1492_codage_du_match_entier_but_en_trop_avant_la_derniere_lecture():
+    """Vidéo commencée en cours de match, codage du match entier (buts d'avant la vidéo codés) : le score codé à la
+    dernière lecture se compare au tableau (avant : « partiel », la lecture arrêtée tôt semblait l'expliquer)."""
+    rc = {"A": 7, "B": 5, "after": 0, "second": 1197.0}
+    check = score_check({"A": 7, "B": 5}, {"left": 6, "right": 5, "second": 1197}, a_side="left", start_score=START,
+                        start_coded=START_CODED, reading_coded=rc)
+    assert check["status"] == "ecart"
+    assert "le codage donnait déjà 7–5 à ce moment" in check["message"]
+    assert "le codage donnait 4–3, comme le tableau" in check["message"]
+
+
+def test_p2_1492_codage_du_match_entier_but_apres_la_derniere_lecture():
+    rc = {"A": 6, "B": 5, "after": 1, "second": 1197.0}
+    check = score_check({"A": 7, "B": 5}, {"left": 6, "right": 5, "second": 1197}, a_side="left", start_score=START,
+                        start_coded=START_CODED, reading_coded=rc)
+    assert check["status"] == "partiel"
+    assert check["reading_coded_match"] is True
+    assert "le but codé après ce moment n'est pas relu au tableau" in check["message"]

@@ -7155,15 +7155,22 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     P2-1491 : même contrôle pour une vidéo commencée en cours de match (``start_score``, codage des seuls moments filmés) :
     buts codés avant la dernière lecture égaux aux buts VUS (dernier score relu − score de départ) et buts codés après →
     statut « partiel » au lieu d'un écart « des buts manquent » ; sinon phrase précisant le codage à ce moment.
+    P2-1492 : contrôle P2-1490 aussi pour une vidéo commencée en cours de match quand le codage contient les buts d'avant
+    la vidéo (``start_coded``, codage du match entier) : le score codé à la dernière lecture se compare au tableau.
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
+    if (check and check.get("status") == "partiel" and reading_coded and not end_score and (not start_score or start_coded)
+            and not shootout and source != "feuille"):
+        # P2-1492 : vidéo commencée en cours de match mais codage du match entier (``start_coded``) : le score codé à la
+        # dernière lecture se compare directement au tableau (la phrase P2-1487 / P2-1489 est ajoutée ensuite).
+        check = _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side)
     seen_reading = None
     if (check and check.get("status") == "ecart" and start_score and reading_coded and not end_score and not start_coded
             and not shootout and source != "feuille"):
         seen_reading = _seen_until_reading(check, coded_score, ocr_score, start_score, reading_coded, a_side)
     if seen_reading:
         check = seen_reading
-    elif check and start_coded and source != "feuille" and (
+    elif check and start_coded and source != "feuille" and not check.get("reading_coded_match") and (
             check.get("status") == "ecart" or (check.get("status") == "partiel" and not end_score)):  # P2-1489 : partiel
         note = _video_start_coded_note(start_coded, a_side)
         if note:
@@ -7181,9 +7188,6 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         note = _video_end_note(end_score, ocr_score, a_side)
         if note:
             check = dict(check, message=f"{check['message']} {note[0]}", end_score_match=note[1])
-    if (check and check.get("status") == "partiel" and reading_coded and not end_score and not start_score
-            and not shootout and source != "feuille"):
-        check = _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side)
     if check and check.get("status") == "partiel" and later_uncertain:
         note = _uncertain_match_note(coded_score, later_uncertain, a_side, source)
         if note:
