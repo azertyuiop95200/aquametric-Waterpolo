@@ -13,6 +13,7 @@ a{color:var(--acc)} /* P2-630 : lien lisible en thème sombre */
 @media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--s);border:1px solid var(--g);border-radius:10px;padding:12px}
 video{width:100%;background:#000;border-radius:8px;max-height:58vh}
+.stale{outline:2px solid #f2a600;background:#fff4d6}
 h1{font-size:17px;margin:0 0 8px}h2{font-size:14px;margin:10px 0 6px;color:var(--t2)}
 button,select,input{font:inherit;padding:6px 9px;border:1px solid var(--g);border-radius:6px;background:var(--s);color:var(--t)}
 button{cursor:pointer}button:hover{border-color:var(--acc)}button.on{outline:2px solid var(--acc);font-weight:600}
@@ -247,10 +248,23 @@ $('#per').addEventListener('change',()=>{const was=runT;if(runT)stopClock();cons
  const len=p===9?NaN:Math.round(60*parseFloat(p>=5&&$('#otLen').value?$('#otLen').value:$('#perLen').value));
  if(parse($('#clock').value)===0&&len>0){$('#clock').value=fmt(len);msg((was?'Période changée : chrono arrêté, ':'Période '+perLab(p)+' : ')+'« Restant » remis à '+fmt(len)+' (durée réglée).');return}
  if(was)msg('Période changée : chrono arrêté.')});
+// P2-1459 : tableau plus lu à l'instant vidéo (trou de lectures > 8 s : ralenti, plan sans incrustation, début d'un
+// fichier) : période et chrono de la DERNIÈRE lecture restaient affichés en silence et une action codée là les prenait
+// (chrono figé, période précédente). Ils restent affichés (rien n'est deviné) mais sont signalés « figés » tant que
+// l'utilisateur ne les a pas retapés, et l'action codée avec eux est signalée.
+let boardFill=null;
+function staleBoard(){if(!boardFill||!isFinite(v.currentTime))return null;
+ if($('#per').value!==boardFill.per||$('#clock').value!==boardFill.clock){boardFill=null;return null}
+ return (Math.abs(v.currentTime-boardFill.t)>1||!boardAt(v.currentTime))?boardFill:null}
+function markStale(){const f=staleBoard();$('#clock').classList.toggle('stale',!!f);$('#per').classList.toggle('stale',!!f);
+ if(!f&&$('#syncinfo').textContent.startsWith('⚠ pas de lecture du tableau'))$('#syncinfo').textContent='période et chrono saisis à la main';
+ if(f)$('#syncinfo').textContent='⚠ pas de lecture du tableau à cet instant : période '+perLab(f.per)+' et chrono '+f.clock+' affichés sont ceux de la dernière lecture ('+fmt(f.t)+' de vidéo), pas de cet instant — saisir le chrono ou « Synchroniser »';return f}
+$('#clock').addEventListener('input',()=>markStale());$('#per').addEventListener('change',()=>markStale());
 v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':focus')||$('#per').value==='9')?null:boardAt(v.currentTime);
- if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
+ if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));boardFill={t:v.currentTime,per:$('#per').value,clock:$('#clock').value};markStale();$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
  if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';
- if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
+ if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video));boardFill=null}
+ markStale()};
 // P2-1451 : changer d'équipe gardait le bonnet de l'autre équipe (but de A #7 puis tir de B sans bonnet choisi → « B #7 »,
 // joueuse qui n'a pas tiré) : le bonnet est vidé au changement d'équipe.
 function setTeam(t){if(st.pendingPass)msg(flushPass().trim());if(t!==st.team)selectCap('');st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
@@ -306,8 +320,9 @@ function add(k){const flushed=flushPass();let[type,issue]=k.split(':');issue=iss
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
  // P2-1245 : sans instant vidéo, le même chrono que l'action précédente (même période) est presque toujours un chrono non avancé.
  const pv=st.ev[st.ev.length-1],same=!so&&!e.video_s&&!runT&&pv&&!pv.video_s&&+pv.periode===e.periode&&pv.chrono===e.chrono;
+ const frozen=so?null:staleBoard();
  st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();
- msg('Ajouté : '+type+' '+issue+flushed+(same?' — ⚠ même chrono que l\'action précédente ('+perLab(e.periode)+' '+e.chrono+') : sans vidéo, saisir le chrono restant dans « Restant » ou lancer « ▶ Chrono » (corriger l\'instant en cliquant le chrono dans le journal).':''))}
+ msg('Ajouté : '+type+' '+issue+flushed+(same?' — ⚠ même chrono que l\'action précédente ('+perLab(e.periode)+' '+e.chrono+') : sans vidéo, saisir le chrono restant dans « Restant » ou lancer « ▶ Chrono » (corriger l\'instant en cliquant le chrono dans le journal).':'')+(frozen?' — ⚠ tableau non lu à cet instant : période '+perLab(frozen.per)+' et chrono '+frozen.clock+' repris de la dernière lecture ('+fmt(frozen.t)+' de vidéo, '+(Math.abs(v.currentTime-frozen.t)<1?'moins de 1 s':Math.round(Math.abs(v.currentTime-frozen.t))+' s')+(v.currentTime<frozen.t?' plus loin':' plus tôt')+') : à corriger en cliquant le chrono dans le journal.':''))}
 // P2-251 : journal en français (codes internes gardés dans les données et l'export CSV) ; nom importé à côté du bonnet.
 const TYPE_FR={tir:'Tir',possession:'Possession',passe:'Passe',duel:'Duel',relance:'Relance gardienne',faute:'Faute ordinaire',exclusion:'Exclusion (fautive)',penalty_concede:'Penalty concédé',perte:'Perte de balle',interception:'Interception',contre:'Contre (défense)',sprint:'Sprint gagné',temps_mort:'Temps mort',entree:'Entrée',sortie:'Sortie'};
 const ISSUE_FR={but:'but',arret:'arrêt',hors_cadre:'hors cadre',contre:'contré',poteau:'poteau',tir_rate:'tir sans but',perte:'perte',exclusion_obtenue:'exclusion obtenue',penalty_obtenu:'penalty obtenu',fin_30s:'temps écoulé',fin_periode:'fin de période',reussie:'réussie',ratee:'ratée',gagne:'gagné',perdu:'perdu'};
