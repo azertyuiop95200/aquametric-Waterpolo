@@ -538,3 +538,11 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 2 fichiers ajoutés (6 tests) ; aucun test existant modifié. Ciblés : 202 tests (score_check, chronologie unifiée, scoreboard_clock) verts. CI GitHub `agent/p2-1478` (2 commits) VERTE avant poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Pistes : « Liste des buts » de la page Statistiques sans lien vidéo pour un but codé sans `video_s` (même placement que P2-1479, à afficher « ≈ … à vérifier ») ; sonde Chromium de deux fichiers vidéo qui se recouvrent.
+
+### 2026-12-26 ~13:40–14:25 UTC (passage 554)
+- Audit : CI de main en cours sur cf50327 au départ (verte ensuite). Passage 553 terminé ; aucun item EN COURS ; P2-1480 marqué et poussé avant le code (P2-1481 / P2-1482 enchaînés sur la même branche). Environnement : pip OK (Python 3.13), 2 processeurs.
+- Items : **P2-1480** [x] (liste des buts, page Statistiques), **P2-1481** [x] (exclusions / penalties concédés et actions annotées), **P2-1482** [x] (chronologie codée, page résultat) : ligne codée sans instant vidéo liée « ≈ ▶ » à l'instant situé d'après le tableau lu (même règle que P2-1479), fenêtre écrite, à vérifier.
+- Tests : 3 fichiers ajoutés (7 tests) ; aucun test existant modifié. Ciblés : 804 tests (page Statistiques) + 578 (page résultat / report.html) verts. CI GitHub `agent/p2-1480` VERTE sur les 3 commits avant poussée sur main.
+- Piège noté : `match_stats_routes._board_readings` existe déjà (P2-1466) — une 2e définition du même nom la masquait (corrigé avant poussée).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sondes encore à faire : sonde Chromium de deux fichiers vidéo qui se recouvrent ; `_board_readings` (dater les lignes importées) n'écarte pas une analyse `stale_source` (à vérifier : `workflow_active` couvre-t-il tous les cas ?).
