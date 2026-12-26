@@ -235,13 +235,18 @@ function stopClock(){if(runT){clearInterval(runT);runT=null}const b=$('#clockRun
 function tickClock(){const now=Date.now(),d=Math.floor((now-runLast)/1000);if(d<1)return;runLast+=d*1000;
  if(!v.paused||$('#clock').matches(':focus'))return;
  const c=parse($('#clock').value);if(!isFinite(c)){stopClock();msg('Chrono arrêté : « Restant » illisible (format m:ss).');return}
- const n=Math.max(0,c-d);$('#clock').value=fmt(n);if(n<=0){stopClock();msg('Chrono à 0:00 : fin de la période '+perLab(+$('#per').value)+'. Choisir la période suivante et remettre le chrono avant de relancer.')}}
+ const n=Math.max(0,c-d);$('#clock').value=fmt(n);if(n<=0){stopClock();msg('Chrono à 0:00 : fin de la période '+perLab(+$('#per').value)+'. Choisir la période suivante (« Restant » repart de la durée réglée) avant de relancer.')}}
 $('#clockRun').onclick=()=>{if(runT){stopClock();msg('Chrono arrêté à '+$('#clock').value+'.');return}
  if(+$('#per').value===9){msg('Tirs au but : pas de chrono.');return}
  if(!v.paused){msg('Vidéo en lecture : le chrono suit la vidéo (lecture du tableau ou synchronisation). Mettre la vidéo en pause pour le chrono en direct.');return}
  const c=parse($('#clock').value);if(!isFinite(c)||c<=0){msg('Saisir d\'abord le chrono restant (m:ss) dans « Restant ».');return}
  runLast=Date.now();runT=setInterval(tickClock,200);const b=$('#clockRun');b.textContent='⏸ Arrêter';b.setAttribute('aria-pressed','true');msg('Chrono en marche : l\'arrêter à chaque coup de sifflet, le relancer à la reprise.')};
-$('#per').addEventListener('change',()=>{if(runT){stopClock();msg('Période changée : chrono arrêté.')}});
+// P3-1456 : sans vidéo, période suivante choisie avec « Restant » à 0:00 (fin de la période précédente) : les actions
+// étaient codées à « 0:00 » tant que le chrono n'était pas retapé. Il repart de la durée réglée (prolongation : sa durée).
+$('#per').addEventListener('change',()=>{const was=runT;if(runT)stopClock();const p=+$('#per').value;
+ const len=p===9?NaN:Math.round(60*parseFloat(p>=5&&$('#otLen').value?$('#otLen').value:$('#perLen').value));
+ if(parse($('#clock').value)===0&&len>0){$('#clock').value=fmt(len);msg((was?'Période changée : chrono arrêté, ':'Période '+perLab(p)+' : ')+'« Restant » remis à '+fmt(len)+' (durée réglée).');return}
+ if(was)msg('Période changée : chrono arrêté.')});
 v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':focus')||$('#per').value==='9')?null:boardAt(v.currentTime);
  if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
  if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';

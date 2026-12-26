@@ -106,3 +106,16 @@ def test_passe_en_attente_enregistree_sans_receveuse_avant_l_action_suivante_p2_
         ["3:00", "A", "2", "tir", "arret", ""],
     ], events
     assert "passe de #4 enregistrée sans receveuse" in msgs[1], msgs
+
+
+def test_periode_suivante_chrono_a_zero_remis_a_la_duree_reglee_p3_1456():
+    """P3-1456 : sans vidéo, période suivante choisie avec « Restant » à 0:00 : les actions étaient codées à « 0:00 »
+    tant que le chrono n'était pas retapé. Il repart de la durée réglée (prolongation : la sienne) ; un chrono entamé
+    (correction de période) n'est pas touché."""
+    def steps(page, cap, ev):
+        page.fill("#clock", "0:00"); page.select_option("#per", "2"); cap(5); ev("Tir : but")
+        page.select_option("#perLen", "7"); page.fill("#clock", "0:00"); page.select_option("#per", "3"); ev("Tir : arrêt")
+        page.select_option("#otLen", "3"); page.fill("#clock", "0:00"); page.select_option("#per", "5"); ev("Tir : poteau")
+        page.fill("#clock", "2:10"); page.select_option("#per", "6"); ev("Tir : hors cadre")
+    events, msgs = _coded_events(steps)
+    assert [e[0] for e in events] == ["8:00", "7:00", "3:00", "2:10"], events
