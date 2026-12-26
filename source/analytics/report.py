@@ -910,6 +910,7 @@ def insights(S, spatial=None):
     ax = S.get('apres_exclusion') or {}
     parts = [f"{E(S['noms'][T])} {r['suivies_but']}/{r['exclusions']}"
              + (f" (dont {r['fenetre_incomplete']} en fin de période, fenêtre incomplète)" if r.get('fenetre_incomplete') else '')
+             + (f" (dont {r['fenetre_fin_video']} en fin de vidéo, suite non filmée)" if r.get('fenetre_fin_video') else '')
              for T, r in ax.items() if r['exclusions']]
     if parts and (S.get('types_codes') is None or 'tir' in S['types_codes']) and not S.get('equipes_non_codees'):  # P1-244 : buts inconnus sans tir codé
         out.append(f"Exclusions adverses suivies d'un but dans les {exclusion_s(S)} s (hors penalty) : " + ' · '.join(parts) + '.')
@@ -949,6 +950,13 @@ def insights(S, spatial=None):
         lab = ', '.join(period_label(p) for p in tail)
         out.append(f"{'Périodes' if len(tail) > 1 else 'Période'} {lab} sans aucune action codée : meilleure période et "
                    f"régularité ci-dessus ne comparent que les périodes codées (score de {'ces périodes' if len(tail) > 1 else 'cette période'} inconnu).")
+    # P2-1500 : vidéo arrêtée (commencée) en cours de période, bornant le codage (P2-1468 / P2-1469) : cette période n'est
+    # codée qu'en partie — « meilleure période » / « marque autant dans chaque période » la comparent à des périodes entières.
+    cut = [f"{period_label(v['period'])} codée seulement {w} {_mmss(v['clock'])} ({why})"
+           for v, w, why in ((S.get('debut_video'), 'à partir de', 'début de période non filmé'),
+                             (S.get('fin_video'), "jusqu'à", 'vidéo arrêtée, suite non filmée')) if v]
+    if cut and len(out) > n_before:
+        out.append(' ; '.join(cut) + " : meilleure période et régularité ci-dessus comparent une période incomplète à des périodes entières.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
