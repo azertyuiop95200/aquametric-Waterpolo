@@ -49,23 +49,46 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None):
     """P2-1474 : morceaux absents de la vidéo À L'INTÉRIEUR d'une période codée (``unfilmed_gaps`` du diagnostic, sans
     ``kind``) pendant lesquels le score lu au tableau a changé → ``{'debut', 'fin', 'buts', 'periode', 'chrono_avant',
     'chrono_apres'}`` en temps écoulé. Un morceau sans changement de score, d'une période non codée ou sans scores lus :
-    ignoré (rien à borner)."""
+    ignoré (rien à borner).
+
+    P2-1475 : aussi les morceaux à la JONCTION de deux périodes (``period_end`` : fin de Qp non filmée, ``period_start`` :
+    début de Qp+1 non filmé, ``period_junction`` : les deux, P2-1260 / P2-1261) : de ``chrono_avant`` en Qp (ou du début
+    de Qp+1) jusqu'à la fin de Qp (ou ``chrono_apres`` en Qp+1). ``periode_apres`` : période où le morceau finit ;
+    ``chrono_avant`` / ``chrono_apres`` None = bord de période (fin de Qp / début de Qp+1)."""
     out = []
     periods = {e['periode'] for e in rows or []}
     for g in trous or []:
         try:
-            if g.get('kind'):
-                continue
+            kind = g.get('kind')
             period = int(g['period'])
             before, after = [int(x) for x in g['score_before']], [int(x) for x in g['score_after']]
-            cb, ca = float(g['clock_before']), float(g['clock_after'])
+            if kind in (None, ''):
+                cb, ca, p_end = float(g['clock_before']), float(g['clock_after']), period
+                if ca >= cb:
+                    continue
+            elif kind in ('period_end', 'period_start', 'period_junction'):
+                p_end = period + 1
+                cb = float(g['clock_before']) if kind != 'period_start' else None
+                ca = float(g['clock_after']) if kind != 'period_end' else None
+            else:
+                continue
         except (TypeError, ValueError, KeyError, AttributeError):
             continue
         goals = sum(after) - sum(before)
-        if period not in periods or goals <= 0 or min(a - b for a, b in zip(after, before)) < 0 or ca >= cb:
+        if goals <= 0 or min(a - b for a, b in zip(after, before)) < 0:
             continue
-        out.append({'debut': ev.elapsed(period, cb, period_s, overtime_s), 'fin': ev.elapsed(period, ca, period_s, overtime_s),
-                    'buts': goals, 'periode': period, 'chrono_avant': cb, 'chrono_apres': ca})
+        if not ({period, p_end} & periods) or (kind == 'period_end' and period not in periods) or (
+                kind == 'period_start' and p_end not in periods):
+            continue
+        start = ev.elapsed(period, cb, period_s, overtime_s) if cb is not None else ev.elapsed(p_end, ev.period_length(
+            p_end, period_s, overtime_s), period_s, overtime_s)
+        stop = ev.elapsed(p_end, ca, period_s, overtime_s) if ca is not None else ev.elapsed(period, 0, period_s, overtime_s)
+        if stop <= start:
+            continue
+        gap = {'debut': start, 'fin': stop, 'buts': goals, 'periode': period, 'chrono_avant': cb, 'chrono_apres': ca}
+        if p_end != period:
+            gap['periode_apres'] = p_end
+        out.append(gap)
     return out
 
 

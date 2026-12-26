@@ -936,10 +936,17 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
         if missing <= UNFILMED_GAP_TOLERANCE_S:
             continue
         kind = "period_junction" if end_ok and start_ok else ("period_end" if end_ok else "period_start")
-        gaps.append({"kind": kind, "period": p, "clock_before": pc if end_ok else None,
-                     "clock_after": rc if start_ok else None, "period_length_s": length if start_ok else None,
-                     "video_elapsed_s": round(elapsed, 2), "missing_play_s": round(missing, 1),
-                     "second_before": float(prev.get("second", 0) or 0), "second_after": float(row.get("second", 0) or 0)})
+        gap = {"kind": kind, "period": p, "clock_before": pc if end_ok else None,
+               "clock_after": rc if start_ok else None, "period_length_s": length if start_ok else None,
+               "video_elapsed_s": round(elapsed, 2), "missing_play_s": round(missing, 1),
+               "second_before": float(prev.get("second", 0) or 0), "second_after": float(row.get("second", 0) or 0)}
+        # P2-1475 : score retenu juste avant / juste après (but marqué pendant la fin / le début de période non filmé ?)
+        for key, src in (("score_before", prev), ("score_after", row)):
+            try:
+                gap[key] = [int(src["home_score"]), int(src["away_score"])]
+            except (KeyError, TypeError, ValueError):
+                pass
+        gaps.append(gap)
     return gaps
 
 

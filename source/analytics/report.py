@@ -269,6 +269,22 @@ def _mmss(sec):
     return f'{sec // 60}:{sec % 60:02d}'
 
 
+def _gap_from(g):
+    """Début d'un morceau non filmé (P2-1474 / P2-1475) : « P2 5:00 » ou, au bord d'une période, « début de P3 »."""
+    if g.get('chrono_avant') is None:
+        return f"début de {period_label(g.get('periode_apres') or g['periode'] + 1)}"
+    return f"{period_label(g['periode'])} {_mmss(g['chrono_avant'])}"
+
+
+def _gap_span(g):
+    """Morceau non filmé : « P2 5:00 → 3:20 », « P1 3:00 → fin de P1 », « début de P2 → P2 6:30 », « P1 3:00 → P2 6:30 »."""
+    p, q = g['periode'], g.get('periode_apres') or g['periode']
+    if p == q:
+        return f"{period_label(p)} {_mmss(g['chrono_avant'])} → {_mmss(g['chrono_apres'])}"
+    end = f"fin de {period_label(p)}" if g.get('chrono_apres') is None else f"{period_label(q)} {_mmss(g['chrono_apres'])}"
+    return f"{_gap_from(g)} → {end}"
+
+
 def score_flow_html(S):
     """Déroulé du score (P2-33) : en tête, égalisations, plus grand écart, temps passé en tête (buts codés)."""
     d = S.get('deroule_score')
@@ -286,15 +302,14 @@ def score_flow_html(S):
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
         cut = d.get('coupure_non_filmee')
         if cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
-            bounds.append(f"mesuré jusqu'à {period_label(cut['periode'])} {_mmss(cut['chrono_avant'])} : "
+            bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
-                          f"({period_label(cut['periode'])} {_mmss(cut['chrono_avant'])} → {_mmss(cut['chrono_apres'])}) "
+                          f"({_gap_span(cut)}) "
                           f"et absent{'s' if cut['buts'] > 1 else ''} du codage, score codé faux ensuite")
         holes = d.get('trous_non_filmes') or []
         if holes:  # P2-1474 : but codé pendant un morceau non filmé : instant exact non vu, équipe en tête inconnue
             bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} non filmées où le score a changé ("
-                          + ', '.join(f"{period_label(h['periode'])} {_mmss(h['chrono_avant'])} → {_mmss(h['chrono_apres'])}"
-                                      for h in holes) + ")")
+                          + ', '.join(_gap_span(h) for h in holes) + ")")
         scope = (f"sur {_mmss(t['total'])} de jeu filmé : {', '.join(bounds)}" if bounds
                  else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
