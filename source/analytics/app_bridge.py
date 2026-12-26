@@ -7133,12 +7133,21 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     scores relus au moins deux fois APRÈS le dernier score retenu, sous 65 % de confiance. Quand le score retenu est en
     dessous et que l'une de ces lectures correspond au score comparé (dans l'ordre si les côtés sont prouvés), c'est dit :
     le statut reste « partiel » (lecture moins sûre, jamais retenue comme score).
+    P2-1486 : avec ``start_score`` et des périodes non codées, un écart (tableau au-dessus du codage) ne s'arrête plus à
+    « le codage incomplet peut l'expliquer » : les buts marqués PENDANT la vidéo (dernier score relu − score de départ)
+    sont donnés et comparés au codage, pour le cas où celui-ci ne couvre que les moments filmés. Statut « écart » inchangé.
     P2-1484 : ``end_score`` (``coded_score_at_video_end``) = score codé au moment de la fin de la vidéo (vidéo arrêtée
     avant la fin du match, codage du match entier) : quand le dernier score relu est en dessous du score codé, la phrase
     dit si le codage donnait déjà ce score à ce moment (buts codés ensuite non filmés) ou un autre (à vérifier). Le statut
     reste « partiel » : le score final n'est pas vérifié par le tableau.
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
+    if check and check.get("status") == "ecart" and start_score and missing_periods and source != "feuille":
+        note = _video_start_seen_note(coded_score, ocr_score, start_score, a_side)
+        if note:
+            base = str(check["message"]).replace("le codage incomplet peut l'expliquer.",
+                                                 "le codage incomplet peut en expliquer une partie.")
+            check = dict(check, message=f"{base} {note}", start_seen_mismatch=True)
     if check and check.get("status") == "partiel" and end_score and source != "feuille":
         note = _video_end_note(end_score, ocr_score, a_side)
         if note:
@@ -7148,6 +7157,32 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         if note:
             check = dict(check, message=f"{check['message']} {note}", uncertain_match=True)
     return check
+
+
+def _video_start_seen_note(coded_score, ocr_score, start_score, a_side):
+    """P2-1486 : phrase « buts marqués pendant la vidéo, différents du codage » (None si incalculable ou égal)."""
+    try:
+        a, b = int(coded_score["A"]), int(coded_score["B"])
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        sl, sr = int(start_score["left"]), int(start_score["right"])
+        since = float(start_score.get("second") or 0)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    dl, dr = l - sl, r - sr
+    if sl + sr == 0 or dl < 0 or dr < 0:
+        return None
+    if a_side in ("left", "right"):
+        da, db = (dl, dr) if a_side == "left" else (dr, dl)
+        if (da, db) == (a, b):
+            return None
+        seen = f"+{da} / +{db} marqués pendant la vidéo dans l'ordre du score codé (équipes placées d'après leurs noms lus sur le bandeau)"
+    else:
+        if sorted((dl, dr)) == sorted((a, b)):
+            return None
+        seen = f"+{dl} / +{dr} marqués pendant la vidéo (ordre des équipes à confirmer)"
+    return (f"Le tableau affichait déjà {sl}–{sr} à sa première lecture ({_fr_num(since)} s : vidéo commencée en cours de "
+            f"match), soit {seen}, différent du codage ({a}–{b}) : si le codage ne couvre que les moments filmés, des buts "
+            f"y manquent, y sont en trop ou sont attribués à la mauvaise équipe.")
 
 
 def coded_score_at_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):
