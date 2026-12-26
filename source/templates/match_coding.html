@@ -203,7 +203,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest&&e.target.c
  let u;try{u=new URL(a.href,location.href)}catch(_){return}if(u.origin!==location.origin||(u.pathname===location.pathname&&u.hash))return;
  e.preventDefault();clearTimeout(timer);$('#saveinfo').textContent='enregistrement avant d\'ouvrir la page…';await push();
  if(!dirty)location.href=u.href});
-$('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
+$('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;boardRemote=false;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
 document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.seekBy(+b.dataset.seek));
 let rates=[1,.5,.25,2],ri=0;$('#slow').onclick=()=>{ri=(ri+1)%rates.length;v.playbackRate=rates[ri];$('#slow').textContent='Vitesse ×'+rates[ri]};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
@@ -265,6 +265,18 @@ v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':
  if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';
  if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video));boardFill=null}
  markStale()};
+// P2-1463 : lectures de l'analyse espacées de 12 à 55 s sur un fichier entier : à la pause / après un saut sans lecture qui
+// encadre l'instant, le tableau est RELU sur la vidéo téléversée (2 images, s − 3 et s + 3) ; lectures réelles insérées
+// dans BOARD, période et chrono déduits par boardAt (mêmes règles, rien d'extrapolé). Une requête à la fois ; jamais pour
+// un fichier local choisi sur l'appareil ni pour YouTube (autre vidéo que celle analysée).
+let boardRemote=!!(FILE_SRC&&BOARD.length);const boardAsked=new Set();let boardBusy=false;
+function askBoard(){if(!boardRemote||useYT||boardBusy||!vid.paused||!isFinite(vid.currentTime)||vid.src.indexOf(FILE_SRC)<0)return;
+ const s=vid.currentTime;if(boardAt(s))return;const k=Math.round(s*2)/2;if(boardAsked.has(k))return;boardAsked.add(k);boardBusy=true;
+ fetch('/api/matches/'+MID+'/codage/tableau?s='+s.toFixed(2),{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(j=>{
+  if(!j)return;if(!j.disponible){boardRemote=false;return}if(!boardRemote||!(j.lectures||[]).length)return;
+  for(const r of j.lectures){let i=0;while(i<BOARD.length&&BOARD[i][0]<r[0])i++;if(!(BOARD[i]&&BOARD[i][0]===r[0]))BOARD.splice(i,0,r)}
+  if(v.ontimeupdate)v.ontimeupdate()}).catch(()=>{}).finally(()=>{boardBusy=false})}
+vid.addEventListener('pause',askBoard);vid.addEventListener('seeked',askBoard);
 // P2-1451 : changer d'équipe gardait le bonnet de l'autre équipe (but de A #7 puis tir de B sans bonnet choisi → « B #7 »,
 // joueuse qui n'a pas tiré) : le bonnet est vidé au changement d'équipe.
 function setTeam(t){if(st.pendingPass)msg(flushPass().trim());if(t!==st.team)selectCap('');st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}

@@ -644,6 +644,26 @@ def coding_get(match_id: int, request: Request, db: Session = Depends(get_db)):
             "longueur_terrain": pool_length(db, match.id)}
 
 
+@router.get("/api/matches/{match_id}/codage/tableau")
+def coding_board_at(match_id: int, request: Request, s: float, db: Session = Depends(get_db)):
+    """P2-1463 : relit le tableau sur la vidéo téléversée autour de l'instant ``s`` (2 images, s − 3 et s + 3) pour la page
+    « Coder le match », quand les lectures de l'analyse n'encadrent pas cet instant. Lectures RÉELLES seulement
+    ([seconde, période, chrono]) ; la page en déduit période et chrono avec ses règles habituelles (rien d'extrapolé).
+    ``lectures`` vide : pas de vidéo téléversée analysée, ou bandeau illisible à cet instant."""
+    _, match = _owned_match(match_id, request, db)
+    import math
+    if not math.isfinite(s) or s < 0:
+        raise HTTPException(400, detail="Instant vidéo invalide.")
+    reader = _board_reader(db, match)
+    if reader is None:
+        return {"lectures": [], "disponible": False}
+    try:
+        got = reader(s)
+    finally:
+        reader.close()
+    return {"lectures": [[round(sec, 2), per, clock] for sec, per, clock in got], "disponible": True}
+
+
 @router.post("/api/matches/{match_id}/codage")
 async def coding_save(match_id: int, request: Request, db: Session = Depends(get_db)):
     _owned_match(match_id, request, db)
