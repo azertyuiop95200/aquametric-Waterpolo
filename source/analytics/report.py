@@ -280,8 +280,11 @@ def score_flow_html(S):
                                                else f"{E(n[T])} jamais en tête" for T in 'AB')]
     t = d.get('temps')
     if t:
+        fv = S.get('fin_video') if d.get('fin_filmee') is not None else None
+        scope = (f"sur {_mmss(t['total'])} de jeu filmé : vidéo arrêtée à {period_label(fv['period'])} "
+                 f"{_mmss(fv['clock'])}, suite non filmée" if fv else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
-                     f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
+                     f"égalité {_mmss(t['egalite'])} ({scope})")
     elif d.get('periodes_manquantes'):
         gaps = ', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])
         parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} {"non codée" if len(d['periodes_manquantes']) < 2 else "non codées"} : '
@@ -296,6 +299,8 @@ def score_flow_html(S):
         parts.append(f"plus longue période sans marquer (temps de jeu) : {E(n['A'])} {_mmss(dr['A'])}, "
                      f"{E(n['B'])} {_mmss(dr['B'])}")
     lm = d.get('derniere_minute')
+    if lm is None and d.get('fin_filmee') is not None:
+        parts.append("buts dans la dernière minute d'une période non mesurés (fin de période non filmée)")
     if lm:
         parts.append(f"buts dans la dernière minute d'une période : {E(n['A'])} {lm['A']}, {E(n['B'])} {lm['B']}")
     head = 'Déroulé du score (buts codés)'
@@ -1726,6 +1731,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        # P2-1217 : score final des fichiers de totaux importés, jusque-là seulement en fin de rapport
                        + (f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
                           'détaillées.' if meta.get('score_final_importe') else '') + '</p>') + banner_html
+    fv = S.get('fin_video')
+    if fv:  # P2-1468 : codage d'une vidéo arrêtée en cours de période : la suite du match n'est pas filmée
+        later = [period_label(q) for q in fv.get('later_periods') or []]
+        banner_html += (f'<p class="sub warn" id="finVideo" style="margin:8px 0 0">Vidéo arrêtée à '
+                        f'{period_label(fv["period"])} {_mmss(fv["clock"])} (dernière lecture du tableau) : fin de '
+                        f'{period_label(fv["period"])}{" et " + ", ".join(later) if later else ""} non '
+                        f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés, temps en '
+                        f'tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo.</p>')
     score_txt = (f"{'?' if 'A' in uncoded else A['buts']} – {'?' if 'B' in uncoded else B['buts']}" if goals_known
                  else '– – –')  # P1-244, P1-245
     if not goals_known and not events and meta.get('score_feuille'):
