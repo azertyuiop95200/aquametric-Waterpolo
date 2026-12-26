@@ -505,3 +505,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 1 fichier ajouté (4 tests) ; 1 assertion de P2-1474 mise à jour (résultat exact). Local : 108 tests ciblés (morceaux, déroulé, fin / début filmés) verts ; suite complète locale lancée (>90 % sans échec au moment de pousser). CI GitHub `agent/p2-1475` VERTE avant poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sondes encore à faire : capture YouTube avec stats, sonde Chromium de deux fichiers vidéo qui se recouvrent, morceau non filmé en prolongation / avant la séance de tirs au but.
+
+### 2026-12-26 ~10:45 UTC (passage 551) — EN COURS 2026-12-26T10:45Z
+- Sonde en cours : morceau non filmé en prolongation / avant la séance de tirs au but.
