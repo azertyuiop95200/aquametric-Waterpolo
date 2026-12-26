@@ -525,3 +525,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Tests : 1 fichier ajouté (3 tests) ; aucun test existant modifié. Suite complète locale : 7 581 passés, 4 échecs environnementaux connus (rapidocr). CI GitHub `agent/p2-1477` VERTE avant poussée sur main.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sondes encore à faire : capture YouTube de bout en bout AVEC fichier de stats (codage + candidats réunis dans le rapport), sonde Chromium de deux fichiers vidéo qui se recouvrent.
+
+### 2026-12-26 ~12:45 UTC (passage 553) — EN COURS 2026-12-26 12:45 UTC
+- Sonde EN COURS : capture YouTube de bout en bout AVEC fichier de stats (codage + candidats de la capture réunis dans le rapport).
+
