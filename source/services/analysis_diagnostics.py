@@ -1,7 +1,8 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
 import re
 
-from services.autonomous_engine import _stable_score, _valid_score_rows, _status_kind, period_end_gaps, unfilmed_gaps
+from services.autonomous_engine import (UNFILMED_GAP_TOLERANCE_S, _clock, _stable_score, _status_blocked, _status_kind,
+                                       _valid_score_rows, period_end_gaps, unfilmed_gaps)
 
 
 def scoreboard_sides(observations: list, team_names=None, *, min_readings: int = 3) -> dict | None:
@@ -207,8 +208,21 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"de la vidéo {where} "
                     f"({'au moins' if at_change else 'environ'} {total} s de jeu au chrono) : "
                     "aucune action de ces moments n’est vue.")
+    # P2-1455 : vidéo arrêtée en Q2 à 7:31 (sonde du passage 541) : seul le trou de la fin de Q1 était signalé ; la fin
+    # de Q2, Q3 et Q4 non filmées n'étaient dites nulle part (« pas nécessairement le score final », sans la raison).
+    end = video_end_unfilmed(observations)
+    if end:
+        later = end["later_periods"]
+        at = f"Q{end['period']} {_mmss(end['clock'])}" if end["clock"] is not None else f"Q{end['period']}"
+        message += (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {at}, à {_sec_fr(end['second'])} "
+                    + ("de la vidéo) : " + ", ".join(f"Q{q}" for q in later) + (" non filmées" if len(later) > 1 else " non filmée")
+                       if end["clock"] == 0 else
+                       f"de la vidéo) : fin de Q{end['period']}"
+                       + (f" et {', '.join(f'Q{q}' for q in later)} non filmées" if later else " non filmée"))
+                    + " ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
+        "video_end_unfilmed": end,
         "message": message,
         "missing_periods": all_missing,
         "unread_periods": unread,
@@ -338,6 +352,32 @@ def unread_periods(candidates: list) -> set[int]:
         if c.get("event_type") == "period_change_candidate" and ev.get("unread_between"):
             out |= {int(q) for q in ev.get("skipped_periods") or [] if str(q).isdigit()}
     return out
+
+
+def video_end_unfilmed(observations: list) -> dict | None:
+    """P2-1455 : vidéo arrêtée AVANT la fin du match (première mi-temps seule, capture interrompue…). Les deux dernières
+    lectures en jeu retenues sont de la même période Qp (1 à 4, prolongations exclues) et aucune lecture « final » n'a
+    été vue ; en Q4, le dernier chrono lu, corroboré par la lecture précédente qui décompte, doit dépasser la tolérance
+    (20 s). Renvoie la période, le dernier chrono lu et les périodes suivantes jamais filmées ; rien n'est compté."""
+    rows = [dict(o) for o in observations or []]
+    if any(_status_kind(r) == "final" for r in _valid_score_rows(rows)):
+        return None
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return None
+    prev, last = stable[-2], stable[-1]
+    try:
+        p, q = int(last.get("period")), int(prev.get("period"))
+    except (TypeError, ValueError):
+        return None
+    if p != q or not 1 <= p <= 4:
+        return None
+    clock, before = _clock(last), _clock(prev)
+    if p == 4 and not (clock is not None and before is not None and before - clock >= 2
+                       and clock > UNFILMED_GAP_TOLERANCE_S):
+        return None
+    return {"period": p, "clock": clock, "second": float(last.get("second") or 0),
+            "later_periods": list(range(p + 1, 5))}
 
 
 def missing_periods(candidates: list) -> list[int]:
