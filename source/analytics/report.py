@@ -357,6 +357,8 @@ def score_flow_html(S):
         # Score de départ supposé 0–0 et buts des périodes absentes inconnus : écarts et changements en tête partiels.
         head += (f" — {', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])} {'non codée' if len(d['periodes_manquantes']) < 2 else 'non codées'}, écarts et changements en tête "
                  f"calculés sur les seules périodes codées")
+    if d.get('coupure_non_filmee'):  # P2-1511 : changements en tête, égalisations, écarts, séries comptés jusque-là
+        head += f" jusqu'à {_gap_from(d['coupure_non_filmee'])} (score codé faux ensuite)"
     return f'<p class="sub" id="derouleScore">{head} : ' + ' · '.join(parts) + '.</p>'
 
 

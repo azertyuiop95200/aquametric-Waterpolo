@@ -1304,18 +1304,6 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
     (rien à dérouler). Temps = None si les bornes des périodes sont inconnues (jamais deviné)."""
     if not timeline:
         return None
-    leader, changes, ties = None, 0, 0
-    max_lead = {'A': 0, 'B': 0}
-    for g in timeline:
-        diff = g['A'] - g['B']
-        now = 'A' if diff > 0 else 'B' if diff < 0 else None
-        if now is None:
-            ties += 1
-        elif leader is not None and now != leader:
-            changes += 1
-        if now is not None:
-            leader = now
-            max_lead[now] = max(max_lead[now], abs(diff))
     time = None
     # P1-131 : période non codée AVANT la dernière période codée (P1 absente, P2 manquante entre P1 et P3…) = score
     # inconnu pendant ce temps : avant, ce temps était compté « en tête » / « à égalité » et dans la plus longue période
@@ -1373,9 +1361,25 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
         if last_minute is not None and time is not None and (cut or any(
                 b[1] - 60 < h['fin'] and h['debut'] < b[1] for h in holes for b in bornes.values())):
             last_minute = None  # P2-1474 : but non filmé dans (ou avant) une dernière minute : non mesurée
+    # P2-1511 : but absent du codage (non filmé, P2-1474, ou lu au tableau, P2-1509) : score codé faux ensuite ;
+    # changements en tête, égalisations, plus grand écart et séries ne sont comptés que jusque-là (avant : « 0
+    # égalisation » alors que le tableau montrait l'égalisation oubliée).
+    counted = [g for g in timeline if g['t'] <= cut['debut']] if (time is not None and cut) else timeline
+    leader, changes, ties = None, 0, 0
+    max_lead = {'A': 0, 'B': 0}
+    for g in counted:
+        diff = g['A'] - g['B']
+        now = 'A' if diff > 0 else 'B' if diff < 0 else None
+        if now is None:
+            ties += 1
+        elif leader is not None and now != leader:
+            changes += 1
+        if now is not None:
+            leader = now
+            max_lead[now] = max(max_lead[now], abs(diff))
     # Plus longue série de buts consécutifs sans réponse adverse, par équipe (P2-41).
     runs, cur, cur_team = {'A': 0, 'B': 0}, 0, None
-    for g in timeline:
+    for g in counted:
         cur = cur + 1 if g['equipe'] == cur_team else 1
         cur_team = g['equipe']
         runs[cur_team] = max(runs[cur_team], cur)
