@@ -60,7 +60,7 @@ def filmed_start(debut_video, rows, period_s, overtime_s=None, tolerance_s=10):
     return start
 
 
-def filmed_gaps(trous, rows, period_s, overtime_s=None):
+def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
     """P2-1474 : morceaux absents de la vidéo À L'INTÉRIEUR d'une période codée (``unfilmed_gaps`` du diagnostic, sans
     ``kind``) pendant lesquels le score lu au tableau a changé → ``{'debut', 'fin', 'buts', 'periode', 'chrono_avant',
     'chrono_apres'}`` en temps écoulé. Un morceau sans changement de score, d'une période non codée ou sans scores lus :
@@ -69,7 +69,10 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None):
     P2-1475 : aussi les morceaux à la JONCTION de deux périodes (``period_end`` : fin de Qp non filmée, ``period_start`` :
     début de Qp+1 non filmé, ``period_junction`` : les deux, P2-1260 / P2-1261) : de ``chrono_avant`` en Qp (ou du début
     de Qp+1) jusqu'à la fin de Qp (ou ``chrono_apres`` en Qp+1). ``periode_apres`` : période où le morceau finit ;
-    ``chrono_avant`` / ``chrono_apres`` None = bord de période (fin de Qp / début de Qp+1)."""
+    ``chrono_avant`` / ``chrono_apres`` None = bord de période (fin de Qp / début de Qp+1).
+
+    P2-1498 : ``quiet=True`` rend au contraire les morceaux où le score lu au tableau est le MÊME avant et après (``buts``
+    0) : temps en tête exact, mais ce temps n'est pas « filmé »."""
     out = []
     periods = {e['periode'] for e in rows or []}
     for g in trous or []:
@@ -90,7 +93,10 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None):
         except (TypeError, ValueError, KeyError, AttributeError):
             continue
         goals = sum(after) - sum(before)
-        if goals <= 0 or min(a - b for a, b in zip(after, before)) < 0:
+        if quiet:
+            if before != after:
+                continue
+        elif goals <= 0 or min(a - b for a, b in zip(after, before)) < 0:
             continue
         if not ({period, p_end} & periods) or (kind == 'period_end' and period not in periods) or (
                 kind == 'period_start' and p_end not in periods):
@@ -133,6 +139,12 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     if (end is not None or begin is not None or holes) and S.get('deroule_score'):
         S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end,
                                            filmed_start=begin, unfilmed=holes)
+    quiet = [g for g in filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s, quiet=True)
+             if (begin is None or g['debut'] >= begin) and (end is None or g['fin'] <= end)]
+    if quiet and (S.get('deroule_score') or {}).get('temps'):
+        # P2-1498 : morceaux non filmés sans changement de score dans le temps mesuré : temps en tête exact (score lu
+        # au tableau avant et après), mais à ne pas appeler « jeu filmé ».
+        S['deroule_score'] = dict(S['deroule_score'], trous_score_inchange=quiet)
     rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:

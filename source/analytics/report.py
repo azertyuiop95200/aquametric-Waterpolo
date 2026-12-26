@@ -310,8 +310,16 @@ def score_flow_html(S):
         if holes:  # P2-1474 : but codé pendant un morceau non filmé : instant exact non vu, équipe en tête inconnue
             bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} non filmées où le score a changé ("
                           + ', '.join(_gap_span(h) for h in holes) + ")")
-        scope = (f"sur {_mmss(t['total'])} de jeu filmé : {', '.join(bounds)}" if bounds
-                 else f"sur {_mmss(t['total'])} de périodes codées")
+        quiet = d.get('trous_score_inchange') or []
+        if quiet:  # P2-1498 : temps mesuré qui inclut des morceaux non filmés (score inchangé au tableau)
+            q = sum(g['fin'] - g['debut'] for g in quiet)
+            known = (f", dont {_mmss(q)} non filmées où le score lu au tableau n'a pas changé ("
+                     + ', '.join(_gap_span(g) for g in quiet) + ")")
+            scope = (f"sur {_mmss(t['total'])} de jeu{known} : {', '.join(bounds)}" if bounds
+                     else f"sur {_mmss(t['total'])} de périodes codées{known}")
+        else:
+            scope = (f"sur {_mmss(t['total'])} de jeu filmé : {', '.join(bounds)}" if bounds
+                     else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
                      f"égalité {_mmss(t['egalite'])} ({scope})")
     elif d.get('periodes_manquantes'):
