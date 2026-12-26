@@ -865,6 +865,43 @@ def _unfilmed_gap(stable: list[dict], index_prev: int, index_row: int, rate: flo
             "missing_play_s": round(missing, 1)}
 
 
+def _shootout_reading(stable: list[dict], index: int) -> bool:
+    """P2-1477 : la lecture ``index`` montre-t-elle déjà la séance de tirs au but ? Libellé de séance lu (« PSO »,
+    « TIRS AU BUT », P1-566), ou chrono figé à 0:00 en fin de match (P1-564) avec encore au moins un changement de score
+    plus loin dans la même plage figée (un seul changement = but à la sirène, laissé tel quel)."""
+    row = stable[index]
+    if is_shootout_status(str(row.get("normalized_text") or row.get("raw_text") or "")):
+        return True
+    second = float(row.get("second", 0) or 0)
+    for t0, t1 in _frozen_end_stretches(stable):
+        if t0 <= second <= t1:
+            scores = set()
+            for r in stable[index:]:
+                s = float(r.get("second", 0) or 0)
+                if s > t1:
+                    break
+                if not _status_blocked(r) and r.get("home_score") is not None and r.get("away_score") is not None:
+                    scores.add((r.get("home_score"), r.get("away_score")))
+            return len(scores) >= 2
+    return False
+
+
+def _gap_scores(gap: dict, stable: list[dict], index_prev: int, index_row: int) -> None:
+    """Score retenu juste avant (``score_before``) et juste après (``score_after``) un morceau absent de la vidéo.
+
+    P2-1477 : quand la vidéo reprend sur la séance de tirs au but (fin de Q4 / de prolongation non filmée), le score du
+    bandeau après le morceau peut déjà compter des tirs au but réussis : il n'est pas le score du match à la fin du
+    temps de jeu. ``score_after`` est alors omis (``after_shootout``) : aucun but du match déduit du morceau."""
+    for key, src in (("score_before", stable[index_prev]), ("score_after", stable[index_row])):
+        if key == "score_after" and _shootout_reading(stable, index_row):
+            gap["after_shootout"] = True
+            continue
+        try:
+            gap[key] = [int(src["home_score"]), int(src["away_score"])]
+        except (KeyError, TypeError, ValueError):
+            pass
+
+
 def unfilmed_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
     """P2-569 : TOUS les morceaux du match absents de la vidéo entre deux lectures en jeu de la même période (même
     détection que P1-568, y compris quand le score ne change pas). Avant, un morceau absent sans but n'était signalé
@@ -886,11 +923,7 @@ def unfilmed_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
                             "second_before": float(stable[prev_index].get("second", 0) or 0),
                             "second_after": float(row.get("second", 0) or 0)})
                 # P2-1474 : score retenu juste avant / juste après le morceau absent (but marqué pendant le morceau ?)
-                for key, src in (("score_before", stable[prev_index]), ("score_after", row)):
-                    try:
-                        gap[key] = [int(src["home_score"]), int(src["away_score"])]
-                    except (KeyError, TypeError, ValueError):
-                        pass
+                _gap_scores(gap, stable, prev_index, index)
                 gaps.append(gap)
         prev_index = index
     return gaps
@@ -941,11 +974,7 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
                "video_elapsed_s": round(elapsed, 2), "missing_play_s": round(missing, 1),
                "second_before": float(prev.get("second", 0) or 0), "second_after": float(row.get("second", 0) or 0)}
         # P2-1475 : score retenu juste avant / juste après (but marqué pendant la fin / le début de période non filmé ?)
-        for key, src in (("score_before", prev), ("score_after", row)):
-            try:
-                gap[key] = [int(src["home_score"]), int(src["away_score"])]
-            except (KeyError, TypeError, ValueError):
-                pass
+        _gap_scores(gap, stable, i, i + 1)
         gaps.append(gap)
     return gaps
 
