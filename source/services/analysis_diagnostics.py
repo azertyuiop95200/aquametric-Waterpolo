@@ -162,6 +162,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "scoreboard_unreadable": "Aucune lecture exploitable du score n’a été enregistrée.",
     }
     missing = missing_periods(candidates)
+    if not any(c.get("event_type") == "period_change_candidate" for c in candidates or []):
+        missing = sorted(set(missing) | set(video_start_unfilmed(observations)))  # P2-1458
     message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
     unread = [q for q in missing if q in unread_periods(candidates)]
     if unread:
@@ -372,6 +374,23 @@ def unread_periods(candidates: list) -> set[int]:
         if c.get("event_type") == "period_change_candidate" and ev.get("unread_between"):
             out |= {int(q) for q in ev.get("skipped_periods") or [] if str(q).isdigit()}
     return out
+
+
+def video_start_unfilmed(observations: list) -> list[int]:
+    """P2-1458 : vidéo filmée dans une seule période autre que Q1 (bandeau « 2ND 8:00 » dès la première image, aucun
+    changement de période) : ``missing_periods`` ne voyait les périodes d'avant que par un changement de période lu, Q1 absente
+    n'était dite nulle part. Les deux premières lectures en jeu retenues (périodes isolées écartées) sont de la même période
+    Qp (2 à 4) : Q1 … Qp−1 sont avant le début de la vidéo. Rien n'est compté."""
+    from services.autonomous_engine import without_period_spikes
+    rows = [r for r in without_period_spikes([dict(o) for o in observations or []]) if "period_rejected" not in r]
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return []
+    try:
+        first, second = int(stable[0].get("period")), int(stable[1].get("period"))
+    except (TypeError, ValueError):
+        return []
+    return list(range(1, first)) if first == second and 2 <= first <= 4 else []
 
 
 def video_end_unfilmed(observations: list) -> dict | None:

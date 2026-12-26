@@ -73,7 +73,10 @@ def test_diagnostics_list_and_message():
 
 def test_diagnostics_without_gap_unchanged():
     diag = analysis_diagnostics(_auto(PART1), [])
-    assert diag["unfilmed_gaps"] == [] and "absent" not in diag["message"]
+    # P2-1458 : vidéo filmée seulement en Q2 : « Période Q1 absente de la vidéo » est dit (juste) ; aucun morceau absent
+    # à l'intérieur de la période filmée.
+    assert diag["unfilmed_gaps"] == [] and "morceau" not in diag["message"]
+    assert "Période Q1 absente de la vidéo" in diag["message"]
 
 
 def test_evidence_block_lists_the_gaps():
