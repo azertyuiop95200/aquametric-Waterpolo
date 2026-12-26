@@ -7152,9 +7152,18 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     cours de match connue : codage égal au tableau à ce moment → les buts codés ensuite ne sont pas relus (statut
     « partiel ») ; codage déjà au-dessus du tableau à ce moment → « écart » (un but codé avant la dernière lecture n'est
     pas au tableau : la lecture arrêtée avant la fin ne l'explique pas) ; autre cas : phrase « à vérifier », statut inchangé.
+    P2-1491 : même contrôle pour une vidéo commencée en cours de match (``start_score``, codage des seuls moments filmés) :
+    buts codés avant la dernière lecture égaux aux buts VUS (dernier score relu − score de départ) et buts codés après →
+    statut « partiel » au lieu d'un écart « des buts manquent » ; sinon phrase précisant le codage à ce moment.
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
-    if check and start_coded and source != "feuille" and (
+    seen_reading = None
+    if (check and check.get("status") == "ecart" and start_score and reading_coded and not end_score and not start_coded
+            and not shootout and source != "feuille"):
+        seen_reading = _seen_until_reading(check, coded_score, ocr_score, start_score, reading_coded, a_side)
+    if seen_reading:
+        check = seen_reading
+    elif check and start_coded and source != "feuille" and (
             check.get("status") == "ecart" or (check.get("status") == "partiel" and not end_score)):  # P2-1489 : partiel
         note = _video_start_coded_note(start_coded, a_side)
         if note:
@@ -7251,6 +7260,53 @@ def _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side):
                 message=f"{check['message']} D'après les instants vidéo des buts codés, le codage donnait {a}–{b} à "
                         f"cette dernière lecture ({at}), différent du tableau ({l}–{r}, {order}) : instant vidéo ou "
                         f"équipe d'un but codé, ou lecture du tableau à vérifier.")
+
+
+def _seen_until_reading(check, coded_score, ocr_score, start_score, reading_coded, a_side):
+    """P2-1491 : vidéo commencée en cours de match, codage des moments filmés, écart : d'après les instants vidéo des buts
+    codés, le codage à la dernière lecture du tableau (``reading_coded``) est comparé aux buts vus pendant la vidéo.
+    Égal, avec des buts codés après → statut « partiel » ; différent → phrase ajoutée (statut « écart » inchangé) ;
+    incalculable → None (contrôle inchangé)."""
+    try:
+        a, b, after = int(reading_coded["A"]), int(reading_coded["B"]), int(reading_coded["after"])
+        at = f"{float(reading_coded['second']):.0f} s"
+        ca, cb = int(coded_score["A"]), int(coded_score["B"])
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        sl, sr = int(start_score["left"]), int(start_score["right"])
+        since = float(start_score.get("second") or 0)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    dl, dr = l - sl, r - sr
+    if sl + sr == 0 or dl < 0 or dr < 0 or after < 0 or a + b + after != ca + cb:
+        return None
+    if a_side in ("left", "right"):
+        seen_a, seen_b = (dl, dr) if a_side == "left" else (dr, dl)
+        same = (seen_a, seen_b) == (a, b)
+        seen = f"+{seen_a} / +{seen_b} dans l'ordre du score codé (équipes placées d'après leurs noms lus sur le bandeau)"
+    else:
+        same = sorted((dl, dr)) == sorted((a, b))
+        seen = f"+{dl} / +{dr} (ordre des équipes à confirmer)"
+    before = sl + sr
+    unfilmed = (f"{'le but marqué' if before == 1 else f'les {before} buts marqués'} avant le début de la vidéo "
+                f"{'n’est' if before == 1 else 'ne sont'} pas dans le codage")
+    if same and after >= 1:
+        goals = ("le but codé après ce moment n'est pas relu au tableau" if after == 1 else
+                 f"les {after} buts codés après ce moment ne sont pas relus au tableau")
+        return dict(status="partiel", reading_coded_match=True, message=(
+            f"Le codage correspond aux buts marqués pendant la vidéo jusqu'à la dernière lecture du tableau : le tableau "
+            f"affichait déjà {sl}–{sr} à sa première lecture ({_fr_num(since)} s : vidéo commencée en cours de match), puis "
+            f"{l}–{r} à {at}, soit {seen}, et d'après les instants vidéo des buts codés, le codage donnait {a}–{b} à ce "
+            f"moment ; {goals} (vidéo ou lecture du tableau arrêtée avant) : le score codé ({ca}–{cb}) n'est donc pas "
+            f"vérifié par le tableau ; {unfilmed}."))
+    if same:
+        return None
+    base = str(check["message"]).replace("le codage incomplet peut l'expliquer.",
+                                         "le codage incomplet peut en expliquer une partie.")
+    return dict(check, reading_coded_match=False, message=(
+        f"{base} D'après les instants vidéo des buts codés, le codage donnait {a}–{b} à la dernière lecture "
+        f"du tableau ({at}{'' if after else ', aucun but codé après'}), alors que {seen} ont été marqués pendant la vidéo "
+        f"jusque-là (tableau à {sl}–{sr} dès sa première lecture) : but en trop ou manquant, instant vidéo ou équipe d'un "
+        f"but codé, ou lecture du tableau à vérifier."))
 
 
 def _filmed_only_until_end(coded_score, ocr_score, start_score, end_score, a_side):
