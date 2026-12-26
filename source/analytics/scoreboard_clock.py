@@ -307,14 +307,22 @@ def board_goals_without_coded_goal(events, observations):
 def _board_goal_changes(readings):
     """Passages d'un score à ce score + 1 but : [(dernière lecture avant s, première lecture après s, avant, après)].
     Chaque score doit être lu au moins deux fois de suite ; score qui redescend ou saute de plusieurs buts (lecture
-    douteuse, partie absente) : ignoré, rien n'est dit."""
+    douteuse, partie absente) : ignoré, rien n'est dit.
+
+    P2-1495 (comme P2-1494) : au BORD de la vidéo (vidéo commencée juste avant ou arrêtée juste après un but), le
+    PREMIER (DERNIER) score lu peut ne l'être qu'une fois : il est gardé quand c'est la première (dernière) lecture fiable
+    de la vidéo et que le score voisin est lu au moins deux fois de suite. Une seule lecture des deux côtés : rien."""
     runs = []
     for second, score in readings:
         if runs and runs[-1][2] == score:
             runs[-1][1], runs[-1][3] = second, runs[-1][3] + 1
         else:
             runs.append([second, second, score, 1])
-    runs = [r for r in runs if r[3] >= 2]
+    keep = [r[3] >= 2 for r in runs]
+    if len(runs) >= 2:
+        keep[0] = keep[0] or runs[1][3] >= 2
+        keep[-1] = keep[-1] or runs[-2][3] >= 2
+    runs = [r for r, k in zip(runs, keep) if k]
     out = []
     for prev, nxt in zip(runs, runs[1:]):
         (a, b), (c, d) = prev[2], nxt[2]
