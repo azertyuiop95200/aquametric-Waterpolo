@@ -397,6 +397,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+- **Passage 556 EN COURS 2026-12-26 15:42 UTC** : sonde import d'un classeur .xlsx à plusieurs feuilles (Q1…Q4) + vidéo.
+
 
 ### 2026-12-25 ~23:40–00:20 UTC (passage 540)
 - Audit : CI de main verte (09d41c9). Passage 539 terminé ; aucun item EN COURS ; P2-1450 marqué et poussé avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
