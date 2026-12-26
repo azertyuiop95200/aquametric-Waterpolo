@@ -145,6 +145,15 @@ def _part_info(second, parts: list[dict]) -> dict | None:
     return None
 
 
+def _video_journal_notice(db, match) -> str:
+    """P1-1467 : journal à temps vidéo gardé en attente de la lecture du tableau (avis / bouton de la page Statistiques)."""
+    try:
+        from match_stats_routes import _video_journal_notice as notice
+        return notice(db, match).replace("margin:10px 28px;", "margin:10px 0;", 1)
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return ""
+
+
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
     from analytics.app_bridge import coding_summary, score_check
@@ -546,6 +555,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match, snapshot),
             "team_sheet": _team_sheet_summary(db, match),
+            "video_journal_notice": _video_journal_notice(db, match),  # P1-1467
             "tracking_state": _tracking_state(db, match),
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,

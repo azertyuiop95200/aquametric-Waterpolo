@@ -1467,7 +1467,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
               if _team_sheet(db, match) else '') + '</div></details></div>')
     notice = unsaved_coding_notice(db, match).replace('margin:10px 0;', 'margin:10px 28px;', 1)  # P2-525
     return HTMLResponse(html.replace("<body>", "<body>" + nav + notice + _video_running_notice(db, match)
-                                     + import_html, 1))
+                                     + _video_journal_notice(db, match) + import_html, 1))
 
 
 @router.get("/matches/{match_id}/statistiques.csv")
@@ -1739,6 +1739,88 @@ def read_board_at(db: Session, match: Match, seconds) -> int:
     finally:
         reader.close()
     return done
+
+
+VIDEO_ONLY_NOTE = "temps vidéo seul"
+
+
+def _as_list(value) -> list[str]:
+    return [str(v) for v in value] if isinstance(value, (list, tuple)) else []
+
+
+def _keep_video_journal(match: Match, untimed, originals, box_rows, team_label: str, options: dict, *, replace: bool) -> None:
+    """P1-1467 : journal à temps vidéo seul importé avant que l'analyse de la vidéo TÉLÉVERSÉE ait lu le tableau (cas
+    courant : envoyé avec la vidéo à la création) : fichiers envoyés et réglages gardés pour le dater en un clic plus tard
+    (``/matches/{id}/codage/journal-video``). Tout autre import qui remplace efface ce qui était gardé."""
+    from analysis_product_routes import UPLOAD_DIR
+    from services import pending_video_journal as pvj
+    waiting = (untimed and getattr(match, "video_source", "") == "upload"
+               and any(VIDEO_ONLY_NOTE in str(n) for n in untimed.get("notes") or []))
+    if waiting:
+        pvj.store(UPLOAD_DIR, match.id, originals, options,
+                  box_hash=pvj.digest(box_score.to_csv(box_rows)) if box_rows else "", team_label=team_label)
+    elif replace:
+        pvj.clear(UPLOAD_DIR, match.id)
+
+
+def _video_journal_notice(db: Session, match: Match) -> str:
+    """P1-1467 : journal gardé en attente de la lecture du tableau : bouton pour le dater dès que l'analyse a lu le
+    tableau ; avant, avis que la datation se fera après l'analyse."""
+    try:
+        from analysis_product_routes import UPLOAD_DIR
+        from services import pending_video_journal as pvj
+        pending = pvj.load(UPLOAD_DIR, match.id)
+        if not pending:
+            return ""
+        names = ", ".join(n for n, _ in pending["files"])[:200]
+        ready = bool(_scoreboard_readings(db, match))
+    except Exception:  # noqa: BLE001 — un avis facultatif ne doit jamais casser le rapport
+        return ""
+    style = ('class="noprint" role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;'
+             'border-radius:10px;border:1px solid #16a34a;background:rgba(22,163,74,.08)"')
+    if not ready:
+        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : ses actions '
+                'sont comptées sans date tant que l\'analyse de la vidéo n\'a pas lu le tableau. Revenez ici quand elle est '
+                'terminée : un bouton datera chaque action (période et chrono lus au tableau), sans réimporter le fichier.</div>')
+    return (f'<div id="videoJournalPending" {style}><b>L\'analyse de la vidéo a lu le tableau</b> : le journal à temps '
+            f'vidéo importé avant elle ({escape(names)}) peut maintenant être daté (période et chrono lus au tableau à '
+            f'chaque action ; une action sans lecture du tableau proche reste refusée, avec sa raison).'
+            f'<form method="post" action="/matches/{match.id}/codage/journal-video" style="margin:8px 0 0">'
+            f'<button type="submit">Dater les actions du journal au tableau</button></form></div>')
+
+
+@router.post("/matches/{match_id}/codage/journal-video")
+async def import_pending_video_journal(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P1-1467 : réimporte le journal gardé (mêmes fichiers, mêmes réglages, mode remplacer) une fois le tableau lu.
+    La feuille par joueuse et le tableau d'équipes TIRÉS de ce journal non daté sont retirés d'abord (sinon comptés à côté
+    du codage), seulement s'ils n'ont pas changé depuis."""
+    import io
+    from starlette.datastructures import UploadFile as StarletteUpload
+    from analysis_product_routes import UPLOAD_DIR
+    from services import pending_video_journal as pvj
+    _, match = _owned_match(match_id, request, db)
+    pending = pvj.load(UPLOAD_DIR, match.id)
+    if not pending:
+        raise HTTPException(404, detail="Aucun journal à temps vidéo en attente pour ce match.")
+    if not _scoreboard_readings(db, match):
+        raise HTTPException(409, detail="L'analyse de la vidéo n'a pas encore lu le tableau : réessayez quand elle est terminée.")
+    box = _box_score(db, match.id)
+    if box is not None and pending["box_hash"] and pvj.digest(box.csv_text) == pending["box_hash"]:
+        db.delete(box)
+    sheet = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+    if sheet is not None and pending["team_label"] and (sheet.source_name or "") == pending["team_label"][:200]:
+        db.delete(sheet)
+    db.flush()
+    opts = pending["options"]
+    files = [StarletteUpload(io.BytesIO(raw), filename=name) for name, raw in pending["files"]]
+    text_opt = lambda k: str(opts.get(k) or "")[:200]  # noqa: E731
+    list_opt = lambda k: [str(v)[:200] for v in (opts.get(k) or [])][:MAX_IMPORT_FILES] if isinstance(opts.get(k), list) else []  # noqa: E731
+    return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a=text_opt("equipe_a"),
+                               equipe_b=text_opt("equipe_b"), categorie=text_opt("categorie"),
+                               notre_equipe=text_opt("notre_equipe"), equipe_fichiers=text_opt("equipe_fichiers"),
+                               colonne_temps=text_opt("colonne_temps"), fichiers_inverses=[], periodes_fichiers=[],
+                               periodes_absentes_zero="", equipes_fichiers=list_opt("equipes_fichiers"),
+                               sigles_fichiers=list_opt("sigles_fichiers"), db=db)
 
 
 def _board_reader(db: Session, match: Match):
@@ -2616,6 +2698,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     if len(uploads) > MAX_IMPORT_FILES:
         raise HTTPException(400, detail=f"Trop de fichiers (max {MAX_IMPORT_FILES}).")
     sources = []
+    originals = []  # P1-1467 : fichiers tels qu'envoyés, gardés si le journal attend la lecture du tableau
     for upload in uploads:
         name = Path(upload.filename or "fichier.csv").name
         if Path(name).suffix.lower() in {".numbers", ".xlsb"}:
@@ -2665,6 +2748,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                 "Ouvre-le dans ton tableur et enregistre-le en .xlsx (Excel) ou en "
                                                 "CSV, puis importe ce fichier.")
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
+        originals.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
     coding = _coding(db, match.id)
     default_a, default_b = _names(match, coding)
     aliases = with_declared_acronyms(team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue),
@@ -3050,6 +3134,11 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     db.add(coding)
                 coding.team_a = equipe_a.strip()[:80] or coding.team_a
                 coding.team_b = equipe_b.strip()[:80] or coding.team_b
+            _keep_video_journal(match, untimed, originals, box_rows, team_sheet_label if team_sheet is not None else "",
+                                dict(equipe_a=equipe_a, equipe_b=equipe_b, categorie=categorie, notre_equipe=notre_equipe,
+                                     equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
+                                     equipes_fichiers=_as_list(equipes_fichiers), sigles_fichiers=_as_list(sigles_fichiers)),
+                                replace=mode != "ajouter")
             db.commit()
             request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": 0, "duplicates": 0,
                                                "box_players": len(box_rows), "error_count": len(box_errors),
@@ -3075,6 +3164,11 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 db.add(coding)
             coding.team_a = equipe_a.strip()[:80] or coding.team_a
             coding.team_b = equipe_b.strip()[:80] or coding.team_b
+        _keep_video_journal(match, untimed, originals, [], team_sheet_label,
+                            dict(equipe_a=equipe_a, equipe_b=equipe_b, categorie=categorie, notre_equipe=notre_equipe,
+                                 equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
+                                 equipes_fichiers=_as_list(equipes_fichiers), sigles_fichiers=_as_list(sigles_fichiers)),
+                            replace=mode != "ajouter")
         db.commit()
         request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
                                            "team_sheet": f"{team_sheet_label} : tableau de totaux par équipe importé "
@@ -3297,6 +3391,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # P2-1400 : instants relatifs à une partie YouTube non calée, gardés pour être recalés quand sa durée sera relevée.
     pending_part_instants.store(db, match, user.id, [] if match.video_path else pending_instants,
                                 replace=carry_from is None)
+    _keep_video_journal(match, None, [], [], "", {}, replace=True)  # P1-1467 : actions importées : plus rien en attente
     db.commit()
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
