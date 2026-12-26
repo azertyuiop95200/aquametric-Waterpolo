@@ -263,6 +263,10 @@ def _periods_fr(periods) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " et " + names[-1]
 
 
+BEFORE_VIDEO_S = 5.0   # P2-1460 : première lecture faite dans les 5 premières secondes de la vidéo
+VIDEO_START_S = 0.5    # … ou dès sa première image : buts marqués avant le début de la vidéo
+
+
 def goals_reconciliation(observations: list, candidates: list, latest: dict | None, sides: dict | None = None) -> dict | None:
     """P1-866 : chaque but du dernier score relu a-t-il une fenêtre à revoir ? Un match part de 0–0 : le n-ième but d'un côté
     du bandeau est « repéré » si un candidat fait passer ce côté de moins de n à n ou plus. Les autres (tableau masqué
@@ -320,8 +324,18 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
                      # P2-1266 : période sautée (Q1 puis Q3) : la période entière manque, pas seulement fin / début.
                      + (f", {_periods_fr(range(a + 1, b))} (absente{'s' if b - a > 2 else ''} de la vidéo)" if b - a > 1 else "")
                      + f" ou début de Q{b})")
+        # P2-1460 : déjà au score à la première lecture, faite dans les toutes premières secondes de la vidéo : ces buts
+        # ont été marqués AVANT le début de la vidéo (vidéo commencée en cours de match) ; ils étaient dits « à chercher
+        # sur la vidéo » avec un lien « revoir » vers 0 s, où ils sont introuvables.
+        r["before_video"] = r["start_second"] is None and not dropped_before(r["end_second"]) and r["end_second"] <= BEFORE_VIDEO_S
+        if r["before_video"]:
+            many = r["count"] > 1
+            when += ((f" : marqué{'s' if many else ''} avant le début de la vidéo, non filmé{'s' if many else ''}")
+                     if r["end_second"] < VIDEO_START_S else
+                     f" : marqué{'s' if many else ''} avant le début de la vidéo ou dans ses {_sec_fr(r['end_second'])} premières")
         r["label"] = f"{who} : {which}, {when}"
-    return {"total": total, "located": total - missing, "missing": missing,
+    unfilmed = sum(r["count"] for r in ranges if r["before_video"] and r["end_second"] < VIDEO_START_S)
+    return {"total": total, "located": total - missing, "missing": missing, "unfilmed": unfilmed,
             "ranges": sorted(ranges, key=lambda r: (r["end_second"], r["side"]))}
 
 
