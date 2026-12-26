@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P1-1454 BANDEAU CENTRÉ PLUS LARGE QUE LA ZONE « HAUT CENTRE » (≈ 62 % de l'image) : COUPÉ DES DEUX CÔTÉS, SECONDES DU CHRONO JAMAIS LUES** EN COURS 2026-12-26 01:08 UTC (passage 541)
 - [ ] **P2-1453 « DERNIER SCORE RELU » IGNORE UNE LECTURE SÛRE (≥ 65 %) PRÉCÉDÉE DE LECTURES MOINS SÛRES DU MÊME SCORE (1–1 relu 3 fois dont 1 sûre en fin de vidéo → « 1–0 », alors que le but 1–1 est listé)** EN COURS 2026-12-26 01:15 UTC (passage 541)
 - [ ] **P2-1452 PASSE EN ATTENTE DE RECEVEUSE + AUTRE ACTION : passe finie plus tard avec une receveuse fausse, rangée après l'action** EN COURS 2026-12-26 00:50 UTC (passage 541)
 - [ ] **P2-1451 SONDE CHROMIUM DE LA PAGE « CODER LE MATCH » (codage au clic → enregistrement → statistiques)** EN COURS 2026-12-26 00:45 UTC (passage 541)
