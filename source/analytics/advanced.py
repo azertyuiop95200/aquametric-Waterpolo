@@ -529,14 +529,21 @@ def coverage(events, tracking=False, tracked_shots=0):
     sup_floor_brutality = bool(floored_args) and not opps_unknown and all(floor_from_brutality(*a) for a in floored_args)
     # P2-279 : « Partiel » sans dire ce qui manque (exigence générique « Tirs arrêtés et relances » déjà en partie
     # remplie) : la colonne de droite nomme maintenant la composante absente de la famille.
+    # P2-1483 : tirs codés « contre_attaque » sans possession portant sa situation : les buts / tirs en contre-attaque
+    # SONT codés (le rapport les compte), seul le nombre de contre-attaques (occasions) manque ; avant : « contre-attaques
+    # non codées », faux à côté de « 1 but codé en contre-attaque ».
+    ca_shots = sum(1 for e in shots if e['situation'] == 'contre_attaque')
+    ca_missing = ('contre-attaques non codées (lignes « possession » avec une situation, ex. « contre_attaque »)'
+                  if not ca_shots else
+                  f'nombre de contre-attaques non mesuré ({ca_shots} tir{"s" if ca_shots > 1 else ""} codé'
+                  f'{"s" if ca_shots > 1 else ""} en contre-attaque, mais aucune ligne « possession » avec une situation)')
     missing = {'arret_or_relance': 'relances de la gardienne non codées (lignes « relance »)' if c['relance'] == 0 else '',
                'defense': ' et '.join(x for x, n in (('interceptions', c['interception']), ('duels', c['duel'])) if not n)
                           + (' non codés' if not c['interception'] or not c['duel'] else ''),
                'situations': ' ; '.join(x for x, ok in (
                    ('occasions de supériorité non relevées (exclusions, ou situation « superiorite » / « inferiorite »)',
                     sup_known),
-                   ('contre-attaques non codées (lignes « possession » avec une situation, ex. « contre_attaque »)',
-                    ca_known)) if not ok),
+                   (ca_missing, ca_known)) if not ok),
                'faute_excl': ('aucune exclusion codée (lignes « exclusion »)' if c['exclusion'] == 0 and not any(
                    e['type'] == 'possession' and e['issue'] == 'exclusion_obtenue' for e in events) else
                    # P1-335 : exclusions d'un seul côté (l'autre équipe : 0 face à 6 ou plus) — probablement non codées.
