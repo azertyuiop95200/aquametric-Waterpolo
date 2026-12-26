@@ -561,5 +561,6 @@ def overlaps_note(overlaps: list) -> str:
     if not notes:
         return ""
     return (" Fichiers vidéo qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : "
-            "un but revu n’est compté qu’une fois, mais les actions candidates de ce passage peuvent apparaître en double "
-            "(à vérifier) et les durées analysées le comptent deux fois.")
+            "un but revu n’est compté qu’une fois ; une action candidate revue au début du fichier suivant et déjà vue à la fin "
+            "du précédent est marquée doublon probable et exclue des totaux automatiques (gardée visible, à vérifier) ; les "
+            "durées analysées comptent ce passage deux fois.")

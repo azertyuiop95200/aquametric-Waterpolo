@@ -6776,13 +6776,42 @@ def _flag_near_duplicates(kept, conflicts):
                 found.append((period, team, issue if kind == 'tir' and issue else kind, a, b))
     if not found:
         return
-    goals = sum(1 for f in found if f[3].get('_but'))
-    shown = ' ; '.join(f"P{p} {a['chrono']} et {b['chrono']}, {what} {team} {a.get('joueur') or b.get('joueur') or ''}".strip()
-                       for p, team, what, a, b in found[:4])
-    conflicts.append(f"{len(found)} action{'s' if len(found) > 1 else ''} codée{'s' if len(found) > 1 else ''} dans deux fichiers à "
-                     f"{NEAR_SECONDS} s d'écart au plus ({shown}{' …' if len(found) > 4 else ''}) : sans doute la même action relevée par deux "
-                     "personnes, comptée deux fois" + (f" — le score compte peut-être {goals} but{'s' if goals > 1 else ''} de trop" if goals else '')
-                     + " ; à vérifier, rien n'est retiré (supprimer la ligne en trop dans un des fichiers puis réimporter)")
+    # P2-1472 : un journal par fichier vidéo (P2-1394) quand les fichiers vidéo se RECOUVRENT (le 2e reprend avant la fin du
+    # 1er, P2-1470) : la même action est codée à la fin de l'un et au début de l'autre. Même instant de jeu (≤ 5 s) mais
+    # instants vidéo éloignés bien au-delà de l'écart de chrono : ce n'est pas deux personnes sur la même vidéo.
+    refilmed = [f for f in found if _refilmed_gap(f[3], f[4]) is not None]
+    others = [f for f in found if _refilmed_gap(f[3], f[4]) is None]
+    for group, cause in ((others, "sans doute la même action relevée par deux personnes, comptée deux fois"),
+                         (refilmed, "même instant de jeu codé à des instants vidéo éloignés de "
+                          + ", ".join(sorted({f"{_refilmed_gap(a, b):.0f} s" for *_, a, b in refilmed}))
+                          + " : sans doute le même passage filmé deux fois (fichiers vidéo qui se recouvrent, le suivant "
+                          "reprenant avant la fin du précédent), action comptée deux fois")):
+        if not group:
+            continue
+        goals = sum(1 for f in group if f[3].get('_but'))
+        shown = ' ; '.join(f"P{p} {a['chrono']} et {b['chrono']}, {what} {team} {a.get('joueur') or b.get('joueur') or ''}".strip()
+                           for p, team, what, a, b in group[:4])
+        conflicts.append(f"{len(group)} action{'s' if len(group) > 1 else ''} codée{'s' if len(group) > 1 else ''} dans deux fichiers à "
+                         f"{NEAR_SECONDS} s d'écart au plus ({shown}{' …' if len(group) > 4 else ''}) : {cause}"
+                         + (f" — le score compte peut-être {goals} but{'s' if goals > 1 else ''} de trop" if goals else '')
+                         + " ; à vérifier, rien n'est retiré (supprimer la ligne en trop dans un des fichiers puis réimporter)")
+
+
+REFILMED_EXTRA_S = 10
+
+
+def _refilmed_gap(a, b):
+    """Écart des instants vidéo de deux lignes au même instant de jeu quand il dépasse l'écart de chrono de plus de
+    ``REFILMED_EXTRA_S`` s (même passage filmé deux fois) ; sinon None (instants vidéo absents ou cohérents)."""
+    try:
+        va = float(str(a.get('video_s') or '').replace(',', '.'))
+        vb = float(str(b.get('video_s') or '').replace(',', '.'))
+    except ValueError:
+        return None
+    if not (math.isfinite(va) and math.isfinite(vb)):
+        return None
+    gap = abs(vb - va)
+    return gap if gap - abs(b['_t'] - a['_t']) > REFILMED_EXTRA_S else None
 
 
 def _merge_cross_file_saves(kept, conflicts):
