@@ -419,8 +419,12 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
 def board_goals_messages(events, observations, names=None, placed_goals=False):
     """Messages du contrôle P2-1386 (5 au plus, reste compté)."""
     found = board_goals_without_coded_goal(events, observations, placed_goals)
+    # P2-1508 : codage sans aucun instant vidéo (buts situés au chrono lu, P2-1506) : c'est la période / le chrono du but
+    # codé qui est à vérifier, pas un « instant vidéo » que personne n'a saisi.
+    timed = any(_event_instant(e, observations, {'readings': []})[0] is not None for e in events or [])
+    what = "instant vidéo du but codé" if timed or not placed_goals else "période ou chrono du but codé"
     out = [f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de vidéo, sans but "
-           "codé à moins de 20 s — but oublié au codage, ou instant vidéo du but codé à vérifier."
+           f"codé à moins de 20 s — but oublié au codage, ou {what} à vérifier."
            for s, e, (a, b), (c, d) in found[:MAX_CHECK_MESSAGES]]
     if len(found) > MAX_CHECK_MESSAGES:
         out.append(f"{len(found) - MAX_CHECK_MESSAGES} autre(s) but(s) lu(s) au tableau sans but codé proche — à vérifier.")
