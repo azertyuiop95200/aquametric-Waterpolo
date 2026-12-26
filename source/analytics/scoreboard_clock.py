@@ -232,7 +232,25 @@ def _score_readings(observations):
     return out
 
 
-def coded_goals_vs_board(events, observations, names=None):
+def _event_instant(e, observations, cache):
+    """(instant vidéo, situé d'après le chrono ?) d'un événement codé : ``video_s`` s'il existe, sinon (P2-1505 /
+    P2-1506) le premier passage du chrono codé au tableau lu (``video_second_at``, règle de la chronologie P2-1479) ;
+    (None, False) si rien de sûr. ``cache`` garde les lectures du chrono d'un appel à l'autre."""
+    try:
+        video = float(e.get('video_s'))
+    except (TypeError, ValueError):
+        video = None
+    if video is not None:
+        return (video, False) if math.isfinite(video) else (None, False)
+    if e.get('periode') in (None, '') or e.get('chrono') in (None, ''):
+        return None, False
+    if 'readings' not in cache:
+        cache['readings'] = usable_readings(observations)
+    at = video_second_at(e.get('periode'), e.get('chrono'), cache['readings'])
+    return (float(at['second']), True) if at else (None, False)
+
+
+def coded_goals_vs_board(events, observations, names=None, placed_goals=False):
     """P2-1385 : chaque but CODÉ (instant vidéo connu) comparé au score lu au tableau autour de cet instant.
 
     Le contrôle P1-64 ne regardait que la période / le chrono codés : un but codé à un instant où le tableau n'a pas
@@ -243,21 +261,21 @@ def coded_goals_vs_board(events, observations, names=None):
 
     P2-1494 : but codé dans les 90 premières / dernières secondes lues (vidéo commencée ou arrêtée peu avant / après le
     but) : une seule lecture fiable de 20 à 90 s après (avant) suffit quand c'est la DERNIÈRE (PREMIÈRE) lecture fiable de
-    la vidéo, l'autre côté restant lu au moins deux fois de suite."""
+    la vidéo, l'autre côté restant lu au moins deux fois de suite.
+
+    P2-1506 : ``placed_goals`` : buts codés SANS instant vidéo (période + chrono) aussi contrôlés, situés au premier
+    passage de leur chrono au tableau lu (pages : fichier de stats ou capture d'un lien sans ``video_s``)."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     readings = _score_readings(observations)
     if not readings:
         return []
     times = [r[0] for r in readings]
-    checked, bad = 0, []
+    checked, bad, cache = 0, [], {}
     for e in events or []:
         if e.get('type') != 'tir' or e.get('issue') != 'but' or e.get('situation') == 'tirs_au_but':
             continue
-        try:
-            video = float(e.get('video_s'))
-        except (TypeError, ValueError):
-            continue
-        if not math.isfinite(video):
+        video, placed = _event_instant(e, observations, cache)  # P2-1506 : buts sans instant vidéo situés au chrono lu
+        if video is None or (placed and not placed_goals):
             continue
         before = readings[bisect_left(times, video - GOAL_SPAN_S):bisect_right(times, video - GOAL_MARGIN_S)][-2:]
         after = readings[bisect_left(times, video + GOAL_MARGIN_S):bisect_right(times, video + GOAL_SPAN_S)][:2]
@@ -269,17 +287,25 @@ def coded_goals_vs_board(events, observations, names=None):
         checked += 1
         span = readings[bisect_left(times, before[0][0]):bisect_right(times, after[-1][0])]
         if len({score for _s, score in span}) == 1:
-            bad.append((e, video, span[0][1], before[0][0], after[-1][0]))
+            bad.append((e, video, span[0][1], before[0][0], after[-1][0], placed))
     if not bad:
         return []
-    if checked >= 3 and len(bad) >= 0.6 * checked:
+    timed_bad = [b for b in bad if not b[5]]
+    timed_checked = checked - (len(bad) - len(timed_bad))
+    # « vidéo du codage décalée » : seulement des buts AVEC instant vidéo (un but situé au chrono lu ne peut pas l'être)
+    if timed_bad and len(timed_bad) == len(bad) and checked >= 3 and len(bad) >= 0.6 * checked:
         return [f"{len(bad)} des {checked} buts codés contrôlés tombent à un instant vidéo où le tableau lu ne change pas "
                 "(même score lu de 20 à 90 s avant et après) — vidéo du codage décalée ou autre fichier vidéo : "
                 "synchronisation à vérifier."]
     out = []
-    for e, video, (left, right), start, end in bad[:MAX_CHECK_MESSAGES]:
+    for e, video, (left, right), start, end, placed in bad[:MAX_CHECK_MESSAGES]:
         who = names.get(e.get('equipe'), e.get('equipe', ''))
         when = f"P{e['periode']} {_mmss(e['chrono'])}" if e.get('periode') not in (None, '') and e.get('chrono') not in (None, '') else ''
+        if placed:  # P2-1506
+            out.append(f"{who} but codé {when} (≈ {_fr(round(video, 1))} s de vidéo d'après le chrono lu au tableau) ; le "
+                       f"tableau lu affiche {left}–{right} sans changement de {_fr(round(start, 1))} s à "
+                       f"{_fr(round(end, 1))} s — but, période ou chrono codés à vérifier.")
+            continue
         out.append(f"{who} but codé {when + ' ' if when else ''}à {_fr(round(video, 1))} s de vidéo ; le tableau lu "
                    f"affiche {left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s — but, "
                    "instant vidéo ou fichier vidéo à vérifier.")
@@ -288,20 +314,19 @@ def coded_goals_vs_board(events, observations, names=None):
     return out
 
 
-def board_goals_without_coded_goal(events, observations):
+def board_goals_without_coded_goal(events, observations, placed_goals=False):
     """P2-1386 : buts lus au tableau (le score passe de S à S + 1 but, chaque score lu au moins deux fois de suite) sans
     aucun but codé à moins de 20 s de la fenêtre entre les deux lectures. Contrôlé seulement à l'intérieur de la partie
     de la vidéo couverte par le codage (du premier au dernier événement codé AVEC instant vidéo) : un codage d'une seule
     période ne fait pas signaler les buts des autres. Signalé (jamais ajouté au codage) : but oublié au codage, ou
     instant vidéo du but codé à vérifier. Retourne [(début de fenêtre s, fin s, score avant, score après)]."""
     readings = _score_readings(observations)
-    coded = []
+    coded, cache = [], {}
     for e in events or []:
-        try:
-            video = float(e.get('video_s'))
-        except (TypeError, ValueError):
+        if e.get('situation') == 'tirs_au_but':
             continue
-        if math.isfinite(video) and e.get('situation') != 'tirs_au_but':
+        video, placed = _event_instant(e, observations, cache)  # P2-1506 : lignes sans instant vidéo situées au chrono lu
+        if video is not None and (placed_goals or not placed):
             coded.append((video, e.get('type') == 'tir' and e.get('issue') == 'but'))
     goals = [v for v, is_goal in coded if is_goal]
     if not readings or not goals:
@@ -356,27 +381,18 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
     changes = _board_goal_changes(_score_readings(observations))
     if not changes:
         return []
-    goals, placed = [], {}
-    clock_readings = None
+    goals, placed, cache = [], set(), {}
     for e in events or []:
         if e.get('type') != 'tir' or e.get('issue') != 'but' or e.get('situation') == 'tirs_au_but' or e.get('equipe') not in ('A', 'B'):
             continue
-        try:
-            video = float(e.get('video_s'))
-        except (TypeError, ValueError):
-            video = None
+        # P2-1505 : but codé sans instant vidéo (période + chrono : fichier de stats, capture d'un lien) situé d'après le
+        # chrono lu au tableau (même règle que la chronologie, P2-1479) ; avant, jamais contrôlé.
+        video, is_placed = _event_instant(e, observations, cache)
         if video is None:
-            # P2-1505 : but codé sans instant vidéo (période + chrono : fichier de stats, capture d'un lien) situé d'après
-            # le chrono lu au tableau (même règle que la chronologie, P2-1479) ; avant, jamais contrôlé.
-            if clock_readings is None:
-                clock_readings = usable_readings(observations)
-            at = video_second_at(e.get('periode'), e.get('chrono'), clock_readings) if e.get('periode') is not None else None
-            if not at:
-                continue
-            video = float(at['second'])
-            placed[id(e)] = at
-        if math.isfinite(video):
-            goals.append((video, e))
+            continue
+        if is_placed:
+            placed.add(id(e))
+        goals.append((video, e))
     out = []
     for video, e in goals:
         near = [ch for ch in changes if ch[0] - GOAL_MARGIN_S <= video <= ch[1] + GOAL_MARGIN_S]
@@ -389,8 +405,7 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
             continue
         if any(o['equipe'] == board_team and start - GOAL_MARGIN_S <= v <= end + GOAL_MARGIN_S for v, o in goals):
             continue
-        at = placed.get(id(e))
-        when = (f"à {_fr(round(video, 1))} s de vidéo" if at is None else
+        when = (f"à {_fr(round(video, 1))} s de vidéo" if id(e) not in placed else
                 f"à P{e['periode']} {clock_label(e['chrono'])} (≈ {_fr(round(video, 1))} s de vidéo d'après le chrono lu au tableau)")
         out.append(f"{names.get(e['equipe'], e['equipe'])} but codé {when} ; au même moment "
                    f"le tableau montre un but de {names.get(board_team, board_team)} ({before[0]}–{before[1]} → "
@@ -401,9 +416,9 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
     return out
 
 
-def board_goals_messages(events, observations, names=None):
+def board_goals_messages(events, observations, names=None, placed_goals=False):
     """Messages du contrôle P2-1386 (5 au plus, reste compté)."""
-    found = board_goals_without_coded_goal(events, observations)
+    found = board_goals_without_coded_goal(events, observations, placed_goals)
     out = [f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de vidéo, sans but "
            "codé à moins de 20 s — but oublié au codage, ou instant vidéo du but codé à vérifier."
            for s, e, (a, b), (c, d) in found[:MAX_CHECK_MESSAGES]]

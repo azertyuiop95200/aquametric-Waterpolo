@@ -6940,8 +6940,8 @@ def _board_checks(rows, readings, names):
         return []
     from analytics.scoreboard_clock import board_goals_messages, coded_goals_vs_board, coding_vs_board, usable_readings
     # P2-1385 : buts codés à un instant où le score lu au tableau ne change pas ; P2-1386 : buts lus sans but codé proche.
-    return (coding_vs_board(rows, usable_readings(readings), names) + coded_goals_vs_board(rows, readings, names)
-            + board_goals_messages(rows, readings, names))
+    return (coding_vs_board(rows, usable_readings(readings), names) + coded_goals_vs_board(rows, readings, names, placed_goals=True)
+            + board_goals_messages(rows, readings, names, placed_goals=True))  # P2-1506
 
 
 import threading as _threading

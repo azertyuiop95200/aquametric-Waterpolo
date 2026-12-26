@@ -1122,8 +1122,8 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
                f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
     # P2-1385 : chaque but codé comparé au score lu au tableau autour de son instant vidéo.
     from analytics.scoreboard_clock import board_goals_messages, coded_goals_vs_board
-    goals = (coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]})
-             + board_goals_messages(rows, readings, {"A": names[0], "B": names[1]}))  # P2-1386
+    goals = (coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]}, placed_goals=True)  # P2-1506
+             + board_goals_messages(rows, readings, {"A": names[0], "B": names[1]}, placed_goals=True))  # P2-1386
     try:  # P2-1387 : côté du bandeau de l'équipe A prouvé par les noms lus → équipe du but codé contrôlée
         from analytics.scoreboard_clock import coded_goal_team_mismatch
         from services import analysis_product
