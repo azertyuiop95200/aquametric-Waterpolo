@@ -422,10 +422,73 @@ def _drop_scattered_highs(rows: list[dict]) -> list[dict]:
     return [r for i, r in enumerate(rows) if i not in dropped]
 
 
+EARLY_PERIOD_S = 480        # majorant de la durée de Q1 (8 min) : un quart de 7 min donne un temps de jeu plus court
+EARLY_GOALS_PER_S = 1 / 10  # majorant très large : 1 but par équipe toutes les 10 s de jeu, plus 1
+
+
+def impossible_early_scores(rows: list[dict]) -> list[dict]:
+    """P1-1457 : lectures du bandeau en Q1 dont un score est impossible à ce moment du match (« GRANVILLE 0 - 6 LILLE
+    Q1 7:57 » : 0 pointé lu 6, 6 buts en 3 s de jeu). Sur un extrait court, ces lectures fausses dominaient le démenti
+    (``_drop_disproved_highs`` demande 60 s de lectures plus basses) : le score redescendait « 6 → 1 » sans un mot et le
+    but adverse était dit « déjà au score à la première lecture ». Le temps de jeu écoulé retenu est le PLUS GRAND de
+    deux majorants : celui du chrono de la lecture (8:00 − chrono) et celui de la 1re lecture Q1 prolongé du temps vidéo
+    écoulé depuis — un chrono mal lu sur une seule de ces lectures ne suffit pas à écarter un vrai score. Seulement en Q1,
+    avant toute lecture d'une période plus avancée, hors ralenti / pause / fin. Rien n'est corrigé : la lecture est écartée."""
+    first = None
+    later_period = False
+    out = []
+    for row in rows:
+        period = row.get("period")
+        try:
+            period = None if period is None else int(period)
+        except (TypeError, ValueError):
+            period = None
+        if period is not None and period > 1:
+            later_period = True
+        if later_period or period != 1 or _status_blocked(row):
+            continue
+        clock = _clock(row)
+        if clock is None or not 0 <= clock <= EARLY_PERIOD_S or not _q1_clock_in_text(row, clock):
+            continue
+        second = float(row.get("second", 0) or 0)
+        if first is None:
+            first = (second, clock)
+        elapsed = max(EARLY_PERIOD_S - clock, EARLY_PERIOD_S - first[1] + max(0.0, second - first[0]))
+        limit = 1 + elapsed * EARLY_GOALS_PER_S
+        if max(int(row["home_score"]), int(row["away_score"])) > limit:
+            out.append(row)
+    return out
+
+
+_Q1_TEXT_RE = re.compile(r"\b(?:Q|P|PER)\s*1\b|\b1\s*(?:Q|ST)\b")
+
+
+def _q1_clock_in_text(row: dict, clock: int) -> bool:
+    """La période 1 ET le chrono sont lus sur CETTE lecture du bandeau (jamais une période déduite ailleurs : nom de
+    fichier, partie, valeur par défaut)."""
+    text = str(row.get("raw_text") or row.get("normalized_text") or "").upper()
+    if not _Q1_TEXT_RE.search(text):
+        return False
+    minutes, seconds = divmod(int(clock), 60)
+    return re.search(rf"(?<!\d){minutes}\s*[:.]\s*{seconds:02d}(?!\d)", text) is not None
+
+
+def impossible_early_readings(observations: list[dict]) -> list[dict]:
+    """Lectures écartées par ``impossible_early_scores``, après le même tri que ``_stable_score`` (copies)."""
+    rows = _valid_score_rows([dict(o) for o in observations or [] if isinstance(o, dict)])
+    mark_unlabelled_replays(rows)
+    return impossible_early_scores(rows)
+
+
+def _drop_impossible_early_scores(rows: list[dict]) -> list[dict]:
+    dropped = {id(r) for r in impossible_early_scores(rows)}
+    return [r for r in rows if id(r) not in dropped] if dropped else rows
+
+
 def _stable_score(obs: list[dict]) -> list[dict]:
     rows = _valid_score_rows(obs)
     mark_unlabelled_replays(rows)
-    rows = _drop_scattered_highs(_drop_disproved_highs(rows))
+    rows = _drop_scattered_highs(_drop_disproved_highs(_drop_impossible_early_scores(rows)))
     result: list[dict] = []
     last: tuple[int, int] | None = None
     for idx, row in enumerate(rows):
