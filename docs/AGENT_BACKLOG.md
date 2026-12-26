@@ -414,6 +414,13 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-26 ~19:40–20:40 UTC (passage 560)
+- Audit : CI de main verte (dc9e8da). Passage 559 terminé ; aucun item EN COURS ; P2-1493 marqué et poussé avant le code. Environnement : pip OK (Python 3.13), 2 processeurs (suite locale très lente ce passage : ~25 min pour 97 %).
+- Items (pistes des passages 558 / 559) : **P2-1493** [x] (contrôle tableau / codage P2-1490 décidé avec une lecture plus ancienne du même score quand un but est codé près de la dernière lecture), **P2-1494** [x] (contrôle par but P2-1385 en début / fin de vidéo).
+- Tests : 2 fichiers ajoutés (7 tests) ; aucun test existant modifié. Ciblés : 52 tests (contrôle du score, but codé / tableau) verts ; suite locale arrêtée par la limite de 25 min à 97 % sans aucun échec (`-x`, rapidocr désélectionné : environnemental) ; CI GitHub `agent/p2-1493` VERTE (df3ab93) avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Pistes : `board_goals_without_coded_goal` (P2-1386) borné à la partie couverte par le codage ± 20 s : un but lu au tableau juste après le dernier événement codé (codage arrêté avant la fin de la vidéo) n'est pas signalé — à vérifier si c'est voulu ; `coded_goal_team_mismatch` (P2-1387) exige des scores relus deux fois : même bord de vidéo que P2-1494.
+
 ### 2026-12-26 ~18:40–19:15 UTC (passage 559)
 - Audit : CI de main verte (4812459). Passage 558 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
 - Sonde (pure `score_check`, pistes du 558) : vidéo commencée en cours de match + codage avec instants vidéo → **P2-1491** (codage des moments filmés, but codé après la dernière lecture : « écart … des buts manquent » faux) et **P2-1492** (codage du match entier, but en trop avant la dernière lecture : « partiel » faux). Sondes sans défaut : identifiants YouTube (watch / youtu.be / shorts / live / embed / nocookie / music / sans https via `normalize_video_url`) ; deux fichiers de stats aux noms d'équipe écrits différemment (« Granville WP », « LILLE UC », « Lille Université Club ») → bien rattachés.
