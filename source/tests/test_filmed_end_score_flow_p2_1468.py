@@ -43,3 +43,37 @@ def test_rapport_dit_la_fin_de_la_video():
     assert "dernière minute d'une période non mesurés" in html
     plain, _ = generate_report(CSV, team_names=("Granville", "Lille"))
     assert 'id="finVideo"' not in plain and "égalité 7:00 (sur 8:00 de périodes codées)" in plain
+
+
+# P2-1469 : vidéo commencée en cours de période (première lecture Q1 5:30, encore 0–0).
+CSV_START = ("periode,chrono,equipe,joueur,type,issue,video_s\n"
+             "1,5:00,A,4,tir,but,30\n1,3:00,B,9,tir,but,150\n")
+START = {"period": 1, "clock": 330.0, "second": 0.0, "missing_play_s": 150.0, "period_length_s": 480}
+
+
+def test_score_flow_borne_au_debut_filme():
+    from analytics.cli import filmed_start
+    rows, _ = ev.load_events(CSV_START)
+    assert filmed_start(START, rows, ev.PERIOD_S) == 150
+    rows2, _ = ev.load_events(CSV_START + "1,7:00,A,4,tir,arret,\n")
+    assert filmed_start(START, rows2, ev.PERIOD_S) is None      # action codée avant le début de la vidéo
+    S = ev.compute(rows)
+    d = ev.score_flow(S["timeline"], S["bornes_periodes"], filmed_start=150)
+    assert d["temps"] == {"A": 120, "B": 0, "egalite": 210, "total": 330} and d["debut_filme"] == 150
+    assert d["disette_max"] == {"A": 300, "B": 180}
+    html, errors = generate_report(CSV_START, team_names=("Granville", "Lille"), meta={"debut_video": START})
+    assert not errors and 'id="debutVideo"' in html and "Vidéo commencée à P1 5:30" in html
+    assert "égalité 3:30 (sur 5:30 de jeu filmé : vidéo commencée à P1 5:30)" in html
+
+
+def test_diagnostic_debut_de_periode_non_filme():
+    from services.analysis_diagnostics import video_start_in_period
+    obs = [{"second": float(s), "period": 1, "clock_seconds": 330 - s, "home_score": 0, "away_score": 0,
+            "ocr_confidence": .9, "score_state_confirmed": True} for s in range(0, 120, 10)]
+    got = video_start_in_period(obs, 480)
+    assert got and got["period"] == 1 and got["clock"] == 330 and got["missing_play_s"] == 150
+    assert video_start_in_period(obs, None) is None                       # durée de période non réglée : rien
+    full = [dict(o, clock_seconds=480 - o["second"]) for o in obs]
+    assert video_start_in_period(full, 480) is None                       # période filmée dès 8:00
+    late = [dict(o, clock_seconds=470 - o["second"]) for o in obs]
+    assert video_start_in_period(late, 480) is None                       # 10 s : sous la tolérance

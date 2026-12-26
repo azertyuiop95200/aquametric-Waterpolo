@@ -1283,10 +1283,11 @@ def playing_time(events):
     return dict(total), dict(pm), seen
 
 
-def score_flow(timeline, bornes, filmed_end=None):
+def score_flow(timeline, bornes, filmed_end=None, filmed_start=None):
     """``filmed_end`` (P2-1468) : temps écoulé où s'arrête la vidéo qui a servi au codage (dernière lecture du tableau,
     vidéo arrêtée en cours de période) : le temps en tête, la plus longue période sans marquer et les buts de la dernière
-    minute ne sont mesurés que jusque-là (la suite de la période n'est pas filmée : score inconnu).
+    minute ne sont mesurés que jusque-là (la suite de la période n'est pas filmée : score inconnu). ``filmed_start``
+    (P2-1469) : même borne au début (vidéo commencée en cours de période, score encore 0–0 à la première lecture).
 
     Déroulé du score (P2-33), calculé sur les buts codés (séance de tirs au but exclue en amont) :
     changements d'équipe en tête, égalisations, plus grand écart en faveur de chaque équipe, temps de jeu passé en tête
@@ -1317,6 +1318,8 @@ def score_flow(timeline, bornes, filmed_end=None):
         end = max(b[1] for b in bornes.values())
         if filmed_end is not None and start < filmed_end < end:
             end = filmed_end
+        if filmed_start is not None and start < filmed_start < end:
+            start = filmed_start
         if end > start and all(start <= g['t'] <= end for g in timeline):
             time = {'A': 0.0, 'B': 0.0, 'egalite': 0.0}
             state, last = None, start
@@ -1350,7 +1353,9 @@ def score_flow(timeline, bornes, filmed_end=None):
     return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
             'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought, 'periodes_manquantes': gaps,
             'fin_filmee': filmed_end if time is not None and filmed_end is not None and time['total'] and
-            start + time['total'] == filmed_end else None}
+            start + time['total'] == filmed_end else None,
+            'debut_filme': filmed_start if time is not None and filmed_start is not None and start == filmed_start
+            else None}
 
 
 TIMEOUT_WINDOW_S = 35

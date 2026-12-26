@@ -891,7 +891,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "score_final_importe": _imported_final_score(db, match),
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
-                                         "fin_video": _video_end_unfilmed(db, match)},  # P2-1468
+                                         "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
+                                         "debut_video": _video_diag(db, match, "video_start_in_period")},  # P2-1469
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))
     from tracking_routes import linked_tactics
@@ -980,12 +981,15 @@ def build_stats_report(db: Session, match: Match) -> str:
     return html
 
 
-def _video_end_unfilmed(db: Session, match: Match) -> dict | None:
-    """P2-1468 : vidéo arrêtée en cours de période (période et dernier chrono lus au tableau), d'après le diagnostic de
-    l'analyse ; None sans analyse ou si la vidéo va jusqu'à la fin."""
+def _video_diag(db: Session, match: Match, key: str) -> dict | None:
+    """P2-1468 / P2-1469 : vidéo arrêtée (``video_end_unfilmed``) ou commencée (``video_start_in_period``) en cours de
+    période, d'après le diagnostic de l'analyse ; None sans analyse ou si la vidéo couvre la période."""
     try:
         from services import analysis_product
-        return ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("video_end_unfilmed")
+        diag = (analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}
+        if key == "video_start_in_period" and diag.get("video_start_score"):
+            return None  # score déjà marqué avant la vidéo (P2-1461) : le déroulé codé ne part pas de 0–0, rien à borner
+        return diag.get(key)
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return None
 

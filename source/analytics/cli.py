@@ -30,6 +30,21 @@ def filmed_end(fin_video, rows, period_s, overtime_s=None, tolerance_s=10):
     return end
 
 
+def filmed_start(debut_video, rows, period_s, overtime_s=None, tolerance_s=10):
+    """P2-1469 : temps écoulé du début de la vidéo (``video_start_in_period`` : période et premier chrono lus) quand il
+    borne le codage : période = première période codée, aucune action codée plus de ``tolerance_s`` avant. Sinon None."""
+    try:
+        period, clock = int(debut_video['period']), float(debut_video['clock'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not rows or period != min(e['periode'] for e in rows):
+        return None
+    start = ev.elapsed(period, clock, period_s, overtime_s)
+    if any(e.get('t') is not None and e['t'] < start - tolerance_s for e in rows):
+        return None
+    return start
+
+
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
                     tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
                     pool_length=None, box_rows=None, rules=None, team_sheet=None):
@@ -46,10 +61,14 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]}, rules=rules)
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
     end = filmed_end((meta or {}).get('fin_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    begin = filmed_start((meta or {}).get('debut_video'), rows, period_s or ev.PERIOD_S, overtime_s)
     if end is not None:  # P2-1468 : vidéo arrêtée en cours de période
         S['fin_video'] = dict(meta['fin_video'])
-        if S.get('deroule_score'):
-            S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end)
+    if begin is not None:  # P2-1469 : vidéo commencée en cours de période
+        S['debut_video'] = dict(meta['debut_video'])
+    if (end is not None or begin is not None) and S.get('deroule_score'):
+        S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end,
+                                           filmed_start=begin)
     rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:

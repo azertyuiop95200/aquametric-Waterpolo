@@ -1,7 +1,7 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
 import re
 
-from services.autonomous_engine import (UNFILMED_GAP_TOLERANCE_S, _clock, _stable_score, _status_blocked, _status_kind,
+from services.autonomous_engine import (UNFILMED_GAP_TOLERANCE_S, _clock, _clocks_agree, _stable_score, _status_blocked, _status_kind,
                                        _valid_score_rows, impossible_early_readings, period_end_gaps, unfilmed_gaps)
 
 
@@ -224,6 +224,12 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     + ") : chiffre probablement mal lu (0 barré ou pointé lu 6 ou 8 ?), à vérifier sur la vidéo.")
     # P2-1455 : vidéo arrêtée en Q2 à 7:31 (sonde du passage 541) : seul le trou de la fin de Q1 était signalé ; la fin
     # de Q2, Q3 et Q4 non filmées n'étaient dites nulle part (« pas nécessairement le score final », sans la raison).
+    start = video_start_in_period(observations, period_s)
+    if start:  # P2-1469 : vidéo commencée à Q1 5:30 (0–0) : le début de Q1 non filmé n'était dit nulle part
+        message += (f" Vidéo commencée en cours de Q{start['period']} (première lecture du tableau : Q{start['period']} "
+                    f"{_mmss(start['clock'])} à {_sec_fr(start['second'])} de la vidéo, période réglée à "
+                    f"{_mmss(start['period_length_s'])}) : début de Q{start['period']} non filmé, au moins "
+                    f"{int(round(start['missing_play_s']))} s de jeu ; aucune action de ces moments n’est vue.")
     end = video_end_unfilmed(observations)
     if end:
         later = end["later_periods"]
@@ -237,6 +243,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
         "video_end_unfilmed": end,
+        "video_start_in_period": start,
         "message": message,
         "missing_periods": all_missing,
         "unread_periods": unread,
@@ -424,6 +431,35 @@ def video_start_unfilmed(observations: list) -> list[int]:
     except (TypeError, ValueError):
         return []
     return list(range(1, first)) if first == second and 2 <= first <= 4 else []
+
+
+def video_start_in_period(observations: list, period_s: int | None) -> dict | None:
+    """P2-1469 : vidéo commencée EN COURS de période (première lecture Q1 5:30, à 0–0 ou non). P2-1261 ne voyait un début
+    de période absent qu'à une jonction entre deux périodes lues. Seulement avec une durée de période RÉGLÉE (jamais le
+    défaut 480 s : un match à 4 × 7 min ferait signaler 60 s à tort) ; les deux premières lectures en jeu retenues sont de
+    la même période Qp (1 à 4), aux chronos cohérents et qui DÉCOMPTENT (contre une erreur d'OCR). Jeu absent au moins
+    ``period_s - chrono - instant vidéo de la lecture`` (le chrono s'arrête souvent : borne basse), au-delà de la
+    tolérance (20 s). Rien n'est compté."""
+    if not period_s:
+        return None
+    rows = [dict(o) for o in observations or []]
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return None
+    first, second = stable[0], stable[1]
+    try:
+        p = int(first.get("period"))
+    except (TypeError, ValueError):
+        return None
+    c1, c2 = _clock(first), _clock(second)
+    if not 1 <= p <= 4 or c1 is None or c2 is None or not _clocks_agree(first, second) or c1 - c2 < 2:
+        return None
+    at = float(first.get("second") or 0)
+    missing = int(period_s) - c1 - at
+    if c1 >= int(period_s) or missing <= UNFILMED_GAP_TOLERANCE_S:
+        return None
+    return {"period": p, "clock": c1, "second": at, "missing_play_s": round(missing, 1),
+            "period_length_s": int(period_s)}
 
 
 def video_end_unfilmed(observations: list) -> dict | None:

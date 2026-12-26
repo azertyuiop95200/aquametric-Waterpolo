@@ -281,8 +281,11 @@ def score_flow_html(S):
     t = d.get('temps')
     if t:
         fv = S.get('fin_video') if d.get('fin_filmee') is not None else None
-        scope = (f"sur {_mmss(t['total'])} de jeu filmé : vidéo arrêtée à {period_label(fv['period'])} "
-                 f"{_mmss(fv['clock'])}, suite non filmée" if fv else f"sur {_mmss(t['total'])} de périodes codées")
+        dv = S.get('debut_video') if d.get('debut_filme') is not None else None
+        bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
+            [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
+        scope = (f"sur {_mmss(t['total'])} de jeu filmé : {', '.join(bounds)}" if bounds
+                 else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
                      f"égalité {_mmss(t['egalite'])} ({scope})")
     elif d.get('periodes_manquantes'):
@@ -1731,6 +1734,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        # P2-1217 : score final des fichiers de totaux importés, jusque-là seulement en fin de rapport
                        + (f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
                           'détaillées.' if meta.get('score_final_importe') else '') + '</p>') + banner_html
+    dv = S.get('debut_video')
+    if dv:  # P2-1469 : codage d'une vidéo commencée en cours de période
+        banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Vidéo commencée à '
+                        f'{period_label(dv["period"])} {_mmss(dv["clock"])} (première lecture du tableau) : début de '
+                        f'{period_label(dv["period"])} non filmé ; aucune action de ces moments n\'est codée, temps en '
+                        f'tête et périodes sans marquer mesurés à partir du début de la vidéo.</p>')
     fv = S.get('fin_video')
     if fv:  # P2-1468 : codage d'une vidéo arrêtée en cours de période : la suite du match n'est pas filmée
         later = [period_label(q) for q in fv.get('later_periods') or []]
