@@ -227,7 +227,11 @@ def coded_goals_vs_board(events, observations, names=None):
     bougé (but en trop, mauvais instant vidéo, autre fichier) passait sans un mot dès que le total concordait. Signalé
     (jamais corrigé ni retiré) seulement quand le score est lu IDENTIQUE au moins deux fois de suite de 20 à 90 s AVANT
     le but codé, au moins deux fois de suite de 20 à 90 s APRÈS, et à chaque lecture fiable entre les deux : le tableau
-    n'a donc changé à aucun moment autour du but. Lectures absentes, peu sûres ou différentes : rien n'est affirmé."""
+    n'a donc changé à aucun moment autour du but. Lectures absentes, peu sûres ou différentes : rien n'est affirmé.
+
+    P2-1494 : but codé dans les 90 premières / dernières secondes lues (vidéo commencée ou arrêtée peu avant / après le
+    but) : une seule lecture fiable de 20 à 90 s après (avant) suffit quand c'est la DERNIÈRE (PREMIÈRE) lecture fiable de
+    la vidéo, l'autre côté restant lu au moins deux fois de suite."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     readings = _score_readings(observations)
     if not readings:
@@ -245,7 +249,10 @@ def coded_goals_vs_board(events, observations, names=None):
             continue
         before = readings[bisect_left(times, video - GOAL_SPAN_S):bisect_right(times, video - GOAL_MARGIN_S)][-2:]
         after = readings[bisect_left(times, video + GOAL_MARGIN_S):bisect_right(times, video + GOAL_SPAN_S)][:2]
-        if len(before) < 2 or len(after) < 2:
+        edge_after = len(after) == 1 and after[-1][0] == times[-1]  # P2-1494 : fin de la vidéo
+        edge_before = len(before) == 1 and before[0][0] == times[0]  # P2-1494 : début de la vidéo
+        if not ((len(before) >= 2 or (edge_before and len(after) >= 2))
+                and (len(after) >= 2 or (edge_after and len(before) >= 2))):
             continue
         checked += 1
         span = readings[bisect_left(times, before[0][0]):bisect_right(times, after[-1][0])]
