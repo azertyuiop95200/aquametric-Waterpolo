@@ -572,6 +572,15 @@ def _note_uploaded_overlaps(match, snapshot) -> None:
         diag["message"] = str(diag.get("message") or "") + overlaps_note(overlaps)
 
 
+def _mark_overlap_actions(snapshot) -> None:
+    """P2-1471 : actions candidates du passage filmé deux fois (fichiers importés qui se recouvrent, P2-1470) : doublons
+    probables gardés visibles mais exclus des totaux automatiques."""
+    overlaps = (snapshot.get("diagnostics") or {}).get("uploaded_overlaps")
+    if overlaps and isinstance(snapshot.get("video_actions"), dict):
+        from services.video_action_report import mark_overlap_repeats
+        mark_overlap_repeats(snapshot["video_actions"], overlaps)
+
+
 def _drop_snapshot_cache(session, *_args):
     session.info.pop(_SNAPSHOT_CACHE_KEY, None)
 
@@ -681,6 +690,7 @@ def analysis_snapshot(db, match):
     snapshot["statistics"] = match_statistics(match)
     from services.video_action_report import action_report
     snapshot["video_actions"] = action_report(db, match)
+    _mark_overlap_actions(snapshot)  # P2-1471
     # Basic counters over an empty event set are implementation zeros, not
     # measured match statistics. Apply the same contract to JSON/CSV and HTML.
     for side in ("team", "opponent"):

@@ -134,7 +134,11 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         conf = a.get("confidence")
         conf_text = "confiance " + f"{float(conf):.2f}".replace(".", ",") if isinstance(conf, (int, float)) else ""
         if not a.get("counted", True):
-            conf_text = (conf_text + " · " if conf_text else "") + "non comptée (confiance faible)"
+            why = ("doublon probable : passage filmé deux fois" if a.get("overlap_twin_key")  # P2-1471
+                   else "issues contradictoires" if a.get("conflict") else "confiance faible")
+            conf_text = (conf_text + " · " if conf_text else "") + f"non comptée ({why})"
+        elif a.get("overlap_repeat"):
+            conf_text = (conf_text + " · " if conf_text else "") + "passage filmé deux fois, à vérifier"
         rows.append(dict(second=_second(a.get("second")), source=SOURCE_CANDIDATE,
                          action=a.get("label") or a.get("event_type") or "",
                          team=side_names.get(a.get("side"), ""), who=a.get("identity") or "",
