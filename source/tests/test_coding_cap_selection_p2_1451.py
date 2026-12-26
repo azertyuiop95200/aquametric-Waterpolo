@@ -13,7 +13,7 @@ import pytest
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
 
-def _coded_events():
+def _coded_events(steps=None):
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -52,20 +52,26 @@ def _coded_events():
         def cap(n):
             page.locator("#caps button").nth(n - 1).click()
 
+        msgs = []
+
         def ev(label):
             page.locator("#evs button", has_text=label).first.click()
+            msgs.append(page.inner_text("#msg"))
 
-        page.fill("#clock", "7:00"); page.click("#tA"); cap(7); ev("Tir : arrêt")
-        page.fill("#clock", "6:50"); cap(7); ev("Tir : but")          # 2e tir de #7
-        page.fill("#clock", "6:30"); cap(4); ev("Passe réussie"); cap(9)  # passe 4 → 9 (9 sélectionnée)
-        page.fill("#clock", "6:28"); cap(9); ev("Tir : but")          # tir de la receveuse
-        page.fill("#clock", "6:00"); page.click("#tB"); ev("Tir : hors cadre")  # B, aucun bonnet choisi
-        page.fill("#clock", "5:00"); cap(3); ev("Temps mort")
-        page.fill("#clock", "4:00"); cap(3); page.click("#capNone"); ev("Tir : poteau")
+        if steps:
+            steps(page, cap, ev)
+        else:
+            page.fill("#clock", "7:00"); page.click("#tA"); cap(7); ev("Tir : arrêt")
+            page.fill("#clock", "6:50"); cap(7); ev("Tir : but")          # 2e tir de #7
+            page.fill("#clock", "6:30"); cap(4); ev("Passe réussie"); cap(9)  # passe 4 → 9 (9 sélectionnée)
+            page.fill("#clock", "6:28"); cap(9); ev("Tir : but")          # tir de la receveuse
+            page.fill("#clock", "6:00"); page.click("#tB"); ev("Tir : hors cadre")  # B, aucun bonnet choisi
+            page.fill("#clock", "5:00"); cap(3); ev("Temps mort")
+            page.fill("#clock", "4:00"); cap(3); page.click("#capNone"); ev("Tir : poteau")
         events = page.evaluate("() => st.ev.map(e => [e.chrono, e.equipe, e.joueur, e.type, e.issue, e.joueur2])")
         browser.close()
     assert not errors, errors
-    return events
+    return (events, msgs) if steps else events
 
 
 def test_bonnet_touche_reste_selectionne_et_vide_au_changement_d_equipe():
@@ -79,3 +85,24 @@ def test_bonnet_touche_reste_selectionne_et_vide_au_changement_d_equipe():
         ["5:00", "B", "", "temps_mort", "", ""],
         ["4:00", "B", "", "tir", "poteau", ""],
     ], events
+
+
+def test_passe_en_attente_enregistree_sans_receveuse_avant_l_action_suivante_p2_1452():
+    """P2-1452 : passe de #4 en attente de sa receveuse, puis tir de #4 : la passe restait en attente et le bonnet touché
+    ensuite (#3 de l'équipe adverse, pour une faute) devenait sa receveuse, la passe rangée APRÈS le tir. Elle est
+    enregistrée avant le tir, sans receveuse ; idem au changement d'équipe."""
+    def steps(page, cap, ev):
+        page.fill("#clock", "7:00"); cap(4); ev("Passe réussie")
+        page.fill("#clock", "6:55"); ev("Tir : but")
+        page.fill("#clock", "5:00"); page.click("#tB"); cap(3); ev("Faute ordinaire")
+        page.fill("#clock", "4:00"); cap(5); ev("Passe réussie"); page.click("#tA")
+        page.fill("#clock", "3:00"); cap(2); ev("Tir : arrêt")
+    events, msgs = _coded_events(steps)
+    assert events == [
+        ["7:00", "A", "4", "passe", "reussie", ""],
+        ["6:55", "A", "4", "tir", "but", ""],
+        ["5:00", "B", "3", "faute", "", ""],
+        ["4:00", "B", "5", "passe", "reussie", ""],
+        ["3:00", "A", "2", "tir", "arret", ""],
+    ], events
+    assert "passe de #4 enregistrée sans receveuse" in msgs[1], msgs

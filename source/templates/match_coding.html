@@ -248,7 +248,7 @@ v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':
  if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
 // P2-1451 : changer d'équipe gardait le bonnet de l'autre équipe (but de A #7 puis tir de B sans bonnet choisi → « B #7 »,
 // joueuse qui n'a pas tiré) : le bonnet est vidé au changement d'équipe.
-function setTeam(t){if(t!==st.team)selectCap('');st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
+function setTeam(t){if(st.pendingPass)msg(flushPass().trim());if(t!==st.team)selectCap('');st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
 // P2-1451 : toucher le bonnet déjà sélectionné le DÉSÉLECTIONNAIT (bascule) : 2 tirs de suite de #7, ou tir de la receveuse
 // sélectionnée après une passe (« #7 est sélectionnée »), puis toucher « 7 » → but enregistré SANS buteuse, en silence.
@@ -284,21 +284,25 @@ P.onclick=e=>{const r=P.getBoundingClientRect(),sx=(e.clientX-r.left)*340/r.widt
 function msg(t){$('#msg').textContent=t}
 function selectCap(c){st.cap=c;document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'}
 // Passe : bonnet de la passeuse, bouton « Passe réussie », puis bonnet de la receveuse (qui devient la passeuse suivante).
+// P2-1452 : passe en attente de sa receveuse puis AUTRE action (tir, faute, changement d'équipe…) : la passe restait en
+// attente, le bonnet touché plus tard (même d'une joueuse adverse) devenait sa receveuse et elle était rangée APRÈS
+// l'action. Elle est désormais enregistrée tout de suite, sans receveuse, à sa place dans le journal (rien n'est deviné).
+function flushPass(){const e=st.pendingPass;if(!e)return'';st.pendingPass=null;st.ev.push(e);render();save();return' ⚠ passe de #'+e.joueur+' enregistrée sans receveuse (bonnet de la receveuse non touché avant l\'action suivante).'}
 function finishPass(rec){const e=st.pendingPass;st.pendingPass=null;e.joueur2=rec;st.ev.push(e);render();save();selectCap(rec);msg(rec?'Passe #'+e.joueur+' → #'+rec+' ajoutée. #'+rec+' est sélectionnée.':'Passe de #'+e.joueur+' ajoutée (receveuse sans numéro).')}
 const CAP_REQUIRED=['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'];
-function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
- if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null)return;issue=r.trim()}
+function add(k){const flushed=flushPass();let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
+ if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null){if(flushed)msg(flushed.trim());return}issue=r.trim()}
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
- if(CAP_REQUIRED.includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
- const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.');return}
+ if(CAP_REQUIRED.includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.'+flushed);return}
+ const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.'+flushed);return}
  const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:type==='temps_mort'?'':st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:isFinite(v.currentTime)&&v.currentTime?v.currentTime.toFixed(1):'',note:''};
- if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
+ if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).'+flushed);return}
  if(type==='tir'&&issue==='but'&&e.situation!=='penalty'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
  // P2-1245 : sans instant vidéo, le même chrono que l'action précédente (même période) est presque toujours un chrono non avancé.
  const pv=st.ev[st.ev.length-1],same=!so&&!e.video_s&&!runT&&pv&&!pv.video_s&&+pv.periode===e.periode&&pv.chrono===e.chrono;
  st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();
- msg('Ajouté : '+type+' '+issue+(same?' — ⚠ même chrono que l\'action précédente ('+perLab(e.periode)+' '+e.chrono+') : sans vidéo, saisir le chrono restant dans « Restant » ou lancer « ▶ Chrono » (corriger l\'instant en cliquant le chrono dans le journal).':''))}
+ msg('Ajouté : '+type+' '+issue+flushed+(same?' — ⚠ même chrono que l\'action précédente ('+perLab(e.periode)+' '+e.chrono+') : sans vidéo, saisir le chrono restant dans « Restant » ou lancer « ▶ Chrono » (corriger l\'instant en cliquant le chrono dans le journal).':''))}
 // P2-251 : journal en français (codes internes gardés dans les données et l'export CSV) ; nom importé à côté du bonnet.
 const TYPE_FR={tir:'Tir',possession:'Possession',passe:'Passe',duel:'Duel',relance:'Relance gardienne',faute:'Faute ordinaire',exclusion:'Exclusion (fautive)',penalty_concede:'Penalty concédé',perte:'Perte de balle',interception:'Interception',contre:'Contre (défense)',sprint:'Sprint gagné',temps_mort:'Temps mort',entree:'Entrée',sortie:'Sortie'};
 const ISSUE_FR={but:'but',arret:'arrêt',hors_cadre:'hors cadre',contre:'contré',poteau:'poteau',tir_rate:'tir sans but',perte:'perte',exclusion_obtenue:'exclusion obtenue',penalty_obtenu:'penalty obtenu',fin_30s:'temps écoulé',fin_periode:'fin de période',reussie:'réussie',ratee:'ratée',gagne:'gagné',perdu:'perdu'};
