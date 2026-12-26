@@ -14,6 +14,22 @@ from analytics.pool import Pool
 from analytics.rules import rules_for, rules_note
 
 
+def filmed_end(fin_video, rows, period_s, overtime_s=None, tolerance_s=10):
+    """P2-1468 : temps écoulé de la fin de la vidéo (``services.analysis_diagnostics.video_end_unfilmed`` : période et
+    dernier chrono lus au tableau) quand elle borne le codage : période = dernière période codée, aucune action codée
+    plus de ``tolerance_s`` après. Sinon None (codage d'une autre source, ou au-delà de la vidéo : rien n'est borné)."""
+    try:
+        period, clock = int(fin_video['period']), float(fin_video['clock'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if clock <= 0 or not rows or period != max(e['periode'] for e in rows):
+        return None
+    end = ev.elapsed(period, clock, period_s, overtime_s)
+    if any(e.get('t') is not None and e['t'] > end + tolerance_s for e in rows):
+        return None
+    return end
+
+
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
                     tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
                     pool_length=None, box_rows=None, rules=None, team_sheet=None):
@@ -29,6 +45,11 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]}, rules=rules)
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
+    end = filmed_end((meta or {}).get('fin_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    if end is not None:  # P2-1468 : vidéo arrêtée en cours de période
+        S['fin_video'] = dict(meta['fin_video'])
+        if S.get('deroule_score'):
+            S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end)
     rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:

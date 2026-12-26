@@ -1283,8 +1283,12 @@ def playing_time(events):
     return dict(total), dict(pm), seen
 
 
-def score_flow(timeline, bornes):
-    """Déroulé du score (P2-33), calculé sur les buts codés (séance de tirs au but exclue en amont) :
+def score_flow(timeline, bornes, filmed_end=None):
+    """``filmed_end`` (P2-1468) : temps écoulé où s'arrête la vidéo qui a servi au codage (dernière lecture du tableau,
+    vidéo arrêtée en cours de période) : le temps en tête, la plus longue période sans marquer et les buts de la dernière
+    minute ne sont mesurés que jusque-là (la suite de la période n'est pas filmée : score inconnu).
+
+    Déroulé du score (P2-33), calculé sur les buts codés (séance de tirs au but exclue en amont) :
     changements d'équipe en tête, égalisations, plus grand écart en faveur de chaque équipe, temps de jeu passé en tête
     ou à égalité entre le début de la 1re période codée et la fin de la dernière (bornes réglées), buts marqués dans la
     dernière minute d'une période (chrono restant ≤ 1:00). Sans but : None
@@ -1311,6 +1315,8 @@ def score_flow(timeline, bornes):
     if bornes and not gaps:
         start = min(b[0] for b in bornes.values())
         end = max(b[1] for b in bornes.values())
+        if filmed_end is not None and start < filmed_end < end:
+            end = filmed_end
         if end > start and all(start <= g['t'] <= end for g in timeline):
             time = {'A': 0.0, 'B': 0.0, 'egalite': 0.0}
             state, last = None, start
@@ -1326,6 +1332,8 @@ def score_flow(timeline, bornes):
         for g in timeline:
             if 0 <= bornes[g['periode']][1] - g['t'] <= 60:
                 last_minute[g['equipe']] += 1
+        if filmed_end is not None and any(b[0] < filmed_end < b[1] for b in bornes.values()):
+            last_minute = None  # P2-1468 : dernière minute d'une période codée non filmée : non mesurée
     # Plus longue série de buts consécutifs sans réponse adverse, par équipe (P2-41).
     runs, cur, cur_team = {'A': 0, 'B': 0}, 0, None
     for g in timeline:
@@ -1340,7 +1348,9 @@ def score_flow(timeline, bornes):
             marks = [start] + [g['t'] for g in timeline if g['equipe'] == team] + [end]
             drought[team] = max(b - a for a, b in zip(marks, marks[1:]))
     return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
-            'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought, 'periodes_manquantes': gaps}
+            'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought, 'periodes_manquantes': gaps,
+            'fin_filmee': filmed_end if time is not None and filmed_end is not None and time['total'] and
+            start + time['total'] == filmed_end else None}
 
 
 TIMEOUT_WINDOW_S = 35
