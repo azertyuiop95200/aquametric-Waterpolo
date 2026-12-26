@@ -547,3 +547,12 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Piège noté : `match_stats_routes._board_readings` existe déjà (P2-1466) — une 2e définition du même nom la masquait (corrigé avant poussée).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sondes encore à faire : sonde Chromium de deux fichiers vidéo qui se recouvrent ; `_board_readings` (dater les lignes importées) n'écarte pas une analyse `stale_source` (à vérifier : `workflow_active` couvre-t-il tous les cas ?).
+
+### 2026-12-26 ~14:40–15:25 UTC (passage 555)
+- Audit : CI de main verte (cfc605e). Passage 554 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
+- Piste du 554 vérifiée (aucun défaut) : `_board_readings` n'utilise jamais une analyse `stale_source` (observations vidées par `quarantine_stale`). Recouvrement de deux fichiers vidéo : déjà couvert (P2-1470 / 1471 / 1472, buts comptés une fois).
+- Sondes : rapport analytique pur (supériorités, temps morts, 3e faute, prolongations + tirs au but) → juste ; TestClient : deux fichiers de stats (P1–P2 + P3–P4) et codage + feuille de totaux par joueuse, sans vidéo → pages Statistiques / résultat / report.html justes, sauf **P2-1483**.
+- Item : **P2-1483** [x].
+- Tests : 1 fichier ajouté (2 tests) ; aucun test existant modifié. Ciblés : 784 tests (couverture, contre-attaque) verts. CI GitHub `agent/p2-1483` VERTE avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 (vision, bonnets clairs sous JPEG). Sondes possibles : capture YouTube en plusieurs liens + fichier de stats par partie ; import d'un classeur .xlsx à plusieurs feuilles (Q1…Q4) avec vidéo.
