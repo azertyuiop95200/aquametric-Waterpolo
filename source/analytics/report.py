@@ -359,7 +359,9 @@ def after_timeouts_html(S):
             return head + f"d'un but dans les 35 s : {r['suivis_but']} (tirs manqués non codés : suite en tir non mesurée)"
         return (head + f"d'un tir dans les 35 s : {r['suivis_tir']}, d'un but : {r['suivis_but']}"
                 + (f" (dont {r['sans_tir_fin_periode']} sans tir à moins de 35 s de la fin d'une période : fenêtre "
-                   "incomplète)" if r.get('sans_tir_fin_periode') else ''))
+                   "incomplète)" if r.get('sans_tir_fin_periode') else '')
+                + (f" (dont {r['sans_tir_fin_video']} sans tir à moins de 35 s de la fin de la vidéo : suite non filmée, "
+                   "non mesurée)" if r.get('sans_tir_fin_video') else ''))
     txt = ' · '.join(part(T, r) for T, r in d.items() if r['temps_morts'])
     return ('<p class="sub" id="apresTempsMort">Après temps mort (1er tir de l\'équipe qui l\'a demandé, même période) — '
             + txt + '.</p>')
@@ -377,7 +379,9 @@ def after_exclusions_html(S):
                      f"{r['suivies_but']} ({p0(100 * r['suivies_but'] / r['exclusions'])}), d'un but encaissé : "
                      f"{r['suivies_but_encaisse']}"
                      + (f" (dont {r['fenetre_incomplete']} à moins de {exclusion_s(S)} s de la fin d'une période : fenêtre incomplète)"
-                        if r.get('fenetre_incomplete') else '') for T, r in d.items() if r['exclusions'])
+                        if r.get('fenetre_incomplete') else '')
+                     + (f" (dont {r['fenetre_fin_video']} à moins de {exclusion_s(S)} s de la fin de la vidéo : suite non filmée, "
+                        "non mesurée)" if r.get('fenetre_fin_video') else '') for T, r in d.items() if r['exclusions'])
     return (f'<p class="sub" id="apresExclusion">Après exclusion (premier but hors penalty dans les {exclusion_s(S)} s de jeu, même '
             'période ; ne prouve pas que le surnombre durait encore) — ' + txt + '.</p>')
 
@@ -589,7 +593,7 @@ def fouls_table(S, video_link=None, video_parts=None, board_readings=None):
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{(_hash(f["joueur"]) + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{(_hash(f["provoquee_par"]) + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
-                    f'<td>{"–" if f.get("simultanee") or no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < exclusion_s(S) else "non")}</td>'
+                    f'<td>{"–" if f.get("simultanee") or no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < exclusion_s(S) else "non mesuré (fin de vidéo)" if f.get("fin_video") else "non")}</td>'
                     + (f'<td>{E(precision(f)) or "–"}</td>' if show_precision else '')
                     + f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
@@ -600,6 +604,8 @@ def fouls_table(S, video_link=None, video_parts=None, board_readings=None):
             'et les buts sur penalty sont exclus : ils suivent une autre faute ; pour un penalty concédé, tout but adverse '
             'de la fenêtre compte, à commencer par le penalty converti) ; '
             f'« non (fin de période) » : faute à moins de {exclusion_s(S)} s de la fin de la période, fenêtre incomplète ; '
+            + (f'« non mesuré (fin de vidéo) » : faute à moins de {exclusion_s(S)} s de la fin de la vidéo qui a servi au codage, '
+               'suite non filmée ; ' if any(f.get('fin_video') for f in rows_in) else '') +
             '« – » = non codé'
             + (', ou exclusion simultanée des deux équipes (égalité numérique)' if any(f.get('simultanee') for f in rows_in) else '')
             + '.</p>')

@@ -1407,7 +1407,7 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
 TIMEOUT_WINDOW_S = 35
 
 
-def after_timeouts(events):
+def after_timeouts(events, filmed_end=None):
     """Suite de chaque temps mort (P2-34) : 1er tir de l'équipe qui l'a demandé dans les 35 s suivantes de la même
     période (une possession après un temps mort dure au plus 28-30 s). Par équipe : temps morts, suivis d'un tir,
     suivis d'un but. None si aucun temps mort n'est codé (non mesuré, pas zéro). Un tir précédé d'une possession adverse
@@ -1416,6 +1416,9 @@ def after_timeouts(events):
     if not timeouts:
         return None
     out = {T: {'temps_morts': 0, 'suivis_tir': 0, 'suivis_but': 0, 'sans_tir_fin_periode': 0} for T in ('A', 'B')}
+    if filmed_end is not None:  # P2-1497 : clé ajoutée seulement quand une fin de vidéo borne le codage
+        for rec in out.values():
+            rec['sans_tir_fin_video'] = 0
     shots = sorted((e for e in events if e['type'] == 'tir'), key=lambda e: e['t'])
     rank = {id(e): i for i, e in enumerate(events)}
     for to in timeouts:
@@ -1446,13 +1449,17 @@ def after_timeouts(events):
             # P2-128 : temps mort sans tir à moins de 35 s de la fin de la période : la période a pu s'achever avant
             # le tir (fenêtre incomplète) — signalé pour ne pas le lire comme une possession ratée.
             rec['sans_tir_fin_periode'] += 1
+        elif filmed_end is not None and 0 <= filmed_end - to['t'] < TIMEOUT_WINDOW_S:
+            # P2-1497 : temps mort sans tir à moins de 35 s de la fin de la VIDÉO qui borne le codage (P2-1468) : la
+            # suite n'est pas filmée, donc pas codée — fenêtre incomplète, pas « non suivi d'un tir ».
+            rec['sans_tir_fin_video'] += 1
     return out
 
 
 EXCLUSION_WINDOW_S = 20
 
 
-def after_exclusions(events, window_s=EXCLUSION_WINDOW_S):
+def after_exclusions(events, window_s=EXCLUSION_WINDOW_S, filmed_end=None):
     """Suite de chaque exclusion temporaire (P2-43) : but marqué / encaissé dans les 20 s (18 s depuis 2025) de jeu suivantes de la même
     période (durée réglementaire d'une exclusion). Fait chronologique, indépendant de la colonne « situation » : il ne
     prouve pas que le surnombre durait encore (retour anticipé après changement de possession). Par équipe qui
@@ -1465,17 +1472,24 @@ def after_exclusions(events, window_s=EXCLUSION_WINDOW_S):
     goals = sorted((e for e in events if e['type'] == 'tir' and e['issue'] == 'but' and e['situation'] != 'penalty'),
                    key=lambda e: e['t'])
     out = {T: {'exclusions': 0, 'suivies_but': 0, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 0} for T in ('A', 'B')}
+    if filmed_end is not None:  # P2-1497
+        for rec in out.values():
+            rec['fenetre_fin_video'] = 0
     for x in excl:
         T = other(x['equipe'])
         rec = out[T]
         rec['exclusions'] += 1
         # P2-127 : exclusion à moins de 20 s de la fin de la période -> fenêtre d'observation tronquée (la période
         # s'arrête avant) : comptée, mais signalée pour ne pas lire « non suivie d'un but » comme un échec du surnombre.
-        rec['fenetre_incomplete'] += period_end(x) - x['t'] < window_s
+        truncated = period_end(x) - x['t'] < window_s
+        rec['fenetre_incomplete'] += truncated
         first = next((g for g in goals if g['periode'] == x['periode'] and 0 <= g['t'] - x['t'] <= window_s), None)
         if first is not None:
             rec['suivies_but'] += first['equipe'] == T
             rec['suivies_but_encaisse'] += first['equipe'] != T
+        elif not truncated and filmed_end is not None and 0 <= filmed_end - x['t'] < window_s:
+            # P2-1497 : fenêtre coupée par la fin de la vidéo qui borne le codage (suite non filmée, non codée).
+            rec['fenetre_fin_video'] += 1
     return out
 
 

@@ -30,6 +30,21 @@ def filmed_end(fin_video, rows, period_s, overtime_s=None, tolerance_s=10):
     return end
 
 
+def bound_windows_to_video(S, rows, end, excl_window=None):
+    """P2-1497 : suites des temps morts (35 s) et des exclusions (18 / 20 s) coupées par la fin de la vidéo qui borne le
+    codage (``filmed_end``) : « sans tir » / « non suivie d'un but » n'y est pas mesuré (suite non filmée, non codée) —
+    compté à part, et la ligne de faute dit « non (fin de vidéo) »."""
+    if S.get('apres_temps_mort'):
+        S['apres_temps_mort'] = ev.after_timeouts(rows, filmed_end=end)
+    window = excl_window or ev.EXCLUSION_WINDOW_S
+    if S.get('apres_exclusion'):
+        S['apres_exclusion'] = ev.after_exclusions(rows, window, filmed_end=end)
+    for f in S.get('fautes_graves') or []:
+        if (not f.get('but_adverse_20s') and f.get('t') is not None and 0 <= end - f['t'] < window
+                and int(f.get('chrono') or 0) >= window):
+            f['fin_video'] = True
+
+
 def filmed_start(debut_video, rows, period_s, overtime_s=None, tolerance_s=10):
     """P2-1469 : temps écoulé du début de la vidéo (``video_start_in_period`` : période et premier chrono lus) quand il
     borne le codage : période = première période codée, aucune action codée plus de ``tolerance_s`` avant. Sinon None."""
@@ -111,6 +126,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     begin = filmed_start((meta or {}).get('debut_video'), rows, period_s or ev.PERIOD_S, overtime_s)
     if end is not None:  # P2-1468 : vidéo arrêtée en cours de période
         S['fin_video'] = dict(meta['fin_video'])
+        bound_windows_to_video(S, rows, end, (rules.exclusion_s if rules else None))
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
     holes = filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s)
