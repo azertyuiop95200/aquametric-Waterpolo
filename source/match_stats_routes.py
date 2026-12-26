@@ -105,6 +105,33 @@ def _video_running_notice(db: Session, match: Match) -> str:
             f'<a href="/matches/{match.id}/analysis/result">Suivre l\'analyse vidéo</a></div>')
 
 
+LINK_NOT_ANALYSED = {"source_link_saved", "url_capture_required"}
+
+
+def _link_not_analysed_notice(db: Session, match: Match) -> str:
+    """P2-1476 : lien YouTube + fichier(s) de stats envoyés ensemble (« Analyser sur ordinateur », confirmation
+    « créer le match depuis ces fichiers en gardant le lien » acceptée, P2-219) : l'import redirige ici et rien ne
+    disait que la vidéo du lien n'était pas encore analysée ni comment lancer la capture (seul « ← Retour au match »
+    y menait). Avis + lien vers le partage d'onglet, seulement tant qu'aucune capture n'a été faite (statut du match
+    « lien enregistré » / « capture requise », aucun fichier vidéo importé)."""
+    if (not (match.video_url or "").strip() or (match.video_path or "").strip()
+            or (match.status or "") not in LINK_NOT_ANALYSED):
+        return ""
+    query = ""
+    try:
+        if db.scalar(select(MatchYoutubeParts.id).where(MatchYoutubeParts.match_id == match.id)):
+            query = "?partie=1"  # match en plusieurs liens : la capture commence par la partie 1
+    except Exception:  # noqa: BLE001 — un avis facultatif ne doit jamais casser le rapport
+        query = ""
+    return (f'<div id="linkNotAnalysed" class="noprint" role="status" style="font:14px system-ui;margin:10px 28px;'
+            f'padding:10px 14px;border-radius:10px;border:1px solid #3b82f6;background:rgba(59,130,246,.08)">'
+            f'<b>Vidéo du lien pas encore analysée.</b> Ce rapport ne contient que les statistiques importées / codées ; '
+            f'le lien est enregistré avec le match (lecteur et « ▶ » sur les actions datées). Pour l\'analyse '
+            f'automatique de la vidéo (tableau, candidats à vérifier) : '
+            f'<a href="/matches/{match.id}/analysis/browser-capture{query}">Analyser le lien (partage d\'onglet, sur '
+            f'ordinateur)</a>.</div>')
+
+
 def unsaved_coding_notice(db: Session, match: Match) -> str:
     """P2-525 : avis (caché par défaut) « codage non enregistré sur cet appareil » pour le rapport et la page résultat.
 
@@ -1483,7 +1510,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
               if _team_sheet(db, match) else '') + '</div></details></div>')
     notice = unsaved_coding_notice(db, match).replace('margin:10px 0;', 'margin:10px 28px;', 1)  # P2-525
     return HTMLResponse(html.replace("<body>", "<body>" + nav + notice + _video_running_notice(db, match)
-                                     + _video_journal_notice(db, match) + import_html, 1))
+                                     + _link_not_analysed_notice(db, match) + _video_journal_notice(db, match) + import_html, 1))
 
 
 @router.get("/matches/{match_id}/statistiques.csv")
