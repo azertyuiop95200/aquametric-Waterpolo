@@ -556,6 +556,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sondes encore à faire : sonde Chromium de deux fichiers vidéo qui se recouvrent ; `_board_readings` (dater les lignes importées) n'écarte pas une analyse `stale_source` (à vérifier : `workflow_active` couvre-t-il tous les cas ?).
 
+### 2026-12-26 ~16:40–17:45 UTC (passage 557)
+- Audit : CI de main verte (cfc605e). Passage 556 terminé ; aucun item EN COURS ; sonde puis P2-1486 marqués et poussés avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
+- Sonde (pure `score_check` + `_scoreboard_check_html` / `_stats_summary` appelés avec un snapshot réel de `analysis_diagnostics`) : vidéo commencée en cours de match (tableau 4–3 dès la 1re image) avec codage des moments filmés erroné, codage du match entier, vidéo aussi arrêtée avant la fin → **P2-1486**, **P2-1487**, **P2-1488**, **P2-1489**.
+- Items : **P2-1486** [x], **P2-1487** [x], **P2-1488** [x], **P2-1489** [x] (contrôle tableau / codage d'une vidéo commencée en cours de match : buts vus pendant la vidéo, score codé à la 1re lecture, codage juste jusqu'à la fin de la vidéo).
+- Tests : 3 fichiers ajoutés (9 tests) ; aucun test existant modifié. Suite complète locale : 7 599 passés (rapidocr désélectionné : environnemental). CI GitHub `agent/p2-1486`, `agent/p2-1487`, `agent/p2-1488` et `agent/p2-1489` VERTES avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sondes possibles : capture YouTube en plusieurs liens + fichier de stats par partie ; sonde TestClient de bout en bout (vraie vidéo synthétique commençant à 4–3) pour voir les 4 phrases dans les pages.
+
 ### 2026-12-26 ~15:40–16:30 UTC (passage 556)
 - Audit : CI de main verte (cfc605e). Passage 555 terminé ; aucun item EN COURS ; sonde puis P2-1484 marqués et poussés avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
 - Sonde (TestClient, de bout en bout) : classeur .xlsx Q1…Q4 (sans colonne période) + vidéo synthétique 30 s envoyés ensemble → import, score, déroulé, temps en tête, supériorités, arrêts, tableaux par période justes ; défauts : **P2-1484** (contrôle tableau / codage) et **P2-1485** (phrase tactique « le codage contient cette situation »).
