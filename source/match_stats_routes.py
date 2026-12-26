@@ -1060,10 +1060,18 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                  period_s=period_s, overtime_s=overtime_s, pool=match_pool(db, match),
                                  rules=rules_for(match.match_date))
         if summary:
+            diag = (snapshot or {}).get("diagnostics") or {}
+            end_score = None
+            if diag.get("video_end_unfilmed"):  # P2-1484 : score codé à la fin de la vidéo arrêtée avant la fin du match
+                from analytics import events as ev
+                from analytics.app_bridge import coded_score_at_video_end
+                rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+                end_score = coded_score_at_video_end(rows, diag["video_end_unfilmed"], period_s, overtime_s)
             check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                 a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
-                                start_score=((snapshot or {}).get("diagnostics") or {}).get("video_start_score"),  # P2-1461
-                                later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
+                                start_score=diag.get("video_start_score"),  # P2-1461
+                                later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
+                                end_score=end_score)
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []

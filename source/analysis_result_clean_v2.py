@@ -172,10 +172,18 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         from services.analysis_diagnostics import coded_team_side
         a_side = coded_team_side(names, ocr)
+        diag = (snapshot or {}).get("diagnostics") or {}
+        end_score = None
+        if diag.get("video_end_unfilmed"):  # P2-1484 : score codé à la fin de la vidéo arrêtée avant la fin du match
+            from analytics.app_bridge import coded_score_at_video_end
+            from analytics.events import load_events
+            end_rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+            end_score = coded_score_at_video_end(end_rows, diag["video_end_unfilmed"], period_s, overtime_s)
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
                                              a_side=a_side,  # P2-577
-                                             start_score=((snapshot or {}).get("diagnostics") or {}).get("video_start_score"),  # P2-1461
-                                             later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
+                                             start_score=diag.get("video_start_score"),  # P2-1461
+                                             later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
+                                             end_score=end_score)
         if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
             from analytics.events import load_events
             from analytics.scoreboard_clock import coded_goal_team_mismatch

@@ -7117,7 +7117,7 @@ def _fr_num(value):
 
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
-                later_uncertain=None):
+                later_uncertain=None, end_score=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7133,13 +7133,73 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     scores relus au moins deux fois APRÈS le dernier score retenu, sous 65 % de confiance. Quand le score retenu est en
     dessous et que l'une de ces lectures correspond au score comparé (dans l'ordre si les côtés sont prouvés), c'est dit :
     le statut reste « partiel » (lecture moins sûre, jamais retenue comme score).
+    P2-1484 : ``end_score`` (``coded_score_at_video_end``) = score codé au moment de la fin de la vidéo (vidéo arrêtée
+    avant la fin du match, codage du match entier) : quand le dernier score relu est en dessous du score codé, la phrase
+    dit si le codage donnait déjà ce score à ce moment (buts codés ensuite non filmés) ou un autre (à vérifier). Le statut
+    reste « partiel » : le score final n'est pas vérifié par le tableau.
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
+    if check and check.get("status") == "partiel" and end_score and source != "feuille":
+        note = _video_end_note(end_score, ocr_score, a_side)
+        if note:
+            check = dict(check, message=f"{check['message']} {note[0]}", end_score_match=note[1])
     if check and check.get("status") == "partiel" and later_uncertain:
         note = _uncertain_match_note(coded_score, later_uncertain, a_side, source)
         if note:
             check = dict(check, message=f"{check['message']} {note}", uncertain_match=True)
     return check
+
+
+def coded_score_at_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):
+    """P2-1484 : score codé au dernier chrono lu au tableau d'une vidéo arrêtée avant la fin du match
+    (``services.analysis_diagnostics.video_end_unfilmed`` : période, chrono restant, instant vidéo).
+
+    ``rows`` : événements de ``load_events`` (séance de tirs au but exclue). None si un but codé n'a pas de chrono, si un
+    but est codé à ± ``margin_s`` de ce moment (avant ou après : indécidable à la seconde de lecture près), ou si aucun
+    but n'est codé après ce moment (codage borné par la vidéo : contrôle habituel). Rien n'est écrit dans le codage."""
+    try:
+        period, clock = int(fin_video["period"]), float(fin_video["clock"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not 1 <= period <= 4 or clock < 0:
+        return None
+    from analytics.events import elapsed
+    end = elapsed(period, clock, period_s, overtime_s)
+    goals = [e for e in split_shootout(rows or [])[0] if e.get("type") == "tir" and e.get("issue") == "but"]
+    if not goals or any(e.get("t") is None for e in goals):
+        return None
+    if any(abs(float(e["t"]) - end) <= margin_s for e in goals):
+        return None
+    before = [e for e in goals if float(e["t"]) < end]
+    after = len(goals) - len(before)
+    if not after:
+        return None
+    return {"A": sum(e.get("equipe") == "A" for e in before), "B": sum(e.get("equipe") == "B" for e in before),
+            "after": after, "period": period, "clock": clock, "second": fin_video.get("second")}
+
+
+def _video_end_note(end_score, ocr_score, a_side):
+    """P2-1484 : (phrase, score codé à la fin de la vidéo égal au tableau ?) ou None."""
+    try:
+        a, b, after = int(end_score["A"]), int(end_score["B"]), int(end_score["after"])
+        period, clock = int(end_score["period"]), float(end_score["clock"])
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
+    at = f", à {_fr_num(end_score['second'])} s" if end_score.get("second") is not None else ""
+    moment = f"À la fin de la vidéo (dernier chrono lu au tableau : Q{period} {clock_txt}{at})"
+    if a_side in ("left", "right"):
+        same = ((l, r) if a_side == "left" else (r, l)) == (a, b)
+    else:
+        same = sorted((l, r)) == sorted((a, b))
+    goals = ("le but codé après ce moment n'a pas été filmé" if after == 1 else
+             f"les {after} buts codés après ce moment n'ont pas été filmés")
+    if same:
+        return (f"{moment}, le codage donnait {a}–{b}, comme le tableau : {goals} (vidéo arrêtée avant "
+                f"la fin du match), le score final codé n'est donc pas vérifié par le tableau.", True)
+    return (f"{moment}, le codage donnait {a}–{b}, alors que le tableau affichait {l}–{r} : à vérifier (chrono ou "
+            f"équipe d'un but codé, ou lecture du tableau).", False)
 
 
 def _uncertain_match_note(coded_score, later_uncertain, a_side, source):
