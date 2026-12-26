@@ -254,6 +254,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "shootout_read": shootout,
         "scoreboard_sides": sides,
         "goals_reconciliation": goals_reconciliation(observations, candidates, latest, sides),
+        "video_start_score": video_start_score(observations, latest),
         "impossible_early_readings": len(impossible),
     }
 
@@ -265,6 +266,24 @@ def _periods_fr(periods) -> str:
 
 BEFORE_VIDEO_S = 5.0   # P2-1460 : première lecture faite dans les 5 premières secondes de la vidéo
 VIDEO_START_S = 0.5    # … ou dès sa première image : buts marqués avant le début de la vidéo
+
+
+def video_start_score(observations: list, latest: dict | None) -> dict | None:
+    """P2-1461 : score déjà au tableau dès la première image (vidéo commencée en cours de match), lu sur la première
+    lecture retenue faite dans les BEFORE_VIDEO_S premières secondes ; None si 0–0, lue plus tard, ou incohérente
+    avec le dernier score relu (un côté au-dessus). Sert à comparer un codage des seuls moments filmés aux buts VUS."""
+    if not latest:
+        return None
+    rows = [r for r in _stable_score([dict(o) for o in observations or []])
+            if _status_kind(r) not in {"replay", "break"} and r.get("score_state_confirmed")
+            and float(r.get("second") or 0) <= float(latest["second"])]
+    if not rows:
+        return None
+    first = min(rows, key=lambda r: float(r["second"]))
+    left, right, second = int(first["home_score"]), int(first["away_score"]), float(first["second"])
+    if second > BEFORE_VIDEO_S or left + right == 0 or left > int(latest["left"]) or right > int(latest["right"]):
+        return None
+    return {"left": left, "right": right, "second": second}
 
 
 def goals_reconciliation(observations: list, candidates: list, latest: dict | None, sides: dict | None = None) -> dict | None:

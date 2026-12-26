@@ -986,7 +986,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                  rules=rules_for(match.match_date))
         if summary:
             check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
-                                a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr))  # P2-577
+                                a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
+                                start_score=((snapshot or {}).get("diagnostics") or {}).get("video_start_score"))  # P2-1461
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
