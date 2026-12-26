@@ -1835,6 +1835,14 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         f'{period_label(fv["period"])}{" et " + ", ".join(later) if later else ""} non '
                         f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés, temps en '
                         f'tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo.</p>')
+    holes = S.get('trous_video_sans_but')
+    if holes:  # P2-1501 : morceau du match absent de la vidéo (score inchangé au tableau), aucune action codée dedans
+        many = len(holes) > 1
+        banner_html += (f'<p class="sub warn" id="morceauxNonFilmes" style="margin:8px 0 0">'
+                        f'{"Morceaux" if many else "Morceau"} du match absent{"s" if many else ""} de la vidéo : '
+                        + ', '.join(f'{_gap_span(g)} ({_mmss(g["fin"] - g["debut"])} de jeu)' for g in holes)
+                        + f' ; score inchangé au tableau avant et après, mais aucune action de ces moments n\'est codée '
+                        '(tirs, fautes, exclusions non mesurés pendant ce temps).</p>')
     score_txt = (f"{'?' if 'A' in uncoded else A['buts']} – {'?' if 'B' in uncoded else B['buts']}" if goals_known
                  else '– – –')  # P1-244, P1-245
     if not goals_known and not events and meta.get('score_feuille'):

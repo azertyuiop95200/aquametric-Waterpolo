@@ -30,3 +30,15 @@ def test_rapport_ne_dit_plus_jeu_filme():
     assert "de périodes codées, dont 6:03 non filmées où le score lu au tableau n'a pas changé" in html2
     plain, _ = generate_report(CSV, team_names=("Granville", "Lille"), meta={"fin_video": END})
     assert "sur 10:00 de jeu filmé : vidéo arrêtée à P2 6:00" in plain
+
+
+def test_avis_morceau_non_filme_p2_1501():
+    html, _ = generate_report(CSV, team_names=("Granville", "Lille"), meta={"fin_video": END, "trous_video": [GAP]})
+    assert ('id="morceauxNonFilmes"' in html and "Morceau du match absent de la vidéo : P1 6:00 → P2 7:57 (6:03 de jeu)"
+            " ; score inchangé au tableau avant et après, mais aucune action de ces moments n'est codée") in html
+    # codage d'une autre source (action codée au milieu du morceau) : pas d'avis
+    other = CSV + "1,3:00,B,4,tir,arret\n"
+    html2, _ = generate_report(other, team_names=("Granville", "Lille"), meta={"trous_video": [GAP]})
+    assert 'id="morceauxNonFilmes"' not in html2
+    plain, _ = generate_report(CSV, team_names=("Granville", "Lille"))
+    assert 'id="morceauxNonFilmes"' not in plain

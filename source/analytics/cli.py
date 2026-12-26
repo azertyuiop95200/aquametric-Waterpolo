@@ -145,6 +145,11 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         # P2-1498 : morceaux non filmés sans changement de score dans le temps mesuré : temps en tête exact (score lu
         # au tableau avant et après), mais à ne pas appeler « jeu filmé ».
         S['deroule_score'] = dict(S['deroule_score'], trous_score_inchange=quiet)
+    # P2-1501 : morceau non filmé (score inchangé) qui borne aussi le CODAGE (aucune action codée dedans) : avis sous le
+    # score, comme la fin de vidéo (P2-1468) — les actions de ces moments ne sont pas codées.
+    unfilmed = [g for g in quiet if not any(e.get('t') is not None and g['debut'] + 10 < e['t'] < g['fin'] - 10 for e in rows)]
+    if unfilmed:
+        S['trous_video_sans_but'] = unfilmed
     rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:
