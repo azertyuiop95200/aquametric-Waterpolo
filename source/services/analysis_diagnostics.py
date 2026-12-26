@@ -2,7 +2,7 @@
 import re
 
 from services.autonomous_engine import (UNFILMED_GAP_TOLERANCE_S, _clock, _stable_score, _status_blocked, _status_kind,
-                                       _valid_score_rows, period_end_gaps, unfilmed_gaps)
+                                       _valid_score_rows, impossible_early_readings, period_end_gaps, unfilmed_gaps)
 
 
 def scoreboard_sides(observations: list, team_names=None, *, min_readings: int = 3) -> dict | None:
@@ -92,7 +92,11 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     scores = _valid_score_rows(observations)
     # P1-309 : lectures OCR du bandeau où un score a réellement été reconnu (les autres : texte illisible, chrono…).
     score_readings = len(scores)
-    in_play = [r for r in scores if _status_kind(r) not in {"replay", "break"}]
+    # P1-1457 : lectures Q1 au score impossible à ce moment du match (0 lu 6 dès 7:57) : jamais retenues comme score.
+    impossible = impossible_early_readings(observations)
+    rejected = {(float(r.get("second", 0) or 0), r.get("roi_name"), r["home_score"], r["away_score"]) for r in impossible}
+    in_play = [r for r in scores if _status_kind(r) not in {"replay", "break"}
+               and (float(r.get("second", 0) or 0), r.get("roi_name"), r["home_score"], r["away_score"]) not in rejected]
     scores = [r for r in in_play if float(r.get("ocr_confidence") or 0) >= .65]
     latest = None
     # P2-1453 : une lecture sûre (≥ 65 %) déjà précédée d'une lecture en jeu du MÊME score, même moins sûre, est retenue
@@ -208,6 +212,14 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"de la vidéo {where} "
                     f"({'au moins' if at_change else 'environ'} {total} s de jeu au chrono) : "
                     "aucune action de ces moments n’est vue.")
+    if impossible:
+        first = impossible[0]
+        clock = _clock(first)
+        message += (f" {len(impossible)} lecture{'s' if len(impossible) > 1 else ''} du tableau écartée{'s' if len(impossible) > 1 else ''} "
+                    f"(score impossible à ce moment du match : « {first['home_score']} - {first['away_score']} » en Q1 "
+                    f"{_mmss(clock) if clock is not None else ''} à {_sec_fr(first.get('second') or 0)}"
+                    + (f", jusqu'à {_sec_fr(impossible[-1].get('second') or 0)}" if len(impossible) > 1 else "")
+                    + ") : chiffre probablement mal lu (0 barré ou pointé lu 6 ou 8 ?), à vérifier sur la vidéo.")
     # P2-1455 : vidéo arrêtée en Q2 à 7:31 (sonde du passage 541) : seul le trou de la fin de Q1 était signalé ; la fin
     # de Q2, Q3 et Q4 non filmées n'étaient dites nulle part (« pas nécessairement le score final », sans la raison).
     end = video_end_unfilmed(observations)
@@ -240,6 +252,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "shootout_read": shootout,
         "scoreboard_sides": sides,
         "goals_reconciliation": goals_reconciliation(observations, candidates, latest, sides),
+        "impossible_early_readings": len(impossible),
     }
 
 
@@ -285,10 +298,17 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
                                "count": 1, "start_second": start, "end_second": end,
                                "periods": periods if None not in periods and periods[0] != periods[1] else None})
     missing = sum(r["count"] for r in ranges)
+    impossible = impossible_early_readings(observations)  # P1-1457
+
+    def dropped_before(second) -> bool:
+        return any(float(o.get("second", 0) or 0) < float(second) for o in impossible)
+
     for r in ranges:
         who = r["team"] or ("gauche du bandeau" if r["side"] == "left" else "droite du bandeau")
         which = (f"but n° {r['first_goal']}" if r["count"] == 1 else f"buts n° {r['first_goal']} à {r['last_goal']}")
-        when = (f"déjà au score à la première lecture du tableau ({_sec_fr(r['end_second'])})" if r["start_second"] is None
+        when = ((f"déjà au score à la première lecture retenue du tableau ({_sec_fr(r['end_second'])} ; lectures précédentes "
+                 "écartées : score impossible à ce moment du match)" if dropped_before(r["end_second"]) else
+                 f"déjà au score à la première lecture du tableau ({_sec_fr(r['end_second'])})") if r["start_second"] is None
                 else f"entre {_sec_fr(r['start_second'])} et {_sec_fr(r['end_second'])}")
         if r.get("periods") and r["start_second"] is not None:
             a, b = r["periods"]
