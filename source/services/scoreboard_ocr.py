@@ -307,6 +307,41 @@ _REAL_PERIOD_LABEL_RE = re.compile(r"\b(?:Q|P|PER)\s*[1-4]\b|\b[1-4]\s*(?:ST|ND|
 _MISREAD_Q1_RE = re.compile(
     r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:A|@|Q[O0]?|[O0])[1IL|](?=\s+\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
 )
+# P2-1280 : même confusion pour Q2 à Q4 (Q lu « 0 » / « O » : « GRA 3 - 1 LIL 02 2:09 », sonde H.264 police à chasse
+# fixe) : période laissée inconnue et le « 2 » comptait comme un nombre. Seuls les préfixes 0 / O / Q0 / QO (pas A / @).
+# P2-1310 : « Q » lu « Y » (« 3-1 Y2 5:09 », sonde bandeau à écusson P2-1305, police à chasse fixe) : même lecture,
+# seulement juste devant le chrono et sans vrai libellé de période ailleurs (comme 0 / O).
+_MISREAD_QN_RE = re.compile(
+    r"(?<![A-Z0-9])(?<!SERIE )[^\sA-Z0-9:.]?(?:Q[O0]?|[O0Y])([2-4])(?=\s+[^\w\s]?\d{1,2}\s*[:.]\s*\d{2}(?!\d))"
+)
+# P1-1350 : même confusion, COLLÉE au chrono par RapidOCR qui supprime les espaces (« GRA3-1LIL025:20 » pour « GRA 3 - 1
+# LIL Q2 5:20 », bandeau à petites lettres 360p, forte compression) : « 025:20 » n'était lu ni comme chrono ni comme
+# période, et l'image entière était perdue. Seulement le chiffre 0 (ou Q0 / QO) collé à un chrono à UNE minute (0 à 8),
+# jamais derrière un chiffre, et seulement si un score à tiret ou à deux-points est lu ailleurs (le 0 n'est alors jamais
+# un score perdu) ; un seul cas dans la lecture, sans vrai libellé de période.
+_GLUED_MISREAD_QN_RE = re.compile(r"(?<![0-9:.])(?:Q[O0]|0)([2-4])([0-8])\s*([:.])\s*([0-5]\d)(?!\d)")
+# P1-1355 : chrono à TROIS chiffres de minutes (« GRA2:1LIL205:53 », bandeau clair « 2Q 5:53 » lu par RapidOCR à 97 %, « Q »
+# lu « 0 », espaces supprimés) : impossible (8 à 12 min par période) → l'image entière était perdue. Les deux premiers
+# chiffres sont séparés du chrono (ni période ni score affirmés), seulement si un score à tiret ou à deux-points est lu
+# ailleurs (« GRA 2 LIL 205:53 » ne devient jamais 2–20).
+# P1-1377 : « LIL:205:42 » (deux-points parasite collé au nom, bandeau clair 11 px CRF 44) : un « : » derrière une LETTRE
+# n'empêche plus la séparation (derrière un chiffre, si : « 1:205:42 » reste intact).
+_IMPOSSIBLE_MINUTES_RE = re.compile(r"(?<![0-9.])(?<!\d:)(\d{2})([0-8])\s*:\s*([0-5]\d)(?!\d)")
+_CLOCK_RE_FOR_PAIR = re.compile(r"(?<!\d)\d{1,2}\s*[:.]\s*[0-5]\d(?!\d)")
+# P1-1375 : le tiret d'un bandeau à petites lettres est souvent lu « · » / « • » par RapidOCR (« GRA 2·1LIL025:47 ») :
+# compté comme séparateur de score (jamais le point simple : « 2.1 » peut être un chrono à dixièmes) ; un point collé
+# derrière le second chiffre (« 1.LIL ») n'empêche plus la paire, un point suivi d'un chiffre (« 1.5 ») si.
+_DASH_OR_COLON_PAIR_RE = re.compile(r"(?<!\d)\d{1,2}\s*[-–—:·•]\s*\d{1,2}(?![\d:]|\.\d)")
+
+
+def _has_score_pair(text: str) -> bool:
+    """P1-1377 : paire à tiret / deux-points / point médian dont les deux nombres sont un score possible (≤ 30) :
+    « GR42:1LIL205:00 » (« A » lu « 4 » collé au score) ne justifie plus de séparer « 20 » du chrono (faux 1–20)."""
+    for m in _DASH_OR_COLON_PAIR_RE.finditer(text):
+        a, b = (int(x) for x in re.findall(r"\d+", m.group(0))[:2])
+        if a <= 30 and b <= 30:
+            return True
+    return False
 # P2-549 : score à zéro lu avec la lettre O collée au tiret (« CNM O-—O GWP », « O-O ») : le 0–0 initial n'était
 # jamais lu, si bien que le premier but du match (0–0 → 1–0) n'avait aucune lecture « avant » et disparaissait.
 _SCORE_PAIR_TOKEN_RE = re.compile(r"[0-9Oo]{1,2}(?:[-–—]+[0-9Oo]{1,2})+")
@@ -415,6 +450,7 @@ def _strip_label_before_stacked_teams(canonical: str) -> str:
 # équipe est reconnue par EXACTEMENT un mot suivi d'un nombre, il reste un SEUL autre nombre (1–4), précédé d'un mot
 # qui n'est ni une équipe ni un libellé de statistique (≥ 3 lettres ou « SET »). Période laissée inconnue.
 _KNOWN_TEAMS: ContextVar[tuple[frozenset, frozenset] | None] = ContextVar("scoreboard_known_teams", default=None)
+_KNOWN_PREFIXES: ContextVar[tuple[frozenset, frozenset] | None] = ContextVar("scoreboard_known_prefixes", default=None)
 _TEAM_STOPWORDS = frozenset({"DE", "DES", "DU", "D", "LA", "LE", "LES", "L", "ET", "AND", "THE", "OF", "&"})
 _TEAM_GENERIC = frozenset({"WATER", "POLO", "WATERPOLO", "CLUB", "NATATION", "ASSOCIATION", "SPORT", "SPORTS",
                            "SPORTIF", "SPORTIVE", "TEAM", "EQUIPE", "VILLE", "CERCLE", "NAGEURS", "OLYMPIQUE"})
@@ -449,6 +485,40 @@ def _side_aliases(names) -> frozenset:
     return frozenset(aliases)
 
 
+# P1-1341 : sigle de diffusion à 3 lettres = début du nom (« GRA » pour Granville, « LIL » pour Lille, « MAR » pour Cercle
+# des Nageurs de Marseille). Seulement pour lire le bandeau (jamais pour comparer deux noms entre eux : « Granville » et
+# « Grasse » ne sont pas la même équipe) ; un sigle commun aux deux équipes, ou qui est un mot de bandeau courant
+# (« PER », « FIN », « SET »…), n'est jamais pris.
+_BROADCAST_PREFIX_STOP = frozenset({
+    "PER", "FIN", "MIN", "SEC", "SET", "TOT", "QUA", "DEM", "END", "HAL", "OVE", "TIM", "SHO", "GOA", "BUT", "SCO",
+    "LIV", "REP", "PAU", "NEX", "MAT", "PRO", "ATT", "DEF", "HOM", "AWA", "VIS", "LOC", "EXT", "DOM", "TIR", "FAU",
+    "EXC", "POS", "PEN", "FOU", "RES", "TEM", "JEU", "PAR", "COU", "SER", "GAM", "PLA", "NAT", "WAT", "POL", "CLU",
+})
+
+
+def _prefix_aliases(names) -> frozenset:
+    if names is None or isinstance(names, str):
+        names = [names or ""]
+    out: set = set()
+    for name in names:
+        for w in re.findall(r"[A-Z]+", _ascii_fold(str(name or ""))):
+            if len(w) >= 4 and w not in _TEAM_STOPWORDS and w not in _TEAM_GENERIC:
+                prefix = w[:3]
+                if prefix not in _BROADCAST_PREFIX_STOP and not _STAT_LABEL_RE.fullmatch(prefix):
+                    out.add(prefix)
+    return frozenset(out)
+
+
+def broadcast_side_aliases(home, away) -> tuple[frozenset, frozenset]:
+    """Alias des deux équipes pour lire un bandeau : ceux de ``_side_aliases`` + sigles à 3 lettres (P1-1341) qui ne
+    sont pas aussi un alias, ou un sigle, de l'autre équipe."""
+    home_full, away_full = _side_aliases(home), _side_aliases(away)
+    home_pre, away_pre = _prefix_aliases(home), _prefix_aliases(away)
+    home_pre = frozenset(p for p in home_pre if p not in away_pre and p not in away_full)
+    away_pre = frozenset(p for p in away_pre if p not in _prefix_aliases(home) and p not in home_full)
+    return home_full | home_pre, away_full | away_pre
+
+
 def match_team_names(match) -> tuple[list[str], list[str]]:
     """Noms connus des deux équipes d'un ``Match`` : (équipe suivie + son club, adversaire). Ordre sans importance."""
     team = getattr(match, "team", None)
@@ -465,10 +535,20 @@ def known_team_names(home, away):
     home_aliases, away_aliases = _side_aliases(home), _side_aliases(away)
     usable = bool(home_aliases) and bool(away_aliases) and not (home_aliases & away_aliases)
     token = _KNOWN_TEAMS.set((home_aliases, away_aliases) if usable else None)
+    # P1-1341 : sigles à 3 lettres gardés à part : ils servent à trouver la paire qui suit les noms, jamais à décoller
+    # un score d'un nom (« NICO » pour « Nicosie » n'est pas « NIC » + 0).
+    home_broadcast, away_broadcast = broadcast_side_aliases(home, away)
+    prefix_token = _KNOWN_PREFIXES.set((home_broadcast, away_broadcast) if usable else None)
     try:
         yield
     finally:
+        _KNOWN_PREFIXES.reset(prefix_token)
         _KNOWN_TEAMS.reset(token)
+
+
+def _pair_teams() -> tuple[frozenset, frozenset] | None:
+    """Alias pour repérer la paire qui suit les noms du match : noms connus + sigles de diffusion (P1-1341)."""
+    return _KNOWN_PREFIXES.get() or _KNOWN_TEAMS.get()
 
 
 def _matches_team(token: str, aliases: frozenset) -> bool:
@@ -481,7 +561,7 @@ def _matches_team(token: str, aliases: frozenset) -> bool:
 def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, int] | None]:
     """Retourne (lecture, paire attendue). Paire attendue = nombres suivant les deux noms reconnus, dans l'ordre du
     bandeau : les heuristiques sans noms ne s'appliquent plus et aucun autre score n'est accepté."""
-    teams = _KNOWN_TEAMS.get()
+    teams = _pair_teams()
     if teams is None:
         return canonical, None
     home_aliases, away_aliases = teams
@@ -501,6 +581,24 @@ def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, in
             return None
         i = hits[0]
         return i if i + 1 < len(tokens) and re.fullmatch(r"\d{1,2}", tokens[i + 1]) else None
+
+    # P2-1280 : score AU CENTRE, entre les deux noms (« GRA 3 - 1 LIL 02 2:09 », « GRA 3 - 1 LIL 28 2:09 ») : le nombre
+    # parasite qui suit le second nom (période mal lue, chrono de possession) était pris pour son score → paire attendue
+    # 3–2 / 3–28, et le vrai 3–1 refusé alors qu'il était lu sans les noms. Exactement deux nombres (tiret facultatif)
+    # entre les deux noms, chacun présent une seule fois : cette paire est le score attendu.
+    home_hits = [i for i, t in enumerate(tokens) if _matches_team(t, home_aliases)]
+    away_hits = [i for i, t in enumerate(tokens) if _matches_team(t, away_aliases)]
+    if (len(home_hits) == 1 and len(away_hits) == 1 and home_hits[0] != away_hits[0]
+            and not _matches_team(tokens[home_hits[0]], away_aliases)
+            and not _matches_team(tokens[away_hits[0]], home_aliases)):
+        lo, hi = sorted((home_hits[0], away_hits[0]))
+        middle = tokens[lo + 1:hi]
+        # P1-1350 : score écrit avec deux-points (« GRA 2 : 1 LIL 20 5:59 », bandeau clair « 2Q » lu « 20 ») : même règle ;
+        # sans elle, la paire attendue devenait 2–20 et le vrai 2–1, lu sans les noms, était refusé.
+        digits = [t for t in middle if not re.fullmatch(r"[-–—:]+", t)]
+        shape_ok = len(middle) == 2 or (len(middle) == 3 and re.fullmatch(r"[-–—:]+", middle[1]) is not None)
+        if shape_ok and len(digits) == 2 and all(re.fullmatch(r"\d{1,2}", t) for t in digits):
+            return canonical, (int(digits[0]), int(digits[1]))
 
     home_i, away_i = team_index(home_aliases, away_aliases), team_index(away_aliases, home_aliases)
     if home_i is None or away_i is None:
@@ -526,6 +624,36 @@ def _strip_label_between_known_teams(canonical: str) -> tuple[str, tuple[int, in
         start, end = clock_spans[0]
         return " ".join(canonical[start:end] if t == marker else t for t in tokens), expected
     return " ".join(tokens), expected
+
+
+def _period_pair_outside_noise(canonical: str, pair: tuple[int, int]) -> bool:
+    """P1-1340 : vrai si la lecture a exactement un nombre propre en plus de la paire des noms connus, placé avant le
+    premier nom ou après le score du second (« 7 GRA 3 LIL 1 2nd », « GRA 3 - 1 LIL 7 Q2 »), jamais entre eux
+    (« CNM 4 TOL 2 GWP 3 » : statistique intercalée)."""
+    teams = _pair_teams()
+    if teams is None:
+        return False
+    home_aliases, away_aliases = teams
+    tokens = _LEADING_CLOCK_RE.sub(" ", canonical).split()
+    home_hits = [i for i, t in enumerate(tokens) if _matches_team(t, home_aliases)]
+    away_hits = [i for i, t in enumerate(tokens) if _matches_team(t, away_aliases)]
+    if len(home_hits) != 1 or len(away_hits) != 1:
+        return False
+    numeric = [i for i, t in enumerate(tokens) if re.fullmatch(r"\d{1,2}", t)]
+    if len(numeric) != 3:
+        return False
+    lo, hi = sorted((home_hits[0], away_hits[0]))
+    between = [i for i in numeric if lo < i < hi]
+    if len(between) == 2:
+        # Score au centre (« GRA 3 - 1 LIL 7 Q2 ») : le nombre en trop est forcément hors des noms.
+        inside = between
+    elif len(between) == 1 and lo + 1 in between and hi + 1 in numeric:
+        # Un score après chaque nom (« 7 GRA 3 LIL 1 2nd ») : le nombre en trop est avant le premier nom ou après
+        # le score du second.
+        inside = [lo + 1, hi + 1]
+    else:
+        return False
+    return tuple(int(tokens[i]) for i in inside) == tuple(pair)
 
 
 # P1-574 (b) : sonde Tesseract réelle « ΠΕΡΙΟΔΟΣ 3 CNM 4 3 GWP » lu « NEPIOAO2 3 CNM 4 3 GWP » (Σ final lu « 2 » collé
@@ -588,7 +716,14 @@ def _score_clean_text(text: str) -> str:
         cleaned = re.sub(r"(\bQ\s*[1-4]\s+)\d{1,2}\s*:\s*\d?\W*$", r"\1", cleaned)
     # Chrono « m:ss » éventuellement suivi des dixièmes (« 0:45.3 »), puis
     # chrono de dernière minute « 45.3 » : jamais lus comme des scores.
-    cleaned = re.sub(r"\d{1,2}\s*[:.]\s*\d{2}(?:[.,]\d)?", " ", cleaned)
+    # P1-1350 : un chrono à deux-points lu (« GRA3 LIL2. 02.4:36 », Q2 lu « 02. » collé au chrono, RapidOCR 360p CRF 44) :
+    # le chrono à point « 2. 02 » (score 2 suivi d'un point parasite, puis la période mal lue) était retiré le premier comme
+    # chrono et « 36 » restait seul → faux 3–36 à 86 %. Un seul chrono de jeu par bandeau : s'il est écrit avec « : »,
+    # seuls les chronos à deux-points sont retirés.
+    if re.search(r"\d{1,2}\s*:\s*\d{2}(?!\d)", cleaned):
+        cleaned = re.sub(r"\d{1,2}\s*:\s*\d{2}(?:[.,]\d)?", " ", cleaned)
+    else:
+        cleaned = re.sub(r"\d{1,2}\s*[:.]\s*\d{2}(?:[.,]\d)?", " ", cleaned)
     cleaned = re.sub(r"(?<![\d:.,])\d{2}[.,]\d(?![\d.,:])", " ", cleaned)
     cleaned = re.sub(r"\b(?:Q|P|PER)\s*[1-4]\b", " ", cleaned, flags=re.I)
     cleaned = re.sub(r"\b[1-4]\s*(?:Q|ST|ND|RD|TH)\b", " ", cleaned, flags=re.I)
@@ -862,7 +997,23 @@ def _unglue_centre(text: str) -> str:
     return _CLOCK_GLUED_SCORE_RE.sub(r"\1 ", text)
 
 
+# P1-1350 : période ordinale COLLÉE au nom qui précède par RapidOCR (« 3GRAILIL2nd5:25 » pour « 3 GRA 1 LIL 2nd 5:25 »,
+# bandeau sans tiret à petites lettres, 360p CRF 44 ; le « 1 » lu « I ») : le « 2 » de « 2nd » était pris pour le score
+# de la seconde équipe → faux 3–2 / 2–2 à 80–95 % sur 8 images sur 16. Séparée seulement juste devant un chrono ou en
+# fin de lecture, collée à une lettre (jamais à un chiffre : « 12nd » reste tel quel).
+_GLUED_ORDINAL_PERIOD_RE = re.compile(
+    r"(?<=[A-Za-z])([1-4])(ST|ND|RD|TH)(?![A-Za-z])(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d)|\s*$)", re.I)
+
+
+# P1-1360 : même ordinal collé, mal lu (« 2GRA2d6:00 », « 2GRATUF2d5:47 », « 2G8AILT2md5:34 » pour « 2 GRA 1 LIL 2nd »,
+# zone détectée automatiquement, 11 px, CRF 44) : faux 2–2 à 69–71 %. Chiffre collé à une lettre puis à une ou deux
+# minuscules (n, d, m, r) juste devant un chrono : retiré (ni score, ni période affirmée).
+_GLUED_MISREAD_ORDINAL_RE = re.compile(r"(?<=[A-Za-z])[1-4](?:n|d|nd|md|rn|m|rd)(?![A-Za-z])(?=\s*\d{1,2}\s*[:.]\s*\d{2}(?!\d))")
+
+
 def _unglue_period(text: str) -> str:
+    text = _GLUED_ORDINAL_PERIOD_RE.sub(lambda m: f" {m.group(1)}{m.group(2)} ", text)
+    text = _GLUED_MISREAD_ORDINAL_RE.sub(" ", text)
     text = _unglue_centre(_unglue_word_period(text))
     text = _GLUED_ORDINAL_QUARTER_RE.sub(lambda m: f" Q{m.group(1) or 1} ", text)
 
@@ -952,8 +1103,194 @@ def _unglue_status(text: str) -> str:
     return " ".join(text.split())
 
 
+# P2-1265 : Tesseract colle souvent le score au nom de l'équipe et lit le 5 comme un S (« GRA 5 - 4 LIL » → « GRAS — 4
+# LIL », « GRA 6 - 5 LIL » → « GRA6—-—S LIL ») : aucun score lu. Avec les noms CONNUS du match seulement : un mot qui
+# commence par un nom connu (3 lettres au moins, le mot entier n'étant pas lui-même un nom connu) suivi d'un ou deux
+# caractères de chiffre (chiffres, ou S/O/I/Z/B lus à la place de 5/0/1/2/8), éventuellement tiret et second nombre,
+# est décollé. Symétrique devant le nom (« 4LIL » / « SLIL »). Rien n'est décollé sans les noms du match.
+_DIGIT_LIKE = str.maketrans({"S": "5", "O": "0", "I": "1", "Z": "2", "B": "8"})
+_GLUED_AFTER_NAME_RE = re.compile(r"([0-9SOIZB]{1,2})(?:([-–—]+)([0-9SOIZB]{1,2}))?")
+_GLUED_BEFORE_NAME_RE = re.compile(r"(?:([0-9SOIZB]{1,2})([-–—]+))?([0-9SOIZB]{1,2})")
+
+
+def _unglue_known_team_digits(text: str) -> str:
+    teams = _KNOWN_TEAMS.get()
+    if teams is None:
+        return text
+    aliases = sorted((a for a in teams[0] | teams[1] if len(a) >= 3), key=len, reverse=True)
+    if not aliases:
+        return text
+    out = []
+    for token in (text or "").split():
+        word = _ascii_fold(token)
+        if word in teams[0] | teams[1] or not re.fullmatch(r"[A-Z0-9\-–—]+", word):
+            out.append(token)
+            continue
+        done = False
+        for alias in aliases:
+            if word.startswith(alias) and len(word) > len(alias):
+                m = _GLUED_AFTER_NAME_RE.fullmatch(word[len(alias):])
+                if m:
+                    parts = [alias, m.group(1).translate(_DIGIT_LIKE)]
+                    if m.group(3):
+                        parts += [m.group(2), m.group(3).translate(_DIGIT_LIKE)]
+                    out.extend(parts)
+                    done = True
+                    break
+            if word.endswith(alias) and len(word) > len(alias):
+                m = _GLUED_BEFORE_NAME_RE.fullmatch(word[:-len(alias)])
+                if m:
+                    parts = ([m.group(1).translate(_DIGIT_LIKE), m.group(2)] if m.group(1) else []) + [
+                        m.group(3).translate(_DIGIT_LIKE), alias]
+                    out.extend(parts)
+                    done = True
+                    break
+        if not done:
+            out.append(token)
+    return " ".join(out)
+
+
+# P1-1335 : chrono de possession collé au chrono de jeu par le moteur du site, devant « NOM score-score NOM »
+# (« Q25:3505GRA3-1LIL » pour « Q2 5:35 05 GRA 3-1 LIL ») : ni période, ni chrono, ni score. Les secondes n'ont que deux
+# chiffres : les deux suivants (00 à 30) sont séparés, seulement si un nom suivi d'un score à tiret vient ensuite.
+_CLOCK_GLUED_SHOT_RE = re.compile(
+    r"(?:(?<=[Qq][1-4])|(?<![\d:.,]))(\d[:.][0-5]\d)([0-2]\d|30)(?=\s?[^\W\d_]{2,}\s*\d{1,2}\s*[-–]\s*\d{1,2}(?!\d))")
+
+
+# P1-1365 : nom ou sigle connu du match lu avec UN chiffre à la place d'une lettre intérieure (« 2G8AILT2md5:34 » pour
+# « 2 GRA 1 LIL 2nd 5:34 », RapidOCR, bandeau à petites lettres 360p CRF 44) : le 8 devenait le score de la seconde
+# équipe (faux 2–8 à 75 %). Seulement avec les noms connus (alias ou sigle de diffusion d'au moins 3 lettres), seulement
+# un chiffre ENTOURÉ de lettres et placé à l'intérieur du nom (jamais sa première ni sa dernière lettre), toutes les autres
+# lettres identiques au nom : le chiffre est rendu à la lettre du nom. Un score collé ENTRE deux noms (« GRA3LIL ») est au
+# bord d'un nom et n'est jamais touché.
+_DIGIT_INSIDE_WORD_RE = re.compile(r"(?<=[A-Z])\d(?=[A-Z])")
+
+
+# P1-1378 : chiffres du score lus comme des lettres ENTRE les deux noms connus (« GRA Z- I LIL Q2 6:00 » pour
+# « GRA 2 - 1 LIL », Tesseract, bandeau 13 px CRF 44) : aucun score. Rendus en chiffres seulement si, entre les deux
+# noms, il n'y a QUE deux caractères isolés séparés par un tiret / deux-points (au moins un des deux est une lettre).
+_LETTER_DIGITS = {"Z": "2", "I": "1", "l": "1", "|": "1", "O": "0", "o": "0", "S": "5", "B": "8"}
+_LETTER_PAIR_RE = re.compile(r"^\s*([0-9ZIlOoSB|])\s*([-–—:])\s*([0-9ZIlOoSB|])\s*$")
+
+
+def _letter_pair_between_known_names(text: str) -> str:
+    teams = _pair_teams()
+    if teams is None or not text:
+        return text
+    words = list(re.finditer(r"\S+", text))
+    for i, first in enumerate(words):
+        for side, other in ((teams[0], teams[1]), (teams[1], teams[0])):
+            if not _matches_team(first.group(0), side):
+                continue
+            for j in range(i + 1, min(i + 5, len(words))):
+                if _matches_team(words[j].group(0), other):
+                    between = text[first.end():words[j].start()]
+                    m = _LETTER_PAIR_RE.match(between)
+                    if m and not (m.group(1).isdigit() and m.group(3).isdigit()):
+                        a = _LETTER_DIGITS.get(m.group(1), m.group(1))
+                        b = _LETTER_DIGITS.get(m.group(3), m.group(3))
+                        return f"{text[:first.end()]} {a} - {b} {text[words[j].start():]}"
+                    break
+    return text
+
+
+def _repair_digit_in_known_name(text: str) -> str:
+    teams = _pair_teams()
+    if teams is None or not text:
+        return text
+    text = _letter_pair_between_known_names(text)
+    aliases = sorted({a for a in teams[0] | teams[1] if len(a) >= 3 and a.isalpha() and a.isascii()},
+                     key=len, reverse=True)
+    if not aliases:
+        return text
+    out = []
+    for token in text.split():
+        chars = list(token)
+        for m in _DIGIT_INSIDE_WORD_RE.finditer(token):
+            i = m.start()
+            for alias in aliases:
+                n = len(alias)
+                fixed = None
+                for start in range(max(0, i - n + 2), min(i, len(token) - n + 1)):
+                    window = token[start:start + n]
+                    if all(c == a or k == i - start for k, (c, a) in enumerate(zip(window, alias))):
+                        fixed = alias[i - start]
+                        break
+                if fixed is not None:
+                    chars[i] = fixed
+                    break
+        token = "".join(chars)
+        token = _last_letter_digit_after_score(token, aliases) or token
+        out.append(_edge_digit_name(token, aliases) or _last_letter_digit_before_score(token, aliases) or token)
+    return " ".join(out)
+
+
+# P1-1377 : dernière lettre d'un sigle connu lue comme un chiffre ET score collé derrière (« GR42:1LIL205:00 » pour
+# « GRA 2 : 1 LIL », bandeau clair 11 px CRF 44, RapidOCR 89 %) : le sigle est rendu seulement si une paire de score
+# (tiret ou deux-points) suit immédiatement le chiffre mal lu ; le mot ne commence pas par une autre lettre.
+_LAST_DIGIT_SCORE_RE = re.compile(r"^([A-Za-z]{2,})(\d)(\d{1,2}\s*[-–—:·•]\s*\d)")
+
+
+def _last_letter_digit_before_score(token: str, aliases: list[str]) -> str | None:
+    m = _LAST_DIGIT_SCORE_RE.match(token)
+    if not m:
+        return None
+    head, digit = m.group(1), m.group(2)
+    for alias in aliases:
+        if len(alias) == len(head) + 1 and alias[:-1] == head and alias[-1].upper() in _EDGE_DIGIT_LETTERS.get(digit, ""):
+            return alias + token[m.end(2):]
+    return None
+
+
+# P1-1382 : même défaut sur le sigle DE DROITE, collé entre le score et le chrono (« GRA2:1LI1205:00 » pour « GRA 2 : 1
+# LIL 2Q 5:00 », bandeau clair 11 px CRF 44) : ni score ni chrono. Le sigle est rendu seulement si une paire de score à
+# tiret / deux-points / point médian le précède immédiatement et qu'un chrono le suit (minutes collées comprises).
+_LAST_DIGIT_AFTER_SCORE_RE = re.compile(r"(\d{1,2}\s*[-–—:·•]\s*\d{1,2})([A-Za-z]{2,})(\d)(?=\d{0,3}[:.]\d{2}(?!\d))")
+
+
+def _last_letter_digit_after_score(token: str, aliases: list[str]) -> str | None:
+    m = _LAST_DIGIT_AFTER_SCORE_RE.search(token)
+    if not m:
+        return None
+    head, digit = m.group(2), m.group(3)
+    for alias in aliases:
+        if len(alias) == len(head) + 1 and alias[:-1] == head and alias[-1].upper() in _EDGE_DIGIT_LETTERS.get(digit, ""):
+            return token[:m.start(2)] + alias + token[m.end(3):]
+    return None
+
+
+# P1-1370 : même défaut sur la PREMIÈRE ou la DERNIÈRE lettre d'un sigle connu lu seul (« 3 6RA 1 LIL 2nd 5:23 » pour
+# « 3 GRA 1 LIL », bandeau sans tiret à petites lettres 360p CRF 44) : le 6 devenait le score de la seconde équipe (faux
+# 3–6). Seulement un mot ENTIER de la longueur du nom, un seul chiffre, à son bord, qui ressemble à la lettre remplacée
+# (6/G, 5/S, 0/O, 1/I ou L, 2/Z, 8/B, 7/T, 4/A), le reste identique au nom et n'étant pas lui-même un nom connu. Un
+# score collé au nom (« 3GRA », « GRA3 ») est plus long que le nom : jamais touché.
+_EDGE_DIGIT_LETTERS = {"6": "G", "5": "S", "0": "OQD", "1": "IL", "2": "Z", "8": "B", "7": "T", "4": "A"}
+
+
+def _edge_digit_name(token: str, aliases: list[str]) -> str | None:
+    if len(token) < 3 or sum(c.isdigit() for c in token) != 1:
+        return None
+    alias_set = set(aliases)
+    for alias in aliases:
+        if len(alias) != len(token):
+            continue
+        for i, rest in ((0, token[1:]), (len(token) - 1, token[:-1])):
+            digit = token[i]
+            letters = _EDGE_DIGIT_LETTERS.get(digit, "")
+            other = alias[1:] if i == 0 else alias[:-1]
+            if rest == other and alias[i].upper() in letters and other not in alias_set:
+                return alias
+    return None
+
+
+# P1-1381 : « 20 » / « 30 » / « 40 » (« 2Q »… mal lu) juste devant le chrono (un caractère parasite toléré).
+_QUARTER_AS_SCORE_RE = re.compile(r"(?<![\d:.,])[234]0\s*[(|]?\s*\d{1,2}[:.]\d{2}(?!\d)")
+
+
 def parse_scoreboard_text(text: str) -> dict:
-    normalized = _unglue_status(" ".join((text or "").replace("\n", " ").split()))
+    normalized = " ".join((text or "").replace("\n", " ").split())
+    normalized = _repair_digit_in_known_name(normalized)
+    normalized = _unglue_known_team_digits(_unglue_status(_CLOCK_GLUED_SHOT_RE.sub(r"\1 \2", normalized)))
     canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(
         _GLUED_ORDINAL_ZERO_RE.sub(lambda m: f"{m.group(1)}º ", _unglue_known_zero(_unglue_period(normalized))))))
     if _PAREN_PAIR_RE.search(canonical):
@@ -967,12 +1304,28 @@ def parse_scoreboard_text(text: str) -> dict:
     misread_period = not _REAL_PERIOD_LABEL_RE.search(canonical) and bool(_MISREAD_Q1_RE.search(canonical))
     if misread_period:
         canonical = _MISREAD_Q1_RE.sub(" Q1 ", canonical)
+    elif not _REAL_PERIOD_LABEL_RE.search(canonical) and len(_MISREAD_QN_RE.findall(canonical)) == 1:
+        canonical = _MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} ", canonical)
+    elif not _REAL_PERIOD_LABEL_RE.search(canonical) and len(_GLUED_MISREAD_QN_RE.findall(canonical)) == 1:
+        unglued = _GLUED_MISREAD_QN_RE.sub(lambda m: f" Q{m.group(1)} {m.group(2)}:{m.group(4)} ", canonical)
+        if _has_score_pair(_CLOCK_RE_FOR_PAIR.sub(" ", unglued)):
+            canonical = " ".join(unglued.split())
+    if len(_IMPOSSIBLE_MINUTES_RE.findall(canonical)) == 1:
+        split = _IMPOSSIBLE_MINUTES_RE.sub(r" \1 \2:\3 ", canonical)
+        if _has_score_pair(_CLOCK_RE_FOR_PAIR.sub(" ", split)):
+            canonical = " ".join(split.split())
     period = _parse_period(canonical)
     expected_pair = None
+    period_pair = None
     if period is None and not misread_period:
         canonical, expected_pair = _strip_label_between_known_teams(canonical)
         if expected_pair is None:
             canonical = _strip_label_before_stacked_teams(_strip_unknown_period_number(canonical))
+    elif period is not None and not misread_period:
+        # P1-1340 : période lue (« 2nd », « Q2 ») : les noms connus du match n'étaient jamais consultés → « 7 GRA 3 LIL 1
+        # 2nd » (nombre parasite devant le premier nom) lu 7–3. La lecture n'est PAS modifiée ; seule la paire qui suit
+        # les deux noms (ou se trouve entre eux) sert, plus bas, de score attendu.
+        _unchanged, period_pair = _strip_label_between_known_teams(canonical)
     clock = _parse_clock(canonical)
     numbers = _extract_numbers(canonical)
     replay, break_flag, final = _broadcast_status(normalized)
@@ -1023,6 +1376,13 @@ def parse_scoreboard_text(text: str) -> dict:
             adjacent = _adjacent_pair_after_name(canonical)
             if adjacent is not None:
                 home, away = adjacent
+        if period_pair is not None and (home, away) != period_pair:
+            # P1-1340 : un autre score que celui qui suit les noms connus. La paire des noms est retenue seulement si
+            # ses deux nombres sont des chiffres propres de la lecture et que le seul nombre en trop est HORS des noms
+            # (avant le premier ou après le second) ; sinon aucun score (jamais un score fabriqué).
+            home = away = None
+            if len(numbers) == 3 and _period_pair_outside_noise(canonical, period_pair):
+                home, away = period_pair
     elif (final or break_flag) and not replay and len(status_numbers) == 2 and _STATUS_SCORE_RE.search(status_text):
         # P1-539 : écran de fin / pause sans période ni chrono (« GRANVILLE 10 - 9 CNM FINAL ») : le score n'était jamais
         # lu, la ligne était jetée et un but à la sirène finale disparaissait. Seulement deux nombres séparés par un
@@ -1037,6 +1397,12 @@ def parse_scoreboard_text(text: str) -> dict:
     # P1-576 : équipes du match reconnues sur le bandeau : seul le score qui suit leurs noms est accepté (« CNM 4 PART 7
     # GWP 3 » ne devient jamais 4–7).
     if expected_pair is not None and home is not None and (home, away) != expected_pair:
+        home = away = None
+    # P1-1381 : « 2Q » (« 3Q », « 4Q ») lu « 20 » JUSTE devant le chrono, sans période lue (Tesseract, bandeau clair
+    # « GRA 2 : 1 LIL 2Q 5:42 » à petites lettres) : « GRA 2 LIL 20 5:42 » devenait 2–20. Score « a – 20/30/40 » à
+    # exactement deux nombres, a ≤ 9, le second collé devant le chrono : aucun score (le « 1 » est perdu, rien deviné).
+    if (home is not None and period is None and clock is not None and len(numbers) == 2 and home <= 9
+            and away in (20, 30, 40) and _QUARTER_AS_SCORE_RE.search(canonical)):
         home = away = None
     return {
         "normalized_text": normalized,
@@ -1166,12 +1532,43 @@ def _clean_score_read(text: str) -> bool:
     return len(tokens) == 2 and all(clean for _n, clean in tokens)
 
 
+# P1-1335 : banc du bandeau sous le moteur du site (RapidOCR). En 360p, une zone d'une seule ligne de ~21 px de haut
+# (lettres de ~13 px) : le détecteur ne voit qu'une partie du texte (« P25:35 » pour « GRANVILLE 3 - 1 LILLE P2 5:35 ») ou
+# rien → 0 score lu sur toute la vidéo, alors que Tesseract lisait 8/8. Une zone plus basse que 32 px est agrandie
+# (jusqu'à ~64 px de haut, 960 px de large au plus) et relue ; les zones plus hautes sont lues telles quelles.
+_SMALL_BAND_H = 32
+_SMALL_BAND_TARGET_H = 64
+
+
+def _small_band_upscaled(img: np.ndarray) -> np.ndarray:
+    if img is None or img.size == 0:
+        return img
+    height, width = img.shape[:2]
+    if height >= _SMALL_BAND_H or height < 8:
+        return img
+    scale = min(_SMALL_BAND_TARGET_H / height, 960.0 / max(1, width), 4.0)
+    if scale < 1.25:
+        return img
+    return cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+
+def _band_rank(text: str, confidence: float) -> tuple[bool, float]:
+    return parse_scoreboard_text(text)["home_score"] is not None, _ocr_utility(text, confidence) if text else 0.0
+
+
 def _onnx_with_rescale(img: np.ndarray) -> tuple[str, float]:
     """P1-837 : en 720p, le moteur ne détecte pas un « 0 » isolé entre deux textes (« ROUEN 0 Q1 7:59 NICE ») : le 0–0 et le
     1–0 du début n'étaient jamais lus, donc ni le premier but. Les DEUX équipes du match, un chrono ou une période, mais moins
     de deux nombres : l'image est relue à une autre échelle ; retenu seulement avec la même période, le même chrono et
     exactement deux nombres, dont celui déjà lu."""
     text, confidence = _onnx_image(img)
+    bigger = _small_band_upscaled(img)
+    if bigger is not img:
+        # Agrandie, une zone mal vue est souvent lue en entier, mais une zone déjà bien lue peut perdre un libellé
+        # (« 2Q6:08 » relu « 206:08 ») : la lecture avec un score l'emporte, puis la plus utile (chrono, période…).
+        again, conf = _onnx_image(bigger)
+        if _band_rank(again, conf) > _band_rank(text, confidence):
+            text, confidence, img = again, conf, bigger
     teams = _KNOWN_TEAMS.get()
     if not text or teams is None or min(img.shape[:2]) < 24:
         return text, confidence
@@ -1180,10 +1577,14 @@ def _onnx_with_rescale(img: np.ndarray) -> tuple[str, float]:
             first["clock_seconds"] is None and first["period"] is None):
         return text, confidence
     words = re.findall(r"[A-Z]{2,}", _ascii_fold(text))
-    if not all(any(word in side or (len(word) >= 3 and any(a.startswith(word) for a in side)) for word in words)
+    # P1-1335 : bandeau à logos sans nom (« [logo] 3 / [logo] 1 / Q2 5:36 », 360p) : aucun mot à contrôler ; les petits
+    # chiffres isolés ne sont vus par le détecteur qu'agrandis ×2. Mêmes conditions de retenue ci-dessous.
+    if words and not all(any(word in side or (len(word) >= 3 and any(a.startswith(word) for a in side)) for word in words)
                for side in teams):
         return text, confidence
-    for scale in (0.7, 1.5):
+    for scale in (0.7, 1.5, 2.0):
+        if scale > 1 and max(img.shape[:2]) * scale > 960:
+            continue  # réduite ensuite à 960 px : rien de plus à voir
         again, conf = _onnx_image(cv2.resize(img, None, fx=scale, fy=scale,
                                              interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC))
         second = parse_scoreboard_text(again)
@@ -1194,7 +1595,35 @@ def _onnx_with_rescale(img: np.ndarray) -> tuple[str, float]:
     return text, confidence
 
 
-def ocr_image(img: np.ndarray) -> tuple[str, float]:
+# P2-1281 : un score d'équipe à partir de 20 buts déclenche la relecture par les autres prétraitements (jamais un refus).
+_DOUBTFUL_SCORE = 20
+
+
+def _retry_variants(variants, text: str, conf: float) -> tuple[str, float] | None:
+    """P2-1281 : bandeau CLAIR (texte sombre, score « 3 : 2 ») sous H.264 : la 1re lecture « GRA 33:2LIL 2Q 1:44 »
+    (deux-points lu « 3 ») avait un chrono, donc aucun autre prétraitement n'était tenté, alors que le seuillage d'Otsu
+    lisait « GRA 3: 2 LIL 2Q 1:44 ». Appelé seulement quand la 1re lecture a un chrono ou une période et un score d'au
+    moins 20 buts (aucun coût ajouté sinon) : les deux prétraitements suivants sont lus. Une lecture la remplace
+    seulement si elle a un score sous 20 buts avec chrono ou période, ET un score propre (deux nombres isolés) ou une
+    confiance au moins égale. Sinon ``None`` (lecture d'origine gardée, rien deviné)."""
+    from itertools import islice
+    best = None
+    for variant in islice(variants, 2):
+        t, c = _ocr_once(variant, "--psm 7")
+        p = parse_scoreboard_text(t)
+        if p["home_score"] is None or (p["clock_seconds"] is None and p["period"] is None):
+            continue
+        if max(p["home_score"], p["away_score"] or 0) >= _DOUBTFUL_SCORE:
+            continue
+        if not (_clean_score_read(t) or c >= conf):
+            continue
+        utility = _ocr_utility(t, c)
+        if best is None or utility > best[2]:
+            best = (t, min(1.0, max(0.0, c)), utility)
+    return (best[0], best[1]) if best else None
+
+
+def _ocr_image_plain(img: np.ndarray) -> tuple[str, float]:
     # Small hosted instances can use the bounded in-process backend instead of
     # starting many Tesseract subprocesses for every cropped scoreboard.
     if os.getenv("AQUAMETRIC_OCR_BACKEND", "auto").lower() == "rapidocr" and _onnx_engine() is not None:
@@ -1215,16 +1644,23 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
     fast = bool(text) and ((parsed["clock_seconds"] is not None and not half_score)
                            or (parsed["period"] is not None and len(parsed["numbers"]) >= 2))
     if fast and _clean_score_read(text):
-        return text, min(1.0, conf)
+        if max(parsed["home_score"] or 0, parsed["away_score"] or 0) < _DOUBTFUL_SCORE:
+            return text, min(1.0, conf)
+        better = _retry_variants(variants, text, conf)
+        return better if better is not None else (text, min(1.0, conf))
     # P1-554 : pas de score (chrono seul : « Sie $ at 5:20 »), ou score tiré de nombres douteux (« C1 », « Soy ») :
     # relecture ligne par ligne si l'image est un bloc sur deux lignes (sinon aucun appel OCR de plus). Retenue seulement si elle donne un score propre avec chrono ou période.
     layout = _layout_line_read(img)
     if layout is not None and _clean_score_read(layout[0]):
         return layout[0], min(1.0, max(0.0, layout[1]))
+    from itertools import islice
     if fast:
+        if max(parsed["home_score"] or 0, parsed["away_score"] or 0) >= _DOUBTFUL_SCORE:
+            better = _retry_variants(variants, text, conf)
+            if better is not None:
+                return better
         return _second_reading(img, text, min(1.0, conf))
     best_text, best_conf, best_utility = text, conf, conf
-    from itertools import islice
     tried = [first]
     for variant in islice(variants, 2):
         tried.append(variant)
@@ -1256,6 +1692,205 @@ def ocr_image(img: np.ndarray) -> tuple[str, float]:
             if utility > best_utility:
                 best_text, best_conf, best_utility = t, c, utility
     return _second_reading(img, best_text, min(1.0, max(0.0, best_conf)))
+
+
+# P2-1300 : bandeau dont les équipes sont des LOGOS de couleur (écusson, rond) collés au score. Tesseract lit le logo
+# comme un caractère (« ‘12 - 1002 6:00 » pour « [écusson] 2 - 1 [rond] Q2 6:00 », « m2 mi Q2 6:00 » pour un bandeau
+# empilé) : aucun score, ou un score faux (12–1). Relecture une seule fois avec les taches de couleur saturée effacées.
+_LOGO_SAT, _LOGO_VAL = 110, 70
+_LOGO_SOLIDITY = 0.35
+
+
+def _logo_masked(img: np.ndarray) -> np.ndarray | None:
+    """Copie de ``img`` où chaque tache de couleur saturée de la taille d'un logo est remplacée (enveloppe convexe,
+    morceaux d'une même teinte proches regroupés : l'écusson coupé par une bande blanche est effacé entier) par la
+    couleur médiane du reste du bandeau. Grandes surfaces (eau, fond coloré du bandeau) jamais touchées. ``None`` si
+    aucune tache."""
+    if img is None or img.ndim != 3 or img.shape[2] != 3 or min(img.shape[:2]) < 12:
+        return None
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    saturated = ((hsv[..., 1] >= _LOGO_SAT) & (hsv[..., 2] >= _LOGO_VAL)).astype(np.uint8)
+    if not saturated.any():
+        return None
+    h, w = img.shape[:2]
+    min_area = max(12, int((h * 0.12) ** 2))
+    gap = max(3, int(h * 0.25)) | 1
+    hue = hsv[..., 0].astype(np.int16)
+    fill = np.zeros((h, w), np.uint8)
+    specks = np.zeros((h, w), np.uint8)
+    # Bandes de teinte de 30° se chevauchant de 15° : une tache dont la teinte est à cheval sur deux bandes (rouge vers
+    # 0°/180°, jaune vers 30°) est entière dans au moins l'une d'elles.
+    for low in range(0, 180, 15):
+        part = saturated & (((hue - low) % 180) < 30).astype(np.uint8)
+        if not part.any():
+            continue
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(cv2.dilate(part, np.ones((gap, gap), np.uint8)), 8)
+        for i in range(1, count):
+            _x, _y, bw, bh, _a = stats[i]
+            if bw > w * 0.5 or bw * bh > 0.4 * w * h:
+                continue
+            own = ((labels == i) & (part > 0)).astype(np.uint8)
+            if int(own.sum()) < min_area:
+                continue
+            hull = cv2.convexHull(cv2.findNonZero(own))
+            # P2-1305 : tache ÉPARSE (liseré bleuté laissé par la compression autour des chiffres blancs, regroupé par la
+            # dilatation) : son enveloppe convexe couvrait le haut du chrono (« 4:31 » relu « 4:21 »). Seuls ses propres
+            # pixels colorés sont effacés, sans marge : un chiffre blanc n'est jamais touché.
+            if own.sum() < _LOGO_SOLIDITY * max(1.0, cv2.contourArea(hull)):
+                specks |= own
+                continue
+            cv2.fillConvexPoly(fill, hull, 1)
+    if not fill.any():
+        return None
+    grow = max(3, int(h * 0.08)) | 1
+    fill = cv2.dilate(fill, np.ones((grow, grow), np.uint8)) | specks
+    rest = img[fill == 0]
+    if rest.size == 0:
+        return None
+    out = img.copy()
+    out[fill == 1] = np.median(rest, axis=0).astype(img.dtype)
+    return out
+
+
+def _logo_masked_read(img: np.ndarray, text: str, conf: float) -> tuple[str, float] | None:
+    """P2-1300 : appelé seulement si la lecture a un chrono ou une période (bandeau présent) mais pas de score propre
+    (aucun score, nombres douteux, ou score d'au moins 20 buts) et que l'image a des taches de couleur. La relecture
+    sans les logos remplace la lecture seulement si elle donne un score PROPRE (exactement deux nombres isolés) sous
+    20 buts avec chrono ou période ; sinon ``None`` (lecture d'origine gardée, rien deviné)."""
+    parsed = parse_scoreboard_text(text)
+    if parsed["clock_seconds"] is None and parsed["period"] is None:
+        return None
+    # P2-1305 : un score propre à deux chiffres (« 2-10 Q2 5:35 ») peut venir d'un rond collé au score lu « 0 » (« 2 - 1● ») :
+    # relu sans les logos, mais seulement corrigé si TOUTES les relectures (au moins deux) retirent ce chiffre.
+    glued_suspect = (parsed["home_score"] is not None and _clean_score_read(text)
+                     and 10 <= max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE)
+    # P1-1345 : score propre lu à ≥ 65 % mais avec des bribes d'une ou deux lettres (logo lu « il », « Hl ») : relu sans
+    # les logos SEULEMENT pour vérifier (« — 2 il 4 Q2 5:56 » pour 2–1, relu « 2 1 Q2 5:56 ») ; jamais remplacé.
+    noise_suspect = (parsed["home_score"] is not None and _clean_score_read(text) and not glued_suspect
+                     and conf >= _RETAINED_CONF and _logo_noise_tokens(text))
+    if (parsed["home_score"] is not None and _clean_score_read(text)
+            and max(parsed["home_score"], parsed["away_score"] or 0) < _DOUBTFUL_SCORE and not glued_suspect
+            and not noise_suspect):
+        return None
+    masked = _logo_masked(img)
+    if masked is None:
+        return None
+    reads = [_ocr_image_plain(masked)]
+    if os.getenv("AQUAMETRIC_OCR_BACKEND", "auto").lower() != "rapidocr" and tesseract_available():
+        # Le 1er prétraitement garde parfois un liseré du logo (« 3B -=2 Q2 4:56 ») : les seuillages suivants le lisent
+        # propre (« 3-2 Q2 4:56 »). Ils servent aussi de contre-lecture.
+        reads += [_ocr_once(variant, "--psm 7") for variant in _variants(masked)[1:3]]
+    clean = []
+    for again, again_conf in reads:
+        again = _period_digit_before_clock(again, parsed)
+        second = parse_scoreboard_text(again)
+        if second["home_score"] is None or second["away_score"] is None or not _clean_score_read(again):
+            continue
+        if max(second["home_score"], second["away_score"]) >= _DOUBTFUL_SCORE:
+            continue
+        if None not in (second["clock_seconds"], parsed["clock_seconds"]) and \
+                second["clock_seconds"] != parsed["clock_seconds"]:
+            continue
+        clean.append(((second["home_score"], second["away_score"]), again, again_conf))
+    scores = {score for score, _t, _c in clean}
+    had_score = parsed["home_score"] is not None and parsed["away_score"] is not None
+    contradicted = (had_score and clean and (noise_suspect or not _clean_score_read(text))
+                    and not any(_logo_glued(parsed["home_score"], h) and _logo_glued(parsed["away_score"], a)
+                                for (h, a), _t, _c in clean))
+    if noise_suspect:
+        return _contradicted(text, conf) if contradicted else None
+    # Relectures propres en désaccord sur le score : rien n'est choisi (le score retenu exige ensuite, comme toute
+    # lecture, d'être relu à l'identique sur d'autres images).
+    if len(scores) != 1:
+        return _contradicted(text, conf) if contradicted else None
+    (home, away), = scores
+    # Un seul des deux nombres peut perdre son chiffre collé (un vrai 12–10 n'est jamais relu 2–1).
+    if glued_suspect and (((home != parsed["home_score"]) + (away != parsed["away_score"])) != 1 or len(clean) < 2):
+        return None
+    if had_score and not (_logo_glued(parsed["home_score"], home) and _logo_glued(parsed["away_score"], away)):
+        # La 1re lecture avait un score : la relecture doit le confirmer, ou seulement retirer le chiffre parasite
+        # lu sur le logo collé (« 12 – 1 » → 2–1). Jamais un autre score (« 3–2 » relu « 2–2 » refusé).
+        # P2-1305 : seule exception, la 1re lecture a pris ses deux nombres DE PART ET D'AUTRE du chrono (« CE - 1@ 02
+        # 6:00 7 » : écusson lu « CE », bruit « 7 » après le chrono → 1–7) alors qu'au moins deux relectures sans logos,
+        # toutes d'accord, lisent les deux nombres AVANT le chrono (« 2-1 Q2 6:00 ») : la paire de la 1re lecture ne
+        # correspond pas à la disposition du bandeau. Un bandeau « 3 Q2 6:00 1 » relu ainsi garde sa lecture.
+        straddled = _score_sides_of_clock(text, parsed) == (1, 1)
+        if not (straddled and len(clean) >= 2
+                and all(_score_sides_of_clock(t, parse_scoreboard_text(t)) == (2, 0) for _s, t, _c in clean)):
+            return _contradicted(text, conf) if contradicted else None
+    _score, again, again_conf = max(clean, key=lambda item: item[2])
+    return again, min(1.0, max(0.0, again_conf))
+
+
+# P1-1345 : bandeau à logos empilés sous forte compression (Tesseract) : « TE \5 1 Q2 5:29 » (logo lu « TE », 3 lu « \5 »)
+# donnait 5–1 à 75 %, au-dessus du seuil de retenue (65 %), alors que toutes les relectures sans les logos lisent un autre
+# score (« 2 1 », « 3 1 2 5:29 »). Aucune relecture n'est substituée (règle P2-1300 : jamais un autre score), mais une
+# 1re lecture NON propre que toutes les relectures propres contredisent n'est plus présentée comme sûre : confiance
+# ramenée sous le seuil (lecture gardée, « à vérifier », jamais retenue seule comme score).
+_CONTRADICTED_CONF = 0.5
+
+
+_PERIOD_SUFFIXES = {"st", "nd", "rd", "th", "ot", "so", "ps", "er", "e", "me"}
+
+
+def _logo_noise_tokens(text: str) -> bool:
+    """Bribe d'une ou deux lettres isolée (logo lu comme un caractère : « il », « Hl », « o »), hors suffixes de période."""
+    return any(re.fullmatch(r"[^\W\d_]{1,2}", tok) and tok.lower() not in _PERIOD_SUFFIXES and tok.upper() not in {"Q", "P"}
+               for tok in text.split())
+
+
+def _period_digit_before_clock(again: str, parsed: dict) -> str:
+    """P1-1345 : relecture sans logos qui perd le « Q » de la période (« 3 1 2 5:29 » pour « 3 1 Q2 5:29 ») : si la 1re
+    lecture a lu la période p ET le même chrono, le chiffre p seul juste devant ce chrono est la période (« Q2 »)."""
+    period, clock = parsed["period"], parsed["clock_seconds"]
+    if period is None or clock is None:
+        return again
+    second = parse_scoreboard_text(again)
+    if second["period"] is not None or second["clock_seconds"] != clock:
+        return again
+    fixed = re.sub(rf"(?<![\d:.])\b{int(period)}(\s+)(?=\d{{1,2}}\s*:\s*\d{{2}}(?!\d))", rf"Q{int(period)}\1", again, count=1)
+    if fixed == again:
+        return again
+    check = parse_scoreboard_text(fixed)
+    return fixed if check["period"] == period and check["clock_seconds"] == clock else again
+
+
+_RETAINED_CONF = 0.65  # seuil de retenue d'un score (analysis_diagnostics)
+
+
+def _contradicted(text: str, conf: float) -> tuple[str, float] | None:
+    """Seule une lecture qui serait prise pour sûre (≥ 65 %) est ramenée sous le seuil ; les autres restent telles quelles."""
+    return (text, _CONTRADICTED_CONF) if conf >= _RETAINED_CONF else None
+
+
+def _score_sides_of_clock(text: str, parsed: dict) -> tuple[int, int] | None:
+    """P2-1305 : nombres candidats au score avant / après le chrono (le numéro de période juste devant le chrono
+    retiré). ``None`` sans chrono."""
+    canonical = _normalize_labels(_strip_shot_clock(_canonical_numeric_tokens(parsed["normalized_text"])))
+    clocks = list(re.finditer(r"(?<!\d)\d{1,2}\s*[:.]\s*\d{2}(?!\d)", canonical))
+    if parsed["clock_seconds"] is None or not clocks:
+        return None
+    head = canonical[:clocks[-1].start()]
+    if parsed["period"] is not None:
+        # « Q2 » mal lu « 02 » juste devant le chrono (P2-1280) : ce n'est pas un score.
+        head = re.sub(rf"(?<!\d)0{parsed['period']}\s*$", " ", head)
+    return len(_extract_number_tokens(head)), len(_extract_number_tokens(canonical[clocks[-1].end():]))
+
+
+def _logo_glued(first: int, again: int) -> bool:
+    """Nombre de la 1re lecture = nombre relu, éventuellement précédé ou suivi d'un chiffre parasite (logo lu « 1 »)."""
+    a, b = str(first), str(again)
+    return a == b or (len(a) == len(b) + 1 and (a.endswith(b) or a.startswith(b)))
+
+
+def ocr_image(img: np.ndarray) -> tuple[str, float]:
+    text, conf = _ocr_image_plain(img)
+    if text:
+        better = _logo_masked_read(img, text, conf)
+        if better is not None:
+            return better
+    return text, conf
+
 
 
 def _second_reading(img: np.ndarray, text: str, confidence: float) -> tuple[str, float]:
@@ -1416,6 +2051,33 @@ def _joined_band(second: float, reads: list[tuple[dict, str, float, dict]], fram
     return _observation(second, name, text, confidence, parsed)
 
 
+# P1-1370 : zone détectée automatiquement au ras d'un bandeau à petites lettres (11 px, 360p, CRF 44 : zone de 22 px de
+# haut, bords gauche / droit sur le texte) : le moteur ne lisait que « GRA2 LIL Q25:38 » / « Q25:28 », score perdu sur
+# 8 images sur 8. Zone de moins de 32 px de haut lue sans score : relue sur la même image avec une marge (20 % puis 40 %
+# de sa hauteur, au moins 4 px) ; gardée seulement si cette relecture donne un score (lecture réelle, jamais devinée ;
+# la retenue exige ensuite, comme toujours, des lectures répétées).
+_SMALL_ZONE_PX = 32
+
+
+def _padded_small_zone(second: float, frame: np.ndarray, primary: list[dict]) -> ScoreboardObservation | None:
+    fh, fw = frame.shape[:2]
+    for roi_info in primary:
+        x, y, rw, rh = (float(roi_info[k]) for k in ("x", "y", "w", "h"))
+        zone_h = rh * fh
+        if zone_h <= 0 or zone_h >= _SMALL_ZONE_PX:
+            continue
+        for share in (0.2, 0.4):
+            pad = max(4.0, share * zone_h)
+            px, py = pad / fw, pad / fh
+            x1, y1 = max(0.0, x - px), max(0.0, y - py)
+            rect = (x1, y1, min(1.0, x + rw + px) - x1, min(1.0, y + rh + py) - y1)
+            text, confidence = ocr_image(_roi(frame, rect))
+            parsed = parse_scoreboard_text(text)
+            if parsed["home_score"] is not None:
+                return _observation(second, str(roi_info.get("name", "candidate")), text, confidence, parsed)
+    return None
+
+
 def read_frame_observation(cap, second: float, candidates: list[dict]) -> ScoreboardObservation | None:
     """Lit le bandeau sur l'image à ``second`` (zones candidates de la première passe) ; ``None`` sans lecture utile.
 
@@ -1449,4 +2111,7 @@ def read_frame_observation(cap, second: float, candidates: list[dict]) -> Scoreb
         joined = _joined_band(second, reads, frame, list(candidates[2:]))
         if joined is not None:
             return joined
+        padded = _padded_small_zone(second, frame, primary)
+        if padded is not None:
+            return padded
     return best

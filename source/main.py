@@ -1,4 +1,5 @@
 import os
+import logging
 import re
 import uuid
 import asyncio
@@ -738,7 +739,35 @@ def matches_page(request: Request, db: Session = Depends(get_db)):
             by_name.setdefault((m.team.name or "").strip().casefold(), set()).add(m.team.id)
     homonyms = {name for name, ids in by_name.items() if len(ids) > 1}
     return render(request, "matches.html", user=user, matches=matches, coded=coded, boxes=boxes, scores=scores,
-                  homonyms=homonyms, sheets=_team_sheet_ids(db, [m.id for m in matches]))
+                  homonyms=homonyms, sheets=_team_sheet_ids(db, [m.id for m in matches]),
+                  video_part_counts=_video_part_counts(db, matches))
+
+
+def _video_part_counts(db, matches):
+    """P3-1195 : {match_id: nombre de parties} des matchs dont la vidéo vient de plusieurs fichiers importés ou de
+    plusieurs liens YouTube (colonne « Vidéo » de « Vos matchs » : avant, « YouTube » / « Fichier importé » sans le dire)."""
+    counts = {}
+    ids = [m.id for m in matches if not m.video_path and m.video_source in ("youtube", "url")]
+    if ids:
+        try:
+            from match_stats_models import MatchYoutubeParts
+            from services.youtube_parts import loads
+            for row in db.scalars(select(MatchYoutubeParts).where(MatchYoutubeParts.match_id.in_(ids))):
+                n = len(loads(row.parts_json) or [])
+                if n >= 2:
+                    counts[row.match_id] = n
+        except Exception:
+            pass
+    for m in matches:
+        if m.video_source == "upload" and m.video_path:
+            try:
+                from analysis_result_clean_v2 import _video_parts
+                n = len(_video_parts(m))
+            except Exception:
+                n = 0
+            if n >= 2:
+                counts[m.id] = n
+    return counts
 
 
 def _team_sheet_ids(db, ids):
@@ -782,14 +811,54 @@ def _coded_scores(db, matches, coded, boxes):
     return out
 
 
+class CodedCount(int):
+    """P2-1188 : nombre d'actions codées HORS séance de tirs au but, avec les tirs au but à part (``shootout``).
+    Vrai dès qu'un codage existe (match codé avec sa seule séance : le lien Statistiques reste) ; ``label`` = texte affiché."""
+
+    def __new__(cls, actions, shootout=0):
+        obj = super().__new__(cls, actions)
+        obj.shootout = int(shootout or 0)
+        return obj
+
+    def __bool__(self):
+        return int(self) > 0 or self.shootout > 0
+
+    @property
+    def label(self):
+        parts = []
+        if int(self) or not self.shootout:
+            parts.append(f"{int(self)} {'action codée' if int(self) < 2 else 'actions codées'}")
+        if self.shootout:
+            parts.append(f"{self.shootout} {'tir au but' if self.shootout < 2 else 'tirs au but'}")
+        return " + ".join(parts)
+
+
+def _csv_shootout_rows(text):
+    """Lignes du CSV normalisé du codage dont la situation est la séance de tirs au but."""
+    import csv
+    import io
+    try:
+        return sum(1 for row in csv.DictReader(io.StringIO(text or ""))
+                   if (row.get("situation") or "").strip() == "tirs_au_but")
+    except Exception:
+        return 0
+
+
 def _coded_counts(db, ids):
     """P2-227 : {match_id: actions codées}, {match_id: joueuses de la feuille de totaux} en deux requêtes groupées."""
     if not ids:
         return {}, {}
     try:
         from match_stats_models import MatchBoxScore, MatchStatCoding
-        coded = {mid: int(n or 0) for mid, n in db.execute(
+        coded = {mid: CodedCount(int(n or 0)) for mid, n in db.execute(
             select(MatchStatCoding.match_id, MatchStatCoding.event_count).where(MatchStatCoding.match_id.in_(ids)))}
+        # P2-1188 : la séance de tirs au but n'est pas une action du match (même règle que le bandeau P2-1187) — seul le CSV
+        # des codages qui en contiennent une est relu.
+        for mid, text in db.execute(select(MatchStatCoding.match_id, MatchStatCoding.csv_text).where(
+                MatchStatCoding.match_id.in_(ids), MatchStatCoding.csv_text.like("%tirs_au_but%"))):
+            shootout = _csv_shootout_rows(text)
+            if shootout:
+                coded[mid] = CodedCount(max(coded.get(mid, 0) - shootout, 0), shootout)
         boxes = {mid: int(n or 0) for mid, n in db.execute(
             select(MatchBoxScore.match_id, MatchBoxScore.player_count).where(MatchBoxScore.match_id.in_(ids)))}
     except Exception:
@@ -1071,7 +1140,7 @@ def create_evidence(
 
     db.add(artifact)
     db.commit()
-    return RedirectResponse(f"/matches/{match_id}#evidence", status_code=303)
+    return RedirectResponse(f"/matches/{match_id}?workspace=1#evidence", status_code=303)  # P2-1236
 
 
 @app.post("/matches/{match_id}/evidence/auto")
@@ -1132,7 +1201,7 @@ def auto_create_evidence(match_id: int, request: Request, db: Session = Depends(
         db.add(artifact)
         created += 1
     db.commit()
-    return RedirectResponse(f"/matches/{match_id}#evidence", status_code=303)
+    return RedirectResponse(f"/matches/{match_id}?workspace=1#evidence", status_code=303)  # P2-1236
 
 
 @app.get("/matches/{match_id}/evidence/{artifact_id}")
@@ -1219,7 +1288,17 @@ def add_event(
     db.flush()
     db.add(EventContext(event_id=event.id, perspective=perspective, phase_tag=phase_tag))
     db.commit()
-    return RedirectResponse(f"/matches/{match_id}", status_code=303)
+    if match.video_source == "upload" and match.video_path:
+        # P2-1466 : tableau relu (2 images) à l'instant de l'action validée s'il n'y a aucune lecture proche, et gardé :
+        # le rapport sans codage lit alors période et chrono au tableau au lieu de les approximer.
+        try:
+            from match_stats_routes import read_board_at
+            read_board_at(db, match, [second])
+        except Exception:  # noqa: BLE001 - l'action est enregistrée ; seule la datation au tableau manque
+            logging.getLogger(__name__).exception("relecture du tableau à l'action %s impossible", event.id)
+    # P2-1234 : « /matches/{id} » seul est redirigé vers le rapport par premium-product.js quand le statut est dans
+    # analysis_flow : l'événement était enregistré mais la page quittée, sans le voir dans la chronologie.
+    return RedirectResponse(f"/matches/{match_id}?workspace=1#matchTimeline", status_code=303)
 
 
 @app.get("/calendar", response_class=HTMLResponse)
@@ -1385,12 +1464,13 @@ def my_team_page(request: Request, db: Session = Depends(get_db)):
                              .order_by(Match.id.desc()).limit(60)).all()
     own_coded, own_boxes = _coded_counts(db, [m.id for m in own_matches])
     own_scores = _coded_scores(db, own_matches[:10], own_coded, own_boxes)
+    own_sheets = _team_sheet_ids(db, [m.id for m in own_matches[:10]])  # P3-1196 : tableau d'équipes importé seul
     for row in next_opponents:
         row["analysed"] = [m for m in own_matches if _same_club(m.opponent, row["opponent"])
                            or _same_club(getattr(m.team, "name", ""), row["opponent"])]
     granville_scout = db.scalar(select(ScoutingTeam).where(ScoutingTeam.external_key == "club-fr-granville-w-elite"))
     granville_players = db.scalars(select(ScoutingPlayer).where(ScoutingPlayer.scouting_team_id == granville_scout.id).order_by(ScoutingPlayer.cap_number.nullslast(), ScoutingPlayer.name)).all() if granville_scout else []
-    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players, own_matches=own_matches[:10], own_coded=own_coded, own_boxes=own_boxes, own_scores=own_scores)
+    return render(request, "my_team.html", user=user, team=team, training=training, summary=summary, upcoming=current_fixtures, next_fixture=(future_fixtures[0] if future_fixtures else None), results=results, next_opponents=next_opponents, granville_scout=granville_scout, granville_players=granville_players, own_matches=own_matches[:10], own_coded=own_coded, own_boxes=own_boxes, own_scores=own_scores, own_sheets=own_sheets)
 
 @app.get("/scouting", response_class=HTMLResponse)
 def scouting_page(request: Request, kind: str = "club", db: Session = Depends(get_db)):

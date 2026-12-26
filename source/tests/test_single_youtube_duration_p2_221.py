@@ -8,6 +8,7 @@ import subprocess
 import uuid
 
 import pytest
+from tests.tiny_video import tiny_mp4
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
@@ -103,7 +104,7 @@ def test_attach_after_import_refuses_new_link_duration(monkeypatch):
     _no_analysis(monkeypatch)
     client = _client()
     match_id = _youtube_match(client)
-    client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", b"fake", "video/mp4")})
+    client.post(f"/matches/{match_id}/video/attach", files={"video_file": ("m.mp4", tiny_mp4(35), "video/mp4")})
     assert client.post(f"/api/matches/{match_id}/youtube/parts/1/duration",
                        json={"duration_s": 60}).status_code == 409
 

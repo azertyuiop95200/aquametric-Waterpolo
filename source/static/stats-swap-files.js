@@ -1,6 +1,46 @@
 // P2-385 : à l'import de fichiers de stats, une case par fichier « A / B inversées » (fichier codé par le staff
 // adverse, où « A » désigne son équipe). Déclaration de l'utilisateur, jamais devinée : envoyée en `fichiers_inverses`.
 (function () {
+  function teamLabel(name) {
+    var tlabel = document.createElement('label');
+    tlabel.className = 'team-file';
+    tlabel.hidden = true;
+    tlabel.setAttribute('data-file', name);
+    tlabel.appendChild(document.createTextNode(' Équipe de « ' + name + ' » (sans colonne équipe) : '));
+    var tsel = document.createElement('select');
+    tsel.name = 'equipes_fichiers';
+    [['', 'non précisée'], ['A', 'notre équipe'], ['B', 'adversaire']].forEach(function (o) {
+      var opt = document.createElement('option');
+      opt.value = o[0] ? name + '=' + o[0] : '';
+      opt.textContent = o[1];
+      tsel.appendChild(opt);
+    });
+    tlabel.appendChild(tsel);
+    return tlabel;
+  }
+  // P2-1319 : sigle de club refusé (« LUC » pour un match saisi « Lille – Granville ») : l'utilisatrice dit quelle équipe il
+  // désigne ; envoyé en `sigles_fichiers` (« LUC=A »). Montré seulement quand la pré-lecture le demande, jamais choisi pour elle.
+  // P2-1320 : `kept` = choix gardé d'un import précédent de ce match (« A » / « B ») : présélectionné ; « non précisé » envoie
+  // alors « LUC= », qui l'efface.
+  function acronymLabel(code, kept) {
+    var label = document.createElement('label');
+    label.className = 'acronym-file';
+    label.setAttribute('data-code', code);
+    if (kept) label.setAttribute('data-kept', kept);
+    label.appendChild(document.createTextNode(' Sigle « ' + code + ' » (nom de club non saisi en entier pour le match'
+      + (kept ? ' ; choix gardé d’un import précédent' : '') + ') : '));
+    var sel = document.createElement('select');
+    sel.name = 'sigles_fichiers';
+    [['', 'non précisé (lignes refusées)'], ['A', 'notre équipe'], ['B', 'adversaire']].forEach(function (o) {
+      var opt = document.createElement('option');
+      opt.value = o[0] ? code + '=' + o[0] : (kept ? code + '=' : '');
+      opt.textContent = o[1];
+      if (kept && o[0] === kept) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    label.appendChild(sel);
+    return label;
+  }
   function render(input, archives) {
     var box = document.getElementById(input.getAttribute('data-swap-target'));
     if (!box) return;
@@ -43,6 +83,9 @@
         });
       plabel.appendChild(sel);
       box.appendChild(plabel);
+      // P2-1220 : équipe de CE fichier (sans colonne équipe) : montrée quand la pré-lecture la demande, pour importer
+      // ensemble « feuille1.csv » (notre équipe) et « feuille2.csv » (adversaire). Jamais choisie à la place de l'utilisateur.
+      box.appendChild(teamLabel(f.name));
     });
     if (files.length >= 2) {
       // P2-519 : feuilles par joueuse d'une période : une joueuse ABSENTE d'une feuille n'a pas joué cette période
@@ -76,7 +119,7 @@
         + ' à l’import.'; } },
     { field: 'equipe_fichiers', key: 'equipe_a_preciser', text: function (n) {
       return (n > 1 ? 'ces fichiers n’ont' : 'ce fichier n’a') + ' pas de colonne équipe. Choisis ici l’équipe qu’'
-        + (n > 1 ? 'ils concernent' : 'il concerne') + ', sinon ' + (n > 1 ? 'ils seront refusés' : 'il sera refusé')
+        + (n > 1 ? 'ils concernent (ou celle de chacun dans la liste des fichiers)' : 'il concerne') + ', sinon ' + (n > 1 ? 'ils seront refusés' : 'il sera refusé')
         + ' à l’import.'; } }
   ];
   function noteFor(select) {
@@ -122,6 +165,12 @@
       box.querySelectorAll('select[name=periodes_fichiers]').forEach(function (sel) {
         if (sel.value) data.append('periodes_fichiers', sel.value);
       });
+      box.querySelectorAll('select[name=equipes_fichiers]').forEach(function (sel) {
+        if (sel.value) data.append('equipes_fichiers', sel.value);
+      });
+      box.querySelectorAll('select[name=sigles_fichiers]').forEach(function (sel) {
+        if (sel.value) data.append('sigles_fichiers', sel.value);
+      });
     }
     var token = (input._previewToken || 0) + 1;
     input._previewToken = token;
@@ -134,6 +183,56 @@
           input._archives = archived;
           render(input, res.fichiers_archives);
           periodNote = null;
+        }
+        // P2-1220 : plusieurs fichiers sans colonne équipe : un choix par fichier (en plus du choix commun).
+        var teamNames = res.equipe_a_preciser || [];
+        // P2-1221 : classeur Excel à plusieurs onglets sans colonne équipe (« classeur.xlsx › Feuil1 ») : un choix par
+        // onglet, ajouté après le choix du classeur (les onglets ne sont connus que par la pré-lecture).
+        if (box && teamNames.length > 1) teamNames.forEach(function (n) {
+          var known = Array.prototype.some.call(box.querySelectorAll('label.team-file'), function (l) {
+            return l.getAttribute('data-file') === n;
+          });
+          if (known || n.indexOf(' › ') < 0) return;
+          var book = n.split(' › ')[0], after = null;
+          box.querySelectorAll('label.team-file').forEach(function (l) {
+            var f = l.getAttribute('data-file');
+            if (f === book || f.indexOf(book + ' › ') === 0) after = l;
+          });
+          var nl = teamLabel(n);
+          if (after) box.insertBefore(nl, after.nextSibling); else box.appendChild(nl);
+        });
+        if (box) box.querySelectorAll('label.team-file').forEach(function (l) {
+          var sel = l.querySelector('select');
+          if (teamNames.indexOf(l.getAttribute('data-file')) >= 0 && (teamNames.length > 1 || !l.hidden)) {  // P2-1221 : reste montré quand l'autre est choisi
+            l.hidden = false;
+            var tdetails = box.closest('details');
+            if (tdetails) tdetails.open = true;
+          } else if (!sel.value) l.hidden = true;
+        });
+        // P2-1319 : un choix par sigle refusé ; un sigle déjà choisi reste montré (il n'est plus demandé une fois lu).
+        var codes = res.sigle_a_preciser || [];
+        if (box) {
+          box.querySelectorAll('label.acronym-file').forEach(function (l) {
+            if (codes.indexOf(l.getAttribute('data-code')) < 0 && !l.querySelector('select').value) l.remove();
+          });
+          var kept = res.sigles_gardes || {};
+          Object.keys(kept).forEach(function (c) {
+            var known = Array.prototype.some.call(box.querySelectorAll('label.acronym-file'), function (l) {
+              return l.getAttribute('data-code') === c;
+            });
+            if (!known) box.insertBefore(acronymLabel(c, kept[c]), box.querySelector('label:not(.acronym-file)'));
+          });
+          codes.forEach(function (c) {
+            var known = Array.prototype.some.call(box.querySelectorAll('label.acronym-file'), function (l) {
+              return l.getAttribute('data-code') === c;
+            });
+            if (!known) box.insertBefore(acronymLabel(c), box.querySelector('label:not(.acronym-file)'));
+          });
+          if (codes.length || Object.keys(kept).length) {
+            box.hidden = false;
+            var adetails = box.closest('details');
+            if (adetails) adetails.open = true;
+          }
         }
         asked.forEach(function (a) {
           var names = res[a.q.key] || [];
@@ -176,7 +275,8 @@
       // P2-731 : période d'un fichier choisie : pré-lecture refaite (note retirée quand chaque tableau a sa période).
       var box = document.getElementById(input.getAttribute('data-swap-target'));
       if (box) box.addEventListener('change', function (e) {
-        if (e.target && e.target.name === 'periodes_fichiers') preview(input);
+        if (e.target && (e.target.name === 'periodes_fichiers' || e.target.name === 'equipes_fichiers'
+                         || e.target.name === 'sigles_fichiers')) preview(input);
       });
       render(input);
     });

@@ -66,7 +66,7 @@ def _tables(rows):
 
 def read(label, text, aliases=None, file_team=None):
     """{(équipe, bonnet): nom} et [points à dire] ; ``None`` si la feuille n'est pas un effectif."""
-    from analytics.app_bridge import _file_stem, join_first_last, sniff_delimiter, team_from_name, type_from_name
+    from analytics.app_bridge import _file_stem, join_first_last, sniff_delimiter, team_for, team_from_name, type_from_name
     from analytics.box_score import _label_team, _name_team, is_box_score
     text = (text or '').lstrip('\ufeff')
     plain = [re.sub(r'^\s*#?(\d{1,2})\s*(?:[.):\-–]\s*|\s)(?=[^\W\d])', r'\1;', ln) if not re.search(r'[;,\t|\d].*[;,\t|\d]', ln[2:]) else ln
@@ -109,7 +109,7 @@ def read(label, text, aliases=None, file_team=None):
         if not blocks:
             if not seen_header and len(filled) == 2 and _cap(cells[filled[0]]) and _name(cells[filled[1]]):
                 # sans en-tête : « 5 ; Ana Martin » sous le nom de l'équipe, ou dans l'onglet de l'équipe
-                team = next(iter(titles.values())) if len(titles) == 1 else sheet_team or file_team
+                team = next(iter(titles.values())) if len(titles) == 1 else sheet_team or team_for(file_team, label)
                 if team is None:
                     return None
                 entries = [(team, _cap(cells[filled[0]]), _name(cells[filled[1]]))]
@@ -124,7 +124,7 @@ def read(label, text, aliases=None, file_team=None):
                     return cells[role[key]] if key in role and role[key] < len(cells) else ''
                 cap, name = _cap(cell('cap')), _name(join_first_last(cell('prenom'), cell('nom')) if 'prenom' in role else cell('nom'))
                 if cap and name:
-                    team = _label_team(cell('equipe'), aliases) if 'equipe' in role else title or (sheet_team or file_team if len(blocks) == 1 else None)
+                    team = _label_team(cell('equipe'), aliases) if 'equipe' in role else title or (sheet_team or team_for(file_team, label) if len(blocks) == 1 else None)
                     entries.append((team, cap, name))
         for team, cap, name in entries:
             if (team, cap, name) in listed:
@@ -202,3 +202,49 @@ def name_rows(rows, names):
         if not str(row.get('nom') or '').strip() and (row.get('equipe'), str(row.get('joueur') or '')) in names:
             row['nom'] = names[row['equipe'], str(row['joueur'])]
     return rows
+
+
+def names_of_box_rows(rows):
+    """P2-1081 : {(équipe, bonnet): nom} écrits dans une feuille de totaux par joueuse (lignes nommées par bonnet seulement)."""
+    out = {}
+    for row in rows or ():
+        team, cap, name = str(row.get('equipe') or '').upper(), str(row.get('joueur') or '').strip(), ' '.join(str(row.get('nom') or '').split())
+        if team in ('A', 'B') and cap.isdecimal() and name:
+            out.setdefault((team, cap), name)
+    return out
+
+
+def name_coding_csv(text, names):
+    """P2-1081 : noms de l'effectif ajoutés aux lignes d'un codage enregistré (format de ``app_bridge.rows_to_csv``) : tireuse / auteure,
+    gardienne adverse d'un tir, 2e joueuse (même équipe pour une passe ou un tir, équipe adverse pour une exclusion ou un penalty provoqués).
+    Un nom déjà écrit n'est jamais remplacé. Renvoie le texte (inchangé si rien à nommer)."""
+    if not text or not names:
+        return text
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if not rows:
+        return text
+    fields = list(rows[0].keys())
+    changed = False
+    other = {'A': 'B', 'B': 'A'}
+    for row in rows:
+        team = str(row.get('equipe') or '').upper()
+        if team not in other:
+            continue
+        kind = row.get('type')
+        mate = team if kind in ('tir', 'passe') else other[team] if kind in ('exclusion', 'penalty_concede') else None
+        for field, name_field, side in (('joueur', 'nom', team), ('gardienne', 'nom_gardienne', other[team] if kind == 'tir' else None),
+                                        ('joueur2', 'nom_joueur2', mate)):
+            cap = str(row.get(field) or '').strip()
+            if side and cap and not str(row.get(name_field) or '').strip() and (side, cap) in names:
+                row[name_field] = names[side, cap]
+                if name_field not in fields:
+                    fields.append(name_field)
+                changed = True
+    if not changed:
+        return text
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=fields, extrasaction='ignore', lineterminator='\n')
+    w.writeheader()
+    for row in rows:
+        w.writerow({f: row.get(f) or '' for f in fields})
+    return buf.getvalue()

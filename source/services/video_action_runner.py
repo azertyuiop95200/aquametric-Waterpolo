@@ -56,6 +56,43 @@ PLAY_MARGIN_S = 20.0     # marge autour des périodes détectées (engagement, d
 MIN_KEPT_SHARE = 0.25    # moins d'un quart des séquences gardées = fenêtres suspectes : on analyse tout
 
 
+MIN_CUT_PIECE_S = 0.5
+
+
+def file_cuts(source: Path) -> list[float]:
+    """P2-1473 : jonctions des fichiers d'une vidéo importée en plusieurs fichiers assemblés (manifeste
+    ``services.video_parts``), en secondes de la vidéo assemblée ; [] pour un fichier unique."""
+    try:
+        from services.video_parts import read_manifest
+        parts = (read_manifest(Path(source)) or {}).get("parts") or []
+        return sorted({round(float(p.get("offset") or 0), 3) for p in parts if isinstance(p, dict)} - {0.0})
+    except (TypeError, ValueError, AttributeError):
+        return []
+
+
+def split_at_cuts(plan: list[dict], cuts) -> list[dict]:
+    """P2-1473 : séquences de 60 s d'une vidéo assemblée à cheval sur la jonction de deux fichiers : le moteur voyait une
+    coupure au milieu de l'extrait (deux caméras / deux instants du match) et une possession pouvait être mesurée à
+    travers elle. Chaque séquence est coupée à la jonction et son contexte (± 2 s) reste dans son propre fichier.
+    Seulement pour une vidéo lue à vitesse 1 sur un seul volet (fichier importé). Rien n'est coupé sans jonction."""
+    cuts = sorted(float(c) for c in cuts or [] if c and math.isfinite(float(c)))
+    if not cuts or not plan or any(seg.get("panes", 1) != 1 or seg.get("rate", 1) != 1 for seg in plan):
+        return plan
+    pieces = []
+    for seg in plan:
+        bounds = [seg["start"]] + [c for c in cuts if seg["start"] + MIN_CUT_PIECE_S < c < seg["end"] - MIN_CUT_PIECE_S] + [seg["end"]]
+        for a, b in zip(bounds, bounds[1:]):
+            pieces.append(dict(seg, start=a, end=b))
+    total_end = max(seg["clip_end"] for seg in plan)
+    for index, seg in enumerate(pieces):
+        file_start = max([0.0] + [c for c in cuts if c <= seg["start"] + MIN_CUT_PIECE_S])
+        file_end = min([total_end] + [c for c in cuts if c >= seg["end"] - MIN_CUT_PIECE_S])
+        first, last = max(file_start, seg["start"] - 2), min(file_end, seg["end"] + 2)
+        first, last = min(first, seg["start"]), max(last, seg["end"])
+        seg.update(index=index, clip_start=first, clip_end=last, capture_start=first, capture_duration=last - first)
+    return pieces
+
+
 def restrict_to_play(plan: list[dict], play_windows) -> tuple[list[dict], dict]:
     """Économie du moteur vidéo payant : seules les séquences qui recoupent une période de jeu détectée
     localement (lecture du tableau, gratuite) sont envoyées ; les autres (échauffement, mi-temps, pauses entre
@@ -174,6 +211,9 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                 stat.st_mtime_ns if stat else 0, config["model"], match.team.name, match.opponent,
                 {key: (capture_state or {}).get(key) for key in ("source_start_second", "source_duration_seconds", "playback_rate", "parallel_segments")},
                 [[round(float(a), 1), round(float(b), 1)] for a, b in (play_windows or [])]]
+    cuts = [] if capture_state else file_cuts(source)  # P2-1473
+    if cuts:
+        identity.append({"file_cuts": cuts})
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     # One orchestrator/encoder per small Render instance. Worker threads only
     # handle independent inference calls, never share SQLAlchemy sessions.
@@ -205,6 +245,7 @@ def run_video_actions(db, match, source: Path, *, capture_state: dict | None = N
                 if not meta.get("ok"):
                     raise VideoActionError("source_unavailable", "Le fichier vidéo reçu n’est plus disponible ou sa durée est illisible.")
                 plan, duration = segment_plan(meta["duration"], capture_state)
+                plan = split_at_cuts(plan, cuts)
                 plan, _play = restrict_to_play(plan, play_windows)
                 run.duration_seconds = duration
             elif run.source_path and Path(run.source_path).is_file():

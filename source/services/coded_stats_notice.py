@@ -29,7 +29,13 @@ def coded_stats_notice(db, match) -> dict | None:
         return "?" if value is None else str(value)
 
     name_a, name_b = names.get("A") or "Équipe A", names.get("B") or "Équipe B"
-    return {"count": int(coding.event_count), "name_a": name_a, "name_b": name_b,
+    # P2-1187 : « 15 actions codées » comptait la séance de tirs au but (le rapport dit « 10 événements + 5 tirs au but »).
+    shootout_n = int(summary.get("shootout_events") or 0)
+    so = summary.get("shootout") or {}
+    shootout = ({T: (so.get(T) or {}).get("buts") for T in ("A", "B")}
+                if shootout_n and isinstance(so, dict) and so.get("A") is not None else None)
+    return {"count": max(int(coding.event_count) - shootout_n, 0), "shootout_events": shootout_n, "shootout": shootout,
+            "name_a": name_a, "name_b": name_b,
             "score_a": _goals("A"), "score_b": _goals("B"),
             # P2-267 : périodes réglementaires sans aucune action codée -> score partiel (bilans d'équipe)
             "missing_periods": list(summary.get("missing_periods") or []),
@@ -62,6 +68,8 @@ def coded_stats_json(db, match) -> dict | None:
     return {
         "source": "codage statistique (saisi sur /codage ou importé depuis des fichiers de stats)",
         "actions": notice["count"],
+        "shootout_shots": notice.get("shootout_events") or 0,  # P2-1187 : tirs au but, hors « actions » du match
+        "shootout_goals": notice.get("shootout"),
         "teams": {"A": notice["name_a"], "B": notice["name_b"]},
         "score": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])},
         "shots_by_team": [{"team": t["name"], "goals": t["goals"], "shots": t["shots"], "pct": t["pct"]}

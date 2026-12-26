@@ -95,7 +95,7 @@ def test_stats_report_quality_lists_uncoded_periods():
                                      + ''.join(f'{p},5:00,A,5,tir,but\n' for p in (1, 2, 3, 4)))[0])['qualite']['periodes_non_codees'] == []
     from analytics.cli import generate_report
     html, _ = generate_report('periode,chrono,equipe,joueur,type,issue\n1,7:00,A,5,tir,but\n2,6:00,B,4,tir,arret\n')
-    assert 'id="periodesNonCodees"' in html and '3, 4 — score et statistiques partiels' in html
+    assert 'id="periodesNonCodees"' in html and 'P3, P4 — score et statistiques partiels' in html  # P3-1269 : « P3, P4 », plus « 3, 4 » (lu comme un nombre)
     assert 'id="scorePartiel"' in html  # bandeau sous le score de l'en-tête
 
 

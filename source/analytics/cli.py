@@ -14,15 +14,94 @@ from analytics.pool import Pool
 from analytics.rules import rules_for, rules_note
 
 
+def filmed_end(fin_video, rows, period_s, overtime_s=None, tolerance_s=10):
+    """P2-1468 : temps écoulé de la fin de la vidéo (``services.analysis_diagnostics.video_end_unfilmed`` : période et
+    dernier chrono lus au tableau) quand elle borne le codage : période = dernière période codée, aucune action codée
+    plus de ``tolerance_s`` après. Sinon None (codage d'une autre source, ou au-delà de la vidéo : rien n'est borné)."""
+    try:
+        period, clock = int(fin_video['period']), float(fin_video['clock'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if clock <= 0 or not rows or period != max(e['periode'] for e in rows):
+        return None
+    end = ev.elapsed(period, clock, period_s, overtime_s)
+    if any(e.get('t') is not None and e['t'] > end + tolerance_s for e in rows):
+        return None
+    return end
+
+
+def filmed_start(debut_video, rows, period_s, overtime_s=None, tolerance_s=10):
+    """P2-1469 : temps écoulé du début de la vidéo (``video_start_in_period`` : période et premier chrono lus) quand il
+    borne le codage : période = première période codée, aucune action codée plus de ``tolerance_s`` avant. Sinon None."""
+    try:
+        period, clock = int(debut_video['period']), float(debut_video['clock'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not rows or period != min(e['periode'] for e in rows):
+        return None
+    start = ev.elapsed(period, clock, period_s, overtime_s)
+    if any(e.get('t') is not None and e['t'] < start - tolerance_s for e in rows):
+        return None
+    return start
+
+
+def filmed_gaps(trous, rows, period_s, overtime_s=None):
+    """P2-1474 : morceaux absents de la vidéo À L'INTÉRIEUR d'une période codée (``unfilmed_gaps`` du diagnostic, sans
+    ``kind``) pendant lesquels le score lu au tableau a changé → ``{'debut', 'fin', 'buts', 'periode', 'chrono_avant',
+    'chrono_apres'}`` en temps écoulé. Un morceau sans changement de score, d'une période non codée ou sans scores lus :
+    ignoré (rien à borner).
+
+    P2-1475 : aussi les morceaux à la JONCTION de deux périodes (``period_end`` : fin de Qp non filmée, ``period_start`` :
+    début de Qp+1 non filmé, ``period_junction`` : les deux, P2-1260 / P2-1261) : de ``chrono_avant`` en Qp (ou du début
+    de Qp+1) jusqu'à la fin de Qp (ou ``chrono_apres`` en Qp+1). ``periode_apres`` : période où le morceau finit ;
+    ``chrono_avant`` / ``chrono_apres`` None = bord de période (fin de Qp / début de Qp+1)."""
+    out = []
+    periods = {e['periode'] for e in rows or []}
+    for g in trous or []:
+        try:
+            kind = g.get('kind')
+            period = int(g['period'])
+            before, after = [int(x) for x in g['score_before']], [int(x) for x in g['score_after']]
+            if kind in (None, ''):
+                cb, ca, p_end = float(g['clock_before']), float(g['clock_after']), period
+                if ca >= cb:
+                    continue
+            elif kind in ('period_end', 'period_start', 'period_junction'):
+                p_end = period + 1
+                cb = float(g['clock_before']) if kind != 'period_start' else None
+                ca = float(g['clock_after']) if kind != 'period_end' else None
+            else:
+                continue
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+        goals = sum(after) - sum(before)
+        if goals <= 0 or min(a - b for a, b in zip(after, before)) < 0:
+            continue
+        if not ({period, p_end} & periods) or (kind == 'period_end' and period not in periods) or (
+                kind == 'period_start' and p_end not in periods):
+            continue
+        start = ev.elapsed(period, cb, period_s, overtime_s) if cb is not None else ev.elapsed(p_end, ev.period_length(
+            p_end, period_s, overtime_s), period_s, overtime_s)
+        stop = ev.elapsed(p_end, ca, period_s, overtime_s) if ca is not None else ev.elapsed(period, 0, period_s, overtime_s)
+        if stop <= start:
+            continue
+        gap = {'debut': start, 'fin': stop, 'buts': goals, 'periode': period, 'chrono_avant': cb, 'chrono_apres': ca}
+        if p_end != period:
+            gap['periode_apres'] = p_end
+        out.append(gap)
+    return out
+
+
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
                     tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
-                    pool_length=None, box_rows=None, fiabilite=None, rendu=None, rules=None):
+                    pool_length=None, box_rows=None, fiabilite=None, rendu=None, rules=None, team_sheet=None):
     """Point d'entrée unique, utilisable depuis la route web (Flask/FastAPI) : renvoie (html, erreurs).
 
     ``pool_length`` : longueur du terrain réglée pour le match (20–30 m) ; absente = défaut de la catégorie.
     ``box_rows`` : lignes de la feuille de totaux par joueuse importée (couverture des familles, P1-348).
     ``rendu`` : ``'codage'`` (``report``, match codé ou importé) ou ``'video'`` (``report_video``, match du logiciel local
     tiré de l'analyse vidéo) ; absent = ``'video'`` quand la justesse mesurée de chaque famille (``fiabilite``) est fournie.
+    ``team_sheet`` : tableau de totaux par équipe importé (``analytics.team_sheet``), sans feuille par joueuse (P2-1202).
     ``rules`` : ``analytics.rules.rules_for(date du match)`` (exclusion, possession, longueur par défaut) ; absent = règles
     d'avant juillet 2025.
     """
@@ -31,6 +110,16 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]}, rules=rules)
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
+    end = filmed_end((meta or {}).get('fin_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    begin = filmed_start((meta or {}).get('debut_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    if end is not None:  # P2-1468 : vidéo arrêtée en cours de période
+        S['fin_video'] = dict(meta['fin_video'])
+    if begin is not None:  # P2-1469 : vidéo commencée en cours de période
+        S['debut_video'] = dict(meta['debut_video'])
+    holes = filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    if (end is not None or begin is not None or holes) and S.get('deroule_score'):
+        S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end,
+                                           filmed_start=begin, unfilmed=holes)
     rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:
@@ -47,6 +136,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     snaps = (shot_context.snapshots(rows, tracking['frames'], pool, tracking['attack'], **({'limit': 120} if video else {}))
              if tracking else [])
     cov = advanced.with_box_sheet(advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps)), box_rows)
+    if not box_rows:
+        cov = advanced.with_team_sheet(cov, team_sheet)
     if video:
         from analytics import report_video
         for r in cov:  # source et justesse mesurée de chaque famille, fournies par l'appelant (contrôles faits)

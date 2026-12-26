@@ -422,10 +422,73 @@ def _drop_scattered_highs(rows: list[dict]) -> list[dict]:
     return [r for i, r in enumerate(rows) if i not in dropped]
 
 
+EARLY_PERIOD_S = 480        # majorant de la durée de Q1 (8 min) : un quart de 7 min donne un temps de jeu plus court
+EARLY_GOALS_PER_S = 1 / 10  # majorant très large : 1 but par équipe toutes les 10 s de jeu, plus 1
+
+
+def impossible_early_scores(rows: list[dict]) -> list[dict]:
+    """P1-1457 : lectures du bandeau en Q1 dont un score est impossible à ce moment du match (« GRANVILLE 0 - 6 LILLE
+    Q1 7:57 » : 0 pointé lu 6, 6 buts en 3 s de jeu). Sur un extrait court, ces lectures fausses dominaient le démenti
+    (``_drop_disproved_highs`` demande 60 s de lectures plus basses) : le score redescendait « 6 → 1 » sans un mot et le
+    but adverse était dit « déjà au score à la première lecture ». Le temps de jeu écoulé retenu est le PLUS GRAND de
+    deux majorants : celui du chrono de la lecture (8:00 − chrono) et celui de la 1re lecture Q1 prolongé du temps vidéo
+    écoulé depuis — un chrono mal lu sur une seule de ces lectures ne suffit pas à écarter un vrai score. Seulement en Q1,
+    avant toute lecture d'une période plus avancée, hors ralenti / pause / fin. Rien n'est corrigé : la lecture est écartée."""
+    first = None
+    later_period = False
+    out = []
+    for row in rows:
+        period = row.get("period")
+        try:
+            period = None if period is None else int(period)
+        except (TypeError, ValueError):
+            period = None
+        if period is not None and period > 1:
+            later_period = True
+        if later_period or period != 1 or _status_blocked(row):
+            continue
+        clock = _clock(row)
+        if clock is None or not 0 <= clock <= EARLY_PERIOD_S or not _q1_clock_in_text(row, clock):
+            continue
+        second = float(row.get("second", 0) or 0)
+        if first is None:
+            first = (second, clock)
+        elapsed = max(EARLY_PERIOD_S - clock, EARLY_PERIOD_S - first[1] + max(0.0, second - first[0]))
+        limit = 1 + elapsed * EARLY_GOALS_PER_S
+        if max(int(row["home_score"]), int(row["away_score"])) > limit:
+            out.append(row)
+    return out
+
+
+_Q1_TEXT_RE = re.compile(r"\b(?:Q|P|PER)\s*1\b|\b1\s*(?:Q|ST)\b")
+
+
+def _q1_clock_in_text(row: dict, clock: int) -> bool:
+    """La période 1 ET le chrono sont lus sur CETTE lecture du bandeau (jamais une période déduite ailleurs : nom de
+    fichier, partie, valeur par défaut)."""
+    text = str(row.get("raw_text") or row.get("normalized_text") or "").upper()
+    if not _Q1_TEXT_RE.search(text):
+        return False
+    minutes, seconds = divmod(int(clock), 60)
+    return re.search(rf"(?<!\d){minutes}\s*[:.]\s*{seconds:02d}(?!\d)", text) is not None
+
+
+def impossible_early_readings(observations: list[dict]) -> list[dict]:
+    """Lectures écartées par ``impossible_early_scores``, après le même tri que ``_stable_score`` (copies)."""
+    rows = _valid_score_rows([dict(o) for o in observations or [] if isinstance(o, dict)])
+    mark_unlabelled_replays(rows)
+    return impossible_early_scores(rows)
+
+
+def _drop_impossible_early_scores(rows: list[dict]) -> list[dict]:
+    dropped = {id(r) for r in impossible_early_scores(rows)}
+    return [r for r in rows if id(r) not in dropped] if dropped else rows
+
+
 def _stable_score(obs: list[dict]) -> list[dict]:
     rows = _valid_score_rows(obs)
     mark_unlabelled_replays(rows)
-    rows = _drop_scattered_highs(_drop_disproved_highs(rows))
+    rows = _drop_scattered_highs(_drop_disproved_highs(_drop_impossible_early_scores(rows)))
     result: list[dict] = []
     last: tuple[int, int] | None = None
     for idx, row in enumerate(rows):
@@ -746,6 +809,33 @@ def _clocks_agree(earlier: dict, later: dict, rate: float = 1.0) -> bool:
     return elapsed >= 0 and -3 <= ce - cl <= elapsed * rate + 3
 
 
+def _bracket_start(stable: list[dict], index_prev: int, row: dict) -> dict:
+    """P1-1376 : dernière lecture de l'ANCIEN score dont le chrono a été oublié comme impossible (P1-872 : descente
+    plus rapide que la vidéo, voisines cohérentes entre elles) — image de transition mal compressée juste après le but
+    (« GRA 3 - 2 » à demi effacé relu « 3-1 », chrono « 4:55 » relu « 3:55 ») : elle ne borne plus le début de la
+    fenêtre du but (le but, marqué à 60 s, tombait HORS de la fenêtre « entre 64,1 s et 76,9 s »). La fenêtre part de
+    la lecture précédente du même score : elle ne fait que s'élargir ; rien n'est compté ni retiré."""
+    if index_prev < 1:
+        return stable[index_prev] if index_prev >= 0 else row
+    prev = stable[index_prev]
+    if prev.get("clock_rejected") is None:
+        return prev
+    for back in range(index_prev - 1, -1, -1):
+        earlier = stable[back]
+        if _status_blocked(earlier):
+            continue
+        if (int(earlier["home_score"]), int(earlier["away_score"])) == (int(prev["home_score"]), int(prev["away_score"])) \
+                and _same_period(earlier, prev):
+            return earlier
+        return prev
+    return prev
+
+
+def _widened_note(skipped: dict) -> str:
+    return (f" Lecture de l'ancien score à {_sec(float(skipped.get('second', 0) or 0))} écartée comme début de fenêtre : "
+            "son chrono est incompatible avec les lectures voisines (image mal lue).")
+
+
 def _unfilmed_gap(stable: list[dict], index_prev: int, index_row: int, rate: float = 1.0) -> dict | None:
     """P1-568 : partie du match absente de la vidéo ENTRE deux lectures en jeu de la même période.
 
@@ -775,6 +865,43 @@ def _unfilmed_gap(stable: list[dict], index_prev: int, index_row: int, rate: flo
             "missing_play_s": round(missing, 1)}
 
 
+def _shootout_reading(stable: list[dict], index: int) -> bool:
+    """P2-1477 : la lecture ``index`` montre-t-elle déjà la séance de tirs au but ? Libellé de séance lu (« PSO »,
+    « TIRS AU BUT », P1-566), ou chrono figé à 0:00 en fin de match (P1-564) avec encore au moins un changement de score
+    plus loin dans la même plage figée (un seul changement = but à la sirène, laissé tel quel)."""
+    row = stable[index]
+    if is_shootout_status(str(row.get("normalized_text") or row.get("raw_text") or "")):
+        return True
+    second = float(row.get("second", 0) or 0)
+    for t0, t1 in _frozen_end_stretches(stable):
+        if t0 <= second <= t1:
+            scores = set()
+            for r in stable[index:]:
+                s = float(r.get("second", 0) or 0)
+                if s > t1:
+                    break
+                if not _status_blocked(r) and r.get("home_score") is not None and r.get("away_score") is not None:
+                    scores.add((r.get("home_score"), r.get("away_score")))
+            return len(scores) >= 2
+    return False
+
+
+def _gap_scores(gap: dict, stable: list[dict], index_prev: int, index_row: int) -> None:
+    """Score retenu juste avant (``score_before``) et juste après (``score_after``) un morceau absent de la vidéo.
+
+    P2-1477 : quand la vidéo reprend sur la séance de tirs au but (fin de Q4 / de prolongation non filmée), le score du
+    bandeau après le morceau peut déjà compter des tirs au but réussis : il n'est pas le score du match à la fin du
+    temps de jeu. ``score_after`` est alors omis (``after_shootout``) : aucun but du match déduit du morceau."""
+    for key, src in (("score_before", stable[index_prev]), ("score_after", stable[index_row])):
+        if key == "score_after" and _shootout_reading(stable, index_row):
+            gap["after_shootout"] = True
+            continue
+        try:
+            gap[key] = [int(src["home_score"]), int(src["away_score"])]
+        except (KeyError, TypeError, ValueError):
+            pass
+
+
 def unfilmed_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
     """P2-569 : TOUS les morceaux du match absents de la vidéo entre deux lectures en jeu de la même période (même
     détection que P1-568, y compris quand le score ne change pas). Avant, un morceau absent sans but n'était signalé
@@ -795,9 +922,76 @@ def unfilmed_gaps(observations: list[dict], rate: float = 1.0) -> list[dict]:
                 gap.update({"period": int(row["period"]),
                             "second_before": float(stable[prev_index].get("second", 0) or 0),
                             "second_after": float(row.get("second", 0) or 0)})
+                # P2-1474 : score retenu juste avant / juste après le morceau absent (but marqué pendant le morceau ?)
+                _gap_scores(gap, stable, prev_index, index)
                 gaps.append(gap)
         prev_index = index
     return gaps
+
+
+def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int | None = None) -> list[dict]:
+    """P2-1260 : FIN de période absente de la vidéo. Dernière lecture en jeu de Qp avec encore ``clock_before`` au chrono,
+    puis première lecture de Qp+1 seulement ``video_elapsed_s`` plus tard : le reste de Qp dure au moins ``clock_before``
+    de jeu (le chrono décompte et ne s'arrête que plus souvent), donc au moins ``clock_before - video_elapsed_s`` de jeu
+    manquent (fichiers Q1 puis Q2 dont le premier s'arrête avant la fin de la période…). Avant, seul un trou À
+    L'INTÉRIEUR d'une période était signalé. Exigé contre une erreur d'OCR : la lecture de Qp est corroborée par une
+    lecture précédente de Qp au chrono cohérent ET qui DÉCOMPTE (un chrono qui monte n'indique pas le temps restant), et
+    celle de Qp+1 par la lecture suivante, aussi en Qp+1. Rien n'est compté : morceau signalé « à vérifier ».
+
+    P2-1261 : DÉBUT de période absent. Seulement avec une durée de période RÉGLÉE (``period_s`` ; jamais le défaut
+    480 s : un match à 4 × 7 min ferait signaler 60 s à tort) et pour Q2 à Q4 (la prolongation a sa propre durée) :
+    première lecture de Qp+1 à ``clock_after`` (corroborée par la suivante, qui décompte) → ``period_s - clock_after``
+    de jeu déjà joués avant. Si la fin de Qp manque aussi à la même jonction : UN seul morceau
+    (``clock_before + period_s - clock_after - video_elapsed_s``), sinon la vidéo écoulée serait comptée deux fois."""
+    stable = [r for r in _stable_score([dict(o) for o in observations or []]) if not _status_blocked(r)]
+    rate = max(1.0, float(rate or 1.0))
+    length = int(period_s) if period_s else None
+    gaps: list[dict] = []
+    for i in range(len(stable) - 1):
+        prev, row = stable[i], stable[i + 1]
+        before = stable[i - 1] if i > 0 else None
+        after = stable[i + 2] if i + 2 < len(stable) else None
+        if prev.get("period") is None or row.get("period") is None or after is None or after.get("period") is None:
+            continue
+        p = int(prev["period"])
+        if int(row["period"]) != p + 1 or int(after["period"]) != p + 1:
+            continue
+        pc = _clock(prev)
+        bc = _clock(before) if before is not None else None
+        end_ok = (pc is not None and bc is not None and _clocks_agree(before, prev, rate) and bc - pc >= 2)
+        rc, ac = _clock(row), _clock(after)
+        start_ok = (length is not None and p + 1 <= 4 and rc is not None and ac is not None
+                    and _clocks_agree(row, after, rate) and rc - ac >= 2 and rc < length)
+        if not end_ok and not start_ok:
+            continue
+        elapsed = max(0.0, float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0)) * rate
+        missing = (pc if end_ok else 0) + ((length - rc) if start_ok else 0) - elapsed
+        if missing <= UNFILMED_GAP_TOLERANCE_S:
+            continue
+        kind = "period_junction" if end_ok and start_ok else ("period_end" if end_ok else "period_start")
+        gap = {"kind": kind, "period": p, "clock_before": pc if end_ok else None,
+               "clock_after": rc if start_ok else None, "period_length_s": length if start_ok else None,
+               "video_elapsed_s": round(elapsed, 2), "missing_play_s": round(missing, 1),
+               "second_before": float(prev.get("second", 0) or 0), "second_after": float(row.get("second", 0) or 0)}
+        # P2-1475 : score retenu juste avant / juste après (but marqué pendant la fin / le début de période non filmé ?)
+        _gap_scores(gap, stable, i, i + 1)
+        gaps.append(gap)
+    return gaps
+
+
+def period_length_evidenced(observations: list[dict], length: int, rate: float = 1.0) -> bool:
+    """P2-1262 : la vidéo montre-t-elle qu'une période dure bien ``length`` ? Deux lectures en jeu consécutives de la
+    même période, aux chronos cohérents, toutes deux à plus de ``length - 60`` s restantes (8 min réglées : au moins
+    une période vue au-delà de 7:00). Sert à écarter une durée qui peut n'être que la valeur par défaut enregistrée par
+    la page de codage (un match à 4 × 7 min aurait 60 s « absentes » signalées au début de chaque période)."""
+    stable = [r for r in _stable_score([dict(o) for o in observations or []]) if not _status_blocked(r)]
+    floor = int(length) - 60
+    rate = max(1.0, float(rate or 1.0))
+    for a, b in zip(stable, stable[1:]):
+        ca, cb = _clock(a), _clock(b)
+        if ca is not None and cb is not None and ca > floor and cb > floor and _clocks_agree(a, b, rate):
+            return True
+    return False
 
 
 def _mmss(seconds: int) -> str:
@@ -1136,6 +1330,11 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
             # P1-568 : morceau du match absent de la vidéo entre les deux lectures (jamais un but vu).
             gap = _unfilmed_gap(stable, prev_index, index, max(1.0, float(time_scale or 1.0))) if (dh or da) and not reset_like and prev_index >= 0 else None
             before_count = len(candidates)
+            start_ref = _bracket_start(stable, prev_index, row) if (dh or da) and not reset_like else prev
+            if start_ref is not prev:
+                prev_for_window, prev = prev, start_ref
+            else:
+                prev_for_window = None
             if not reset_like and dh == 1 and da == 0:
                 strict = bool(row.get("score_state_confirmed")) and gap is None
                 candidates.append(_score_change_candidate(prev, narrowed, "home", 1, interesting_moments, strict_goal=strict))
@@ -1152,6 +1351,11 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                     if reset_like:
                         cand.summary += _RESET_NOTE
                     candidates.append(cand)
+            if prev_for_window is not None:
+                for cand in candidates[before_count:]:
+                    cand.summary += _widened_note(prev_for_window)
+                    cand.evidence["bracket_start_widened_from"] = round(float(prev_for_window.get("second", 0) or 0), 2)
+                prev = prev_for_window
             if gap is not None:
                 for cand in candidates[before_count:]:
                     cand.summary += _unfilmed_note(gap)

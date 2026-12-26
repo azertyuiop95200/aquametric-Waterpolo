@@ -2,6 +2,9 @@
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AquaMetric — codage · {{ team_a }} – {{ team_b }}</title>
 <style>
+.sameClockInfo{margin:.3em 0;padding:.35em .6em;border-left:3px solid #d97706;background:rgba(217,119,6,.12);font-size:.9em}
+.evClock[data-same-clock]{color:#b45309;font-weight:600}
+@media (prefers-color-scheme:dark){.evClock[data-same-clock]{color:#fbbf24}} /* P3-1252 : #b45309 illisible sur fond sombre (contraste 2,9:1) */
 :root{--bg:#f6f7f9;--s:#fff;--t:#191919;--t2:#5c6370;--g:#e3e6ea;--A:#257de0;--B:#f47230;--w:#e8f3f7;--acc:#0b5cad}
 @media (prefers-color-scheme:dark){:root{--bg:#121417;--s:#1b1e22;--t:#efefef;--t2:#9ca3ad;--g:#2c3036;--A:#338ced;--B:#e76624;--w:#16252b;--acc:#5aa2f0}}
 a{color:var(--acc)} /* P2-630 : lien lisible en thème sombre */
@@ -10,6 +13,7 @@ a{color:var(--acc)} /* P2-630 : lien lisible en thème sombre */
 @media(max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--s);border:1px solid var(--g);border-radius:10px;padding:12px}
 video{width:100%;background:#000;border-radius:8px;max-height:58vh}
+.stale{outline:2px solid #f2a600;background:#fff4d6}
 h1{font-size:17px;margin:0 0 8px}h2{font-size:14px;margin:10px 0 6px;color:var(--t2)}
 button,select,input{font:inherit;padding:6px 9px;border:1px solid var(--g);border-radius:6px;background:var(--s);color:var(--t)}
 button{cursor:pointer}button:hover{border-color:var(--acc)}button.on{outline:2px solid var(--acc);font-weight:600}
@@ -20,6 +24,7 @@ kbd{font-size:11px;border:1px solid var(--g);border-radius:3px;padding:0 4px;col
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1px solid var(--g);padding:4px 5px;text-align:left}
 .log{max-height:36vh;overflow:auto}@media(max-width:420px){.log td,.log th{padding:4px 2px}}.muted{color:var(--t2);font-size:12.5px}
 #ytWrap iframe{width:100%;aspect-ratio:16/9;height:auto;border:0}svg text{fill:var(--t2);font-size:10px}#pool{cursor:crosshair;max-width:340px}
+#codingImportForm select{flex:1 1 230px} /* P3-1246 : libellés lisibles à 390 px */
 .msg{padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--acc) 12%,transparent);margin:6px 0;min-height:20px}
 </style></head><body>
 <div class="wrap">
@@ -27,28 +32,30 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
   <div class="card">
    <div class="row" style="justify-content:space-between"><h1>Codage · {{ team_a }} – {{ team_b }}</h1><span><a href="/matches/{{ match.id }}/analysis/result">← Rapport du match</a> · <a href="/matches/{{ match.id }}/statistiques">Rapport statistique</a></span></div>
    <div class="row"><input type="file" id="file" accept="video/*" aria-label="Choisir la vidéo du match sur cet appareil"><span class="muted">{% if video_src %}Vidéo du match chargée ; ou choisir un fichier local (rien n'est envoyé).{% elif youtube_id %}<span id="ytStatus">Lecteur YouTube du match en cours de chargement…</span> ; ou choisir un fichier local (rien n'est envoyé).{% else %}Choisir la vidéo sur votre ordinateur (rien n'est envoyé).{% endif %}</span></div>
+   {% if recal_notice %}<p class="muted" id="pendingPartInstants" role="note" style="color:#b45309">{{ recal_notice }}</p>{% endif %}
    {% if timebase_notice %}<p class="muted" id="youtubeTimebaseNotice" role="note" style="color:#b45309">⚠ {{ timebase_notice }}</p>{% endif %}
    <video id="v" controls preload="metadata"{% if video_src %} src="{{ video_src }}"{% endif %}></video>
    {% if youtube_id %}<div id="ytWrap"><div id="yt" data-youtube-id="{{ youtube_id }}"></div></div>
    <p class="muted" id="ytNote">Codage sur le lecteur YouTube du lien du match : l'instant vidéo (video_s) de chaque événement est repris du lecteur. Rien n'est téléchargé.</p>{% endif %}
-   {% if youtube_parts|length > 1 %}<div class="row" id="ytParts"><span class="muted">Vidéos du match :</span>{% for p in youtube_parts %}<button type="button" data-part="{{ loop.index0 }}">Partie {{ loop.index }}</button>{% endfor %}<span class="muted" id="ytPartInfo"></span></div>
+   {% if youtube_parts|length > 1 %}<div class="row" id="ytParts"><span class="muted">Vidéos du match :</span>{% for p in youtube_parts %}<button type="button" data-part="{{ loop.index0 }}">Partie {{ loop.index }}{% if p.label %} · {{ p.label }}{% endif %}</button>{% endfor %}<span class="muted" id="ytPartInfo"></span></div>
    <p class="muted">Chronologie unique : video_s = durée des parties précédentes + instant dans la partie. La durée d'une partie est relevée par le lecteur YouTube quand elle est ouverte ; tant qu'une partie précédente n'a jamais été ouverte, l'instant vidéo n'est pas enregistré (rien n'est deviné).</p>{% endif %}
    {% if video_src and video_parts|length > 1 %}<div class="row" id="fileParts"><span class="muted">Fichiers du match :</span>{% for p in video_parts %}<button type="button" data-file-offset="{{ p.offset }}" title="{{ p.name }}">Fichier {{ loop.index }}</button>{% endfor %}<span class="muted" id="filePartInfo"></span></div>
    <p class="muted">Vidéo assemblée à partir de {{ video_parts|length }} fichiers : video_s est l'instant de la vidéo assemblée ; le fichier d'origine et l'instant dans ce fichier sont affichés ci-dessus.</p>{% endif %}
    {% if not video_src %}<details id="ytPartsForm"><summary>Match en plusieurs vidéos YouTube (une par période) ?</summary>
-    <form method="post" action="/matches/{{ match.id }}/youtube/parts"><textarea name="links" aria-label="Liens YouTube des parties du match, un par ligne" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{{ p.url }}
+    <form method="post" action="/matches/{{ match.id }}/youtube/parts" id="ytPartsSave" data-form-draft><textarea name="links" aria-label="Liens YouTube des parties du match, un par ligne" rows="4" style="width:100%" placeholder="Un lien YouTube par ligne, dans l'ordre du match">{% for p in youtube_parts %}{% if p.label %}{{ p.label }} : {% endif %}{{ p.url }}
 {% endfor %}</textarea><label class="muted"><input type="checkbox" name="force" value="1"> Retirer une vidéo déjà codée : vider les instants vidéo de ses événements (sinon refus)</label> <button type="submit">Enregistrer les liens</button></form>
     <p class="muted">Liste modifiée après codage : chaque événement déjà codé reste sur la même action (même vidéo, même instant), recalé sur la nouvelle place de sa vidéo.</p></details>{% endif %}
    <div class="row">
     <button data-seek="-5">−5 s <kbd>←</kbd></button><button data-seek="5">+5 s <kbd>→</kbd></button>
     <button id="slow">Vitesse ×1</button>
-    <span class="muted">Espace = lecture/pause</span>
+    <span class="muted">Espace = lecture/pause (sans vidéo : chrono en direct)</span>
    </div>
   </div>
   <div class="card" style="margin-top:14px">
    <div class="row"><b>Chrono du tableau</b>
-    Période <select id="per" aria-label="Période"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option value="9">TAB</option></select>
+    Période <select id="per" aria-label="Période"><option>1</option><option>2</option><option>3</option><option>4</option><option value="5">Prol. 1</option><option value="6">Prol. 2</option><option value="9">TAB</option></select>
     Restant <input id="clock" aria-label="Temps restant dans la période (mm:ss)" value="{{ "%d:%02d"|format(period_s // 60, period_s % 60) }}" size="5">
+    <button id="clockRun" type="button" aria-pressed="false" title="Bord de bassin sans vidéo : démarrer / arrêter le chrono restant comme le chronométreur (arrêt à chaque coup de sifflet)">▶ Chrono</button>
     <button id="sync" title="Associe le chrono saisi à l'instant vidéo courant">Synchroniser ici</button>
     <span class="muted" id="syncinfo">non synchronisé : le chrono suit la vidéo une fois synchronisé</span>
    </div>
@@ -74,6 +81,7 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
     <button id="undo">Annuler <kbd>Ctrl+Z</kbd></button><button id="csv">Exporter CSV</button>
     <input type="file" id="imp" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel,.zip" multiple hidden aria-label="Importer des fichiers de codage"><button type="button" id="impBtn" title="Importer un ou plusieurs fichiers de codage (CSV, Excel…)">Importer</button>
     <span class="muted" id="saveinfo"></span><a href="/matches/{{ match.id }}/statistiques"><b>Voir le rapport</b></a></div>
+   <div id="sameClockInfo" class="sameClockInfo" hidden></div>
    <div class="log"><table><thead><tr><th>P</th><th>Chrono</th><th>Éq.</th><th>#</th><th>Type</th><th>Issue</th><th>Sit.</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
   </div>
   {% if review.rows %}<details class="card" style="margin-top:14px" id="reviewCandidates"><summary><b>Candidats à vérifier ({{ review.total }})</b> <span class="muted">détections automatiques placées sur la vidéo</span></summary>
@@ -94,19 +102,21 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{border-bottom:1
    Feuille de totaux par joueuse (colonnes equipe, bonnet/joueur, buts, tirs, exclusions… ou Team, Cap, Goals, Shots, EF… ; une colonne combinée « G/Sh » ou « Buts/Tirs » au format 2/5 est aussi lue ; sans colonne equipe, l'équipe est lue sur un titre de bloc qui la nomme exactement — feuille officielle en un bloc par équipe — ou sur le nom du fichier, ex. A.csv, sinon sur l'équipe choisie à l'import) : reconnue automatiquement, enregistrée à part sans inventer de chronologie et comparée au codage ; une même joueuse dans plusieurs fichiers (ex. buts dans l'un, exclusions dans l'autre) est réunie sur une ligne, « Ajouter » complète la feuille déjà importée, et une valeur différente pour la même colonne est refusée et listée.
    Journal sans aucun temps (équipe, bonnet, action, avec ou sans quart) : actions comptées par joueuse et par équipe, jamais datées. Un fichier ou une feuille par joueuse, nommé « 5 Ana », et des totaux par équipe et par quart sont lus aussi.
    Les lignes invalides sont rejetées et listées ; les doublons exacts entre fichiers ne sont comptés qu'une fois.</p></details>
-   <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row">
+   {% if kept_acronyms %}<div id="keptAcronymsCoding" class="muted"><p>Sigle{{ 's' if kept_acronyms|length > 1 else '' }} de club gardé{{ 's' if kept_acronyms|length > 1 else '' }} d’un import précédent (appliqué{{ 's' if kept_acronyms|length > 1 else '' }} aux prochains imports de ce match) :</p><ul>{% for code, side in kept_acronyms %}<li>{{ code }} = {{ 'notre équipe (' ~ team_a ~ ')' if side == 'A' else 'adversaire (' ~ team_b ~ ')' }} <form method="post" action="/matches/{{ match.id }}/codage/sigles/effacer" style="display:inline"><input type="hidden" name="sigle" value="{{ code }}"><button type="submit" aria-label="Oublier le choix gardé pour le sigle {{ code }}">Oublier ce choix</button></form></li>{% endfor %}</ul><p>Oublier un choix ne change ni le codage ni les imports déjà faits : le sigle sera de nouveau demandé au prochain import.</p></div>{% endif %}
+   <form method="post" action="/matches/{{ match.id }}/codage/import" enctype="multipart/form-data" class="row" id="codingImportForm" data-form-draft>
     <input type="file" name="files" aria-label="Fichier(s) de statistiques à importer" accept=".csv,.tsv,.txt,.xlsx,.xml,.json,.xlsm,.ods,.xls,application/json,text/tab-separated-values,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.ms-excel,.zip" multiple required data-swap-target="codingSwapFiles">
     <div id="codingSwapFiles" class="swap-files" hidden></div>
     <select name="mode" aria-label="Remplacer ou compléter le codage existant"><option value="remplacer">Remplacer le codage</option><option value="ajouter">Ajouter au codage</option></select>
-    <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Domicile / extérieur / bonnet : non précisé</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
-    <select name="equipe_fichiers" id="fileTeam" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : équipe non précisée</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
-    <select name="colonne_temps" id="timeColumn" aria-label="Sens de la colonne Temps des fichiers"><option value="">Colonne « Temps » / « Time » (ou « Min » + « Sec ») : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé dans la période</option><option value="video_s">C’est le temps de la vidéo</option></select>
+    <select name="notre_equipe" id="venue" aria-label="Notre équipe dans le fichier"><option value="">Notre équipe (Home/Away, bonnet) : ?</option><option value="domicile">Notre équipe recevait (Home / Domicile)</option><option value="exterieur">Notre équipe était à l’extérieur (Away)</option><option value="blanc">Notre équipe en bonnets blancs (White)</option><option value="fonce">Notre équipe en bonnets bleus / foncés (Dark)</option></select>
+    <select name="equipe_fichiers" id="fileTeam" aria-label="Équipe des fichiers sans colonne équipe"><option value="">Fichiers sans colonne équipe : ?</option><option value="A">Ils concernent notre équipe</option><option value="B">Ils concernent l’adversaire</option></select>
+    <select name="colonne_temps" id="timeColumn" aria-label="Sens de la colonne Temps des fichiers" title="Colonne « Temps » / « Time » (ou « Min » + « Sec ») : temps restant au tableau, temps écoulé dans la période ou temps de la vidéo ?"><option value="">Colonne « Temps » : sens non précisé</option><option value="chrono">C’est le temps restant au tableau</option><option value="temps_ecoule">C’est le temps écoulé (dans la période ou depuis le début du match)</option><option value="video_s">C’est le temps de la vidéo</option></select>
     <button type="submit">Importer et voir le rapport</button>
    </form>
   </div>
  </div>
 </div>
 <script src="/static/stats-swap-files.js" defer></script>
+<script src="/static/form-draft.js?r=20261223b" defer></script>
 <script>
 const $=s=>document.querySelector(s);const vid=$('#v');
 // Lecteur unique : <video> (fichier) ou lecteur YouTube (lien du match), même interface pour le codage.
@@ -119,7 +129,14 @@ function showPart(){if(!multi)return;document.querySelectorAll('[data-part]').fo
  const o=partOffset(cur);const el=document.getElementById('ytPartInfo');if(el)el.textContent=isFinite(o)?'partie '+(cur+1)+' : début à '+fmt(o)+' de la chronologie':'partie '+(cur+1)+' : ouvrir d\'abord les parties précédentes pour caler la chronologie'}
 function loadPart(i,local){if(!yt||!yt.loadVideoById||i<0||i>=PARTS.length)return;ytRestore();cur=i;yt.loadVideoById({videoId:PARTS[i].video_id,startSeconds:Math.max(0,local||0)});showPart()}
 function notePartDuration(){if(!yt||!yt.getDuration)return;if(!PARTS.length&&YT_ID)PARTS.push({video_id:YT_ID,duration_s:null});if(!multi&&cur!==0)return;const d=yt.getDuration(),p=PARTS[cur];if(!p)return;if(!(d>0)||(p.duration_s&&Math.abs(p.duration_s-d)<1))return;
- p.duration_s=Math.round(d*1000)/1000;showPart();fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({duration_s:p.duration_s})}).catch(()=>{})}
+ p.duration_s=Math.round(d*1000)/1000;showPart();const idle=!dirty&&!inflight;fetch('/api/matches/'+MID+'/youtube/parts/'+(cur+1)+'/duration',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(idle?{duration_s:p.duration_s,revision:st.rev}:{duration_s:p.duration_s})}).then(r=>r.ok?r.json():null).then(j=>recalDone(j,idle)).catch(()=>{})}
+// P2-1400 : instants vidéo d'un fichier importé avant le calage de leur partie, posés par le serveur dès que la durée
+// des parties précédentes est relevée : le codage est relu (page sans modification en attente) ; sinon ils le seront à
+// la prochaine ouverture de la page (rien n'est écrasé).
+async function recalDone(j,idle){if(!j)return;const n=$('#saveinfo');
+ if(j.instants_recales>0&&idle&&!dirty){try{const r=await fetch('/api/matches/'+MID+'/codage',{credentials:'same-origin'});const c=await r.json();if(r.ok&&Array.isArray(c.events)){st.ev=c.events;st.rev=c.revision;render()}}catch(e){}
+  n.textContent=j.instants_recales+(j.instants_recales>1?' instants vidéo du fichier importé posés':' instant vidéo du fichier importé posé')+' (durée de la partie relevée)'+(j.instants_en_attente?' · '+j.instants_en_attente+' encore en attente':'')}
+ else if(j.instants_a_recaler>0)n.textContent=j.instants_a_recaler+' instant(s) vidéo du fichier importé seront posés à la prochaine ouverture de la page (modifications en cours ici)'}
 const v={get currentTime(){if(!useYT)return vid.currentTime;const t=yt&&yt.getCurrentTime?yt.getCurrentTime():0;return multi?partOffset(cur)+t:t},
  set currentTime(t){if(!isFinite(t))return;if(useYT){if(!(yt&&yt.seekTo))return;if(multi){const[i,l]=locate(Math.max(0,t));if(i!==cur)loadPart(i,l);else yt.seekTo(Math.max(0,l),true)}else yt.seekTo(Math.max(0,t),true)}else vid.currentTime=t},
  // Saut relatif : dans une partie non calée (instant de chronologie inconnu), on se déplace DANS la partie au lieu de ne rien faire.
@@ -161,19 +178,32 @@ let st={team:'A',cap:'',sit:'jeu_place',shot:null,repos:null,sync:null,ev:{{ eve
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s){st.sync=s.sync||null;const replaced=s.replacing&&s.rev!==st.rev;
  if(replaced)localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:[],sync:st.sync,dirty:false}));
  else if(s.dirty&&Array.isArray(s.ev)&&(s.parts||'')===PARTS_SIG&&(s.ev.length>st.ev.length||(s.rev===st.rev&&JSON.stringify(s.ev)!==JSON.stringify(st.ev)))&&confirm('Un codage non enregistré existe sur cet appareil ('+s.ev.length+(s.ev.length>1?' actions':' action')+', contre '+st.ev.length+' enregistrée'+(st.ev.length>1?'s':'')+(s.replacing?' ; l\'import « Remplacer » n\'a pas modifié le codage':s.ev.length<=st.ev.length?' ; actions corrigées ou supprimées':'')+'). Le restaurer ?')){st.ev=s.ev;setTimeout(()=>save(),0)}}}catch(e){}
-let timer=null,dirty=false;
-function save(){dirty=true;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:true,rev:st.rev}))}catch(e){}
+let timer=null,dirty=false,gen=0,inflight=null;
+function save(){dirty=true;gen++;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:true,rev:st.rev}))}catch(e){}
  $('#saveinfo').textContent='modifications non enregistrées…';clearTimeout(timer);timer=setTimeout(push,1500)}
 // P3-522 : au départ de la page (beforeunload), un fetch ordinaire est annulé avec le document → keepalive (limité à
 // 64 Ko par les navigateurs : au-delà, le codage reste conservé sur l'appareil et proposé au retour).
-async function push(unload){try{const body=JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,longueur_terrain:$('#poolLen').value,revision:st.rev});
+// P1-1242 : envois mis à la file : un 2e envoi attend celui déjà parti (sinon même révision renvoyée → conflit 409), et
+// n'est pas refait si le 1er a tout enregistré ; une action codée PENDANT un envoi garde la page « non enregistrée » (gen).
+function push(unload){if(unload)return pushNow(true);const prev=inflight;
+ const run=(async()=>{if(prev){await prev;if(!dirty)return}await pushNow()})();inflight=run;run.finally(()=>{if(inflight===run)inflight=null});return run}
+async function pushNow(unload){const g=gen;try{const body=JSON.stringify({events:st.ev,equipes:[$('#nA').value,$('#nB').value],categorie:$('#cat').value,duree_periode:$('#perLen').value,duree_prolongation:$('#otLen').value,longueur_terrain:$('#poolLen').value,revision:st.rev});
  const r=await fetch('/api/matches/'+MID+'/codage',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',keepalive:!!unload&&body.length<60000,body});const j=await r.json();
  if(r.status===409){$('#saveinfo').textContent=j.detail;return}if(!r.ok)throw new Error(j.detail||r.status);
- st.rev=j.revision;dirty=false;try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
+ st.rev=j.revision;dirty=gen!==g;if(!dirty)try{localStorage.setItem(KEY,JSON.stringify({parts:PARTS_SIG,ev:st.ev,sync:st.sync,dirty:false}))}catch(e){}
  $('#saveinfo').textContent='enregistré ('+j.evenements+' év.)'+(j.erreurs.length?' · '+j.erreurs.length+(j.erreurs.length>1?' lignes':' ligne')+' à corriger : '+j.erreurs[0]:'')}
  catch(err){$('#saveinfo').textContent='échec de l\'enregistrement ('+err.message+') : conservé sur cet appareil'}}
 window.addEventListener('beforeunload',e=>{if(dirty){push(true);e.preventDefault()}});
-$('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
+// P1-1242 : « Voir le rapport » / « Rapport statistique » touchés moins de 1,5 s après la dernière action : la page partait
+// avant l'enregistrement (envoi keepalive en course avec le chargement du rapport) → rapport SANS les dernières actions
+// (le but de la fin du match manquait) et alerte « Quitter le site ? ». Lien interne quitté avec des modifications en
+// attente : enregistrer d'abord, puis partir ; échec : rester sur la page (message dans #saveinfo, codage gardé).
+document.addEventListener('click',async e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||!dirty||e.defaultPrevented)return;
+ if(a.target&&a.target!=='_self'||a.hasAttribute('download')||e.ctrlKey||e.metaKey||e.shiftKey||e.button)return;
+ let u;try{u=new URL(a.href,location.href)}catch(_){return}if(u.origin!==location.origin||(u.pathname===location.pathname&&u.hash))return;
+ e.preventDefault();clearTimeout(timer);$('#saveinfo').textContent='enregistrement avant d\'ouvrir la page…';await push();
+ if(!dirty)location.href=u.href});
+$('#file').onchange=e=>{const f=e.target.files[0];if(f){v.src=URL.createObjectURL(f);BOARD.length=0;boardRemote=false;$('#syncinfo').textContent='fichier local : lectures du tableau du match non utilisées (autre vidéo) ; synchroniser le chrono'}};
 document.querySelectorAll('[data-seek]').forEach(b=>b.onclick=()=>v.seekBy(+b.dataset.seek));
 let rates=[1,.5,.25,2],ri=0;$('#slow').onclick=()=>{ri=(ri+1)%rates.length;v.playbackRate=rates[ri];$('#slow').textContent='Vitesse ×'+rates[ri]};
 const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
@@ -198,14 +228,67 @@ function boardAt(s){if(!BOARD.length||!isFinite(s))return null;let lo=0,hi=BOARD
  else if(p&&n&&s-p[0]<=8&&n[0]-s<=8&&p[1]===n[1]){const dt=n[0]-p[0],dc=p[2]-n[2];
   if(dc>=0&&dc<=1.5)r={per:p[1],clock:p[2]-Math.min(dc,s-p[0])};else if(Math.abs(dc-dt)<=1.5)r={per:p[1],clock:Math.max(0,p[2]-(s-p[0]))}}
  return r&&r.per>=1&&r.per<=5?r:null}
+// P2-1245 : codage au bord du bassin (pas de vidéo, ou lecteur bloqué) : sans ce chrono en direct, « Restant » restait figé et
+// toutes les actions prenaient le même instant. Il tourne seulement vidéo arrêtée (une vidéo en lecture garde la main) et
+// jamais pendant une saisie dans le champ ; arrêt à 0:00 ; rien n'est deviné : c'est l'utilisateur qui démarre et arrête.
+let runT=null,runLast=0;
+function stopClock(){if(runT){clearInterval(runT);runT=null}const b=$('#clockRun');b.textContent='▶ Chrono';b.setAttribute('aria-pressed','false')}
+function tickClock(){const now=Date.now(),d=Math.floor((now-runLast)/1000);if(d<1)return;runLast+=d*1000;
+ if(!v.paused||$('#clock').matches(':focus'))return;
+ const c=parse($('#clock').value);if(!isFinite(c)){stopClock();msg('Chrono arrêté : « Restant » illisible (format m:ss).');return}
+ const n=Math.max(0,c-d);$('#clock').value=fmt(n);if(n<=0){stopClock();msg('Chrono à 0:00 : fin de la période '+perLab(+$('#per').value)+'. Choisir la période suivante (« Restant » repart de la durée réglée) avant de relancer.')}}
+$('#clockRun').onclick=()=>{if(runT){stopClock();msg('Chrono arrêté à '+$('#clock').value+'.');return}
+ if(+$('#per').value===9){msg('Tirs au but : pas de chrono.');return}
+ if(!v.paused){msg('Vidéo en lecture : le chrono suit la vidéo (lecture du tableau ou synchronisation). Mettre la vidéo en pause pour le chrono en direct.');return}
+ const c=parse($('#clock').value);if(!isFinite(c)||c<=0){msg('Saisir d\'abord le chrono restant (m:ss) dans « Restant ».');return}
+ runLast=Date.now();runT=setInterval(tickClock,200);const b=$('#clockRun');b.textContent='⏸ Arrêter';b.setAttribute('aria-pressed','true');msg('Chrono en marche : l\'arrêter à chaque coup de sifflet, le relancer à la reprise.')};
+// P3-1456 : sans vidéo, période suivante choisie avec « Restant » à 0:00 (fin de la période précédente) : les actions
+// étaient codées à « 0:00 » tant que le chrono n'était pas retapé. Il repart de la durée réglée (prolongation : sa durée).
+$('#per').addEventListener('change',()=>{const was=runT;if(runT)stopClock();const p=+$('#per').value;
+ const len=p===9?NaN:Math.round(60*parseFloat(p>=5&&$('#otLen').value?$('#otLen').value:$('#perLen').value));
+ if(parse($('#clock').value)===0&&len>0){$('#clock').value=fmt(len);msg((was?'Période changée : chrono arrêté, ':'Période '+perLab(p)+' : ')+'« Restant » remis à '+fmt(len)+' (durée réglée).');return}
+ if(was)msg('Période changée : chrono arrêté.')});
+// P2-1459 : tableau plus lu à l'instant vidéo (trou de lectures > 8 s : ralenti, plan sans incrustation, début d'un
+// fichier) : période et chrono de la DERNIÈRE lecture restaient affichés en silence et une action codée là les prenait
+// (chrono figé, période précédente). Ils restent affichés (rien n'est deviné) mais sont signalés « figés » tant que
+// l'utilisateur ne les a pas retapés, et l'action codée avec eux est signalée.
+let boardFill=null;
+function staleBoard(){if(!boardFill||!isFinite(v.currentTime))return null;
+ if($('#per').value!==boardFill.per||$('#clock').value!==boardFill.clock){boardFill=null;return null}
+ return (Math.abs(v.currentTime-boardFill.t)>1||!boardAt(v.currentTime))?boardFill:null}
+function markStale(){const f=staleBoard();$('#clock').classList.toggle('stale',!!f);$('#per').classList.toggle('stale',!!f);
+ if(!f&&$('#syncinfo').textContent.startsWith('⚠ pas de lecture du tableau'))$('#syncinfo').textContent='période et chrono saisis à la main';
+ if(f)$('#syncinfo').textContent='⚠ pas de lecture du tableau à cet instant : période '+perLab(f.per)+' et chrono '+f.clock+' affichés sont ceux de la dernière lecture ('+fmt(f.t)+' de vidéo), pas de cet instant — saisir le chrono ou « Synchroniser »';return f}
+$('#clock').addEventListener('input',()=>markStale());$('#per').addEventListener('change',()=>markStale());
 v.ontimeupdate=()=>{const b=($('#clock').matches(':focus')||$('#per').matches(':focus')||$('#per').value==='9')?null:boardAt(v.currentTime);
- if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
+ if(b){$('#per').value=String(b.per);$('#clock').value=fmt(Math.round(b.clock));boardFill={t:v.currentTime,per:$('#per').value,clock:$('#clock').value};markStale();$('#syncinfo').textContent='période et chrono lus au tableau (analyse vidéo) — modifiables';return}
  if(BOARD.length&&$('#syncinfo').textContent.startsWith('période et chrono lus'))$('#syncinfo').textContent=st.sync?'pas de lecture du tableau à cet instant : chrono suivi depuis la synchronisation':'pas de lecture du tableau à cet instant : saisir le chrono';
- if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video))}};
-function setTeam(t){st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
+ if(st.sync&&isFinite(v.currentTime)&&!$('#clock').matches(':focus')&&+$('#per').value===st.sync.per){$('#clock').value=fmt(st.sync.clock-(v.currentTime-st.sync.video));boardFill=null}
+ markStale()};
+// P2-1463 : lectures de l'analyse espacées de 12 à 55 s sur un fichier entier : à la pause / après un saut sans lecture qui
+// encadre l'instant, le tableau est RELU sur la vidéo téléversée (2 images, s − 3 et s + 3) ; lectures réelles insérées
+// dans BOARD, période et chrono déduits par boardAt (mêmes règles, rien d'extrapolé). Une requête à la fois ; jamais pour
+// un fichier local choisi sur l'appareil ni pour YouTube (autre vidéo que celle analysée).
+let boardRemote=!!(FILE_SRC&&BOARD.length);const boardAsked=new Set();let boardBusy=false;
+function askBoard(){if(!boardRemote||useYT||boardBusy||!vid.paused||!isFinite(vid.currentTime)||vid.src.indexOf(FILE_SRC)<0)return;
+ const s=vid.currentTime;if(boardAt(s))return;const k=Math.round(s*2)/2;if(boardAsked.has(k))return;boardAsked.add(k);boardBusy=true;
+ fetch('/api/matches/'+MID+'/codage/tableau?s='+s.toFixed(2),{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(j=>{
+  if(!j)return;if(!j.disponible){boardRemote=false;return}if(!boardRemote||!(j.lectures||[]).length)return;
+  for(const r of j.lectures){let i=0;while(i<BOARD.length&&BOARD[i][0]<r[0])i++;if(!(BOARD[i]&&BOARD[i][0]===r[0]))BOARD.splice(i,0,r)}
+  if(v.ontimeupdate)v.ontimeupdate()}).catch(()=>{}).finally(()=>{boardBusy=false})}
+vid.addEventListener('pause',askBoard);vid.addEventListener('seeked',askBoard);
+// P2-1451 : changer d'équipe gardait le bonnet de l'autre équipe (but de A #7 puis tir de B sans bonnet choisi → « B #7 »,
+// joueuse qui n'a pas tiré) : le bonnet est vidé au changement d'équipe.
+function setTeam(t){if(st.pendingPass)msg(flushPass().trim());if(t!==st.team)selectCap('');st.team=t;$('#tA').classList.toggle('on',t==='A');$('#tB').classList.toggle('on',t==='B')}
 $('#tA').onclick=()=>setTeam('A');$('#tB').onclick=()=>setTeam('B');
-for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}st.cap=st.cap===String(i)?'':String(i);
- document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'};$('#caps').appendChild(b)}
+// P2-1451 : toucher le bonnet déjà sélectionné le DÉSÉLECTIONNAIT (bascule) : 2 tirs de suite de #7, ou tir de la receveuse
+// sélectionnée après une passe (« #7 est sélectionnée »), puis toucher « 7 » → but enregistré SANS buteuse, en silence.
+// Un numéro touché est toujours sélectionné ; « sans n° » (bouton dédié) vide le bonnet.
+for(let i=1;i<=14;i++){const b=document.createElement('button');b.textContent=i;b.onclick=()=>{if(st.pendingPass){finishPass(String(i));return}selectCap(String(i))};$('#caps').appendChild(b)}
+{const b=document.createElement('button');b.textContent='sans n°';b.id='capNone';b.style.width='auto';b.style.padding='6px 8px';b.title='Action sans numéro de bonnet';
+ b.onclick=()=>{if(st.pendingPass){finishPass('');return}selectCap('')};$('#caps').appendChild(b)}
+// P2-1182 : « Prol. 1 / 2 » (périodes 5 / 6) comme le rapport ; la 2e prolongation n'était pas proposée.
+const perLab=p=>(+p>=5&&+p<9)?'Prol. '+(+p-4):String(p);
 const SIT={jeu_place:'Jeu placé',superiorite:'Supériorité 6c5',inferiorite:'Infériorité',contre_attaque:'Contre-attaque',penalty:'Penalty',centre:'Centre',coup_franc:'Coup franc +6 m',tirs_au_but:'Tirs au but (hors score)'};
 for(const[k,l]of Object.entries(SIT)){const b=document.createElement('button');b.textContent=l;b.dataset.k=k;b.onclick=()=>{st.sit=k;document.querySelectorAll('#sits button').forEach(x=>x.classList.toggle('on',x.dataset.k===k))};$('#sits').appendChild(b)}
 document.querySelector('#sits button').classList.add('on');
@@ -232,18 +315,26 @@ P.onclick=e=>{const r=P.getBoundingClientRect(),sx=(e.clientX-r.left)*340/r.widt
 function msg(t){$('#msg').textContent=t}
 function selectCap(c){st.cap=c;document.querySelectorAll('#caps button').forEach(x=>x.classList.toggle('on',x.textContent===st.cap));$('#capsel').textContent=st.cap||'–'}
 // Passe : bonnet de la passeuse, bouton « Passe réussie », puis bonnet de la receveuse (qui devient la passeuse suivante).
-function finishPass(rec){const e=st.pendingPass;st.pendingPass=null;e.joueur2=rec;st.ev.push(e);render();save();selectCap(rec);msg('Passe #'+e.joueur+' → #'+rec+' ajoutée. #'+rec+' est sélectionnée.')}
+// P2-1452 : passe en attente de sa receveuse puis AUTRE action (tir, faute, changement d'équipe…) : la passe restait en
+// attente, le bonnet touché plus tard (même d'une joueuse adverse) devenait sa receveuse et elle était rangée APRÈS
+// l'action. Elle est désormais enregistrée tout de suite, sans receveuse, à sa place dans le journal (rien n'est deviné).
+function flushPass(){const e=st.pendingPass;if(!e)return'';st.pendingPass=null;st.ev.push(e);render();save();return' ⚠ passe de #'+e.joueur+' enregistrée sans receveuse (bonnet de la receveuse non touché avant l\'action suivante).'}
+function finishPass(rec){const e=st.pendingPass;st.pendingPass=null;e.joueur2=rec;st.ev.push(e);render();save();selectCap(rec);msg(rec?'Passe #'+e.joueur+' → #'+rec+' ajoutée. #'+rec+' est sélectionnée.':'Passe de #'+e.joueur+' ajoutée (receveuse sans numéro).')}
 const CAP_REQUIRED=['exclusion','perte','interception','contre','entree','sortie','passe','duel','relance','faute'];
-function add(k){let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
- if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null)return;issue=r.trim()}
+function add(k){const flushed=flushPass();let[type,issue]=k.split(':');issue=issue||'';let x='',y='';
+ if(type==='possession'&&!issue){const r=prompt('Issue de la possession ? '+PISS.join(' / '),'but');if(r===null){if(flushed)msg(flushed.trim());return}issue=r.trim()}
  if(type==='tir'&&st.shot){x=st.shot.x;y=st.shot.y}
- if(CAP_REQUIRED.includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.');return}
- const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.');return}
- const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:isFinite(v.currentTime)&&v.currentTime?v.currentTime.toFixed(1):'',note:''};
- if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).');return}
+ if(CAP_REQUIRED.includes(type)&&!st.cap){msg('Choisir le numéro de bonnet d\'abord.'+flushed);return}
+ const so=+$('#per').value===9;if(so&&type!=='tir'){msg('Tirs au but (TAB) : seuls les tirs sont codés.'+flushed);return}
+ const e={periode:+$('#per').value,chrono:so?'0:00':$('#clock').value,equipe:st.team,joueur:type==='temps_mort'?'':st.cap,type,issue,situation:so?'tirs_au_but':(['tir','possession'].includes(type)?st.sit:''),x,y,joueur2:'',gardienne:type==='tir'&&['but','arret'].includes(issue)?($(st.team==='A'?'#gkB':'#gkA').value||'').trim():'',video_s:isFinite(v.currentTime)&&v.currentTime?v.currentTime.toFixed(1):'',note:''};
+ if(type==='passe'&&issue==='reussie'){st.pendingPass=e;msg('Passe de #'+e.joueur+' : cliquer le bonnet de la receveuse (Échap pour annuler).'+flushed);return}
  if(type==='tir'&&issue==='but'&&e.situation!=='penalty'){const a=prompt('Passeuse décisive (n° bonnet, vide si aucune) ?','');if(a)e.joueur2=a.trim()}
  if(type==='exclusion'||type==='penalty_concede'){const a=prompt('Joueuse adverse qui a provoqué (n°, optionnel) ?','');if(a)e.joueur2=a.trim()}
- st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();msg('Ajouté : '+type+' '+issue)}
+ // P2-1245 : sans instant vidéo, le même chrono que l'action précédente (même période) est presque toujours un chrono non avancé.
+ const pv=st.ev[st.ev.length-1],same=!so&&!e.video_s&&!runT&&pv&&!pv.video_s&&+pv.periode===e.periode&&pv.chrono===e.chrono;
+ const frozen=so?null:staleBoard();
+ st.ev.push(e);st.shot=null;$('#mk').setAttribute('visibility','hidden');render();save();
+ msg('Ajouté : '+type+' '+issue+flushed+(same?' — ⚠ même chrono que l\'action précédente ('+perLab(e.periode)+' '+e.chrono+') : sans vidéo, saisir le chrono restant dans « Restant » ou lancer « ▶ Chrono » (corriger l\'instant en cliquant le chrono dans le journal).':'')+(frozen?' — ⚠ tableau non lu à cet instant : période '+perLab(frozen.per)+' et chrono '+frozen.clock+' repris de la dernière lecture ('+fmt(frozen.t)+' de vidéo, '+(Math.abs(v.currentTime-frozen.t)<1?'moins de 1 s':Math.round(Math.abs(v.currentTime-frozen.t))+' s')+(v.currentTime<frozen.t?' plus loin':' plus tôt')+') : à corriger en cliquant le chrono dans le journal.':''))}
 // P2-251 : journal en français (codes internes gardés dans les données et l'export CSV) ; nom importé à côté du bonnet.
 const TYPE_FR={tir:'Tir',possession:'Possession',passe:'Passe',duel:'Duel',relance:'Relance gardienne',faute:'Faute ordinaire',exclusion:'Exclusion (fautive)',penalty_concede:'Penalty concédé',perte:'Perte de balle',interception:'Interception',contre:'Contre (défense)',sprint:'Sprint gagné',temps_mort:'Temps mort',entree:'Entrée',sortie:'Sortie'};
 const ISSUE_FR={but:'but',arret:'arrêt',hors_cadre:'hors cadre',contre:'contré',poteau:'poteau',tir_rate:'tir sans but',perte:'perte',exclusion_obtenue:'exclusion obtenue',penalty_obtenu:'penalty obtenu',fin_30s:'temps écoulé',fin_periode:'fin de période',reussie:'réussie',ratee:'ratée',gagne:'gagné',perdu:'perdu'};
@@ -251,8 +342,14 @@ const ISSUES_OF={tir:['but','arret','hors_cadre','contre','poteau'],possession:P
 const FOUL_TYPES=['faute','exclusion','penalty_concede'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const lab=(m,k)=>k?`<span title="${esc(k)}">${esc(m[k]||k)}</span>`:'';
-function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forEach((e,ri)=>{const i=st.ev.length-1-ri;const tr=document.createElement('tr');
- tr.innerHTML=`<td>${e.periode==9?'TAB':esc(e.periode)}</td><td class="evClock"${e.periode==9?'':' title="Cliquer pour corriger la période et le chrono" style="cursor:pointer"'}>${esc(e.chrono)}</td><td class="evTeam" title="Cliquer pour changer d'équipe" style="cursor:pointer;color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td class="evCap" title="Cliquer pour corriger le bonnet" style="cursor:pointer">${esc(e.joueur)||'<span class="muted">–</span>'}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td class="evType"${FOUL_TYPES.includes(e.type)?' title="Cliquer pour corriger le type de faute" style="cursor:pointer"':''}>${lab(TYPE_FR,e.type)}${e.type==='tir'?` <button class="evPos" title="${e.x!==''&&e.x!=null&&e.y!==''&&e.y!=null?'Position codée : '+esc(e.x)+' m du but, '+esc(e.y)+' m en largeur — ':'Aucune position codée — '}cliquer puis cliquer la position sur le demi-bassin">⌖</button>`:''}</td><td class="evIssue"${ISSUES_OF[e.type]?' title="Cliquer pour corriger l\'issue" style="cursor:pointer"':''}>${lab(ISSUE_FR,e.issue)}${e.note?' <small class="evNote" title="Note codée">'+esc(e.note)+'</small>':''}</td><td class="evSit"${['tir','possession'].includes(e.type)&&e.periode!=9?' title="Cliquer pour corriger la situation de jeu" style="cursor:pointer"':''}>${lab({...SIT,non_codee:'Non codée'},e.situation)}</td><td><button title="Revoir">▶</button><button title="Note (ajouter, modifier, retirer)" class="evNoteBtn">✎</button><button title="Supprimer">✕</button></td>`;
+// P2-1249 : actions SANS instant vidéo qui partagent la même période + le même chrono (chrono non avancé au bord du bassin)
+// surlignées dans le journal et comptées au-dessus : signalé seulement (faute + exclusion au même instant reste possible).
+function sameClockGroups(){const g={};st.ev.forEach((e,i)=>{if(e.periode==9||e.video_s||!e.chrono)return;const k=e.periode+'|'+e.chrono;(g[k]=g[k]||[]).push(i)});
+ const dup=new Map();Object.values(g).forEach(a=>{if(a.length>1)a.forEach(i=>dup.set(i,a.length))});return dup}
+function render(){const tb=$('#tb');tb.innerHTML='';const dup=sameClockGroups(),sci=$('#sameClockInfo');
+ if(sci){if(dup.size){sci.hidden=false;sci.textContent='⚠ '+dup.size+' actions sans instant vidéo partagent un même chrono (surlignés ⚠ dans le journal) : évolution du score et temps en tête faux si le chrono n\'a pas été avancé. Cliquer le chrono pour le corriger (simultané possible : faute + exclusion…).'}else{sci.hidden=true;sci.textContent=''}}
+ st.ev.slice().reverse().forEach((e,ri)=>{const i=st.ev.length-1-ri;const tr=document.createElement('tr');
+ tr.innerHTML=`<td>${e.periode==9?'TAB':esc(perLab(e.periode))}</td><td class="evClock"${dup.has(i)?' data-same-clock="1"':''}${e.periode==9?'':' title="'+(dup.has(i)?'⚠ Même chrono que '+(dup.get(i)-1)+' autre(s) action(s) sans instant vidéo — ':'')+'Cliquer pour corriger la période et le chrono" style="cursor:pointer"'}>${dup.has(i)?'⚠ ':''}${esc(e.chrono)}</td><td class="evTeam" title="Cliquer pour changer d'équipe" style="cursor:pointer;color:var(--${e.equipe==='B'?'B':'A'})">${esc(e.equipe)}</td><td class="evCap" title="Cliquer pour corriger le bonnet" style="cursor:pointer">${esc(e.joueur)||'<span class="muted">–</span>'}${e.nom?' <small>'+esc(e.nom)+'</small>':''}</td><td class="evType"${FOUL_TYPES.includes(e.type)?' title="Cliquer pour corriger le type de faute" style="cursor:pointer"':''}>${lab(TYPE_FR,e.type)}${e.type==='tir'?` <button class="evPos" title="${e.x!==''&&e.x!=null&&e.y!==''&&e.y!=null?'Position codée : '+esc(e.x)+' m du but, '+esc(e.y)+' m en largeur — ':'Aucune position codée — '}cliquer puis cliquer la position sur le demi-bassin">⌖</button>`:''}</td><td class="evIssue"${ISSUES_OF[e.type]?' title="Cliquer pour corriger l\'issue" style="cursor:pointer"':''}>${lab(ISSUE_FR,e.issue)}${e.note?' <small class="evNote" title="Note codée">'+esc(e.note)+'</small>':''}</td><td class="evSit"${['tir','possession'].includes(e.type)&&e.periode!=9?' title="Cliquer pour corriger la situation de jeu" style="cursor:pointer"':''}>${lab({...SIT,non_codee:'Non codée'},e.situation)}</td><td><button title="Revoir">▶</button><button title="Note (ajouter, modifier, retirer)" class="evNoteBtn">✎</button><button title="Supprimer">✕</button></td>`;
  const[bp,bn,bd]=tr.lastElementChild.querySelectorAll('button');
  // P2-486 : bouton ⌖ des tirs → le prochain clic sur le demi-bassin corrige la position (re-clic ou Échap = annuler).
  const bpos=tr.querySelector('.evPos');if(bpos)bpos.onclick=()=>{if(st.repos===e){st.repos=null;msg('Correction de la position annulée.');return}
@@ -302,12 +399,12 @@ function render(){const tb=$('#tb');tb.innerHTML='';st.ev.slice().reverse().forE
  // P2-484 : période / chrono restant corrigés sur place (instant vidéo gardé) ; chrono ≤ durée de la période
  // (prolongation 5+ = durée de prolongation), tirs au but (TAB) exclus dans les deux sens.
  tr.querySelector('.evClock').onclick=()=>{if(e.periode==9)return;
-  const r=prompt('Période (1 à 5) et chrono restant (m:ss), ex. « 2 5:30 » :',e.periode+' '+e.chrono);if(r===null)return;
-  const m=r.trim().match(/^([1-5])\s+(\d{1,2}):([0-5]\d)$/);if(!m){msg('Correction refusée : période 1 à 5 puis chrono m:ss, ex. « 2 5:30 ».');return}
+  const r=prompt('Période (1 à 4, 5 = Prol. 1, 6 = Prol. 2) et chrono restant (m:ss), ex. « 2 5:30 » :',e.periode+' '+e.chrono);if(r===null)return;
+  const m=r.trim().match(/^([1-6])\s+(\d{1,2}):([0-5]\d)$/);if(!m){msg('Correction refusée : période 1 à 6 (5 et 6 = prolongations) puis chrono m:ss, ex. « 2 5:30 ».');return}
   const per=+m[1],sec=+m[2]*60+ +m[3],len=(per>=5&&+$('#otLen').value?+$('#otLen').value:+$('#perLen').value)*60;
   if(sec>len){msg('Chrono refusé : '+m[2]+':'+m[3]+' dépasse la durée de la période ('+len/60+' min).');return}
   const ck=m[2].replace(/^0(\d)$/,'$1')+':'+m[3];if(per===+e.periode&&ck===e.chrono)return;
-  e.periode=per;e.chrono=ck;render();save();msg('Période '+per+', chrono '+ck+' : corrigé (l\'ordre du jeu suit le chrono dans le rapport).')};
+  e.periode=per;e.chrono=ck;render();save();msg('Période '+perLab(per)+', chrono '+ck+' : corrigé (l\'ordre du jeu suit le chrono dans le rapport).')};
  // P2-485 : action attribuée à la mauvaise équipe → passée à l'autre (bonnets gardés, à revoir ; noms importés et
  // gardienne adverse retirés car ils désignaient des joueuses de l'autre équipe).
  tr.querySelector('.evTeam').onclick=()=>{const to=e.equipe==='B'?'A':'B';
@@ -351,7 +448,7 @@ document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
  if(e.key==='Escape'&&st.pendingPass){st.pendingPass=null;msg('Passe annulée.');return}
  if(e.key==='Escape'&&st.repos){st.repos=null;msg('Correction de la position annulée.');return}
  if(e.ctrlKey&&e.key==='z'){$('#undo').click();e.preventDefault();return}
- if(e.key===' '){v.paused?v.play():v.pause();e.preventDefault();return}
+ if(e.key===' '){if(useYT?ytFailed:!vid.currentSrc)$('#clockRun').click();else v.paused?v.play():v.pause();e.preventDefault();return} // P2-1247 : sans vidéo lisible, Espace = chrono en direct
  if(e.key==='ArrowLeft'){v.seekBy(-5);return}if(e.key==='ArrowRight'){v.seekBy(5);return}
  if(e.key.toLowerCase()==='q')return setTeam('A');if(e.key.toLowerCase()==='w')return setTeam('B');
  const b=document.querySelector(`#evs button[data-key="${e.key.toUpperCase()}"]`);if(b)b.click()});
@@ -362,7 +459,7 @@ render();if(st.sync)$('#syncinfo').textContent='synchronisé';
 // P2-689 : arrivée depuis « Coder à la main » d'une ligne rejetée à l'import : période, chrono, équipe et bonnet repris
 // du fichier (valeurs sûres seulement), l'action reste à choisir — rien n'est ajouté automatiquement.
 (()=>{const q=new URLSearchParams(location.search),l=q.get('ligne');if(!l)return;
- if(/^[1-5]$/.test(q.get('periode')||''))$('#per').value=q.get('periode');
+ if(/^[1-69]$/.test(q.get('periode')||''))$('#per').value=q.get('periode');
  if(/^\d{1,2}:[0-5]\d$/.test(q.get('chrono')||''))$('#clock').value=q.get('chrono');
  if(['A','B'].includes(q.get('equipe')))setTeam(q.get('equipe'));
  if(/^\d{1,2}$/.test(q.get('bonnet')||''))selectCap(q.get('bonnet'));

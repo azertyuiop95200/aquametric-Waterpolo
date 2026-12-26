@@ -18,7 +18,7 @@ import re
 
 from analytics import box_score
 from analytics.app_bridge import (_TEAM_SHEET_TEAM, _TOTAL_ROW, TEAM_TOTALS_FIRST_HEADERS, _canon_header, _decode,
-                                  _norm_name, short_team_name, team_goal_sheet)
+                                  _norm_name, short_team_name, team_acronym, team_goal_sheet)
 
 # Indicateurs d'équipe lus (hors buts, lus par ``team_goal_sheet``). Temps de jeu, +/-, passes reçues : propres à
 # une joueuse, jamais lus pour une équipe.
@@ -41,7 +41,8 @@ def _side(team, aliases):
     team = (team or '').strip()
     if team.upper() in ('A', 'B'):
         return team.upper()
-    return (aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})
+    return ((aliases or {}).get(_norm_name(team)) or short_team_name(team, aliases or {})
+            or team_acronym(team, aliases or {}, prefix=True))  # P2-1311 ; P1-1342
 
 
 def _value(cell, stat, side, out, unread):
@@ -52,6 +53,18 @@ def _value(cell, stat, side, out, unread):
         unread.append(f"{box_score.LABELS.get(stat, stat)} ({side}) : « {cell[:20]} » illisible, non lu")
         return
     out.setdefault(side, {})[stat] = int(cell)
+
+
+_GOAL_ROWS = {'buts', 'but', 'goals', 'goal', 'score', 'total', 'totaux', 'resultat', 'result', 'final', 'score_final'}
+
+
+def _unknown_row(row, stat, shown):
+    """Ligne chiffrée d'un tableau « Statistique | A | B » qui n'est ni un indicateur connu, ni le score, ni une période."""
+    from analytics.app_bridge import period_from_name
+    label = (row[0] if row else '').strip()
+    if not label or stat in _GOAL_ROWS or period_from_name(label):
+        return False
+    return any(re.fullmatch(r'\d{1,3}', c) for c in shown)
 
 
 def read_team_sheet(text, aliases=None):
@@ -69,6 +82,7 @@ def read_team_sheet(text, aliases=None):
     table = _rows(text)
     out = {'A': {'buts': goals['A']}, 'B': {'buts': goals['B']}}
     unread = []
+    halves = {}
     head = table[0] if table else []
     if head and _canon_header(head[0]) in TEAM_TOTALS_FIRST_HEADERS and len(head) == 3:
         sides = [_side(t, aliases) for t in head[1:]]
@@ -77,9 +91,27 @@ def read_team_sheet(text, aliases=None):
             stat = box_score._column(row[0] if row else '')
             if stat not in TEAM_STATS:
                 shown = [c.strip() for c in row[1:3]]
+                half = team_periods._HALF.fullmatch((row[0] or '').strip()) if len(shown) == 2 else None
+                if half and all(re.fullmatch(r'\d{1,2}', c) for c in shown) and set(sides) == {'A', 'B'}:
+                    # P2-1206 : « 1re mi-temps ; 5 ; 4 » (et le tableur de l'appli, réimporté) — avant : « indicateur non reconnu ».
+                    p = 1 if half.group(1) or half.group(2) else 2
+                    if p in halves:
+                        halves[p] = None
+                    else:
+                        halves[p] = {T: int(c) for T, c in zip(sides, shown)}
+                    continue
                 if any(team_layout._FRACTION.fullmatch(c) for c in shown):  # P1-917 : avant, « Zone + ; 4/8 » disparaissait sans un mot
                     unread.append(f"« {(row[0] or '').strip()[:30]} » ({' / '.join(shown)}) non lu : écrire « Buts en supériorité » et « Tirs en "
                                   "supériorité » (ou la situation voulue) sur deux lignes")
+                elif _unknown_row(row, stat, shown):
+                    # P2-1198 : avant, « Supériorités ; 7 ; 5 », « Possessions »… disparaissaient sans un mot (le rapport
+                    # disait ensuite « indicateur absent du tableau »).
+                    label = (row[0] or '').strip()
+                    if '%' in label:  # P2-1212 : taux (ex. « Réussite au tir % » des tableurs de l'appli) : recalculé, pas « non reconnu »
+                        unread.append(f"« {label[:30]} » ({' / '.join(shown)}) : pourcentage non importé (taux recalculé à partir "
+                                      "des totaux du tableau)")
+                    else:
+                        unread.append(f"« {label[:30]} » ({' / '.join(shown)}) : indicateur non reconnu, ignoré")
                 continue
             if stat in seen:  # deux lignes pour le même indicateur : aucune retenue (jamais choisi)
                 for T in ('A', 'B'):
@@ -102,6 +134,13 @@ def read_team_sheet(text, aliases=None):
                     continue
                 cols[i] = stat
         if t_col is not None:
+            from analytics.app_bridge import period_from_name
+            for i, h in enumerate(head):  # P2-1198 : colonne chiffrée non reconnue dite, jamais ignorée en silence
+                if (i == t_col or i in cols or not (h or '').strip() or box_score._column(h) in TEAM_STATS
+                        or box_score._column(h) in _GOAL_ROWS or period_from_name(h)):
+                    continue
+                if any(re.fullmatch(r'\d{1,3}', (row[i] if i < len(row) else '').strip()) for row in table[1:]):
+                    unread.append(f"colonne « {h.strip()[:30]} » : indicateur non reconnu, ignoré")
             sides = [_side(row[t_col] if t_col < len(row) else '', aliases) for row in table[1:]]
             if cols and max(sides.count('A'), sides.count('B')) > 1:  # P0-922 : avant, la DERNIÈRE ligne (dernier quart) = le match
                 unread.append("plusieurs lignes par équipe (une par quart ?) sans les quatre quarts : seuls les buts sont lus")
@@ -117,6 +156,18 @@ def read_team_sheet(text, aliases=None):
                     _value(row[i] if i < len(row) else '', stat, T, out, unread)
     if goals.get('periodes'):
         out['periodes'] = {int(p): {'A': v['A'], 'B': v['B']} for p, v in goals['periodes'].items()}
+    if halves:
+        names = {1: '1re mi-temps', 2: '2e mi-temps'}
+        if None in halves.values() or set(halves) != {1, 2}:
+            unread.append('score par mi-temps non lu : ' + ('une mi-temps écrite deux fois' if None in halves.values()
+                                                            else f"{names[3 - next(iter(halves))]} absente"))
+        elif out.get('periodes'):
+            unread.append('score par mi-temps non lu : le score par période est déjà donné')
+        elif any(halves[1][T] + halves[2][T] != out[T]['buts'] for T in 'AB'):
+            unread.append(f"score par mi-temps non lu : {halves[1]['A']} + {halves[2]['A']} – {halves[1]['B']} + {halves[2]['B']} "
+                          f"≠ score {out['A']['buts']} – {out['B']['buts']}")
+        else:
+            out['mi_temps'] = halves
     out['non_lus'] = unread
     out['verifier'] = checks(out)
     return out
@@ -138,6 +189,38 @@ def checks(sheet):
                             ('relances_reussies', 'relances')):
             if made in s and tried in s and s[made] > s[tried]:
                 out.append(f"équipe {T} : {box_score.LABELS[made]} {s[made]} > {box_score.LABELS[tried]} {s[tried]}")
+        # P2-1421 : buts (tirs) en supériorité + penalty + contre-attaque > buts (tirs) de l'équipe : une seule situation par but
+        for kind in ('buts', 'tirs'):
+            parts = [s[f'{kind}_{k}'] for k in ('sup', 'pen', 'ca') if isinstance(s.get(f'{kind}_{k}'), int)]
+            if parts and isinstance(s.get(kind), int) and sum(parts) > s[kind]:
+                out.append(f"équipe {T} : {kind} en supériorité / sur penalty / en contre-attaque = {sum(parts)}, plus que les "
+                           f"{s[kind]} {kind} de l'équipe (une seule situation par {kind[:-1]})")
+    # P1-1419 : contrôles croisés entre les deux équipes (comme la feuille par joueuse, P1-1414 / P1-1418) ; avant, acceptés
+    # sans un mot. Arrêts + buts adverses > tirs adverses (chaque arrêt et chaque but est un tir) ; passes décisives > buts ;
+    # exclusions provoquées > exclusions commises adverses ; penalties obtenus > concédés adverses ; sprints > 4.
+    for T, O in (('A', 'B'), ('B', 'A')):
+        s, o = sheet.get(T) or {}, sheet.get(O) or {}
+        if 'arrets' in s and 'tirs' in o and isinstance(o.get('buts'), int) and s['arrets'] + o['buts'] > o['tirs']:
+            out.append(f"équipe {T} : {s['arrets']} arrêts + {o['buts']} buts adverses = {s['arrets'] + o['buts']} tirs subis, "
+                       f"plus que les {o['tirs']} tirs de l'équipe {O} (chaque arrêt et chaque but est un tir) ; % d'arrêts non fiable")
+        if 'passes_dec' in s and isinstance(s.get('buts'), int) and s['passes_dec'] > s['buts']:
+            out.append(f"équipe {T} : {s['passes_dec']} passes décisives pour {s['buts']} buts (chaque passe décisive mène à un but)")
+        for left, right in (('excl_provoquees', 'exclusions'), ('penalties_obtenus', 'penalties_concedes')):
+            if left in s and right in o and s[left] > o[right]:
+                out.append(f"équipe {T} : {box_score.FULL_LABELS[left]} {s[left]} > {box_score.FULL_LABELS[right]} "
+                           f"de l'équipe {O} {o[right]}")
+        # P1-1420 : penalties tirés (ou marqués) > penalties concédés adverses ; buts en supériorité > exclusions commises adverses
+        pen = 'tirs_pen' if 'tirs_pen' in s else ('buts_pen' if 'buts_pen' in s else None)
+        if pen and 'penalties_concedes' in o and s[pen] > o['penalties_concedes']:
+            out.append(f"équipe {T} : {box_score.FULL_LABELS[pen]} {s[pen]} > {box_score.FULL_LABELS['penalties_concedes']} "
+                       f"de l'équipe {O} {o['penalties_concedes']} (séance de tirs au but comptée ?)")
+        if 'buts_sup' in s and 'exclusions' in o and s['buts_sup'] > o['exclusions']:
+            out.append(f"équipe {T} : {box_score.FULL_LABELS['buts_sup']} {s['buts_sup']} > {box_score.FULL_LABELS['exclusions']} "
+                       f"de l'équipe {O} {o['exclusions']} (un but met fin à l'exclusion, sauf brutalité)")
+    sprints = [(sheet.get(T) or {}).get('sprints') for T in ('A', 'B')]
+    if any(v is not None for v in sprints) and sum(v or 0 for v in sprints) > 4:
+        out.append(f"{sum(v or 0 for v in sprints)} sprints gagnés au total, plus que les 4 périodes (un sprint par période ; "
+                   f"prolongations : un par période de prolongation)")
     per = sheet.get('periodes') or {}
     if per and all(p in per for p in (1, 2, 3, 4)):
         for T in ('A', 'B'):
@@ -156,7 +239,8 @@ def is_team_sheet(raw, aliases=None):
 
 
 def to_json(sheet):
-    return json.dumps({'A': sheet['A'], 'B': sheet['B'], 'periodes': {str(p): v for p, v in
+    halves = {'mi_temps': {str(p): v for p, v in sheet['mi_temps'].items()}} if sheet.get('mi_temps') else {}
+    return json.dumps({'A': sheet['A'], 'B': sheet['B'], **halves, 'periodes': {str(p): v for p, v in
                                                                        (sheet.get('periodes') or {}).items()},
                        'non_lus': sheet.get('non_lus') or [], 'verifier': sheet.get('verifier') or []},
                       ensure_ascii=False)
@@ -170,6 +254,8 @@ def from_json(text):
     if not isinstance(data, dict) or 'A' not in data or 'B' not in data:
         return None
     data['periodes'] = {int(p): v for p, v in (data.get('periodes') or {}).items()}
+    if data.get('mi_temps'):
+        data['mi_temps'] = {int(p): v for p, v in data['mi_temps'].items()}
     return data
 
 
@@ -195,9 +281,45 @@ def comparison_html(sheet, names):
     if ra is not None or rb is not None:
         rows.insert(stats.index('tirs') + 1 if 'tirs' in stats else len(rows),
                     cmp_row('Réussite au tir %', ra, rb, lambda v: f'{v:g} %'.replace('.', ',')))
+
+    def save_rate(T):  # P2-1211 : même calcul que les points clés (P2-1199) : arrêts / (arrêts + buts adverses)
+        O = 'B' if T == 'A' else 'A'
+        if 'arrets' not in sheet[T]:
+            return None
+        faced = sheet[T]['arrets'] + sheet[O]['buts']
+        return half_up(100 * sheet[T]['arrets'] / faced) if faced else None
+    sa, sb = save_rate('A'), save_rate('B')
+    if sa is not None or sb is not None:
+        rows.insert(stats.index('arrets') + 1 + (1 if ra is not None or rb is not None else 0),
+                    cmp_row("Arrêts % (arrêts / (arrêts + buts de l'adversaire))", sa, sb, lambda v: f'{v:g} %'.replace('.', ',')))
     return ('<div id="cmpTableauEquipes"><p class="sub">D\'après le tableau de totaux par équipe importé (tel qu\'importé, '
             'sans chronologie ni joueuses) — « – » : indicateur absent du tableau pour cette équipe, jamais remplacé '
             'par zéro.</p>' + ''.join(rows) + '</div>')
+
+
+def key_points(sheet, names):
+    """P2-1199 : « Points clés » d'un rapport dont la seule donnée est un tableau d'équipes (avant : « Pas assez de
+    données codées » au-dessus d'un comparatif rempli). Seulement ce que le tableau établit : réussite au tir
+    (buts / tirs, tirs donnés et ≥ buts) et % d'arrêts (arrêts / (arrêts + buts adverses), arrêts donnés). Rien de daté."""
+    from html import escape as E
+    from analytics.rounding import half_up
+    if not sheet:
+        return []
+    out, rates, saves = [], [], []
+    for T, O in (('A', 'B'), ('B', 'A')):
+        s = sheet[T]
+        if s.get('tirs') and s['buts'] <= s['tirs']:
+            rates.append(f"{E(names[T])} {half_up(100 * s['buts'] / s['tirs'])} % ({s['buts']}/{s['tirs']})")
+        if 'arrets' in s and s['arrets'] + sheet[O]['buts'] > 0:
+            faced = s['arrets'] + sheet[O]['buts']
+            saves.append(f"{E(names[T])} {half_up(100 * s['arrets'] / faced)} % ({s['arrets']}/{faced})")
+    if rates:
+        out.append('Réussite au tir : ' + ', '.join(rates) + '.')
+    if saves:
+        out.append('Arrêts % (arrêts / (arrêts + buts encaissés)) : ' + ', '.join(saves) + '.')
+    if out:
+        out[-1] += " (Tableau d'équipes importé, sans chronologie.)"
+    return out
 
 
 def complete_goals(goals, sheet):
@@ -208,8 +330,36 @@ def complete_goals(goals, sheet):
     return {T: sheet[T]['buts'] if goals.get(T) is None or sheet[T]['buts'] > goals[T] else goals[T] for T in ('A', 'B')}
 
 
+def box_gaps(sheet, rows, names=None):
+    """P1-1214 : écarts entre le tableau d'équipes et la feuille par joueuse importés pour le même match (somme des lignes de
+    joueuses), dits « à vérifier » — rien n'est corrigé. Avant : la réussite au tir des points clés (feuille, 6/13) et
+    celle du tableau (6/15) se contredisaient sans un mot, et « Aucune incohérence détectée ». Un indicateur n'est comparé
+    que si TOUTES les lignes de l'équipe le donnent (colonne partielle : somme incomplète, pas un écart). Buts : seul un
+    tableau qui en compte MOINS que la feuille est signalé (davantage = buts sans joueuse, déjà dit, P2-1210)."""
+    if not sheet or not rows:
+        return []
+    names = names or {'A': 'A', 'B': 'B'}
+    out = []
+    for stat in ['buts'] + TEAM_STATS:
+        gaps = []
+        for T in ('A', 'B'):
+            mine = [r for r in rows if r.get('equipe') == T]
+            if stat not in sheet[T] or not mine or not all(stat in r for r in mine):
+                continue
+            total = sum(r[stat] for r in mine)
+            if total == sheet[T][stat] or (stat == 'buts' and sheet[T][stat] > total):
+                continue
+            gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {total} sur la feuille par joueuse")
+        if gaps:
+            out.append(f"{box_score.FULL_LABELS.get(stat, box_score.LABELS.get(stat, stat))} : " + " ; ".join(gaps))
+    return out
+
+
 def periods_text(sheet, names):
     per = sheet.get('periodes') or {}
+    if not per and sheet.get('mi_temps'):  # P2-1203 : tableau par mi-temps (score par quart inconnu)
+        return (f"Score par mi-temps ({names['A']} – {names['B']}) : "
+                + ' · '.join(f"{'1re' if p == 1 else '2e'} mi-temps {v['A']} – {v['B']}" for p, v in sorted(sheet['mi_temps'].items())))
     if not per:
         return ''
     parts = [f"{'P' + str(p) if p <= 4 else 'Prol. ' + str(p - 4)} {v['A']} – {v['B']}" for p, v in sorted(per.items())]
@@ -234,6 +384,9 @@ def teams_csv(sheet, names):
             out.append([_label(s)] + [str(sheet[T][s]) if s in sheet[T] else '' for T in ('A', 'B')])
     for p, v in sorted((sheet.get('periodes') or {}).items()):
         out.append([f'P{p}' if p <= 4 else f'Prolongation {p - 4}', str(v['A']), str(v['B'])])
+    if not sheet.get('periodes'):  # P2-1206 : score par mi-temps, relu au réimport
+        for p, v in sorted((sheet.get('mi_temps') or {}).items()):
+            out.append(['1re mi-temps' if p == 1 else '2e mi-temps', str(v['A']), str(v['B'])])
     return _csv(out)
 
 
@@ -393,6 +546,13 @@ def coding_gaps(sheet, events, names=None):
     other = {'A': 'B', 'B': 'A'}
     types = {e.get('type') for e in events}
     active = {e.get('equipe') for e in events}
+    # P2-1216 : équipe dont seuls les buts sont codés (tirs manqués non codés, ou rejetés à l'import) : le rapport dit ses tirs
+    # « non mesurés », l'écart « 13 dans le tableau, 2 codés » le précise maintenant (avant : comme un vrai décompte).
+    from analytics.events import _goals_only_team
+    shots = [e for e in events if e.get('type') == 'tir']
+    misses_known = any(e.get('issue') != 'but' for e in shots)
+    goals_only = {T: any(e.get('equipe') == T for e in shots) and (not misses_known or _goals_only_team(shots, T))
+                  for T in ('A', 'B')}
     out = []
     for stat, (etype, test, whose) in _CODED.items():
         if etype not in types or not any(stat in sheet[T] for T in ('A', 'B')):
@@ -404,7 +564,9 @@ def coding_gaps(sheet, events, names=None):
                 continue
             coded = sum(1 for e in events if e.get('type') == etype and e.get('equipe') == src and test(e))
             if coded != sheet[T][stat]:
-                gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {coded} codé{'s' if coded > 1 else ''}")
+                gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {coded} codé{'s' if coded > 1 else ''}"
+                            + ((" (seuls les buts de " + names[src] + " sont codés : tirs manqués non codés)")
+                               if etype == 'tir' and goals_only[src] else ""))
         if gaps:
             label = box_score.FULL_LABELS.get(stat, box_score.LABELS[stat])
             out.append(f"{label} : " + " ; ".join(gaps))

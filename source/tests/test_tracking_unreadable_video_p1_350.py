@@ -27,6 +27,8 @@ def _match_with_corrupt_video(monkeypatch, client) -> int:
     import services.deep_analysis_sequences as sequences
     monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
     monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    import services.video_readable as _vr  # P2-1255 : fichier qui passe le contrôle d’import mais échoue ensuite
+    monkeypatch.setattr(_vr, "refused_at_import", lambda path: False)
     r = client.post(
         "/matches",
         data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},

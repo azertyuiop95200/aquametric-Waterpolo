@@ -9,6 +9,7 @@ inventé.
 from __future__ import annotations
 
 import json
+import re
 
 from services.video import youtube_links, youtube_video_id
 
@@ -28,7 +29,10 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
         if not line:
             continue
         # « Q1 : https://youtu.be/… », « www.youtube.com/watch?v=… » sans https:// : lien extrait et complété (P2-56).
-        for url in youtube_links(line) or [line]:
+        found = youtube_links(line)
+        labels = _line_labels(line, len(found))
+        for position, url in enumerate(found or [line]):
+            label = labels[position] if position < len(labels) else ""
             video_id = youtube_video_id(url)
             if not video_id:
                 errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
@@ -37,12 +41,36 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
                 errors.append(f"ligne {number} : vidéo {video_id} déjà listée")
                 continue
             seen.add(video_id)
-            parts.append({"url": url[:500], "video_id": video_id, "duration_s": None})
+            part = {"url": url[:500], "video_id": video_id, "duration_s": None}
+            if label:
+                part["label"] = label  # P2-1397 : « Q2 : https://… » → libellé « Q2 » (journal « Q2.csv » de cette partie)
+            parts.append(part)
     if len(parts) > MAX_PARTS:
         errors.append(f"trop de liens ({len(parts)}, max {MAX_PARTS})")
     if not parts and not errors:
         errors.append("aucun lien YouTube fourni")
     return parts, errors
+
+
+_LINK_START = re.compile(r"(?:https?://)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/", re.I)
+
+
+def _line_labels(line: str, count: int) -> list[str]:
+    """P2-1397 : texte écrit DEVANT chaque lien d'une ligne (« Q2 : https://… », « Q1 lien ; Q2 lien », « Partie 2 - … ») —
+    séparateurs retirés ; vide s'il n'y en a pas, s'il est trop long (> 40 caractères) ou sans lettre ni chiffre. Rien
+    si les débuts de liens repérés ne correspondent pas aux liens lus (liens enveloppés, collés…). Jamais deviné :
+    seulement ce que l'utilisatrice a écrit, utilisé pour reconnaître un journal de stats nommé comme cette partie."""
+    starts = [m.start() for m in _LINK_START.finditer(line or "")]
+    if not count or len(starts) != count:
+        return []
+    labels, previous_end = [], 0
+    for k, start in enumerate(starts):
+        if k:
+            gap = re.search(r"\s", line[starts[k - 1]:start])
+            previous_end = starts[k - 1] + gap.start() if gap else start
+        label = re.sub(r"^[\s;|,…]+|[\s:;,\-–—=>.|]+$", "", line[previous_end:start]).strip()
+        labels.append(label if label and len(label) <= 40 and re.search(r"\w", label) and "://" not in label else "")
+    return labels
 
 
 def keep_known_durations(new_parts: list[dict], old_parts: list[dict]) -> list[dict]:
@@ -224,8 +252,12 @@ def loads(text: str) -> list[dict]:
     parts = []
     for item in data if isinstance(data, list) else []:
         if isinstance(item, dict) and item.get("video_id"):
-            parts.append({"url": str(item.get("url") or ""), "video_id": str(item["video_id"]),
-                          "duration_s": valid_duration(item.get("duration_s"))})
+            part = {"url": str(item.get("url") or ""), "video_id": str(item["video_id"]),
+                    "duration_s": valid_duration(item.get("duration_s"))}
+            label = str(item.get("label") or "").strip()[:40]
+            if label:
+                part["label"] = label  # P2-1397
+            parts.append(part)
     return parts
 
 
@@ -585,13 +617,47 @@ def next_capture_step(parts: list[dict]) -> dict | None:
     """Prochaine partie YouTube à capturer (enchaînement des captures, P2-23).
 
     ``parts`` : éléments de la page résultat (``number``, ``start_s`` — None si début non calé —, ``capture``).
-    Renvoie la première partie sans capture : ``{"number", "ready"}`` où ``ready`` indique si son début est
+    Renvoie la première partie sans capture (ou dont la capture terminée n'a produit aucune analyse, ``retry``, P2-1226) :
+    ``{"number", "ready"}`` (+ ``"retry": True`` dans ce dernier cas) où ``ready`` indique si son début est
     calé (sinon, il faut d'abord ouvrir les parties précédentes pour relever leur durée). None si toutes les
     parties sont capturées, ou si aucune ne l'est encore (rien à enchaîner : le lien par partie suffit).
     """
     if not parts or not any(p.get("capture") for p in parts):
         return None
     for p in parts:
-        if not p.get("capture"):
+        capture = p.get("capture")
+        if not capture:
             return {"number": int(p["number"]), "ready": p.get("start_s") is not None}
+        if capture.get("finished_empty"):
+            # P2-1226 : capture terminée sans AUCUNE analyse (rien mesuré) : la partie n'est pas « capturée » — la
+            # recapturer est l'étape suivante (avant : comptée capturée, « Les N parties sont capturées »).
+            return {"number": int(p["number"]), "ready": p.get("start_s") is not None, "retry": True}
     return None
+
+
+def capture_button(match_id: int, parts: list[dict]) -> dict | None:
+    """Bouton principal de capture d'un match en plusieurs liens YouTube (P2-1225).
+
+    Rien capturé : partie 1. Partie suivante calée : cette partie. Partie suivante NON calée, ou toutes les parties
+    capturées : renvoi vers la liste des parties (avant P2-1225, le bouton proposait alors « Capturer la partie 1 »,
+    c.-à-d. de recapturer une partie déjà capturée en la présentant comme l'étape suivante).
+    Renvoie ``{"href", "label", "part"}`` (``part`` None pour le renvoi vers la liste) ; None sans parties.
+    """
+    if not parts:
+        return None
+    base = f"/matches/{int(match_id)}/analysis"
+    if not any(p.get("capture") for p in parts):
+        return {"href": f"{base}/browser-capture?partie=1", "part": 1,
+                "label": "Capturer la partie 1 (partage d’onglet, sur ordinateur)"}
+    step = next_capture_step(parts)
+    if step is None:
+        return {"href": f"{base}/result#youtubeParts", "part": None,
+                "label": f"Les {len(parts)} parties sont capturées · recapturer une partie (liste des parties)"}
+    if step["ready"] and step.get("retry"):
+        return {"href": f"{base}/browser-capture?partie={step['number']}", "part": step["number"],
+                "label": f"Recapturer la partie {step['number']} (capture précédente sans mesure)"}
+    if step["ready"]:
+        return {"href": f"{base}/browser-capture?partie={step['number']}", "part": step["number"],
+                "label": f"Capturer la partie {step['number']} (partage d’onglet, sur ordinateur)"}
+    return {"href": f"{base}/result#youtubeParts", "part": None,
+            "label": f"Partie {step['number']} pas encore calée · voir la liste des parties"}

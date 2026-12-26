@@ -18,7 +18,10 @@ def _coherence(csv):
 
 
 def test_valid_shootout_raises_nothing():
-    csv = _csv('ABAB', [('A', 'but'), ('B', 'arret'), ('A', 'but'), ('B', 'but')])
+    # P2-1062 : séance complète selon le règlement (5 tirs chacune, 3–2) ; l'ancienne (2–1 après 2 tirs chacune) n'était
+    # pas terminée (WA annexe 3 art. 1.4) et est maintenant signalée.
+    csv = _csv('ABAB', [('A', 'but'), ('B', 'arret'), ('A', 'but'), ('B', 'but'), ('A', 'arret'), ('B', 'but'),
+                        ('A', 'but'), ('B', 'arret'), ('A', 'arret'), ('B', 'arret')])
     assert not [c for c in _coherence(csv) if 'tirs au but' in c.lower()]
 
 

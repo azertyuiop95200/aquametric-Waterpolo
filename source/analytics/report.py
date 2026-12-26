@@ -6,7 +6,8 @@ from datetime import date
 
 import numpy as np
 
-from analytics.events import GOALS_ONLY_TEAM_MIN, SITUATION_LABEL, SITUATIONS, other, period_label, shots_measured
+from analytics.consistency import shootout_winner_acquired
+from analytics.events import GOALS_ONLY_TEAM_MIN, SHOOTOUT, SITUATION_LABEL, SITUATIONS, other, period_label, shots_measured
 
 # P3-14 : issues de tir en français dans les infobulles des cartes de tirs (avant : codes bruts « hors_cadre », « arret »).
 SHOT_ISSUE_LABEL = {'but': 'but', 'arret': 'arrêt', 'hors_cadre': 'hors cadre', 'contre': 'contré', 'poteau': 'poteau'}
@@ -17,6 +18,13 @@ from analytics.rules import exclusion_s, possession_s
 E = html.escape
 
 
+def _date_fr(value) -> str:
+    """P3-1194 : date du match « 2026-11-14 » affichée « 14/11/2026 » dans l'en-tête (comme les autres pages) ; autre
+    texte (date libre, « J3 ») gardé tel quel."""
+    import re as _re
+    text = str(value or "").strip()
+    m = _re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", text)
+    return f"{m.group(3)}/{m.group(2)}/{m.group(1)}" if m else text
 
 
 def _pname(S, team, cap):
@@ -261,6 +269,22 @@ def _mmss(sec):
     return f'{sec // 60}:{sec % 60:02d}'
 
 
+def _gap_from(g):
+    """Début d'un morceau non filmé (P2-1474 / P2-1475) : « P2 5:00 » ou, au bord d'une période, « début de P3 »."""
+    if g.get('chrono_avant') is None:
+        return f"début de {period_label(g.get('periode_apres') or g['periode'] + 1)}"
+    return f"{period_label(g['periode'])} {_mmss(g['chrono_avant'])}"
+
+
+def _gap_span(g):
+    """Morceau non filmé : « P2 5:00 → 3:20 », « P1 3:00 → fin de P1 », « début de P2 → P2 6:30 », « P1 3:00 → P2 6:30 »."""
+    p, q = g['periode'], g.get('periode_apres') or g['periode']
+    if p == q:
+        return f"{period_label(p)} {_mmss(g['chrono_avant'])} → {_mmss(g['chrono_apres'])}"
+    end = f"fin de {period_label(p)}" if g.get('chrono_apres') is None else f"{period_label(q)} {_mmss(g['chrono_apres'])}"
+    return f"{_gap_from(g)} → {end}"
+
+
 def score_flow_html(S):
     """Déroulé du score (P2-33) : en tête, égalisations, plus grand écart, temps passé en tête (buts codés)."""
     d = S.get('deroule_score')
@@ -272,8 +296,24 @@ def score_flow_html(S):
                                                else f"{E(n[T])} jamais en tête" for T in 'AB')]
     t = d.get('temps')
     if t:
+        fv = S.get('fin_video') if d.get('fin_filmee') is not None else None
+        dv = S.get('debut_video') if d.get('debut_filme') is not None else None
+        bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
+            [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
+        cut = d.get('coupure_non_filmee')
+        if cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
+            bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : "
+                          f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
+                          f"({_gap_span(cut)}) "
+                          f"et absent{'s' if cut['buts'] > 1 else ''} du codage, score codé faux ensuite")
+        holes = d.get('trous_non_filmes') or []
+        if holes:  # P2-1474 : but codé pendant un morceau non filmé : instant exact non vu, équipe en tête inconnue
+            bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} non filmées où le score a changé ("
+                          + ', '.join(_gap_span(h) for h in holes) + ")")
+        scope = (f"sur {_mmss(t['total'])} de jeu filmé : {', '.join(bounds)}" if bounds
+                 else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
-                     f"égalité {_mmss(t['egalite'])} (sur {_mmss(t['total'])} de périodes codées)")
+                     f"égalité {_mmss(t['egalite'])} ({scope})")
     elif d.get('periodes_manquantes'):
         gaps = ', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])
         parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} {"non codée" if len(d['periodes_manquantes']) < 2 else "non codées"} : '
@@ -288,6 +328,10 @@ def score_flow_html(S):
         parts.append(f"plus longue période sans marquer (temps de jeu) : {E(n['A'])} {_mmss(dr['A'])}, "
                      f"{E(n['B'])} {_mmss(dr['B'])}")
     lm = d.get('derniere_minute')
+    if lm is None and d.get('fin_filmee') is None and (d.get('coupure_non_filmee') or d.get('trous_non_filmes')):
+        parts.append("buts dans la dernière minute d'une période non mesurés (but marqué pendant un morceau non filmé)")
+    if lm is None and d.get('fin_filmee') is not None:
+        parts.append("buts dans la dernière minute d'une période non mesurés (fin de période non filmée)")
     if lm:
         parts.append(f"buts dans la dernière minute d'une période : {E(n['A'])} {lm['A']}, {E(n['B'])} {lm['B']}")
     head = 'Déroulé du score (buts codés)'
@@ -403,8 +447,46 @@ def _video_play(link, vs, parts=None):
     return out
 
 
-def goals_table(S, video_link=None, video_parts=None):
-    """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé."""
+def _board_play(link, period, clock, readings, parts=None):
+    """P2-1480 : but codé SANS instant vidéo (capture d'un lien, fichier de stats sans video_s) : lien « ≈ ▶ m:ss »
+    vers le premier instant où le tableau lu affiche sa période et son chrono (``video_second_at``, comme la chronologie
+    unifiée, P2-1479), fenêtre écrite et « à vérifier » ; rien n'est écrit dans le codage. '' si rien ne le situe."""
+    if not link or not readings:
+        return ''
+    from analytics.scoreboard_clock import video_second_at
+    try:
+        placed = video_second_at(period, float(clock), readings)
+    except (TypeError, ValueError, OverflowError):
+        return ''
+    if not placed:
+        return ''
+    vs, low, high = float(math.floor(placed['second'])), placed['low'], placed['high']  # lien et libellé à la même seconde
+    window = (f"vers {_fr1(low)} s" if high - low < 0.5 else f"entre {_fr1(low)} et {_fr1(high)} s")
+    play = _video_play(link, vs, parts).replace('▶', '≈ ▶', 1).replace(
+        f'title="Revoir à {vs:.0f} s"',
+        f'title="Instant vidéo non codé : situé d\'après le chrono lu au tableau ({window}), à vérifier"', 1)
+    return (play + '<br><span class="sub board-placed">instant non codé : d\'après le chrono lu au tableau '
+            f'({E(window)}), à vérifier</span>')
+
+
+def _play_cell(link, row, readings, parts=None):
+    """Lien vidéo d'une ligne codée : son instant codé, sinon (P2-1480 / P2-1481) l'instant situé d'après le tableau lu
+    (jamais pour un tir au but), sinon « – »."""
+    vs = row.get('video_s')
+    play = _video_play(link, vs, parts)
+    if vs is None and row.get('chrono') is not None and row.get('situation') != SHOOTOUT:
+        play = _board_play(link, row.get('periode'), int(row.get('chrono') or 0), readings, parts) or play
+    return play
+
+
+def _fr1(x):
+    return f'{float(x):.1f}'.replace('.', ',')
+
+
+def goals_table(S, video_link=None, video_parts=None, board_readings=None):
+    """Liste des buts (instant, buteuse, passeuse, situation, score) avec lien vers l'instant vidéo codé.
+    ``board_readings`` (P2-1480) : lectures fiables du tableau de la vidéo du match (non périmée) pour situer un but
+    codé sans instant vidéo."""
     tl = S['timeline']
     if not tl:
         return ''
@@ -412,8 +494,7 @@ def goals_table(S, video_link=None, video_parts=None):
     rows = []
     for g in tl:
         c = int(g.get('chrono') or 0)
-        vs = g.get('video_s')
-        play = _video_play(link, vs, video_parts)
+        play = _play_cell(link, g, board_readings, video_parts)
         passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
@@ -475,8 +556,9 @@ def assist_coverage_note(S):
             + '.</p>')
 
 
-def fouls_table(S, video_link=None, video_parts=None):
-    """Exclusions et penalties concédés (instant, fautive, provoquée par, but adverse dans les 20 s, lien vidéo)."""
+def fouls_table(S, video_link=None, video_parts=None, board_readings=None):
+    """Exclusions et penalties concédés (instant, fautive, provoquée par, but adverse dans les 20 s, lien vidéo).
+    ``board_readings`` : P2-1481, faute codée sans instant vidéo située d'après le tableau lu (comme P2-1480)."""
     rows_in = S.get('fautes_graves') or []
     if not rows_in:
         return ''
@@ -501,8 +583,7 @@ def fouls_table(S, video_link=None, video_parts=None):
     show_precision = any(precision(f) for f in rows_in)
     for f in rows_in:
         c = int(f.get('chrono') or 0)
-        vs = f.get('video_s')
-        play = _video_play(link, vs, video_parts)
+        play = _play_cell(link, f, board_readings, video_parts)
         kind = 'Penalty concédé' if f['type'] == 'penalty_concede' else 'Exclusion'
         rows.append(f'<tr><td>{period_label(f["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
@@ -524,7 +605,7 @@ def fouls_table(S, video_link=None, video_parts=None):
             + '.</p>')
 
 
-def annotated_actions(S, events, video_link=None, video_parts=None):
+def annotated_actions(S, events, video_link=None, video_parts=None, board_readings=None):
     """P2-479 : actions dont le codage porte une note (raison d'une perte, « brutalité », « vu en vidéo »…), dans l'ordre
     du jeu. Avant, ces notes n'apparaissaient que dans le CSV / l'export : jamais dans le rapport. Texte repris tel que
     codé, rien n'est déduit ; '' si aucune note."""
@@ -543,7 +624,7 @@ def annotated_actions(S, events, video_link=None, video_parts=None):
         action = coded_label(e.get('type'), TYPE_LABEL) + (f' · {coded_label(e.get("issue"), ISSUE_LABEL)}' if e.get('issue') else '')
         rows.append(f'<tr><td>{period_label(e["periode"])} {c // 60:02d}:{c % 60:02d}</td><td>{team}</td><td>{who}</td>'
                     f'<td>{E(action)}</td><td>{E(str(e["note"]).strip())}</td>'
-                    f'<td>{_video_play(link, e.get("video_s"), video_parts)}</td></tr>')
+                    f'<td>{_play_cell(link, e, board_readings, video_parts)}</td></tr>')
     return ('<section id="annotees"><h2>Actions annotées</h2><p class="sub">Notes saisies au codage ou dans le fichier '
             'importé (raison d\'une perte, nature d\'une faute…), reprises telles quelles, dans l\'ordre du jeu.</p>'
             '<div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th><th>Joueuse</th><th>Action</th>'
@@ -823,18 +904,37 @@ def insights(S, spatial=None):
     gap = bool((S.get('deroule_score') or {}).get('periodes_manquantes'))
     each = 'chaque période codée' if gap else 'chaque période'
     serie = (lambda n: _serie(n) + ' (périodes codées seulement)') if gap else _serie
+    def _regular(p):
+        try:
+            return int(p) <= 4
+        except (TypeError, ValueError):
+            return True
+    n_before = len(out)
     for T in 'AB':
         X = S['equipes'][T]
-        if X['buts_periode']:
-            g = max(X['buts_periode'].values())
-            best = [p for p, v in sorted(X['buts_periode'].items()) if v == g]
-            if g and len(best) < len(X['buts_periode']):
+        # P2-1189 : une prolongation (3 à 5 min) n'est pas comparable à une période de 8 min : « Meilleure période : Prol. 1 »
+        # ou « P1, P3 et P4 à égalité » (Prol. sans but) comparaient des durées différentes -> périodes réglementaires seules.
+        per = {p: v for p, v in X['buts_periode'].items() if _regular(p)}
+        has_ot = len(per) < len(X['buts_periode'])
+        reg_note = ' (périodes réglementaires ; prolongations, plus courtes, non comparées)' if has_ot else ''
+        if per:
+            g = max(per.values())
+            best = [p for p, v in sorted(per.items()) if v == g]
+            if g and len(best) < len(per):
                 which = (f"{period_label(best[0])} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
                          f"{', '.join(f'{period_label(p)}' for p in best[:-1])} et {period_label(best[-1])} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
-                out.append(f"Meilleure période {de(X['nom'])} : {which} ; {serie(S['meilleure_serie'][T])}.")
+                out.append(f"Meilleure période {de(X['nom'])}{reg_note} : {which} ; {serie(S['meilleure_serie'][T])}.")
             elif g and len(best) > 1:
-                out.append(f"{E(X['nom'])} marque autant dans {each} ({g} but{'s' if g > 1 else ''}) ; "
+                out.append(f"{E(X['nom'])} marque autant dans {each.replace('période', 'période réglementaire') if has_ot else each} ({g} but{'s' if g > 1 else ''}) ; "
                            f"{serie(S['meilleure_serie'][T])}.")
+    # P2-1218 : codage arrêté avant la fin (P3, P4 sans aucune action APRÈS la dernière codée) : « meilleure période » et
+    # « marque autant dans chaque période » ne comparent que les périodes codées -> réserve dite juste après.
+    tail = [p for p in ((S.get('qualite') or {}).get('periodes_non_codees') or [])
+            if p not in set((S.get('deroule_score') or {}).get('periodes_manquantes') or [])]
+    if tail and len(out) > n_before:
+        lab = ', '.join(period_label(p) for p in tail)
+        out.append(f"{'Périodes' if len(tail) > 1 else 'Période'} {lab} sans aucune action codée : meilleure période et "
+                   f"régularité ci-dessus ne comparent que les périodes codées (score de {'ces périodes' if len(tail) > 1 else 'cette période'} inconnu).")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
@@ -987,7 +1087,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         nav.append(('spatial', 'Occupation & physique'))
     if snaps:
         nav.append(('tir3d', 'Tirs en 3D'))
-    annotated = annotated_actions(S, events, meta.get('video_link'), meta.get('video_parts'))
+    annotated = annotated_actions(S, events, meta.get('video_link'), meta.get('video_parts'), meta.get('lectures_tableau'))
     if annotated:
         nav.append(('annotees', 'Actions annotées'))
     nav.append(('qualite', 'Qualité des données'))
@@ -997,8 +1097,18 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 f'<ul class="insights">{"".join(f"<li>{i}</li>" for i in ins) or "<li>Pas assez de données codées.</li>"}</ul></section>')
     if coverage:
         badge = {'Mesuré': ('var(--good)', '●'), 'Partiel': ('#d28e05', '◐'), 'Non mesuré': ('var(--text2)', '○')}
+        # P1-1215 : codage arrêté avant la fin (en-tête « Score partiel ») : « Buts et score ● Mesuré » laissait croire au score
+        # du match entier. Statut inchangé (mesuré sur les périodes codées), précisé au-dessus du tableau.
+        from analytics.events import missing_regular_periods
+        cov_gaps = missing_regular_periods(events or [])
+        cov_gap = ('<p class="warn" id="couverturePeriodes">' + E(
+            ('Périodes ' if len(cov_gaps) > 1 else 'Période ') + ', '.join(period_label(p) for p in cov_gaps)
+            + ' sans aucune action codée'
+            + ' : « Mesuré » et « Partiel » ne valent que pour les périodes codées (statistiques du match partielles, '
+            'rien n\'est complété).') + '</p>') if cov_gaps else ''
         secs.append('<section id="couverture"><h2>Couverture des 12 familles statistiques</h2>'
                     '<p class="sub">Une valeur non mesurée n\'est jamais remplacée par zéro. Colonne de droite : ce qu\'il faut coder ou mesurer pour la compléter.</p>'
+                    + cov_gap +
                     '<table><thead><tr><th>Famille</th><th style="text-align:left">Statut</th><th style="text-align:left">Données nécessaires</th></tr></thead><tbody>'
                     + ''.join(f'<tr><td>{E(r["famille"])}</td><td style="text-align:left;color:{badge[r["statut"]][0]}">{badge[r["statut"]][1]} {r["statut"]}</td>'
                               f'<td style="text-align:left;white-space:normal">{E(r["prerequis"])}</td></tr>' for r in coverage) + '</tbody></table></section>')
@@ -1200,7 +1310,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     elif goals_known:
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub">Survoler un point pour la buteuse et la situation.</p>'
                     f'{score_timeline_svg(S)}{score_flow_html(S)}<table><thead><tr><th>Équipe</th>{per}<th>Total</th></tr></thead><tbody>{tr(A)}{tr(B)}</tbody></table>'
-                    f'{goals_table(S, meta.get("video_link"), meta.get("video_parts"))}</section>')
+                    f'{goals_table(S, meta.get("video_link"), meta.get("video_parts"), meta.get("lectures_tableau"))}</section>')
     elif meta.get('score_feuille'):  # P2-972 : le score est dans l'en-tête : ne pas écrire ici qu'il est « non mesuré »
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Score final {E(S["noms"]["A"])} {E(meta["score_feuille"])} '
                     f'{E(S["noms"]["B"])}, d\'après la feuille importée. Déroulé du score (temps en tête, séries, égalisations) non mesuré : la feuille ne donne '
@@ -1471,7 +1581,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ''.join(f' Exclusions {de(S["noms"][T])} non codées ({E(S["noms"][other(T)])} : {n}, {E(S["noms"][T])} : '
                           'aucune) : une équipe sans aucune exclusion face à une adversaire qui en commet autant est rare — à vérifier.'
                           for T, n in (S.get('exclusions_un_seul_cote') or {}).items() if T not in uncoded)
-                + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link'), (meta or {}).get('video_parts')) + player_fouls_table(S) + '</section>')
+                + '</p>' + goalkeepers_table(S) + fouls_table(S, (meta or {}).get('video_link'), (meta or {}).get('video_parts'), (meta or {}).get('lectures_tableau')) + player_fouls_table(S) + '</section>')
 
     pl = sorted(S['joueuses'].items(), key=lambda kv: (kv[0][0], -kv[1].get('buts', 0)))
     def nv(value, *types):
@@ -1605,7 +1715,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + (f'<tr id="situationHeritee"><td>Tirs sans situation saisie, rattachés à la situation de leur possession '
                    f'(supériorité, infériorité, contre-attaque)</td><td>{q["tirs_situation_heritee"]}/{q["tirs"]}</td></tr>'
                    if q.get('tirs_situation_heritee') else '')
-                + (f'<tr id="periodesNonCodees" class="warn"><td>Périodes réglementaires sans événement codé</td><td>{", ".join(map(str, q["periodes_non_codees"]))} — score et statistiques partiels</td></tr>'
+                + (f'<tr id="periodesNonCodees" class="warn"><td>Périodes réglementaires sans événement codé</td><td>{", ".join(f"P{p}" for p in q["periodes_non_codees"])} — score et statistiques partiels</td></tr>'
                    if q.get('periodes_non_codees') else '') +
                 '</tbody></table>' + tq + coh +
                 '<h3>Définitions</h3><ul class="sub"><li>Réussite au tir = buts / tirs (penalties inclus).</li>'
@@ -1648,12 +1758,28 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if so:
         win = so['vainqueur']
         verdict = f" — vainqueur : {E(S['noms'][win])}" if win else ' — séance non conclue dans le codage'
+        if win and not shootout_winner_acquired(so.get('detail') or []):
+            # P1-1176 : « vainqueur : Lyon » à 3–2 après 4 tirs chacune alors que la cohérence dit « résultat pas encore
+            # acquis » (Nice pouvait encore égaliser) : le vainqueur n'est plus affirmé, seule l'équipe en tête.
+            verdict = (f" — {E(S['noms'][win])} en tête, vainqueur non acquis d'après les tirs codés (tir manquant ou "
+                       f"issue à vérifier, voir Qualité des données)")
+        if win and A['buts'] != B['buts']:
+            # P1-1405 : une séance ne se joue qu'à égalité à la fin du temps de jeu ; score codé du match non nul -> la
+            # séance contredit le score (but manquant / en trop, ou tirs mal étiquetés) : vainqueur non affirmé.
+            verdict = (f" — {E(S['noms'][win])} devant, vainqueur non affirmé : le score codé du match est "
+                       f"{A['buts']}–{B['buts']} (pas d'égalité, une séance ne se joue qu'à égalité ; voir Qualité des données)")
         # P1-258 : tirs tentés inconnus (séance codée avec ses seuls buts) -> « 3/– », jamais « 3/3 ».
         def _so(T):
             return f'{so[T]["buts"]}/{so[T]["tirs"] if (so.get("tirs_mesures") or {}).get(T, True) else "–"}'
-        unmeasured = [S['noms'][T] for T in ('A', 'B') if not (so.get('tirs_mesures') or {}).get(T, True)]
+        unmeasured = [S['noms'][T] for T in ('A', 'B')
+                      if so[T]['tirs'] and not (so.get('tirs_mesures') or {}).get(T, True)]
         so_note = (f' Tirs manqués non codés pour {E(" et ".join(unmeasured))} (seuls les buts) : tirs tentés et arrêts '
                    f'non mesurés.') if unmeasured else ''
+        # P1-1405 : équipe sans aucun tir codé dans la séance (« 0/– », jamais « 0/0 »).
+        none_coded = [S['noms'][T] for T in ('A', 'B') if not so[T]['tirs']]
+        if none_coded:
+            so_note += (f' Aucun tir de la séance codé pour {E(" et ".join(none_coded))} : ses tirs tentés ne sont pas '
+                        f'connus (les deux équipes tirent en alternance).')
         banner_html = (f'<p class="sub" id="tirsAuBut" style="margin:8px 0 0">Tirs au but : {_so("A")} – '
                        f'{_so("B")}{verdict}. Non comptés dans le score ni dans les statistiques du match.{so_note}</p>'
                        + _shootout_detail(so, S['noms'])) + banner_html
@@ -1669,7 +1795,24 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     missing = (S.get('qualite') or {}).get('periodes_non_codees')
     if missing:
         banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : {"période" if len(missing) < 2 else "périodes"} '
-                       f'{", ".join(map(str, missing))} sans aucun événement codé.</p>') + banner_html
+                       f'{", ".join(map(str, missing))} sans aucun événement codé.'
+                       # P2-1217 : score final des fichiers de totaux importés, jusque-là seulement en fin de rapport
+                       + (f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
+                          'détaillées.' if meta.get('score_final_importe') else '') + '</p>') + banner_html
+    dv = S.get('debut_video')
+    if dv:  # P2-1469 : codage d'une vidéo commencée en cours de période
+        banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Vidéo commencée à '
+                        f'{period_label(dv["period"])} {_mmss(dv["clock"])} (première lecture du tableau) : début de '
+                        f'{period_label(dv["period"])} non filmé ; aucune action de ces moments n\'est codée, temps en '
+                        f'tête et périodes sans marquer mesurés à partir du début de la vidéo.</p>')
+    fv = S.get('fin_video')
+    if fv:  # P2-1468 : codage d'une vidéo arrêtée en cours de période : la suite du match n'est pas filmée
+        later = [period_label(q) for q in fv.get('later_periods') or []]
+        banner_html += (f'<p class="sub warn" id="finVideo" style="margin:8px 0 0">Vidéo arrêtée à '
+                        f'{period_label(fv["period"])} {_mmss(fv["clock"])} (dernière lecture du tableau) : fin de '
+                        f'{period_label(fv["period"])}{" et " + ", ".join(later) if later else ""} non '
+                        f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés, temps en '
+                        f'tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo.</p>')
     score_txt = (f"{'?' if 'A' in uncoded else A['buts']} – {'?' if 'B' in uncoded else B['buts']}" if goals_known
                  else '– – –')  # P1-244, P1-245
     if not goals_known and not events and meta.get('score_feuille'):
@@ -1685,7 +1828,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        ) + banner_html
     return f"""<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{E(title)}</title><style>{CSS}</style></head><body>
-<header><div class="sub">{E(meta.get('competition', ''))} {E(meta.get('date', ''))} {E(meta.get('lieu', ''))}</div>
+<header><div class="sub">{E(meta.get('competition', ''))} {E(_date_fr(meta.get('date', '')))} {E(meta.get('lieu', ''))}</div>
 <div class="score"><span class="team"><span class="chip" style="background:var(--A)"></span>{E(A['nom'])}</span><span class="num">{score_txt}</span>
 <span class="team"><span class="chip" style="background:var(--B)"></span>{E(B['nom'])}</span></div>{banner_html}</header>
 <nav>{''.join(f'<a href="#{i}">{l}</a>' for i, l in nav)}</nav><main>{''.join(secs)}</main>

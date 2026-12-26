@@ -121,6 +121,29 @@ def _fin_detail(e):
     return m.group(1) if m else e['issue']
 
 
+_EXCEL_FRACTION = re.compile(r'0?[.,](\d{3,})')
+
+
+def _excel_day_fraction(s):
+    """P1-1413 : « 0.003472222 » / « 0,3125 » = heure d'Excel (fraction de journée) exportée en nombre, jamais un temps de jeu
+    (un tableau affiche au plus les centièmes). Avant : lu 0,003 s / 0,31 s, l'action placée à la dernière seconde de la période
+    sans un mot. Renvoie le motif du refus (avec la lecture probable, jamais appliquée) ou None."""
+    m = _EXCEL_FRACTION.fullmatch(s)
+    if not m:
+        return None
+    value = float('0.' + m.group(1))
+    if value <= 0:
+        return None
+    guesses = []
+    for seconds, typed in ((value * 86400, 'saisi 0:m:ss'), (value * 1440, 'saisi m:ss, compté en heures:minutes')):
+        if seconds <= 1200 and abs(seconds - round(seconds)) < 0.02:
+            whole = int(round(seconds))
+            guesses.append(f"{whole // 60}:{whole % 60:02d} ({typed})")
+    hint = f" — sans doute {' ou '.join(guesses)}" if guesses else ''
+    return (f"chrono « {s[:20]} » : heure d'Excel exportée en nombre (fraction de journée), pas un temps de jeu{hint} : "
+            "formater la colonne en texte m:ss (ex. 7:30) puis réimporter")
+
+
 def parse_clock(s):
     s = str(s).strip().replace('\uff1a', ':')
     if not s:
@@ -151,6 +174,9 @@ def parse_clock(s):
         if not 0 <= sec < 60:
             raise ValueError(f"chrono '{s}' : secondes entre 00 et 59")
         return m * 60 + sec
+    excel = _excel_day_fraction(s)
+    if excel:
+        raise ValueError(excel)
     try:
         return float(s)
     except ValueError:
@@ -235,6 +261,15 @@ def _number(value, name):
         raise ValueError(f"{name} illisible « {value[:20]} » (nombre attendu, ex. 3.5)") from None
     if number != number or number in (float('inf'), float('-inf')):
         raise ValueError(f"{name} illisible « {value[:20]} » (nombre attendu, ex. 3.5)")
+    if name == 'video_s' and 0 < number < 1 and _EXCEL_FRACTION.fullmatch(value):
+        # P1-1413 : « 0.0454 » = heure d'Excel (1:05:23) exportée en nombre ; avant : action placée à 0,05 s de vidéo.
+        seconds = number * 86400
+        hint = ''
+        if abs(seconds - round(seconds)) < 0.02:
+            whole = int(round(seconds))
+            hint = f" — sans doute {whole // 3600}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
+        raise ValueError(f"video_s « {value[:20]} » : heure d'Excel exportée en nombre (fraction de journée){hint} : "
+                         "formater la colonne en texte h:mm:ss ou en secondes puis réimporter")
     return number
 
 
@@ -510,7 +545,11 @@ def shootout_summary(shootout):
     # « 3/3 – 2/2 » affiché comme une séance parfaite. Les buts (et le vainqueur) restent comptés.
     missed = {T: any(e['equipe'] == T and e['issue'] != 'but' for e in shootout) for T in ('A', 'B')}
     loser = other(out['vainqueur']) if out['vainqueur'] else None
-    out['tirs_mesures'] = {T: not (out[T]['tirs'] and not missed[T] and (not any(missed.values()) or T == loser))
+    # P1-1405 : une équipe SANS AUCUN tir codé dans une séance codée n'a pas « 0 tir » (les deux équipes tirent en
+    # alternance, au moins 2 tirs chacune avant qu'un vainqueur soit acquis) : ses tirs ne sont pas codés -> inconnus
+    # (« 0/– »), jamais « 0/0 ». Ses buts restent comptés à 0 (séance codée avec ses seuls buts, P1-258).
+    out['tirs_mesures'] = {T: bool(out[T]['tirs'])
+                           and not (not missed[T] and (not any(missed.values()) or T == loser))
                            for T in ('A', 'B')}
     # Détail tir par tir dans l'ordre codé (P2-57) : tireuse (vide si non codée) et issue.
     out['detail'] = [dict(equipe=e['equipe'], joueur=e.get('joueur') or '', issue=e['issue'],
@@ -916,6 +955,9 @@ def compute(events, pool=None, team_names=None, rules=None):
         # P2-237 : passeuse décisive d'un tir / receveuse d'une passe = même équipe.
         if e.get('nom_joueur2') and e.get('joueur2') and e['type'] in ('tir', 'passe') and e['equipe'] in ('A', 'B'):
             S['noms_joueuses'].setdefault((e['equipe'], e['joueur2']), e['nom_joueur2'])
+        # P2-1080 : auteure d'une exclusion / d'un penalty provoqués = joueuse de l'équipe adverse de la fautive.
+        if e.get('nom_joueur2') and e.get('joueur2') and e['type'] in ('exclusion', 'penalty_concede') and e['equipe'] in ('A', 'B'):
+            S['noms_joueuses'].setdefault(('B' if e['equipe'] == 'A' else 'A', e['joueur2']), e['nom_joueur2'])
     S['temps_de_jeu_lacune'] = lineup_gaps
 
     # Chronologie du score et séries
@@ -1202,13 +1244,21 @@ def brutality_second_row(e, seen):
     """P1-1050 : une brutalité est lue en DEUX lignes de la même joueuse au même instant (exclusion + penalty concédé,
     toutes deux notées « brutalité », P2-92) mais c'est UNE faute personnelle. Rend True pour la 2e ligne (déjà comptée) ;
     ``seen`` (Counter ou dict) garde la trace. Avant, une joueuse auteure d'une seule faute puis d'une brutalité avait
-    « 3 fautes personnelles ⛔ » et le rapport disait « exclue pour le reste du match (3e faute personnelle) »."""
-    if not (e.get('note') or '').strip().lower().startswith('brutalité') or not e.get('joueur'):
+    « 3 fautes personnelles ⛔ » et le rapport disait « exclue pour le reste du match (3e faute personnelle) ».
+    P1-1061 : même règle pour toute paire exclusion + penalty concédé de la même joueuse au même instant, sans note
+    (import « Exclusion + penalty », P1-743 / P1-744) : World Aquatics (CR 2026, art. 17.1) inscrit UNE faute personnelle
+    par faute d'exclusion ou de penalty ; le penalty accordé avec une exclusion (action violente, art. 10.8.2 ; entrée
+    irrégulière, art. 11.1.6.2 : « only one Personal Foul ») est la sanction du même acte. L'exclusion et le penalty
+    restent comptés chacun dans leur colonne. Deux lignes du MÊME type au même instant : jamais fusionnées ici."""
+    if e.get('type') not in ('exclusion', 'penalty_concede') or not e.get('joueur'):
         return False
-    key = ('_brutalite', e['equipe'], e['joueur'], e['periode'], e['t'])
-    if seen.get(key):
+    key = ('_acte', e['equipe'], e['joueur'], e['periode'], e['t'])
+    prev = seen.get(key)
+    if prev in ('exclusion', 'penalty_concede') and prev != e['type']:
+        seen[key] = 'paire'
         return True
-    seen[key] = 1
+    if not prev:
+        seen[key] = e['type']
     return False
 
 
@@ -1245,8 +1295,21 @@ def playing_time(events):
     return dict(total), dict(pm), seen
 
 
-def score_flow(timeline, bornes):
-    """Déroulé du score (P2-33), calculé sur les buts codés (séance de tirs au but exclue en amont) :
+def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=None):
+    """``unfilmed`` (P2-1474) : morceaux du match absents de la vidéo À L'INTÉRIEUR d'une période codée PENDANT LESQUELS LE
+    SCORE A CHANGÉ (score lu au tableau avant ≠ après) : liste de ``{'debut', 'fin', 'buts'}`` (temps écoulés, buts
+    marqués pendant le morceau d'après le tableau). Un morceau sans changement de score ne change rien (score de chaque
+    équipe croissant : même équipe en tête avant, pendant et après). Si les buts du morceau sont codés (instant dans le
+    morceau) : le morceau est retiré du temps mesuré (moment exact du but non vu : équipe en tête inconnue pendant le
+    morceau ; ``temps['non_filme']``) et coupe les périodes sans marquer. Sinon (but non filmé absent du codage : score
+    codé faux ensuite) : temps en tête, disette et dernière minute mesurés jusqu'au début du morceau (comme ``filmed_end``).
+
+    ``filmed_end`` (P2-1468) : temps écoulé où s'arrête la vidéo qui a servi au codage (dernière lecture du tableau,
+    vidéo arrêtée en cours de période) : le temps en tête, la plus longue période sans marquer et les buts de la dernière
+    minute ne sont mesurés que jusque-là (la suite de la période n'est pas filmée : score inconnu). ``filmed_start``
+    (P2-1469) : même borne au début (vidéo commencée en cours de période, score encore 0–0 à la première lecture).
+
+    Déroulé du score (P2-33), calculé sur les buts codés (séance de tirs au but exclue en amont) :
     changements d'équipe en tête, égalisations, plus grand écart en faveur de chaque équipe, temps de jeu passé en tête
     ou à égalité entre le début de la 1re période codée et la fin de la dernière (bornes réglées), buts marqués dans la
     dernière minute d'une période (chrono restant ≤ 1:00). Sans but : None
@@ -1270,24 +1333,58 @@ def score_flow(timeline, bornes):
     # inconnu pendant ce temps : avant, ce temps était compté « en tête » / « à égalité » et dans la plus longue période
     # sans marquer (« 31:00 sans but » à travers une P2 non codée). Temps en tête et disette non mesurés, raison écrite.
     gaps = [p for p in range(1, max(bornes) + 1) if p not in bornes] if bornes else []
+    holes, cut = [], None
     if bornes and not gaps:
         start = min(b[0] for b in bornes.values())
         end = max(b[1] for b in bornes.values())
-        if end > start and all(start <= g['t'] <= end for g in timeline):
+        if filmed_end is not None and start < filmed_end < end:
+            end = filmed_end
+        if filmed_start is not None and start < filmed_start < end:
+            start = filmed_start
+        for u in sorted(unfilmed or [], key=lambda u: u['debut']):
+            if not start < u['debut'] < u['fin'] <= end:
+                continue
+            coded = sum(1 for g in timeline if u['debut'] < g['t'] < u['fin'])
+            if coded >= int(u.get('buts') or 0):
+                holes.append(dict(u, codes=coded))
+            else:
+                cut = dict(u, codes=coded)  # P2-1474 : but non filmé et non codé : score codé faux à partir d'ici
+                end = u['debut']
+                break
+        holes = [h for h in holes if h['fin'] <= end]
+        flow = [g for g in timeline if g['t'] <= end] if cut else timeline
+        if end > start and all(start <= g['t'] <= end for g in flow):
             time = {'A': 0.0, 'B': 0.0, 'egalite': 0.0}
             state, last = None, start
-            for g in timeline:
+            for g in flow:
                 time[state or 'egalite'] += g['t'] - last
                 diff = g['A'] - g['B']
                 state, last = ('A' if diff > 0 else 'B' if diff < 0 else None), g['t']
             time[state or 'egalite'] += end - last
             time['total'] = end - start
+            if holes:  # P2-1474 : équipe en tête inconnue pendant un morceau non filmé où le score a changé
+                for h in holes:
+                    before = [g for g in timeline if g['t'] <= h['debut']]
+                    diff = (before[-1]['A'] - before[-1]['B']) if before else 0
+                    inside = [g for g in timeline if h['debut'] < g['t'] < h['fin']]
+                    # temps compté pendant le morceau, état par état (buts codés dans le morceau à un instant non vu)
+                    marks = [h['debut']] + [g['t'] for g in inside] + [h['fin']]
+                    states = [diff] + [g['A'] - g['B'] for g in inside]
+                    for (a, b), dv in zip(zip(marks, marks[1:]), states):
+                        time['A' if dv > 0 else 'B' if dv < 0 else 'egalite'] -= b - a
+                    time['total'] -= h['fin'] - h['debut']
+                time['non_filme'] = sum(h['fin'] - h['debut'] for h in holes)
     last_minute = None
     if bornes and all(g.get('periode') in bornes for g in timeline):
         last_minute = {'A': 0, 'B': 0}
         for g in timeline:
             if 0 <= bornes[g['periode']][1] - g['t'] <= 60:
                 last_minute[g['equipe']] += 1
+        if filmed_end is not None and any(b[0] < filmed_end < b[1] for b in bornes.values()):
+            last_minute = None  # P2-1468 : dernière minute d'une période codée non filmée : non mesurée
+        if last_minute is not None and time is not None and (cut or any(
+                b[1] - 60 < h['fin'] and h['debut'] < b[1] for h in holes for b in bornes.values())):
+            last_minute = None  # P2-1474 : but non filmé dans (ou avant) une dernière minute : non mesurée
     # Plus longue série de buts consécutifs sans réponse adverse, par équipe (P2-41).
     runs, cur, cur_team = {'A': 0, 'B': 0}, 0, None
     for g in timeline:
@@ -1299,10 +1396,24 @@ def score_flow(timeline, bornes):
     if time is not None:
         drought = {}
         for team in ('A', 'B'):
-            marks = [start] + [g['t'] for g in timeline if g['equipe'] == team] + [end]
-            drought[team] = max(b - a for a, b in zip(marks, marks[1:]))
+            marks = [start] + [g['t'] for g in timeline if g['equipe'] == team and g['t'] <= end] + [end]
+            # P2-1474 : un morceau non filmé où le score a changé coupe la période sans marquer (but à un instant non vu)
+            spans = []
+            for a, b in zip(marks, marks[1:]):
+                for h in holes:
+                    if a < h['fin'] and h['debut'] < b:
+                        spans.append(max(0.0, h['debut'] - a))
+                        a = max(a, h['fin'])
+                spans.append(max(0.0, b - a))
+            drought[team] = max(spans)
     return {'changements_en_tete': changes, 'egalisations': ties, 'ecart_max': max_lead, 'temps': time,
-            'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought, 'periodes_manquantes': gaps}
+            'derniere_minute': last_minute, 'serie_max': runs, 'disette_max': drought, 'periodes_manquantes': gaps,
+            'fin_filmee': filmed_end if time is not None and filmed_end is not None and time['total'] and
+            start + time['total'] == filmed_end else None,
+            'debut_filme': filmed_start if time is not None and filmed_start is not None and start == filmed_start
+            else None,
+            'trous_non_filmes': holes if time is not None and holes else [],
+            'coupure_non_filmee': cut if time is not None and cut else None}
 
 
 TIMEOUT_WINDOW_S = 35

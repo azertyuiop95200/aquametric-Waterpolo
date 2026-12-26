@@ -49,3 +49,15 @@ def test_without_codage_phase_rows_keep_generic_summary():
     match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'class="phase-coded"' not in html
+
+
+def test_even_attack_without_coded_situation_is_said_default_p2_1485():
+    """P2-1485 : aucune situation codée → « Attaque à égalité » ne dit plus « Le codage contient cette situation » pour des
+    tirs rangés en jeu placé par défaut (colonne situation vide)."""
+    csv_text = ("periode,chrono,equipe,joueur,type,issue\n"
+                "1,07:00,A,4,tir,but\n1,05:00,B,7,tir,arret\n1,04:00,B,3,tir,but\n2,03:00,A,5,tir,but\n")
+    html = _match_with_codage(csv_text)
+    assert 'data-situation="jeu_place"' in html
+    assert ("Situation non codée : 3 buts du codage (hors penalties) rangés en jeu placé par défaut, non vérifié"
+            in html)
+    assert "Le codage contient cette situation (0 possession codée, 3 buts)" not in html

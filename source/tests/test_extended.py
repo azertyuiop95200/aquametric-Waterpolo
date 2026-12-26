@@ -11,6 +11,7 @@ from main import app
 from db import SessionLocal
 from models import Club, Team, Player
 from services.video import youtube_embed, is_http_url
+from tests.tiny_video import tiny_mp4
 
 
 def register(client: TestClient, prefix="user"):
@@ -150,14 +151,20 @@ def test_uploaded_video_is_owner_protected():
     response = owner.post(
         "/matches",
         data={"team_id": str(team_id), "opponent": "Opponent", "competition": "", "match_date": "", "video_url": ""},
-        files={"video_file": ("tiny.mp4", b"fake-mp4-content", "video/mp4")},
+        files={"video_file": ("tiny.mp4", tiny_mp4(51), "video/mp4")},
         follow_redirects=False,
     )
     assert response.status_code == 303
     match_id = int(response.headers["location"].rsplit("/", 1)[-1])
     own_video = owner.get(f"/matches/{match_id}/video")
     assert own_video.status_code == 200
-    assert own_video.content == b"fake-mp4-content"
+    # P2-1255 : vraie petite vidéo (mp4v), convertie en H.264 lisible par les navigateurs par l’analyse : le fichier servi
+    # est celui du match tel qu’il est enregistré.
+    from analysis_product_routes import UPLOAD_DIR
+    from models import Match
+    with SessionLocal() as check:
+        stored = UPLOAD_DIR / check.get(Match, match_id).video_path
+    assert own_video.content == stored.read_bytes() and own_video.content[4:8] == b"ftyp"
 
     stranger = TestClient(app)
     register(stranger, "stranger")

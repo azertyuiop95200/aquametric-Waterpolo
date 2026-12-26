@@ -145,6 +145,15 @@ def _part_info(second, parts: list[dict]) -> dict | None:
     return None
 
 
+def _video_journal_notice(db, match) -> str:
+    """P1-1467 : journal à temps vidéo gardé en attente de la lecture du tableau (avis / bouton de la page Statistiques)."""
+    try:
+        from match_stats_routes import _video_journal_notice as notice
+        return notice(db, match).replace("margin:10px 28px;", "margin:10px 0;", 1)
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return ""
+
+
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
     from analytics.app_bridge import coding_summary, score_check
@@ -162,13 +171,61 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         from services.analysis_diagnostics import coded_team_side
+        a_side = coded_team_side(names, ocr)
+        diag = (snapshot or {}).get("diagnostics") or {}
+        end_score = None
+        if diag.get("video_end_unfilmed"):  # P2-1484 : score codé à la fin de la vidéo arrêtée avant la fin du match
+            from analytics.app_bridge import coded_score_at_video_end
+            from analytics.events import load_events
+            end_rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+            end_score = coded_score_at_video_end(end_rows, diag["video_end_unfilmed"], period_s, overtime_s)
+        start_coded = None
+        if diag.get("video_start_clock"):  # P2-1487
+            from analytics.app_bridge import coded_score_at_video_start
+            from analytics.events import load_events
+            start_rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+            start_coded = coded_score_at_video_start(start_rows, diag["video_start_clock"], period_s, overtime_s)
+        reading_coded = None
+        if ocr and ocr.get("second") is not None:  # P2-1490 : score codé (instants vidéo) à la dernière lecture du tableau
+            from analytics.app_bridge import coded_score_at_reading
+            from analytics.events import load_events
+            reading_rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+            reading_coded = coded_score_at_reading(reading_rows, ocr.get("second"))
         summary["score_check"] = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
-                                             a_side=coded_team_side(names, ocr))  # P2-577
+                                             a_side=a_side,  # P2-577
+                                             start_score=diag.get("video_start_score"),  # P2-1461
+                                             later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
+                                             end_score=end_score, start_coded=start_coded,
+                                             reading_coded=reading_coded)
+        if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
+            from analytics.events import load_events
+            from analytics.scoreboard_clock import coded_goal_team_mismatch
+            rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+            summary["coherence"] = list(summary.get("coherence") or []) + coded_goal_team_mismatch(rows, readings, a_side, names)
         summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
+        _place_untimed_on_board(summary, snapshot)  # P2-1482
         parts = _timeline_parts(db, match)
         if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé
-            summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s"), parts)} for e in summary["timeline"]]
+            summary["timeline"] = [{**e, "video_part": _part_info(e.get("video_s") if e.get("video_s") is not None
+                                                                   else (e.get("board_s") or {}).get("second"), parts)}
+                                   for e in summary["timeline"]]
     return summary
+
+
+def _place_untimed_on_board(summary: dict, snapshot: dict | None) -> None:
+    """P2-1482 : événements codés de la page résultat sans instant vidéo (capture d'un lien, fichier de stats sans
+    video_s) : ``board_s`` = {second, low, high}, premier instant où le tableau lu affiche leur période et leur chrono
+    (même règle que la chronologie unifiée, P2-1479) ; lien « ≈ » à vérifier, rien n'est écrit dans le codage. Jamais
+    d'après une analyse d'une ancienne vidéo."""
+    board = _board_readings_for_coded((snapshot or {}).get("automatic") or {})
+    if not board or not summary.get("timeline"):
+        return
+    from services.unified_timeline import _board_placed
+    for e in summary["timeline"]:
+        if e.get("video_s") is None and e.get("situation") != "tirs_au_but":
+            placed = _board_placed(e, board)
+            if placed:
+                e["board_s"] = placed
 
 
 def _last_import_rejected(match, coding) -> dict | None:
@@ -215,6 +272,21 @@ def _youtube_parts(db, match) -> list[dict]:
             for i, p in enumerate(parts)]
 
 
+def _capture_session_finished(session_id) -> bool:
+    """P2-1226 : session de capture TERMINÉE (marqueur de rapport, enrichissement fini ou échoué). Sans marqueur lisible :
+    False (en cours, ou inconnu — jamais présenté comme « terminée sans mesure »)."""
+    try:
+        from pathlib import Path
+        from analysis_product_routes import CAPTURE_SESSION_ROOT
+        from capture_turbo_routes_v16 import _read_report_marker
+        name = Path(str(session_id or "")).name
+        if not name or name in {".", ".."}:
+            return False
+        return _read_report_marker(CAPTURE_SESSION_ROOT / name).get("enrichment_status") in {"complete", "failed"}
+    except Exception:
+        return False
+
+
 def _part_captures(db, match) -> dict:
     """Dernière capture d'onglet de chaque partie YouTube (P2-18) : durée lue, candidats recalés (à vérifier)."""
     try:
@@ -233,9 +305,20 @@ def _part_captures(db, match) -> dict:
     except Exception:
         return {}
     out = {}
-    for row in rows:  # la plus récente de chaque partie gagne
+    for row in rows:  # la plus récente de chaque partie gagne…
         offset = capture_offset(parts, int(row.part or 0), row.offset_s)
         if offset is None:  # P1-125 : vidéo retirée de la liste, ou début de la partie pas encore calé
+            continue
+        if not (row.vision_id or row.autonomous_id):
+            finished = _capture_session_finished(row.session_id)
+            previous = out.get(int(row.part))
+            if previous and previous.get("analysed"):
+                # P2-1226 : … sauf une capture plus récente SANS analyse : la capture analysée précédente reste celle
+                # affichée (c'est aussi celle que le rapport agrégé utilise, ``_youtube_parts_aggregate``).
+                previous["latest_empty"] = "finished" if finished else "pending"
+                continue
+            out[int(row.part)] = {"offset_s": offset, "duration_s": None, "active_s": None, "candidate_count": 0,
+                                  "candidates": [], "analysed": False, "finished_empty": finished}
             continue
         vision = db.get(VisionAnalysis, row.vision_id) if row.vision_id else None
         candidates = []
@@ -276,7 +359,10 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     goals = {T: totals[T].get("buts") for T in ("A", "B")}
     from analytics.team_sheet import complete_goals
     from match_stats_routes import _team_sheet
+    sums = dict(goals)
     goals = complete_goals(goals, _team_sheet(db, match))
+    # P2-1209 : buts complétés par le tableau d'équipes (buts sans joueuse) : dit, au lieu de « somme des buts des joueuses ».
+    from_team_sheet = any(goals[T] != sums[T] for T in ("A", "B"))
     check = None
     if goals["A"] is not None and goals["B"] is not None:
         from analytics.app_bridge import score_check
@@ -284,11 +370,28 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         from match_stats_routes import _names
         from services.analysis_diagnostics import coded_team_side
         check = score_check(goals, ocr, source="feuille",
-                            a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr))  # P2-577
+                            a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr),  # P2-577
+                            later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
                    for T in ("A", "B"))
-    return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete}
+    # P2-1208 : le rapport exporté ne donnait que « 5 joueuses, buts 6 – 3 » : totaux par équipe et lignes des joueuses,
+    # tels qu'importés (« – » : colonne absente, jamais zéro ; temps de jeu et colonnes signées laissés au rapport statistique).
+    from match_stats_routes import _names as _nm
+    names = dict(zip(("A", "B"), _nm(match, None)))
+    label = lambda s_: box_score.FULL_LABELS.get(s_, box_score.LABELS.get(s_, s_))
+    stats = [s_ for s_ in box_score.STATS if s_ != "minutes" and any(s_ in totals[T] for T in ("A", "B"))]
+    team_rows = [(label(s_), totals["A"].get(s_), totals["B"].get(s_)) for s_ in stats]
+    sa, sb = box_score.save_rate(rows, "A"), box_score.save_rate(rows, "B")
+    if sa is not None or sb is not None:
+        team_rows.append(("Arrêts %", None if sa is None else f"{sa:g} %", None if sb is None else f"{sb:g} %"))
+    player_rows = [{"team": names[r["equipe"]], "cap": box_score.cap_ref(r["joueur"]),
+                    "name": r.get("nom") if r.get("nom") and r.get("nom") != r["joueur"] else "",
+                    "values": [r.get(s_) for s_ in stats]}
+                   for r in sorted(rows, key=lambda r: (r["equipe"], -(r.get("buts") or 0)))]
+    return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
+            "goals_from_team_sheet": from_team_sheet, "player_goals": sums,
+            "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 
 def _team_sheet_summary(db, match) -> dict | None:
@@ -300,7 +403,16 @@ def _team_sheet_summary(db, match) -> dict | None:
         return None
     if not sheet:
         return None
-    return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or [])}
+    gaps = []
+    try:  # P1-1214 : écarts avec la feuille par joueuse du même match (à vérifier, rien n'est corrigé)
+        from analytics.team_sheet import box_gaps
+        from match_stats_routes import _box_rows, _names
+        a, b = _names(match, None)
+        gaps = box_gaps(sheet, _box_rows(db, match), {"A": a, "B": b})
+    except Exception:
+        gaps = []
+    return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or []),
+            "box_gaps": gaps}
 
 
 def _tracking_state(db: Session | None, match) -> dict | None:
@@ -349,6 +461,7 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
     if automatic.get("stale_source"):
         return
     from analytics.scoreboard_clock import clock_at, clock_label, usable_readings
+    from analytics.events import period_label
     readings = usable_readings(automatic.get("observations"))
     if not readings:
         return
@@ -357,7 +470,17 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
             continue
         period, clock, _reason = clock_at(row["second"], readings)
         if period is not None:
-            row["match_time"] = f"P{period} {clock_label(clock)} (tableau)"
+            # P2-1183 : période 5+ lue au tableau = prolongation (« Prol. 1 »), comme le rapport statistique.
+            row["match_time"] = f"{period_label(period)} {clock_label(clock)} (tableau)"
+
+
+def _board_readings_for_coded(automatic: dict) -> list:
+    """P2-1479 : lectures fiables du tableau pour situer les lignes codées sans instant vidéo ; jamais celles d'une
+    ancienne vidéo (``stale_source``)."""
+    if automatic.get("stale_source"):
+        return []
+    from analytics.scoreboard_clock import usable_readings
+    return usable_readings(automatic.get("observations"))
 
 
 def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | None = None, match=None) -> dict:
@@ -371,6 +494,7 @@ def _unified_timeline(snapshot: dict, stats_summary: dict | None, db: Session | 
         candidates=(snapshot.get("automatic") or {}).get("candidates"),
         video_actions=(snapshot.get("video_actions") or {}).get("events"),
         names=stats_summary.get("names"),
+        board_readings=_board_readings_for_coded(snapshot.get("automatic") or {}),  # P2-1479
     )
     _add_board_clock(timeline, snapshot.get("automatic") or {})
     # P2-246 : vidéo assemblée depuis plusieurs fichiers — chaque ligne placée indique aussi le fichier d'origine et
@@ -410,6 +534,36 @@ def _video_unreadable(match, snapshot: dict) -> bool:
                 and job.get("status") == "failed" and UNREADABLE_VIDEO_FR in str(job.get("message") or ""))
 
 
+APPEND_RUNNING_PREFIXES = ("Analyse en attente : ajout", "Ajout de ", "Insertion de ")
+
+
+def _parts_append_state(match, snapshot: dict) -> dict | None:
+    """P2-1250 : parties ajoutées à une vidéo déjà importée (``/video/append``) — l'étape 1 disait seulement « Fichier vidéo
+    importé. » avec le tableau des parties d'AVANT pendant l'assemblage (ajout pris pour perdu), et un ajout refusé
+    (« Ajout impossible : … ») n'était écrit nulle part sur la page. Messages de ``append_match_video`` /
+    ``append_parts_background`` ; l'état est lu, jamais deviné."""
+    if not (match.video_source == "upload" and match.video_path):
+        return None
+    job = snapshot.get("job") or {}
+    message, status = str(job.get("message") or ""), job.get("status")
+    if job.get("stage") == "video_workflow" and status in {"queued", "running"} and message.startswith(APPEND_RUNNING_PREFIXES):
+        return {"state": "running", "message": message}
+    if status == "failed" and message.startswith("Ajout impossible"):
+        return {"state": "failed", "message": message}
+    return None
+
+
+def _imported_final_score_safe(db, match, stats_summary) -> str:
+    """P2-1217 : score final des fichiers de totaux importés, seulement quand le score codé est partiel (périodes non codées)."""
+    if not stats_summary or not stats_summary.get("missing_periods"):
+        return ""
+    try:
+        from match_stats_routes import _imported_final_score
+        return _imported_final_score(db, match)
+    except Exception:
+        return ""
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
@@ -422,7 +576,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
     source_embed = youtube_embed(match.video_url) if match.video_url else ""
     stats_summary = _stats_summary(db, match, snapshot)
     youtube_parts = _youtube_parts(db, match)
-    from services.youtube_parts import next_capture_step
+    from services.youtube_parts import capture_button, next_capture_step
     return TEMPLATES.TemplateResponse(
         request,
         "analysis_result_clean_v2.html",
@@ -433,6 +587,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "match": match,
             "snapshot": snapshot,
             "interactive_report": True,
+            "imported_final_score": _imported_final_score_safe(db, match, stats_summary),
             "vision": snapshot.get("vision") or {},
             "automatic": automatic,
             "for_verified": _verified_side(events, "for"),
@@ -446,15 +601,18 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
             "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
+            "parts_append": _parts_append_state(match, snapshot),  # P2-1250
             "stats_summary": stats_summary,
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match, snapshot),
             "team_sheet": _team_sheet_summary(db, match),
+            "video_journal_notice": _video_journal_notice(db, match),  # P1-1467
             "tracking_state": _tracking_state(db, match),
             "video_prefix": _video_prefix(db, match),
             "youtube_parts": youtube_parts,
             "youtube_next_capture": next_capture_step(youtube_parts),
+            "youtube_capture_button": capture_button(match.id, youtube_parts),  # P2-1225
             "unsaved_coding_notice": __import__("match_stats_routes").unsaved_coding_notice(db, match),  # P2-525
             "local_mode": __import__("os").getenv("AQUAMETRIC_LOCAL", "0") == "1",
             "disk_note": _disk_note(match, sequences),  # P1-844
@@ -476,8 +634,35 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'stats_summary': stats_summary,
         'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
         'video_parts': _video_parts(match),
+        # P2-1192 : match YouTube en plusieurs liens : le rapport n'en citait que le premier (parties suivantes perdues).
+        'youtube_parts': _youtube_parts(db, match),
         'box_score': _box_score_summary(db, match, snapshot),
+        # P2-1201 : tableau de totaux par équipe importé — le rapport exporté n'en disait rien (« Buts : non mesuré »).
+        'team_sheet_report': _team_sheet_report(db, match),
+        # P2-1219 : codage partiel + feuille / tableau du match entier : score final importé rappelé dans l'avertissement.
+        'imported_final_score': _imported_final_score_safe(db, match, stats_summary),
     }
+
+
+def _team_sheet_report(db, match) -> dict | None:
+    """Tableau d'équipes importé pour le rapport exporté : score, score par période et indicateurs, tels qu'importés."""
+    try:
+        from analytics import box_score
+        from analytics.team_sheet import TEAM_STATS, box_gaps, periods_text
+        from match_stats_routes import _box_rows, _names, _team_sheet
+        sheet = _team_sheet(db, match)
+        if not sheet:
+            return None
+        a, b = _names(match, None)
+        names = {"A": a, "B": b}
+        rows = [(box_score.FULL_LABELS.get(s_, box_score.LABELS.get(s_, s_)), sheet["A"].get(s_), sheet["B"].get(s_))
+                for s_ in TEAM_STATS if s_ in sheet["A"] or s_ in sheet["B"]]
+        return {"names": names, "goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]},
+                "periods": periods_text(sheet, names), "rows": rows,
+                "checks": list(sheet.get("verifier") or []) + box_gaps(sheet, _box_rows(db, match), names),  # P1-1214
+                "unread": list(sheet.get("non_lus") or [])}
+    except Exception:
+        return None
 
 
 def portable_report_html(db, match, snapshot: dict, export_media: list) -> str:

@@ -33,7 +33,7 @@
         <button class="btn primary" type="submit">⚡ Analyser la vidéo longue</button>
       </form>
       {% else %}
-      <a class="btn" href="/matches/{{ match.id }}">Ajouter / gérer la vidéo</a>
+      {# P2-1232 : la page du match n’a aucun formulaire d’import ; le volet d’import est sur la page résultat. #}<a class="btn" id="manageVideoLink" href="/matches/{{ match.id }}/analysis/result#{{ 'attachVideoDetails' if match.video_url else 'attachMatchVideo' }}">Ajouter / gérer la vidéo</a>
       <small>Le traitement autonome complet utilise une vidéo téléversée et détenue. Les liens tiers restent en lecture/référence.</small>
       {% endif %}
       <a class="btn" href="/matches/{{ match.id }}/intelligence">Intelligence tactique</a>

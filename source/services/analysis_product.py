@@ -6,6 +6,7 @@ import csv
 import html
 import io
 import json
+import logging
 import re
 import zipfile
 from pathlib import Path
@@ -38,6 +39,28 @@ INTERESTING_EVENT_TYPES = {
     "duel_lost", "fast_recovery", "late_recovery",
 }
 
+
+
+def _explicit_period_s(db, match, observations: list[dict] | None = None) -> int | None:
+    """P2-1261 : durée de période RÉGLÉE pour ce match (jamais le défaut 480 s), ou None.
+
+    P2-1262 : la page de codage enregistre la durée dès la 1re sauvegarde, sélecteur à 8 min par défaut : une ligne
+    4 × 8 min (sans prolongation) ne se distingue pas d'un réglage jamais touché. Elle n'est retenue que si les
+    ``observations`` du bandeau la confirment (``period_length_evidenced`` : une période lue au-delà de 7:00) ;
+    sinon None (début de période non signalé, plutôt que 60 s « absentes » à tort sur un match à 4 × 7 min)."""
+    try:
+        from sqlalchemy import select
+        from match_stats_models import MatchStatSettings
+        row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match.id))
+    except Exception:
+        return None
+    if row is None or not row.period_s:
+        return None
+    if int(row.period_s) == 480 and not int(row.overtime_s or 0):
+        from services.autonomous_engine import period_length_evidenced
+        if not period_length_evidenced(observations or [], 480):
+            return None
+    return int(row.period_s)
 
 def _safe_json(raw, fallback):
     try:
@@ -294,10 +317,51 @@ def build_exact_evidence_pack(
     return created
 
 
+def _match_iso_date(match_date) -> str:
+    """Date libre (« 2026-03-14 », « 14/03/2026 ») → « 2026-03-14 », sinon ""."""
+    import re
+    text = str(match_date or "").strip()
+    m = re.search(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", text)
+    if m:
+        year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b", text)
+        if not m:
+            return ""
+        year, month, day = int(m.group(3)), int(m.group(2)), int(m.group(1))
+    if not (1 <= month <= 12 and 1 <= day <= 31):
+        return ""
+    return f"{year:04d}-{month:02d}-{day:02d}"
+
+
+def _match_season(match_date) -> str:
+    """Saison « 2025-2026 » (août → juillet) d'une date de match libre, sinon ""."""
+    iso = _match_iso_date(match_date)
+    if not iso:
+        return ""
+    year, month = int(iso[:4]), int(iso[5:7])
+    start = year if month >= 8 else year - 1
+    return f"{start}-{start + 1}"
+
+
+def _item_date(item) -> str:
+    """Date du match d'une feuille de la bibliothèque, quand la source l'enregistre (« _aquametric.match_date »)."""
+    meta = _safe_json(getattr(item, "team_stats_json", "") or "{}", {})
+    return _match_iso_date(((meta or {}).get("_aquametric") or {}).get("match_date", "")) if isinstance(meta, dict) else ""
+
+
 def _public_reference(db, match):
+    """Feuille publique (bibliothèque FFN…) du MÊME match, ou None.
+
+    P1-1449 : les noms d'équipes seuls ne désignent pas un match (aller / retour, plusieurs saisons) : avant, la plus
+    récente des feuilles « Lille – Nice » était affichée comme « feuille publique associée » d'un match « Lille – Nice »
+    quelconque. Désormais : saison de la date du match (si renseignée) exigée, et une seule feuille candidate au meilleur
+    score, sinon aucune (ambigu : rien n'est associé plutôt qu'un autre match). Feuille datée (« _aquametric.match_date ») et
+    match daté : même jour exigé."""
     wanted = {str(match.team.name or "").strip().lower(), str(match.opponent or "").strip().lower()}
-    best = None
-    best_score = -1
+    season = _match_season(getattr(match, "match_date", ""))
+    day = _match_iso_date(getattr(match, "match_date", ""))
+    scored = []
     for item in db.scalars(select(MatchLibraryItem).order_by(MatchLibraryItem.id.desc())).all():
         pair = {str(item.team_a or "").strip().lower(), str(item.team_b or "").strip().lower()}
         score = 0
@@ -305,11 +369,24 @@ def _public_reference(db, match):
             score += 10
         elif wanted and all(any(token and token in name for name in pair) for token in wanted):
             score += 5
+        if score < 5:
+            continue
+        item_season = str(item.season or "").strip()
+        if season and item_season and item_season != season:
+            continue
+        item_day = _item_date(item)
+        if day and item_day:
+            if item_day != day:  # aller / retour : la date du match les sépare
+                continue
+            score += 20
         if match.competition and item.competition and match.competition.lower() in item.competition.lower():
             score += 2
-        if score > best_score:
-            best, best_score = item, score
-    return best if best_score >= 5 else None
+        scored.append((score, item))
+    if not scored:
+        return None
+    best_score = max(score for score, _ in scored)
+    best = [item for score, item in scored if score == best_score]
+    return best[0] if len(best) == 1 else None
 
 
 def _reference_payload(db, item):
@@ -323,6 +400,9 @@ def _reference_payload(db, item):
     return {
         "id": item.id,
         "title": item.title,
+        "association": "seule feuille publique de ces deux équipes compatible avec la date du match (même jour si la "
+        "feuille est datée, même saison sinon ; sans date de match : noms d'équipes seuls) — vérifier qu'il s'agit bien "
+        "du même match (date, score)",
         "competition": item.competition,
         "season": item.season,
         "team_a": item.team_a,
@@ -437,6 +517,29 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     return aggregate_captures(captures, max([total, *per_part]))
 
 
+def _note_unlinked_capture_of_multi_link_match(db, match, vision, snapshot) -> None:
+    """P2-1224 : match en plusieurs liens YouTube dont la dernière capture n'est rattachée à AUCUNE partie (capture
+    « classique », lancée sans ``?partie=``). Elle ne lit que la vidéo partagée, jamais les N parties : le dire en tête
+    des limites, au lieu de la présenter comme l'analyse de tout le match. Rien n'est recalé ni deviné."""
+    try:
+        from match_stats_models import MatchCapturePart
+        from match_stats_routes import _youtube_parts
+        parts = _youtube_parts(db, match.id)
+        if len(parts) < 2 or vision is None:
+            return
+        linked = db.scalars(select(MatchCapturePart.id).where(MatchCapturePart.match_id == match.id,
+                                                              MatchCapturePart.vision_id == vision.id)).first()
+    except Exception:
+        return
+    if linked:
+        return
+    note = (f"Ce match a {len(parts)} liens YouTube, mais cette capture n'est rattachée à aucune partie : elle ne couvre que la "
+            f"vidéo partagée pendant la capture (pas les {len(parts)} parties) et ses instants ne sont pas recalés sur la "
+            "chronologie du match. Capturer partie par partie (« Capturer cette partie ») pour un rapport qui agrège tout le match.")
+    snapshot["vision"] = dict(snapshot["vision"], limitations=[note] + list(snapshot["vision"].get("limitations") or []))
+    snapshot["youtube_unlinked_capture"] = {"parts": len(parts)}
+
+
 SCOREBOARD_NOT_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des candidates ; aucune lecture du score ou du chrono "
                             "n'est faite à ce stade.")
 SCOREBOARD_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des candidates ; le passage visuel ne lit pas le "
@@ -446,6 +549,36 @@ VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de l
 
 
 _SNAPSHOT_CACHE_KEY = "aquametric_snapshot_cache"
+
+
+def _note_uploaded_overlaps(match, snapshot) -> None:
+    """P2-1470 : fichiers vidéo importés ensemble qui se recouvrent (mesuré par le chrono du tableau) : dit au diagnostic."""
+    diag = snapshot.get("diagnostics")
+    if not isinstance(diag, dict) or match.video_source != "upload" or not match.video_path:
+        return
+    if snapshot["automatic"].get("stale_source"):
+        return
+    try:
+        from analysis_product_routes import UPLOAD_DIR
+        from services.analysis_diagnostics import overlaps_note, uploaded_parts_overlaps
+        from services.video_parts import read_manifest
+        parts = (read_manifest(Path(UPLOAD_DIR) / Path(match.video_path).name) or {}).get("parts") or []
+        overlaps = uploaded_parts_overlaps(snapshot["automatic"].get("observations") or [], parts)
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        logging.getLogger(__name__).exception("recouvrement des fichiers non mesuré (match %s)", match.id)
+        return
+    if overlaps:
+        diag["uploaded_overlaps"] = overlaps
+        diag["message"] = str(diag.get("message") or "") + overlaps_note(overlaps)
+
+
+def _mark_overlap_actions(snapshot) -> None:
+    """P2-1471 : actions candidates du passage filmé deux fois (fichiers importés qui se recouvrent, P2-1470) : doublons
+    probables gardés visibles mais exclus des totaux automatiques."""
+    overlaps = (snapshot.get("diagnostics") or {}).get("uploaded_overlaps")
+    if overlaps and isinstance(snapshot.get("video_actions"), dict):
+        from services.video_action_report import mark_overlap_repeats
+        mark_overlap_repeats(snapshot["video_actions"], overlaps)
 
 
 def _drop_snapshot_cache(session, *_args):
@@ -525,6 +658,8 @@ def analysis_snapshot(db, match):
     if aggregate:
         snapshot["vision"], snapshot["automatic"] = aggregate["vision"], aggregate["automatic"]
         snapshot["youtube_capture_parts"] = {"parts": aggregate["parts"], "missing": aggregate["missing_parts"]}
+    elif snapshot["vision"].get("available") and not match.video_path:
+        _note_unlinked_capture_of_multi_link_match(db, match, vision, snapshot)
     from services.analysis_source import quarantine_stale
     quarantine_stale(snapshot["automatic"], match.video_source, match.video_path)  # P1-65
     if (snapshot["automatic"].get("stale_source") and vision and auto and vision.created_at and auto.created_at
@@ -542,7 +677,10 @@ def analysis_snapshot(db, match):
     from services.analysis_diagnostics import analysis_diagnostics
     from services.scoreboard_ocr import match_team_names
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
-                                                   team_names=match_team_names(match))  # P2-577
+                                                   team_names=match_team_names(match),  # P2-577
+                                                   period_s=_explicit_period_s(  # P2-1261 / P2-1262
+                                                       db, match, snapshot["automatic"].get("observations")))
+    _note_uploaded_overlaps(match, snapshot)  # P2-1470
     from services.analysis_diagnostics import label_candidate_sides
     sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
     if sides and snapshot["automatic"].get("candidates"):
@@ -552,6 +690,7 @@ def analysis_snapshot(db, match):
     snapshot["statistics"] = match_statistics(match)
     from services.video_action_report import action_report
     snapshot["video_actions"] = action_report(db, match)
+    _mark_overlap_actions(snapshot)  # P2-1471
     # Basic counters over an empty event set are implementation zeros, not
     # measured match statistics. Apply the same contract to JSON/CSV and HTML.
     for side in ("team", "opponent"):
@@ -732,11 +871,23 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             file_parts = []
         if len(file_parts) < 2:
             file_parts = []
+        # P2-1193 : match YouTube en plusieurs liens : source.txt ne donnait que le 1er lien (parties suivantes perdues).
+        try:
+            from analysis_result_clean_v2 import _youtube_parts
+            link_parts = _youtube_parts(db, match)
+        except Exception:
+            link_parts = []
+        if link_parts:
+            readme += (
+                f"\nMATCH YOUTUBE EN {len(link_parts)} LIENS (une vidéo par partie, une chronologie) : "
+                "06_sources/youtube_parts.csv donne chaque lien dans l'ordre et son début dans la chronologie du match "
+                "(vide = non calé : durée des parties précédentes inconnue).\n"
+            )
         if file_parts:
             readme += (
                 f"\nVIDÉO ASSEMBLÉE À PARTIR DE {len(file_parts)} FICHIERS : les instants (second, start_second…) sont "
                 "exprimés sur la vidéo assemblée. 06_sources/video_parts.csv donne le début de chaque fichier ; les colonnes "
-                "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques et de preuves situent l'instant de chaque ligne (colonne second) dans "
+                "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques, de preuves et de séquences situent l'instant de chaque ligne (colonne second) dans "
                 "son fichier d'origine.\n"
             )
         # P2-579 : buts candidats lus au tableau dont le côté du bandeau est prouvé par les noms lus (P2-578) — le rapport
@@ -860,6 +1011,11 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             f"{root}/06_sources/source.txt",
             f"video_source={match.video_source}\nvideo_url={match.video_url or ''}\ncompetition={match.competition or ''}\ndate={match.match_date or ''}\n",
         )
+        if link_parts:
+            archive.writestr(f"{root}/06_sources/youtube_parts.csv", _csv_text(
+                ["partie", "lien", "video_id", "debut_s", "duree_s"],
+                [{"partie": p.get("number"), "lien": p.get("url") or "", "video_id": p.get("video_id") or "",
+                  "debut_s": p.get("start_s"), "duree_s": p.get("duration_s")} for p in link_parts]))
         if file_parts:
             archive.writestr(f"{root}/06_sources/video_parts.csv", _csv_text(
                 ["partie", "fichier", "debut_s", "duree_s", "son"],

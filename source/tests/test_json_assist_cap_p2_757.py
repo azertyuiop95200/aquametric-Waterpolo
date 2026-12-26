@@ -31,5 +31,8 @@ def test_csv_assist_cap_column_wins_over_name_column():
 
 
 def test_second_level_object_is_listed_never_silently_lost():
+    # P1-1152 : « assist: {player: {number: 8}} » est maintenant LU (passeuse 8) ; un objet plus profond reste listé non lu.
     parsed, errors, conflicts = _read(assist={'player': {'number': 8}})
+    assert parsed[0]['joueur2'] == '8' and not any('assist' in c for c in conflicts)
+    parsed, errors, conflicts = _read(assist={'player': {'cap': {'number': 8}}})
     assert parsed[0]['joueur2'] == '' and any('assist player [objet]' in c for c in conflicts)

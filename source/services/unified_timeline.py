@@ -78,8 +78,35 @@ def _second_player(e: dict) -> str:
     return " · ".join(parts)
 
 
+def _coded_match_time(e: dict) -> str:
+    """P2-1180 : « P5 02:00 » / « PTAB 00:00 » affichés pour une prolongation et un tir au but (le rapport statistique
+    dit « Prol. 1 » et la séance n'a pas de chrono) : même libellé que le rapport, séance sans chrono."""
+    from analytics.events import period_label
+    if str(e.get("periode")) == "TAB":
+        return "Tirs au but"
+    return f"{period_label(e.get('periode'))} {e.get('chrono')}"
+
+
+def _fr_s(value) -> str:
+    return f"{float(value):.1f}".replace(".", ",")
+
+
+def _board_placed(e: dict, readings):
+    """P2-1479 : {'second','low','high'} d'une ligne codée (période + chrono « MM:SS ») d'après le tableau, sinon None."""
+    from analytics.scoreboard_clock import video_second_at
+    period, chrono = e.get("periode"), str(e.get("chrono") or "")
+    if str(period) == "TAB" or ":" not in chrono:
+        return None
+    try:
+        minutes, seconds = chrono.split(":", 1)
+        clock = int(minutes) * 60 + float(seconds)
+    except ValueError:
+        return None
+    return video_second_at(period, clock, readings)
+
+
 def unified_timeline(coded=None, verified=None, candidates=None, video_actions=None, names=None,
-                     max_rows: int = MAX_ROWS, auto_actions=None) -> dict:
+                     max_rows: int = MAX_ROWS, auto_actions=None, board_readings=None) -> dict:
     """Assemble les quatre sources en une chronologie triée par instant vidéo.
 
     - coded : lignes de `coding_summary()['timeline']` (periode, chrono, equipe, joueur, type, issue, situation, video_s)
@@ -88,6 +115,10 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
     - video_actions : `snapshot['video_actions']['events']` (second, label, side, identity, confidence, counted, clip_url)
     - auto_actions : actions de l'analyse Tracking 3D / Gemini rattachée, déjà alignées
       (`services.tactics_link.timeline_rows` : second|None, action, team, who, detail) — candidates
+    - board_readings : lectures fiables du tableau (`scoreboard_clock.usable_readings`) de la vidéo du match, NON périmée.
+      P2-1479 : une ligne codée sans instant vidéo (capture d'un lien, fichier de stats sans video_s) est placée au
+      premier instant où le tableau affiche sa période et son chrono (`video_second_at`), avec la fenêtre écrite ; la
+      ligne garde ses données (rien n'est écrit dans le codage) et le rapprochement reste « à vérifier ».
     """
     names = names or {}
     side_names = {"for": "Équipe", "against": "Adversaire", "unknown": "Équipe non déterminée"}
@@ -99,11 +130,20 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         extra = _second_player(e)
         if extra:
             detail = " · ".join(x for x in (detail, extra) if x)
-        rows.append(dict(second=_second(e.get("video_s")), source=SOURCE_CODED,
+        second = _second(e.get("video_s"))
+        if second is None and board_readings:
+            placed = _board_placed(e, board_readings)
+            if placed:
+                second = placed["second"]
+                window = (f"vers {_fr_s(placed['low'])} s" if placed["high"] - placed["low"] < 0.5 else
+                          f"entre {_fr_s(placed['low'])} et {_fr_s(placed['high'])} s")
+                detail = " · ".join(x for x in (detail, f"instant vidéo non codé : situé d'après le chrono lu au tableau "
+                                                        f"({window}), à vérifier") if x)
+        rows.append(dict(second=second, source=SOURCE_CODED,
                          action=e.get("type") or "", coded_label=e.get("type_label") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
                          who=" · ".join(x for x in (str(e.get("joueur") or ""), str(e.get("nom") or "")) if x),  # P2-230
                          detail=detail,
-                         match_time=f"P{e.get('periode')} {e.get('chrono')}", url=""))
+                         match_time=_coded_match_time(e), url=""))
     for e in verified or []:
         rows.append(dict(second=_second(e.get("second")), source=SOURCE_VERIFIED,
                          action=e.get("event_type") or "", team=side_names.get(e.get("perspective"), ""),
@@ -125,7 +165,11 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         conf = a.get("confidence")
         conf_text = "confiance " + f"{float(conf):.2f}".replace(".", ",") if isinstance(conf, (int, float)) else ""
         if not a.get("counted", True):
-            conf_text = (conf_text + " · " if conf_text else "") + "non comptée (confiance faible)"
+            why = ("doublon probable : passage filmé deux fois" if a.get("overlap_twin_key")  # P2-1471
+                   else "issues contradictoires" if a.get("conflict") else "confiance faible")
+            conf_text = (conf_text + " · " if conf_text else "") + f"non comptée ({why})"
+        elif a.get("overlap_repeat"):
+            conf_text = (conf_text + " · " if conf_text else "") + "passage filmé deux fois, à vérifier"
         rows.append(dict(second=_second(a.get("second")), source=SOURCE_CANDIDATE,
                          action=a.get("label") or a.get("event_type") or "",
                          team=side_names.get(a.get("side"), ""), who=a.get("identity") or "",

@@ -46,8 +46,11 @@ def _unreadable_match(client, monkeypatch, calls):
             raise RuntimeError("Video metadata is present but frames cannot be decoded/searched reliably.")
     monkeypatch.setattr(complete, "run_complete_analysis", run)
     monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
-    r = client.post("/matches", data={"team_name": f"Lille {uuid.uuid4().hex[:6]}", "opponent": "Nice", "video_url": ""},
-                    files={"video_file": ("match.mp4", os.urandom(4096), "video/mp4")}, follow_redirects=False)
+    import services.video_readable as _vr  # P2-1255 : fichier qui passe le contrôle d’import (création seulement)
+    with monkeypatch.context() as patch:
+        patch.setattr(_vr, "refused_at_import", lambda path: False)
+        r = client.post("/matches", data={"team_name": f"Lille {uuid.uuid4().hex[:6]}", "opponent": "Nice", "video_url": ""},
+                        files={"video_file": ("match.mp4", os.urandom(4096), "video/mp4")}, follow_redirects=False)
     assert r.status_code == 303, r.text
     return int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
 

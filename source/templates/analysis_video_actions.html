@@ -12,7 +12,7 @@
   {% endif %}
   {% if actions.stale_source %}<p class="warn" id="staleVideoActions" role="status">{{ actions.stale_source }}</p>{% endif %}
   {% if actions.events %}
-  <p>{{ actions.event_count }} {{ 'détection retenue' if (actions.event_count or 0) < 2 else 'détections retenues' }} · {{ actions.excluded_count }} {{ 'observation écartée' if (actions.excluded_count or 0) < 2 else 'observations écartées' }} des calculs pour incertitude ou contradiction.</p>
+  <p>{{ actions.event_count }} {{ 'détection retenue' if (actions.event_count or 0) < 2 else 'détections retenues' }} · {{ actions.excluded_count }} {{ 'observation écartée' if (actions.excluded_count or 0) < 2 else 'observations écartées' }} des calculs pour incertitude ou contradiction{% if actions.overlap_duplicates %}, dont {{ actions.overlap_duplicates }} {{ 'doublon probable' if actions.overlap_duplicates < 2 else 'doublons probables' }} d’un passage filmé deux fois (fichiers vidéo qui se recouvrent){% endif %}.</p>
   <p>{{ actions.note }}</p>
   <div style="overflow-x:auto"><table class="metric-table"><thead><tr><th>Mesure automatique</th><th>{{ match.team.name }}</th><th>{{ match.opponent }}</th><th>Équipe indéterminée</th></tr></thead><tbody>
   {% for key,value in actions.team.basic.items() %}<tr><td>{{ actions.labels.get(key,key) }}</td>
@@ -44,6 +44,7 @@
     <p>{{ match.team.name if action.side == 'for' else (match.opponent if action.side == 'against' else 'Équipe indéterminée') }} · {{ 'retenue dans les statistiques automatiques' if action.counted else 'à revoir · exclue des calculs' }}</p>
     <p>{{ action.evidence }}</p>
     {% if action.conflict %}<p>{{ action.conflict }}</p>{% endif %}
+    {% if action.overlap_note %}<p>{{ action.overlap_note }}</p>{% endif %}
     {% if action.identity_evidence %}<p>Bonnet : {{ action.identity_evidence }}</p>{% endif %}
     {% if action.team_evidence %}<p>Équipe : {{ action.team_evidence }}</p>{% endif %}
     {% if interactive_report|default(false) %}

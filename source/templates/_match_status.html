@@ -1,7 +1,9 @@
+{# P2-1231 : « Lien enregistré » seul (match créé sur téléphone ou avec un fichier de stats) ne disait pas qu'aucune
+   image n'a été analysée ; la page résultat le dit (#mobileLinkSaved), la liste des matchs aussi désormais. #}
 {% macro label(status) -%}
 {%- set L = {
  "created_no_video": "Sans vidéo", "no_video": "Sans vidéo", "url_capture_required": "Lien enregistré · à capturer",
- "source_link_saved": "Lien enregistré", "url_reference_ready": "Lien enregistré", "url_analysis_running": "Analyse en cours",
+ "source_link_saved": "Lien enregistré · vidéo non analysée", "url_reference_ready": "Lien enregistré · vidéo non analysée", "url_analysis_running": "Analyse en cours",
  "url_analysis_ready": "Analyse prête", "uploaded_ready": "Vidéo importée", "analysis_queued": "En attente",
  "analysis_running": "Analyse en cours", "analysis_ready": "Analyse prête", "analysis_partial": "Analyse partielle",
  "analysis_failed": "Analyse interrompue", "rapid_analysis_complete": "Analyse prête", "rapid_analysis_failed": "Analyse interrompue",

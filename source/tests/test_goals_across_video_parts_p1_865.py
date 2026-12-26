@@ -62,7 +62,7 @@ def test_one_video_per_period_gives_period_changes_and_buzzer_goal():
     assert changes == [(1, 2), (2, 3), (3, 4)]
     buzzer = [c for c in _goals(auto) if c["evidence"].get("across_parts")]
     assert len(buzzer) == 1 and buzzer[0]["event_type"] == "score_change_window_away" and buzzer[0]["partie"] == 1
-    assert analysis_diagnostics(auto, [])["goals_reconciliation"] == {"total": 3, "located": 3, "missing": 0, "ranges": []}
+    assert analysis_diagnostics(auto, [])["goals_reconciliation"] == {"total": 3, "located": 3, "missing": 0, "unfilmed": 0, "ranges": []}
 
 
 def test_nothing_is_invented_between_two_videos():

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import uuid
 from pathlib import Path
@@ -208,6 +209,11 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
     return "", parts
 
 
+def _natural(filename) -> tuple:
+    from services.natural_order import natural_key
+    return natural_key(filename or "")
+
+
 def _discard_stored(video_path: str, part_names: list) -> None:
     for name in [video_path, *part_names]:
         if name:
@@ -285,6 +291,17 @@ def append_match_video(
     if found:  # P1-295 : partie déjà importée ou sélectionnée deux fois → durée et actions doublées
         _undo_stored(uploads, [name for name, _ in stored])
         raise HTTPException(status_code=400, detail=duplicate_message(found))
+    # P2-1253 : une partie ajoutée illisible (export incomplet, faux .mp4) n'était découverte qu'à l'assemblage en
+    # arrière-plan (« Ajout impossible », sans dire quel fichier) : refus immédiat, fichier(s) nommé(s), rien assemblé.
+    from services.video_readable import refused_at_import
+    unreadable = [(orig, UPLOAD_DIR / name) for name, orig in stored if refused_at_import(UPLOAD_DIR / name)]
+    if unreadable:
+        listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
+        _undo_stored(uploads, [name for name, _ in stored])
+        raise HTTPException(status_code=400, detail=(
+            f"Partie illisible ({listed}). Rien n’a été ajouté ; la vidéo déjà importée est "
+            "conservée telle quelle. Réexporte cette partie en MP4 H.264 (ou télécharge-la de nouveau en entier), "
+            "puis ajoute-la de nouveau."))
     from video_action_routes import workflow_start_guard
     try:  # P1-351 : double envoi = parties ajoutées une seule fois, pas d'assemblage concurrent
         with workflow_start_guard(db, match.id):
@@ -329,6 +346,7 @@ def premium_create_match(
     competition: str = Form(""),
     match_date: str = Form(""),
     video_url: str = Form(""),
+    extra_video_urls: str = Form(""),
     video_file: list[UploadFile] | None = File(None),
     video_envois: list[str] = Form([]),
     files: list[UploadFile] | None = File(None),
@@ -340,6 +358,8 @@ def premium_create_match(
     fichiers_inverses: list[str] = Form([]),
     periodes_fichiers: list[str] = Form([]),
     periodes_absentes_zero: str = Form(""),
+    equipes_fichiers: list[str] = Form([]),
+    sigles_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     user = _user(request, db)
@@ -348,6 +368,23 @@ def premium_create_match(
     if not opponent:
         raise HTTPException(status_code=400, detail="Indiquer l’adversaire.")
     video_url = (video_url or "").strip()
+    # P2-1402 : liens YouTube d'un match en plusieurs vidéos (« Autres liens YouTube du même match », ou plusieurs liens
+    # dans le champ principal « Q1 : lien ; Q2 : lien ») : cette route les ignorait — partie 2 perdue sans un mot, lignes
+    # « partie 2 » des stats importées avec le match rejetées. Même lecture que /analysis/url/create (P2-407 / P2-1397).
+    from services.video import normalize_video_url, youtube_links
+    raw_url, main_links = video_url, youtube_links(video_url)
+    youtube_list = []
+    if main_links and (len(main_links) > 1 or not is_http_url(video_url)):
+        video_url = normalize_video_url(video_url) or video_url  # lien entouré de texte (« Q1 : https://… »)
+    if video_url and is_http_url(video_url) and (len(main_links) > 1 or (extra_video_urls or "").strip()):
+        from analysis_input_routes_v3 import _youtube_parts_from_form
+        main_text = "\n".join(line for line in raw_url.splitlines() if youtube_links(line))
+        try:
+            youtube_list = _youtube_parts_from_form(video_url, extra_video_urls, main_text if len(main_links) > 1 else "")
+        except HTTPException:
+            # fichier vidéo choisi aussi : c'est lui la vidéo du match, les liens ne servent pas (rien n'est refusé)
+            if not any(f is not None and (f.filename or "").strip() for f in (video_file or [])) and not video_envois:
+                raise
     if video_url and not is_http_url(video_url):
         raise HTTPException(status_code=400, detail="Seuls les liens vidéo http/https sont acceptés.")
     # P1-356 : fichiers de statistiques choisis dans le même formulaire que la vidéo (champ « files ») : avant,
@@ -364,14 +401,20 @@ def premium_create_match(
     if moved:
         video_file = [f for f in video_file if f not in moved]
         stats_files += moved
-    stats_settings = {}
+    # P2-1263 : durée de période / longueur du terrain choisies avec une vidéo SANS fichier de stats : elles étaient
+    # ignorées (match à 4 × 7 min codé et analysé en 4 × 8). Validées et enregistrées dans tous les cas.
+    from analytics.events import parse_period_length
+    from analytics.pool import parse_pool_length
+    try:
+        parse_period_length(duree_periode)
+        parse_pool_length(longueur_terrain)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    stats_settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain))
+                      if (v or "").strip()}
     if stats_files:
         from analytics.app_bridge import normalize_file_team, normalize_time_column, parse_venue
-        from analytics.events import parse_period_length
-        from analytics.pool import parse_pool_length
         try:
-            parse_period_length(duree_periode)
-            parse_pool_length(longueur_terrain)
             parse_venue(notre_equipe)
             normalize_file_team(equipe_fichiers)
             normalize_time_column(colonne_temps)  # P2-357
@@ -380,17 +423,32 @@ def premium_create_match(
             from analytics.team_sheet import parse_declared_periods
             from match_stats_routes import _parse_absent_zero
             parse_declared_periods(periodes_fichiers)
+            from analytics.app_bridge import parse_declared_teams
+            parse_declared_teams(equipes_fichiers)  # P2-1220
+            from analytics.app_bridge import parse_declared_acronyms
+            parse_declared_acronyms(sigles_fichiers)  # P2-1319
             _parse_absent_zero(periodes_absentes_zero)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-        stats_settings = {k: v for k, v in (("duree_periode", duree_periode), ("longueur_terrain", longueur_terrain))
-                          if (v or "").strip()}
 
     uploads = _video_uploads(video_file, user.id, video_envois)
     video_source = "none"; video_path = ""; parts = []
     if uploads:
         video_path, parts = _store_uploads(uploads, user.id, team.id)
         video_source = "upload"
+        # P2-1255 : une vidéo illisible (export incomplet, faux .mp4) créait le match ; l'échec n'apparaissait qu'après
+        # l'analyse en arrière-plan : refus immédiat, fichier(s) nommé(s), aucun match créé (saisie rétablie au retour).
+        from services.video_readable import refused_at_import
+        stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
+        unreadable = [(name, UPLOAD_DIR / Path(name_stored).name) for name_stored, name in stored
+                      if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+        if unreadable:
+            listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
+            _undo_stored(sorted(uploads, key=lambda f: _natural(f.filename)) if parts else uploads,
+                         [name_stored for name_stored, _ in stored])
+            raise HTTPException(status_code=400, detail=(
+                f"Fichier vidéo illisible ({listed}). Aucun match n’a été créé. Réexporte la "
+                "vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis relance l’analyse."))
     elif video_url:
         video_source = "youtube" if youtube_embed(video_url) else "url"
 
@@ -401,6 +459,16 @@ def premium_create_match(
         video_source=video_source, video_url=video_url, video_path=video_path, status=status,
     )
     db.add(match); db.commit(); db.refresh(match)
+    if youtube_list and video_source == "youtube":  # P2-1402 (fichier vidéo importé : c'est lui la vidéo du match)
+        from match_stats_models import MatchYoutubeParts
+        from services.youtube_parts import dumps
+        db.add(MatchYoutubeParts(match_id=match.id, owner_id=user.id, parts_json=dumps(youtube_list)))
+        db.commit()
+    if stats_settings and not stats_files:  # P2-1263 (avec fichiers de stats : enregistrées par l'import)
+        from match_stats_routes import _save_period_settings, _save_pool_length
+        _save_period_settings(db, match, user.id, stats_settings)
+        _save_pool_length(db, match, user.id, stats_settings)
+        db.commit()
 
     if video_source == "upload":
         _queue_upload_workflow(db, background_tasks, match, parts)
@@ -409,11 +477,15 @@ def premium_create_match(
         background_tasks.add_task(tracked(match.id, _run_remote_reference), match.id)
 
     if stats_files:
-        return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
-                                            notre_equipe, equipe_fichiers, colonne_temps,
-                                            fichiers_inverses=fichiers_inverses,
-                                            periodes_fichiers=periodes_fichiers,
-                                            periodes_absentes_zero=periodes_absentes_zero)
+        from match_stats_routes import pending_parts
+        offsets, duration = _pending_part_offsets(parts) if video_source == "upload" else (None, None)
+        with pending_parts(match.id, offsets, duration, [name for _, name in parts] if offsets else None):  # P2-1390 / P2-1394
+            return _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings,
+                                                notre_equipe, equipe_fichiers, colonne_temps,
+                                                fichiers_inverses=fichiers_inverses,
+                                                periodes_fichiers=periodes_fichiers,
+                                                periodes_absentes_zero=periodes_absentes_zero,
+                                                equipes_fichiers=equipes_fichiers, sigles_fichiers=sigles_fichiers)
 
     # Compatibility: many internal tools parse the match id from this canonical
     # location. The browser then auto-opens the Ultimate result via premium JS
@@ -421,9 +493,35 @@ def premium_create_match(
     return RedirectResponse(f"/matches/{match.id}", status_code=303)
 
 
+def _pending_part_offsets(parts) -> tuple[list[float] | None, float | None]:
+    """P2-1390 : décalages des parties pas encore assemblées, mesurés comme l'assemblage (``concat_parts`` : durée
+    ffprobe de chaque partie, cumulée dans l'ordre d'assemblage). Rien si une seule partie, si une durée est inconnue
+    (WebM sans durée, réparée seulement à l'assemblage) ou si une partie doit être convertie (durée possiblement
+    changée) : les lignes « partie » restent alors refusées comme avant, aucun instant n'est deviné."""
+    if len(parts or []) < 2:
+        return None, None
+    from services.browser_capture_media import ffprobe_video
+    from services.video_convert import needs_conversion
+    offsets, total = [], 0.0
+    for stored, _ in parts:
+        path = UPLOAD_DIR / Path(stored).name
+        try:
+            if needs_conversion(path):
+                return None, None
+            meta = ffprobe_video(path)
+            duration = float(meta.get("duration") or 0) if meta.get("ok") else 0.0
+        except Exception:
+            return None, None
+        if not (duration > 0 and math.isfinite(duration)):
+            return None, None
+        offsets.append(round(total, 3))
+        total += duration
+    return offsets, round(total, 3)
+
+
 def _import_stats_with_new_match(request, db, match, team, user, stats_files, stats_settings, notre_equipe,
                                  equipe_fichiers, colonne_temps="", fichiers_inverses=(), periodes_fichiers=(),
-                                 periodes_absentes_zero=""):
+                                 periodes_absentes_zero="", equipes_fichiers=(), sigles_fichiers=()):
     """P1-356 : import des fichiers de statistiques dans le match qui vient d'être créé avec sa vidéo.
 
     Même import que ``/matches/{id}/codage/import`` (mode remplacer) : succès = page d'import (lignes rejetées
@@ -443,7 +541,9 @@ def _import_stats_with_new_match(request, db, match, team, user, stats_files, st
             coding_import, match.id, request, files=stats_files, mode="remplacer", equipe_a="", equipe_b="",
             categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers,
             colonne_temps=colonne_temps, fichiers_inverses=list(fichiers_inverses or []),
-            periodes_fichiers=list(periodes_fichiers or []), periodes_absentes_zero=periodes_absentes_zero, db=db))
+            periodes_fichiers=list(periodes_fichiers or []), periodes_absentes_zero=periodes_absentes_zero,
+            equipes_fichiers=list(equipes_fichiers) if isinstance(equipes_fichiers, (list, tuple)) else [],
+            sigles_fichiers=list(sigles_fichiers) if isinstance(sigles_fichiers, (list, tuple)) else [], db=db))
     except HTTPException as exc:
         db.rollback()
         from main import _form_error_page
@@ -480,7 +580,7 @@ def replace_unreadable_match_video(
     match (codage, fichiers de stats et réglages perdus). Une vidéo lisible n'est jamais remplacée ici (ses instants
     codés, son suivi et ses candidats s'y rapportent)."""
     from analysis_product_routes import _owned_match
-    from services.video_readable import video_decodes
+    from services.video_readable import refused_at_import, video_decodes
     from video_action_routes import workflow_active, workflow_start_guard
     user, match = _owned_match(match_id, request, db)
     current = UPLOAD_DIR / Path(match.video_path or "").name if match.video_path else None
@@ -497,6 +597,17 @@ def replace_unreadable_match_video(
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)
+    # P2-1251 : un remplaçant lui aussi illisible était accepté, l'analyse échouait de nouveau et la page redisait
+    # « illisible : remplace-le » sans dire que c'était le NOUVEAU fichier : refus immédiat, fichier(s) nommé(s).
+    stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
+    unreadable = [(name, UPLOAD_DIR / Path(name_stored).name) for name_stored, name in stored
+                  if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+    if unreadable:
+        listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
+        _discard_stored(video_path, [s for s, _ in parts])
+        raise HTTPException(status_code=400, detail=(
+            f"Le fichier choisi pour remplacer la vidéo est lui aussi illisible ({listed}). "
+            "Rien n’a été remplacé. Réexporte la vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis réessaie."))
     old = match.video_path
     try:  # P1-351 : double envoi = un seul remplacement, une seule analyse
         with workflow_start_guard(db, match.id):
@@ -511,6 +622,19 @@ def replace_unreadable_match_video(
         raise
     _discard_unreadable(db, match.id, old)
     return RedirectResponse(f"/matches/{match.id}/analysis/result", status_code=303)
+
+
+def _refusal_list(refused) -> str:
+    """P2-1254 / P2-1256 : « Q2.mp4 » : aucune image décodable ; « Q3.mp4 » : fichier incomplet… (motif par fichier)."""
+    from services.video_readable import refusal_reason
+    reasons = []
+    for name, path in refused:
+        try:
+            reason = refusal_reason(path)
+        except Exception:
+            reason = "aucune image décodable"
+        reasons.append(f"« {name} » : {reason}")
+    return " ; ".join(reasons)
 
 
 def _discard_unreadable(db: Session, match_id: int, old_name: str) -> None:
@@ -551,6 +675,20 @@ def attach_match_video(
     if not uploads:
         raise HTTPException(status_code=400, detail="Sélectionne au moins un fichier vidéo.")
     video_path, parts = _store_uploads(uploads, user.id, match.team_id)
+    # P2-1254 : un fichier illisible (export incomplet, faux .mp4) était rattaché, l'analyse échouait en arrière-plan et
+    # il fallait ensuite le « remplacer » : refus immédiat, fichier(s) nommé(s), le match garde son lien et son codage.
+    from services.video_readable import refused_at_import
+    stored = [(video_path, Path(uploads[0].filename or "fichier").name)] if video_path else parts
+    unreadable = [(name, UPLOAD_DIR / Path(name_stored).name) for name_stored, name in stored
+                  if refused_at_import(UPLOAD_DIR / Path(name_stored).name)]
+    if unreadable:
+        listed = _refusal_list(unreadable)  # P2-1256 : motif lu avant d'effacer les copies
+        _undo_stored(sorted(uploads, key=lambda f: _natural(f.filename)) if parts else uploads,
+                     [s for s, _ in stored])
+        raise HTTPException(status_code=400, detail=(
+            f"Fichier vidéo illisible ({listed}). Rien n’a été importé ; le match garde son "
+            "lien et son codage. Réexporte la vidéo en MP4 H.264 (ou télécharge-la de nouveau en entier), puis "
+            "importe-la de nouveau."))
     from video_action_routes import workflow_start_guard
     try:  # P1-351 : double envoi du formulaire = une seule vidéo rattachée, une seule analyse
         with workflow_start_guard(db, match.id):

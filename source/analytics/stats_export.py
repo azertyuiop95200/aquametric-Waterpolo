@@ -7,7 +7,7 @@ import csv
 import io
 
 from analytics.csv_safe import safe_row
-from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, player_stat_measured, shots_measured
+from analytics.events import SITUATIONS, SUPERIORITY_SITUATIONS, period_label, player_stat_measured, shots_measured
 from analytics.rounding import fixed
 from analytics.rules import possession_s
 
@@ -237,7 +237,28 @@ def teams_csv(S):
                                and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types)
                                and not _assists_unknown(S, T, key) else ''
                                for T in ('A', 'B')])
+    rows += _shootout_rows(S)
     return _csv(rows)
+
+
+def _shootout_rows(S):
+    """P2-1177 : séance de tirs au but (rapportée sous le score de la page, jamais comptée dans le score) : absente du
+    tableur, qui ne disait pas qui avait gagné un match nul. Lignes ajoutées en fin de tableau (compatibilité) seulement
+    quand une séance est codée ; tirs tentés vides quand seuls les buts sont codés (P1-258) ; vainqueur « oui » / « non »
+    seulement s'il est acquis selon le règlement (P1-1176), sinon vide."""
+    from analytics.consistency import shootout_winner_acquired
+    so = S.get('tirs_au_but')
+    if not so:
+        return []
+    measured = so.get('tirs_mesures') or {}
+    win = so.get('vainqueur')
+    acquired = bool(win) and shootout_winner_acquired(so.get('detail') or [])
+    eq = S.get('equipes') or {}
+    if all(isinstance((eq.get(T) or {}).get('buts'), int) for T in ('A', 'B')) and eq['A']['buts'] != eq['B']['buts']:
+        acquired = False  # P1-1405 : séance alors que le score codé du match n'est pas à égalité -> vainqueur non affirmé
+    return [['Tirs au but : buts'] + [_fmt(so[T]['buts']) for T in ('A', 'B')],
+            ['Tirs au but : tirs'] + [_fmt(so[T]['tirs']) if measured.get(T, True) else '' for T in ('A', 'B')],
+            ['Tirs au but : vainqueur'] + [('oui' if win == T else 'non') if acquired else '' for T in ('A', 'B')]]
 
 
 def _assists_unknown(S, team, key):
@@ -257,12 +278,14 @@ PERIOD_COLUMNS = [
 
 def periods_csv(S):
     """Dynamique par période (P2-45) : une ligne par équipe et par période ; cellule vide = non mesuré, jamais zéro."""
-    rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS]]
+    # P2-1181 : « periode » garde le numéro (relu par l'import, P2-490 / P2-491) ; « libelle_periode » en DERNIÈRE colonne
+    # dit « P1 »… « Prol. 1 » comme le rapport (avant : « 5 » seul pour une prolongation).
+    rows = [['equipe', 'periode'] + [c for c, _, _ in PERIOD_COLUMNS] + ['libelle_periode']]
     if S.get('types_codes') is not None and not S['types_codes']:
         return _csv(rows)  # P2-325 : aucun événement -> pas de ligne « période 1 » vide inventée
     for T in ('A', 'B'):
         for p, r in (S['equipes'][T].get('par_periode') or {}).items():
             rows.append([S['noms'][T], p] + [_cell(r, key) if _measured(S, types) and not _surplus_unknown(S, T, key, types)
                                               and not _depends_on_uncoded(S, T, key) and not _misses_unknown(S, T, key, types) else ''
-                                              for _, key, types in PERIOD_COLUMNS])
+                                              for _, key, types in PERIOD_COLUMNS] + [period_label(p)])
     return _csv(rows)

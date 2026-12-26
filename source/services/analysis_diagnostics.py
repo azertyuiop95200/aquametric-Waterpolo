@@ -1,7 +1,8 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
 import re
 
-from services.autonomous_engine import _stable_score, _valid_score_rows, _status_kind, unfilmed_gaps
+from services.autonomous_engine import (UNFILMED_GAP_TOLERANCE_S, _clock, _clocks_agree, _stable_score, _status_blocked, _status_kind,
+                                       _valid_score_rows, impossible_early_readings, period_end_gaps, unfilmed_gaps)
 
 
 def scoreboard_sides(observations: list, team_names=None, *, min_readings: int = 3) -> dict | None:
@@ -13,12 +14,12 @@ def scoreboard_sides(observations: list, team_names=None, *, min_readings: int =
     l'ordre inverse → rien n'est dit). Sinon None : l'ordre gauche/droite reste « équipes à confirmer »."""
     if not team_names or len(team_names) != 2:
         return None
-    from services.scoreboard_ocr import _matches_team, _side_aliases
+    from services.scoreboard_ocr import _matches_team, broadcast_side_aliases
     own_names, opp_names = ([n for n in ([s] if isinstance(s, str) else (s or [])) if (n or "").strip()]
                             for s in team_names)
     if not own_names or not opp_names:
         return None
-    own, opp = _side_aliases(own_names), _side_aliases(opp_names)
+    own, opp = broadcast_side_aliases(own_names, opp_names)  # P1-1341 : « GRA » / « LIL » aussi
     if not own or not opp or own & opp:
         return None
     orders: list = []
@@ -27,7 +28,9 @@ def scoreboard_sides(observations: list, team_names=None, *, min_readings: int =
         if _status_kind(row) in {"replay", "break"} or float(row.get("ocr_confidence") or 0) < .65:
             continue
         text = str(row.get("raw_text") or row.get("normalized_text") or "")
-        tokens = [t for t in re.split(r"[^\w]+", text) if t]
+        # P1-1388 : RapidOCR (moteur en ligne) colle le score aux noms (« GRANVILLE2-1LILLE ») : coupé aussi entre
+        # lettres et chiffres, sinon aucun nom n'était jamais reconnu et les côtés restaient « équipes à confirmer ».
+        tokens = [t for t in re.split(r"[^\w]+|(?<=\d)(?=[^\W\d_])|(?<=[^\W\d_])(?=\d)", text) if t]
         own_hits = [i for i, t in enumerate(tokens) if _matches_team(t, own)]
         opp_hits = [i for i, t in enumerate(tokens) if _matches_team(t, opp)]
         if not own_hits or not opp_hits or set(own_hits) & set(opp_hits):
@@ -80,7 +83,7 @@ def label_candidate_sides(candidates: list, sides: dict | None) -> list:
     return out
 
 
-def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None) -> dict:
+def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -89,14 +92,21 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     scores = _valid_score_rows(observations)
     # P1-309 : lectures OCR du bandeau où un score a réellement été reconnu (les autres : texte illisible, chrono…).
     score_readings = len(scores)
-    scores = [r for r in scores if _status_kind(r) not in {"replay", "break"}
-              and float(r.get("ocr_confidence") or 0) >= .65]
+    # P1-1457 : lectures Q1 au score impossible à ce moment du match (0 lu 6 dès 7:57) : jamais retenues comme score.
+    impossible = impossible_early_readings(observations)
+    rejected = {(float(r.get("second", 0) or 0), r.get("roi_name"), r["home_score"], r["away_score"]) for r in impossible}
+    in_play = [r for r in scores if _status_kind(r) not in {"replay", "break"}
+               and (float(r.get("second", 0) or 0), r.get("roi_name"), r["home_score"], r["away_score"]) not in rejected]
+    scores = [r for r in in_play if float(r.get("ocr_confidence") or 0) >= .65]
     latest = None
-    for index, row in enumerate(scores):
+    # P2-1453 : une lecture sûre (≥ 65 %) déjà précédée d'une lecture en jeu du MÊME score, même moins sûre, est retenue
+    # (bandeau 1–1 relu à 61 %, 63 % puis 77 % en fin de vidéo : « Dernier score relu : 1–0 », la lecture sûre 1–1 citée
+    # nulle part, alors que le but 1–0 → 1–1 était listé). Une lecture sûre isolée reste non retenue.
+    for row in scores:
         pair = (row["home_score"], row["away_score"])
         if any((old["home_score"], old["away_score"]) == pair
                and float(old["second"]) < float(row["second"])
-               for old in scores[:index]):
+               for old in in_play):
             latest = {"left": pair[0], "right": pair[1], "second": row["second"]}
     # P2-544 : lectures en jeu PLUS RÉCENTES que le dernier score retenu, sous le seuil de 65 %, mais relues au moins deux
     # fois à l'identique (bandeau 3–2 relu 4 fois à 54–64 % → seul « 2–2 » était affiché, sans mention). Jamais retenues
@@ -112,12 +122,37 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     pairs: dict = {}
     for row in weak:
         pair = (int(row["home_score"]), int(row["away_score"]))
-        info = pairs.setdefault(pair, {"left": pair[0], "right": pair[1], "count": 0, "second": 0.0})
+        info = pairs.setdefault(pair, {"left": pair[0], "right": pair[1], "count": 0, "second": 0.0,
+                                       "first": float(row["second"])})
         info["count"] += 1
         info["second"] = max(info["second"], float(row["second"]))
+        info["first"] = min(info["first"], float(row["second"]))
+    # P2-1258 : lectures plus récentes, moins sûres, du MÊME score que le dernier retenu : la page disait « 3–2 à 17,0 s »
+    # alors que le bandeau était relu identique jusqu'à 39,8 s (confiance < 65 %), comme si la suite n'avait pas été lue.
+    if latest:
+        same = pairs.get((int(latest["left"]), int(latest["right"])))
+        if same and same["second"] > float(latest["second"]):
+            latest["weak_same_count"], latest["weak_same_until"] = same["count"], same["second"]
     repeated = [v for k, v in pairs.items() if v["count"] >= 2 and (not latest or k != (latest["left"], latest["right"]))]
     if repeated:
         later_uncertain = max(repeated, key=lambda v: v["second"])
+    # P2-1280 : sonde bandeau clair « GRA 3 : 1 LIL » sous H.264 : 3–1 relu 4 fois (32–58 s, le but candidat confirmé
+    # 2–1 → 3–1) puis 33–2 relu 4 fois (64–87 s, erreur de lecture) : seul « 33–2 » était cité, le 3–1 plausible jamais.
+    # Tous les scores moins sûrs relus au moins deux fois, dans l'ordre de la vidéo ; aucun n'est retenu.
+    later_uncertain_all = sorted((dict(r) for r in repeated), key=lambda v: (v["first"], v["second"]))
+    # P2-1240 : score lu (« 1 lecture du score ») mais ni retenu (relu ≥ 2 fois à ≥ 65 %) ni signalé « moins sûr » (relu
+    # ≥ 2 fois sous 65 %) : la page annonçait la lecture sans jamais dire laquelle. Lecture en jeu la plus récente,
+    # montrée « non retenue, à vérifier » ; jamais utilisée comme score.
+    unretained = None
+    if not latest and not later_uncertain:
+        live = [r for r in _valid_score_rows(observations) if _status_kind(r) not in {"replay", "break"}]
+        if live:
+            row = max(live, key=lambda r: float(r.get("second") or 0))
+            pair = (int(row["home_score"]), int(row["away_score"]))
+            conf = row.get("ocr_confidence")
+            unretained = {"left": pair[0], "right": pair[1], "second": float(row.get("second") or 0),
+                          "confidence": None if conf is None else float(conf),
+                          "count": sum((int(r["home_score"]), int(r["away_score"])) == pair for r in live)}
     shootout = _shootout_read(candidates)
     reason = summary.get("ocr_reason") or ("scoreboard_unreadable" if not observations else "")
     messages = {
@@ -127,6 +162,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "scoreboard_unreadable": "Aucune lecture exploitable du score n’a été enregistrée.",
     }
     missing = missing_periods(candidates)
+    if not any(c.get("event_type") == "period_change_candidate" for c in candidates or []):
+        missing = sorted(set(missing) | set(video_start_unfilmed(observations)))  # P2-1458
     message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
     unread = [q for q in missing if q in unread_periods(candidates)]
     if unread:
@@ -145,18 +182,68 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"{'cette période' if len(missing) < 2 else 'ces périodes'} n’est comptée.")
     # P2-569 : morceaux du match absents DANS une période filmée (fichiers / parties qui ne se suivent pas, coupure de
     # diffusion ou de capture), même sans changement de score.
-    gaps = unfilmed_gaps(observations)
+    gaps = sorted(unfilmed_gaps(observations) + period_end_gaps(observations, period_s=period_s), key=lambda g: g["second_before"])
     for g in gaps:
+        if g.get("kind") == "period_end":  # P2-1260
+            g["label"] = (f"fin de Q{g['period']} : dernier chrono lu {_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, "
+                          f"puis Q{g['period'] + 1} dès {_sec_fr(g['second_after'])} de la vidéo, au moins "
+                          f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+            continue
+        if g.get("kind") == "period_start":  # P2-1261
+            g["label"] = (f"début de Q{g['period'] + 1} : premier chrono lu {_mmss(g['clock_after'])} à "
+                          f"{_sec_fr(g['second_after'])} de la vidéo (période réglée à {_mmss(g['period_length_s'])}), au moins "
+                          f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+            continue
+        if g.get("kind") == "period_junction":  # P2-1261 : un seul morceau, vidéo écoulée comptée une fois
+            g["label"] = (f"fin de Q{g['period']} et début de Q{g['period'] + 1} : dernier chrono lu "
+                          f"{_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, puis Q{g['period'] + 1} lu "
+                          f"{_mmss(g['clock_after'])} dès {_sec_fr(g['second_after'])} de la vidéo (période réglée à "
+                          f"{_mmss(g['period_length_s'])}), au moins {int(round(float(g['missing_play_s'])))} s de jeu absentes")
+            continue
         g["label"] = (f"Q{g['period']} : chrono {_mmss(g['clock_before'])} → {_mmss(g['clock_after'])} entre "
                       f"{_sec_fr(g['second_before'])} et {_sec_fr(g['second_after'])} de la vidéo, environ "
                       f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
     if gaps:
         total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
+        # P2-1264 : un morceau en fin / début de période (P2-1260 / P2-1261) n'est pas « à l'intérieur des périodes ».
+        at_change = sum(1 for g in gaps if str(g.get("kind") or "").startswith("period_"))
+        where = ("à l’intérieur des périodes filmées" if not at_change else
+                 "aux changements de période" if at_change == len(gaps) else
+                 "à l’intérieur des périodes filmées ou à leurs changements")
         message += (f" {len(gaps)} morceau{'x' if len(gaps) > 1 else ''} de jeu absent{'s' if len(gaps) > 1 else ''} "
-                    f"de la vidéo à l’intérieur des périodes filmées (environ {total} s de jeu au chrono) : "
+                    f"de la vidéo {where} "
+                    f"({'au moins' if at_change else 'environ'} {total} s de jeu au chrono) : "
                     "aucune action de ces moments n’est vue.")
+    if impossible:
+        first = impossible[0]
+        clock = _clock(first)
+        message += (f" {len(impossible)} lecture{'s' if len(impossible) > 1 else ''} du tableau écartée{'s' if len(impossible) > 1 else ''} "
+                    f"(score impossible à ce moment du match : « {first['home_score']} - {first['away_score']} » en Q1 "
+                    f"{_mmss(clock) if clock is not None else ''} à {_sec_fr(first.get('second') or 0)}"
+                    + (f", jusqu'à {_sec_fr(impossible[-1].get('second') or 0)}" if len(impossible) > 1 else "")
+                    + ") : chiffre probablement mal lu (0 barré ou pointé lu 6 ou 8 ?), à vérifier sur la vidéo.")
+    # P2-1455 : vidéo arrêtée en Q2 à 7:31 (sonde du passage 541) : seul le trou de la fin de Q1 était signalé ; la fin
+    # de Q2, Q3 et Q4 non filmées n'étaient dites nulle part (« pas nécessairement le score final », sans la raison).
+    start = video_start_in_period(observations, period_s)
+    if start:  # P2-1469 : vidéo commencée à Q1 5:30 (0–0) : le début de Q1 non filmé n'était dit nulle part
+        message += (f" Vidéo commencée en cours de Q{start['period']} (première lecture du tableau : Q{start['period']} "
+                    f"{_mmss(start['clock'])} à {_sec_fr(start['second'])} de la vidéo, période réglée à "
+                    f"{_mmss(start['period_length_s'])}) : début de Q{start['period']} non filmé, au moins "
+                    f"{int(round(start['missing_play_s']))} s de jeu ; aucune action de ces moments n’est vue.")
+    end = video_end_unfilmed(observations)
+    if end:
+        later = end["later_periods"]
+        at = f"Q{end['period']} {_mmss(end['clock'])}" if end["clock"] is not None else f"Q{end['period']}"
+        message += (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {at}, à {_sec_fr(end['second'])} "
+                    + ("de la vidéo) : " + ", ".join(f"Q{q}" for q in later) + (" non filmées" if len(later) > 1 else " non filmée")
+                       if end["clock"] == 0 else
+                       f"de la vidéo) : fin de Q{end['period']}"
+                       + (f" et {', '.join(f'Q{q}' for q in later)} non filmées" if later else " non filmée"))
+                    + " ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
+        "video_end_unfilmed": end,
+        "video_start_in_period": start,
         "message": message,
         "missing_periods": all_missing,
         "unread_periods": unread,
@@ -168,11 +255,67 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "goal_candidates": sum(str(c.get("event_type", "")).startswith("goal_candidate_") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
-        "later_uncertain_score": later_uncertain,
+        "later_uncertain_score": ({k: v for k, v in later_uncertain.items() if k != "first"} if later_uncertain else None),
+        "later_uncertain_scores": later_uncertain_all,
+        "unretained_score": unretained,
         "shootout_read": shootout,
         "scoreboard_sides": sides,
         "goals_reconciliation": goals_reconciliation(observations, candidates, latest, sides),
+        "video_start_score": video_start_score(observations, latest),
+        "video_start_clock": video_start_clock(observations, latest),  # P2-1487
+        "impossible_early_readings": len(impossible),
     }
+
+
+def _periods_fr(periods) -> str:
+    names = [f"Q{p}" for p in periods]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " et " + names[-1]
+
+
+BEFORE_VIDEO_S = 5.0   # P2-1460 : première lecture faite dans les 5 premières secondes de la vidéo
+VIDEO_START_S = 0.5    # … ou dès sa première image : buts marqués avant le début de la vidéo
+
+
+def video_start_score(observations: list, latest: dict | None) -> dict | None:
+    """P2-1461 : score déjà au tableau dès la première image (vidéo commencée en cours de match), lu sur la première
+    lecture retenue faite dans les BEFORE_VIDEO_S premières secondes ; None si 0–0, lue plus tard, ou incohérente
+    avec le dernier score relu (un côté au-dessus). Sert à comparer un codage des seuls moments filmés aux buts VUS."""
+    if not latest:
+        return None
+    rows = [r for r in _stable_score([dict(o) for o in observations or []])
+            if _status_kind(r) not in {"replay", "break"} and r.get("score_state_confirmed")
+            and float(r.get("second") or 0) <= float(latest["second"])]
+    if not rows:
+        return None
+    first = min(rows, key=lambda r: float(r["second"]))
+    left, right, second = int(first["home_score"]), int(first["away_score"]), float(first["second"])
+    if second > BEFORE_VIDEO_S or left + right == 0 or left > int(latest["left"]) or right > int(latest["right"]):
+        return None
+    return {"left": left, "right": right, "second": second}
+
+
+def video_start_clock(observations: list, latest: dict | None) -> dict | None:
+    """P2-1487 : période et chrono de la première lecture quand le score était déjà au tableau dès la première image
+    (``video_start_score``), corroborés par la lecture suivante de la même période (chronos cohérents) ; None sinon.
+    Sert à comparer le score CODÉ à ce moment (codage du match entier) au score déjà affiché. Rien n'est compté."""
+    start = video_start_score(observations, latest)
+    if not start:
+        return None
+    stable = [r for r in _stable_score([dict(o) for o in observations or []]) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return None
+    first, second = stable[0], stable[1]
+    if abs(float(first.get("second") or 0) - float(start["second"])) > 0.01:
+        return None
+    try:
+        p, q = int(first.get("period")), int(second.get("period"))
+    except (TypeError, ValueError):
+        return None
+    c1, c2 = _clock(first), _clock(second)
+    if p != q or not 1 <= p <= 4 or c1 is None or c2 is None or not _clocks_agree(first, second):
+        return None
+    return {"period": p, "clock": float(c1), "second": float(start["second"]),
+            "left": start["left"], "right": start["right"]}
 
 
 def goals_reconciliation(observations: list, candidates: list, latest: dict | None, sides: dict | None = None) -> dict | None:
@@ -198,22 +341,61 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
                 continue
             shown = next((i for i, r in enumerate(rows) if int(r[key]) >= goal and r.get("score_state_confirmed")), None)
             end = float(rows[shown]["second"]) if shown is not None else float(latest["second"])
-            start = max((float(r["second"]) for r in rows[:shown] if int(r[key]) < goal), default=None)
+            before_rows = [r for r in rows[:shown] if int(r[key]) < goal]
+            start_row = max(before_rows, key=lambda r: float(r["second"]), default=None)
+            start = float(start_row["second"]) if start_row is not None else None
+            # P2-1259 : intervalle qui enjambe un changement de période (fichiers Q1 puis Q2, fin de période non filmée).
+            end_row = rows[shown] if shown is not None else None
+            periods = (_period_of(start_row), _period_of(end_row))
             last = ranges[-1] if ranges else None
             if last and last["side"] == side and last["last_goal"] == goal - 1 and last["end_second"] == end:
                 last["last_goal"], last["count"] = goal, last["count"] + 1
             else:
                 ranges.append({"side": side, "team": (sides or {}).get(side) or "", "first_goal": goal, "last_goal": goal,
-                               "count": 1, "start_second": start, "end_second": end})
+                               "count": 1, "start_second": start, "end_second": end,
+                               "periods": periods if None not in periods and periods[0] != periods[1] else None})
     missing = sum(r["count"] for r in ranges)
+    impossible = impossible_early_readings(observations)  # P1-1457
+
+    def dropped_before(second) -> bool:
+        return any(float(o.get("second", 0) or 0) < float(second) for o in impossible)
+
     for r in ranges:
         who = r["team"] or ("gauche du bandeau" if r["side"] == "left" else "droite du bandeau")
         which = (f"but n° {r['first_goal']}" if r["count"] == 1 else f"buts n° {r['first_goal']} à {r['last_goal']}")
-        when = (f"déjà au score à la première lecture du tableau ({_sec_fr(r['end_second'])})" if r["start_second"] is None
+        when = ((f"déjà au score à la première lecture retenue du tableau ({_sec_fr(r['end_second'])} ; lectures précédentes "
+                 "écartées : score impossible à ce moment du match)" if dropped_before(r["end_second"]) else
+                 f"déjà au score à la première lecture du tableau ({_sec_fr(r['end_second'])})") if r["start_second"] is None
                 else f"entre {_sec_fr(r['start_second'])} et {_sec_fr(r['end_second'])}")
+        if r.get("periods") and r["start_second"] is not None:
+            a, b = r["periods"]
+            when += (f" (lu en Q{a} puis en Q{b} : changement de période entre ces deux lectures, "
+                     f"{'ces buts ont' if r['count'] > 1 else 'ce but a'} pu être marqué{'s' if r['count'] > 1 else ''} "
+                     f"pendant un passage absent de la vidéo, fin de Q{a}"
+                     # P2-1266 : période sautée (Q1 puis Q3) : la période entière manque, pas seulement fin / début.
+                     + (f", {_periods_fr(range(a + 1, b))} (absente{'s' if b - a > 2 else ''} de la vidéo)" if b - a > 1 else "")
+                     + f" ou début de Q{b})")
+        # P2-1460 : déjà au score à la première lecture, faite dans les toutes premières secondes de la vidéo : ces buts
+        # ont été marqués AVANT le début de la vidéo (vidéo commencée en cours de match) ; ils étaient dits « à chercher
+        # sur la vidéo » avec un lien « revoir » vers 0 s, où ils sont introuvables.
+        r["before_video"] = r["start_second"] is None and not dropped_before(r["end_second"]) and r["end_second"] <= BEFORE_VIDEO_S
+        if r["before_video"]:
+            many = r["count"] > 1
+            when += ((f" : marqué{'s' if many else ''} avant le début de la vidéo, non filmé{'s' if many else ''}")
+                     if r["end_second"] < VIDEO_START_S else
+                     f" : marqué{'s' if many else ''} avant le début de la vidéo ou dans ses {_sec_fr(r['end_second'])} premières")
         r["label"] = f"{who} : {which}, {when}"
-    return {"total": total, "located": total - missing, "missing": missing,
+    unfilmed = sum(r["count"] for r in ranges if r["before_video"] and r["end_second"] < VIDEO_START_S)
+    return {"total": total, "located": total - missing, "missing": missing, "unfilmed": unfilmed,
             "ranges": sorted(ranges, key=lambda r: (r["end_second"], r["side"]))}
+
+
+def _period_of(row) -> int | None:
+    try:
+        period = int((row or {}).get("period"))
+    except (TypeError, ValueError):
+        return None
+    return period if period > 0 else None
 
 
 def _mmss(seconds) -> str:
@@ -259,6 +441,78 @@ def unread_periods(candidates: list) -> set[int]:
     return out
 
 
+def video_start_unfilmed(observations: list) -> list[int]:
+    """P2-1458 : vidéo filmée dans une seule période autre que Q1 (bandeau « 2ND 8:00 » dès la première image, aucun
+    changement de période) : ``missing_periods`` ne voyait les périodes d'avant que par un changement de période lu, Q1 absente
+    n'était dite nulle part. Les deux premières lectures en jeu retenues (périodes isolées écartées) sont de la même période
+    Qp (2 à 4) : Q1 … Qp−1 sont avant le début de la vidéo. Rien n'est compté."""
+    from services.autonomous_engine import without_period_spikes
+    rows = [r for r in without_period_spikes([dict(o) for o in observations or []]) if "period_rejected" not in r]
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return []
+    try:
+        first, second = int(stable[0].get("period")), int(stable[1].get("period"))
+    except (TypeError, ValueError):
+        return []
+    return list(range(1, first)) if first == second and 2 <= first <= 4 else []
+
+
+def video_start_in_period(observations: list, period_s: int | None) -> dict | None:
+    """P2-1469 : vidéo commencée EN COURS de période (première lecture Q1 5:30, à 0–0 ou non). P2-1261 ne voyait un début
+    de période absent qu'à une jonction entre deux périodes lues. Seulement avec une durée de période RÉGLÉE (jamais le
+    défaut 480 s : un match à 4 × 7 min ferait signaler 60 s à tort) ; les deux premières lectures en jeu retenues sont de
+    la même période Qp (1 à 4), aux chronos cohérents et qui DÉCOMPTENT (contre une erreur d'OCR). Jeu absent au moins
+    ``period_s - chrono - instant vidéo de la lecture`` (le chrono s'arrête souvent : borne basse), au-delà de la
+    tolérance (20 s). Rien n'est compté."""
+    if not period_s:
+        return None
+    rows = [dict(o) for o in observations or []]
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return None
+    first, second = stable[0], stable[1]
+    try:
+        p = int(first.get("period"))
+    except (TypeError, ValueError):
+        return None
+    c1, c2 = _clock(first), _clock(second)
+    if not 1 <= p <= 4 or c1 is None or c2 is None or not _clocks_agree(first, second) or c1 - c2 < 2:
+        return None
+    at = float(first.get("second") or 0)
+    missing = int(period_s) - c1 - at
+    if c1 >= int(period_s) or missing <= UNFILMED_GAP_TOLERANCE_S:
+        return None
+    return {"period": p, "clock": c1, "second": at, "missing_play_s": round(missing, 1),
+            "period_length_s": int(period_s)}
+
+
+def video_end_unfilmed(observations: list) -> dict | None:
+    """P2-1455 : vidéo arrêtée AVANT la fin du match (première mi-temps seule, capture interrompue…). Les deux dernières
+    lectures en jeu retenues sont de la même période Qp (1 à 4, prolongations exclues) et aucune lecture « final » n'a
+    été vue ; en Q4, le dernier chrono lu, corroboré par la lecture précédente qui décompte, doit dépasser la tolérance
+    (20 s). Renvoie la période, le dernier chrono lu et les périodes suivantes jamais filmées ; rien n'est compté."""
+    rows = [dict(o) for o in observations or []]
+    if any(_status_kind(r) == "final" for r in _valid_score_rows(rows)):
+        return None
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if len(stable) < 2:
+        return None
+    prev, last = stable[-2], stable[-1]
+    try:
+        p, q = int(last.get("period")), int(prev.get("period"))
+    except (TypeError, ValueError):
+        return None
+    if p != q or not 1 <= p <= 4:
+        return None
+    clock, before = _clock(last), _clock(prev)
+    if p == 4 and not (clock is not None and before is not None and before - clock >= 2
+                       and clock > UNFILMED_GAP_TOLERANCE_S):
+        return None
+    return {"period": p, "clock": clock, "second": float(last.get("second") or 0),
+            "later_periods": list(range(p + 1, 5))}
+
+
 def missing_periods(candidates: list) -> list[int]:
     """Périodes absentes de la vidéo d'après les changements de période lus au tableau (lectures stables) :
     périodes sautées entre deux lectures, et périodes avant la première période lue (vidéo commencée en Q3)."""
@@ -280,3 +534,58 @@ def missing_periods(candidates: list) -> list[int]:
     for _second, _before, skipped in changes:
         missing.update(q for q in skipped if 1 <= q <= 8)
     return sorted(missing)
+
+
+def uploaded_parts_overlaps(observations: list, parts: list) -> list[dict]:
+    """P2-1470 : fichiers vidéo importés ensemble (vidéo assemblée, manifeste ``services.video_parts``) qui se RECOUVRENT :
+    le 2e fichier reprend avant la fin du 1er (deux téléphones, enregistrement relancé). Les buts revus ne sont comptés
+    qu'une fois (un score ne redescend pas), mais ce passage était analysé deux fois sans que rien ne le dise.
+
+    Même mesure que pour les liens YouTube (P1-1043, ``youtube_parts.measured_overlap``) : un même chrono du tableau lu à
+    la fin d'un fichier et au début du suivant ; rien n'est affirmé sans au moins 3 écarts concordants. ``parts`` :
+    lignes du manifeste (``index``, ``name``, ``offset``, ``duration``), instants de la vidéo assemblée."""
+    if not isinstance(parts, list) or len(parts) < 2:
+        return []
+    from services.youtube_parts import measured_overlap
+    try:
+        bounds = sorted((float(p.get("offset") or 0), int(p.get("index") or i + 1), str(p.get("name") or ""))
+                        for i, p in enumerate(parts) if isinstance(p, dict))
+    except (TypeError, ValueError):
+        return []
+    buckets: list[list[dict]] = [[] for _ in bounds]
+    for row in observations or []:
+        if not isinstance(row, dict) or row.get("is_replay"):
+            continue
+        try:
+            second = float(row.get("second"))
+        except (TypeError, ValueError):
+            continue
+        k = max((i for i, b in enumerate(bounds) if second >= b[0]), default=None)
+        if k is not None:
+            buckets[k].append(row)
+    out = []
+    for k in range(1, len(bounds)):
+        lap = measured_overlap(buckets[k - 1], buckets[k])
+        if lap is None:
+            continue
+        out.append({"parts": [bounds[k - 1][1], bounds[k][1]], "names": [bounds[k - 1][2], bounds[k][2]],
+                    "seconds": lap, "junction_second": bounds[k][0]})
+    return out
+
+
+def overlaps_note(overlaps: list) -> str:
+    """Phrase du diagnostic pour ``uploaded_parts_overlaps`` (vide sans recouvrement mesuré)."""
+    notes = []
+    for o in overlaps or []:
+        lap = float(o["seconds"])
+        mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
+        a, b = o["parts"]
+        na, nb = (o.get("names") or ["", ""])[:2]
+        notes.append(f"le fichier {b}{f' ({nb})' if nb else ''} reprend environ {mins} avant la fin du fichier "
+                     f"{a}{f' ({na})' if na else ''} (même chrono du tableau lu aux deux bouts)")
+    if not notes:
+        return ""
+    return (" Fichiers vidéo qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : "
+            "un but revu n’est compté qu’une fois ; une action candidate revue au début du fichier suivant et déjà vue à la fin "
+            "du précédent est marquée doublon probable et exclue des totaux automatiques (gardée visible, à vérifier) ; les "
+            "durées analysées comptent ce passage deux fois.")

@@ -88,6 +88,7 @@ def _flatten(item):
     """Objet -> (colonnes, clé en conflit ou None)."""
     out = {}
     clash = None
+    item = _expand_role_lists(item)
     for key, value in item.items():
         key = str(key).strip()
         if isinstance(value, list):
@@ -107,6 +108,7 @@ def _flatten(item):
             pairs = [(key if k == named else f'{key} {k}'.strip(), v) for k, v in value.items()]
         else:
             pairs = [(key, value)]
+        pairs = _player_second_level(key, pairs, item)
         for name, val in pairs:
             if isinstance(val, dict):
                 # deuxième niveau : pas lu. P2-757 : listé non lu (avant, perdu sans le dire : « assist: {player:
@@ -144,7 +146,199 @@ def _flatten(item):
     return out, clash
 
 
+def _player_second_level(key, pairs, item):
+    """P1-1152 : joueuse rangée un niveau plus bas (« assist: {player: {number: 8}} », « pass: {recipient: {number: 4,
+    name: Durand}} », « shot: {shooter: {number: 5}} ») : avant, colonne « … [objet] » listée non lue (passe décisive, receveuse,
+    tireuse perdues). L'objet est lu comme celui d'une joueuse seulement si la colonne qu'il formerait désigne une joueuse
+    (joueuse, passeuse / receveuse, gardienne) et que ses valeurs sont simples ; sinon rien ne change (listé non lu)."""
+    from analytics.app_bridge import _canon_header, _header_map
+    out = []
+    for name, val in pairs:
+        if not isinstance(val, dict) or not val or any(isinstance(v, (dict, list)) for v in val.values()):
+            out.append((name, val))
+            continue
+        inner = name[len(key):].strip() if name != key else ''
+        target_name = key if inner.lower() in _PLAYER_KEYS else name
+        role = _header_map([target_name]).get(target_name)
+        named = next((k for k in val if str(k).strip().lower() in _NAME_KEYS), None)
+        # P1-1162 : issue rangée un niveau plus bas avec son nom (StatsBomb : « shot: {outcome: {id: 97, name: Goal}} ») :
+        # avant, « shot outcome [objet] » non lu et le tir REJETÉ « issue manquante ». Lue seulement par sa clé de nom.
+        named_issue = role == 'issue' and named is not None and _scalar(val[named])
+        from analytics.app_bridge import TAKER_HEADERS
+        taker = _canon_header(target_name) in TAKER_HEADERS  # P2-1171 : « penalty: {taker: {number: 8}} »
+        if role not in _PLAYER_ROLES and _canon_header(target_name) != 'receiver_number' and not named_issue and not taker:
+            out.append((name, val))
+            continue
+        flat = [(target_name if k == named else f'{target_name} {k}'.strip(), v) for k, v in val.items()]
+        taken = {n for n, _ in pairs if n != name} | {str(k).strip() for k in item if str(k).strip() != key}
+        if any(n in taken for n, _ in flat):
+            out.append((name, val))
+            continue
+        out.extend(flat)
+    return out
+
+
 _TAG_MARK = object()
+# P1-1130 : clé qui donne le rôle d'une joueuse dans une liste d'objets (« players: [{role: shooter, number: 5}] »).
+# « position » exclue : poste sur le terrain (« goalkeeper » = poste, pas le rôle dans l'action).
+_ROLE_KEYS = ('role', 'rôle', 'rol', 'ruolo', 'type', 'kind', 'function', 'fonction', 'involvement')
+_PLAYER_ROLES = ('joueur', 'joueur2', 'gardienne')
+_PASSER_ROLES = {'passer', 'passeur', 'passeuse', 'passing_player', 'pass_from', 'passer_player', 'pasador', 'pasadora',
+                 'passatore', 'passatrice'}
+_PLAYER_KEYS = ('player', 'athlete', 'joueuse', 'joueur', 'person', 'jugador', 'jugadora', 'giocatore', 'giocatrice')
+
+
+def _role_list(key, value, written):
+    """P1-1130 : liste d'objets joueuse étiquetés par rôle -> {rôle: objet sans le rôle}, ou None (liste lue comme avant).
+    Avant : « players: [{role: shooter, number: 5}, {role: assist, number: 4}] » = colonne « players [2 objets] » non lue,
+    but sans tireuse et passe décisive perdue (un seul objet : colonnes « players role / number » non lues).
+    Lu SEULEMENT si chaque objet porte une seule clé de rôle et qu'au moins un rôle désigne une joueuse (tireuse,
+    passeuse, gardienne) ; deux objets du même rôle, ou un rôle qui nomme une colonne statistique (type, équipe…) :
+    jamais choisi, liste lue comme avant. Rôle déjà écrit dans l'action (« player: 5 » + la liste) : l'objet reste une
+    colonne listée non lue (« players shooter number »), jamais à la place de la valeur écrite. Rôle inconnu (« fouled »,
+    « blocker ») : colonne listée non lue."""
+    from analytics.app_bridge import _header_map
+    from analytics.timeline_xml import STAT_COLUMNS
+    entries = [v for v in value if v not in (None, '', [], {})]
+    if not entries or not all(isinstance(v, dict) for v in entries):
+        return None
+    out, seen, any_player = {}, set(), False
+    from analytics.app_bridge import RECEIVER_HEADERS, _canon_header
+    roles = [_scalar(v) for obj in entries for k, v in obj.items() if str(k).strip().lower() in _ROLE_KEYS
+             and not isinstance(v, (dict, list)) and _scalar(v)]
+    # P1-1150 : passe écrite « [{role: passer, …}, {role: receiver, …}] » : à côté d'une receveuse, « passer / passeuse »
+    # est la joueuse de la passe (avant : « passer » non lu = passe sans passeuse ; « passeuse » = 2e receveuse, liste non lue).
+    with_receiver = any(_canon_header(r) in RECEIVER_HEADERS for r in roles)
+    for obj in entries:
+        role_keys = [k for k, v in obj.items() if str(k).strip().lower() in _ROLE_KEYS
+                     and not isinstance(v, (dict, list)) and _scalar(v)]
+        if len(role_keys) != 1:
+            return None
+        role = _scalar(obj[role_keys[0]])
+        target = _header_map([role]).get(role)
+        if with_receiver and _canon_header(role) in _PASSER_ROLES:
+            target, role = 'joueur', 'player'
+        if target in _PLAYER_ROLES:
+            if target in seen:
+                return None
+            seen.add(target)
+            any_player = True
+        elif target in STAT_COLUMNS:
+            return None
+        rest = {k: v for k, v in obj.items() if k != role_keys[0] and v not in (None, '', [], {})}
+        if len(rest) == 1:
+            only_key, only = next(iter(rest.items()))
+            if isinstance(only, dict):
+                rest = only   # {role: shooter, player: {number: 5}} -> {number: 5}
+            elif str(only_key).strip().lower() in _PLAYER_KEYS:
+                rest = only   # {role: shooter, player: 5} -> 5 (bonnet ou nom : lu comme une colonne tireuse)
+        name = role if target not in written else f'{key} {role}'
+        if not rest or name in out:
+            return None
+        out[name] = rest
+    return out if any_player else None
+
+
+# P1-1133 : objet qui range les joueuses de l'action par rôle (« players: {shooter: 5, assist: 4} »).
+_PLAYER_CONTAINERS = ('players', 'participants', 'involved', 'involved_players', 'people', 'athletes', 'actors', 'roles',
+                      'joueuses', 'joueurs', 'participantes', 'player_roles')
+
+
+def _role_dict(key, value, written):
+    """P1-1133 : « players: {shooter: 5, assist: 4} » -> {shooter: 5, assist: 4} (une clé par rôle). Avant : colonnes
+    « players shooter / players assist » non lues (but sans tireuse, passe décisive perdue). Seulement sous une clé qui
+    range des joueuses (players, participants…) et si CHAQUE clé désigne un rôle de joueuse différent non déjà écrit dans
+    l'action ; sinon lu comme avant (colonnes listées non lues)."""
+    if key.lower() not in _PLAYER_CONTAINERS:
+        return None
+    from analytics.app_bridge import _header_map
+    filled = {str(k).strip(): v for k, v in value.items() if v not in (None, '', [], {})}
+    if not filled:
+        return None
+    roles = _header_map(list(filled))
+    targets = [roles.get(k) for k in filled]
+    if any(t not in _PLAYER_ROLES or t in written for t in targets) or len(set(targets)) != len(targets):
+        return None
+    return filled
+
+
+# P1-1160 : clés qui donnent le type de l'action (pour vérifier qu'un objet « shot: {…} » décrit bien l'action de la ligne).
+_TYPE_KEYS = ('type', 'event', 'action', 'event_type', 'action_type', 'eventtype', 'actiontype', 'evenement', 'type_action',
+              'type_d_action', 'kind', 'event_name', 'action_name')
+
+
+def _item_types(item):
+    """Types (vocabulaire du codage) écrits dans les clés de type de l'action, scalaires seulement."""
+    from analytics.app_bridge import TYPE_SYNONYMS, _canon_header, _vocab
+    out = set()
+    for k, v in item.items():
+        if _canon_header(str(k)) not in _TYPE_KEYS:
+            continue
+        if isinstance(v, dict):   # « type: {id: 16, name: Shot} » : lu par sa clé de nom
+            v = next((x for n, x in v.items() if str(n).strip().lower() in _NAME_KEYS), None)
+        if v is not None and not isinstance(v, (dict, list)) and _scalar(v):
+            out.add(_vocab(_scalar(v), TYPE_SYNONYMS))
+    return out
+
+
+def _action_dict(key, value, written, item):
+    """P1-1160 : joueuses rangées DANS l'objet de l'action (« shot: {shooter: 5, assist: 4} », « pass: {passer: {number: 5},
+    recipient: {number: 4}} », « shot: {player: {number: 5}} ») -> une clé par rôle ; les autres clés de l'objet restent
+    sous l'objet (lues ou listées non lues comme avant). Avant : colonnes « shot shooter » … listées non lues (but sans
+    tireuse, passe décisive perdue, passe sans passeuse). Lu SEULEMENT si la clé de l'objet nomme le MÊME type que
+    l'action (« shot » sur un tir, « pass » sur une passe) et que chaque rôle désigne une joueuse différente, non déjà
+    écrite dans l'action ; « player » dans l'objet = la joueuse de l'action ; « passer » dans l'objet d'une passe = la
+    passeuse (joueuse de la passe). Sinon rien ne change."""
+    from analytics.app_bridge import TYPE_SYNONYMS, _canon_header, _header_map, _vocab
+    kind = _vocab(key, TYPE_SYNONYMS)
+    if kind not in set(TYPE_SYNONYMS.values()) or _item_types(item) != {kind}:
+        return None
+    filled = {str(k).strip(): v for k, v in value.items() if v not in (None, '', [], {})}
+    players, rest, targets = {}, {}, []
+    for k, v in filled.items():
+        canon = _canon_header(k)
+        if canon in _PLAYER_KEYS or (kind == 'passe' and canon in _PASSER_ROLES):
+            target, name = 'joueur', 'player'
+        else:
+            target, name = _header_map([k]).get(k), k
+        if target not in _PLAYER_ROLES:
+            rest[k] = v
+            continue
+        if isinstance(v, dict) and len(v) == 1 and _canon_header(str(next(iter(v)))) in _PLAYER_KEYS:
+            v = next(iter(v.values()))   # « assist: {player: {number: 4}} » -> {number: 4}
+        if isinstance(v, list) or isinstance(v, dict) and any(isinstance(x, (dict, list)) for x in v.values()):
+            return None
+        targets.append(target)
+        players[name] = v
+    if not players or len(set(targets)) != len(targets) or any(t in written for t in targets):
+        return None
+    if any(name in item for name in players):
+        return None
+    if rest:
+        players[key] = rest
+    return players
+
+
+def _expand_role_lists(item):
+    """P1-1130 : remplace chaque liste d'objets joueuse étiquetés par rôle par une clé par rôle (voir ``_role_list``)."""
+    if not any(isinstance(v, (list, dict)) for v in item.values()):
+        return item
+    from analytics.app_bridge import _header_map
+    keys = [str(k).strip() for k, v in item.items() if not isinstance(v, list) and v not in (None, '', {})]
+    written = set(_header_map(keys).values())
+    out = {}
+    for key, value in item.items():
+        if isinstance(value, dict):
+            expanded = _role_dict(str(key).strip(), value, written)
+            if expanded is None:
+                expanded = _action_dict(str(key).strip(), value, written, item)
+        else:
+            expanded = _role_list(str(key).strip(), value, written) if isinstance(value, list) else None
+        if expanded is None or any((name in item and name != key) or name in out for name in expanded):
+            out[key] = value
+            continue
+        out.update(expanded)
+    return out
 
 
 def _player_role(name):

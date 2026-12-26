@@ -415,6 +415,42 @@ def _inside_share(a: tuple[float, float, float, float], b: tuple[float, float, f
     return (ix * iy / area) if area > 0 else 1.0
 
 
+_TALLER_ZONE_H = 0.32
+
+
+def _taller_zone(frames: list[np.ndarray], zone: tuple[float, float, float, float]
+                 ) -> tuple[float, float, float, float] | None:
+    """P2-1285 : zone du haut (ou du bas) agrandie vers le centre de l'image jusqu'à ``_TALLER_ZONE_H`` ; renvoie le
+    cadre recadré de l'incrustation si elle n'y est plus coupée, sinon None (zone d'origine gardée)."""
+    x, y, w, h = zone
+    if h >= _TALLER_ZONE_H:
+        return None
+    if y <= 0.0:
+        bigger = (x, 0.0, w, _TALLER_ZONE_H)
+    elif y + h >= 0.999:
+        bigger = (x, 1.0 - _TALLER_ZONE_H, w, _TALLER_ZONE_H)
+    else:
+        return None
+    rect, cut = _refine_overlay_rect_info(frames, bigger)
+    if cut or rect == bigger:
+        return None
+    return rect
+
+
+def _wider_zone(frames: list[np.ndarray], zone: tuple[float, float, float, float]
+                ) -> tuple[float, float, float, float] | None:
+    """P1-1454 : zone du haut (ou du bas) élargie à toute la largeur de l'image ; renvoie le cadre recadré de
+    l'incrustation si elle n'y est plus coupée, sinon None (zone d'origine gardée)."""
+    x, y, w, h = zone
+    if x <= 0.0 and w >= 0.999:
+        return None
+    bigger = (0.0, y, 1.0, h)
+    rect, cut = _refine_overlay_rect_info(frames, bigger)
+    if cut or rect == bigger:
+        return None
+    return rect
+
+
 def _scoreboard_candidates(frames: list[np.ndarray]) -> list[ScoreboardCandidate]:
     if not frames:
         return []
@@ -453,6 +489,22 @@ def _scoreboard_candidates(frames: list[np.ndarray]) -> list[ScoreboardCandidate
             if containers:
                 # La plus petite zone non coupée qui contient l'incrustation.
                 name, rect = min(containers, key=lambda nr: nr[1][2] * nr[1][3])
+            else:
+                # P2-1285 : bandeau sur TROIS lignes (« GRA 3 » / « LIL 1 » / « Q2 2:09 ») plus haut que les zones
+                # (20 % de l'image) : la ligne du chrono était coupée, aucune autre zone ne le contenait → 0 lecture du
+                # score. La zone est agrandie vers l'intérieur de l'image (jusqu'à 32 %) ; gardée seulement si
+                # l'incrustation n'y est plus coupée.
+                taller = _taller_zone(sample, (cand.x, cand.y, cand.w, cand.h))
+                if taller is not None:
+                    rect = taller
+                else:
+                    # P1-1454 : bandeau CENTRÉ plus large que la zone « haut centre » (24–76 %) et que la zone
+                    # « haut large » (0–72 %) : coupé des deux côtés (« ANVILLE1-OLILLE Q1 7: »), les secondes du chrono
+                    # jamais lues. La zone est élargie à toute la largeur ; gardée seulement si le bandeau n'y est plus
+                    # coupé.
+                    wider = _wider_zone(sample, (cand.x, cand.y, cand.w, cand.h))
+                    if wider is not None:
+                        rect = wider
         if any(_inside_share(rect, (k.x, k.y, k.w, k.h)) >= 0.8 for k in top):
             continue
         top.append(ScoreboardCandidate(name, *rect, cand.score))

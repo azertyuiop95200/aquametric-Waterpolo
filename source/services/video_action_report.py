@@ -272,15 +272,23 @@ def action_report(db, match, *, run=None):
         action["label"] = EVENT_LABELS[action["event_type"]]
         action["identity"] = f"Bonnet {action['cap_number']}" if action["cap_number"] else "Bonnet indéterminé"
         action["clip_url"] = f"/matches/{match.id}/analysis/actions/{run.id}/{action['key']}/clip"
+    result.update(processed_seconds=round(processed, 2), out_of_play_seconds=round(out_of_play, 2),
+                  duration_seconds=run.duration_seconds,
+                  coverage_percent=round(min(100, processed / run.duration_seconds * 100), 1) if run.duration_seconds else 0)
+    _fill_totals(result, rows)
+    result["families"] = [{"key": key, "label": label, "observations": visibility[key]} for key, label in FAMILIES.items()]
+    return result
+
+
+def _fill_totals(result, rows):
+    """Totaux d'équipe, compteurs et fiches par bonnet calculés sur les actions ``counted`` de ``rows``."""
     counted = [a for a in rows if a["counted"]]
     result.update(available=bool(counted), events=rows, event_count=len(counted),
-                  excluded_count=len(rows) - len(counted), processed_seconds=round(processed, 2),
-                  out_of_play_seconds=round(out_of_play, 2),
-                  duration_seconds=run.duration_seconds,
-                  coverage_percent=round(min(100, processed / run.duration_seconds * 100), 1) if run.duration_seconds else 0,
+                  excluded_count=len(rows) - len(counted),
                   team=summarize_actions([a for a in counted if a["side"] == "for"]),
                   opponent=summarize_actions([a for a in counted if a["side"] == "against"]),
                   unassigned=summarize_actions([a for a in counted if a["side"] == "unknown"]))
+    result["players"] = []
     groups = defaultdict(list)
     for action in counted:
         groups[(action["side"], action["cap_number"])].append(action)
@@ -289,8 +297,61 @@ def action_report(db, match, *, run=None):
                                   "name": f"Bonnet {number}" if number else "Actions sans bonnet lisible",
                                   "identity_status": "visual_candidate" if number else "unresolved",
                                   "report": summarize_actions(actions, collective=False), "event_keys": [a["key"] for a in actions]})
-    result["families"] = [{"key": key, "label": label, "observations": visibility[key]} for key, label in FAMILIES.items()]
-    return result
+
+
+OVERLAP_TWIN_S = 3.0
+
+
+def mark_overlap_repeats(report, overlaps):
+    """P2-1471 : fichiers vidéo importés qui se recouvrent (P2-1470, recouvrement mesuré par le chrono du tableau). Le
+    passage revu au début du fichier suivant est analysé deux fois : une même action y apparaît deux fois.
+
+    Action du passage revu (``[jonction, jonction + recouvrement)``) avec une jumelle dans la fin du fichier précédent
+    (même famille d'action, même équipe, bonnet égal ou illisible d'un côté, à ± ``OVERLAP_TWIN_S`` s après recalage) :
+    gardée visible, marquée doublon probable et EXCLUE des totaux (la 1re vue reste comptée). Sans jumelle : gardée et
+    comptée, marquée « passage filmé deux fois » (à vérifier). Rien n'est décalé ni supprimé. Renvoie le nombre de doublons."""
+    rows = report.get("events") or []
+    if not overlaps or not rows or report.get("stale_source"):
+        return 0
+    doubles = 0
+    for o in overlaps:
+        try:
+            lap, junction = float(o["seconds"]), float(o["junction_second"])
+            a, b = (o.get("parts") or [None, None])[:2]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if lap <= 0:
+            continue
+        used = set()
+        for action in sorted(rows, key=lambda r: r["second"]):
+            if not junction <= action["second"] < junction + lap or action.get("overlap_repeat"):
+                continue
+            target = action["second"] - lap
+            twins = [old for old in rows
+                     if id(old) not in used and old.get("counted") and not old.get("overlap_repeat")
+                     and junction - lap - OVERLAP_TWIN_S <= old["second"] < junction
+                     and old["side"] == action["side"]
+                     and _action_family(old["event_type"]) == _action_family(action["event_type"])
+                     and (not old["cap_number"] or not action["cap_number"] or old["cap_number"] == action["cap_number"])
+                     and abs(old["second"] - target) <= OVERLAP_TWIN_S]
+            action["overlap_repeat"] = True
+            if twins and action.get("counted"):
+                twin = min(twins, key=lambda old: abs(old["second"] - target))
+                used.add(id(twin))
+                action["counted"] = False
+                action["overlap_twin_key"] = twin.get("key", "")
+                action["overlap_note"] = (
+                    f"Doublon probable : passage filmé deux fois (le fichier {b} reprend environ {lap:.0f} s avant la fin "
+                    f"du fichier {a}) ; même action vue à {int(twin['second']) // 60:02d}:{int(twin['second']) % 60:02d} "
+                    f"dans le fichier {a}, seule cette première vue est comptée.")
+                doubles += 1
+            else:
+                action["overlap_note"] = (
+                    f"Passage filmé deux fois (le fichier {b} reprend environ {lap:.0f} s avant la fin du fichier {a}) : "
+                    f"aucune action semblable repérée dans le fichier {a} à cet instant du jeu ; à vérifier.")
+    _fill_totals(report, rows)
+    report["overlap_duplicates"] = doubles
+    return doubles
 
 
 def automatic_player_history(db, player, owner_id):

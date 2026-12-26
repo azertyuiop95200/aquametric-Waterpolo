@@ -10,6 +10,7 @@
     <h1>Lecture + analyse en parallèle</h1>
     <p>Les numéros de bonnet et les identités ne sont plus préchargés depuis une liste manuelle. AquaMetric doit les déterminer à partir des images et conserver « indéterminé » quand la preuve visuelle n’est pas suffisante.</p>
     <div class="capture-permission" id="permissionState"><b>Vérification de l’autorisation navigateur…</b></div>
+    <div class="capture-warning" id="captureUnsupported" hidden><b id="captureUnsupportedTitle">Ce navigateur ne peut pas capturer la vidéo (téléphone ou tablette ?)</b><div id="captureUnsupportedText">La capture d’un lien YouTube passe par le partage d’onglet, qui n’existe que dans un navigateur d’ordinateur (Chrome, Edge ou Firefox récents). Deux solutions : ouvrir cette même page sur un ordinateur, ou importer le fichier vidéo du match (analyse complète, sans partage d’onglet).</div><div class="capture-actions" style="margin-top:10px"><button type="button" class="btn secondary" id="copyCaptureLink">Copier le lien de cette page (pour l’ordinateur)</button><a class="btn secondary" id="importMatchFileLink" href="/matches/{{ match.id }}/analysis/result#attachVideoDetails">Importer le fichier vidéo du match</a></div><div id="copyCaptureState" style="margin-top:8px;word-break:break-all"></div></div>
     <div class="capture-warning"><b>Rapport prioritaire :</b> une analyse Vision terminée reste disponible même si un enrichissement secondaire (séquences avancées, galerie) échoue ensuite.</div>
   </section>
 
@@ -153,9 +154,18 @@
   });
   stopBtn.addEventListener('click',requestStop);stopLiveBtn.addEventListener('click',requestStop);sourceStartInput.addEventListener('change',()=>{sourceStart=Math.max(0,Number(sourceStartInput.value||0));if(mode==='turbo'&&sourceDuration>sourceStart+30)prepareTurbo();else prepareSingle()});
 
+  // P2-1228 : sur téléphone / tablette (pas de getDisplayMedia), solutions actionnables : copier le lien pour l'ordinateur, importer le fichier.
+  function showCaptureFallback(noTabShare){
+    const box=document.getElementById('captureUnsupported');if(!box)return;box.hidden=false;
+    const copyBtn=document.getElementById('copyCaptureLink'),state=document.getElementById('copyCaptureState');
+    if(!noTabShare){document.getElementById('captureUnsupportedTitle').textContent='Ce lien n’est pas une vidéo YouTube reconnue';document.getElementById('captureUnsupportedText').textContent='La capture par partage d’onglet ne lit que les liens YouTube. Importe le fichier vidéo du match pour l’analyse complète.';if(copyBtn)copyBtn.hidden=true;return}
+    if(copyBtn)copyBtn.addEventListener('click',async()=>{const url=location.href;try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(url);state.textContent='Lien copié : colle-le dans un navigateur d’ordinateur (Chrome, Edge ou Firefox), connecté au même compte.';return}}catch(e){}
+      try{if(navigator.share){await navigator.share({title:document.title,url});state.textContent='Lien partagé : ouvre-le sur un ordinateur, connecté au même compte.';return}}catch(e){}
+      state.textContent='Copie impossible ici : recopie ce lien sur un ordinateur — '+url});
+  }
   function init(){
-    if(!videoId){durationState.textContent='source YouTube non reconnue';startBtn.disabled=true;setPermission('Utilise l’import vidéo pour cette URL.',false);return}
-    if(!window.isSecureContext||!window.MediaRecorder||!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){setPermission('Ce navigateur ne permet pas le partage d’onglet. Utilise un navigateur desktop compatible ou l’import vidéo.',false);startBtn.disabled=true;return}
+    if(!videoId){durationState.textContent='source YouTube non reconnue';startBtn.disabled=true;setPermission('Utilise l’import vidéo pour cette URL.',false);showCaptureFallback(false);return}
+    if(!window.isSecureContext||!window.MediaRecorder||!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){setPermission('Ce navigateur ne permet pas le partage d’onglet (téléphone, tablette ou navigateur trop ancien) : ouvre cette page sur un ordinateur ou importe le fichier vidéo du match (voir ci-dessous).',false);startBtn.disabled=true;showCaptureFallback(true);return}
     setPermission('Prêt. AquaMetric tente le lecteur intégré ; si YouTube ne répond pas, la capture du replay reste disponible.',true);modeTurbo.disabled=true;
     window.onYouTubeIframeAPIReady=()=>{createPlayer(0,sourceStart);setStatus('Lecteur YouTube connecté. Détection de la durée en cours…')};
     const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';tag.async=true;tag.onerror=()=>{durationState.textContent='API YouTube indisponible · capture externe disponible';externalFallback=true;modeTurbo.disabled=true;setStatus('Le lecteur intégré ne peut pas être initialisé. Ouvre le replay YouTube puis clique Démarrer et sélectionne son onglet.')};document.head.appendChild(tag);

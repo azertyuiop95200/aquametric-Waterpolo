@@ -84,6 +84,21 @@ LABELS.update({
     "valeur:mode:explicit possession ids": "Possessions taguées",
     "valeur:tone:neutral": "Neutre", "valeur:tone:positive": "Point positif", "valeur:tone:warning": "Point de vigilance",
 })
+# P1-1449 : clés de la feuille publique associée (bibliothèque FFN), affichées brutes en anglais (« team a », « score a »…).
+for _k, _v in {
+    "association": "Rapprochement", "id": "N° dans la bibliothèque", "competition": "Compétition", "season": "Saison",
+    "team_a": "Équipe A (domicile)", "team_b": "Équipe B (extérieur)", "score_a": "Score équipe A", "score_b": "Score équipe B",
+    "quarters": "Scores par période", "team_stats": "Statistiques d’équipe publiées", "official_source_url": "Source officielle",
+    "video_url": "Lien vidéo", "analysis_status": "Statut", "tactical_summary": "Résumé de la source",
+    "players": "Joueuses (feuille publique)", "team": "Équipe", "player": "Joueuse", "steals": "Interceptions",
+    "exclusions": "Exclusions", "source_quality": "Qualité de la source",
+}.items():
+    LABELS.setdefault(_k, _v)
+LABELS.update({
+    "valeur:analysis_status:official_public_stats": "Statistiques publiques officielles",
+    "valeur:analysis_status:catalogued": "Catalogué",
+    "valeur:source_quality:federation_official": "Fédération (officiel)",
+})
 
 
 def observed_report(events, perspective=None):

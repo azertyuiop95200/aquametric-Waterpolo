@@ -16,7 +16,7 @@ def _handler():
 def test_clock_handler_validates_period_and_length():
     h = _handler()
     assert "if(e.periode==9)return" in h and "if(r===null)return" in h
-    assert r"^([1-5])\s+(\d{1,2}):([0-5]\d)$" in h
+    assert r"^([1-6])\s+(\d{1,2}):([0-5]\d)$" in h  # P2-1182 : 6 = Prol. 2
     assert "per>=5&&+$('#otLen').value" in h and "$('#perLen').value" in h
     assert "if(sec>len)" in h
     assert "e.periode=per;e.chrono=ck;" in h and "save()" in h

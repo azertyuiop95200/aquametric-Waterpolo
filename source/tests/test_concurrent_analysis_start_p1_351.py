@@ -19,6 +19,7 @@ from sqlalchemy import select
 from db import SessionLocal
 from main import app
 from models import AnalysisJob
+from tests.tiny_video import tiny_mp4
 
 
 def _client():
@@ -36,7 +37,7 @@ def _video_match(monkeypatch, client) -> int:
     monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
     monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
     r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv", "video_url": ""},
-                    files={"video_file": ("match.mp4", os.urandom(2048), "video/mp4")}, follow_redirects=False)
+                    files={"video_file": ("match.mp4", tiny_mp4(42), "video/mp4")}, follow_redirects=False)
     assert r.status_code == 303, r.text
     return int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1])
 
@@ -116,7 +117,7 @@ def test_append_refused_while_analysis_running_removes_uploaded_parts(monkeypatc
     _calls = []
     before = set(os.listdir(UPLOAD_DIR))
     r = client.post(f"/matches/{match_id}/video/append",
-                    files={"video_file": ("q2.mp4", os.urandom(4096), "video/mp4")}, follow_redirects=False)
+                    files={"video_file": ("q2.mp4", tiny_mp4(2), "video/mp4")}, follow_redirects=False)
     assert r.status_code == 409
     assert set(os.listdir(UPLOAD_DIR)) - before == set()   # fichier reçu supprimé, pas d'orphelin
     with SessionLocal() as db:

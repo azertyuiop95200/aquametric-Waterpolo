@@ -12,10 +12,12 @@ déjà saisis dans l'appli (convertis, chronologie approximée et signalée).
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import copy
 import csv
 import hashlib
 import io
+import json
 import math
 import threading
 from collections import OrderedDict
@@ -35,11 +37,12 @@ from analytics.app_bridge import (COLS, IGNORED_PREFIX, OVERLAP_MARK, MAX_IMPORT
 from html import escape
 from analytics.csv_safe import load_json, safe_csv_text
 from analytics import box_score
+from analytics import roster_sheet
 from analytics import team_sheet as team_sheet_mod
 from analytics.cli import generate_report
 from db import get_db
-from match_stats_models import (MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchTeamSheet,
-                                MatchYoutubeParts)
+from match_stats_models import (MatchBoxPeriodSheets, MatchDeclaredAcronyms, MatchTeamPeriodSheets, MatchBoxScore, MatchPoolSettings, MatchStatCoding, MatchStatSettings, MatchStatSheetForms, MatchTeamSheet,
+                                MatchYoutubeParts, MatchPendingPartInstants)
 from services import stats_archive, youtube_parts
 from services.accords import nb, pl
 from models import Match, User
@@ -102,6 +105,33 @@ def _video_running_notice(db: Session, match: Match) -> str:
             f'<a href="/matches/{match.id}/analysis/result">Suivre l\'analyse vidéo</a></div>')
 
 
+LINK_NOT_ANALYSED = {"source_link_saved", "url_capture_required"}
+
+
+def _link_not_analysed_notice(db: Session, match: Match) -> str:
+    """P2-1476 : lien YouTube + fichier(s) de stats envoyés ensemble (« Analyser sur ordinateur », confirmation
+    « créer le match depuis ces fichiers en gardant le lien » acceptée, P2-219) : l'import redirige ici et rien ne
+    disait que la vidéo du lien n'était pas encore analysée ni comment lancer la capture (seul « ← Retour au match »
+    y menait). Avis + lien vers le partage d'onglet, seulement tant qu'aucune capture n'a été faite (statut du match
+    « lien enregistré » / « capture requise », aucun fichier vidéo importé)."""
+    if (not (match.video_url or "").strip() or (match.video_path or "").strip()
+            or (match.status or "") not in LINK_NOT_ANALYSED):
+        return ""
+    query = ""
+    try:
+        if db.scalar(select(MatchYoutubeParts.id).where(MatchYoutubeParts.match_id == match.id)):
+            query = "?partie=1"  # match en plusieurs liens : la capture commence par la partie 1
+    except Exception:  # noqa: BLE001 — un avis facultatif ne doit jamais casser le rapport
+        query = ""
+    return (f'<div id="linkNotAnalysed" class="noprint" role="status" style="font:14px system-ui;margin:10px 28px;'
+            f'padding:10px 14px;border-radius:10px;border:1px solid #3b82f6;background:rgba(59,130,246,.08)">'
+            f'<b>Vidéo du lien pas encore analysée.</b> Ce rapport ne contient que les statistiques importées / codées ; '
+            f'le lien est enregistré avec le match (lecteur et « ▶ » sur les actions datées). Pour l\'analyse '
+            f'automatique de la vidéo (tableau, candidats à vérifier) : '
+            f'<a href="/matches/{match.id}/analysis/browser-capture{query}">Analyser le lien (partage d\'onglet, sur '
+            f'ordinateur)</a>.</div>')
+
+
 def unsaved_coding_notice(db: Session, match: Match) -> str:
     """P2-525 : avis (caché par défaut) « codage non enregistré sur cet appareil » pour le rapport et la page résultat.
 
@@ -135,10 +165,12 @@ def unsaved_coding_notice(db: Session, match: Match) -> str:
 @router.get("/matches/{match_id}/codage", response_class=HTMLResponse)
 def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     _, match = _owned_match(match_id, request, db)
+    recal = {} if match.video_path else _recalibrate_pending(db, match, _youtube_parts(db, match.id))  # P2-1400
     coding = _coding(db, match.id)
     a, b = _names(match, coding)
     from analytics.rules import rules_for
     return templates.TemplateResponse(request, "match_coding.html", {
+        "recal_notice": _recal_notice(recal),
         "match": match, "team_a": a, "team_b": b,
         "events": _rows(coding.csv_text) if coding else [],
         "revision": coding.revision if coding else 0,
@@ -154,7 +186,46 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "review": _review_candidates(db, match, a, b),
         "board": _board_for_coding(db, match),
         "timebase_notice": _timebase_notice(db, match, coding),
+        "kept_acronyms": sorted((code.upper(), side) for code, side in _remembered_acronyms(db, match.id).items()),  # P2-1330
     })
+
+
+def _recal_notice(recal: dict) -> str:
+    """P2-1400 : phrase de la page de codage sur les instants vidéo recalés / encore en attente."""
+    done, waiting, check = recal.get("instants_recales") or 0, recal.get("instants_en_attente") or 0, recal.get("instants_a_verifier") or []
+    said = []
+    if done:
+        said.append(f"{done} {'instant vidéo du fichier importé posé' if done < 2 else 'instants vidéo du fichier importé posés'} "
+                    "maintenant que la durée des parties précédentes est relevée (instant dans la partie + début de la partie)")
+    if waiting:
+        said.append(f"{waiting} {'instant vidéo' if waiting < 2 else 'instants vidéo'} du fichier importé en attente : "
+                    f"ouvrir chaque partie dans le lecteur (sa durée est relevée), {'il sera posé' if waiting < 2 else 'ils seront posés'}"
+                    + (" — " + " ; ".join(check[:3]) if check else ""))
+    return " · ".join(said)
+
+
+@router.post("/matches/{match_id}/codage/sigles/effacer")
+def clear_kept_acronym(match_id: int, request: Request, sigle: str = Form(""), db: Session = Depends(get_db)):
+    """P2-1330 : efface un sigle gardé (P2-1320) depuis la page « Coder le match », sans devoir refaire un import ; sigle vide = tous.
+    Ne change ni le codage ni les imports déjà faits : seul le choix proposé aux prochains imports est oublié."""
+    from services.match_write_lock import match_write_lock
+    with match_write_lock("codage", match_id, db):
+        _, match = _owned_match(match_id, request, db)
+        code = (sigle or "").strip().lower()[:12]
+        row = db.scalar(select(MatchDeclaredAcronyms).where(MatchDeclaredAcronyms.match_id == match.id))
+        if row is not None:
+            kept = _remembered_acronyms(db, match.id)
+            if code and code not in kept:
+                raise HTTPException(404, detail=f"Aucun choix gardé pour le sigle « {(sigle or '').strip()[:12]} ».")
+            kept = {k: v for k, v in kept.items() if code and k != code}
+            if kept:
+                row.acronyms_json = json.dumps(kept, sort_keys=True)
+            else:
+                db.delete(row)
+            db.commit()
+        elif code:
+            raise HTTPException(404, detail=f"Aucun choix gardé pour le sigle « {(sigle or '').strip()[:12]} ».")
+        return RedirectResponse(f"/matches/{match.id}/codage#keptAcronymsCoding", status_code=303)
 
 
 MAX_BOARD_READINGS = 20000
@@ -163,8 +234,7 @@ MAX_BOARD_READINGS = 20000
 def _board_for_coding(db: Session, match: Match) -> list[list]:
     """P2-67 : lectures fiables du tableau [seconde vidéo, période, chrono restant] pour que la page de codage lise
     la période et le chrono à l'instant vidéo (au lieu du chrono qui défile depuis la synchronisation manuelle)."""
-    from analytics.scoreboard_clock import usable_readings
-    readings = usable_readings(_scoreboard_readings(db, match))
+    readings = _board_readings(db, match)
     if len(readings) > MAX_BOARD_READINGS:
         step = len(readings) / MAX_BOARD_READINGS
         readings = [readings[int(i * step)] for i in range(MAX_BOARD_READINGS)]
@@ -516,6 +586,10 @@ def _youtube_parts_save(match_id: int, request: Request, links: str, force: str,
         db.add(row)
     row.parts_json = youtube_parts.dumps(new_parts)
     row.updated_at = datetime.now(timezone.utc)
+    if [p.get("video_id") for p in old_parts] != [p.get("video_id") for p in new_parts]:
+        # P2-1400 : instants en attente rattachés à un N° de partie de l'ANCIENNE liste : plus sûrs, oubliés.
+        from services import pending_part_instants
+        pending_part_instants.store(db, match, user.id, [], replace=True)
     if not match.video_path:
         match.video_url = parts[0]["url"]
         if getattr(match, "video_source", None) in (None, "", "none", "url", "youtube"):
@@ -556,7 +630,30 @@ async def youtube_part_duration(match_id: int, number: int, request: Request, db
     row.parts_json = youtube_parts.dumps(parts)
     row.updated_at = datetime.now(timezone.utc)
     db.commit()
-    return {"offsets": youtube_parts.offsets(parts), "parties": len(parts)}
+    answer = {"offsets": youtube_parts.offsets(parts), "parties": len(parts)}
+    answer.update(_recalibrate_pending(db, match, parts, payload.get("revision") if isinstance(payload, dict) else None))
+    return answer
+
+
+def _recalibrate_pending(db: Session, match: Match, parts: list, revision=None) -> dict:
+    """P2-1400 : instants « partie N » retirés faute de calage (P1-317) posés dès que leur partie est calée.
+
+    ``revision`` : révision du codage tenu par la page (envoyée seulement sans modification en attente). Différente de
+    celle enregistrée = la page a des actions non enregistrées : rien n'est changé ici (sinon son prochain envoi serait
+    refusé « modifié ailleurs »), les instants restent en attente et sont posés à la prochaine ouverture de la page."""
+    from services import pending_part_instants
+    if not pending_part_instants.load(db, match.id):
+        return {}
+    coding = _coding(db, match.id)
+    if revision is not None and (not isinstance(revision, int) or coding is None or revision != coding.revision):
+        return {"instants_a_recaler": len(pending_part_instants.load(db, match.id))}
+    done = pending_part_instants.recalibrate(db, match, parts)
+    db.commit()
+    out = {"instants_recales": done["recales"], "instants_en_attente": done["en_attente"],
+           "instants_a_verifier": done["a_verifier"][:6]}
+    if coding is not None:
+        out["revision"] = coding.revision
+    return out
 
 
 @router.get("/api/matches/{match_id}/codage")
@@ -571,6 +668,26 @@ def coding_get(match_id: int, request: Request, db: Session = Depends(get_db)):
             # renvoyée et un aller-retour GET → POST inventait un réglage « prolongations de 8:00 » dans le rapport.
             "duree_periode": period_s / 60, "duree_prolongation": overtime_s / 60 if overtime_s else "",
             "longueur_terrain": pool_length(db, match.id)}
+
+
+@router.get("/api/matches/{match_id}/codage/tableau")
+def coding_board_at(match_id: int, request: Request, s: float, db: Session = Depends(get_db)):
+    """P2-1463 : relit le tableau sur la vidéo téléversée autour de l'instant ``s`` (2 images, s − 3 et s + 3) pour la page
+    « Coder le match », quand les lectures de l'analyse n'encadrent pas cet instant. Lectures RÉELLES seulement
+    ([seconde, période, chrono]) ; la page en déduit période et chrono avec ses règles habituelles (rien d'extrapolé).
+    ``lectures`` vide : pas de vidéo téléversée analysée, ou bandeau illisible à cet instant."""
+    _, match = _owned_match(match_id, request, db)
+    import math
+    if not math.isfinite(s) or s < 0:
+        raise HTTPException(400, detail="Instant vidéo invalide.")
+    reader = _board_reader(db, match)
+    if reader is None:
+        return {"lectures": [], "disponible": False}
+    try:
+        got = reader(s, _board_readings(db, match))
+    finally:
+        reader.close()
+    return {"lectures": [[round(sec, 2), per, clock] for sec, per, clock in got], "disponible": True}
 
 
 @router.post("/api/matches/{match_id}/codage")
@@ -613,6 +730,20 @@ def _coding_save(match_id: int, request: Request, db: Session, *, raw: bytes):
     return {"ok": True, "revision": coding.revision, "evenements": len(parsed), "erreurs": errors[:50]}
 
 
+def _named_by_box(db: Session, match: Match, text: str) -> str:
+    """P2-1081 : noms de la feuille par joueuse enregistrée (et de l'effectif importé avec elle) donnés aux joueuses du codage désignées par leur
+    seul bonnet, à la lecture (le codage enregistré n'est pas modifié : une feuille seule ne touche pas au codage, P3-524). Avant, effectif +
+    feuille ajoutés après les actions, ou importés avant elles : statistiques sans aucun nom, alors qu'importés ensemble chaque joueuse est nommée.
+    Un nom écrit dans le codage prime toujours."""
+    box = _box_score(db, match.id)
+    if not (text and box and box.csv_text):
+        return text
+    try:
+        return roster_sheet.name_coding_csv(text, roster_sheet.names_of_box_rows(box_score.from_csv(box.csv_text)))
+    except (ValueError, csv.Error):
+        return text
+
+
 def _stats_source(db: Session, match: Match):
     """(texte CSV des événements, catégorie, bandeau ou None, (nom A, nom B)) : codage s'il existe, sinon
     événements vérifiés de l'appli convertis (chronologie approximée, dite dans le bandeau)."""
@@ -620,10 +751,9 @@ def _stats_source(db: Session, match: Match):
     a, b = _names(match, coding)
     banner = None
     if coding and coding.event_count:
-        text, category = coding.csv_text, coding.category
+        text, category = _named_by_box(db, match, coding.csv_text), coding.category
     else:
         from services.event_evidence import verified_events
-        from analytics.scoreboard_clock import usable_readings
         from analytics.app_bridge import complete_period_bounds, even_period_bounds
         verified = verified_events(match.events)
         detected = _detected_period_bounds(db, match)
@@ -631,7 +761,7 @@ def _stats_source(db: Session, match: Match):
         period_s = _period_settings(db, match.id)[0]
         even = [] if bounds else even_period_bounds(verified, period_s)
         rows = app_events_to_rows(verified, period_bounds=bounds or even, period_s=period_s,
-                                  readings=usable_readings(_scoreboard_readings(db, match)))
+                                  readings=_board_readings(db, match))
         text, category = rows_to_csv(rows), _default_category(match, None)
         timing = (f"périodes reprises des {len(detected)} fenêtres détectées au tableau (candidates), chrono approximé"
                   + (f" ; {added} {'période suivante non détectée, approximée' if added < 2 else 'périodes suivantes non détectées, approximées'} en partageant à parts égales "
@@ -785,9 +915,15 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          or _team_sheet_only_score(db, match, text, period_s, overtime_s),
                                          "buts_feuille": _one_sided_sheet_goals(_box_rows(db, match), (a, b)),
                                          "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes",
+                                         "score_final_importe": _imported_final_score(db, match),
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
-                                         "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding)},
-                                   banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match))
+                                         "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
+                                         "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
+                                         "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
+                                         "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
+                                         "lectures_tableau": _goal_list_readings(db, match)},  # P2-1480
+                                   banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
+                                   team_sheet=_team_sheet(db, match))
     from tracking_routes import linked_tactics
     tactics = linked_tactics(db, match)
     if tactics:
@@ -809,7 +945,50 @@ def build_stats_report(db: Session, match: Match) -> str:
         end = html.find('</span></div>', start) + len('</span></div>') if start >= 0 else -1
         if start >= 0 and end > start:  # après la légende des couleurs d'équipe
             html = html[:end] + cmp_box + html[end:]
-        points = box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes")
+        points = (box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes",
+                                       goals=_box_goals(db, match))
+                  if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
+        sheet_only = None if _box_rows(db, match) else _team_sheet(db, match)
+        if points and not sheet_only:  # P1-1214 : points clés (feuille) contredits en silence par le tableau d'équipes
+            gaps = team_sheet_mod.box_gaps(_team_sheet(db, match), _box_rows(db, match), {"A": a, "B": b})
+            if gaps:
+                points = list(points) + [escape("Feuille par joueuse et tableau d'équipes importés ne concordent pas (à vérifier, rien "
+                                                "n'est corrigé ; points ci-dessus d'après la feuille) — " + " ; ".join(gaps) + ".")]
+                html = html.replace('<h3 id="coherence">Contrôles de cohérence</h3>',
+                                    '<h3 id="coherence">Contrôles de cohérence</h3><p class="warn" id="coherenceImports">'
+                                    + escape("Feuille par joueuse et tableau d'équipes importés : " + " ; ".join(gaps)
+                                             + " (à vérifier, rien n'est corrigé). Contrôles ci-dessous : actions codées seulement.")
+                                    + ' <a href="#tableauEquipes">Voir le tableau</a></p>', 1)
+        per_text = team_sheet_mod.periods_text(sheet_only, {"A": a, "B": b}) if sheet_only else ""
+        if per_text:  # P2-1200 : « Dynamique par période » disait seulement « Aucune action codée » alors que le tableau donne le score par période
+            html = html.replace('<section id="periodes"><h2>Dynamique par période</h2>',
+                                '<section id="periodes"><h2>Dynamique par période</h2><p class="sub" id="periodesTableau">'
+                                + escape(per_text) + " (tableau d'équipes importé, tel qu'importé).</p>", 1)
+        # P2-1205 : même rappel pour une feuille de totaux par joueuse seule (sommes par équipe des lignes lues).
+        totals, source = ((sheet_only, "Tableau d'équipes importé (tel qu'importé, sans chronologie ni joueuses") if sheet_only else
+                          (box_score.team_totals(_box_rows(db, match)), "Feuille de totaux importée (somme des lignes de joueuses, "
+                                                                        "telle qu'importée, sans chronologie"))
+        if not sheet_only:
+            html = html.replace('<section id="joueuses"><h2>Statistiques individuelles</h2>',
+                                '<section id="joueuses"><h2>Statistiques individuelles</h2><p class="sub" id="joueusesFeuille">Totaux par '
+                                'joueuse de la feuille importée (sans chronologie) : voir « Feuille de match importée » en fin de rapport.</p>', 1)
+        # P2-1213 : feuille par joueuse + tableau d'équipes : les indicateurs du seul tableau (ex. exclusions) n'étaient rappelés nulle part.
+        also = None if sheet_only else _team_sheet(db, match)
+        for sid, title, stats in _SHEET_SECTION_STATS:
+            note = _team_sheet_section_note(totals, {"A": a, "B": b}, stats, source)
+            extra = ""
+            if also:
+                only = [s_ for s_ in stats if s_ not in totals["A"] and s_ not in totals["B"]]
+                extra = _team_sheet_section_note(also, {"A": a, "B": b}, only, "Tableau d'équipes importé aussi, indicateurs absents "
+                                                 "de la feuille par joueuse (tel qu'importé, sans chronologie ni joueuses")
+            head = f'<section id="{sid}"><h2>{title}</h2>'
+            if note and extra:  # phrase finale dite une seule fois (dans la 2e note)
+                note = note.replace(" Le contenu ci-dessous ne compte que les actions codées.", "")
+            if note:  # P2-1204 : sections tout en « – » / « aucun tir codé » alors que le tableau importé donne tirs, arrêts…
+                html = html.replace(head, head + f'<p class="sub" id="{sid}Tableau">' + escape(note) + "</p>", 1)
+                head = head + f'<p class="sub" id="{sid}Tableau">' + escape(note) + "</p>"
+            if extra:
+                html = html.replace(head, head + f'<p class="sub" id="{sid}TableauEquipes">' + escape(extra) + "</p>", 1)
         if points:  # P2-323 : points clés tirés de la feuille seule (avant : « Pas assez de données codées »)
             html = html.replace("<li>Pas assez de données codées.</li>",
                                 "".join(f'<li class="box-point">{p}</li>' for p in points), 1)
@@ -817,15 +996,44 @@ def build_stats_report(db: Session, match: Match) -> str:
     if sheet:  # P2-507 : tableau de totaux par équipe importé, tel qu'importé, à part des sections du codage
         from analytics.events import load_events, split_shootout
         events, _ = split_shootout(load_events(text or "", period_s=period_s, overtime_s=overtime_s)[0])
+        has_shots = any(e["type"] == "tir" for e in events)
+        events, scope = _team_sheet_scope(db, match, events)  # P1-1104 : tableau d'une partie du match -> actions de sa période
         coded = ({T: sum(1 for e in events if e["equipe"] == T and e["type"] == "tir" and e.get("issue") == "but")
-                  for T in ("A", "B")} if any(e["type"] == "tir" for e in events) else None)
-        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events) + "</main>", 1).replace(
+                  for T in ("A", "B")} if has_shots else None)
+        html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "",
+                                                                  _box_rows(db, match)) + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
         html = html.replace("</main>", box_html + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#feuilleTotaux">Feuille importée</a><a href="#qualite">', 1)
     return html
+
+
+def _goal_list_readings(db: Session, match: Match) -> list:
+    """P2-1480 : lectures fiables du tableau (analyse + relectures gardées, ``_board_readings``) pour situer dans la
+    « Liste des buts » un but codé sans instant vidéo ; jamais celles d'une ancienne vidéo (``stale_source``) ; [] sans
+    analyse (jamais bloquant)."""
+    try:
+        from services import analysis_product
+        if ((analysis_product.cached_snapshot(db, match) or {}).get("automatic") or {}).get("stale_source"):
+            return []
+        return _board_readings(db, match)
+    except Exception:  # noqa: BLE001 — un lien facultatif ne casse jamais la page
+        return []
+
+
+def _video_diag(db: Session, match: Match, key: str) -> dict | None:
+    """P2-1468 / P2-1469 : vidéo arrêtée (``video_end_unfilmed``) ou commencée (``video_start_in_period``) en cours de
+    période, d'après le diagnostic de l'analyse ; None sans analyse ou si la vidéo couvre la période."""
+    try:
+        from services import analysis_product
+        diag = (analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}
+        if key == "video_start_in_period" and diag.get("video_start_score"):
+            return None  # score déjà marqué avant la vidéo (P2-1461) : le déroulé codé ne part pas de 0–0, rien à borner
+        return diag.get(key)
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return None
 
 
 def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | None, names: tuple[str, str]) -> str:
@@ -852,8 +1060,30 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                  period_s=period_s, overtime_s=overtime_s, pool=match_pool(db, match),
                                  rules=rules_for(match.match_date))
         if summary:
+            diag = (snapshot or {}).get("diagnostics") or {}
+            end_score = None
+            if diag.get("video_end_unfilmed"):  # P2-1484 : score codé à la fin de la vidéo arrêtée avant la fin du match
+                from analytics import events as ev
+                from analytics.app_bridge import coded_score_at_video_end
+                rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+                end_score = coded_score_at_video_end(rows, diag["video_end_unfilmed"], period_s, overtime_s)
+            start_coded = None
+            if diag.get("video_start_clock"):  # P2-1487
+                from analytics import events as ev
+                from analytics.app_bridge import coded_score_at_video_start
+                rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+                start_coded = coded_score_at_video_start(rows, diag["video_start_clock"], period_s, overtime_s)
+            reading_coded = None
+            if ocr.get("second") is not None:  # P2-1490 : score codé (instants vidéo) à la dernière lecture du tableau
+                from analytics import events as ev
+                from analytics.app_bridge import coded_score_at_reading
+                rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+                reading_coded = coded_score_at_reading(rows, ocr.get("second"))
             check = score_check(summary["score"], ocr, summary.get("shootout"), summary.get("missing_periods"),
-                                a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr))  # P2-577
+                                a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
+                                start_score=diag.get("video_start_score"),  # P2-1461
+                                later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
+                                end_score=end_score, start_coded=start_coded, reading_coded=reading_coded)
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
@@ -862,7 +1092,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
             goals = {T: totals[T].get("buts") for T in ("A", "B")}
             if goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
                 check = score_check(goals, ocr, source="feuille",
-                                    a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr))  # P2-577
+                                    a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
+                                    later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     if not check:
         return ""
     status = escape(str(check.get("status", "")))
@@ -883,11 +1114,29 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
     period_s, overtime_s = _period_settings(db, match.id)
     rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
     messages = coding_vs_board(rows, usable_readings(readings), {"A": names[0], "B": names[1]})
-    if not messages:
-        return ""
-    items = "".join(f"<li>{escape(m)}</li>" for m in messages)
-    return (f'<div class="sub warn" id="clockBoardCheck" style="margin:8px 0 0">Contrôle du chrono codé avec le tableau '
-            f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
+    out = ""
+    if messages:
+        items = "".join(f"<li>{escape(m)}</li>" for m in messages)
+        out = (f'<div class="sub warn" id="clockBoardCheck" style="margin:8px 0 0">Contrôle du chrono codé avec le tableau '
+               f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
+    # P2-1385 : chaque but codé comparé au score lu au tableau autour de son instant vidéo.
+    from analytics.scoreboard_clock import board_goals_messages, coded_goals_vs_board
+    goals = (coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]})
+             + board_goals_messages(rows, readings, {"A": names[0], "B": names[1]}))  # P2-1386
+    try:  # P2-1387 : côté du bandeau de l'équipe A prouvé par les noms lus → équipe du but codé contrôlée
+        from analytics.scoreboard_clock import coded_goal_team_mismatch
+        from services import analysis_product
+        from services.analysis_diagnostics import coded_team_side
+        ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        a_side = coded_team_side({"A": names[0], "B": names[1]}, ocr)
+        goals += coded_goal_team_mismatch(rows, readings, a_side, {"A": names[0], "B": names[1]})
+    except Exception:
+        pass
+    if goals:
+        items = "".join(f"<li>{escape(m)}</li>" for m in goals)
+        out += (f'<div class="sub warn" id="goalBoardCheck" style="margin:8px 0 0">Contrôle des buts codés avec le score '
+                f'lu au tableau par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
+    return out
 
 
 # P2-686 : les lignes rejetées d'un import n'étaient montrées qu'UNE fois (résumé retiré de la session à l'affichage) :
@@ -987,12 +1236,12 @@ def _last_import_rejections(match: Match):
 
 def _recode_query(row: dict) -> str:
     """P2-689 : paramètres de pré-remplissage de la page de codage, seulement pour des valeurs sûres (rien n'est
-    deviné : période 1–5, chrono m:ss, équipe A/B, bonnet 1–14 ; le reste est laissé à saisir)."""
+    deviné : période 1–6 (P2-1182 : 6 = Prol. 2), chrono m:ss, équipe A/B, bonnet 1–14 ; le reste est laissé à saisir)."""
     import re
     from urllib.parse import urlencode
     q = {}
     per = str(row.get("periode") or "").strip()
-    if re.fullmatch(r"[1-5]", per):
+    if re.fullmatch(r"[1-6]", per) or per == "9":  # P2-1186 : 9 = séance de tirs au but (option « TAB » de la page)
         q["periode"] = per
     chrono = str(row.get("chrono") or "").strip()
     if re.fullmatch(r"\d{1,2}:[0-5]\d", chrono):
@@ -1007,16 +1256,40 @@ def _recode_query(row: dict) -> str:
     return urlencode(q)
 
 
-def _recode_links_html(match: Match, recode) -> str:
+def _overlap_team_names(conflicts: list[str], names: tuple[str, str]) -> list[str]:
+    """P3-1170 : recouvrement entre fichiers « (P2 01:45, tir A) » : nom de l'équipe au lieu de son code interne."""
+    import re
+    from analytics.app_bridge import OVERLAP_MARK
+    label = {"A": names[0], "B": names[1]}
+    return [re.sub(r"(\(P\d+ \d+:\d\d, \S+ )([AB])\)", lambda m: f"{m.group(1)}{label[m.group(2)]})", c)
+            if OVERLAP_MARK in c else c for c in conflicts]
+
+
+def _recode_player(value) -> str:
+    """P3-1268 : « #MARTIN Léa » — le « # » ne précède qu'un numéro de bonnet ; un nom de joueuse est écrit tel quel."""
+    text = str(value or "").strip()
+    return f"#{text}" if text.isdecimal() else text
+
+
+def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = None) -> str:
+    """P3-1170 : le libellé montrait le code interne de l'équipe (« P1 2:19 A #10 tir rate ») au lieu de son nom ;
+    le lien garde A/B (pré-remplissage de la page de codage)."""
     if not isinstance(recode, list):
         return ""
+    from analytics.events import period_label as ev_period_label
+    team_label = {"A": names[0], "B": names[1]} if names else {}
     items = []
     for row in recode[:20]:
         if not isinstance(row, dict) or not row.get("error"):
             continue
-        label = " ".join(x for x in (f'P{row.get("periode")}' if row.get("periode") else "", row.get("chrono") or "",
-                                     row.get("equipe") or "", f'#{row.get("joueur")}' if row.get("joueur") else "",
-                                     row.get("type") or "", row.get("issue") or "") if x)
+        per = str(row.get("periode") or "").strip()
+        # P2-1186 : période 9 = séance de tirs au but (pas « Prol. 5 ») ; illisible : écrite telle quelle.
+        shown = "Tirs au but" if per in ("9", "TAB") else (ev_period_label(per) if per.isdecimal() else f'P{per}')
+        label = " ".join(x for x in (shown if per else "", row.get("chrono") or "",
+                                     team_label.get(str(row.get("equipe") or "").strip().upper(), row.get("equipe") or ""),
+                                     _recode_player(row.get("joueur")),
+                                     str(row.get("type") or "").replace("_", " "),
+                                     str(row.get("issue") or "").replace("_", " ")) if x)
         items.append(f'<li><a href="/matches/{int(match.id)}/codage?{escape(_recode_query(row))}">'
                      f'Coder à la main : {escape(label[:120] or str(row["error"])[:80])}</a></li>')
     if not items:
@@ -1134,7 +1407,7 @@ def _last_import_html(match: Match, coding) -> str:
     if not found:
         return ""
     data, count, errors = found
-    recode_html = _recode_links_html(match, data.get("summary", {}).get("recode"))
+    recode_html = _recode_links_html(match, data.get("summary", {}).get("recode"), _names(match, coding))
     lines = "".join(f"<li>{escape(e)}</li>" for e in errors)
     more = count - len(errors)
     revision = int(getattr(coding, "revision", 0) or 0) if coding else 0
@@ -1238,9 +1511,10 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{_import_counts(summary)}'
                        + ((lambda n: f' Feuille de totaux : {n} {"joueuse enregistrée" if n < 2 else "joueuses enregistrées"}.')(int(summary.get("box_players", 0))) if summary.get("box_players") else '') +
                        (f' {escape(str(summary["team_sheet"]))}.' if summary.get("team_sheet") else '') +
+                       _kept_acronyms_html(summary.get("kept_acronyms")) +
                        f'{_rejected_shots_html(match, _coding(db, match.id), summary.get("rejected_shots"))}'
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
-                       f'{conflict_html}{_recode_links_html(match, summary.get("recode"))}</div>')
+                       f'{conflict_html}{_recode_links_html(match, summary.get("recode"), _names(match, _coding(db, match.id)))}</div>')
     else:
         import_html = _last_import_html(match, _coding(db, match.id))
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
@@ -1262,6 +1536,9 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv?excel=1">Tableur équipes (Excel FR)</a>'
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv?excel=1">Tableur joueuses (Excel FR)</a>'
+           # P2-1179 : tableur par période (existant, dans l'export .zip et sur la page vidéo) absent de ce menu.
+           f'<a href="/matches/{match.id}/statistiques_periodes.csv">Tableur par période</a>'
+           f'<a href="/matches/{match.id}/statistiques_periodes.csv?excel=1">Tableur par période (Excel FR)</a>'
            + (f'<a href="/matches/{match.id}/feuille_equipes.csv">Tableur équipes (feuille de totaux)</a>'
               f'<a href="/matches/{match.id}/feuille_equipes.csv?excel=1">Tableur équipes (feuille de totaux, Excel FR)</a>'
               if _box_rows(db, match) else '')
@@ -1269,7 +1546,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
               if _team_sheet(db, match) else '') + '</div></details></div>')
     notice = unsaved_coding_notice(db, match).replace('margin:10px 0;', 'margin:10px 28px;', 1)  # P2-525
     return HTMLResponse(html.replace("<body>", "<body>" + nav + notice + _video_running_notice(db, match)
-                                     + import_html, 1))
+                                     + _link_not_analysed_notice(db, match) + _video_journal_notice(db, match) + import_html, 1))
 
 
 @router.get("/matches/{match_id}/statistiques.csv")
@@ -1328,7 +1605,7 @@ def box_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db)
     """P2-325 : comparatif des équipes d'après la feuille de totaux importée (tableur) ; vide = colonne absente."""
     _, match = _owned_match(match_id, request, db)
     a, b = _names(match, _coding(db, match.id))
-    return _csv_download(box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}),
+    return _csv_download(box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}, goals=_box_goals(db, match)),
                          f"match_{match.id}_feuille_equipes.csv", excel)
 
 
@@ -1400,7 +1677,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append("statistiques_equipes.csv / statistiques_joueuses.csv / statistiques_periodes.csv : "
                          "indicateurs calculés (tableur) ; "
                          "cellule vide = non mesuré, jamais zéro. Copies pour Excel en français (point-virgule, "
-                         "virgule décimale) dans excel_fr/.")
+                         "virgule décimale) dans excel_fr/. statistiques_periodes.csv : « periode » = numéro (5, 6 = "
+                         "prolongations), « libelle_periode » = P1… Prol. 1 (P2-1181).")
             if stats.get("situations_tirs_codees") is False and any(stats.get("tirs_joueuse_situation") or {}):
                 # P2-475 : convention P1-315 (situation vide = jeu placé) dite dans le dossier, comme dans le rapport.
                 notes.append("statistiques_joueuses.csv : aucune situation de jeu n'est codée dans ce match — les colonnes "
@@ -1429,6 +1707,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          + ("" if coding and coding.event_count else
                             " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier")
                          + (" ; à vérifier : " + " ; ".join(sheet.get("verifier")) if sheet.get("verifier") else "")
+                         # P2-1198 : lignes / colonnes non lues (non reconnues…) dites aussi dans le dossier, absentes du tableur
+                         + (" ; non lu (absent de ce fichier) : " + " ; ".join(sheet.get("non_lus")) if sheet.get("non_lus") else "")
                          + _team_sheet_gaps_note(sheet, coding, db, match, {"A": a_, "B": b_}) + ".")
         if box and box.csv_text:
             # P1-618 : noms importés « =… » jamais exécutés (relecture box_score : apostrophe retirée)
@@ -1436,7 +1716,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
-                             "\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a_, "B": b_}))
+                             "\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a_, "B": b_}, goals=_box_goals(db, match)))
             notes.append("feuille_totaux_equipes.csv : comparatif des équipes d'après la feuille de totaux (somme des "
                          "lignes de joueuses, telle qu'importée ; cellule vide = colonne absente, jamais zéro)"
                          + ("" if coding and coding.event_count else
@@ -1500,6 +1780,137 @@ def _scoreboard_readings(db: Session, match: Match) -> list[dict]:
         return []
 
 
+def _board_readings(db: Session, match: Match) -> list[tuple[float, int, int]]:
+    """P2-1466 : lectures fiables du tableau de l'analyse + relectures à la demande GARDÉES pour la vidéo actuelle
+    (lectures réelles des deux côtés ; [] quand l'analyse n'en donne aucune, ex. analyse en cours)."""
+    from analytics.scoreboard_clock import usable_readings
+    base = usable_readings(_scoreboard_readings(db, match))
+    if not base or not match.video_path:
+        return base
+    from analysis_product_routes import UPLOAD_DIR
+    from services.scoreboard_on_demand import stored_readings
+    stored = stored_readings(db, match, UPLOAD_DIR)
+    return sorted(set(base) | set(stored)) if stored else base
+
+
+def read_board_at(db: Session, match: Match, seconds) -> int:
+    """P2-1466 : relit le tableau sur la vidéo téléversée aux instants donnés (événements validés) qui n'ont aucune
+    lecture proche, et GARDE ces relectures pour le rapport ; nombre d'instants nouvellement lus au tableau. Appelé à la
+    validation d'un événement, jamais à l'affichage d'un rapport."""
+    from analytics.scoreboard_clock import clock_at
+    todo = [float(s) for s in seconds or [] if s is not None]
+    if not todo:
+        return 0
+    readings = _board_readings(db, match)
+    todo = [s for s in todo if 'aucune lecture du tableau' in (clock_at(s, readings)[2] or '')] if readings else []
+    if not todo:
+        return 0
+    reader = _board_reader(db, match)
+    if reader is None:
+        return 0
+    done = 0
+    try:
+        for s in todo:
+            added = reader(s, readings) or []
+            if added:
+                readings = sorted(set(readings) | set(added))
+                done += not clock_at(s, readings)[2]
+    finally:
+        reader.close()
+    return done
+
+
+VIDEO_ONLY_NOTE = "temps vidéo seul"
+
+
+def _as_list(value) -> list[str]:
+    return [str(v) for v in value] if isinstance(value, (list, tuple)) else []
+
+
+def _keep_video_journal(match: Match, untimed, originals, box_rows, team_label: str, options: dict, *, replace: bool) -> None:
+    """P1-1467 : journal à temps vidéo seul importé avant que l'analyse de la vidéo TÉLÉVERSÉE ait lu le tableau (cas
+    courant : envoyé avec la vidéo à la création) : fichiers envoyés et réglages gardés pour le dater en un clic plus tard
+    (``/matches/{id}/codage/journal-video``). Tout autre import qui remplace efface ce qui était gardé."""
+    from analysis_product_routes import UPLOAD_DIR
+    from services import pending_video_journal as pvj
+    waiting = (untimed and getattr(match, "video_source", "") == "upload"
+               and any(VIDEO_ONLY_NOTE in str(n) for n in untimed.get("notes") or []))
+    if waiting:
+        pvj.store(UPLOAD_DIR, match.id, originals, options,
+                  box_hash=pvj.digest(box_score.to_csv(box_rows)) if box_rows else "", team_label=team_label)
+    elif replace:
+        pvj.clear(UPLOAD_DIR, match.id)
+
+
+def _video_journal_notice(db: Session, match: Match) -> str:
+    """P1-1467 : journal gardé en attente de la lecture du tableau : bouton pour le dater dès que l'analyse a lu le
+    tableau ; avant, avis que la datation se fera après l'analyse."""
+    try:
+        from analysis_product_routes import UPLOAD_DIR
+        from services import pending_video_journal as pvj
+        pending = pvj.load(UPLOAD_DIR, match.id)
+        if not pending:
+            return ""
+        names = ", ".join(n for n, _ in pending["files"])[:200]
+        ready = bool(_scoreboard_readings(db, match))
+    except Exception:  # noqa: BLE001 — un avis facultatif ne doit jamais casser le rapport
+        return ""
+    style = ('class="noprint" role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;'
+             'border-radius:10px;border:1px solid #16a34a;background:rgba(22,163,74,.08)"')
+    if not ready:
+        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : ses actions '
+                'sont comptées sans date tant que l\'analyse de la vidéo n\'a pas lu le tableau. Revenez ici quand elle est '
+                'terminée : un bouton datera chaque action (période et chrono lus au tableau), sans réimporter le fichier.</div>')
+    return (f'<div id="videoJournalPending" {style}><b>L\'analyse de la vidéo a lu le tableau</b> : le journal à temps '
+            f'vidéo importé avant elle ({escape(names)}) peut maintenant être daté (période et chrono lus au tableau à '
+            f'chaque action ; une action sans lecture du tableau proche reste refusée, avec sa raison).'
+            f'<form method="post" action="/matches/{match.id}/codage/journal-video" style="margin:8px 0 0">'
+            f'<button type="submit">Dater les actions du journal au tableau</button></form></div>')
+
+
+@router.post("/matches/{match_id}/codage/journal-video")
+async def import_pending_video_journal(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P1-1467 : réimporte le journal gardé (mêmes fichiers, mêmes réglages, mode remplacer) une fois le tableau lu.
+    La feuille par joueuse et le tableau d'équipes TIRÉS de ce journal non daté sont retirés d'abord (sinon comptés à côté
+    du codage), seulement s'ils n'ont pas changé depuis."""
+    import io
+    from starlette.datastructures import UploadFile as StarletteUpload
+    from analysis_product_routes import UPLOAD_DIR
+    from services import pending_video_journal as pvj
+    _, match = _owned_match(match_id, request, db)
+    pending = pvj.load(UPLOAD_DIR, match.id)
+    if not pending:
+        raise HTTPException(404, detail="Aucun journal à temps vidéo en attente pour ce match.")
+    if not _scoreboard_readings(db, match):
+        raise HTTPException(409, detail="L'analyse de la vidéo n'a pas encore lu le tableau : réessayez quand elle est terminée.")
+    box = _box_score(db, match.id)
+    if box is not None and pending["box_hash"] and pvj.digest(box.csv_text) == pending["box_hash"]:
+        db.delete(box)
+    sheet = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+    if sheet is not None and pending["team_label"] and (sheet.source_name or "") == pending["team_label"][:200]:
+        db.delete(sheet)
+    db.flush()
+    opts = pending["options"]
+    files = [StarletteUpload(io.BytesIO(raw), filename=name) for name, raw in pending["files"]]
+    text_opt = lambda k: str(opts.get(k) or "")[:200]  # noqa: E731
+    list_opt = lambda k: [str(v)[:200] for v in (opts.get(k) or [])][:MAX_IMPORT_FILES] if isinstance(opts.get(k), list) else []  # noqa: E731
+    return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a=text_opt("equipe_a"),
+                               equipe_b=text_opt("equipe_b"), categorie=text_opt("categorie"),
+                               notre_equipe=text_opt("notre_equipe"), equipe_fichiers=text_opt("equipe_fichiers"),
+                               colonne_temps=text_opt("colonne_temps"), fichiers_inverses=[], periodes_fichiers=[],
+                               periodes_absentes_zero="", equipes_fichiers=list_opt("equipes_fichiers"),
+                               sigles_fichiers=list_opt("sigles_fichiers"), db=db)
+
+
+def _board_reader(db: Session, match: Match):
+    """P1-1462 : lecteur du tableau à la demande sur la vidéo téléversée (None sans vidéo locale analysée)."""
+    if not match.video_path or not _scoreboard_readings(db, match):
+        return None
+    from analysis_product_routes import UPLOAD_DIR
+    from services.scoreboard_on_demand import board_reader_for
+    return board_reader_for(db, match, UPLOAD_DIR)
+
+
 def _detected_period_bounds(db: Session, match: Match) -> list[tuple[float, float]]:
     """Fenêtres vidéo des périodes détectées par l'analyse (lecture du tableau), si complètes ; [] sinon."""
     try:
@@ -1559,6 +1970,116 @@ def _save_box_score(db: Session, match: Match, user: User, rows: list[dict]) -> 
     box.csv_text = box_score.to_csv(rows)
     box.player_count = len(rows)
     box.updated_at = datetime.now(timezone.utc)
+
+
+def _box_hash(text) -> str:
+    return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
+
+
+def _lone_period_key(name: str, aliases=None):
+    """P1-1090 : ('Q', 1…4) ou ('MT', 1…2) pour un FICHIER par joueuse nommé par sa seule période (« Q2.csv », « 3e quart.xlsx », « MT1.csv »),
+    sans équipe dans le nom ; None sinon (onglet de classeur, « Granville Q1 », nom ambigu)."""
+    from analytics import bundle
+    from analytics.app_bridge import period_from_name, team_and_period_in_name
+    if " › " in str(name or ""):
+        return None
+    try:
+        if team_and_period_in_name(name, aliases)[0]:
+            return None
+    except Exception:
+        return None
+    half = bundle.half_of(name)[0]
+    p = period_from_name(name)
+    if half and not p:
+        return ("MT", int(half))
+    if p and not half and str(p).isdecimal() and 1 <= int(p) <= 4:
+        return ("Q", int(p))
+    return None
+
+
+def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
+    """P1-1090 : feuilles d'une période gardées ({'kind', 'sheets': {période: [nom, texte]}}) ; None si absentes ou écrites pour une autre
+    feuille par joueuse que celle enregistrée."""
+    try:
+        row = db.scalar(select(MatchBoxPeriodSheets).where(MatchBoxPeriodSheets.match_id == match.id))
+        if box_text is None:
+            box = _box_score(db, match.id)
+            box_text = box.csv_text if box else None
+        if not (row and box_text and row.box_hash == _box_hash(box_text)):
+            return None
+        data = json.loads(row.sheets_json or "{}")
+        sheets = {int(k): (str(v[0]), str(v[1])) for k, v in (data.get("sheets") or {}).items()}
+        return ({"kind": data.get("kind"), "sheets": sheets, "shown": data.get("shown")}
+                if data.get("kind") in ("Q", "MT") and sheets else None)
+    except Exception:
+        return None
+
+
+def _save_box_period_sheets(db: Session, match: Match, user: User, pending: dict | None, box_text: str) -> None:
+    row = db.scalar(select(MatchBoxPeriodSheets).where(MatchBoxPeriodSheets.match_id == match.id))
+    if pending is None:
+        if row:
+            db.delete(row)
+        return
+    if not row:
+        row = MatchBoxPeriodSheets(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    row.box_hash = _box_hash(box_text)
+    row.sheets_json = json.dumps({"kind": pending["kind"], "sheets": {str(k): list(v) for k, v in pending["sheets"].items()},
+                                  "shown": pending.get("shown")})
+
+
+def _int_or_none(value):
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _shown_period(pending: dict) -> int:
+    """P1-1103 : période de la feuille (ou du tableau) ENREGISTRÉE, celle qui est affichée tant qu'une période manque : la 1re importée,
+    pas la plus petite (avant : « Q3.csv » importée d'abord puis « Q1.csv » ajoutée = « totaux affichés : ceux de Q1.csv », faux)."""
+    shown = pending.get("shown")
+    return int(shown) if isinstance(shown, int) and shown in pending["sheets"] else min(pending["sheets"])
+
+
+def _period_list(kind: str, periods) -> str:
+    from analytics.events import period_label  # P2-1183 : période 5 / 6 = « Prol. 1 / 2 »
+    return ", ".join((f"MT{p}" if kind == "MT" else period_label(p)) for p in sorted(periods))
+
+
+def _lone_periods_hint(names, aliases=None, saved_full=False) -> str:
+    """P2-1110 : tableaux d'équipes de QUELQUES périodes, chacune lue dans le nom de son fichier (« Q1.csv » + « Q2.csv » + « Q3.csv »), refusés
+    « scores différents … déclarer la période de chaque fichier » : la période était pourtant lue, et la déclarer ne suffisait pas (« P4
+    manquante »). Phrase ajoutée au refus : périodes lues, périodes manquantes, comment compléter. Vide si les noms ne le permettent pas."""
+    keys = {n: _lone_period_key(n, aliases) for n in names}
+    if len(keys) < (1 if saved_full else 2) or not all(keys.values()) or len({k[0] for k in keys.values()}) != 1 or len(set(keys.values())) != len(keys):
+        return ""
+    kind = next(iter(keys.values()))[0]
+    got = {k[1] for k in keys.values()}
+    missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
+    if not missing:
+        return ""
+    full = (" Un tableau du match ENTIER est déjà enregistré : des tableaux de période ne s'additionnent pas à lui (il reste inchangé)."
+            if saved_full else "")
+    return (f" Périodes lues dans les noms des fichiers : {_period_list(kind, got)} ; manque(nt) : {_period_list(kind, missing)} — "
+            f"rien n'est additionné tant qu'il en manque.{full} Pour des tableaux par période : les importer tous ensemble, ou importer un "
+            "seul tableau (« Remplacer ») puis ajouter les autres un par un (« Ajouter ») : additionnés quand toutes les périodes sont là.")
+
+
+def _box_period_note(db: Session, match: Match) -> str:
+    """P1-1090 : la feuille par joueuse enregistrée est celle d'une partie du match seulement (périodes ajoutées une par une, incomplètes)."""
+    pending = _box_period_sheets(db, match)
+    if not pending:
+        return ""
+    kind, got = pending["kind"], set(pending["sheets"])
+    missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
+    if not missing:
+        return ""
+    first = pending["sheets"][_shown_period(pending)][0]
+    return (f" Attention : feuille par joueuse d'une partie du match seulement — reçue(s) : {_period_list(kind, got)} ; "
+            f"manque(nt) : {_period_list(kind, missing)}. Les totaux affichés sont ceux de « {first[:40]} », lus comme ceux du match, "
+            "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») : elles seront alors additionnées.")
 
 
 def _read_team_sheet_source(raw, aliases):
@@ -1627,6 +2148,97 @@ def _save_team_sheet(db: Session, match: Match, user: User, sheet: dict, label: 
     row.updated_at = datetime.now(timezone.utc)
 
 
+def _team_period_sheets(db: Session, match: Match) -> dict | None:
+    """P1-1091 : tableaux d'équipes d'un quart ou d'une mi-temps gardés ({'kind': 'Q'|'MT', 'sheets': {période: (nom, tableau, texte)}}) ;
+    None si absents ou écrits pour un autre tableau que celui enregistré."""
+    try:
+        row = db.scalar(select(MatchTeamPeriodSheets).where(MatchTeamPeriodSheets.match_id == match.id))
+        saved = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+        if not (row and saved and saved.sheet_json and row.sheet_hash == _box_hash(saved.sheet_json)):
+            return None
+        data = json.loads(row.sheets_json or "{}")
+        sheets = {int(k): (str(v[0]), team_sheet_mod.from_json(v[1]), str(v[2])) for k, v in (data.get("sheets") or {}).items()}
+        ok = data.get("kind") in ("Q", "MT") and sheets and all(sh is not None for _, sh, _ in sheets.values())
+        return {"kind": data["kind"], "sheets": sheets, "shown": data.get("shown")} if ok else None
+    except Exception:
+        return None
+
+
+def _save_team_period_sheets(db: Session, match: Match, user: User, pending: dict | None) -> None:
+    row = db.scalar(select(MatchTeamPeriodSheets).where(MatchTeamPeriodSheets.match_id == match.id))
+    if pending is None:
+        if row:
+            db.delete(row)
+        return
+    if not row:
+        row = MatchTeamPeriodSheets(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    saved = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+    row.sheet_hash = _box_hash(saved.sheet_json if saved else "")
+    row.sheets_json = json.dumps({"kind": pending["kind"], "sheets": {str(p): [n, team_sheet_mod.to_json(sh), raw]
+                                                                     for p, (n, sh, raw) in pending["sheets"].items()},
+                                  "shown": pending.get("shown")})
+
+
+def _sheet_forms(db: Session, match: Match, revision) -> dict | None:
+    """P2-1072 : formes des feuilles d'un quart du codage enregistré ; None si absentes ou écrites pour une autre révision du codage."""
+    try:
+        row = db.scalar(select(MatchStatSheetForms).where(MatchStatSheetForms.match_id == match.id))
+        if not (row and int(row.revision or 0) == int(revision or 0)):
+            return None
+        data = json.loads(row.forms_json or "{}")
+        keys = data.get("keys")
+        if not isinstance(keys, dict):
+            return None
+        return {"keys": {str(k): bool(v) for k, v in keys.items()}, "complete": bool(data.get("complete"))}
+    except Exception:
+        return None
+
+
+def _kept_acronyms_html(kept) -> str:
+    """P2-1325 : bandeau d'import : sigles lus avec le choix gardé d'un import précédent (P2-1320), pour qu'un choix ancien et faux
+    se voie (à changer dans la liste du sigle au prochain import)."""
+    if not isinstance(kept, dict) or not kept:
+        return ''
+    said = ", ".join(f"{escape(str(code))[:8]} = {'notre équipe' if side == 'A' else 'adversaire'}"
+                     for code, side in sorted(kept.items()) if side in ("A", "B"))
+    return (f' <span id="keptAcronyms">Sigle{"s" if len(kept) > 1 else ""} lu{"s" if len(kept) > 1 else ""} avec le choix gardé '
+            f'd’un import précédent : {said} (à changer dans la liste du sigle au prochain import si c’est faux).</span>') if said else ''
+
+
+def _remembered_acronyms(db: Session, match_id: int) -> dict:
+    """P2-1320 : sigles déclarés à un import précédent de ce match ({'luc': 'A'}) ; ligne absente ou illisible : {}."""
+    row = db.scalar(select(MatchDeclaredAcronyms).where(MatchDeclaredAcronyms.match_id == match_id))
+    try:
+        data = json.loads(row.acronyms_json or "{}") if row else {}
+    except (TypeError, ValueError):
+        return {}
+    return {str(k): v for k, v in data.items() if v in ("A", "B")} if isinstance(data, dict) else {}
+
+
+def _merged_acronyms(db: Session, match: Match, user, declared: dict, cleared: set) -> dict:
+    """P2-1320 : sigles gardés de ce match, moins ceux remis à « non précisé », plus (prioritaires) ceux déclarés à cet import.
+    La ligne mise à jour est seulement ajoutée à la session : enregistrée avec l'import réussi (un import refusé n'écrit rien)."""
+    remembered = _remembered_acronyms(db, match.id)
+    merged = {**{k: v for k, v in remembered.items() if k not in cleared}, **(declared or {})}
+    if merged != remembered:
+        row = db.scalar(select(MatchDeclaredAcronyms).where(MatchDeclaredAcronyms.match_id == match.id))
+        if row is None:
+            row = MatchDeclaredAcronyms(match_id=match.id, owner_id=user.id)
+            db.add(row)
+        row.acronyms_json = json.dumps(merged, sort_keys=True)
+    return merged
+
+
+def _save_sheet_forms(db: Session, match: Match, user: User, forms: dict, revision: int) -> None:
+    row = db.scalar(select(MatchStatSheetForms).where(MatchStatSheetForms.match_id == match.id))
+    if not row:
+        row = MatchStatSheetForms(match_id=match.id, owner_id=user.id)
+        db.add(row)
+    row.revision = int(revision or 0)
+    row.forms_json = json.dumps({"keys": dict(forms.get("keys") or {}), "complete": bool(forms.get("complete"))})
+
+
 def _team_sheet(db: Session, match: Match) -> dict | None:
     """P2-507 : tableau de totaux par équipe importé (None si aucun ou illisible)."""
     try:
@@ -1634,6 +2246,21 @@ def _team_sheet(db: Session, match: Match) -> dict | None:
         return team_sheet_mod.from_json(row.sheet_json) if row else None
     except Exception:
         return None
+
+
+def _team_sheet_scope(db: Session, match: Match, events):
+    """P1-1104 : tableau d'équipes d'une partie du match seulement (quarts ajoutés un par un, incomplets) : (actions codées de SA période, texte) ;
+    sinon (events, ""). Avant : un tableau de Q1 comparé à tout le match (« score du tableau 2 – 1, buts codés 9 – 7 »)."""
+    pending = _team_period_sheets(db, match)
+    if not pending or not isinstance(pending.get("shown"), int) or pending["shown"] not in pending["sheets"]:
+        return events, ""
+    need = (1, 2) if pending["kind"] == "MT" else (1, 2, 3, 4)
+    if all(p in pending["sheets"] for p in need):
+        return events, ""
+    shown = pending["shown"]
+    quarters = {shown} if pending["kind"] == "Q" else ({1, 2} if shown == 1 else {3, 4})
+    scoped = [e for e in events or [] if _int_or_none(e.get("periode")) in quarters]
+    return scoped, "tableau comparé aux seules actions codées en " + ", ".join(f"P{q}" for q in sorted(quarters))
 
 
 def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names: dict) -> str:
@@ -1644,17 +2271,22 @@ def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names:
         from analytics.events import load_events, split_shootout
         period_s, overtime_s = _period_settings(db, match.id)
         events, _ = split_shootout(load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)[0])
-        gaps = team_sheet_mod.coding_gaps(sheet, events, names)
+        events, scope = _team_sheet_scope(db, match, events)  # P1-1104
+        gaps = team_sheet_mod.coding_gaps(sheet, events, names) if events else []
+        if gaps and scope:
+            gaps.append(scope)
     except Exception:
         return ""
     return (" ; écarts avec les actions codées (à vérifier, rien n'est corrigé) : " + " ; ".join(gaps)) if gaps else ""
 
 
-def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None) -> str:
+def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
+                        box_rows=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
-    notes = list(sheet.get("verifier") or [])
+    notes = list(sheet.get("verifier") or []) + ([scope] if scope else [])
+    notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label)  # P1-1214 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
@@ -1706,7 +2338,7 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
             f"({n} {'joueuse' if n < 2 else 'joueuses'}{score}), détaillée en fin de rapport (« Feuille de match "
             "importée »). Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
             "supériorités, possessions…) restent non mesurées (« – ») : coder le match ou importer le journal des "
-            "actions pour les obtenir.")
+            "actions pour les obtenir." + _box_period_note(db, match))
 
 
 def _team_sheet_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
@@ -1754,6 +2386,29 @@ def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtim
     return f"{full['A']} – {full['B']}"
 
 
+def _imported_final_score(db: Session, match: Match) -> str:
+    """P2-1217 : score final donné par les fichiers de totaux importés (feuille par joueuse complétée par le tableau d'équipes,
+    sinon le tableau seul), avec sa source — pour l'en-tête d'un codage partiel (« Score partiel : périodes 3, 4… » sous un 2 – 1,
+    alors que la feuille du même match dit 6 – 3, rappelée seulement en fin de rapport). Vide si les buts ne sont pas connus."""
+    try:
+        rows, sheet = _box_rows(db, match), _team_sheet(db, match)
+        if rows and _box_period_note(db, match).strip():
+            return ""  # feuille d'une partie du match seulement (P1-1090) : pas un score final
+        if sheet and _team_sheet_scope(db, match, [])[1]:
+            sheet = None  # tableau d'une partie du match seulement (P1-1104)
+        goals = _box_goals(db, match) if rows else {"A": None, "B": None}
+        if rows and goals["A"] is not None and goals["B"] is not None:
+            totals = box_score.team_totals(rows)
+            from_sheet = sheet and any(goals[T] != totals[T].get("buts") for T in ("A", "B"))
+            return (f"{goals['A']} – {goals['B']} ("
+                    + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée") + ")")
+        if sheet and not rows:
+            return f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé)"
+    except Exception:
+        return ""
+    return ""
+
+
 def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:
     """P2-972 : phrase du rapport quand la feuille de totaux donne les buts d'une équipe et pas ceux de l'autre ; '' sinon. Avant : « Aucun tir codé :
     buts non mesurés, importer la feuille des buts », alors que cette feuille venait d'être importée."""
@@ -1770,6 +2425,32 @@ def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:
             "l'obtenir ; le déroulé du score demande en plus l'instant des buts.")
 
 
+# P2-1204 : section du rapport -> indicateurs du tableau d'équipes importé qui la concernent.
+_SHEET_SECTION_STATS = (
+    ("tirs", "Tirs : où, comment, avec quelle réussite", ("tirs", "tirs_cadres", "buts_pen", "tirs_pen")),
+    ("situations", "Supériorité, infériorité et situations de tir", ("buts_sup", "tirs_sup", "excl_provoquees", "buts_ca", "tirs_ca",
+                                                                      "penalties_obtenus")),
+    ("possessions", "Possessions et transitions", ("pertes", "buts_ca", "tirs_ca")),
+    ("passes", "Passes et réseau de jeu", ("passes_dec", "passes_reussies", "passes_tot")),
+    ("defense", "Défense et gardiennes", ("arrets", "buts_encaisses", "interceptions", "contres", "duels_gagnes", "duels", "exclusions",
+                                          "penalties_concedes", "fautes_ord", "relances_reussies", "relances")),
+)
+
+
+def _team_sheet_section_note(sheet: dict, names: dict, stats, source: str = "Tableau d'équipes importé (tel qu'importé, sans chronologie ni joueuses") -> str:
+    """P2-1204 : indicateurs d'une section donnés par le tableau d'équipes importé seul (« – » = absent, jamais zéro), rappelés en
+    tête de la section dont le contenu, construit sur les actions codées, reste non mesuré (avant : seulement des « – »)."""
+    parts = []
+    for stat in stats:
+        if stat in sheet["A"] or stat in sheet["B"]:
+            vals = [str(sheet[T][stat]) if stat in sheet[T] else "–" for T in ("A", "B")]
+            parts.append(f"{box_score.FULL_LABELS.get(stat, box_score.LABELS.get(stat, stat))} : {names['A']} {vals[0]}, {names['B']} {vals[1]}")
+    if not parts:
+        return ""
+    return (source + " ; « – » : absent, jamais zéro) — "
+            + " · ".join(parts) + ". Le contenu ci-dessous ne compte que les actions codées.")
+
+
 def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str, str], period_s: int,
                          overtime_s) -> str:
     """P2-261 : aucune action dans la source du rapport (ni codage ni événement vérifié) mais une feuille de totaux :
@@ -1779,7 +2460,39 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
         return ""
     box = _box_score(db, match.id)
     rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
-    return box_score.comparison_html(rows, {"A": names[0], "B": names[1]})
+    if not rows:
+        # P2-1199 : tableau d'équipes importé seul — le comparatif n'affichait que des « – » alors que le tableau donne
+        # buts, tirs, arrêts… ; repris ici (tel qu'importé), toujours détaillé en fin de rapport.
+        sheet = _team_sheet(db, match)
+        if sheet:
+            return team_sheet_mod.comparison_html(sheet, {"A": names[0], "B": names[1]}).replace(
+                'id="cmpTableauEquipes"', 'id="cmpComparatifTableau"', 1)
+        return ""
+    html = box_score.comparison_html(rows, {"A": names[0], "B": names[1]}, goals=_box_goals(db, match))
+    sheet = _team_sheet(db, match)
+    if html and sheet:  # P2-1210 : comparatif de la feuille par joueuse (6 – 3) sous un en-tête 7 – 3 venu du tableau d'équipes
+        tot = box_score.team_totals(rows)
+        diff = [T for T in ("A", "B") if tot[T].get("buts") != sheet[T]["buts"]]
+        gaps = team_sheet_mod.box_gaps(sheet, rows, {"A": names[0], "B": names[1]})  # P1-1214
+        html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub" id="cmpFeuilleTableau">'
+                            + escape(f"Un tableau de totaux par équipe est aussi importé (buts {names[0]} {sheet['A']['buts']} – "
+                                     f"{sheet['B']['buts']} {names[1]}"
+                                     + (", il compte des buts absents des lignes de joueuses" if diff else "")
+                                     + ") : ses indicateurs, tels qu'importés, sont dans « Tableau de totaux par équipe importé »."
+                                     + (" Écarts avec la feuille par joueuse, à vérifier (rien n'est corrigé ; comparatif ci-dessous "
+                                        "d'après la feuille) : " + " ; ".join(gaps) + "." if gaps else ""))
+                            + ' <a href="#tableauEquipes">Voir le tableau</a></p>', 1)
+    return html
+
+
+def _box_goals(db: Session, match: Match) -> dict:
+    """P2-1207 : buts par équipe de la feuille par joueuse (None si une ligne ne les donne pas), complétés par le tableau
+    d'équipes du même match (buts sans joueuse) — pour le % d'arrêts calculé sur les buts adverses."""
+    rows = _box_rows(db, match)
+    goals = {T: sum(r["buts"] for r in rows if r["equipe"] == T)
+             if any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T) else None
+             for T in ("A", "B")}
+    return team_sheet_mod.complete_goals(goals, _team_sheet(db, match))
 
 
 def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
@@ -1791,15 +2504,67 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     period_s, overtime_s = _period_settings(db, match.id)
     events, _ = split_shootout(load_events(coded_text or "", period_s=period_s, overtime_s=overtime_s)[0])
     label = {"A": names[0], "B": names[1]}
-    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, events, label),
-                                 missing_regular_periods(events),
-                                 box_score.minutes_checks(rows, label, period_s, overtime_s)
-                                 + box_score.conceded_checks(rows, label))
+    period_note = _box_period_note(db, match).strip()
+    compared, missing = events, missing_regular_periods(events)
+    pending = _box_period_sheets(db, match, box.csv_text) if period_note else None
+    if pending and isinstance(pending.get("shown"), int) and pending["shown"] in pending["sheets"]:
+        # P1-1103 : feuille d'une partie du match seulement (périodes ajoutées une par une, incomplètes) : comparée aux seules actions
+        # codées de SA période — avant, comparée à tout le match (« 1 but sur la feuille, 2 dans le codage » pour un but codé en P2) et
+        # « la feuille couvre le match entier », contraire à la note juste en dessous.
+        shown = pending["shown"]
+        quarters = {shown} if pending["kind"] == "Q" else ({1, 2} if shown == 1 else {3, 4})
+        compared = [e for e in events if _int_or_none(e.get("periode")) in quarters]
+        missing = []
+        period_note += (" Écarts ci-dessus : feuille comparée aux seules actions codées en "
+                        + ", ".join(f"P{q}" for q in sorted(quarters)) + ".")
+    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],
+                                 missing,
+                                 ([period_note] if period_note else [])  # P1-1090
+                                 + box_score.minutes_checks(rows, label, period_s, overtime_s)
+                                 + box_score.conceded_checks(rows, label)
+                                 + box_score.foul_checks(rows, label)
+                                 + box_score.cap_checks(rows, label)
+                                 + box_score.keeper_checks(rows, label)  # P2-1430
+                                 + box_score.situation_sum_checks(rows, label)  # P2-1421
+                                 # P1-1418 : passes décisives > buts, exclusions / penalties obtenus > commis adverses, sprints > périodes
+                                 + box_score.team_cross_checks(rows, label, goals=_box_goals(db, match),
+                                                               periods=max([4] + [p for p in (_int_or_none(e.get("periode")) for e in events)
+                                                                                  if p is not None])))
+
+
+# P2-1390 : parties vidéo importées À LA CRÉATION du match, pas encore assemblées (assemblage en tâche de fond) quand
+# les fichiers de stats créés avec elles sont importés : {match_id: (décalages, durée totale)} lus par ffprobe sur les
+# parties enregistrées, dans l'ordre d'assemblage. Avant : chaque ligne « partie 2 » était rejetée (« aucune vidéo
+# assemblée en plusieurs parties »). Posé seulement pendant cet import (``pending_parts``), jamais deviné.
+_PENDING_PARTS: dict[int, tuple[list[float], float]] = {}
+_PENDING_PART_NAMES: dict[int, list[str]] = {}  # P2-1394 : noms des fichiers vidéo, même ordre que les décalages
+
+
+@contextmanager
+def pending_parts(match_id: int, offsets: list[float] | None, duration: float | None, names=None):
+    if offsets and len(offsets) > 1 and duration:
+        _PENDING_PARTS[match_id] = (list(offsets), float(duration))
+        if names and len(names) == len(offsets):
+            _PENDING_PART_NAMES[match_id] = [str(n or "") for n in names]
+    try:
+        yield
+    finally:
+        _PENDING_PARTS.pop(match_id, None)
+        _PENDING_PART_NAMES.pop(match_id, None)
+
+
+def _pending(match: Match):
+    if getattr(match, "video_source", None) == "upload" and not getattr(match, "video_path", None):
+        return _PENDING_PARTS.get(getattr(match, "id", None))
+    return None
 
 
 def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
     """Décalages (s) des parties d'une vidéo importée en plusieurs fichiers, sinon des liens YouTube du
     match dont les durées précédentes sont relevées (vide sinon : aucune partie au-delà n'est calée)."""
+    pending = _pending(match)
+    if pending:
+        return list(pending[0])
     if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
         if db is not None and not getattr(match, "video_path", None):
             parts = _youtube_parts(db, match.id)
@@ -1818,6 +2583,67 @@ def _part_offsets(match: Match, db: Session | None = None) -> list[float]:
     return offsets
 
 
+def _part_spans(match: Match, db: Session | None = None) -> list[tuple[str, float, float | None]]:
+    """P2-1394 : (nom du fichier vidéo, début, durée) de chaque partie d'une vidéo IMPORTÉE en plusieurs fichiers — parties
+    en attente d'assemblage (``pending_parts``) ou manifeste de la vidéo assemblée. Vide sinon (liens YouTube, une partie)."""
+    pending = _pending(match)
+    if pending:
+        names = _PENDING_PART_NAMES.get(getattr(match, "id", None)) or []
+        offsets, total = pending
+        if len(names) != len(offsets):
+            return []
+        ends = list(offsets[1:]) + [total]
+        return [(names[i], float(offsets[i]), float(ends[i]) - float(offsets[i])) for i in range(len(offsets))]
+    if db is not None and not getattr(match, "video_path", None):
+        return _youtube_spans(_youtube_parts(db, match.id))
+    if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
+        return []
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import read_manifest
+    manifest = read_manifest(UPLOAD_DIR / Path(match.video_path).name) or {}
+    spans = []
+    for part in manifest.get("parts") or []:
+        try:
+            duration = float(part.get("duration") or 0) or None
+            spans.append((str(part.get("name") or ""), float(part.get("offset") or 0), duration))
+        except (TypeError, ValueError, AttributeError):
+            return []
+    return spans if len(spans) > 1 else []
+
+
+def _youtube_spans(parts: list[dict]) -> list[tuple[str, float, float | None]]:
+    """P2-1397 : (libellé écrit devant le lien, début, durée) des liens YouTube d'un match en plusieurs parties, pour les
+    parties dont le début est calé (durées précédentes relevées). Libellé absent → nom vide (aucun journal reconnu)."""
+    if len(parts or []) < 2:
+        return []
+    offsets = youtube_parts.offsets(parts)
+    return [(str(parts[i].get("label") or ""), float(offsets[i]), youtube_parts.valid_duration(parts[i].get("duration_s")))
+            for i in range(len(offsets))]
+
+
+_NO_ASSEMBLY = "(aucune vidéo assemblée en plusieurs parties) — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée"
+
+
+def _assembling_parts_hint(db: Session, match: Match, errors: list[str]) -> list[str]:
+    """P2-1392 : lignes « partie 2 » importées pendant que les parties vidéo du match sont ENCORE en cours d'assemblage
+    (fichiers importés, vidéo assemblée pas encore enregistrée) : le refus parlait de liens YouTube. Il dit désormais
+    d'attendre la fin de l'assemblage puis de réimporter (rien n'est deviné : les lignes restent refusées)."""
+    if not (getattr(match, "video_source", None) == "upload" and not getattr(match, "video_path", None)):
+        return errors
+    if not any(_NO_ASSEMBLY in e for e in errors):
+        return errors
+    try:
+        from video_action_routes import workflow_active
+        active = workflow_active(db, match.id)
+    except Exception:
+        active = False
+    if not active:
+        return errors
+    hint = ("(les parties vidéo importées sont en cours d’assemblage) — réimporter ce fichier quand l’analyse de la "
+            "vidéo a démarré : les débuts des parties seront alors connus")
+    return [e.replace(_NO_ASSEMBLY, hint) for e in errors]
+
+
 def _part_count(match: Match, db: Session) -> int:
     """P1-317 : nombre de parties vidéo du match, calées ou non (liens YouTube dont les durées ne sont pas toutes
     relevées). 0 pour une vidéo importée : son manifeste cale toutes ses parties (``_part_offsets``)."""
@@ -1831,6 +2657,9 @@ def _video_duration(match: Match, db: Session | None = None) -> float | None:
     """P1-225 : durée (s) de la vidéo du match à laquelle se rapporte video_s, si elle est connue sans deviner :
     fichier(s) importé(s) (manifeste d'assemblage, sinon ffprobe) ou liens YouTube dont toutes les durées sont relevées.
     None sinon (capture navigateur, lien unique sans durée…) : aucun instant n'est alors retiré."""
+    pending = _pending(match)
+    if pending:
+        return pending[1]
     try:
         if getattr(match, "video_source", None) == "upload" and getattr(match, "video_path", None):
             from analysis_product_routes import UPLOAD_DIR
@@ -1878,6 +2707,8 @@ async def coding_import(
     fichiers_inverses: list[str] = Form([]),
     periodes_fichiers: list[str] = Form([]),
     periodes_absentes_zero: str = Form(""),
+    equipes_fichiers: list[str] = Form([]),
+    sigles_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Importe un ou plusieurs CSV d'événements (ex. un par période, ou feuille exportée d'un autre outil).
@@ -1891,7 +2722,7 @@ async def coding_import(
         _coding_locked, _coding_import, match_id, request, db, files=files, mode=mode, equipe_a=equipe_a, equipe_b=equipe_b,
         categorie=categorie, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
         fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
-        periodes_absentes_zero=periodes_absentes_zero)
+        periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers, sigles_fichiers=sigles_fichiers)
 
 
 def _coding_locked(work, match_id: int, request: Request, db: Session, **options):
@@ -1904,12 +2735,23 @@ def _coding_locked(work, match_id: int, request: Request, db: Session, **options
 
 def _coding_import(match_id: int, request: Request, db: Session, *, files, mode, equipe_a, equipe_b, categorie,
                    notre_equipe, equipe_fichiers, colonne_temps, fichiers_inverses, periodes_fichiers,
-                   periodes_absentes_zero):
+                   periodes_absentes_zero, equipes_fichiers=(), sigles_fichiers=()):
     user, match = _owned_match(match_id, request, db)
     try:  # P2-90 : notre équipe (A) à domicile / à l'extérieur -> colonne « Home / Away » traduite
         venue = parse_venue(notre_equipe)
         # P2-326 : équipe déclarée des fichiers sans colonne equipe (feuille d'une seule équipe), jamais devinée.
         file_team = normalize_file_team(equipe_fichiers)
+        # P2-1220 : équipe déclarée fichier par fichier (« feuille1.csv » = A, « feuille2.csv » = B), prioritaire.
+        from analytics.app_bridge import declared_file_teams, parse_declared_teams
+        file_team = declared_file_teams(file_team, parse_declared_teams(equipes_fichiers))
+        # P2-1319 : sigle de club déclaré (« LUC = notre équipe ») pour un match saisi avec des noms courts, jamais deviné.
+        from analytics.app_bridge import cleared_acronyms, parse_declared_acronyms, with_declared_acronyms
+        said_acronyms = parse_declared_acronyms(sigles_fichiers)
+        # P2-1320 : sigles déclarés à un import précédent de ce match : gardés (« LUC= » les efface, une déclaration les remplace).
+        declared_acronyms = _merged_acronyms(db, match, user, said_acronyms, cleared_acronyms(sigles_fichiers))
+        # P2-1325 : sigles lus avec un choix gardé (non redit à cet import) : rappelés dans le bandeau d'import.
+        kept_used = {k.upper(): v for k, v in sorted(declared_acronyms.items()) if k not in said_acronyms}
+        kept_info = {"kept_acronyms": kept_used} if kept_used else {}
         # P2-357 : sens déclaré d'une colonne « Temps » / « Time » ambiguë (restant, écoulé, vidéo), jamais deviné.
         time_column = normalize_time_column(colonne_temps)
         # P2-513 : période DÉCLARÉE d'un tableau d'équipes (un fichier par période), jamais devinée.
@@ -1935,6 +2777,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     if len(uploads) > MAX_IMPORT_FILES:
         raise HTTPException(400, detail=f"Trop de fichiers (max {MAX_IMPORT_FILES}).")
     sources = []
+    originals = []  # P1-1467 : fichiers tels qu'envoyés, gardés si le journal attend la lecture du tableau
     for upload in uploads:
         name = Path(upload.filename or "fichier.csv").name
         if Path(name).suffix.lower() in {".numbers", ".xlsb"}:
@@ -1984,9 +2827,11 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                 "Ouvre-le dans ton tableur et enregistre-le en .xlsx (Excel) ou en "
                                                 "CSV, puis importe ce fichier.")
         sources.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
+        originals.append((name, raw if len(raw) <= MAX_IMPORT_BYTES else None))
     coding = _coding(db, match.id)
     default_a, default_b = _names(match, coding)
-    aliases = team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue)
+    aliases = with_declared_acronyms(team_aliases(equipe_a.strip() or default_a, equipe_b.strip() or default_b, venue),
+                                     declared_acronyms)
     from analytics.structured import flatten_unread
     sources = flatten_unread(sources, aliases)  # P1-927 : JSON / XML rangés (équipes > joueuses, quarts > actions…)
     from analytics import bundle
@@ -2073,17 +2918,105 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # ambigu « Joueuses P1 », ou Q1–Q3 sans Q4) : avant, réunies sans un mot comme LA feuille du match (écarts faux
     # avec le codage, sans dire pourquoi). Rien n'est additionné ni deviné : le point à vérifier dit comment faire.
     box_period_hints: list[str] = list(bundle_notes)
+    # P1-1090 : feuilles par joueuse d'UNE période importées une par une (« Q1.csv » puis « Ajouter » « Q2.csv »…) : gardées telles quelles avec la
+    # feuille enregistrée et additionnées dès que toutes les périodes sont là (même somme que l'import ensemble, P1-1001 / P0-944). Avant : jamais
+    # additionnées, chaque quart ajouté refusé « valeurs différentes ». Rien n'est additionné tant qu'une période manque (jamais comptée zéro).
+    box_pending_new = None  # état à enregistrer après la feuille (None : rien à garder)
+    box_pending_handled = False  # la feuille enregistrée est remplacée ici (ne pas la réunir encore une fois en « Ajouter »)
+    box_pending_skip: set[str] = set()
+    # P1-1100 : aussi quand des actions sont importées en même temps (« actions.csv » + « Q1.csv », puis Q2… ajoutés) : avant, le 1er quart
+    # n'était pas gardé et les suivants étaient refusés « valeurs différentes », alors que le point à vérifier promettait la somme.
+    lone_keys = {n: _lone_period_key(n, aliases) for n, _ in box_files} if box_files and not untimed \
+        and not declared_periods and not box_sheet_periods else {}
+    if lone_keys and all(lone_keys.values()) and len({k[0] for k in lone_keys.values()}) == 1 \
+            and len(set(lone_keys.values())) == len(lone_keys):
+        kind = next(iter(lone_keys.values()))[0]
+        need = (1, 2) if kind == "MT" else (1, 2, 3, 4)
+        current = {lone_keys[n][1]: (Path(n).name, t if isinstance(t, str) else str(t)) for n, t in box_files}
+        existing = _box_score(db, match.id) if mode == "ajouter" else None
+        pending = _box_period_sheets(db, match, existing.csv_text) if existing and existing.csv_text else None
+        if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
+            combined = {**pending["sheets"], **current}
+            box_pending_handled = True
+            box_pending_skip = {n for n, _ in box_files}
+            if set(need) <= set(combined):
+                period_boxes = [(nm, p, t) for p, (nm, t) in sorted(combined.items())]
+                summer = box_score.sum_halves if kind == "MT" else box_score.sum_periods
+                summed, box_period_errors, box_period_unread = summer(
+                    period_boxes, aliases, names={"A": equipe_a.strip() or default_a or "Équipe A",
+                                                  "B": equipe_b.strip() or default_b or "Équipe B"},
+                    file_team=file_team, absent_is_zero=absent_zero)
+                if summed is None:
+                    raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
+                label = ("feuilles ajoutées une par une (" + ", ".join(nm for nm, _, _ in period_boxes) + ")")[:100]
+                box_pending_skip.add(label)
+                box_files = [(label, box_score.to_csv(summed))]
+                box_period_hints.append(f"totaux du match = somme des feuilles par joueuse {_period_list(kind, combined)} "
+                                        "ajoutées une par une (" + ", ".join(f"« {nm[:30]} »" for nm, _, _ in period_boxes) + ").")
+            else:
+                box_pending_new = {"kind": kind, "sheets": combined, "shown": _shown_period(pending)}
+                missing = [p for p in need if p not in combined]
+                first = combined[_shown_period(pending)][0]
+                box_files = [("feuille déjà importée", existing.csv_text)]
+                box_pending_skip.add("feuille déjà importée")
+                box_period_hints.append(
+                    f"Feuille(s) par joueuse " + ", ".join(f"« {nm[:30]} »" for nm, _ in current.values()) + " gardée(s) pour "
+                    + _period_list(kind, current) + f" ; reçue(s) : {_period_list(kind, combined)}, manque(nt) : {_period_list(kind, missing)}. "
+                    f"Rien n'est additionné tant qu'une période manque : la feuille enregistrée reste « {first[:30]} », lue comme les totaux du MATCH, "
+                    "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
+        elif not existing and 1 < len(current) < len(need):
+            # P2-1105 : plusieurs périodes importées ensemble, mais pas toutes (« Q1.csv » + « Q2.csv ») : avant, réunies ligne à ligne (valeurs
+            # du 2e quart « ignorées » en erreurs) avec « période(s) non lue(s), déclarer la période » alors qu'elles étaient lues et gardées.
+            # Rien n'est additionné tant qu'une période manque (comme une par une) : la feuille de la 1re période est affichée, c'est dit.
+            shown = min(current)
+            box_pending_new = {"kind": kind, "sheets": current, "shown": shown}
+            missing = [p for p in need if p not in current]
+            box_pending_skip = {n for n, _ in box_files}
+            box_files = [(n, t) for n, t in box_files if lone_keys[n][1] == shown]
+            box_period_hints.append(
+                "Feuilles par joueuse " + ", ".join(f"« {nm[:30]} »" for _, (nm, _) in sorted(current.items())) + f" gardées pour "
+                f"{_period_list(kind, current)} ; manque(nt) : {_period_list(kind, missing)}. Rien n'est additionné tant qu'une période manque : "
+                f"la feuille enregistrée est « {current[shown][0][:30]} », lue comme les totaux du MATCH, jusqu'à ce que les feuilles manquantes "
+                "soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
+        elif existing and not pending and len(current) < len(need):
+            # P2-1111 : feuille(s) d'une période (« Q2.csv », ou « Q1.csv » + « Q2.csv » + « Q3.csv ») AJOUTÉE(S) à une feuille du match ENTIER déjà
+            # enregistrée : avant, réunies ligne à ligne avec elle (valeurs d'un quart « ignorées » en erreurs, joueuses absentes de la feuille
+            # du match ajoutées avec les totaux d'un seul quart) et « période(s) non lue(s), déclarer la période » alors qu'elles étaient lues.
+            # Rien n'est mélangé : la feuille enregistrée reste telle quelle, c'est dit.
+            missing = [p for p in need if p not in current]
+            box_pending_skip = {n for n, _ in box_files} | {"feuille déjà importée"}
+            box_pending_handled = True
+            box_files = [("feuille déjà importée", existing.csv_text)]
+            box_period_hints.append(
+                "Feuille(s) par joueuse " + ", ".join(f"« {nm[:30]} »" for _, (nm, _) in sorted(current.items())) + f" : période(s) "
+                f"{_period_list(kind, current)} lue(s) dans leur nom ; manque(nt) : {_period_list(kind, missing)}. Non ajoutée(s) : une feuille du "
+                "match ENTIER est déjà enregistrée, et des totaux de période ne s'additionnent pas à ceux du match (rien n'est mélangé, "
+                "la feuille enregistrée reste inchangée). Pour des totaux par période : importer ensemble toutes les feuilles "
+                "(Q1 à Q4, ou MT1 et MT2) en « Remplacer ».")
+        elif not existing and len(current) < len(need):
+            box_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current)) if len(current) == 1 else None}  # 1re feuille d'une période (« Remplacer », ou aucune feuille enregistrée)
     from analytics.app_bridge import period_hint_in_name
     hinted: dict[str, list] = {}
     for n, _ in box_files:
         book = n.split(" › ")[0]
-        if n in box_sheet_periods or book in declared_periods:
+        if n in box_sheet_periods or book in declared_periods or n in box_pending_skip:
             continue
         p = period_from_name(n) or period_hint_in_name(n)
         if p:
             hinted.setdefault(book if " › " in n else "", []).append((n, int(p)))
-    for book, items in hinted.items():
+    lone_halves = [n for n, _ in box_files if bundle.half_of(n)[0] and n not in bundle.half_pairs([m for m, _ in box_files])
+                   and n.split(" › ")[0] not in declared_periods and n not in box_pending_skip]
+    for book, items in list(hinted.items()) + [("", [(n, 0)]) for n in lone_halves if not any(n in dict(v) for v in hinted.values())]:
         if len(items) < 2:
+            # P1-1083 : UNE feuille par joueuse nommée comme une période (« Q1.csv », « MT1.csv »), importée seule ou « Ajouter » à une feuille
+            # déjà importée : enregistrée comme totaux du MATCH sans un mot (buts d'un seul quart par joueuse) ; les quarts ajoutés ensuite étaient
+            # refusés « valeurs différentes » sans dire quoi faire. Rien n'est deviné ni additionné : le point à vérifier dit comment faire.
+            n, p = items[0]
+            what = f"la période P{p}" if p else "une seule mi-temps"
+            box_period_hints.append(
+                f"Feuille par joueuse « {n.split(' › ')[-1][:40]} » : nom de {what}, lue comme les totaux du MATCH (rien n'est deviné) — "
+                "s'il s'agit de la feuille d'une période, importer ensemble toutes les feuilles du match (Q1 à Q4, ou MT1 et MT2) en « Remplacer », "
+                "ou ajouter les autres une par une (« Ajouter ») : elles seront additionnées quand toutes les périodes seront là (P1-1090).")
             continue
         shown = ", ".join(f"« {n.split(' › ')[-1][:40]} »" for n, _ in items[:6])
         found = sorted({p for _, p in items})
@@ -2123,6 +3056,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # P2-507 : tableau de totaux PAR ÉQUIPE importé seul (aucune action codée, aucun fichier d'actions) : enregistré à
     # part (score, périodes, indicateurs par équipe), jamais converti en actions. Avec un codage : contrôle du score.
     team_sheet = team_sheet_label = None
+    team_pending_new, team_pending_handled = None, False  # P1-1091
     if sources and not (coding and coding.event_count):
         # P2-511 : plusieurs tableaux d'équipes d'un même match (ou « Ajouter » à un tableau déjà importé) : réunis
         # indicateur par indicateur, valeurs différentes non lues ; scores différents : refus expliqué.
@@ -2130,27 +3064,81 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         if all(sheet is not None for _, sheet in read):
             label = " + ".join(name for name, _ in read)
             sheet_periods = declared_periods or bundle.quarters_by_name([n for n, _ in read])  # P0-944
+            # P1-1091 : tableaux d'équipes d'UN quart (ou d'une mi-temps) ajoutés un par un (« Q1.csv » puis « Ajouter » « Q2.csv »…) : avant,
+            # chacun refusé « scores différents ». Gardés et additionnés dès que toutes les périodes sont là (même somme que l'import ensemble) ;
+            # rien n'est additionné tant qu'une période manque (le tableau enregistré reste le premier, lu comme le match, et c'est dit).
+            q_keys = {n: _lone_period_key(n, aliases) for n, _ in read} if not declared_periods else {}
+            q_alone = bool(q_keys) and all(q_keys.values()) and len({k[0] for k in q_keys.values()}) == 1 \
+                and len(set(q_keys.values())) == len(q_keys)
+            if q_alone:
+                from analytics.app_bridge import _decode
+                kind = next(iter(q_keys.values()))[0]
+                need = (1, 2) if kind == "MT" else (1, 2, 3, 4)
+                raws = dict(sources)
+                current = {q_keys[n][1]: (Path(n).name, sh, _decode(raws[n]) if isinstance(raws.get(n), (bytes, bytearray)) else str(raws.get(n) or ""))
+                           for n, sh in read}
+                saved_sheet = _team_sheet(db, match) if mode == "ajouter" else None
+                pending = _team_period_sheets(db, match) if saved_sheet else None
+                if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
+                    combined = {**pending["sheets"], **current}
+                    team_pending_handled = True
+                    sheet_periods = {}
+                    names_in = ", ".join(nm for _, (nm, _, _) in sorted(combined.items()))
+                    if set(need) <= set(combined):
+                        if kind == "MT":
+                            joined = f"1re mi-temps\n{combined[1][2].strip()}\n2e mi-temps\n{combined[2][2].strip()}\n"
+                            summed = team_sheet_mod.read_team_sheet(joined, aliases)
+                            why = None if summed is not None else (team_sheet_mod.merge([(nm, sh) for nm, sh, _ in combined.values()])[1]
+                                                                   or "tableaux des deux mi-temps illisibles ensemble")
+                        else:
+                            summed, why = team_sheet_mod.sum_periods([(nm, p, sh) for p, (nm, sh, _) in sorted(combined.items())])
+                        if summed is None:
+                            raise HTTPException(400, detail=why[:1500])
+                        read = [(f"tableaux ajoutés un par un ({names_in})", summed)]
+                        label = read[0][0][:200]
+                    else:
+                        team_pending_new = {"kind": kind, "sheets": combined, "shown": _shown_period(pending)}
+                        missing = [p for p in need if p not in combined]
+                        first = combined[_shown_period(pending)][0]
+                        notes = [v for v in saved_sheet.get("verifier") or [] if "P1-1091" not in v and "tableau d'un seul quart" not in v
+                                 and "tableau d'une seule mi-temps" not in v]
+                        saved_sheet["verifier"] = [
+                            f"tableaux d'équipes d'une partie du match seulement (P1-1091) — reçu(s) : {_period_list(kind, combined)} ; manque(nt) : "
+                            f"{_period_list(kind, missing)}. Le tableau affiché est « {first[:40]} », lu comme le match entier, jusqu'à ce que les "
+                            "tableaux manquants soient ajoutés (« Ajouter ») : ils seront alors additionnés."] + notes
+                        read = [("tableau déjà importé", saved_sheet)]
+                        label = f"tableau déjà importé ({first[:60]})"
+                elif not saved_sheet and len(current) == 1:
+                    team_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current))}
             if sheet_periods:
                 # P2-513 : tableaux d'équipes PAR PÉRIODE déclarée : additionnés seulement si P1–P4 sont toutes là.
                 summed, why = team_sheet_mod.sum_periods([(n, sheet_periods[n], s) for n, s in read
                                                           if n in sheet_periods])
                 if summed is None:
                     if not declared_periods:  # quarts lus dans les noms, incomplets : scores différents = refus habituel (période à déclarer)
-                        why = team_sheet_mod.merge(read)[1] or why
+                        why = (team_sheet_mod.merge(read)[1] or why) + _lone_periods_hint([n for n, _ in read], aliases)  # P2-1110
                     raise HTTPException(400, detail=why[:1500])
                 read = ([("tableaux par période", summed)]
                         + [(n, s) for n, s in read if n not in sheet_periods])
-            if mode == "ajouter" and _team_sheet(db, match):
+            if mode == "ajouter" and _team_sheet(db, match) and not team_pending_handled:
                 read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
             if len(read) == 1:
                 team_sheet = read[0][1]
                 from analytics.app_bridge import period_from_name
+                if not sheet_periods and not period_from_name(read[0][0]) and bundle.half_of(read[0][0])[0] and not team_sheet.get("periodes"):
+                    # P1-1091 : « MT1.csv » importé seul : lu comme le match entier sans un mot (comme un quart seul, ci-dessous)
+                    team_sheet.setdefault("verifier", []).insert(0, f"« {read[0][0][:60]} » : tableau d'une seule mi-temps, d'après son nom ? Lu comme "
+                                                                    "le match entier — sinon importer les deux mi-temps ensemble (MT1 et MT2), "
+                                                                    "ou ajouter l'autre (« Ajouter ») : additionnées quand les deux sont là")
                 if not sheet_periods and period_from_name(read[0][0]) and not team_sheet.get("periodes"):
                     team_sheet.setdefault("verifier", []).insert(0, f"« {read[0][0][:60]} » : tableau d'un seul quart, d'après son nom ? Lu comme "
-                                                                    "le match entier — sinon importer les quatre quarts ensemble (Q1 à Q4)")
+                                                                    "le match entier — sinon importer les quatre quarts ensemble (Q1 à Q4), "
+                                                                    "ou ajouter les autres un par un (« Ajouter ») : additionnés quand les quatre sont là")
             else:
                 team_sheet, why = team_sheet_mod.merge(read)
                 if team_sheet is None:
+                    if read and read[0][0] == "tableau déjà importé" and not team_pending_handled:  # P2-1112
+                        why += _lone_periods_hint([n for n, _ in read[1:]], aliases, saved_full=True)
                     raise HTTPException(400, detail=why[:1500])
             team_sheet_label, sources = label, []
     if untimed:
@@ -2185,7 +3173,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     box_warnings: list[str] = []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
     if box_files:
-        existing_box = _box_score(db, match.id) if mode == "ajouter" else None
+        existing_box = _box_score(db, match.id) if mode == "ajouter" and not box_pending_handled else None
         if existing_box and existing_box.csv_text:
             # P2-82 : « Ajouter » complète la feuille déjà importée (colonnes d'un autre fichier) au lieu de la remplacer ;
             # une valeur différente pour la même joueuse et la même colonne est refusée et listée.
@@ -2215,6 +3203,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(
                     (box_period_hints if hinted else []) + box_errors[:5]))[:1500])  # P0-953 : une feuille par équipe et par quart : dire quoi faire
             _save_box_score(db, match, user, box_rows)
+            _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows))  # P1-1090
             if team_sheet is not None:
                 _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
             if equipe_a.strip() or equipe_b.strip():
@@ -2224,8 +3213,13 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     db.add(coding)
                 coding.team_a = equipe_a.strip()[:80] or coding.team_a
                 coding.team_b = equipe_b.strip()[:80] or coding.team_b
+            _keep_video_journal(match, untimed, originals, box_rows, team_sheet_label if team_sheet is not None else "",
+                                dict(equipe_a=equipe_a, equipe_b=equipe_b, categorie=categorie, notre_equipe=notre_equipe,
+                                     equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
+                                     equipes_fichiers=_as_list(equipes_fichiers), sigles_fichiers=_as_list(sigles_fichiers)),
+                                replace=mode != "ajouter")
             db.commit()
-            request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": 0, "duplicates": 0,
+            request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": 0, "duplicates": 0,
                                                "box_players": len(box_rows), "error_count": len(box_errors),
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
                                                "ignored_columns": [c[:400] for c in box_ignored[:10]],
@@ -2240,6 +3234,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     if team_sheet is not None and not box_files:
         team_sheet["non_lus"] = bundle_notes + list(team_sheet.get("non_lus") or [])
         _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
+        db.flush()
+        _save_team_period_sheets(db, match, user, team_pending_new)  # P1-1091
         if equipe_a.strip() or equipe_b.strip():
             if not coding:
                 coding = MatchStatCoding(match_id=match.id, owner_id=user.id, csv_text="", event_count=0,
@@ -2247,8 +3243,13 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 db.add(coding)
             coding.team_a = equipe_a.strip()[:80] or coding.team_a
             coding.team_b = equipe_b.strip()[:80] or coding.team_b
+        _keep_video_journal(match, untimed, originals, [], team_sheet_label,
+                            dict(equipe_a=equipe_a, equipe_b=equipe_b, categorie=categorie, notre_equipe=notre_equipe,
+                                 equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
+                                 equipes_fichiers=_as_list(equipes_fichiers), sigles_fichiers=_as_list(sigles_fichiers)),
+                            replace=mode != "ajouter")
         db.commit()
-        request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
+        request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": 0, "duplicates": 0, "box_players": 0,
                                            "team_sheet": f"{team_sheet_label} : tableau de totaux par équipe importé "
                                                          f"(score {team_sheet_mod.score(team_sheet)})"[:300],
                                            "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
@@ -2275,6 +3276,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         else:
             side_sheets += _workbook_team_sheets(name, raw, aliases)  # P2-799
     side_sheet = side_sheet_label = side_sheet_why = None
+    side_pending_new, side_compare_periods = False, {}  # P1-1101 (False : tableaux d'une période gardés laissés tels quels)
     side_periods = {n: declared_periods[n] for n, _ in side_sheets if n in declared_periods}
     from analytics.app_bridge import period_from_name
     for n, _ in side_sheets:
@@ -2295,32 +3297,118 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 (n, s) for n, s in side_sheets if n not in side_periods]
             if summed is None:
                 side_sheet_why, read = why, []
-        if mode == "ajouter" and _team_sheet(db, match):
+        # P1-1101 : tableaux d'équipes nommés par leur seule période (« Q1.csv », « MT2.csv ») importés AVEC des actions, ou ajoutés un par un
+        # à un codage : avant, « Q1.csv » était enregistré comme le match entier sans un mot et comparé à TOUT le codage (faux « écart ») ;
+        # « Q2.csv » ajouté ensuite était refusé « scores différents ». Même règle que sans actions (P1-1091) : gardés, additionnés quand
+        # toutes les périodes sont là, et un quart est comparé aux seuls buts codés de son quart.
+        side_keys = {n: _lone_period_key(n, aliases) for n, _ in side_sheets} if not side_periods else {}
+        side_handled = False
+        if side_keys and all(side_keys.values()) and len({k[0] for k in side_keys.values()}) == 1 \
+                and len(set(side_keys.values())) == len(side_keys):
+            from analytics.app_bridge import _decode
+            kind = next(iter(side_keys.values()))[0]
+            need = (1, 2) if kind == "MT" else (1, 2, 3, 4)
+            raws = dict(sources)
+            current = {side_keys[n][1]: (Path(n).name, sh, _decode(raws[n]) if isinstance(raws.get(n), (bytes, bytearray)) else str(raws.get(n) or ""))
+                       for n, sh in side_sheets}
+            side_compare_periods = {n: (side_keys[n][1] if kind == "Q" else ((1, 2) if side_keys[n][1] == 1 else (3, 4)))
+                                    for n, _ in side_sheets}  # P1-1102 : une mi-temps comparée à ses deux quarts
+            saved_sheet = _team_sheet(db, match) if mode == "ajouter" else None
+            pending = _team_period_sheets(db, match) if saved_sheet else None
+            combined = None
+            if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
+                combined = {**pending["sheets"], **current}
+            elif not saved_sheet:
+                combined = dict(current)
+            if combined is not None:
+                names_in = ", ".join(nm for _, (nm, _, _) in sorted(combined.items()))
+                if set(need) <= set(combined):
+                    if kind == "MT":
+                        joined = f"1re mi-temps\n{combined[1][2].strip()}\n2e mi-temps\n{combined[2][2].strip()}\n"
+                        summed = team_sheet_mod.read_team_sheet(joined, aliases)
+                        why = None if summed is not None else "tableaux des deux mi-temps illisibles ensemble"
+                    else:
+                        summed, why = team_sheet_mod.sum_periods([(nm, p, sh) for p, (nm, sh, _) in sorted(combined.items())])
+                    if summed is not None:
+                        side_sheet, side_sheet_label, side_handled = summed, f"tableaux additionnés ({names_in})"[:200], True
+                        side_pending_new = None
+                    else:
+                        side_sheet_why, side_handled = why, True
+                elif pending:
+                    missing = [p for p in need if p not in combined]
+                    first = combined[_shown_period(pending)][0]
+                    notes = [v for v in saved_sheet.get("verifier") or [] if "P1-1091" not in v and "tableau d'un seul quart" not in v
+                             and "tableau d'une seule mi-temps" not in v]
+                    saved_sheet["verifier"] = [
+                        f"tableaux d'équipes d'une partie du match seulement (P1-1091) — reçu(s) : {_period_list(kind, combined)} ; manque(nt) : "
+                        f"{_period_list(kind, missing)}. Le tableau affiché est « {first[:40]} », lu comme le match entier, jusqu'à ce que les "
+                        "tableaux manquants soient ajoutés (« Ajouter ») : ils seront alors additionnés."] + notes
+                    side_sheet, side_sheet_label, side_handled = saved_sheet, f"tableau déjà importé ({first[:60]})", True
+                    side_pending_new = {"kind": kind, "sheets": combined, "shown": _shown_period(pending)}
+                elif len(current) == 1:
+                    (nm, sh, _), = current.values()
+                    what = ("tableau d'un seul quart, d'après son nom ? Lu comme le match entier — sinon importer les quatre quarts ensemble "
+                            "(Q1 à Q4), ou ajouter les autres un par un (« Ajouter ») : additionnés quand les quatre sont là") if kind == "Q" else (
+                           "tableau d'une seule mi-temps, d'après son nom ? Lu comme le match entier — sinon importer les deux mi-temps ensemble "
+                           "(MT1 et MT2), ou ajouter l'autre (« Ajouter ») : additionnées quand les deux sont là")
+                    sh = dict(sh)
+                    sh["verifier"] = [f"« {nm[:60]} » : {what}"] + list(sh.get("verifier") or [])
+                    side_sheet, side_handled = sh, True
+                    side_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current))}
+        if mode == "ajouter" and _team_sheet(db, match) and not side_handled:
             read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
-        if len(read) == 1:
+        if side_handled:
+            pass
+        elif len(read) == 1:
             side_sheet = read[0][1]
         elif read:
             side_sheet, side_sheet_why = team_sheet_mod.merge(read)
+            if side_sheet is None and side_sheet_why and not side_periods:
+                side_sheet_why += _lone_periods_hint([n for n, _ in side_sheets], aliases,  # P2-1110 / P2-1112
+                                                     saved_full=bool(read and read[0][0] == "tableau déjà importé"))
+    prior_forms = None
     if mode == "ajouter" and coding and coding.csv_text:
         sources.insert(0, ("codage existant", coding.csv_text))
+        prior_forms = _sheet_forms(db, match, coding.revision)  # P2-1072
+        if prior_forms:
+            prior_forms["label"] = "codage existant"
+    forms_out: dict = {}
     conflicts: list[str] = [] if box_files else list(bundle_notes)
-    from analytics.app_bridge import REJECTED_ROWS, rejected_row_for
+    from analytics.app_bridge import BOARD_READER, REJECTED_ROWS, rejected_row_for, PENDING_PART_INSTANTS
     raw_rows: dict = {}
     _sink = REJECTED_ROWS.set(raw_rows)  # P2-689 : champs bruts des lignes rejetées (pré-remplir le codage)
+    pending_instants: list = []
+    _pending_sink = PENDING_PART_INSTANTS.set(pending_instants)  # P2-1400
+    board_reader = _board_reader(db, match)
+    _reader_sink = BOARD_READER.set(board_reader)  # P1-1462 : tableau relu sur la vidéo aux instants sans lecture
     try:
         period_s, overtime_s = _period_settings(db, match.id)
         text, parsed, errors, duplicates = merge_csv_files(sources, conflicts=conflicts, aliases=aliases,
                                                            part_offsets=_part_offsets(match, db),
                                                            part_count=_part_count(match, db),
+                                                           part_spans=_part_spans(match, db),
+                                                           youtube_links=not match.video_path and len(_youtube_parts(db, match.id)) > 1,
                                                            period_s=period_s, overtime_s=overtime_s,
                                                            scoreboard=_scoreboard_readings(db, match),
                                                            video_duration_s=_video_duration(match, db),
                                                            file_team=file_team, time_column=time_column,
-                                                           swapped_files=swap_names, sheet_periods=side_periods, known_names=roster_names)
+                                                           swapped_files=swap_names, sheet_periods={**side_compare_periods, **side_periods},
+                                                           known_names=roster_names,
+                                                           prior_forms=prior_forms, forms_out=forms_out)
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc))
     finally:
         REJECTED_ROWS.reset(_sink)
+        PENDING_PART_INSTANTS.reset(_pending_sink)
+        BOARD_READER.reset(_reader_sink)
+        if board_reader is not None:
+            board_reader.close()
+    if board_reader is not None and board_reader.skipped:
+        conflicts.append(f"tableau relu sur la vidéo pour {board_reader.used} instants (relecture bornée par import) : "
+                         f"{board_reader.skipped} {'ligne datée' if board_reader.skipped < 2 else 'lignes datées'} par le seul "
+                         "temps vidéo non relue(s), restée(s) rejetée(s) ci-dessus — les importer à part (mode ajouter) ou les "
+                         "coder à la main")
+    errors = _assembling_parts_hint(db, match, errors)  # P2-1392
     if side_sheet is not None and not side_periods and len(side_sheets) >= 2:
         # P2-798 : plusieurs tableaux d'équipes NON déclarés au même score, réunis comme tableaux du match complet —
         # mais si leur SOMME est exactement le score codé (et pas leur score commun), ce sont très probablement des
@@ -2331,7 +3419,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             side_sheet = None
             side_sheet_why = (f"{len(side_sheets)} tableaux au même score {team_sheet_mod.score(side_sheets[0][1])} "
                               f"dont la somme ({total['A']} – {total['B']}) est le score codé : tableaux par période ? "
-                              "Rien n'est additionné ni choisi : déclarer la période de chaque fichier puis réimporter.")
+                              "Rien n'est additionné ni choisi : déclarer la période de chaque fichier puis réimporter."
+                              + _lone_periods_hint([n for n, _ in side_sheets], aliases))  # P2-1110
     from analytics.app_bridge import rejected_shots
     shots_rejected = rejected_shots(errors, raw_rows)  # P1-716
     recode = []
@@ -2346,9 +3435,13 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         raise HTTPException(400, detail=detail[:1500])
     if box_rows:
         _save_box_score(db, match, user, box_rows)
+        _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows))  # P1-1100 : aussi avec des actions
     side_sheet_note = None
     if side_sheet is not None:
         _save_team_sheet(db, match, user, side_sheet, side_sheet_label)
+        if side_pending_new is not False:
+            db.flush()
+            _save_team_period_sheets(db, match, user, side_pending_new)  # P1-1101
         side_sheet_note = (f"{side_sheet_label} : tableau de totaux par équipe enregistré tel quel (score "
                            f"{team_sheet_mod.score(side_sheet)}), comparé au codage en fin de rapport — les totaux du "
                            "rapport restent calculés à partir des actions")[:300]
@@ -2372,6 +3465,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     coding.category = categorie if categorie in ("femmes", "hommes") else _default_category(match, coding)
     coding.revision = (coding.revision or 0) + 1
     coding.updated_at = datetime.now(timezone.utc)
+    _save_sheet_forms(db, match, user, forms_out, coding.revision)  # P2-1072
+    from services import pending_part_instants
+    # P2-1400 : instants relatifs à une partie YouTube non calée, gardés pour être recalés quand sa durée sera relevée.
+    pending_part_instants.store(db, match, user.id, [] if match.video_path else pending_instants,
+                                replace=carry_from is None)
+    _keep_video_journal(match, None, [], [], "", {}, replace=True)  # P1-1467 : actions importées : plus rien en attente
     db.commit()
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
@@ -2381,7 +3480,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     video_checks = [c for c in conflicts if c.startswith("instant vidéo")]
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
                  and not c.startswith("instant vidéo")]
-    request.session["stats_import"] = _remember_import(match, coding, {**archive_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
+    conflicts = _overlap_team_names(conflicts, _names(match, coding))  # P3-1170
+    request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
                                        "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
                                        "conflict_count": len(conflicts), "conflicts": [c[:400] for c in conflicts[:20]],
@@ -2414,6 +3514,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
 async def stats_import_preview(request: Request, files: list[UploadFile] = File(None), match_id: str = Form(""),
                                team_name: str = Form(""), opponent: str = Form(""), colonne_temps: str = Form(""),
                                notre_equipe: str = Form(""), periodes_fichiers: list[str] = Form([]),
+                               equipes_fichiers: list[str] = Form([]), sigles_fichiers: list[str] = Form([]),
                                db: Session = Depends(get_db)):
     """P3-726 : pré-lecture des fichiers de stats choisis, AVANT l'envoi du formulaire d'import.
 
@@ -2436,6 +3537,7 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         raise HTTPException(status_code=401, detail="Connexion requise.")
     names = (team_name.strip(), opponent.strip())
     coded = False
+    remembered = {}
     if match_id.strip():
         from security import sql_id_in_range  # P2-730 : identifiant hors plage = introuvable (P1-584), pas une 500
         mid = int(match_id) if match_id.strip().isdecimal() else None
@@ -2445,11 +3547,20 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         coding = _coding(db, match.id)
         names = _names(match, coding)
         coded = bool(coding and coding.event_count)  # P2-731 : avec des actions codées, un tableau d'équipes = contrôle
+        remembered = _remembered_acronyms(db, match.id)  # P2-1320
     try:  # P2-730 : « Notre équipe » déjà choisi : même traduction Home / Away que l'import
         venue = parse_venue(notre_equipe)
     except ValueError:
         venue = ""
     aliases = team_aliases(*names, venue) if all(names) or venue else None
+    try:  # P2-1319 : sigles déjà déclarés : lus comme à l'import (déclaration invalide : l'import dira pourquoi)
+        from analytics.app_bridge import parse_declared_acronyms, with_declared_acronyms
+        from analytics.app_bridge import cleared_acronyms
+        remembered = {k: v for k, v in remembered.items() if k not in cleared_acronyms(sigles_fichiers)}  # P2-1320
+        aliases = (with_declared_acronyms(aliases, {**remembered, **parse_declared_acronyms(sigles_fichiers)})
+                   if aliases else aliases)
+    except ValueError:
+        pass
     try:  # P3-729 : sens de la colonne « Temps » déjà choisi : même lecture que l'import
         time_column = normalize_time_column(colonne_temps)
     except ValueError:
@@ -2475,8 +3586,8 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
     from analytics import roster_sheet
     sources = (await run_in_threadpool(roster_sheet.collect, sources, aliases))[0]  # P1-952
     sources = await run_in_threadpool(bundle.prepare, sources, aliases, None, time_column)
-    found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column) if sources
-             else {"temps": [], "equipe": [], "domicile": []})
+    found = (await run_in_threadpool(import_questions, sources, aliases, all(names), time_column, True) if sources
+             else {"temps": [], "equipe": [], "domicile": [], "sigle": []})
     # P2-730 : « domicile_a_preciser » : colonne équipe « Home / Away » ou « Blanc / Bleu » sans réglage « Notre équipe ».
     periods = []
     if len(sources) >= 2:
@@ -2490,8 +3601,18 @@ async def stats_import_preview(request: Request, files: list[UploadFile] = File(
         if not periods:  # P2-732 : feuilles de totaux par joueuse qui se contredisent (une par période ?)
             from analytics.app_bridge import box_sheets_needing_period
             periods = await run_in_threadpool(box_sheets_needing_period, sources, aliases, declared)
+    try:  # P2-1220 : fichier dont l'équipe est déjà choisie dans sa liste : plus de question
+        from analytics.app_bridge import FileTeams, parse_declared_teams, team_for
+        said_teams = FileTeams(parse_declared_teams(equipes_fichiers))
+    except ValueError:
+        said_teams = FileTeams({})
+    # P2-1221 : onglet « classeur.xlsx › Feuil1 » déclaré seul ou via son classeur : plus de question
+    found["equipe"] = [n for n in found["equipe"] if team_for(said_teams, n) is None]
     return JSONResponse({"temps_a_preciser": found["temps"], "equipe_a_preciser": found["equipe"],
                          "domicile_a_preciser": found["domicile"], "periode_a_preciser": periods,
+                         **({"sigle_a_preciser": found["sigle"]} if found.get("sigle") else {}),  # P2-1319 : seulement si demandé
+                         # P2-1320 : choix gardés d'un import précédent du match (montrés pour pouvoir les changer)
+                         **({"sigles_gardes": {k.upper(): v for k, v in sorted(remembered.items())}} if remembered else {}),
                          **({"fichiers_archives": archives} if archives else {})})
 
 
@@ -2553,6 +3674,8 @@ async def create_match_from_stats_files(
     fichiers_inverses: list[str] = Form([]),
     periodes_fichiers: list[str] = Form([]),
     periodes_absentes_zero: str = Form(""),
+    equipes_fichiers: list[str] = Form([]),
+    sigles_fichiers: list[str] = Form([]),
     db: Session = Depends(get_db),
 ):
     """Nouvelle analyse depuis un ou plusieurs fichiers de stats (CSV/Excel), sans vidéo importée.
@@ -2584,7 +3707,8 @@ async def create_match_from_stats_files(
             video_url="", video_file=video_file, files=files, duree_periode=duree_periode,
             longueur_terrain=longueur_terrain, notre_equipe=notre_equipe, equipe_fichiers=equipe_fichiers,
             colonne_temps=colonne_temps, fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
-            periodes_absentes_zero=periodes_absentes_zero, db=db)
+            periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers,
+            sigles_fichiers=sigles_fichiers, db=db)
     from analytics.events import parse_period_length
     from analytics.pool import parse_pool_length
     try:   # réglages vérifiés avant de créer quoi que ce soit
@@ -2592,6 +3716,10 @@ async def create_match_from_stats_files(
         parse_pool_length(longueur_terrain)
         parse_venue(notre_equipe)
         normalize_file_team(equipe_fichiers)
+        from analytics.app_bridge import parse_declared_teams
+        parse_declared_teams(equipes_fichiers)  # P2-1220
+        from analytics.app_bridge import parse_declared_acronyms
+        parse_declared_acronyms(sigles_fichiers)  # P2-1319
         normalize_time_column(colonne_temps)
         team_sheet_mod.parse_declared_periods(periodes_fichiers if isinstance(periodes_fichiers, (list, tuple)) else [])
         _parse_absent_zero(periodes_absentes_zero)
@@ -2604,7 +3732,13 @@ async def create_match_from_stats_files(
         url = normalize_video_url(video_url)
         if not url or not is_http_url(url):
             raise HTTPException(400, detail="Lien vidéo invalide (http/https attendu) : corrige-le ou vide le champ.")
-        parts = _youtube_parts_from_form(url, extra_video_urls)  # liste refusée -> 400, rien n'est créé
+        # P2-1401 : plusieurs liens dans le champ principal (« Q1 : lien ; Q2 : lien ») : comme /analysis/url/create
+        # (P2-407 / P2-1397) — avant, seul le 1er était gardé, les autres parties perdues sans un mot et les lignes
+        # « partie 2 » du fichier de stats rejetées (« partie 2 inconnue »), buts compris.
+        from services.video import youtube_links
+        main_text = "\n".join(line for line in (video_url or "").splitlines() if youtube_links(line))
+        parts = _youtube_parts_from_form(url, extra_video_urls, main_text if len(youtube_links(video_url)) > 1 else "")
+        # liste refusée -> 400, rien n'est créé
     elif (extra_video_urls or "").strip():
         raise HTTPException(400, detail="Autres liens YouTube sans lien principal : renseigne le lien de la partie 1.")
     team = _resolve_team(db, user, team_id, team_name, category)
@@ -2633,11 +3767,13 @@ async def create_match_from_stats_files(
                                    categorie=categorie, notre_equipe=notre_equipe,
                                    equipe_fichiers=equipe_fichiers, colonne_temps=colonne_temps,
                                    fichiers_inverses=fichiers_inverses, periodes_fichiers=periodes_fichiers,
-                                   periodes_absentes_zero=periodes_absentes_zero, db=db)
+                                   periodes_absentes_zero=periodes_absentes_zero, equipes_fichiers=equipes_fichiers,
+                                   sigles_fichiers=sigles_fichiers, db=db)
     except HTTPException:
         db.rollback()
         for model in (MatchStatCoding, MatchBoxScore, MatchStatSettings, MatchPoolSettings, MatchYoutubeParts,
-                      MatchTeamSheet):
+                      MatchTeamSheet, MatchStatSheetForms, MatchBoxPeriodSheets, MatchTeamPeriodSheets,
+                      MatchDeclaredAcronyms, MatchPendingPartInstants):
             row = db.scalar(select(model).where(model.match_id == match.id))
             if row:
                 db.delete(row)
