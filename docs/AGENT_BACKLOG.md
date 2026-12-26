@@ -230,6 +230,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   RESTE : fusionner les deux profils après mesure sur une vraie vidéo annotée ; `report_video` n'a pas les « non mesuré » de `report` ;
   `feature/elite-performance-2026` (site en ligne) : 109 fichiers en conflit, non commencé. Tant que rien n'est décidé, refaire la fusion de `main` dans
   cette branche de temps en temps (sans conflit au 21/12).
+  Passage 559 : main (7ef61d9) fusionné (42ebe69) ; conflits : `analytics/cli.py` (generate_report : `rendu` / `fiabilite` ET `team_sheet`, `with_team_sheet`
+  appliqué aux deux rendus), `analytics/events.py` (deux fonctions gardées), `tracking3d/detect.py`, `tracking3d/pipeline.py` (`detect_job` : masques choisis par
+  le fil principal, P2-1237, ET indices R50 / tri du ballon R38 ; `detect_raw(frame)` sans `hints` quand il n'y en a pas). 1 447 tests ciblés verts.
 
 ### P1 — justesse / sécurité
 - [ ] **P1-530 SITE EN LIGNE FIGÉ DEPUIS 3 MOIS — action humaine Render** (voir d'abord P0-886 : ce n'est peut-être plus le site utilisé) (passage 307) Le contrôle « Verify live
@@ -408,6 +411,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (passage de main du /finish réellement servi, toujours > plafond live 87,5 %). 5 → 4 fichiers de capture (base, V7,
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
+
+### 2026-12-26 ~18:40–19:15 UTC (passage 559)
+- Audit : CI de main verte (4812459). Passage 558 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
+- Sonde (pure `score_check`, pistes du 558) : vidéo commencée en cours de match + codage avec instants vidéo → **P2-1491** (codage des moments filmés, but codé après la dernière lecture : « écart … des buts manquent » faux) et **P2-1492** (codage du match entier, but en trop avant la dernière lecture : « partiel » faux). Sondes sans défaut : identifiants YouTube (watch / youtu.be / shorts / live / embed / nocookie / music / sans https via `normalize_video_url`) ; deux fichiers de stats aux noms d'équipe écrits différemment (« Granville WP », « LILLE UC », « Lille Université Club ») → bien rattachés.
+- Items : **P2-1491** [x], **P2-1492** [x]. P0-887 : main (7ef61d9) fusionné dans `agent/fusion-match-complet` (42ebe69) — 4 fichiers en conflit résolus (voir l'item) ; 1 447 tests ciblés (tracking3d, analytics, local, rapport) verts ; CI lancée, à lire au prochain passage.
+- Tests : 1 fichier ajouté (5 tests) ; aucun test existant modifié. Suite complète locale : 7 606 passés, 0 échec (rapidocr désélectionné : environnemental) ; CI GitHub `agent/p2-1491` VERTE (92ac0c7 et dc9e8da) avant poussée sur main.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Pistes : `coded_score_at_reading` muet quand un but est codé à ± 20 s de la dernière lecture (cas fréquent en fin de vidéo) : prendre la dernière lecture fiable à plus de 20 s de tout but codé ; contrôle par but P2-1385 aveugle dans les 90 premières / dernières secondes lues.
 
 ### 2026-12-26 ~17:40–18:40 UTC (passage 558)
 - Audit : CI de main verte (4812459). Passage 557 terminé ; aucun item EN COURS ; sonde puis P2-1490 marqués et poussés avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
