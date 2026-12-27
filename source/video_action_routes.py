@@ -182,6 +182,7 @@ def _upload_analysis(match_id, job_id, include_audio):
         match.status = "analysis_running"
         db.commit()
         stats_saved = False  # P3-1554 : le message d'échec dit si la lecture du tableau était déjà enregistrée
+        previous = _previous_file_analysis_at(db, match)  # P2-1556 : analyse relancée, résultats précédents affichés
         try:  # conversion comprise : une panne imprévue y laissait l'analyse « en cours » (P1-852)
             if not _convert_stored_video(db, match, job, UPLOAD_DIR):
                 return
@@ -202,7 +203,7 @@ def _upload_analysis(match_id, job_id, include_audio):
             match.status = "analysis_ready"
         except Exception as exc:
             db.rollback()
-            job.status, job.message = "failed", _failure_message(exc, stats_saved=stats_saved)
+            job.status, job.message = "failed", _failure_message(exc, stats_saved=stats_saved, previous_at=previous)
             match.status = "analysis_failed"
             print(f"[upload-analysis] match {match_id} : {type(exc).__name__}: {exc}")
         db.commit()
@@ -214,7 +215,35 @@ FAILED_AFTER_STATS = ("Le traitement s’est interrompu pendant la préparation 
                       "manquent. Pour les refaire, relance l’analyse.")
 
 
-def _failure_message(exc, stats_saved: bool = False) -> str:
+def _previous_file_analysis_at(db, match):
+    """P2-1556 : date de la dernière analyse automatique enregistrée sur CE fichier vidéo (même nom inscrit par P1-65).
+
+    Une analyse d'une autre version de la vidéo (P1-65) ou d'une capture du lien (P1-1549 / P1-1550) n'est pas affichée
+    comme actuelle : rien n'est renvoyé dans ces cas."""
+    from models import AutonomousAnalysis
+    from services.analysis_source import SOURCE_KEY, source_video_name
+    try:  # jamais bloquant : sans date, le message d'échec reste le message générique
+        current = source_video_name(getattr(match, "video_source", None), getattr(match, "video_path", None))
+        if not current:
+            return None
+        row = db.scalar(select(AutonomousAnalysis).where(AutonomousAnalysis.match_id == match.id)
+                        .order_by(AutonomousAnalysis.id.desc()).limit(1))
+        summary = json.loads(row.summary_json or "{}") if row else {}
+    except Exception:
+        return None
+    if not row or not isinstance(summary, dict) or summary.get(SOURCE_KEY) != current:
+        return None
+    return row.created_at or datetime.now(timezone.utc)
+
+
+def _previous_note(previous_at) -> str:
+    when = previous_at.strftime("%d/%m/%Y à %H:%M UTC") if hasattr(previous_at, "strftime") else ""
+    return ("Rien de la nouvelle analyse n’a été enregistré : les lectures du tableau et candidats affichés ci-dessous "
+            f"sont ceux de l’analyse précédente de ce même fichier{f' (enregistrée le {when})' if when else ''}, "
+            "inchangés (à vérifier).")
+
+
+def _failure_message(exc, stats_saved: bool = False, previous_at=None) -> str:
     """P1-344 : vidéo illisible = message qui dit quoi faire.
 
     P3-1554 : autres erreurs : avant, toujours « Consulte les résultats enregistrés et relance l’analyse », y compris quand
@@ -223,7 +252,14 @@ def _failure_message(exc, stats_saved: bool = False) -> str:
     if stats_saved:
         return FAILED_AFTER_STATS
     from services.analysis_failure import unreadable_video_message
-    return unreadable_video_message(exc) or FAILED_BEFORE_RESULTS
+    message = unreadable_video_message(exc) or FAILED_BEFORE_RESULTS
+    if previous_at is not None:
+        # P2-1556 : analyse relancée qui échoue avant d'enregistrer : la page montre encore l'analyse précédente,
+        # sous « s’est arrêtée avant la fin » ; sans cette phrase, ces lectures passaient pour celles de la relance.
+        if message == FAILED_BEFORE_RESULTS:
+            return "Le traitement s’est interrompu. " + _previous_note(previous_at) + " Pour réessayer, relance l’analyse."
+        return message + " " + _previous_note(previous_at)
+    return message
 
 
 def _convert_stored_video(db, match, job, upload_dir) -> bool:
