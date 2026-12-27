@@ -551,6 +551,40 @@ VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de l
 _SNAPSHOT_CACHE_KEY = "aquametric_snapshot_cache"
 
 
+def _note_youtube_captures_not_in_file(db, match, snapshot) -> None:
+    """P2-1545 : captures du lien YouTube (partie par partie) d'un match auquel un fichier vidéo a ensuite été ajouté :
+    périodes lues sur ces captures mais pas dans le fichier → dit au diagnostic (rien n'est fusionné ni compté)."""
+    diag = snapshot.get("diagnostics")
+    if not isinstance(diag, dict) or match.video_source != "upload" or not match.video_path:
+        return
+    if snapshot["automatic"].get("stale_source"):
+        return
+    try:
+        from match_stats_models import MatchCapturePart
+        rows = db.scalars(select(MatchCapturePart).where(MatchCapturePart.match_id == match.id,
+                                                         MatchCapturePart.autonomous_id.is_not(None))
+                          .order_by(MatchCapturePart.id)).all()
+        latest = {}
+        for row in rows:  # la plus récente de chaque partie (comme l'agrégat des captures)
+            if int(row.part or 0) > 0:
+                latest[int(row.part)] = row
+        captures = []
+        for part, row in latest.items():
+            auto = db.get(AutonomousAnalysis, row.autonomous_id)
+            if auto is not None:
+                captures.append({"part": part, "observations": _safe_json(auto.observations_json, [])})
+        if not captures:
+            return
+        from services.analysis_diagnostics import youtube_captures_not_in_file
+        found = youtube_captures_not_in_file(captures, snapshot["automatic"].get("observations") or [])
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        logging.getLogger(__name__).exception("captures YouTube non comparées au fichier (match %s)", match.id)
+        return
+    if found:
+        diag["youtube_captures_not_in_file"] = found
+        diag["message"] = str(diag.get("message") or "") + found["note"]
+
+
 def _note_uploaded_overlaps(match, snapshot) -> None:
     """P2-1470 : fichiers vidéo importés ensemble qui se recouvrent (mesuré par le chrono du tableau) : dit au diagnostic."""
     diag = snapshot.get("diagnostics")
@@ -684,6 +718,8 @@ def analysis_snapshot(db, match):
                                                    period_s=_explicit_period_s(  # P2-1261 / P2-1262
                                                        db, match, snapshot["automatic"].get("observations")))
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
+    if not aggregate:
+        _note_youtube_captures_not_in_file(db, match, snapshot)  # P2-1545
     if (aggregate and snapshot["automatic"].get("overlap_windows") and not snapshot["automatic"].get("stale_source")
             and isinstance(snapshot.get("diagnostics"), dict)):
         # P1-1544 : liens YouTube qui se recouvrent (mesuré à l'agrégat des captures) : repris par la page Statistiques.

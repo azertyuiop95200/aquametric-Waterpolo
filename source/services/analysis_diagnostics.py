@@ -723,3 +723,58 @@ def overlaps_note(overlaps: list) -> str:
             "du précédent est marquée doublon probable et exclue des totaux automatiques (gardée visible, à vérifier) ; les "
             "lectures du tableau du passage revu ne servent pas aux contrôles du codage ; les durées analysées comptent ce "
             "passage deux fois.")
+
+
+def _read_periods(observations: list, min_readings: int = 3) -> dict[int, list]:
+    """Lectures stables du tableau par période (au moins ``min_readings``), dans l'ordre de la vidéo."""
+    from services.autonomous_engine import without_period_spikes
+    rows = [r for r in without_period_spikes([dict(o) for o in observations or []]) if "period_rejected" not in r]
+    by_period: dict[int, list] = {}
+    for r in _stable_score(rows):
+        if _status_blocked(r) or r.get("is_replay"):
+            continue
+        period = _period_of(r)
+        if period:
+            by_period.setdefault(period, []).append(r)
+    return {p: rs for p, rs in by_period.items() if len(rs) >= min_readings}
+
+
+def youtube_captures_not_in_file(captures: list, file_observations: list) -> dict | None:
+    """P2-1545 : match capturé par lien YouTube partie par partie, puis fichier vidéo importé (« Ajouter la vidéo du
+    match ») qui ne filme pas toutes les périodes lues sur ces captures (ex. Q1–Q2 capturées sur le lien, fichier de
+    Q3–Q4). Le fichier importé remplace le lien : le rapport ne lit que lui et disait « Q1, Q2 absentes de la vidéo » sans
+    un mot des captures qui les avaient lues. On le dit (périodes, dernier score lu sur la capture), sans rien fusionner
+    ni compter : les deux vidéos n'ont pas la même chronologie.
+
+    ``captures`` : ``[{"part": n, "observations": [...]}, ...]``. None si le fichier n'a aucune lecture stable (analyse
+    pas encore faite) ou couvre toutes les périodes lues sur les captures."""
+    file_periods = set(_read_periods(file_observations))
+    if not file_periods:
+        return None
+    parts = []
+    for capture in sorted(captures or [], key=lambda c: int(c.get("part") or 0)):
+        periods = _read_periods(capture.get("observations") or [])
+        only = sorted(set(periods) - file_periods)
+        if not only:
+            continue
+        last = periods[max(only)][-1]
+        parts.append({"part": int(capture.get("part") or 0), "periods": only,
+                      "last_score": [last.get("home_score"), last.get("away_score")],
+                      "last_period": max(only)})
+    if not parts:
+        return None
+    pieces = []
+    for p in parts:
+        qs = ", ".join(f"Q{q}" for q in p["periods"])
+        a, b = p["last_score"]
+        pieces.append(f"partie {p['part']} du lien : {qs} lue{'s' if len(p['periods']) > 1 else ''} au tableau, dernier score "
+                      f"lu {a}–{b} en Q{p['last_period']}")
+    all_q = sorted({q for p in parts for q in p["periods"]})
+    qs = ", ".join(f"Q{q}" for q in all_q)
+    note = (f" Capture{'s' if len(parts) > 1 else ''} du lien YouTube non reprise{'s' if len(parts) > 1 else ''} dans ce "
+            f"rapport ({' ; '.join(pieces)}) : le fichier vidéo importé remplace le lien et ne filme pas "
+            f"{'cette période' if len(all_q) < 2 else 'ces périodes'} ({qs}). Rien n’en est compté ici (chronologies "
+            "différentes, jamais fusionnées) ; pour l’analyser, ajouter la vidéo de "
+            f"{'cette période' if len(all_q) < 2 else 'ces périodes'} au fichier (« Ajouter des parties à la vidéo », au "
+            "début) ou la coder dans « Coder le match ».")
+    return {"parts": parts, "periods": all_q, "note": note}
