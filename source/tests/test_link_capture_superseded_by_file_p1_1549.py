@@ -63,3 +63,36 @@ def test_page_resultat_de_bout_en_bout(monkeypatch):
         db.commit()
     page = client.get(f"/matches/{mid}/analysis/result").text
     assert "pas encore enregistrée : les lectures" not in page and "192 lectures du score" in page
+
+
+def test_capture_classique_du_lien_puis_fichier_p1_1550(monkeypatch):
+    """P1-1550 : capture « classique » du lien (sans partie : moteur live-frame, aucun fichier retenu) puis fichier
+    ajouté : même mise de côté ; une analyse du fichier (nom du fichier inscrit) n'est jamais touchée."""
+    import services.complete_analysis_runner as complete
+    import services.deep_analysis_sequences as sequences
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
+    monkeypatch.setattr(sequences, "materialize_deep_sequence_pack", lambda *a, **kw: None)
+    from db import SessionLocal
+    from models import AutonomousAnalysis
+    from tests.test_agent_import_pipeline import _client
+    from tests.tiny_video import tiny_mp4
+    client = _client()
+    r = client.post("/analysis/url/create", data={"team_name": "Granville", "opponent": f"Lille {uuid.uuid4().hex[:6]}",
+                                                  "video_url": "https://youtu.be/CCCCCCCCCCC"}, follow_redirects=False)
+    mid = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    with SessionLocal() as db:
+        db.add(AutonomousAnalysis(match_id=mid, engine_version="live-frame-autonomy-v1", observations_json=json.dumps(YT)))
+        db.commit()
+    assert "950,3 s" in client.get(f"/matches/{mid}/analysis/result").text
+    r = client.post(f"/matches/{mid}/video/attach", files=[("video_file", ("Match.mp4", tiny_mp4(40), "video/mp4"))],
+                    follow_redirects=False)
+    assert r.status_code == 303, r.text
+    page = client.get(f"/matches/{mid}/analysis/result").text
+    assert "950,3 s" not in page
+    assert ("viennent de la capture du lien vidéo (capture de l’onglet) (Q1, Q2 lues au tableau, dernier score lu 1–0 "
+            "en Q2)") in page
+    with SessionLocal() as db:  # analyse du fichier (moteur quelconque, nom du fichier inscrit à l'enregistrement)
+        db.add(AutonomousAnalysis(match_id=mid, engine_version="live-frame-autonomy-v1", observations_json=json.dumps(FULL)))
+        db.commit()
+    page = client.get(f"/matches/{mid}/analysis/result").text
+    assert "pas encore enregistrée : les lectures" not in page and "192 lectures du score" in page

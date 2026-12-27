@@ -569,6 +569,15 @@ def _link_capture_superseded(db, match, vision, auto) -> dict | None:
         return None
     auto_linked = bool(auto) and any(r.autonomous_id == auto.id for r in rows)
     vision_linked = bool(vision) and any(r.vision_id == vision.id for r in rows)
+    classic = None
+    if auto is not None and not auto_linked and _classic_link_capture(auto):
+        # P1-1550 : capture « classique » du lien (sans ``?partie=``) : moteur de capture navigateur, et aucun fichier
+        # retenu à son enregistrement (P1-65 l'aurait inscrit si le fichier était déjà là) → faite sur le lien.
+        classic = {"part": 0, "observations": _safe_json(auto.observations_json, [])}
+        auto_linked = True
+        vision_linked = vision_linked or bool(
+            vision and str(vision.engine_version or "").startswith("live-frame") and vision.created_at
+            and auto.created_at and vision.created_at <= auto.created_at)
     if not auto_linked and not vision_linked:
         return None
     latest = {}
@@ -580,8 +589,21 @@ def _link_capture_superseded(db, match, vision, auto) -> dict | None:
         a = db.get(AutonomousAnalysis, row.autonomous_id)
         if a is not None:
             captures.append({"part": part, "observations": _safe_json(a.observations_json, [])})
+    if classic is not None:
+        captures = [classic]
     from services.analysis_diagnostics import link_capture_superseded_note
-    return {"auto": auto_linked, "vision": vision_linked, "note": link_capture_superseded_note(captures)}
+    return {"auto": auto_linked, "vision": vision_linked, "note": link_capture_superseded_note(
+        captures, "du lien vidéo (capture de l’onglet)" if classic is not None else "du lien YouTube")}
+
+
+def _classic_link_capture(auto) -> bool:
+    """Analyse automatique d'une capture navigateur (moteurs « live-frame… », seulement utilisés par la capture d'onglet)
+    enregistrée sans nom de fichier vidéo (le match n'avait alors pas de fichier importé)."""
+    if not str(auto.engine_version or "").startswith("live-frame"):
+        return False
+    summary = _safe_json(auto.summary_json, {})
+    from services.analysis_source import SOURCE_KEY
+    return isinstance(summary, dict) and not summary.get(SOURCE_KEY)
 
 
 def _quarantine_link_capture(snapshot, superseded) -> None:

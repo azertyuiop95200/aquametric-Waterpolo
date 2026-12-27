@@ -743,7 +743,7 @@ def _read_periods(observations: list, min_readings: int = 3) -> dict[int, list]:
     return {p: rs for p, rs in by_period.items() if len(rs) >= min_readings}
 
 
-def link_capture_superseded_note(captures: list) -> str:
+def link_capture_superseded_note(captures: list, source: str = "du lien YouTube") -> str:
     """P1-1549 : fichier vidéo ajouté à un match capturé par lien YouTube (« Ajouter la vidéo du match »), analyse du
     fichier pas encore enregistrée (en cours, échouée ou jamais lancée). La dernière analyse automatique restait celle
     de la capture du lien et s'affichait comme analyse de la vidéo importée (« à 950,3 s de la vidéo », « revoir » sur le
@@ -761,7 +761,7 @@ def link_capture_superseded_note(captures: list) -> str:
                       f"score lu {last.get('home_score')}–{last.get('away_score')} en Q{qs[-1]}")
     read = f" ({' ; '.join(pieces)})" if pieces else ""
     return ("Analyse du fichier vidéo importé pas encore enregistrée : les lectures du tableau connues jusqu’ici viennent de "
-            f"la capture du lien YouTube{read}. Le fichier importé remplace le lien et n’a pas la même chronologie : ces "
+            f"la capture {source}{read}. Le fichier importé remplace le lien et n’a pas la même chronologie : ces "
             "lectures et candidats ne sont plus affichés comme analyse de la vidéo, ni utilisés pour dater les événements, "
             "contrôler le codage ou le score. Lancer / relancer l’analyse de la vidéo importée si elle n’est pas en cours.")
 
