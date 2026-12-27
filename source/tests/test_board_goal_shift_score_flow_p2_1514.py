@@ -57,3 +57,13 @@ def test_rien_si_codage_juste_but_absent_ou_equipe_inversee():
     assert board_goal_shifts(wrows, _obs(), a_side="left") == []
     # lectures sans chrono : rien
     assert board_goal_shifts(rows, [dict(o, clock_seconds=None) for o in _obs()]) == []
+
+
+def test_liste_des_buts_p2_1515():
+    # P2-1515 : la ligne du but décalé dit le chrono lu au tableau ; l'autre but, juste, n'a rien
+    html, _ = generate_report(SHIFTED, team_names=("Granville", "Lille"), meta={"observations_tableau": _obs()})
+    assert ('<td>P1 01:10 <span class="sub butDecale">chrono codé ; but lu au tableau entre P1 0:44 et 0:40, à '
+            'vérifier</span></td>') in html
+    assert "<td>P1 01:30</td>" in html and html.count("butDecale\"") == 1
+    full, _ = generate_report(FULL, team_names=("Granville", "Lille"), meta={"observations_tableau": _obs()})
+    assert "butDecale" not in full

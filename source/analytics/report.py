@@ -540,14 +540,25 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
     # codé des buts suivants est faux ; avant, « 2–0 » affiché sans réserve alors que le tableau montrait 2–1.
     cut = (S.get('deroule_score') or {}).get('coupure_non_filmee')
     after = [g for g in tl if cut and g.get('t') is not None and g['t'] > cut['debut']]
+    # P2-1515 : but codé au mauvais moment (P2-1514) : chrono lu au tableau pour ce but affiché dans sa ligne
+    shifted = {}
+    for sh in (S.get('deroule_score') or {}).get('buts_decales') or []:
+        shifted.setdefault((sh.get('equipe'), sh.get('periode'), sh.get('chrono_code')), sh)
     for g in tl:
         c = int(g.get('chrono') or 0)
+        sh = shifted.pop((g.get('equipe'), g.get('periode'), g.get('chrono')), None)
+        when_note = ''
+        if sh:
+            pl = period_label(sh['periode'])
+            seen = (f"à {pl} {_mmss(sh['chrono_avant'])}" if sh['chrono_avant'] == sh['chrono_apres']
+                    else f"entre {pl} {_mmss(sh['chrono_avant'])} et {_mmss(sh['chrono_apres'])}")
+            when_note = f' <span class="sub butDecale">chrono codé ; but lu au tableau {seen}, à vérifier</span>'
         play = _play_cell(link, g, board_readings, video_parts)
         passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
                        '(passe codée)</span>')
-        rows.append(f'<tr><td>{period_label(g["periode"])} {c // 60:02d}:{c % 60:02d}</td>'
+        rows.append(f'<tr><td>{period_label(g["periode"])} {c // 60:02d}:{c % 60:02d}{when_note}</td>'
                     f'<td><span class="chip" style="background:var(--{g["equipe"]})"></span>{E(S["noms"][g["equipe"]])}</td>'
                     f'<td>{_hash(g["joueur"] or "?")}{E(g["joueur"] or "?")}{_pname(S, g["equipe"], g["joueur"])}</td><td>{passer}</td>'
                     f'<td>{E(SITUATION_LABEL.get(g["situation"], g["situation"]))}</td><td><b>{g["A"]}–{g["B"]}</b>'
