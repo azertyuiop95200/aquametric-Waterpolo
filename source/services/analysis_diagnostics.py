@@ -630,12 +630,51 @@ def uploaded_parts_overlaps(observations: list, parts: list) -> list[dict]:
             buckets[k].append(row)
     out = []
     for k in range(1, len(bounds)):
-        lap = measured_overlap(buckets[k - 1], buckets[k])
+        lap, method = measured_overlap(buckets[k - 1], buckets[k]), "same_clock"
+        if lap is None:
+            lap, method = _junction_clock_reversal(buckets[k - 1], buckets[k], bounds[k][0] - bounds[k - 1][0]), "reversal"
         if lap is None:
             continue
         out.append({"parts": [bounds[k - 1][1], bounds[k][1]], "names": [bounds[k - 1][2], bounds[k][2]],
-                    "seconds": lap, "junction_second": bounds[k][0]})
+                    "seconds": lap, "junction_second": bounds[k][0], "method": method})
     return out
+
+
+def _junction_clock_reversal(before: list, after: list, span: float) -> float | None:
+    """P2-1542 : recouvrement mesuré par le chrono qui RECULE à la jonction de deux fichiers, quand les lectures sont trop
+    espacées pour trouver 3 chronos communs (P2-1470). Les deux dernières lectures du 1er fichier et les deux premières du
+    suivant : même période, chrono qui tourne normalement de chaque côté (1 s de jeu par seconde de vidéo, ± 2 s), puis
+    chrono plus haut au début du suivant qu'à la fin du précédent (au moins 3 s) sans score plus haut (un score ne
+    redescend pas : sinon lecture douteuse). Recouvrement = écart de chrono + vidéo écoulée entre les deux lectures."""
+    def usable(rows):
+        out = []
+        for r in rows:
+            try:
+                out.append((float(r["second"]), str(r["period"]), float(r["clock_seconds"]), r))
+            except (KeyError, TypeError, ValueError):
+                continue
+            if r.get("period") in (None, "") or r.get("clock_seconds") is None:
+                out.pop()
+        return sorted(out, key=lambda x: x[0])
+    a, b = usable(before)[-2:], usable(after)[:2]
+    if len(a) < 2 or len(b) < 2 or len({x[1] for x in a + b}) != 1:
+        return None
+    for (t1, _, c1, _r1), (t2, _, c2, _r2) in (a, b):
+        if t2 <= t1 or c1 - c2 < 1 or abs((c1 - c2) - (t2 - t1)) > 2:
+            return None  # chrono arrêté ou lecture incohérente : rien n'est affirmé
+    (ta, _, ca, ra), (tb, _, cb, rb) = a[1], b[0]
+    if cb - ca < 3:
+        return None
+    for side in ("home_score", "away_score"):
+        try:
+            if int(rb.get(side)) > int(ra.get(side)):
+                return None
+        except (TypeError, ValueError):
+            continue
+    lap = (cb - ca) + (tb - ta)
+    if lap < 3 or lap > span:
+        return None
+    return round(lap, 1)
 
 
 def mark_refilmed_observations(observations: list, overlaps: list) -> list:
@@ -673,8 +712,10 @@ def overlaps_note(overlaps: list) -> str:
         mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
         a, b = o["parts"]
         na, nb = (o.get("names") or ["", ""])[:2]
+        how = ("chrono du tableau qui recule à la jonction, dans la même période" if o.get("method") == "reversal"
+               else "même chrono du tableau lu aux deux bouts")  # P2-1542
         notes.append(f"le fichier {b}{f' ({nb})' if nb else ''} reprend environ {mins} avant la fin du fichier "
-                     f"{a}{f' ({na})' if na else ''} (même chrono du tableau lu aux deux bouts)")
+                     f"{a}{f' ({na})' if na else ''} ({how})")
     if not notes:
         return ""
     return (" Fichiers vidéo qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : "
