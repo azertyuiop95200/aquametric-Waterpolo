@@ -7321,7 +7321,11 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
             base = str(check["message"]).replace("le codage incomplet peut l'expliquer.",
                                                  "le codage incomplet peut en expliquer une partie.")
             check = dict(check, message=f"{base} {note}", start_seen_mismatch=True)
-    if check and check.get("status") == "partiel" and end_score and source != "feuille" and not check.get("filmed_until_end"):
+    if (check and end_score and source != "feuille" and not check.get("filmed_until_end")
+            and (check.get("status") == "partiel"
+                 or (check.get("status") == "ecart" and not start_score and not shootout))):
+        # P2-1538 : aussi un écart (codage poursuivi après l'arrêt de la vidéo, but filmé oublié) : score codé à la fin
+        # de la vidéo comparé au tableau
         note = _video_end_note(end_score, ocr_score, a_side)
         if note:
             check = dict(check, message=f"{check['message']} {note[0]}", end_score_match=note[1])
@@ -7687,8 +7691,12 @@ def _video_end_note(end_score, ocr_score, a_side):
     if same:
         return (f"{moment}, le codage donnait {a}–{b}, comme le tableau : {goals} (vidéo arrêtée avant "
                 f"la fin du match), le score final codé n'est donc pas vérifié par le tableau.", True)
+    late = ""
+    if after:  # P2-1538 : buts codés après l'arrêt de la vidéo : ils n'expliquent pas l'écart à ce moment
+        late = (" ; le but codé après ce moment n'a pas été filmé et n'explique pas cet écart" if after == 1 else
+                f" ; les {after} buts codés après ce moment n'ont pas été filmés et n'expliquent pas cet écart")
     return (f"{moment}, le codage donnait {a}–{b}, alors que le tableau affichait {l}–{r} : à vérifier (chrono ou "
-            f"équipe d'un but codé, ou lecture du tableau).", False)
+            f"équipe d'un but codé, ou lecture du tableau){late}.", False)
 
 
 def _uncertain_match_note(coded_score, later_uncertain, a_side, source):

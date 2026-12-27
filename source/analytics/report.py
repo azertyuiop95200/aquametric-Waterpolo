@@ -317,6 +317,8 @@ def score_flow_html(S):
         bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
         ov = S.get('codage_apres_video')
+        if ov and (d.get('coupure_non_filmee') or {}).get('debut', ov['fin'] + 1) <= ov['fin']:
+            ov = None  # P2-1537 : déroulé mesuré jusqu'à une coupure AVANT l'arrêt de la vidéo : ce temps n'est pas compté
         if ov:  # P2-1536 : codage poursuivi après l'arrêt de la vidéo : ce temps compté n'est pas filmé
             bounds.append(f"vidéo arrêtée à {period_label(ov['period'])} {_mmss(ov['clock'])} : "
                           f"{_mmss(ov.get('non_filme') or 0)} de jeu codées ensuite, non filmées")

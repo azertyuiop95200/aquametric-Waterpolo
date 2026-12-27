@@ -398,15 +398,31 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
         if video is not None and (placed_goals or not placed):
             coded.append((video, is_goal, e.get('equipe')))
         elif is_goal and e.get('t') is not None:
-            unplaced.append(float(e['t']))  # but codé qu'on ne sait pas situer dans la vidéo (chrono non lu à ce moment)
+            unplaced.append((float(e['t']), e.get('equipe')))  # but codé non situable dans la vidéo (chrono non lu)
     if not readings or not coded:
         return None
     first, last = min(c[0] for c in coded), max(c[0] for c in coded)
     sided = a_side in ('left', 'right')
     goals = sorted(v for v, g, _t in coded if g)
     team_goals = {T: sorted(v for v, g, t in coded if g and t == T) for T in 'AB'}
-    changes = [ch for ch in _board_goal_changes(readings)
-               if first - GOAL_MARGIN_S <= ch[0] and ch[1] <= last + GOAL_MARGIN_S]
+    # P2-1537 : codage poursuivi au-delà du dernier instant situé (actions codées sans instant vidéo, au chrono non lu :
+    # partie Q3 codée jusqu'à Q3 6:30 alors que la vidéo s'arrête à Q3 7:00) : un but lu plus tard dans la vidéo, mais
+    # avant la dernière action codée (temps écoulé), est aussi dans la partie couverte par le codage.
+    coded_until = max((float(e['t']) for e in events or [] if e.get('t') is not None
+                       and e.get('situation') != 'tirs_au_but'), default=None)
+
+    def covered(ch):
+        if ch[1] <= last + GOAL_MARGIN_S:
+            return True
+        if coded_until is None:
+            return False
+        clocks = cache.get('readings')
+        if clocks is None:
+            clocks = cache['readings'] = usable_readings(observations)
+        p1, c1, _r = clock_at(ch[1], clocks)
+        return p1 is not None and ev.elapsed(p1, c1, period_s or ev.PERIOD_S, overtime_s) < coded_until - GOAL_MARGIN_S
+
+    changes = [ch for ch in _board_goal_changes(readings) if first - GOAL_MARGIN_S <= ch[0] and covered(ch)]
     if not changes:
         return None
     origin = changes[0][0] - GOAL_MARGIN_S
@@ -430,8 +446,10 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
             return None
         t0 = ev.elapsed(p0, c0, period_s or ev.PERIOD_S, overtime_s)
         t1 = max(ev.elapsed(p1, c1, period_s or ev.PERIOD_S, overtime_s), t0 + 0.5)
-        if any(u <= t1 + 60 for u in unplaced):
-            return None  # un but codé non situé au tableau peut être celui-ci : rien d'affirmé
+        # un but codé non situé au tableau peut être celui-ci : rien d'affirmé. P2-1537 : sauf un but de l'AUTRE équipe
+        # quand le côté du bandeau est prouvé (but de Lille codé après la fin de la vidéo, but de Granville lu oublié)
+        if any(u <= t1 + 60 and not (team and ut in ('A', 'B') and ut != team) for u, ut in unplaced):
+            return None
         return {'debut': t0, 'fin': t1, 'buts': 1, 'periode': p0, 'chrono_avant': c0, 'chrono_apres': c1,
                 'tableau': {'debut_s': start, 'fin_s': end, 'avant': list(before), 'apres': list(after), 'equipe': team,
                             'autre_equipe': bool(team) and any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S

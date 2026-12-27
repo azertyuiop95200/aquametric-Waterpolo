@@ -56,6 +56,7 @@ def main():
     ap.add_argument("--q3-codage", action="store_true",
                     help="partie Q3 avec un but de Granville à 30 s (2–1 → 3–1) ; XML réimporté avec ce but (Q3 7:30) et un but "
                          "de Lille à Q3 6:30, après la fin de la vidéo (codé au-delà de la vidéo)")
+    ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -89,8 +90,9 @@ def main():
             make_video(q3, 3, 480, [(0, 30, "2 - 1"), (30, 60, "3 - 1")], duration=60)
             q3s = s + 90
             x = timeline([goal(30, 1, "1:00", "Granville", "4"), goal(s + 40, 2, "7:20", "Lille", "9"),
-                          goal(s + 70, 2, "6:50", "Granville", "7"), goal(q3s + 30, 3, "7:30", "Granville", "4"),
-                          goal(q3s + 90, 3, "6:30", "Lille", "9")])
+                          goal(s + 70, 2, "6:50", "Granville", "7")]
+                         + ([] if args.q3_oubli else [goal(q3s + 30, 3, "7:30", "Granville", "4")])
+                         + [goal(q3s + 90, 3, "6:30", "Lille", "9")])
             (out / "Match_q3.xml").write_bytes(x)
         elif args.position == "fin":
             make_video(q3, 3, 480, [(0, 60, "2 - 1")], duration=60)
