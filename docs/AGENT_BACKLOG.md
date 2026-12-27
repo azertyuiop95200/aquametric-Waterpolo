@@ -416,6 +416,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-27 ~19:40–20:40 UTC (passage 584)
+- Audit : CI de main verte (fd02b47 ; b6706ca en cours au départ). Passage 583 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13, 2 cœurs : suite complète lente).
+- Sonde : lien YouTube capturé puis fichier ajouté dont l'analyse échoue (vrai job en échec) ; pur Python : exclusion / penalty / temps mort du passage commun de deux parties qui se recouvrent. Items : **P1-1551** [x], **P1-1552** [x], **P3-1553** [x] (lacune du passage 582).
+- Tests : 3 fichiers ajoutés (2 + 3 + 1 tests) ; aucun test existant modifié. Suite complète locale (P1-1551 + P1-1552, rapidocr / measurement_recovery / ocr_lazy désélectionnés) : 0 échec (~35 min sur 2 cœurs) ; P3-1553 : tests ciblés (112) puis 2ᵉ suite complète, 0 échec.
+- Lacunes vues, non traitées : le message d'échec générique « Le traitement s’est interrompu. Consulte les résultats enregistrés et relance l’analyse. » invite à consulter des résultats qui n'existent pas pour le fichier (P3) ; une exclusion du passage commun codée sans numéro de joueuse dans les deux timelines reste comptée deux fois (dit « à vérifier », voulu : preuve plus faible).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : feuille de stats par période + vidéo en deux parties qui se recouvrent avec une exclusion à cheval sur la jonction (supériorité numérique mesurée deux fois ?) ; lien YouTube capturé puis fichier ajouté analysé partiellement (job interrompu après quelques lectures).
+
 ### 2026-12-27 ~18:40–19:30 UTC (passage 583)
 - Audit : CI de main en cours sur 0dece15 au départ (verte avant). Passage 582 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13).
 - Sonde : lien YouTube capturé puis fichier du match entier ajouté (avant / pendant / après l'analyse du fichier). Items : **P1-1549** [x], **P1-1550** [x].
