@@ -1145,7 +1145,8 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
     from analytics.scoreboard_clock import coding_vs_board, usable_readings
     period_s, overtime_s = _period_settings(db, match.id)
     rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
-    messages = coding_vs_board(rows, usable_readings(readings), {"A": names[0], "B": names[1]})
+    messages = coding_vs_board(rows, usable_readings(readings), {"A": names[0], "B": names[1]},
+                               observations=readings)  # P2-1520
     out = ""
     if messages:
         items = "".join(f"<li>{escape(m)}</li>" for m in messages)

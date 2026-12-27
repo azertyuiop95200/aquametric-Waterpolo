@@ -164,7 +164,7 @@ def _shift_span(bad, ok):
             "décalage limité à ce morceau de la vidéo — une partie ou un fichier codé à part ?)")
 
 
-def coding_vs_board(events, readings, names=None):
+def coding_vs_board(events, readings, names=None, observations=None):
     """P1-64 : période/chrono CODÉS comparés au tableau lu à l'instant vidéo de chaque événement codé.
 
     Signale (jamais ne corrige) : période différente, ou chrono à plus de 10 s ; un écart quasi constant sur la
@@ -197,14 +197,47 @@ def coding_vs_board(events, readings, names=None):
                     f"sur {len(deltas)} des {checked} événements contrôlés{_shift_span(bad, ok)} — vidéo du codage "
                     "décalée ou autre fichier vidéo : synchronisation à vérifier."]
     out = []
+    changes = _board_goal_changes(_score_readings(observations)) if observations else []
     for e, period, clock, _d in bad[:MAX_CHECK_MESSAGES]:
         who = names.get(e.get('equipe'), e.get('equipe', ''))
-        out.append(f"{who} {e.get('type', '')} codé P{e['periode']} {_mmss(e['chrono'])} ; le tableau lu à "
-                   f"{_fr(float(e['video_s']))} s de vidéo indique P{period} {_mmss(clock)} — période, chrono ou instant "
-                   "vidéo à vérifier.")
+        kind = 'but' if e.get('type') == 'tir' and e.get('issue') == 'but' else e.get('type', '')  # P2-1520
+        out.append(f"{who} {kind} codé P{e['periode']} {_mmss(e['chrono'])} ; le tableau lu à "
+                   f"{_fr(float(e['video_s']))} s de vidéo indique P{period} {_mmss(clock)} — "
+                   + _which_is_wrong(e, readings, changes, period))
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) événement(s) codé(s) en écart avec le tableau — à vérifier.")
     return out
+
+
+WHICH_MARGIN_S = 8.0  # P2-1520 : instant (ou chrono situé) à moins de 8 s d'un changement de score lu = « au but »
+
+
+def _which_is_wrong(e, readings, changes, board_period=None):
+    """P2-1520 : pour un BUT codé en écart avec le tableau, le score lu tranche quand un seul des deux repères tombe sur
+    un changement de score lu (à ``WHICH_MARGIN_S`` près) et que l'autre est à plus de ``GOAL_MARGIN_S`` de tout
+    changement : instant vidéo au but → chrono codé à vérifier ; chrono codé situé au but → instant vidéo à vérifier.
+    Sinon (autre action, rien de sûr) : message inchangé. Jamais corrigé."""
+    default = "période, chrono ou instant vidéo à vérifier."
+    if not changes or e.get('type') != 'tir' or e.get('issue') != 'but':
+        return default
+    video = float(e['video_s'])
+    placed = video_second_at(e.get('periode'), e.get('chrono'), readings)
+
+    def nearest(lo, hi):
+        """(écart en s au changement de score lu le plus proche, (score avant, score après))."""
+        return min(((max(c[0] - hi, lo - c[1], 0.0), (c[2], c[3])) for c in changes), key=lambda x: x[0])
+
+    dv, cv = nearest(video, video)
+    dc, cc = nearest(float(placed['low']), float(placed['high'])) if placed else (math.inf, None)
+    if dv <= WHICH_MARGIN_S and placed and dc > GOAL_MARGIN_S:
+        what = "chrono codé" if str(board_period) == str(e.get('periode')) else "période ou chrono codés"
+        return (f"{what} à vérifier (à cet instant vidéo, le score lu au tableau passe de {cv[0][0]}–{cv[0][1]} à "
+                f"{cv[1][0]}–{cv[1][1]}).")
+    if dc <= WHICH_MARGIN_S and dv > GOAL_MARGIN_S:
+        return (f"instant vidéo du but à vérifier (le chrono codé P{e['periode']} {_mmss(e['chrono'])} est lu au tableau "
+                f"vers {_fr(float(placed['second']))} s de vidéo, où le score lu passe de {cc[0][0]}–{cc[0][1]} à "
+                f"{cc[1][0]}–{cc[1][1]}).")
+    return default
 
 
 GOAL_MARGIN_S = 20.0    # P2-1385 : délai d'affichage du but au tableau / instant noté à la main : rien n'est jugé à moins de 20 s
