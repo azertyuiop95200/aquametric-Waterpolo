@@ -479,6 +479,12 @@ def board_goal_shifts(events, observations, period_s=None, overtime_s=None, a_si
             same = False
         if not same or e.get('chrono') in (None, ''):
             return []
+        try:
+            coded_clock = float(e.get('chrono'))
+        except (TypeError, ValueError):
+            return []
+        if c1 - GOAL_MARGIN_S <= coded_clock <= c0 + GOAL_MARGIN_S:
+            continue  # chrono codé juste (seul l'instant vidéo est décalé, P2-1385) : le déroulé n'est pas faux
         out.append({'equipe': e.get('equipe'), 'periode': p0, 'chrono_code': e.get('chrono'), 'debut_s': start,
                     'fin_s': end, 'avant': list(before), 'apres': list(after), 'chrono_avant': c0, 'chrono_apres': c1})
     return out

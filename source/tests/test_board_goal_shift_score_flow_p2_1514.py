@@ -67,3 +67,15 @@ def test_liste_des_buts_p2_1515():
     assert "<td>P1 01:30</td>" in html and html.count("butDecale\"") == 1
     full, _ = generate_report(FULL, team_names=("Granville", "Lille"), meta={"observations_tableau": _obs()})
     assert "butDecale" not in full
+
+
+def test_instant_video_decale_mais_chrono_juste_rien():
+    # timeline avec instants vidéo : but de Lille à 50 s de vidéo (au lieu de 76–80 s) mais chrono codé 0:42, juste :
+    # le déroulé (calculé au chrono) n'est pas faux, rien n'est dit ici (P2-1385 / P2-1386 signalent l'instant vidéo)
+    text = ("periode,chrono,equipe,joueur,type,issue,video_s\n1,1:50,A,4,tir,arret,10\n1,1:30,A,4,tir,but,30\n"
+            "1,0:42,B,7,tir,but,50\n1,0:20,A,5,tir,arret,100\n")
+    rows, _ = ev.load_events(text)
+    assert board_goal_shifts(rows, _obs()) == []
+    # même instant vidéo, chrono codé faux (1:10) : signalé
+    rows, _ = ev.load_events(text.replace("1,0:42,B", "1,1:10,B"))
+    assert [g["chrono_code"] for g in board_goal_shifts(rows, _obs())] == [70]
