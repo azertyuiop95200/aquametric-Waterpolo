@@ -743,6 +743,29 @@ def _read_periods(observations: list, min_readings: int = 3) -> dict[int, list]:
     return {p: rs for p, rs in by_period.items() if len(rs) >= min_readings}
 
 
+def link_capture_superseded_note(captures: list) -> str:
+    """P1-1549 : fichier vidéo ajouté à un match capturé par lien YouTube (« Ajouter la vidéo du match »), analyse du
+    fichier pas encore enregistrée (en cours, échouée ou jamais lancée). La dernière analyse automatique restait celle
+    de la capture du lien et s'affichait comme analyse de la vidéo importée (« à 950,3 s de la vidéo », « revoir » sur le
+    fichier) : chronologie d'une AUTRE vidéo. Message de mise de côté (rien n'est supprimé), avec ce que la capture avait
+    lu (périodes stables, dernier score) pour ne pas le taire."""
+    pieces = []
+    for capture in sorted(captures or [], key=lambda c: int(c.get("part") or 0)):
+        periods = _read_periods(capture.get("observations") or [])
+        if not periods:
+            continue
+        qs = sorted(periods)
+        last = periods[qs[-1]][-1]
+        label = f"partie {int(capture.get('part') or 0)} du lien : " if int(capture.get("part") or 0) > 0 else ""
+        pieces.append(f"{label}{', '.join(f'Q{q}' for q in qs)} lue{'s' if len(qs) > 1 else ''} au tableau, dernier "
+                      f"score lu {last.get('home_score')}–{last.get('away_score')} en Q{qs[-1]}")
+    read = f" ({' ; '.join(pieces)})" if pieces else ""
+    return ("Analyse du fichier vidéo importé pas encore enregistrée : les lectures du tableau connues jusqu’ici viennent de "
+            f"la capture du lien YouTube{read}. Le fichier importé remplace le lien et n’a pas la même chronologie : ces "
+            "lectures et candidats ne sont plus affichés comme analyse de la vidéo, ni utilisés pour dater les événements, "
+            "contrôler le codage ou le score. Lancer / relancer l’analyse de la vidéo importée si elle n’est pas en cours.")
+
+
 def youtube_captures_not_in_file(captures: list, file_observations: list) -> dict | None:
     """P2-1545 : match capturé par lien YouTube partie par partie, puis fichier vidéo importé (« Ajouter la vidéo du
     match ») qui ne filme pas toutes les périodes lues sur ces captures (ex. Q1–Q2 capturées sur le lien, fichier de

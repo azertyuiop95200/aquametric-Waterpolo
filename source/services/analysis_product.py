@@ -551,6 +551,56 @@ VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de l
 _SNAPSHOT_CACHE_KEY = "aquametric_snapshot_cache"
 
 
+LINK_CAPTURE_VISION_NOTE = ("Pré-analyse Vision faite sur la capture du lien YouTube, avant l’ajout du fichier vidéo "
+                            "importé : durée, images et moments repérés ne décrivent pas ce fichier.")
+
+
+def _link_capture_superseded(db, match, vision, auto) -> dict | None:
+    """P1-1549 : match dont la vidéo est désormais un fichier importé, mais dont la dernière analyse automatique (ou
+    Vision) est encore une capture du lien YouTube (partie capturée) : analyse du fichier pas encore enregistrée.
+    Renvoie ``{"auto": bool, "vision": bool, "note": str}`` ou None."""
+    if match.video_source != "upload" or not match.video_path or (auto is None and vision is None):
+        return None
+    try:
+        from match_stats_models import MatchCapturePart
+        rows = db.scalars(select(MatchCapturePart).where(MatchCapturePart.match_id == match.id)
+                          .order_by(MatchCapturePart.id)).all()
+    except Exception:  # noqa: BLE001
+        return None
+    auto_linked = bool(auto) and any(r.autonomous_id == auto.id for r in rows)
+    vision_linked = bool(vision) and any(r.vision_id == vision.id for r in rows)
+    if not auto_linked and not vision_linked:
+        return None
+    latest = {}
+    for row in rows:  # dernière capture de chaque partie
+        if row.autonomous_id:
+            latest[int(row.part or 0)] = row
+    captures = []
+    for part, row in latest.items():
+        a = db.get(AutonomousAnalysis, row.autonomous_id)
+        if a is not None:
+            captures.append({"part": part, "observations": _safe_json(a.observations_json, [])})
+    from services.analysis_diagnostics import link_capture_superseded_note
+    return {"auto": auto_linked, "vision": vision_linked, "note": link_capture_superseded_note(captures)}
+
+
+def _quarantine_link_capture(snapshot, superseded) -> None:
+    """P1-1549 : lectures, périodes et candidats de la capture du lien mis de côté (``previous_video``), jamais supprimés."""
+    automatic = snapshot["automatic"]
+    if superseded["auto"] and isinstance(automatic, dict):
+        automatic["stale_source"] = superseded["note"]
+        automatic["link_capture_superseded"] = True
+        automatic["previous_video"] = {"observations": automatic.get("observations") or [],
+                                       "periods": automatic.get("periods") or [],
+                                       "candidates": automatic.get("candidates") or []}
+        automatic["observations"], automatic["periods"], automatic["candidates"] = [], [], []
+    if superseded["vision"] and snapshot["vision"].get("available"):
+        snapshot["vision"]["stale_source"] = True
+        snapshot["vision"]["limitations"] = ([LINK_CAPTURE_VISION_NOTE]
+                                             + list(snapshot["vision"].get("limitations") or []))
+    snapshot["link_capture_superseded"] = {"note": superseded["note"]}
+
+
 def _note_youtube_captures_not_in_file(db, match, snapshot) -> None:
     """P2-1545 : captures du lien YouTube (partie par partie) d'un match auquel un fichier vidéo a ensuite été ajouté :
     périodes lues sur ces captures mais pas dans le fichier → dit au diagnostic (rien n'est fusionné ni compté)."""
@@ -691,15 +741,18 @@ def analysis_snapshot(db, match):
             if str(e.confidence or "").upper() in {"CONFIRMED", "VERIFIED"}
         ],
     }
-    aggregate = _youtube_parts_aggregate(db, match, vision, auto)
-    if aggregate:
+    superseded = _link_capture_superseded(db, match, vision, auto)  # P1-1549
+    aggregate = None if superseded else _youtube_parts_aggregate(db, match, vision, auto)
+    if superseded:
+        _quarantine_link_capture(snapshot, superseded)
+    elif aggregate:
         snapshot["vision"], snapshot["automatic"] = aggregate["vision"], aggregate["automatic"]
         snapshot["youtube_capture_parts"] = {"parts": aggregate["parts"], "missing": aggregate["missing_parts"]}
     elif snapshot["vision"].get("available") and not match.video_path:
         _note_unlinked_capture_of_multi_link_match(db, match, vision, snapshot)
     from services.analysis_source import quarantine_stale
     quarantine_stale(snapshot["automatic"], match.video_source, match.video_path)  # P1-65
-    if (snapshot["automatic"].get("stale_source") and vision and auto and vision.created_at and auto.created_at
+    if (not superseded and snapshot["automatic"].get("stale_source") and vision and auto and vision.created_at and auto.created_at
             and vision.created_at <= auto.created_at and snapshot["vision"].get("available")):
         # P1-67 : antérieure à une analyse déjà périmée = faite elle aussi sur une ancienne version de la vidéo.
         snapshot["vision"]["stale_source"] = True
