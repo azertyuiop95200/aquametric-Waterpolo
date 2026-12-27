@@ -6559,8 +6559,8 @@ def _refilmed_near_goal(label, e, video_index, part_offsets):
     (deux buts d'une même équipe en 2 s n'existent pas : l'adversaire remet en jeu), instants dans deux parties
     CONSÉCUTIVES, celui de la partie précédente dans ses 120 dernières secondes et l'autre dans les 120 premières de la
     suivante (là où se trouve un recouvrement), une seule candidate. Sinon None (inchangé)."""
-    if (len(part_offsets or []) < 2 or e.get('type') != 'tir' or e.get('issue') != 'but'
-            or e.get('situation') == SHOOTOUT):
+    kind = _near_twin_kind(e)
+    if len(part_offsets or []) < 2 or kind is None:
         return None
     try:
         offsets = [float(o) for o in part_offsets]
@@ -6583,7 +6583,7 @@ def _refilmed_near_goal(label, e, video_index, part_offsets):
     for entries in (video_index or {}).values():
         for entry in entries:
             other = entry[2]
-            if entry[0] == label or other.get('type') != 'tir' or other.get('issue') != 'but':
+            if entry[0] == label or _near_twin_kind(other) != kind:
                 continue
             okeys = {k for k in other if k not in _TWIN_IGNORED and k != 'chrono' and not str(k).startswith('_')}
             if okeys != keys or any(other.get(k) != e.get(k) for k in keys):
@@ -6611,10 +6611,26 @@ def _refilmed_near_goal(label, e, video_index, part_offsets):
         return f"{int(row['chrono']) // 60:02d}:{int(row['chrono']) % 60:02d}"
 
     who = f" #{e.get('joueur')}" if str(e.get('joueur') or '').strip() else ''
-    return (f"{label}{REFILMED_MARK}{first} (P{other['periode']} {clock(other)}, but {e['equipe']}{who}), codée dans deux "
-            f"parties vidéo différentes (fichier {other_part} à {rel(other, other_part)}, fichier {part} à {rel(e, part)}) "
-            f"avec un chrono un peu différent ({clock(other)} dans {first}, {clock(e)} ici) : passage filmé deux fois "
-            f"(parties qui se recouvrent), but compté une seule fois, au chrono de {first} — à vérifier")
+    counted = {'but': 'but compté', 'exclusion': 'exclusion comptée', 'penalty concédé': 'penalty compté',
+               'temps mort': 'temps mort compté'}[kind]
+    return (f"{label}{REFILMED_MARK}{first} (P{other['periode']} {clock(other)}, {kind} {e['equipe']}{who}), codée dans "
+            f"deux parties vidéo différentes (fichier {other_part} à {rel(other, other_part)}, fichier {part} à "
+            f"{rel(e, part)}) avec un chrono un peu différent ({clock(other)} dans {first}, {clock(e)} ici) : passage "
+            f"filmé deux fois (parties qui se recouvrent), {counted} une seule fois, au chrono de {first} — à vérifier")
+
+
+def _near_twin_kind(e):
+    """P1-1552 : actions qu'une même équipe (et joueuse) ne peut pas refaire à ≤ 2 s de jeu d'écart : but (P1-1543, hors
+    tirs au but), exclusion et penalty concédé d'une joueuse NOMMÉE (sortie 20 s / jeu arrêté pour le penalty), temps mort
+    d'une équipe. Le reste (tirs, passes, fautes…) peut se répéter en 2 s : None (inchangé)."""
+    typ = e.get('type')
+    if typ == 'tir' and e.get('issue') == 'but' and e.get('situation') != SHOOTOUT:
+        return 'but'
+    if typ in ('exclusion', 'penalty_concede') and str(e.get('joueur') or '').strip():
+        return 'exclusion' if typ == 'exclusion' else 'penalty concédé'
+    if typ == 'temps_mort' and str(e.get('equipe') or '').strip():
+        return 'temps mort'
+    return None
 
 
 def _drop_refilmed_twins(kept, start, dup, conflicts, video_index):

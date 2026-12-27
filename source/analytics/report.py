@@ -2075,7 +2075,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                             + f'ses lectures du tableau ne servent pas aux contrôles '
                             f'du codage ; une action codée dans les deux {"vidéos" if yt else "fichiers"} avec les mêmes valeurs '
                             f'n’est comptée qu’une fois '
-                            f'(dit à l’import), mais codée avec un chrono ou une joueuse différents elle serait comptée deux fois — '
+                            f'(dit à l’import), comme un but, une exclusion, un penalty ou un temps mort codé avec un chrono '
+                            f'décalé d’1 ou 2 s ; mais une autre action codée avec un chrono différent, ou toute action codée '
+                            f'avec une joueuse différente, serait comptée deux fois — '
                             f'à vérifier.</p>')
     cap = S.get('captures_youtube_hors_fichier')
     if cap:  # P2-1547 : périodes lues sur la capture du lien YouTube, absentes du fichier vidéo importé qui le remplace
