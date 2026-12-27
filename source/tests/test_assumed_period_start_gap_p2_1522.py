@@ -70,3 +70,21 @@ def test_fin_de_q1_et_debut_de_q2_non_filmes():
     end0 = [dict(end[0], score_after=[0, 0])]
     got = assumed_period_starts(same, rows, 480, known=end0)
     assert len(got) == 1 and got[0]["clock_after"] == 360 and got[0]["score_before"] == got[0]["score_after"] == [0, 0]
+
+
+from tests.test_match_stats import client  # noqa: E402,F401  (fixture)
+
+
+def test_page_statistiques_dit_le_debut_non_filme(client, monkeypatch):  # noqa: F811
+    import services.analysis_product as product
+    r = client.post("/matches/3/codage/import", files=[("files", ("c.csv", CSV.encode(), "text/csv"))],
+                    data={"mode": "remplacer"}, headers={"accept": "application/json"})
+    assert r.status_code == 200
+    snap = {"automatic": {"observations": _two_files()},
+            "diagnostics": {"video_start_in_period": START, "video_end_unfilmed": END}}
+    monkeypatch.setattr(product, "cached_snapshot", lambda db, match: snap)
+    page = client.get("/matches/3/statistiques").text
+    assert "dont 2:00 non filmées où le score lu au tableau n'a pas changé (début de P2 (si les périodes durent 8:00)" in page
+    stale = {**snap, "automatic": {**snap["automatic"], "stale_source": True}}
+    monkeypatch.setattr(product, "cached_snapshot", lambda db, match: stale)
+    assert "si les périodes durent" not in client.get("/matches/3/statistiques").text  # ancienne vidéo : jamais
