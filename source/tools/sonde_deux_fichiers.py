@@ -68,6 +68,9 @@ def main():
     ap.add_argument("--doublon", choices=["", "video", "video-reenc", "xml", "xml2", "both"], default="",
                     help="importer Q1 une deuxième fois (« Q1 copie.mp4 » / « Q1 copie.xml ») : 3 fichiers dont un en double")
     ap.add_argument("--reimport", default="", help="après création : réimporter Q2.xml sous ce nom (mode ajouter)")
+    ap.add_argument("--chevauchement", action="store_true",
+                    help="Partie1.mp4 (Q1 3:00 → 1:30) + Partie2.mp4 (Q1 1:50 → 0:20) : 20 s en commun, but de Granville "
+                         "à Q1 1:45 dans le recouvrement, codé dans les deux XML ; but de Lille à Q1 1:00 (partie 2)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -86,6 +89,13 @@ def main():
     elif args.code_lille:
         inst2.append(goal(args.lille_video_s, 2, args.code_lille, "Lille", "9"))
     x2 = timeline(inst2)
+    names = ("Q1.mp4", "Q2.mp4", "Q1.xml", "Q2.xml")
+    if args.chevauchement:
+        make_video(q1, 1, 180, [(0, 75, "0 - 0"), (75, 90, "1 - 0")])
+        make_video(q2, 1, 110, [(0, 5, "0 - 0"), (5, 50, "1 - 0"), (50, 90, "1 - 1")])
+        x1 = timeline([goal(75, 1, "1:45", "Granville", "4")])
+        x2 = timeline([goal(5, 1, "1:45", "Granville", "4"), goal(50, 1, "1:00", "Lille", "9")])
+        names = ("Partie1.mp4", "Partie2.mp4", "Partie1.xml", "Partie2.xml")
 
     from fastapi.testclient import TestClient
     from main import app
@@ -95,9 +105,9 @@ def main():
     data = {"team_name": "Granville", "opponent": "Lille", "video_url": ""}
     if args.duree:
         data["duree_periode"] = args.duree
-    files = [("video_file", ("Q1.mp4", q1.read_bytes(), "video/mp4")),
-             ("video_file", ("Q2.mp4", q2.read_bytes(), "video/mp4")),
-             ("files", ("Q1.xml", x1, "application/xml")), ("files", ("Q2.xml", x2, "application/xml"))]
+    files = [("video_file", (names[0], q1.read_bytes(), "video/mp4")),
+             ("video_file", (names[1], q2.read_bytes(), "video/mp4")),
+             ("files", (names[2], x1, "application/xml")), ("files", (names[3], x2, "application/xml"))]
     if args.doublon == "video-reenc":  # même partie réencodée : contenu différent octet pour octet
         q1b = out / "Q1 copie.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(q1), "-c:v", "libx264", "-crf", "34",

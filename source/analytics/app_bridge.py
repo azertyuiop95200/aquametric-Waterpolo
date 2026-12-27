@@ -3904,6 +3904,7 @@ def _two_names(value):
 _TEAM_LETTER = re.compile(r'\s*(?:[ée]quipe|team|eq\.?|éq\.?)\s*[-_:]?\s*([ab])\s*', re.I)
 IGNORED_PREFIX = 'colonnes non lues'
 OVERLAP_MARK = ' : même instant que '  # P2-257 : marque des vrais recouvrements entre fichiers
+REFILMED_MARK = ' : même action que '  # P1-1541 : même action codée dans deux parties vidéo qui se recouvrent
 
 
 _CELL_CAP_FIRST = re.compile(r'^(?:#|n°|nº)?\s*(\d{1,2})(?:\s*[-–:.)]\s*|\s+)(\D.*)$', re.I)
@@ -5597,6 +5598,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
         seen |= file_keys
         if _drop_reimported_file(str(name or 'fichier')[:80], file_labels, kept, file_start, dup, conflicts, video_index):
             continue
+        _drop_refilmed_twins(kept, file_start, dup, conflicts, video_index)  # P1-1541
         if swapped is not None and not swapped and conflicts is not None:
             conflicts.append(f"{str(name or 'fichier')[:80]} : inversion A / B demandée mais aucune ligne n'y porte la "
                              "lettre A ou B dans la colonne équipe (noms d'équipe, domicile / extérieur ou équipe du nom "
@@ -6489,6 +6491,81 @@ def _drop_reimported_file(name, labels, kept, start, dup, conflicts, video_index
     return True
 
 
+def _part_of(second, part_offsets):
+    """Index (1 = première) de la partie vidéo de la vidéo assemblée qui contient ``second`` (None si inconnu)."""
+    try:
+        t = float(second)
+        offsets = [float(o) for o in part_offsets or []]
+    except (TypeError, ValueError):
+        return None
+    k = max((i for i, o in enumerate(offsets) if t >= o), default=None)
+    return None if k is None else k + 1
+
+
+_TWIN_IGNORED = frozenset(('t', 'video_s', 'note', 'nom', 'nom_gardienne', 'nom_joueur2', '_sit_open'))
+
+
+def _refilmed_twin(label, e, entries, part_offsets):
+    """P1-1541 : même action codée dans DEUX parties vidéo qui se recouvrent (enregistrement relancé avant la fin du
+    précédent : le passage commun est filmé deux fois, et chaque timeline code ce qu'elle voit). Toutes les valeurs sont
+    identiques (période, chrono, équipe, type, joueuse, issue, situation…) sauf l'instant vidéo, et les deux instants
+    tombent dans des parties DIFFÉRENTES de la vidéo assemblée : la même action, pas deux (deux buts d'une même joueuse à
+    la même seconde de jeu n'existent pas). Avant : gardée deux fois (1–1 devenait 2–1), seulement « détails différents —
+    à vérifier ». Renvoie la note du contrôle (une seule ligne gardée), sinon None (une seule partie, plusieurs candidates,
+    une valeur différente : inchangé, P1-319 / P1-320)."""
+    if len(part_offsets or []) < 2:
+        return None
+    part = _part_of(e.get('video_s'), part_offsets)
+    if part is None:
+        return None
+    keys = {k for k in e if k not in _TWIN_IGNORED and not str(k).startswith('_')}
+    twins = []
+    for entry in entries:
+        other = entry[2]
+        if entry[0] == label:
+            continue
+        okeys = {k for k in other if k not in _TWIN_IGNORED and not str(k).startswith('_')}
+        if okeys != keys or any(other.get(k) != e.get(k) for k in keys):
+            continue
+        other_part = _part_of(other.get('video_s'), part_offsets)
+        if other_part is None or other_part == part:
+            continue
+        twins.append((entry[0], other, other_part))
+    if len(twins) != 1:
+        return None
+    first, other, other_part = twins[0]
+    offsets = [float(o) for o in part_offsets]
+
+    def rel(row, k):
+        return _fmt_video(float(row.get('video_s')) - offsets[k - 1])
+
+    who = f" #{e.get('joueur')}" if str(e.get('joueur') or '').strip() else ''
+    what = 'but' if e.get('type') == 'tir' and e.get('issue') == 'but' else e.get('type')
+    return (f"{label}{REFILMED_MARK}{first} (P{e['periode']} {int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}, "
+            f"{what} {e['equipe']}{who}), codée dans deux parties vidéo différentes (fichier {other_part} à {rel(other, other_part)}, "
+            f"fichier {part} à {rel(e, part)}) : passage filmé deux fois (parties qui se recouvrent), action comptée une "
+            f"seule fois — à vérifier")
+
+
+def _drop_refilmed_twins(kept, start, dup, conflicts, video_index):
+    """P1-1541 : lignes du fichier marquées par ``_refilmed_twin`` (même action déjà codée depuis l'autre partie vidéo qui
+    se recouvre) : retirées (comptées comme doublons), leur « même instant que … détails différents » remplacé par la
+    note du contrôle. Appelé après ``_drop_reimported_file`` (un fichier entier en double garde son message P1-1533)."""
+    own = kept[start:]
+    marked = [r for r in own if r.get('_refilme')]
+    if not marked:
+        return
+    kept[start:] = [r for r in own if not r.get('_refilme')]
+    dup[0] += len(marked)
+    gone = {id(r) for r in marked}
+    for key in list(video_index or {}):
+        video_index[key] = [entry for entry in video_index[key] if id(entry[1]) not in gone]
+    if conflicts is not None:
+        heads = tuple(f"{r.get('_src')}{OVERLAP_MARK[2:]}" for r in marked)
+        conflicts[:] = [c for c in conflicts if not c.startswith(heads)]
+        conflicts.extend(r['_refilme'] for r in marked)
+
+
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
                 readings=None, orphans=None, part_count=None, video_index=None, bare_penalties=None):
     """Valide et ajoute les lignes d'un fichier / d'une feuille (doublons inter-fichiers ignorés).
@@ -6611,6 +6688,9 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                     kept_parsed['situation'], kept_parsed['_sit_open'] = e.get('situation'), False
                 dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
                 continue
+            refilmed = _refilmed_twin(label, e, video_index.get(bare, ()), part_offsets)
+            if refilmed is not None and raw_slots[index] not in crowded:
+                row['_refilme'] = refilmed  # retirée après le fichier (P1-1533 passe d'abord : fichier entier en double)
             video_index.setdefault(bare, []).append((label, row, dict(e, _sit_open=shot and sit_open)))
         file_keys.add(key)
         slot = (e['periode'], e['chrono'], e['equipe'], e['type'])

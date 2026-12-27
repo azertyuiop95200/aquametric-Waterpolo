@@ -1306,10 +1306,11 @@ def _recode_query(row: dict) -> str:
 def _overlap_team_names(conflicts: list[str], names: tuple[str, str]) -> list[str]:
     """P3-1170 : recouvrement entre fichiers « (P2 01:45, tir A) » : nom de l'équipe au lieu de son code interne."""
     import re
-    from analytics.app_bridge import OVERLAP_MARK
+    from analytics.app_bridge import OVERLAP_MARK, REFILMED_MARK
     label = {"A": names[0], "B": names[1]}
-    return [re.sub(r"(\(P\d+ \d+:\d\d, \S+ )([AB])\)", lambda m: f"{m.group(1)}{label[m.group(2)]})", c)
-            if OVERLAP_MARK in c else c for c in conflicts]
+    return [re.sub(r"(\(P\d+ \d+:\d\d, \S+ )([AB])((?: #[^)]*)?)\)",
+                   lambda m: f"{m.group(1)}{label[m.group(2)]}{m.group(3)})", c)
+            if OVERLAP_MARK in c or REFILMED_MARK in c else c for c in conflicts]  # P1-1541 : même action filmée deux fois
 
 
 def _recode_player(value) -> str:
