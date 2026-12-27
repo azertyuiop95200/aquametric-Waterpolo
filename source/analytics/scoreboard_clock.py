@@ -354,20 +354,37 @@ def board_goals_without_coded_goal(events, observations, placed_goals=False):
     période ne fait pas signaler les buts des autres. Signalé (jamais ajouté au codage) : but oublié au codage, ou
     instant vidéo du but codé à vérifier. Retourne [(début de fenêtre s, fin s, score avant, score après)]."""
     readings = _score_readings(observations)
-    coded, cache = [], {}
+    coded, cache, late = [], {}, []
     for e in events or []:
         if e.get('situation') == 'tirs_au_but':
             continue
         video, placed = _event_instant(e, observations, cache)  # P2-1506 : lignes sans instant vidéo situées au chrono lu
         if video is not None and (placed_goals or not placed):
             coded.append((video, e.get('type') == 'tir' and e.get('issue') == 'but'))
+        elif video is None:  # P2-1539 : action codée qu'on ne sait pas situer dans la vidéo (après son arrêt, par ex.)
+            try:
+                late.append((int(e['periode']), -float(e['chrono'])))
+            except (KeyError, TypeError, ValueError):
+                pass
     goals = [v for v, is_goal in coded if is_goal]
     if not readings or not goals:
         return []
     first, last = min(v for v, _g in coded), max(v for v, _g in coded)
+    latest = max(late) if late else None
+
+    def coded_later(second):
+        """P2-1539 : une action codée (non située) a lieu au moins 20 s de jeu APRÈS le chrono lu à ``second`` (partie
+        Q3 codée jusqu'à Q3 6:30, vidéo arrêtée à Q3 7:00) : ce moment est dans la partie couverte par le codage."""
+        if latest is None:
+            return False
+        if 'readings' not in cache:
+            cache['readings'] = usable_readings(observations)
+        p1, c1, _r = clock_at(second, cache['readings'])
+        return p1 is not None and (latest[0] > p1 or (latest[0] == p1 and -latest[1] < c1 - GOAL_MARGIN_S))
+
     out = []
     for start, end, before, after in _board_goal_changes(readings):
-        if start < first - GOAL_MARGIN_S or end > last + GOAL_MARGIN_S:
+        if start < first - GOAL_MARGIN_S or (end > last + GOAL_MARGIN_S and not coded_later(end)):
             continue
         if not any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S for g in goals):
             out.append((start, end, before, after))

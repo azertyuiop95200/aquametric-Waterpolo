@@ -54,3 +54,15 @@ def test_controle_du_score_a_la_fin_de_la_video():
             "lecture du tableau) ; le but codé après ce moment n'a pas été filmé et n'explique pas cet écart.") in check["message"]
     plain = score_check({"A": 1, "B": 1}, {"left": 2, "right": 0, "second": 100}, a_side="left")
     assert "À la fin de la vidéo" not in plain["message"]
+
+
+def test_but_lu_signale_quand_le_codage_continue_apres_la_video():
+    # P2-1539 : contrôle P2-1386 « but lu au tableau sans but codé » : même partie couverte par le codage
+    from analytics.scoreboard_clock import board_goals_without_coded_goal
+    rows, _ = ev.load_events(CSV)
+    found = board_goals_without_coded_goal(rows, _obs())
+    assert len(found) == 1 and found[0][2:] == ((1, 0), (2, 0)) and 66 <= found[0][0] < found[0][1] <= 74
+    rows2, _ = ev.load_events(CSV.split("1,0:05")[0])             # codage arrêté avec la vidéo : rien (inchangé)
+    assert board_goals_without_coded_goal(rows2, _obs()) == []
+    rows3, _ = ev.load_events(CSV.replace("1,0:05", "1,0:40"))     # action non située 10 s de jeu après : trop près
+    assert board_goals_without_coded_goal(rows3, _obs()) == []
