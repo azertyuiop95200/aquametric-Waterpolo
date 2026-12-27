@@ -2004,6 +2004,22 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         f'{period_label(fv["period"])}{" et " + ", ".join(later) if later else ""} non '
                         f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés, temps en '
                         f'tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo.</p>')
+    laps = S.get('fichiers_recouvrement')
+    if laps:  # P1-1534 : même passage filmé deux fois (ex. la même partie importée deux fois), dit aussi ici
+        def _lap(o):
+            try:
+                a, b = o['parts'][:2]
+                na, nb = (list(o.get('names') or []) + ['', ''])[:2]
+                return (f'le fichier {int(b)}{f" ({E(nb)})" if nb else ""} reprend environ {_mmss(float(o["seconds"]))} '
+                        f'avant la fin du fichier {int(a)}{f" ({E(na)})" if na else ""}')
+            except (KeyError, TypeError, ValueError, IndexError):
+                return ''
+        laps_txt = ' ; '.join(t for t in map(_lap, laps) if t)
+        if laps_txt:
+            banner_html += (f'<p class="sub warn" id="fichiersRecouvrement" style="margin:8px 0 0">Fichiers vidéo qui se '
+                            f'recouvrent (même chrono du tableau lu dans les deux) : {laps_txt}. Ce passage est filmé deux '
+                            f'fois (enregistrements qui se chevauchent, ou même partie importée deux fois) : ses lectures du tableau ne servent pas aux contrôles '
+                            f'du codage ; une action codée dans les deux fichiers serait comptée deux fois — à vérifier.</p>')
     holes = S.get('trous_video_sans_but')
     if holes:  # P2-1501 : morceau du match absent de la vidéo (score inchangé au tableau), aucune action codée dedans
         many = len(holes) > 1

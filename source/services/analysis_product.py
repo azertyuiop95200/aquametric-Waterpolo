@@ -570,6 +570,9 @@ def _note_uploaded_overlaps(match, snapshot) -> None:
     if overlaps:
         diag["uploaded_overlaps"] = overlaps
         diag["message"] = str(diag.get("message") or "") + overlaps_note(overlaps)
+        from services.analysis_diagnostics import mark_refilmed_observations
+        snapshot["automatic"] = dict(snapshot["automatic"], observations=mark_refilmed_observations(  # P1-1534
+            snapshot["automatic"].get("observations") or [], overlaps))
 
 
 def _mark_overlap_actions(snapshot) -> None:

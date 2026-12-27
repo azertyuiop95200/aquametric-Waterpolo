@@ -1,0 +1,109 @@
+"""Sonde de bout en bout (agent, passage 574) : UN fichier vidéo couvrant Q1 + pause filmée + Q2, timeline Sportscode XML.
+
+Usage (depuis source/, variables d'environnement de test neuves) :
+  PYTHONPATH=. DATABASE_URL=sqlite:///$T/s.db UPLOAD_DIR=$T/up EVIDENCE_DIR=$T/ev \
+      python tools/sonde_un_fichier_pause.py --out $T/sonde [--pause 30] [--pause-board frozen|blank] [--reimport-after-parts]
+
+Scénario : 0–90 s Q1 1:30 → 0:00 (but Granville à 30 s) ; pause de --pause s (bandeau figé « Q1 0:00 » ou retiré) ;
+puis Q2 8:00 → 6:30 (but Lille 40 s après la reprise, but Granville 70 s après). Timeline XML : instants du fichier unique.
+--reimport-after-parts : on ajoute ensuite une 2ᵉ partie vidéo (Q3, 60 s) puis on réimporte le même XML en mode « Ajouter ».
+Pages Statistiques, Résultat et report.html écrites dans --out (HTML + texte brut). Outil non utilisé par l'application.
+"""
+import argparse
+import re
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sonde_deux_fichiers import FONT, goal, text_of, timeline  # noqa: E402
+
+
+def make_single(path, pause, board):
+    q1_end, q2_start = 90, 90 + pause
+    end = q2_start + 90
+    vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
+    layers = [(0, 30, "0 - 0"), (30, q2_start + 40, "1 - 0"), (q2_start + 40, q2_start + 70, "1 - 1"),
+              (q2_start + 70, end, "2 - 1")]
+    for t0, t1, score in layers:
+        en = f"between(t,{t0},{t1})"
+        if board == "blank":
+            en += f"*not(between(t,{q1_end + 0.5},{q2_start - 0.5}))"
+        vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='GRANVILLE {score} LILLE'"
+                  f":enable='{en}'")
+    q1c = r"Q1 %{eif\:floor(max(90-t\,0)/60)\:d}\:%{eif\:mod(floor(max(90-t\,0))\,60)\:d\:2}"
+    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q1c}'"
+              f":enable='lt(t,{q1_end + 0.5 if board == 'blank' else q2_start})'")
+    s = q2_start
+    q2c = rf"Q2 %{{eif\:floor((480-(t-{s}))/60)\:d}}\:%{{eif\:mod(floor(480-(t-{s}))\,60)\:d\:2}}"
+    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q2c}':enable='gte(t,{s})'")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                    f"color=c=0x1e6fa8:s=854x480:r=10:d={end}", "-vf", ",".join(vf), "-c:v", "libx264",
+                    "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
+    return q2_start
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--pause", type=int, default=30)
+    ap.add_argument("--pause-board", choices=["frozen", "blank"], default="frozen")
+    ap.add_argument("--reimport-after-parts", action="store_true")
+    ap.add_argument("--position", default="fin", help="placement de la partie ajoutée (fin, 1 = au début : Q0 avant le fichier)")
+    ap.add_argument("--no-reimport", action="store_true", help="ajouter la partie sans réimporter le XML")
+    args = ap.parse_args()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    vid = out / "Match.mp4"
+    s = make_single(vid, args.pause, args.pause_board)
+    x = timeline([goal(30, 1, "1:00", "Granville", "4"), goal(s + 40, 2, "7:20", "Lille", "9"),
+                  goal(s + 70, 2, "6:50", "Granville", "7")])
+    (out / "Match.xml").write_bytes(x)
+
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    email = f"sonde-{uuid.uuid4().hex[:8]}@example.com"
+    client.post("/register", data={"name": "Sonde", "email": email, "password": "password123"}, follow_redirects=False)
+    data = {"team_name": "Granville", "opponent": "Lille", "video_url": ""}
+    files = [("video_file", ("Match.mp4", vid.read_bytes(), "video/mp4")), ("files", ("Match.xml", x, "application/xml"))]
+    t0 = time.time()
+    r = client.post("/matches", data=data, files=files, follow_redirects=False)
+    print("POST /matches", r.status_code, r.headers.get("location"), f"{time.time() - t0:.1f}s")
+    if r.status_code >= 400 or "location" not in r.headers:
+        (out / "post.txt").write_text(text_of(r.text))
+        print(text_of(r.text)[:1500])
+        return 1
+    loc = r.headers["location"]
+    mid = int(re.search(r"/matches/(\d+)", loc).group(1))
+    pages = [("import", loc)]
+    if args.reimport_after_parts:
+        q3 = out / "Q3.mp4"
+        from sonde_deux_fichiers import make_video
+        if args.position == "fin":
+            make_video(q3, 3, 480, [(0, 60, "2 - 1")], duration=60)
+        else:  # partie placée avant : Q1 3:00 → 1:31 (début de Q1 oublié), score 0–0
+            make_video(q3, 1, 180, [(0, 90, "0 - 0")], duration=89)
+        r = client.post(f"/matches/{mid}/video/append", data={"position": args.position},
+                        files=[("video_file", ("Q3.mp4", q3.read_bytes(), "video/mp4"))], follow_redirects=False)
+        print("ajout partie", r.status_code, r.headers.get("location"))
+        (out / "parties.txt").write_text(text_of(r.text))
+        r = client if args.no_reimport else client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", ("Match.xml", x, "application/xml"))])
+        if not args.no_reimport:
+            print("réimport", r.status_code, r.url)
+            (out / "reimport.txt").write_text(text_of(r.text))
+    pages += [("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
+              ("report", f"/matches/{mid}/analysis/report.html")]
+    for name, url in pages:
+        page = client.get(url)
+        (out / f"{name}.html").write_text(page.text)
+        (out / f"{name}.txt").write_text(text_of(page.text))
+        print(name, page.status_code, len(page.text))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

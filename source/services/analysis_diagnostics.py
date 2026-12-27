@@ -638,6 +638,33 @@ def uploaded_parts_overlaps(observations: list, parts: list) -> list[dict]:
     return out
 
 
+def mark_refilmed_observations(observations: list, overlaps: list) -> list:
+    """P1-1534 : lectures du tableau du passage FILMÉ DEUX FOIS (fichiers importés qui se recouvrent, P2-1470 ; ex. la même
+    partie importée deux fois sous deux noms, réencodée) marquées ``is_replay`` (``replay_reason`` = « refilmed_overlap »),
+    comme un ralenti : le score revu (redescendu à 0–0 puis remonté) n'est plus pris pour un nouveau but au tableau par les
+    contrôles du codage (« but oublié au codage », déroulé coupé « score codé faux »). Fenêtre : du début du fichier
+    suivant (``junction_second``) à la fin du recouvrement mesuré (``seconds``). Copie : la liste d'origine est intacte."""
+    windows = []
+    for o in overlaps or []:
+        try:
+            start = float(o["junction_second"])
+            windows.append((start, start + float(o["seconds"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not windows:
+        return list(observations or [])
+    out = []
+    for row in observations or []:
+        try:
+            second = float(row.get("second")) if isinstance(row, dict) else None
+        except (TypeError, ValueError):
+            second = None
+        if second is not None and not row.get("is_replay") and any(a <= second < b for a, b in windows):
+            row = dict(row, is_replay=True, replay_reason="refilmed_overlap")
+        out.append(row)
+    return out
+
+
 def overlaps_note(overlaps: list) -> str:
     """Phrase du diagnostic pour ``uploaded_parts_overlaps`` (vide sans recouvrement mesuré)."""
     notes = []
@@ -653,4 +680,5 @@ def overlaps_note(overlaps: list) -> str:
     return (" Fichiers vidéo qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : "
             "un but revu n’est compté qu’une fois ; une action candidate revue au début du fichier suivant et déjà vue à la fin "
             "du précédent est marquée doublon probable et exclue des totaux automatiques (gardée visible, à vérifier) ; les "
-            "durées analysées comptent ce passage deux fois.")
+            "lectures du tableau du passage revu ne servent pas aux contrôles du codage ; les durées analysées comptent ce "
+            "passage deux fois.")

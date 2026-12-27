@@ -193,6 +193,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         bound_windows_to_video(S, rows, end, (rules.exclusion_s if rules else None))
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
+    if (meta or {}).get('fichiers_recouvrement'):  # P1-1534 : fichiers vidéo qui se recouvrent (passage filmé deux fois)
+        S['fichiers_recouvrement'] = [dict(o) for o in meta['fichiers_recouvrement'] if isinstance(o, dict)]
     trous = list((meta or {}).get('trous_video') or [])
     if (meta or {}).get('observations_tableau'):  # P2-1522 : début de période non filmé, durée de la page supposée
         extra = assumed_period_starts(meta['observations_tableau'], rows, period_s or ev.PERIOD_S, overtime_s, known=trous)
