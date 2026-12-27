@@ -60,6 +60,23 @@ def filmed_start(debut_video, rows, period_s, overtime_s=None, tolerance_s=10):
     return start
 
 
+def events_in_unfilmed(events, trous, rows, period_s=None, overtime_s=None, margin_s=5):
+    """P2-1527 : [(événement, morceau)] des événements AVEC instant vidéo (``video_s``) dont le temps écoulé codé (``t``)
+    tombe dans un morceau absent de la vidéo (``filmed_gaps``, score changé ou non ; marge ``margin_s``) : leur lien
+    vidéo ouvre un instant où l'action ne se voit pas."""
+    p = period_s or ev.PERIOD_S
+    gaps = [g for g in filmed_gaps(trous, rows, p, overtime_s) + filmed_gaps(trous, rows, p, overtime_s, quiet=True)
+            if g.get('debut') is not None and g.get('fin') is not None]
+    out = []
+    for e in events or []:
+        if e.get('video_s') is None or e.get('t') is None:
+            continue
+        hole = next((g for g in gaps if g['debut'] + margin_s < float(e['t']) < g['fin'] - margin_s), None)
+        if hole:
+            out.append((e, hole))
+    return out
+
+
 def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
     """P2-1474 : morceaux absents de la vidéo À L'INTÉRIEUR d'une période codée (``unfilmed_gaps`` du diagnostic, sans
     ``kind``) pendant lesquels le score lu au tableau a changé → ``{'debut', 'fin', 'buts', 'periode', 'chrono_avant',
@@ -203,17 +220,9 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     # P2-1527 : but codé AVEC instant vidéo mais au chrono situé dans un morceau absent de la vidéo (2ᵉ fichier commencé
     # en cours de Q2, but de Lille codé à Q2 7:10 et à 1 s du fichier ; sonde du passage 570) : le lien « ▶ » de la
     # liste des buts ouvre un instant où ce but ne se voit pas. Morceaux prouvés et supposés (P2-1522), avec marge 5 s.
-    gaps = [g for g in filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s)
-            + filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s, quiet=True)
-            if g.get('debut') is not None and g.get('fin') is not None]
-    off_video = []
-    for e in S.get('timeline') or []:
-        if e.get('video_s') is None or e.get('t') is None:
-            continue
-        hole = next((g for g in gaps if g['debut'] + 5 < float(e['t']) < g['fin'] - 5), None)
-        if hole:
-            off_video.append({'equipe': e.get('equipe'), 'periode': e.get('periode'), 'chrono': e.get('chrono'),
-                              'video_s': e.get('video_s'), 'morceau': hole})
+    off_video = [{'equipe': e.get('equipe'), 'periode': e.get('periode'), 'chrono': e.get('chrono'),
+                  'video_s': e.get('video_s'), 'morceau': hole}
+                 for e, hole in events_in_unfilmed(S.get('timeline') or [], trous, rows, period_s, overtime_s)]
     if off_video:
         S['buts_hors_video'] = off_video
     if (end is not None or begin is not None or holes) and S.get('deroule_score'):

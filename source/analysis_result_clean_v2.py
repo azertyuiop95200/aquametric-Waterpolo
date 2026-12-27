@@ -208,6 +208,7 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
             from analytics.scoreboard_clock import coded_goal_team_mismatch
             rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
             summary["coherence"] = list(summary.get("coherence") or []) + coded_goal_team_mismatch(rows, readings, a_side, names)
+        _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s)  # P2-1527
         summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
         _place_untimed_on_board(summary, snapshot)  # P2-1482
         parts = _timeline_parts(db, match)
@@ -232,6 +233,37 @@ def _place_untimed_on_board(summary: dict, snapshot: dict | None) -> None:
             placed = _board_placed(e, board)
             if placed:
                 e["board_s"] = placed
+
+
+def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> None:
+    """P2-1527 : action codée avec un instant vidéo mais au chrono situé dans un morceau absent de la vidéo (morceaux
+    prouvés du diagnostic et débuts de période supposés, comme la page Statistiques) : ``hors_video`` = morceau, dit
+    sous son lien « ▶ » de la chronologie codée (le lien n'y montre pas l'action). Jamais bloquant."""
+    try:
+        from analytics.cli import assumed_period_starts, events_in_unfilmed
+        from analytics.events import PERIOD_S, load_events
+        from analytics.report import _gap_span
+        from match_stats_routes import _period_length_set, _score_observations
+        rows, _errors = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+        trous = list(diag.get("unfilmed_gaps") or [])
+        observations = _score_observations(db, match)
+        if observations:
+            extra = assumed_period_starts(observations, rows, period_s or PERIOD_S, overtime_s, known=trous)
+            if _period_length_set(db, match.id):
+                extra = [dict(g, length_set=True) for g in extra]
+            trous += extra
+        if not trous:
+            return
+        spans = {}
+        for e, hole in events_in_unfilmed(rows, trous, rows, period_s, overtime_s):
+            key = (e["periode"], f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}", e["equipe"], e["video_s"])
+            spans[key] = _gap_span(hole)
+        for t in summary.get("timeline") or []:
+            span = spans.get((t.get("periode"), t.get("chrono"), t.get("equipe"), t.get("video_s")))
+            if span:
+                t["hors_video"] = span
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return
 
 
 def _last_import_rejected(match, coding) -> dict | None:
