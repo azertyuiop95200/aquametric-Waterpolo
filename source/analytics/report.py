@@ -1038,15 +1038,23 @@ def insights(S, spatial=None):
            for v, w, why in ((S.get('debut_video'), 'à partir de', 'début de période non filmé'),
                              (S.get('fin_video'), "jusqu'à", 'vidéo arrêtée, suite non filmée')) if v]
     partial = {v['period'] for v in (S.get('debut_video'), S.get('fin_video')) if v}
-    for g in S.get('trous_video_sans_but') or []:
+    holes = [(g, False) for g in S.get('trous_video_sans_but') or []] + [(g, True) for g in S.get('trous_video_avec_but') or []]
+    for g, scored in holes:
         # P2-1523 : morceau absent de la vidéo, aucune action codée dedans (P2-1501 / P2-1522) : période(s) codée(s) en partie
+        # P2-1529 : idem pour un morceau où le score a changé (but(s) marqué(s) hors de la vidéo)
         try:
             p, q = int(g['periode']), int(g.get('periode_apres') or g['periode'])
         except (TypeError, ValueError, KeyError):
             continue
         spans = ({q} if g.get('chrono_avant') is None else {p} if g.get('chrono_apres') is None else set(range(p, q + 1)))
         partial |= spans
-        cut.append(f"{_gap_span(g)} non filmé ({_mmss(g['fin'] - g['debut'])} de jeu, non codé)")
+        if scored:
+            n = int(g.get('buts') or 0)
+            what = (f"{n} but{'s' if n > 1 else ''} marqué{'s' if n > 1 else ''} pendant ce morceau, selon le tableau"
+                    if n else "score changé pendant ce morceau, selon le tableau")
+            cut.append(f"{_gap_span(g)} non filmé ({_mmss(g['fin'] - g['debut'])} de jeu, {what})")
+        else:
+            cut.append(f"{_gap_span(g)} non filmé ({_mmss(g['fin'] - g['debut'])} de jeu, non codé)")
     if cut and len(out) > n_before:
         # P2-1521 : deux fichiers vidéo (Q1 commencée à 1:30, Q2 arrêtée à 6:30) : AUCUNE période codée n'est entière.
         compared = {p for T in 'AB' for p in (S['equipes'][T].get('buts_periode') or {}) if _regular(p)}

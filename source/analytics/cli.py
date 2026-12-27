@@ -241,6 +241,13 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     unfilmed = [g for g in quiet if not any(e.get('t') is not None and g['debut'] + 10 < e['t'] < g['fin'] - 10 for e in rows)]
     if unfilmed:
         S['trous_video_sans_but'] = unfilmed
+    # P2-1529 : morceau absent de la vidéo PENDANT LEQUEL le score a changé, à l'intérieur du temps codé (2ᵉ fichier commencé
+    # à Q2 6:00, but de Lille au début de Q2 non filmé ; sonde du passage 571) : la période est codée en partie, les points
+    # clés la comparaient comme entière (seuls les morceaux sans but étaient dits, P2-1523).
+    scored = [g for g in filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s)
+              if (begin is None or g['debut'] >= begin) and (end is None or g['fin'] <= end)]
+    if scored:
+        S['trous_video_avec_but'] = scored
     rows = ev.drop_outside_positions(rows, pool)  # P1-155 : tirs hors du bassin non localisés (cartes, 3D)
     kw = {}
     if tracking:
