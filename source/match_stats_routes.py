@@ -1142,11 +1142,38 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     if not check:
-        return ""
+        if (coding and coding.event_count) or _box_score(db, match.id) or _team_sheet(db, match):
+            return ""  # codage ou feuille importée sans contrôle possible : rien de plus ici (inchangé)
+        return _scoreboard_only_html(ocr, names, (snapshot or {}).get("diagnostics") or {})
     status = escape(str(check.get("status", "")))
     return (f'<p class="sub{" warn" if status != "concordant" else ""}" id="scoreBoardCheck" data-status="{status}" '
             f'style="margin:8px 0 0">Contrôle avec le tableau de score relu par la vidéo : '
             f'{escape(str(check.get("message", "")))}</p>')
+
+
+def _scoreboard_only_html(ocr: dict, names: tuple[str, str], diag: dict) -> str:
+    """P2-1558 : ni codage ni buts importés, mais tableau de score relu de façon répétée par l'analyse vidéo : la page
+    Statistiques disait seulement « buts et score non mesurés », sans le score lu (montré sur la page résultat).
+    Observation « à vérifier », jamais un score mesuré : les statistiques restent « – »."""
+    from services.analysis_diagnostics import coded_team_side
+    try:
+        left, right, second = int(ocr["left"]), int(ocr["right"]), float(ocr["second"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    side = coded_team_side({"A": names[0], "B": names[1]}, ocr)
+    if side:
+        a, b = (left, right) if side == "left" else (right, left)
+        score = f"{names[0]} {a}–{b} {names[1]} (équipes d’après les noms lus sur le bandeau)"
+    else:
+        score = f"{left}–{right} (gauche–droite du bandeau, équipes à confirmer)"
+    when = f"{second:.1f}".replace(".", ",")
+    tail = (" La vidéo s’arrête avant la fin du match." if diag.get("video_end_unfilmed") else "")
+    if diag.get("later_uncertain_scores"):
+        tail += " D’autres scores, lus plus tard avec moins de confiance, sont à vérifier sur la page du match."
+    return (f'<p class="sub" id="scoreBoardOnly" style="margin:8px 0 0">Score lu au tableau par l’analyse vidéo '
+            f'(à vérifier) : dernier score relu {escape(score)} à {when} s de la vidéo — pas nécessairement le score '
+            f'final.{escape(tail)} Ce n’est pas un codage : buts, tireuses et déroulé du score restent non mesurés '
+            f'ci-dessous tant que le match n’est pas codé ou qu’une feuille de stats n’est pas importée.</p>')
 
 
 def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None, names: tuple[str, str]) -> str:
