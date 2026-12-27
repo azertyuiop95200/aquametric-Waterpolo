@@ -207,7 +207,10 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                           f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
             continue
         if g.get("kind") == "period_junction":  # P2-1261 : un seul morceau, vidéo écoulée comptée une fois
-            g["label"] = (f"fin de Q{g['period']} et début de Q{g['period'] + 1} : dernier chrono lu "
+            # P2-1531 : dernière lecture de Qp à 0:00 : la fin de Qp est filmée, seul le début de Qp+1 manque
+            edge = (f"début de Q{g['period'] + 1}" if float(g['clock_before']) <= 1
+                    else f"fin de Q{g['period']} et début de Q{g['period'] + 1}")
+            g["label"] = (f"{edge} : dernier chrono lu "
                           f"{_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, puis Q{g['period'] + 1} lu "
                           f"{_mmss(g['clock_after'])} dès {_sec_fr(g['second_after'])} de la vidéo (période réglée à "
                           f"{_mmss(g['period_length_s'])}), au moins {int(round(float(g['missing_play_s'])))} s de jeu absentes")

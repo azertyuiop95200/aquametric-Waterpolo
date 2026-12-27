@@ -7141,7 +7141,8 @@ def unfilmed_goal_pieces(diag):
         elif kind == "period_end" and cb is not None:
             label = f"Q{p} {mmss(cb)} → fin de Q{p}"
         elif kind == "period_junction" and cb is not None and ca is not None:
-            label = f"Q{p} {mmss(cb)} → Q{p + 1} {mmss(ca)}"
+            # P2-1531 : Qp lue jusqu'à 0:00 : le morceau manquant commence au début de Qp+1
+            label = (f"début de Q{p + 1}" if float(cb) <= 1 else f"Q{p} {mmss(cb)}") + f" → Q{p + 1} {mmss(ca)}"
         elif not kind and cb is not None and ca is not None:
             label = f"Q{p} {mmss(cb)} → {mmss(ca)}"
         else:
