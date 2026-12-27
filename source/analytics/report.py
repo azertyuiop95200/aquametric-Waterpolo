@@ -1094,6 +1094,15 @@ def insights(S, spatial=None):
         else:
             what = "comparent une période incomplète à des périodes entières"
         out.append(' ; '.join(cut) + f" : meilleure période et régularité ci-dessus {what}.")
+    # P2-1540 : vidéo arrêtée pendant le temps codé, codage poursuivi au-delà (P2-1536) : les buts codés après l'arrêt de la
+    # vidéo comptent dans « meilleure période » / « régularité » sans être filmés -> réserve dite dans les points clés.
+    ov = S.get('codage_apres_video')
+    if ov and ov.get('buts') and len(out) > n_before:
+        n_ov = int(ov['buts'])
+        out.append(f"Vidéo arrêtée à {period_label(ov['period'])} {_mmss(ov['clock'])} : {n_ov} but{'s' if n_ov > 1 else ''} "
+                   f"codé{'s' if n_ov > 1 else ''} ensuite, non filmé{'s' if n_ov > 1 else ''} (non vérifiable{'s' if n_ov > 1 else ''} "
+                   "par la vidéo ni par le tableau de score), compté" + ('s' if n_ov > 1 else '')
+                   + " dans la meilleure période et la régularité ci-dessus.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})

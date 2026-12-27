@@ -32,3 +32,16 @@ def test_rapport_dit_le_codage_non_filme():
     assert html.count("codé après la fin de la vidéo (P3 7:00) : but non filmé") == 1
     plain, _ = generate_report(CSV, team_names=("Granville", "Lille"))
     assert 'id="codageApresVideo"' not in plain and "apresVideo" not in plain
+
+
+def test_points_cles_disent_le_but_code_apres_la_video_p2_1540():
+    """P2-1540 : les points clés comparaient les périodes avec le but de Lille codé après l'arrêt de la vidéo, sans réserve."""
+    html, _ = generate_report(CSV, team_names=("Granville", "Lille"), meta={"fin_video": END})
+    kp = html.split("Générés automatiquement")[1].split("Couverture des 12 familles")[0]
+    assert ("Vidéo arrêtée à P3 7:00 : 1 but codé ensuite, non filmé (non vérifiable par la vidéo ni par le tableau de "
+            "score), compté dans la meilleure période et la régularité ci-dessus.") in kp
+    plain, _ = generate_report(CSV, team_names=("Granville", "Lille"))
+    assert "codé ensuite, non filmé" not in plain
+    no_goal = CSV.replace("3,6:30,B,9,tir,but,", "3,6:30,B,9,tir,arret,")
+    other, _ = generate_report(no_goal, team_names=("Granville", "Lille"), meta={"fin_video": END})
+    assert "codé ensuite, non filmé" not in other
