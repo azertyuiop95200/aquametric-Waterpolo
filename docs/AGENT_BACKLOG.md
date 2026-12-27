@@ -400,6 +400,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-27 ~13:40–14:50 UTC (passage 578)
+- Audit : CI de main en cours sur 3173a2a au départ (verte avant). Passage 577 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
+- Sonde de bout en bout (`sonde_deux_fichiers.py --chevauchement`, nouvelle option) : deux parties vidéo d'une même période qui se recouvrent de 20 s, but du passage commun codé dans les deux timelines. Items : **P1-1541** [x] (but compté deux fois : 2–1 au lieu de 1–1), **P2-1542** [x] (recouvrement non dit, lectures espacées).
+- Tests : 2 fichiers ajoutés (7 tests) ; aucun test existant modifié. Suite complète locale verte deux fois (7 716 puis 7 719 réussis, rapidocr désélectionné ; ~19 min séquentiel désormais) ; CI GitHub `agent/p1-1541` et `agent/p2-1542` avant chaque poussée sur main. Piège : P1-1541 retirait chaque ligne d'une copie de fichier avant P1-1533 (message « fichier déjà importé » perdu) → retrait différé après `_drop_reimported_file`.
+- Lacunes vues, non traitées : chronologie « P1 01:00 » vs « P1 1:00 (tableau) » (P3, test voulu) ; même action codée dans les deux parties avec un chrono décalé d'1–2 s (codeurs différents) : toujours comptée deux fois (« même instant » non atteint, aucun avis) — piste : rapprocher par le recouvrement mesuré (P2-1542) les instants vidéo des deux parties.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : recouvrement avec chrono codé décalé d'1–2 s entre les deux timelines ; deux liens YouTube dont un en double partiel.
+
 ### 2026-12-27 ~12:40–13:20 UTC (passage 577)
 - Audit : CI de main en cours sur 004c474 au départ (verte avant). Passage 576 terminé ; aucun item EN COURS ; P2-1540 marqué et poussé avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
 - Item : **P2-1540** [x] (points clés : réserve sur les buts codés après l'arrêt de la vidéo). Sonde « fichier de stats sans instants vidéo qui dépasse la vidéo » faite en pur Python : justes (avis, déroulé, liste des buts).
