@@ -72,7 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **SONDE PASSAGE 572 — EN COURS 2026-12-27 07:41 UTC** : (a) libellé du morceau prouvé avec durée réglée « P1 0:00 → P2 5:56 » au lieu de « début de P2 → P2 5:56 » (lacune passage 571) ; (b) contrôle du chrono codé d'un but codé à un chrono non filmé (Q2 7:10) quand le tableau est entre deux périodes (lacune passage 570) ; (c) page résultat du scénario P2-1528 dans Chromium.
+- [x] **SONDE PASSAGE 572 (faite)** : `tools/sonde_deux_fichiers.py` (durée 7:00, Q2 à 6:00, but de Lille pendant le début de Q2 non filmé ; variantes codé à Q2 7:10 / instant 1 s, et reprise normale Q2 7:00 avec but de Lille codé 6:20) + Chromium (uvicorn sur la base de la sonde, aucune erreur JS) sur `/analysis/result` et `/statistiques`. (a) libellé « P1 0:00 → P2 5:56 » : P2-1530 ; (b) but codé à un chrono non filmé : déjà signalé par P2-1527 dans la liste des buts (page Statistiques et résultat) : rien à corriger ; (c) P2-1531, P2-1532. Reprise normale : temps en tête G 2:00 / égalité 1:00 sur 3:00, vérifiés à la main : justes. Vu, non traité (P3, changerait un test voulu) : chronologie unifiée « P1 01:00 » (codé) à côté de « P1 1:00 (tableau) ».
 - [x] **P2-1530 MORCEAU NON FILMÉ « P1 0:00 → P2 5:56 » ET « SCORE CODÉ FAUX À PARTIR DE P1 0:00 »** (durée réglée, morceau prouvé ; sonde 572 (a)) **FAIT** : `analytics/report._gap_from` : morceau sur deux périodes dont la dernière lecture est ≤ 0:01 → « début de P2 » (« début de P2 → P2 5:56 », « mesuré jusqu'à début de P2 », points clés, liste des buts). Lecture plus tôt (P1 0:30) ou même période : inchangé. Test `tests/test_gap_label_period_end_p2_1530.py` (2).
 - [x] **P2-1531 RAPPORT D'ANALYSE (CHROMIUM, SCÉNARIO P2-1528) : « FIN DE Q1 ET DÉBUT DE Q2 : DERNIER CHRONO LU 0:00 » ET CONTRÔLE DU SCORE « (Q1 0:00 → Q2 5:56 …) » ALORS QUE LA FIN DE Q1 EST FILMÉE** (sonde 572 (c)) **FAIT** : `services/analysis_diagnostics` (morceau `period_junction`, dernière lecture ≤ 0:01) → « début de Q2 : dernier chrono lu 0:00 à … » ; `analytics/app_bridge.unfilmed_goal_pieces` → « début de Q2 → Q2 5:56 ». Fin de Q1 vraiment manquante : inchangé (test P2-1261). Test `tests/test_junction_label_period_end_read_p2_1531.py` (échoue sans le correctif).
 - [x] **P2-1532 « SCORE CODÉ FAUX À PARTIR DE DÉBUT DE P2 », « MESURÉ JUSQU'À DÉBUT DE P2 »** (Chromium, sonde 572) **FAIT** : `analytics/report._gap_at(_FROM|_UNTIL, g)` → « à partir du début de P2 », « jusqu'au début de P2 » (chrono : « jusqu'à P2 5:00 » inchangé) ; 4 appels. Test ajouté dans `tests/test_gap_label_period_end_p2_1530.py`.
@@ -384,6 +384,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   (passage de main du /finish réellement servi, toujours > plafond live 87,5 %). 5 → 4 fichiers de capture (base, V7,
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
+
+### 2026-12-27 ~07:40–08:10 UTC (passage 572)
+- Audit : CI de main verte (871dc0e). Passage 571 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
+- Sonde de bout en bout (outil versionné) + vérification Chromium de la page résultat et de la page Statistiques (scénario P2-1528). Items : **P2-1530** [x], **P2-1531** [x], **P2-1532** [x] (libellés des morceaux non filmés commençant à une fin de période lue à 0:00, prépositions).
+- Tests : 2 fichiers ajoutés (4 tests) ; aucun test existant modifié. Ciblés locaux verts (~2 300 : analytics, trous, non filmé, score, points clés, périodes, résultat) ; CI GitHub `agent/p2-1531` utilisée comme vérification complète (P2-1530 poussé seul sur main avant, CI de main vérifiée ensuite).
+- Lacunes vues, non traitées : chronologie unifiée « P1 01:00 » vs « P1 1:00 (tableau) » (P3, test voulu).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : fichier unique coupé à la mi-temps (pause filmée) avec timeline XML ; trois fichiers dont un en double (même partie importée deux fois).
 
 ### 2026-12-27 ~06:40–07:30 UTC (passage 571)
 - Audit : CI de main verte (e0acb78). Passage 570 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
