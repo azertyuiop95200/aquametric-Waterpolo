@@ -698,8 +698,12 @@ def mark_refilmed_observations(observations: list, overlaps: list) -> list:
             second = float(row.get("second")) if isinstance(row, dict) else None
         except (TypeError, ValueError):
             second = None
-        if second is not None and not row.get("is_replay") and any(a <= second < b for a, b in windows):
-            row = dict(row, is_replay=True, replay_reason="refilmed_overlap")
+        window = next(((a, b) for a, b in windows if second is not None and a <= second < b), None)
+        if window and not row.get("is_replay"):
+            # P1-1546 : fenêtre gardée sur la lecture : un but codé à l'instant du passage revu (2ᵉ fois filmé) est
+            # ramené à l'instant de la 1re fois (``scoreboard_clock._event_instant``) pour les contrôles du codage.
+            row = dict(row, is_replay=True, replay_reason="refilmed_overlap",
+                       refilmed_window=[round(window[0], 3), round(window[1], 3)])
         out.append(row)
     return out
 

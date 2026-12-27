@@ -265,6 +265,36 @@ def _score_readings(observations):
     return out
 
 
+def _refilmed_windows(observations):
+    """P1-1546 : fenêtres des passages filmés deux fois (parties vidéo / liens YouTube qui se recouvrent), d'après les
+    lectures marquées par ``analysis_diagnostics.mark_refilmed_observations`` : [(début, fin)] de la 2ᵉ fois filmée,
+    qui rejoue les ``fin − début`` dernières secondes de la partie précédente."""
+    out = set()
+    for row in observations or []:
+        if isinstance(row, dict) and row.get('replay_reason') == 'refilmed_overlap':
+            w = row.get('refilmed_window')
+            try:
+                a, b = float(w[0]), float(w[1])
+            except (TypeError, ValueError, IndexError, KeyError):
+                continue
+            if b > a:
+                out.add((a, b))
+    return sorted(out)
+
+
+def _unrefilmed(video, observations, cache):
+    """P1-1546 : instant vidéo codé PENDANT un passage filmé deux fois (début de la partie suivante, dont les lectures du
+    tableau sont ignorées) ramené au même moment de la 1re fois filmée (fin de la partie précédente) : un but codé là est
+    bien codé ; sans cela il passait pour absent du codage (« but oublié au codage ») et le but revu pour un but sans
+    changement du tableau."""
+    if 'refilmed' not in cache:
+        cache['refilmed'] = _refilmed_windows(observations)
+    for a, b in cache['refilmed']:
+        if a <= video < b:
+            return round(video - (b - a), 3)
+    return video
+
+
 def _event_instant(e, observations, cache):
     """(instant vidéo, situé d'après le chrono ?) d'un événement codé : ``video_s`` s'il existe, sinon (P2-1505 /
     P2-1506) le premier passage du chrono codé au tableau lu (``video_second_at``, règle de la chronologie P2-1479) ;
@@ -274,7 +304,9 @@ def _event_instant(e, observations, cache):
     except (TypeError, ValueError):
         video = None
     if video is not None:
-        return (video, False) if math.isfinite(video) else (None, False)
+        if not math.isfinite(video):
+            return None, False
+        return _unrefilmed(video, observations, cache), False
     if e.get('periode') in (None, '') or e.get('chrono') in (None, ''):
         return None, False
     if 'readings' not in cache:
