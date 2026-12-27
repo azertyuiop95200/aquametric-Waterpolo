@@ -930,7 +930,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
                                          "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
                                          "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
-                                         "fichiers_recouvrement": _video_diag(db, match, "uploaded_overlaps"),  # P1-1534
+                                         "fichiers_recouvrement": (_video_diag(db, match, "uploaded_overlaps")  # P1-1534
+                                                                    or _video_diag(db, match, "youtube_overlaps")),  # P1-1544
                                          "lectures_tableau": _goal_list_readings(db, match),  # P2-1480
                                          "observations_tableau": _score_observations(db, match),  # P2-1509
                                          "duree_periode_reglee": _period_length_set(db, match.id),  # P2-1522

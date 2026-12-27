@@ -684,6 +684,10 @@ def analysis_snapshot(db, match):
                                                    period_s=_explicit_period_s(  # P2-1261 / P2-1262
                                                        db, match, snapshot["automatic"].get("observations")))
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
+    if (aggregate and snapshot["automatic"].get("overlap_windows") and not snapshot["automatic"].get("stale_source")
+            and isinstance(snapshot.get("diagnostics"), dict)):
+        # P1-1544 : liens YouTube qui se recouvrent (mesuré à l'agrégat des captures) : repris par la page Statistiques.
+        snapshot["diagnostics"]["youtube_overlaps"] = list(snapshot["automatic"]["overlap_windows"])
     from services.analysis_diagnostics import label_candidate_sides
     sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
     if sides and snapshot["automatic"].get("candidates"):

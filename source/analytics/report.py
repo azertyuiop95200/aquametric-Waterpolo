@@ -2053,6 +2053,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             try:
                 a, b = o['parts'][:2]
                 na, nb = (list(o.get('names') or []) + ['', ''])[:2]
+                if o.get('kind') == 'youtube':  # P1-1544 : liens YouTube d'un même match qui se recouvrent
+                    return (f'la vidéo {int(b)} reprend environ {_mmss(float(o["seconds"]))} avant la fin de la vidéo '
+                            f'{int(a)}')
                 return (f'le fichier {int(b)}{f" ({E(nb)})" if nb else ""} reprend environ {_mmss(float(o["seconds"]))} '
                         f'avant la fin du fichier {int(a)}{f" ({E(na)})" if na else ""}')
             except (KeyError, TypeError, ValueError, IndexError):
@@ -2061,10 +2064,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         how = ('chrono du tableau qui recule à la jonction' if all(o.get('method') == 'reversal' for o in laps)
                else 'même chrono du tableau lu dans les deux')  # P2-1542
         if laps_txt:
-            banner_html += (f'<p class="sub warn" id="fichiersRecouvrement" style="margin:8px 0 0">Fichiers vidéo qui se '
+            yt = all(o.get('kind') == 'youtube' for o in laps)
+            banner_html += (f'<p class="sub warn" id="fichiersRecouvrement" style="margin:8px 0 0">'
+                            f'{"Vidéos YouTube" if yt else "Fichiers vidéo"} qui se '
                             f'recouvrent ({how}) : {laps_txt}. Ce passage est filmé deux '
-                            f'fois (enregistrements qui se chevauchent, ou même partie importée deux fois) : ses lectures du tableau ne servent pas aux contrôles '
-                            f'du codage ; une action codée dans les deux fichiers avec les mêmes valeurs n’est comptée qu’une fois '
+                            + ('fois (la vidéo suivante reprend avant la fin de la précédente) : ' if yt else
+                               'fois (enregistrements qui se chevauchent, ou même partie importée deux fois) : ')
+                            + f'ses lectures du tableau ne servent pas aux contrôles '
+                            f'du codage ; une action codée dans les deux {"vidéos" if yt else "fichiers"} avec les mêmes valeurs '
+                            f'n’est comptée qu’une fois '
                             f'(dit à l’import), mais codée avec un chrono ou une joueuse différents elle serait comptée deux fois — '
                             f'à vérifier.</p>')
     holes = S.get('trous_video_sans_but')
