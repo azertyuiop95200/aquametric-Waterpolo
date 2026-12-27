@@ -1046,7 +1046,10 @@ def insights(S, spatial=None):
     if tail and len(out) > n_before:
         lab = ', '.join(period_label(p) for p in tail)
         out.append(f"{'Périodes' if len(tail) > 1 else 'Période'} {lab} sans aucune action codée : meilleure période et "
-                   f"régularité ci-dessus ne comparent que les périodes codées (score de {'ces périodes' if len(tail) > 1 else 'cette période'} inconnu).")
+                   f"régularité ci-dessus ne comparent que les périodes codées (score de {'ces périodes' if len(tail) > 1 else 'cette période'} inconnu"
+                   + (f" ; vidéo arrêtée à {period_label(S['fin_video_non_codee']['period'])} "
+                      f"{_mmss(S['fin_video_non_codee']['clock'])} : moments filmés non codés jusque-là, suite non filmée"
+                      if S.get('fin_video_non_codee') else '') + ").")
     # P2-1500 : vidéo arrêtée (commencée) en cours de période, bornant le codage (P2-1468 / P2-1469) : cette période n'est
     # codée qu'en partie — « meilleure période » / « marque autant dans chaque période » la comparent à des périodes entières.
     cut = [f"{period_label(v['period'])} codée seulement {w} {_mmss(v['clock'])} ({why})"
@@ -2004,6 +2007,18 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         f'{period_label(fv["period"])}{" et " + ", ".join(later) if later else ""} non '
                         f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés, temps en '
                         f'tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo.</p>')
+    fu = S.get('fin_video_non_codee')
+    if fu:  # P2-1535 : vidéo arrêtée dans une période filmée après la dernière période codée (partie ajoutée non codée)
+        p_lab = period_label(fu['period'])
+        filmed = ', '.join(period_label(q) for q in fu.get('filmed_uncoded') or [])
+        later = [period_label(q) for q in fu.get('later_periods') or []]
+        banner_html += (f'<p class="sub warn" id="finVideoNonCodee" style="margin:8px 0 0">Vidéo arrêtée à {p_lab} '
+                        f'{_mmss(fu["clock"])} (dernière lecture du tableau), après la dernière période codée '
+                        f'({period_label(fu["last_coded"])}) : '
+                        + (f'{filmed} et début de {p_lab} filmés mais non codés ' if filmed else
+                           f'début de {p_lab} filmé mais non codé ')
+                        + f'(score et actions de ces moments absents des statistiques) ; fin de {p_lab}'
+                        f'{" et " + ", ".join(later) if later else ""} non {"filmées" if later else "filmée"}.</p>')
     laps = S.get('fichiers_recouvrement')
     if laps:  # P1-1534 : même passage filmé deux fois (ex. la même partie importée deux fois), dit aussi ici
         def _lap(o):

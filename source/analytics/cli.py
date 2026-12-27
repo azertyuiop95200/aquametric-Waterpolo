@@ -30,6 +30,23 @@ def filmed_end(fin_video, rows, period_s, overtime_s=None, tolerance_s=10):
     return end
 
 
+def filmed_end_uncoded(fin_video, rows):
+    """P2-1535 : fin de la vidéo (``video_end_unfilmed``) lue dans une période APRÈS la dernière période codée (partie Q3
+    ajoutée, filmée mais pas encore codée) : ``filmed_end`` ne borne rien (rien n'est codé après), mais l'arrêt de la
+    vidéo reste à dire. Renvoie ``{'period', 'clock', 'last_coded', 'filmed_uncoded', 'later_periods'}`` ou None."""
+    try:
+        period, clock = int(fin_video['period']), float(fin_video['clock'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    coded = [e['periode'] for e in rows or [] if isinstance(e.get('periode'), int)]
+    if clock <= 0 or not coded or not 1 <= period <= 4 or period <= max(coded):
+        return None
+    last = max(coded)
+    return {'period': period, 'clock': clock, 'last_coded': last,
+            'filmed_uncoded': list(range(last + 1, period)),
+            'later_periods': [q for q in (fin_video.get('later_periods') or range(period + 1, 5)) if int(q) > period]}
+
+
 def bound_windows_to_video(S, rows, end, excl_window=None):
     """P2-1497 : suites des temps morts (35 s) et des exclusions (18 / 20 s) coupées par la fin de la vidéo qui borne le
     codage (``filmed_end``) : « sans tir » / « non suivie d'un but » n'y est pas mesuré (suite non filmée, non codée) —
@@ -191,6 +208,10 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     if end is not None:  # P2-1468 : vidéo arrêtée en cours de période
         S['fin_video'] = dict(meta['fin_video'])
         bound_windows_to_video(S, rows, end, (rules.exclusion_s if rules else None))
+    elif (meta or {}).get('fin_video'):  # P2-1535 : vidéo arrêtée dans une période filmée mais non codée
+        uncoded_end = filmed_end_uncoded(meta['fin_video'], rows)
+        if uncoded_end:
+            S['fin_video_non_codee'] = uncoded_end
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
     if (meta or {}).get('fichiers_recouvrement'):  # P1-1534 : fichiers vidéo qui se recouvrent (passage filmé deux fois)
