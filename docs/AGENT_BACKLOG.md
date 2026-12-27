@@ -389,6 +389,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-27 ~09:40–10:20 UTC (passage 574)
+- Audit : CI de main verte (d88dbe1). Passage 573 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
+- Sondes de bout en bout (TestClient, vraie analyse) : fichier unique avec pause filmée (bandeau figé / retiré), réimport du même XML après ajout d'une partie, partie ajoutée au début, même partie importée deux fois réencodée. Item : **P1-1534** [x] (passage filmé deux fois : lectures du tableau du passage revu ignorées par les contrôles du codage, avis sur la page Statistiques).
+- Tests : 1 fichier ajouté (4 tests) ; aucun test existant modifié. Suite complète locale : 7 711 réussis, 4 échecs environnementaux attendus (rapidocr), 33 ignorés (22 min). Poussé sur main ; CI de main à vérifier au prochain passage.
+- Lacunes vues, non traitées : après ajout d'une partie Q3 non codée, la page Statistiques ne dit plus « vidéo arrêtée à P3 7:00 » (`cli.filmed_end` exige que la dernière période filmée soit codée) — dire « début de P3 filmé, non codé » (P2) ; chronologie « P1 01:00 » vs « P1 1:00 (tableau) » (P3).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; lacune « P3 filmée non codée » ci-dessus ; reste P1-1411 / P1-644. Sonde possible : deux liens YouTube dont un en double partiel (même passage rediffusé) avec timeline XML.
+
 ### 2026-12-27 ~08:40–09:35 UTC (passage 573)
 - Audit : CI de main verte (68b93ee ; f1c96d8 `[skip ci]`). Passage 572 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
 - Sonde de bout en bout « trois fichiers dont un en double » (outil versionné étendu : `--doublon`, `--reimport`) + vérification Chromium du bandeau d'import (réimport « Ajouter », aucune erreur JS). Item : **P1-1533** [x] (fichier de stats importé deux fois : buts comptés deux fois → copie ignorée et dite).
