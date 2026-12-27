@@ -1031,7 +1031,17 @@ def insights(S, spatial=None):
            for v, w, why in ((S.get('debut_video'), 'à partir de', 'début de période non filmé'),
                              (S.get('fin_video'), "jusqu'à", 'vidéo arrêtée, suite non filmée')) if v]
     if cut and len(out) > n_before:
-        out.append(' ; '.join(cut) + " : meilleure période et régularité ci-dessus comparent une période incomplète à des périodes entières.")
+        # P2-1521 : deux fichiers vidéo (Q1 commencée à 1:30, Q2 arrêtée à 6:30) : AUCUNE période codée n'est entière.
+        partial = {v['period'] for v in (S.get('debut_video'), S.get('fin_video')) if v}
+        compared = {p for T in 'AB' for p in (S['equipes'][T].get('buts_periode') or {}) if _regular(p)}
+        if compared and compared <= partial:
+            what = "comparent des périodes toutes incomplètes (aucune période codée n'est entière)"
+        elif len(partial) > 1:
+            entire = len(compared - partial)
+            what = f"comparent des périodes incomplètes à {'une période entière' if entire == 1 else 'des périodes entières'}"
+        else:
+            what = "comparent une période incomplète à des périodes entières"
+        out.append(' ; '.join(cut) + f" : meilleure période et régularité ci-dessus {what}.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
