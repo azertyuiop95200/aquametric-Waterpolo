@@ -316,6 +316,10 @@ def score_flow_html(S):
         dv = S.get('debut_video') if d.get('debut_filme') is not None else None
         bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
+        ov = S.get('codage_apres_video')
+        if ov:  # P2-1536 : codage poursuivi après l'arrêt de la vidéo : ce temps compté n'est pas filmé
+            bounds.append(f"vidéo arrêtée à {period_label(ov['period'])} {_mmss(ov['clock'])} : "
+                          f"{_mmss(ov.get('non_filme') or 0)} de jeu codées ensuite, non filmées")
         cut = d.get('coupure_non_filmee')
         if cut and cut.get('tableau'):  # P2-1509 : but lu au tableau (filmé), absent du codage à ce moment
             from analytics.scoreboard_clock import _fr as _sc_fr
@@ -344,7 +348,7 @@ def score_flow_html(S):
                      else f"sur {_mmss(t['total'])} de périodes codées{known}")
         else:
             # P2-1509 : seule borne = but lu au tableau absent du codage : rien ne dit que tout ce temps est filmé
-            only_board = bool(cut and cut.get('tableau')) and not (fv or dv or holes)
+            only_board = (bool(cut and cut.get('tableau')) and not (fv or dv or holes)) or bool(ov)
             scope = (f"sur {_mmss(t['total'])} de {'périodes codées' if only_board else 'jeu filmé'} : {', '.join(bounds)}"
                      if bounds else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
@@ -581,6 +585,10 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
                     else f"entre {_fr1(mv['debut_s'])} s et {_fr1(mv['fin_s'])} s")
             play += (f' <span class="sub videoDecalee">instant vidéo codé ; but lu au tableau {seen} de vidéo, '
                      'à vérifier</span>')
+        ov = S.get('codage_apres_video')
+        if ov and g.get('t') is not None and g['t'] > ov['fin'] + 10:  # P2-1536 : but codé après l'arrêt de la vidéo
+            play += (f' <span class="sub apresVideo">codé après la fin de la vidéo ({period_label(ov["period"])} '
+                     f'{_mmss(ov["clock"])}) : but non filmé, non vérifiable par la vidéo</span>')
         off = off_video.get((g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('video_s')))
         if off:  # P2-1527 : chrono codé dans un morceau absent de la vidéo : le lien ne montre pas ce but
             play += (f' <span class="sub horsVideo">chrono codé dans un morceau absent de la vidéo '
@@ -2019,6 +2027,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                            f'début de {p_lab} filmé mais non codé ')
                         + f'(score et actions de ces moments absents des statistiques) ; fin de {p_lab}'
                         f'{" et " + ", ".join(later) if later else ""} non {"filmées" if later else "filmée"}.</p>')
+    ov = S.get('codage_apres_video')
+    if ov:  # P2-1536 : vidéo arrêtée pendant le temps codé, codage poursuivi au-delà
+        goals_txt = f" (dont {nb(ov['buts'], 'but')})" if ov.get('buts') else ''
+        banner_html += (f'<p class="sub warn" id="codageApresVideo" style="margin:8px 0 0">Vidéo arrêtée à '
+                        f'{period_label(ov["period"])} {_mmss(ov["clock"])} (dernière lecture du tableau), mais le codage '
+                        f'continue après : {nb(ov["actions"], "action codée", "actions codées")} plus tard{goals_txt}, '
+                        f'pendant des moments non filmés ({_mmss(ov.get("non_filme") or 0)} de jeu codé après l\'arrêt de la '
+                        f'vidéo) : ces actions sont comptées mais ne peuvent pas être vérifiées par la vidéo ni par le tableau '
+                        f'de score.</p>')
     laps = S.get('fichiers_recouvrement')
     if laps:  # P1-1534 : même passage filmé deux fois (ex. la même partie importée deux fois), dit aussi ici
         def _lap(o):

@@ -53,6 +53,9 @@ def main():
     ap.add_argument("--reimport-after-parts", action="store_true")
     ap.add_argument("--position", default="fin", help="placement de la partie ajoutée (fin, 1 = au début : Q0 avant le fichier)")
     ap.add_argument("--no-reimport", action="store_true", help="ajouter la partie sans réimporter le XML")
+    ap.add_argument("--q3-codage", action="store_true",
+                    help="partie Q3 avec un but de Granville à 30 s (2–1 → 3–1) ; XML réimporté avec ce but (Q3 7:30) et un but "
+                         "de Lille à Q3 6:30, après la fin de la vidéo (codé au-delà de la vidéo)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -82,7 +85,14 @@ def main():
     if args.reimport_after_parts:
         q3 = out / "Q3.mp4"
         from sonde_deux_fichiers import make_video
-        if args.position == "fin":
+        if args.position == "fin" and args.q3_codage:
+            make_video(q3, 3, 480, [(0, 30, "2 - 1"), (30, 60, "3 - 1")], duration=60)
+            q3s = s + 90
+            x = timeline([goal(30, 1, "1:00", "Granville", "4"), goal(s + 40, 2, "7:20", "Lille", "9"),
+                          goal(s + 70, 2, "6:50", "Granville", "7"), goal(q3s + 30, 3, "7:30", "Granville", "4"),
+                          goal(q3s + 90, 3, "6:30", "Lille", "9")])
+            (out / "Match_q3.xml").write_bytes(x)
+        elif args.position == "fin":
             make_video(q3, 3, 480, [(0, 60, "2 - 1")], duration=60)
         else:  # partie placée avant : Q1 3:00 → 1:31 (début de Q1 oublié), score 0–0
             make_video(q3, 1, 180, [(0, 90, "0 - 0")], duration=89)

@@ -47,6 +47,29 @@ def filmed_end_uncoded(fin_video, rows):
             'later_periods': [q for q in (fin_video.get('later_periods') or range(period + 1, 5)) if int(q) > period]}
 
 
+def coded_after_video_end(fin_video, rows, goals, period_s, overtime_s=None, tolerance_s=10):
+    """P2-1536 : vidéo arrêtée (``video_end_unfilmed`` : période et dernier chrono lus) PENDANT le temps codé, mais codage
+    poursuivi au-delà (partie Q3 ajoutée puis codage importé jusqu'à Q3 6:30 alors que la vidéo s'arrête à Q3 7:00) :
+    ``filmed_end`` ne borne rien (actions codées après), et rien ne disait que ces actions ne sont pas filmées.
+    Renvoie ``{'period', 'clock', 'fin', 'actions', 'buts', 'non_filme'}`` (temps écoulé ``fin`` de l'arrêt, actions et buts
+    codés plus de ``tolerance_s`` après, temps codé non filmé jusqu'à la fin de la dernière période codée) ou None."""
+    try:
+        period, clock = int(fin_video['period']), float(fin_video['clock'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    coded = [e['periode'] for e in rows or [] if isinstance(e.get('periode'), int)]
+    if clock <= 0 or not coded or period > max(coded):
+        return None
+    end = ev.elapsed(period, clock, period_s, overtime_s)
+    later = [e for e in rows if e.get('t') is not None and e['t'] > end + tolerance_s]
+    if not later:
+        return None
+    late_goals = [g for g in goals or [] if g.get('t') is not None and g['t'] > end + tolerance_s]
+    tail = ev.elapsed(max(coded), 0, period_s, overtime_s) - end
+    return {'period': period, 'clock': clock, 'fin': end, 'actions': len(later), 'buts': len(late_goals),
+            'non_filme': max(0.0, tail)}
+
+
 def bound_windows_to_video(S, rows, end, excl_window=None):
     """P2-1497 : suites des temps morts (35 s) et des exclusions (18 / 20 s) coupées par la fin de la vidéo qui borne le
     codage (``filmed_end``) : « sans tir » / « non suivie d'un but » n'y est pas mesuré (suite non filmée, non codée) —
@@ -212,6 +235,11 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         uncoded_end = filmed_end_uncoded(meta['fin_video'], rows)
         if uncoded_end:
             S['fin_video_non_codee'] = uncoded_end
+        else:  # P2-1536 : vidéo arrêtée pendant le temps codé, codage poursuivi au-delà (actions non filmées)
+            overrun = coded_after_video_end(meta['fin_video'], rows, S.get('timeline'), period_s or ev.PERIOD_S,
+                                            overtime_s)
+            if overrun:
+                S['codage_apres_video'] = overrun
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
     if (meta or {}).get('fichiers_recouvrement'):  # P1-1534 : fichiers vidéo qui se recouvrent (passage filmé deux fois)
