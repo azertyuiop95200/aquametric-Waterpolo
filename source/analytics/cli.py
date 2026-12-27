@@ -107,9 +107,45 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
         if stop <= start:
             continue
         gap = {'debut': start, 'fin': stop, 'buts': goals, 'periode': period, 'chrono_avant': cb, 'chrono_apres': ca}
+        if g.get('assumed_length') and not g.get('length_set'):  # P2-1522 : durée de période supposée (non réglée)
+            gap['duree_supposee'] = int(g['assumed_length'])
         if p_end != period:
             gap['periode_apres'] = p_end
         out.append(gap)
+    return out
+
+
+def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=None, tolerance_s=20, jump_s=10):
+    """P2-1522 : début d'une période Qp (2 à 4) absent de la vidéo, sous l'hypothèse de durée de période de la page
+    (``period_s``, défaut 8:00), quand la durée n'est pas réglée et que le diagnostic ne le dit donc pas (P2-1261) :
+    fichiers successifs dont le 2ᵉ commence en cours de Qp. Exige : Qp codée ; dernière lecture de Qp-1 à ≤ 20 s de la
+    fin ; première lecture de Qp à ≤ ``jump_s`` s de vidéo de celle-ci (saut de la vidéo, rien de filmé entre les deux)
+    et confirmée par la lecture suivante de Qp (chrono qui décompte) ; plus de 20 s de jeu manquant ; scores lus juste
+    avant et juste après. Renvoie des morceaux au format du diagnostic (``kind`` « period_start ») avec
+    ``assumed_length`` ; un morceau déjà donné par le diagnostic (``known``) n'est pas répété."""
+    from analytics.scoreboard_clock import _possible, _score_readings, usable_readings
+    readings, scores = usable_readings(observations), _score_readings(observations)
+    coded = {e['periode'] for e in rows or []}
+    done = {int(g['period']) for g in known or [] if isinstance(g, dict) and g.get('kind') in (
+        'period_start', 'period_junction') and str(g.get('period', '')).isdigit()}
+    out = []
+    for i in range(1, len(readings) - 1):
+        prev, cur, nxt = readings[i - 1], readings[i], readings[i + 1]
+        p = cur[1]
+        if not 2 <= p <= 4 or prev[1] != p - 1 or nxt[1] != p or p not in coded or (p - 1) in done:
+            continue
+        length = ev.period_length(p, period_s, overtime_s)
+        if prev[2] > tolerance_s or cur[0] - prev[0] > jump_s or cur[2] - nxt[2] < 1 or not _possible(cur, nxt):
+            continue
+        if length - cur[2] <= tolerance_s:
+            continue
+        before = [sc for sec, sc in scores if prev[0] - 30 <= sec <= prev[0]]
+        after = [sc for sec, sc in scores if cur[0] <= sec <= cur[0] + 30]
+        if not before or not after:
+            continue
+        out.append({'kind': 'period_start', 'period': p - 1, 'clock_after': cur[2], 'score_before': list(before[-1]),
+                    'score_after': list(after[0]), 'assumed_length': int(length)})
+        done.add(p - 1)
     return out
 
 
@@ -135,7 +171,13 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         bound_windows_to_video(S, rows, end, (rules.exclusion_s if rules else None))
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
-    holes = filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    trous = list((meta or {}).get('trous_video') or [])
+    if (meta or {}).get('observations_tableau'):  # P2-1522 : début de période non filmé, durée de la page supposée
+        extra = assumed_period_starts(meta['observations_tableau'], rows, period_s or ev.PERIOD_S, overtime_s, known=trous)
+        if meta.get('duree_periode_reglee'):
+            extra = [dict(g, length_set=True) for g in extra]
+        trous += extra
+    holes = filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s)
     shifts = []
     if (meta or {}).get('observations_tableau') and S.get('deroule_score'):
         # P2-1509 : but lu au tableau, filmé, absent du codage : score codé faux ensuite (déroulé mesuré jusque-là)
@@ -158,7 +200,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                                            filmed_start=begin, unfilmed=holes)
     if shifts and S.get('deroule_score'):
         S['deroule_score'] = dict(S['deroule_score'], buts_decales=shifts)
-    quiet = [g for g in filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s, quiet=True)
+    quiet = [g for g in filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s, quiet=True)
              if (begin is None or g['debut'] >= begin) and (end is None or g['fin'] <= end)]
     if quiet and (S.get('deroule_score') or {}).get('temps'):
         # P2-1498 : morceaux non filmés sans changement de score dans le temps mesuré : temps en tête exact (score lu

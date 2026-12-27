@@ -270,6 +270,15 @@ def _period_settings(db: Session, match_id: int) -> tuple[int, int | None]:
     return int(row.period_s or 480), (int(row.overtime_s) if row.overtime_s else None)
 
 
+def _period_length_set(db: Session, match_id: int) -> bool:
+    """P2-1522 : durée de période réglée par l'utilisatrice (sinon 8:00 par défaut, seulement supposé)."""
+    try:
+        row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match_id))
+        return bool(row and row.period_s)
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return False
+
+
 def _save_period_settings(db: Session, match: Match, owner_id: int, payload: dict) -> None:
     """Enregistre duree_periode / duree_prolongation (minutes ou m:ss) si présentes ; ValueError si invalides."""
     if "duree_periode" not in payload and "duree_prolongation" not in payload:
@@ -923,6 +932,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
                                          "lectures_tableau": _goal_list_readings(db, match),  # P2-1480
                                          "observations_tableau": _score_observations(db, match),  # P2-1509
+                                         "duree_periode_reglee": _period_length_set(db, match.id),  # P2-1522
                                          "cote_equipe_a": _coded_a_side(db, match, (a, b))},  # P2-1512
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))

@@ -272,7 +272,8 @@ def _mmss(sec):
 def _gap_from(g):
     """Début d'un morceau non filmé (P2-1474 / P2-1475) : « P2 5:00 » ou, au bord d'une période, « début de P3 »."""
     if g.get('chrono_avant') is None:
-        return f"début de {period_label(g.get('periode_apres') or g['periode'] + 1)}"
+        hyp = f" (si les périodes durent {_mmss(g['duree_supposee'])})" if g.get('duree_supposee') else ''  # P2-1522
+        return f"début de {period_label(g.get('periode_apres') or g['periode'] + 1)}{hyp}"
     return f"{period_label(g['periode'])} {_mmss(g['chrono_avant'])}"
 
 
