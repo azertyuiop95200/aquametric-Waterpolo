@@ -2061,8 +2061,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             except (KeyError, TypeError, ValueError, IndexError):
                 return ''
         laps_txt = ' ; '.join(t for t in map(_lap, laps) if t)
-        how = ('chrono du tableau qui recule à la jonction' if all(o.get('method') == 'reversal' for o in laps)
-               else 'même chrono du tableau lu dans les deux')  # P2-1542
+        methods = {o.get('method') == 'reversal' for o in laps}
+        how = ('chrono du tableau qui recule à la jonction' if methods == {True}
+               else 'même chrono du tableau lu dans les deux' if methods == {False}  # P2-1542
+               else 'même chrono du tableau lu dans les deux, ou chrono qui recule à la jonction')  # P3-1548
         if laps_txt:
             yt = all(o.get('kind') == 'youtube' for o in laps)
             banner_html += (f'<p class="sub warn" id="fichiersRecouvrement" style="margin:8px 0 0">'
@@ -2075,6 +2077,30 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                             f'n’est comptée qu’une fois '
                             f'(dit à l’import), mais codée avec un chrono ou une joueuse différents elle serait comptée deux fois — '
                             f'à vérifier.</p>')
+    cap = S.get('captures_youtube_hors_fichier')
+    if cap:  # P2-1547 : périodes lues sur la capture du lien YouTube, absentes du fichier vidéo importé qui le remplace
+        def _q(qs):
+            return ', '.join(period_label(int(q)) for q in qs)
+        pieces = []
+        for p in cap.get('parts') or []:
+            try:
+                a, b = p['last_score']
+                pieces.append(f'partie {int(p["part"])} du lien : {_q(p["periods"])} lue{"s" if len(p["periods"]) > 1 else ""} '
+                              f'au tableau, dernier score lu {int(a)}–{int(b)} en {period_label(int(p["last_period"]))}')
+            except (KeyError, TypeError, ValueError):
+                continue
+        many = len(cap['periods']) > 1
+        ces = 'ces périodes' if many else 'cette période'
+        coded = cap.get('periodes_codees') or []
+        tail = (f' Les actions codées en {_q(coded)} sont comptées ici, mais ne peuvent être vérifiées ni par la vidéo ni '
+                'par le tableau de score (la capture du lien n’est pas reprise : chronologies différentes, jamais '
+                'fusionnées).' if coded else
+                f' Aucune action de {ces} n’est codée : elles manquent aux statistiques (les coder dans « Coder le match », '
+                'ou ajouter leur vidéo au fichier).')
+        banner_html += (f'<p class="sub warn" id="capturesYoutubeHorsFichier" style="margin:8px 0 0">'
+                        f'Capture{"s" if len(pieces) > 1 else ""} du lien YouTube non reprise{"s" if len(pieces) > 1 else ""} '
+                        f'({E(" ; ".join(pieces))}) : le fichier vidéo importé remplace le lien et ne filme pas {ces} '
+                        f'({_q(cap["periods"])}).{tail}</p>')
     holes = S.get('trous_video_sans_but')
     if holes:  # P2-1501 : morceau du match absent de la vidéo (score inchangé au tableau), aucune action codée dedans
         many = len(holes) > 1

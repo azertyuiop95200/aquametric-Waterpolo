@@ -242,6 +242,10 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                 S['codage_apres_video'] = overrun
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
+    cap = (meta or {}).get('captures_youtube_hors_fichier')
+    if isinstance(cap, dict) and cap.get('periods'):  # P2-1547 : capture du lien YouTube remplacée par un fichier importé
+        coded = {e.get('periode') for e in rows or []}
+        S['captures_youtube_hors_fichier'] = dict(cap, periodes_codees=[q for q in cap['periods'] if q in coded])
     if (meta or {}).get('fichiers_recouvrement'):  # P1-1534 : fichiers vidéo qui se recouvrent (passage filmé deux fois)
         S['fichiers_recouvrement'] = [dict(o) for o in meta['fichiers_recouvrement'] if isinstance(o, dict)]
     trous = list((meta or {}).get('trous_video') or [])

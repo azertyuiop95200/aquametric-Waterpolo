@@ -932,6 +932,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
                                          "fichiers_recouvrement": (_video_diag(db, match, "uploaded_overlaps")  # P1-1534
                                                                     or _video_diag(db, match, "youtube_overlaps")),  # P1-1544
+                                         "captures_youtube_hors_fichier": _video_diag(  # P2-1547
+                                             db, match, "youtube_captures_not_in_file"),
                                          "lectures_tableau": _goal_list_readings(db, match),  # P2-1480
                                          "observations_tableau": _score_observations(db, match),  # P2-1509
                                          "duree_periode_reglee": _period_length_set(db, match.id),  # P2-1522
