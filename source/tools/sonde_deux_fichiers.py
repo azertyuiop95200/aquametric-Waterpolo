@@ -65,6 +65,9 @@ def main():
     ap.add_argument("--lille-goal-unfilmed", action="store_true")
     ap.add_argument("--code-lille", default="", help="chrono codé du but de Lille (ex. 6:30), vide = non codé")
     ap.add_argument("--lille-video-s", type=float, default=1.0)
+    ap.add_argument("--doublon", choices=["", "video", "xml", "xml2", "both"], default="",
+                    help="importer Q1 une deuxième fois (« Q1 copie.mp4 » / « Q1 copie.xml ») : 3 fichiers dont un en double")
+    ap.add_argument("--reimport", default="", help="après création : réimporter Q2.xml sous ce nom (mode ajouter)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -95,11 +98,28 @@ def main():
     files = [("video_file", ("Q1.mp4", q1.read_bytes(), "video/mp4")),
              ("video_file", ("Q2.mp4", q2.read_bytes(), "video/mp4")),
              ("files", ("Q1.xml", x1, "application/xml")), ("files", ("Q2.xml", x2, "application/xml"))]
+    if args.doublon in ("video", "both"):
+        files.insert(2, ("video_file", ("Q1 copie.mp4", q1.read_bytes(), "video/mp4")))
+    if args.doublon in ("xml", "both"):
+        files.append(("files", ("Q1 copie.xml", x1, "application/xml")))
+    if args.doublon == "xml2":
+        files.append(("files", ("Q2 copie.xml", x2, "application/xml")))
     t0 = time.time()
     r = client.post("/matches", data=data, files=files, follow_redirects=False)
     print("POST /matches", r.status_code, r.headers.get("location"), f"{time.time() - t0:.1f}s")
+    if r.status_code >= 400 or "location" not in r.headers:
+        (out / "post.html").write_text(r.text)
+        (out / "post.txt").write_text(text_of(r.text))
+        print(text_of(r.text)[:1500])
+        return 1
     mid = int(re.search(r"/matches/(\d+)", r.headers.get("location", "")).group(1))
-    for name, url in (("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
+    if args.reimport:
+        r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", (args.reimport, x2, "application/xml"))])
+        print("réimport", r.status_code, r.url)
+        (out / "reimport.html").write_text(r.text)
+        (out / "reimport.txt").write_text(text_of(r.text))
+    for name, url in (("import", r.headers.get("location") or str(r.url)), ("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
                       ("report", f"/matches/{mid}/analysis/report.html")):
         page = client.get(url)
         (out / f"{name}.html").write_text(page.text)

@@ -5527,6 +5527,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             continue
         file_keys = set()
         swapped = [] if str(name or 'fichier') in swap_names else None
+        file_start, file_labels = len(kept), set()  # P1-1533
         for label, text in parts:
             form = _quarter_sheet_form(label, text, time_kind, aliases) if refs is None else ''
             if form:
@@ -5581,6 +5582,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 continue
             rows = list(rows)
             _relative_to_named_part(label, name, rows, part_spans, conflicts)  # P2-1394
+            file_labels.add(label)
             _note_file_times(file_times, str(name or 'fichier')[:80], rows)  # P2-1395
             _collect_names(label, rows, roster, conflicts)
             hint = _integer_minutes_hint(label, rows, period_s)
@@ -5593,6 +5595,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                         kept, dup, readings, orphans, part_count=part_count, video_index=video_index,
                         bare_penalties=bare_penalties)
         seen |= file_keys
+        if _drop_reimported_file(str(name or 'fichier')[:80], file_labels, kept, file_start, dup, conflicts, video_index):
+            continue
         if swapped is not None and not swapped and conflicts is not None:
             conflicts.append(f"{str(name or 'fichier')[:80]} : inversion A / B demandée mais aucune ligne n'y porte la "
                              "lettre A ou B dans la colonne équipe (noms d'équipe, domicile / extérieur ou équipe du nom "
@@ -6440,6 +6444,49 @@ def _cancelled_note(row):
     if note and (_CANCELLED.fullmatch(note) or goal and _REFUSED_GOAL.fullmatch(note)):
         return f"action notée « {row['note'][:40]} » : non comptée — effacer cette note si l'action a bien eu lieu"
     return ''
+
+
+def _drop_reimported_file(name, labels, kept, start, dup, conflicts, video_index):
+    """P1-1533 : fichier dont TOUTES les actions gardées (au moins 2) existent déjà dans un fichier précédent de la fusion
+    (codage existant compris, mode « Ajouter ») avec exactement les mêmes valeurs, seuls les instants vidéo étant décalés
+    d'un MÊME écart (± 1 s) : c'est le même fichier importé une 2ᵉ fois avec une autre origine du temps vidéo (copie
+    renommée « Q2 copie.xml » non rattachée à sa partie vidéo, réimport). Avant : chaque action comptait deux fois (3–2 au
+    lieu de 2–1) avec seulement un « recouvrement à vérifier ». Ses lignes sont retirées (comptées comme doublons) et c'est
+    dit. Une action nouvelle, une valeur différente (zone, issue…), une seule action ou des écarts différents : rien n'est
+    retiré (recouvrement signalé « à vérifier » comme avant, P1-319 / P2-257). Renvoie True si le fichier a été retiré."""
+    own = kept[start:]
+    if len(own) < 2 or start == 0:
+        return False
+
+    def sig(r):
+        return tuple(str(r.get(c) or '').strip() for c in COLS if c not in ('video_s', 'note', 'nom', 'nom_gardienne',
+                                                                             'nom_joueur2'))
+    earlier = {}
+    for r in kept[:start]:
+        earlier.setdefault(sig(r), []).append(r)
+    shifts, firsts = [], set()
+    for r in own:
+        twins = earlier.get(sig(r), ())
+        if len(twins) != 1:
+            return False
+        try:
+            shifts.append(float(r.get('video_s')) - float(twins[0].get('video_s')))
+        except (TypeError, ValueError):
+            return False
+        firsts.add(str(twins[0].get('_src') or '').split(', ligne')[0])
+    if max(shifts) - min(shifts) > 1.0 or abs(sum(shifts) / len(shifts)) < 1.0:
+        return False
+    del kept[start:]
+    dup[0] += len(own)
+    for key in list(video_index):
+        video_index[key] = [entry for entry in video_index[key] if entry[0] not in labels]
+    if conflicts is not None:
+        conflicts[:] = [c for c in conflicts if not (OVERLAP_MARK in c and any(c.startswith(f'{lab}, ligne ') for lab in labels))]
+        shift = sum(shifts) / len(shifts)
+        conflicts.append(f"{name} : mêmes actions que {', '.join(f'« {f} »' for f in sorted(firsts)[:3])} (mêmes valeurs, "
+                         f"instants vidéo tous décalés de {'+' if shift > 0 else '−'}{_fmt_video(abs(shift))}) : fichier déjà "
+                         f"importé, ses {len(own)} actions ignorées (sinon comptées deux fois) — à vérifier")
+    return True
 
 
 def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots, kept, dup,
