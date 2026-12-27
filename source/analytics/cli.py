@@ -115,7 +115,8 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
     return out
 
 
-def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=None, tolerance_s=20, jump_s=10):
+def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=None, tolerance_s=20, jump_s=10,
+                          any_period=False):
     """P2-1522 : début d'une période Qp (2 à 4) absent de la vidéo, sous l'hypothèse de durée de période de la page
     (``period_s``, défaut 8:00), quand la durée n'est pas réglée et que le diagnostic ne le dit donc pas (P2-1261) :
     fichiers successifs dont le 2ᵉ commence en cours de Qp. Exige : Qp codée ; dernière lecture de Qp-1 à ≤ 20 s de la
@@ -134,7 +135,7 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
     for i in range(1, len(readings) - 1):
         prev, cur, nxt = readings[i - 1], readings[i], readings[i + 1]
         p = cur[1]
-        if not 2 <= p <= 4 or prev[1] != p - 1 or nxt[1] != p or p not in coded or (p - 1) in done:
+        if not 2 <= p <= 4 or prev[1] != p - 1 or nxt[1] != p or (p not in coded and not any_period) or (p - 1) in done:
             continue
         length = ev.period_length(p, period_s, overtime_s)
         if (prev[2] > tolerance_s and (p - 1) not in ends) or cur[0] - prev[0] > jump_s or cur[2] - nxt[2] < 1 or not _possible(cur, nxt):

@@ -245,6 +245,24 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                        if start.get("period_floor") else f"période réglée à {_mmss(start['period_length_s'])}")
                     + f") : début de Q{start['period']} non filmé, au moins "
                     f"{int(round(start['missing_play_s']))} s de jeu ; aucune action de ces moments n’est vue.")
+    # P2-1524 : 2ᵉ fichier commencé en cours de Q2 (Q2 5:56 juste après Q1 0:00), durée de période non réglée : le
+    # rapport d'analyse n'en disait rien (P2-1261 : durée réglée seulement) alors que la page Statistiques le dit sous
+    # l'hypothèse de 8:00 (P2-1522). Dit ici avec la même hypothèse, jamais affirmé.
+    assumed = []
+    if period_s is None:
+        from analytics.cli import assumed_period_starts
+        assumed = assumed_period_starts(observations, None, 480, known=gaps, any_period=True)
+        for g in assumed:
+            q, before, after = g["period"] + 1, g["score_before"], g["score_after"]
+            g["missing_play_s"] = g["assumed_length"] - g["clock_after"]
+            message += (f" Début de Q{q} peut-être absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue "
+                        f"dès {_mmss(g['clock_after'])} (saut de la vidéo) : {_mmss(g['missing_play_s'])} de jeu non "
+                        f"filmées si les périodes durent {_mmss(g['assumed_length'])} (durée de période non réglée, "
+                        "supposée ; la régler dans « Coder le match » pour l’affirmer) ; "
+                        + (f"score lu inchangé ({before[0]}–{before[1]}) avant et après."
+                           if before == after else
+                           f"score lu {before[0]}–{before[1]} avant, {after[0]}–{after[1]} après : but(s) dans ce "
+                           "morceau, aucune action de ces moments n’est vue."))
     end = video_end_unfilmed(observations)
     if end:
         later = end["later_periods"]
@@ -263,6 +281,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "missing_periods": all_missing,
         "unread_periods": unread,
         "unfilmed_gaps": gaps,
+        "assumed_period_starts": assumed,  # P2-1524
         "ocr_reason": reason,
         "observations": len(observations),
         "score_readings": score_readings,
