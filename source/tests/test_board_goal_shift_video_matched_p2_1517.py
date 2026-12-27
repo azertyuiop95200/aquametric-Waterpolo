@@ -46,3 +46,21 @@ def test_rien_si_chrono_juste_ou_seul_l_instant_video_est_decale():
     # période codée différente de celle lue : pas comparable, rien (aucune affirmation)
     rows, _ = ev.load_events(ROWS.format(clock="1:20", vs=100).replace("1,1:20,B", "2,1:20,B"))
     assert board_goal_shifts(rows, _obs()) == []
+
+
+def test_liste_des_buts_instant_video_decale_p2_1518():
+    # P2-1518 : chrono codé juste (0:50), instant vidéo codé 70 s (but lu au tableau à 96–100 s) : le lien « ▶ 1:10 » de
+    # la liste des buts menait ailleurs sans réserve ; le déroulé (au chrono) reste sans réserve
+    text = ROWS.format(clock="0:50", vs=70)
+    rows, _ = ev.load_events(text)
+    moved = board_goal_shifts(rows, _obs(), video_only=True)
+    assert [(g["equipe"], g["video_code"], g["debut_s"], g["fin_s"]) for g in moved] == [("B", 70.0, 96.0, 100.0)]
+    html, _ = generate_report(text, team_names=("Granville", "Lille"), meta={"observations_tableau": _obs(),
+                                                                                  "video_link": "/matches/1/video"})
+    assert ('<span class="sub videoDecalee">instant vidéo codé ; but lu au tableau entre 96,0 s et 100,0 s de vidéo, '
+            'à vérifier</span>') in html
+    assert "▶ 1:10" in html and html.count('videoDecalee"') == 1 and "butsDecales" not in html
+    for clock, vs in (("0:50", 100), ("1:20", 100)):
+        h, _ = generate_report(ROWS.format(clock=clock, vs=vs), team_names=("Granville", "Lille"),
+                               meta={"observations_tableau": _obs()})
+        assert "videoDecalee" not in h

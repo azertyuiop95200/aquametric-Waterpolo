@@ -544,6 +544,9 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
     shifted = {}
     for sh in (S.get('deroule_score') or {}).get('buts_decales') or []:
         shifted.setdefault((sh.get('equipe'), sh.get('periode'), sh.get('chrono_code')), sh)
+    moved = {}
+    for mv in S.get('buts_video_decales') or []:
+        moved.setdefault((mv.get('equipe'), mv.get('periode'), mv.get('chrono_code'), mv.get('video_code')), mv)
     for g in tl:
         c = int(g.get('chrono') or 0)
         sh = shifted.pop((g.get('equipe'), g.get('periode'), g.get('chrono')), None)
@@ -554,6 +557,12 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
                     else f"entre {pl} {_mmss(sh['chrono_avant'])} et {_mmss(sh['chrono_apres'])}")
             when_note = f' <span class="sub butDecale">chrono codé ; but lu au tableau {seen}, à vérifier</span>'
         play = _play_cell(link, g, board_readings, video_parts)
+        mv = moved.pop((g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('video_s')), None)
+        if mv:  # P2-1518 : instant vidéo codé loin du but lu au tableau (chrono codé juste)
+            seen = (f"à {_fr1(mv['debut_s'])} s" if mv['debut_s'] == mv['fin_s']
+                    else f"entre {_fr1(mv['debut_s'])} s et {_fr1(mv['fin_s'])} s")
+            play += (f' <span class="sub videoDecalee">instant vidéo codé ; but lu au tableau {seen} de vidéo, '
+                     'à vérifier</span>')
         passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'

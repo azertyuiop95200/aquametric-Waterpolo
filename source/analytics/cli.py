@@ -148,6 +148,11 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
             from analytics.scoreboard_clock import board_goal_shifts
             shifts = board_goal_shifts(rows, meta['observations_tableau'], period_s or ev.PERIOD_S, overtime_s,
                                        a_side=meta.get('cote_equipe_a'))
+            # P2-1518 : instant vidéo seul décalé (chrono juste) : lien de la liste des buts à vérifier
+            moved = board_goal_shifts(rows, meta['observations_tableau'], period_s or ev.PERIOD_S, overtime_s,
+                                      a_side=meta.get('cote_equipe_a'), video_only=True)
+            if moved:
+                S['buts_video_decales'] = moved
     if (end is not None or begin is not None or holes) and S.get('deroule_score'):
         S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end,
                                            filmed_start=begin, unfilmed=holes)
