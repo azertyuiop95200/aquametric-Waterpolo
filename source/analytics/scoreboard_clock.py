@@ -406,6 +406,84 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
     return None
 
 
+def board_goal_shifts(events, observations, period_s=None, overtime_s=None, a_side=None):
+    """P2-1514 : buts codés au MAUVAIS moment (même nombre de buts que le tableau, donc pas de coupure P2-1509) : chaque
+    but lu au tableau sans but codé à moins de 20 s, apparié dans l'ordre à un but codé (instant vidéo, ou chrono situé au
+    tableau, P2-1506) sans changement du tableau à moins de 20 s, de la même période (et de la même équipe quand le côté
+    du bandeau est prouvé, ``a_side``). Seulement quand ces deux listes ont exactement la même longueur (par équipe si
+    côté prouvé) et que chaque paire est dans la même période ; sinon rien (aucun appariement deviné). Le déroulé du
+    score (temps en tête, disettes, dernière minute) est calculé d'après le chrono CODÉ : il est alors à vérifier.
+    Renvoie [{'equipe', 'periode', 'chrono_code', 'debut_s', 'fin_s', 'avant', 'apres', 'chrono_avant', 'chrono_apres'}]."""
+    readings = _score_readings(observations)
+    coded, cache = [], {}
+    for e in events or []:
+        if e.get('situation') == 'tirs_au_but':
+            continue
+        video, _placed = _event_instant(e, observations, cache)
+        if video is not None:
+            coded.append((video, e))
+    if not readings or not coded:
+        return []
+    first, last = min(c[0] for c in coded), max(c[0] for c in coded)
+    goals = [(v, e) for v, e in coded if e.get('type') == 'tir' and e.get('issue') == 'but']
+    changes = [ch for ch in _board_goal_changes(readings)
+               if first - GOAL_MARGIN_S <= ch[0] and ch[1] <= last + GOAL_MARGIN_S]
+    if not goals or not changes:
+        return []
+    sided = a_side in ('left', 'right')
+
+    def team_of(ch):
+        return ('A' if (ch[3][0] > ch[2][0]) == (a_side == 'left') else 'B') if sided else None
+
+    # appariement un à un (le plus proche d'abord, à 20 s au plus, même équipe si côté prouvé) : un but codé proche de
+    # DEUX passages au tableau n'en explique qu'un
+    cands = []
+    for i, ch in enumerate(changes):
+        for j, (v, e) in enumerate(goals):
+            gap = 0.0 if ch[0] <= v <= ch[1] else min(abs(v - ch[0]), abs(v - ch[1]))
+            if gap <= GOAL_MARGIN_S and (not sided or team_of(ch) == e.get('equipe')):
+                cands.append((gap, i, j))
+    used_c, used_g = set(), set()
+    for _gap, i, j in sorted(cands):
+        if i not in used_c and j not in used_g:
+            used_c.add(i)
+            used_g.add(j)
+    lonely_board = [ch for i, ch in enumerate(changes) if i not in used_c]
+    lonely_goals = [x for j, x in enumerate(goals) if j not in used_g]
+    if not lonely_board or len(lonely_board) != len(lonely_goals):
+        return []
+    if sided and any(ch[0] - GOAL_MARGIN_S <= v <= ch[1] + GOAL_MARGIN_S and team_of(ch) != e.get('equipe')
+                     for v, e in lonely_goals for ch in lonely_board):
+        return []  # but codé au moment d'un but (non apparié) de l'AUTRE équipe : équipe à vérifier, pas un chrono décalé
+
+    if sided:
+        pairs = []
+        for T in 'AB':
+            b = [ch for ch in lonely_board if team_of(ch) == T]
+            g = [x for x in lonely_goals if x[1].get('equipe') == T]
+            if len(b) != len(g):
+                return []
+            pairs += list(zip(b, g))
+    else:
+        pairs = list(zip(lonely_board, lonely_goals))
+    clocks = cache.get('readings')
+    if clocks is None:
+        clocks = cache['readings'] = usable_readings(observations)
+    out = []
+    for (start, end, before, after), (_v, e) in sorted(pairs, key=lambda p: p[0][0]):
+        p0, c0, _r0 = clock_at(start, clocks)
+        p1, c1, _r1 = clock_at(end, clocks)
+        try:
+            same = p0 is not None and p0 == p1 and c1 <= c0 and int(e.get('periode')) == int(p0)
+        except (TypeError, ValueError):
+            same = False
+        if not same or e.get('chrono') in (None, ''):
+            return []
+        out.append({'equipe': e.get('equipe'), 'periode': p0, 'chrono_code': e.get('chrono'), 'debut_s': start,
+                    'fin_s': end, 'avant': list(before), 'apres': list(after), 'chrono_avant': c0, 'chrono_apres': c1})
+    return out
+
+
 def _board_goal_changes(readings):
     """Passages d'un score à ce score + 1 but : [(dernière lecture avant s, première lecture après s, avant, après)].
     Chaque score doit être lu au moins deux fois de suite ; score qui redescend ou saute de plusieurs buts (lecture

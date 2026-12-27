@@ -357,6 +357,21 @@ def score_flow_html(S):
         parts.append("buts dans la dernière minute d'une période non mesurés (fin de période non filmée)")
     if lm:
         parts.append(f"buts dans la dernière minute d'une période : {E(n['A'])} {lm['A']}, {E(n['B'])} {lm['B']}")
+    shifts = d.get('buts_decales') or []
+    if shifts:  # P2-1514 : but codé au mauvais moment (même total que le tableau) : déroulé calculé au chrono codé
+        from analytics.scoreboard_clock import _fr as _sc_fr
+        items = []
+        for g in shifts[:5]:
+            who = f" de {E(n[g['equipe']])}" if g.get('equipe') in n else ''
+            seen = (f"{period_label(g['periode'])} {_mmss(g['chrono_avant'])}" if g['chrono_avant'] == g['chrono_apres']
+                    else f"entre {period_label(g['periode'])} {_mmss(g['chrono_avant'])} et {_mmss(g['chrono_apres'])}")
+            items.append(f"but{who} codé à {period_label(g['periode'])} {_mmss(g['chrono_code'])}, lu au tableau {seen} "
+                         f"({g['avant'][0]}–{g['avant'][1]} → {g['apres'][0]}–{g['apres'][1]}, entre "
+                         f"{_sc_fr(round(g['debut_s'], 1))} s et {_sc_fr(round(g['fin_s'], 1))} s de vidéo)")
+        more = f" et {len(shifts) - 5} autre(s)" if len(shifts) > 5 else ''
+        parts.append('<span id="butsDecales">chrono codé différent du tableau : ' + ' ; '.join(items) + more
+                     + " — temps en tête, plus longue période sans marquer et buts de dernière minute calculés d'après "
+                       "le chrono codé, à vérifier</span>")
     head = 'Déroulé du score (buts codés)'
     if d.get('periodes_manquantes'):
         # Score de départ supposé 0–0 et buts des périodes absentes inconnus : écarts et changements en tête partiels.

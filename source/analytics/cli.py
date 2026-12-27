@@ -136,6 +136,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
     holes = filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s)
+    shifts = []
     if (meta or {}).get('observations_tableau') and S.get('deroule_score'):
         # P2-1509 : but lu au tableau, filmé, absent du codage : score codé faux ensuite (déroulé mesuré jusque-là)
         from analytics.scoreboard_clock import board_goal_cut
@@ -143,9 +144,15 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                                    a_side=meta.get('cote_equipe_a'))  # P2-1512 : côté du bandeau prouvé : par équipe
         if board_cut:
             holes = sorted(holes + [board_cut], key=lambda g: g['debut'])
+        else:  # P2-1514 : même nombre de buts, mais but(s) codé(s) au mauvais moment : déroulé à vérifier
+            from analytics.scoreboard_clock import board_goal_shifts
+            shifts = board_goal_shifts(rows, meta['observations_tableau'], period_s or ev.PERIOD_S, overtime_s,
+                                       a_side=meta.get('cote_equipe_a'))
     if (end is not None or begin is not None or holes) and S.get('deroule_score'):
         S['deroule_score'] = ev.score_flow(S['timeline'], S.get('bornes_periodes') or {}, filmed_end=end,
                                            filmed_start=begin, unfilmed=holes)
+    if shifts and S.get('deroule_score'):
+        S['deroule_score'] = dict(S['deroule_score'], buts_decales=shifts)
     quiet = [g for g in filmed_gaps((meta or {}).get('trous_video'), rows, period_s or ev.PERIOD_S, overtime_s, quiet=True)
              if (begin is None or g['debut'] >= begin) and (end is None or g['fin'] <= end)]
     if quiet and (S.get('deroule_score') or {}).get('temps'):
