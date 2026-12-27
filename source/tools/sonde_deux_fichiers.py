@@ -71,6 +71,9 @@ def main():
     ap.add_argument("--chevauchement", action="store_true",
                     help="Partie1.mp4 (Q1 3:00 → 1:30) + Partie2.mp4 (Q1 1:50 → 0:20) : 20 s en commun, but de Granville "
                          "à Q1 1:45 dans le recouvrement, codé dans les deux XML ; but de Lille à Q1 1:00 (partie 2)")
+    ap.add_argument("--chevauchement-variante", choices=["", "chrono", "joueur", "seul2"], default="",
+                    help="avec --chevauchement : but du recouvrement codé dans Partie2.xml à 1:44 (chrono), "
+                         "avec un autre joueur (joueur), ou seulement dans Partie2.xml (seul2)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -94,7 +97,11 @@ def main():
         make_video(q1, 1, 180, [(0, 75, "0 - 0"), (75, 90, "1 - 0")])
         make_video(q2, 1, 110, [(0, 5, "0 - 0"), (5, 50, "1 - 0"), (50, 90, "1 - 1")])
         x1 = timeline([goal(75, 1, "1:45", "Granville", "4")])
-        x2 = timeline([goal(5, 1, "1:45", "Granville", "4"), goal(50, 1, "1:00", "Lille", "9")])
+        var = args.chevauchement_variante
+        twin = goal(5, 1, "1:44" if var == "chrono" else "1:45", "Granville", "7" if var == "joueur" else "4")
+        x2 = timeline([twin, goal(50, 1, "1:00", "Lille", "9")])
+        if var == "seul2":
+            x1 = timeline([])
         names = ("Partie1.mp4", "Partie2.mp4", "Partie1.xml", "Partie2.xml")
 
     from fastapi.testclient import TestClient
