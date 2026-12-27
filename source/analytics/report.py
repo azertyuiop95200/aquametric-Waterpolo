@@ -274,6 +274,10 @@ def _gap_from(g):
     if g.get('chrono_avant') is None:
         hyp = f" (si les périodes durent {_mmss(g['duree_supposee'])})" if g.get('duree_supposee') else ''  # P2-1522
         return f"début de {period_label(g.get('periode_apres') or g['periode'] + 1)}{hyp}"
+    q = g.get('periode_apres')
+    if q and q != g['periode'] and g['chrono_avant'] <= 1:
+        # P2-1530 : dernière lecture à la fin de la période (« P1 0:00 ») : le morceau manquant commence au début de la suivante
+        return f"début de {period_label(q)}"
     return f"{period_label(g['periode'])} {_mmss(g['chrono_avant'])}"
 
 
