@@ -2058,11 +2058,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             except (KeyError, TypeError, ValueError, IndexError):
                 return ''
         laps_txt = ' ; '.join(t for t in map(_lap, laps) if t)
+        how = ('chrono du tableau qui recule à la jonction' if all(o.get('method') == 'reversal' for o in laps)
+               else 'même chrono du tableau lu dans les deux')  # P2-1542
         if laps_txt:
             banner_html += (f'<p class="sub warn" id="fichiersRecouvrement" style="margin:8px 0 0">Fichiers vidéo qui se '
-                            f'recouvrent (même chrono du tableau lu dans les deux) : {laps_txt}. Ce passage est filmé deux '
+                            f'recouvrent ({how}) : {laps_txt}. Ce passage est filmé deux '
                             f'fois (enregistrements qui se chevauchent, ou même partie importée deux fois) : ses lectures du tableau ne servent pas aux contrôles '
-                            f'du codage ; une action codée dans les deux fichiers serait comptée deux fois — à vérifier.</p>')
+                            f'du codage ; une action codée dans les deux fichiers avec les mêmes valeurs n’est comptée qu’une fois '
+                            f'(dit à l’import), mais codée avec un chrono ou une joueuse différents elle serait comptée deux fois — '
+                            f'à vérifier.</p>')
     holes = S.get('trous_video_sans_but')
     if holes:  # P2-1501 : morceau du match absent de la vidéo (score inchangé au tableau), aucune action codée dedans
         many = len(holes) > 1
