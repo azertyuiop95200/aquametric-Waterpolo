@@ -217,7 +217,12 @@ def run_rapid_analysis(
     refined_count = len(observations) - first_pass_count
     release_memory()
     periods = infer_periods(observations, result.duration_seconds * time_scale + time_offset)
-    candidates = infer_candidates(observations, interesting_moments)
+    try:  # P2-1528 : durée de période réglée (jamais le défaut 8:00 non confirmé) : morceau non filmé affirmé
+        from services.analysis_product import _explicit_period_s
+        set_period_s = _explicit_period_s(db, match, observations)
+    except Exception:  # noqa: BLE001 — une précision facultative ne casse jamais l'analyse
+        set_period_s = None
+    candidates = infer_candidates(observations, interesting_moments, period_s=set_period_s)
 
     whistle_rows = []
     audio_state = "skipped_fast_mode"

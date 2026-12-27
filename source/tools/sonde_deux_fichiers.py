@@ -1,0 +1,112 @@
+"""Sonde de bout en bout (agent) : deux fichiers vidéo à bandeau + deux timelines Sportscode XML, vraie analyse.
+
+Usage (depuis source/, variables d'environnement de test neuves) :
+  PYTHONPATH=. DATABASE_URL=sqlite:///$T/s.db UPLOAD_DIR=$T/up EVIDENCE_DIR=$T/ev \
+      python tools/sonde_deux_fichiers.py --out $T/sonde [--duree 7:00] [--q2-start 360] [--lille-goal-unfilmed]
+
+Scénario : Q1.mp4 (90 s, Q1 1:30 → 0:00, but Granville à 30 s) ; Q2.mp4 (90 s, Q2 <q2-start> → …, but Granville à
+70 s ; option : bandeau déjà 1–1 au début de Q2 = but de Lille pendant le début de Q2 non filmé, sinon but de Lille à
+40 s). Les pages Statistiques et Résultat sont écrites dans --out (HTML) avec leur texte brut (.txt).
+Script non utilisé par l'application ni par les tests : outil de sonde réutilisable (passage 571).
+"""
+import argparse
+import html
+import re
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+
+
+def _clock_expr(period, start):
+    return (rf"Q{period} %{{eif\:floor(({start}-t)/60)\:d}}\:%{{eif\:mod(floor({start}-t)\,60)\:d\:2}}")
+
+
+def make_video(path, period, start, layers, duration=90):
+    """layers : [(t0, t1, 'a - b')] : score affiché entre t0 et t1."""
+    vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
+    for t0, t1, score in layers:
+        vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='GRANVILLE {score} LILLE'"
+                  f":enable='between(t,{t0},{t1})'")
+    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{_clock_expr(period, start)}'")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                    f"color=c=0x1e6fa8:s=854x480:r=10:d={duration}", "-vf", ",".join(vf), "-c:v", "libx264",
+                    "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
+
+
+def _instance(start, code, labels):
+    lab = "".join(f"<label><group>{g}</group><text>{t}</text></label>" for g, t in labels)
+    return f"<instance><ID>1</ID><start>{start}</start><end>{start + 5}</end><code>{code}</code>{lab}</instance>"
+
+
+def timeline(instances):
+    return ('<?xml version="1.0" encoding="utf-8"?>\n<file><SESSION_INFO><start_time>x</start_time></SESSION_INFO>'
+            "<ALL_INSTANCES>" + "".join(instances) + "</ALL_INSTANCES><ROWS></ROWS></file>").encode()
+
+
+def goal(start, period, clock, team, player):
+    return _instance(start, "Shot", [("Period", f"Q{period}"), ("Clock", clock), ("Team", team), ("Player", player),
+                                     ("Result", "Goal")])
+
+
+def text_of(page):
+    page = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", page)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--duree", default="")
+    ap.add_argument("--q2-start", type=int, default=360)
+    ap.add_argument("--lille-goal-unfilmed", action="store_true")
+    ap.add_argument("--code-lille", default="", help="chrono codé du but de Lille (ex. 6:30), vide = non codé")
+    ap.add_argument("--lille-video-s", type=float, default=1.0)
+    args = ap.parse_args()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    q1, q2 = out / "Q1.mp4", out / "Q2.mp4"
+    make_video(q1, 1, 90, [(0, 30, "0 - 0"), (30, 90, "1 - 0")])
+    s = args.q2_start
+    if args.lille_goal_unfilmed:
+        make_video(q2, 2, s, [(0, 70, "1 - 1"), (70, 90, "2 - 1")])
+    else:
+        make_video(q2, 2, s, [(0, 40, "1 - 0"), (40, 70, "1 - 1"), (70, 90, "2 - 1")])
+    mmss = lambda v: f"{v // 60}:{v % 60:02d}"  # noqa: E731
+    x1 = timeline([goal(30, 1, mmss(60), "Granville", "4")])
+    inst2 = [goal(70, 2, mmss(s - 70), "Granville", "7")]
+    if not args.lille_goal_unfilmed:
+        inst2.append(goal(40, 2, mmss(s - 40), "Lille", "9"))
+    elif args.code_lille:
+        inst2.append(goal(args.lille_video_s, 2, args.code_lille, "Lille", "9"))
+    x2 = timeline(inst2)
+
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    email = f"sonde-{uuid.uuid4().hex[:8]}@example.com"
+    client.post("/register", data={"name": "Sonde", "email": email, "password": "password123"}, follow_redirects=False)
+    data = {"team_name": "Granville", "opponent": "Lille", "video_url": ""}
+    if args.duree:
+        data["duree_periode"] = args.duree
+    files = [("video_file", ("Q1.mp4", q1.read_bytes(), "video/mp4")),
+             ("video_file", ("Q2.mp4", q2.read_bytes(), "video/mp4")),
+             ("files", ("Q1.xml", x1, "application/xml")), ("files", ("Q2.xml", x2, "application/xml"))]
+    t0 = time.time()
+    r = client.post("/matches", data=data, files=files, follow_redirects=False)
+    print("POST /matches", r.status_code, r.headers.get("location"), f"{time.time() - t0:.1f}s")
+    mid = int(re.search(r"/matches/(\d+)", r.headers.get("location", "")).group(1))
+    for name, url in (("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
+                      ("report", f"/matches/{mid}/analysis/report.html")):
+        page = client.get(url)
+        (out / f"{name}.html").write_text(page.text)
+        (out / f"{name}.txt").write_text(text_of(page.text))
+        print(name, page.status_code, len(page.text))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

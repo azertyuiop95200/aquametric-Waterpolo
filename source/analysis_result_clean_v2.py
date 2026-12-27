@@ -159,6 +159,7 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     from analytics.app_bridge import coding_summary, score_check, unfilmed_goal_pieces
     from analytics.rules import rules_for
     from match_stats_routes import _coding, _names, _period_settings, match_pool
+    from services.analysis_product import _explicit_period_s
     coding = _coding(db, match.id)
     if not coding or not coding.event_count:
         return None
@@ -166,7 +167,8 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     period_s, overtime_s = _period_settings(db, match.id)
     readings = ((snapshot or {}).get("automatic") or {}).get("observations") or []
     summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s, readings=readings,
-                             pool=match_pool(db, match), rules=rules_for(match.match_date))  # P1-333, P1-888
+                             pool=match_pool(db, match), rules=rules_for(match.match_date),  # P1-333, P1-888
+                             set_period_s=_explicit_period_s(db, match, readings))  # P2-1528
     if summary:
         summary["names"] = names
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")

@@ -641,12 +641,14 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
     return out
 
 
-def video_jump_between(observations, start, end, assumed_period_s=480, tolerance_s=20):
+def video_jump_between(observations, start, end, assumed_period_s=480, tolerance_s=20, period_s=None):
     """P1-1526 : la fenêtre [start, end] (deux lectures successives du tableau) enjambe-t-elle un saut de la vidéo ?
     Texte « P1 0:00 puis P2 5:56 : début de P2 non filmé si les périodes durent plus de 5:59 » ou None. Même période :
     chrono qui perd plus que la vidéo écoulée (+ 20 s), affirmé. Période suivante : fin de Pp non filmée si son chrono
     restant dépasse la vidéo écoulée (affirmé) ; début de Pp+1 non filmé seulement « si les périodes durent plus de … »
-    (durée non connue ici), et seulement si cela reste sous ``assumed_period_s``. Sonde du passage 570."""
+    (durée non connue ici), et seulement si cela reste sous ``assumed_period_s``. Sonde du passage 570.
+    P2-1528 : ``period_s`` = durée de période RÉGLÉE pour le match (None si seulement supposée) : le début de Pp+1 non
+    filmé est alors affirmé (« début de P2 non filmé : environ 61 s de jeu, périodes de 7:00 »), plus « si … »."""
     readings = usable_readings(observations)
     before = [r for r in readings if r[0] <= start + 0.05]
     after = [r for r in readings if r[0] >= end - 0.05]
@@ -663,6 +665,16 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
         return None
     end_missing = c0 > tolerance_s + span
     floor = c1 + span
+    if period_s and not end_missing:  # P2-1528 : durée réglée : le début manquant de Pp+1 est sûr (ou absent)
+        missing = period_s - floor
+        if missing <= tolerance_s:
+            return None
+        return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé (environ {int(round(missing))} s "
+                f"de jeu, périodes de {clock_label(period_s)})")
+    if period_s and end_missing:
+        missing = period_s - floor
+        return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} non filmée"
+                + (f" (et début de P{p1}, périodes de {clock_label(period_s)})" if missing > tolerance_s else ""))
     start_maybe = floor + tolerance_s < assumed_period_s
     if end_missing:
         return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} non filmée"
@@ -673,8 +685,8 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
     return None
 
 
-def board_goals_messages(events, observations, names=None, placed_goals=False):
-    """Messages du contrôle P2-1386 (5 au plus, reste compté)."""
+def board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None):
+    """Messages du contrôle P2-1386 (5 au plus, reste compté). ``period_s`` : durée de période réglée (P2-1528)."""
     found = board_goals_without_coded_goal(events, observations, placed_goals)
     # P2-1508 : codage sans aucun instant vidéo (buts situés au chrono lu, P2-1506) : c'est la période / le chrono du but
     # codé qui est à vérifier, pas un « instant vidéo » que personne n'a saisi.
@@ -682,7 +694,7 @@ def board_goals_messages(events, observations, names=None, placed_goals=False):
     what = "instant vidéo du but codé" if timed or not placed_goals else "période ou chrono du but codé"
     out = []
     for s, e, (a, b), (c, d) in found[:MAX_CHECK_MESSAGES]:
-        jump = video_jump_between(observations, s, e)
+        jump = video_jump_between(observations, s, e, period_s=period_s)
         if jump:  # P1-1526 : but marqué sans doute hors de la vidéo (2ᵉ fichier commencé en cours de période)
             out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de "
                        f"vidéo, à un saut de la vidéo ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
