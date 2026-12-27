@@ -37,6 +37,8 @@ def _refine_score_change_focus(db, vision, autonomy) -> int:
             evidence = json.loads(candidate.evidence_json or "{}")
         except Exception:
             evidence = {}
+        if evidence.get("unfilmed_jump"):
+            continue  # P1-1525 : fenêtre à cheval sur un saut de la vidéo : la meilleure image n'y date rien
         start = evidence.get("bracket_start_second")
         end = evidence.get("bracket_end_second")
         if start is None or end is None:

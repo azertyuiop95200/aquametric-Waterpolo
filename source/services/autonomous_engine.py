@@ -998,6 +998,34 @@ def _mmss(seconds: int) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
+def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0) -> str | None:
+    """P1-1525 : score changé entre la dernière lecture de Qp et la première de Qp+1, mais Qp+1 est déjà bien entamée à
+    sa première lecture alors que la vidéo n'a presque pas avancé (2ᵉ fichier commencé en cours de Q2, sonde du passage
+    570 : Q1 0:00 à 89,9 s puis Q2 5:56 à 93,1 s). Le but n'est alors pas forcément « à la sirène » : il a pu être marqué
+    pendant le début de Qp+1 (ou la fin de Qp) absent de la vidéo, où il ne se voit pas. La durée de période n'est pas
+    connue ici : le début de Qp+1 manquant est dit sous condition (« si les périodes durent plus de … »), jamais affirmé ;
+    la fin de Qp manquante est sûre (le chrono restant de Qp dépasse la vidéo écoulée)."""
+    before, after = _clock(prev), _clock(row)
+    if before is None or after is None:
+        return None
+    elapsed = max(0.0, (float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0)) * float(time_scale or 1.0))
+    end_missing = before > UNFILMED_GAP_TOLERANCE_S + elapsed
+    start_floor = after + elapsed  # au-delà, le début de Qp+1 manque forcément
+    start_maybe = start_floor + UNFILMED_GAP_TOLERANCE_S < 480
+    if not (end_missing or start_maybe):
+        return None
+    p, q = int(prev["period"]), int(row["period"])
+    head = (f" Mais Q{p} est lue pour la dernière fois à {_mmss(before)} et Q{q} dès {_mmss(after)}, "
+            f"{_sec(elapsed)} de vidéo plus tard (saut de la vidéo) : ")
+    if end_missing:
+        body = (f"fin de Q{p} absente de la vidéo{f' (et début de Q{q} si les périodes durent plus de {_mmss(round(start_floor))})' if start_maybe else ''} ; "
+                "le but a pu y être marqué, hors de la vidéo")
+    else:
+        body = (f"si les périodes durent plus de {_mmss(round(start_floor))}, le début de Q{q} n'est pas filmé et le but a "
+                "pu y être marqué, hors de la vidéo (pas forcément à la sirène)")
+    return head + body + " : instant non affiné, à vérifier."
+
+
 def _unfilmed_note(gap: dict) -> str:
     return (f" Chrono passé de {_mmss(gap['clock_before'])} à {_mmss(gap['clock_after'])} alors que la vidéo n'avance que "
             f"de {_sec(gap['video_elapsed_s'])} : environ {int(round(gap['missing_play_s']))} s de jeu absentes de la "
@@ -1296,12 +1324,15 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                 if not skipped and not _status_blocked(prev) and _both_sides_scored(dh, da):
                     # P1-541 : les deux équipes ont marqué entre la dernière lecture d'une période et la première de la
                     # suivante : deux fenêtres à vérifier (jamais comptées), rattachées à la période qui se termine.
+                    jump = _across_period_jump_note(prev, row, time_scale)
                     for cand in _both_sides_windows(prev, narrowed, dh, da, interesting_moments):
-                        cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']} : "
-                                         "à vérifier sur la vidéo.")
+                        cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']}"
+                                         + (f".{jump}" if jump else " : à vérifier sur la vidéo."))
                         cand.second = float(prev.get("second", 0) or 0)
                         cand.evidence["period"] = prev["period"]
                         cand.evidence["time_precision"] = "score_bracket_across_period_end"
+                        if jump:
+                            cand.evidence["unfilmed_jump"] = True
                         candidates.append(cand)
                 elif not skipped and not _status_blocked(prev) and dh >= 0 and da >= 0 and 0 < dh + da <= 2 and (dh == 0 or da == 0):
                     # P1-536 : score changé entre la dernière lecture d'une période et la première de la suivante
@@ -1309,12 +1340,15 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                     # « truth gate v7 »), mais gardé comme fenêtre à vérifier au lieu de disparaître sans trace.
                     side, delta = ("home", dh) if dh else ("away", da)
                     cand = _score_change_candidate(prev, narrowed, side, delta, interesting_moments, strict_goal=False)
-                    cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']} "
-                                     "(but probable à la sirène) : à vérifier sur la vidéo.")
+                    jump = _across_period_jump_note(prev, row, time_scale)
+                    cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']}"
+                                     + (f".{jump}" if jump else " (but probable à la sirène) : à vérifier sur la vidéo."))
                     # Rattaché à la période qui se termine (le but n'a pas pu être marqué pendant la pause).
                     cand.second = float(prev.get("second", 0) or 0)
                     cand.evidence["period"] = prev["period"]
                     cand.evidence["time_precision"] = "score_bracket_across_period_end"
+                    if jump:
+                        cand.evidence["unfilmed_jump"] = True
                     candidates.append(cand)
                 prev, prev_index = row, index
                 continue
