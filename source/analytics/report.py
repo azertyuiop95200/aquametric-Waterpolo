@@ -548,6 +548,8 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
     moved = {}
     for mv in S.get('buts_video_decales') or []:
         moved.setdefault((mv.get('equipe'), mv.get('periode'), mv.get('chrono_code'), mv.get('video_code')), mv)
+    off_video = {(o.get('equipe'), o.get('periode'), o.get('chrono'), o.get('video_s')): o
+                 for o in S.get('buts_hors_video') or []}
     for g in tl:
         c = int(g.get('chrono') or 0)
         sh = shifted.pop((g.get('equipe'), g.get('periode'), g.get('chrono')), None)
@@ -564,6 +566,10 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
                     else f"entre {_fr1(mv['debut_s'])} s et {_fr1(mv['fin_s'])} s")
             play += (f' <span class="sub videoDecalee">instant vidéo codé ; but lu au tableau {seen} de vidéo, '
                      'à vérifier</span>')
+        off = off_video.get((g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('video_s')))
+        if off:  # P2-1527 : chrono codé dans un morceau absent de la vidéo : le lien ne montre pas ce but
+            play += (f' <span class="sub horsVideo">chrono codé dans un morceau absent de la vidéo '
+                     f'({E(_gap_span(off["morceau"]))}) : ce but ne se voit pas à cet instant, à vérifier</span>')
         passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'
         if g.get('passeuse') and g.get('passeuse_deduite'):  # P1-162
             passer += (' <span class="sub" title="déduite de la passe réussie codée vers la buteuse juste avant le but">'
