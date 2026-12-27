@@ -181,10 +181,12 @@ def _upload_analysis(match_id, job_id, include_audio):
         job.status, job.message = "running", "Lecture vidéo, score et reconnaissance des actions en cours."
         match.status = "analysis_running"
         db.commit()
+        stats_saved = False  # P3-1554 : le message d'échec dit si la lecture du tableau était déjà enregistrée
         try:  # conversion comprise : une panne imprévue y laissait l'analyse « en cours » (P1-852)
             if not _convert_stored_video(db, match, job, UPLOAD_DIR):
                 return
             run_complete_analysis(db, match, UPLOAD_DIR, EVIDENCE_DIR, include_audio=include_audio)
+            stats_saved = True
             job.progress, job.message = 90, "Statistiques enregistrées, préparation des extraits."
             db.commit()
             materialize_deep_sequence_pack(db, match, UPLOAD_DIR, EVIDENCE_DIR,
@@ -200,16 +202,28 @@ def _upload_analysis(match_id, job_id, include_audio):
             match.status = "analysis_ready"
         except Exception as exc:
             db.rollback()
-            job.status, job.message = "failed", _failure_message(exc)
+            job.status, job.message = "failed", _failure_message(exc, stats_saved=stats_saved)
             match.status = "analysis_failed"
             print(f"[upload-analysis] match {match_id} : {type(exc).__name__}: {exc}")
         db.commit()
 
 
-def _failure_message(exc) -> str:
-    """P1-344 : vidéo illisible = message qui dit quoi faire ; autres erreurs : message historique."""
+FAILED_BEFORE_RESULTS = "Le traitement s’est interrompu. Pour réessayer, relance l’analyse."
+FAILED_AFTER_STATS = ("Le traitement s’est interrompu pendant la préparation des extraits vidéo : la lecture du tableau de "
+                      "score était déjà enregistrée (résultats ci-dessous, à vérifier) ; seuls les extraits vidéo "
+                      "manquent. Pour les refaire, relance l’analyse.")
+
+
+def _failure_message(exc, stats_saved: bool = False) -> str:
+    """P1-344 : vidéo illisible = message qui dit quoi faire.
+
+    P3-1554 : autres erreurs : avant, toujours « Consulte les résultats enregistrés et relance l’analyse », y compris quand
+    rien n'était enregistré (la page ajoutait « Aucune lecture du tableau … n’a été enregistré ») ; et une panne des extraits
+    APRÈS l'enregistrement des statistiques n'était dite nulle part sous « échec … (détail ci-dessous) »."""
+    if stats_saved:
+        return FAILED_AFTER_STATS
     from services.analysis_failure import unreadable_video_message
-    return unreadable_video_message(exc) or "Le traitement s’est interrompu. Consulte les résultats enregistrés et relance l’analyse."
+    return unreadable_video_message(exc) or FAILED_BEFORE_RESULTS
 
 
 def _convert_stored_video(db, match, job, upload_dir) -> bool:
