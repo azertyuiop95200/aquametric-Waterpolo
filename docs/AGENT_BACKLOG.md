@@ -390,6 +390,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-27 ~10:40–11:10 UTC (passage 575)
+- Audit : CI de main verte (57fb08d). Passage 574 terminé ; aucun item EN COURS ; item marqué et poussé avant le code. Environnement : pip OK, 2 processeurs.
+- Item : **P2-1535** [x] (vidéo arrêtée dans une période filmée mais non codée, partie Q3 ajoutée : arrêt de la vidéo et moments filmés non codés dits sur la page Statistiques et dans les points clés). Vérifié de bout en bout avec `tools/sonde_un_fichier_pause.py --reimport-after-parts` (pages d'import, de réimport et Statistiques ; la page résultat le disait déjà).
+- Tests : 1 fichier ajouté (2 tests) ; aucun test existant modifié. Locaux : 1 240 tests (rapport / Statistiques / fin de vidéo / points clés) verts ; CI GitHub `agent/p2-1535` VERTE avant la poussée sur main.
+- Lacunes vues, non traitées : chronologie « P1 01:00 » vs « P1 1:00 (tableau) » (P3, test voulu).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : deux liens YouTube dont un en double partiel (même passage rediffusé) avec timeline XML ; partie ajoutée puis codée en partie seulement (Q3 codée jusqu'à 7:30, vidéo jusqu'à 7:00).
+
 ### 2026-12-27 ~09:40–10:20 UTC (passage 574)
 - Audit : CI de main verte (d88dbe1). Passage 573 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13), 2 processeurs.
 - Sondes de bout en bout (TestClient, vraie analyse) : fichier unique avec pause filmée (bandeau figé / retiré), réimport du même XML après ajout d'une partie, partie ajoutée au début, même partie importée deux fois réencodée. Item : **P1-1534** [x] (passage filmé deux fois : lectures du tableau du passage revu ignorées par les contrôles du codage, avis sur la page Statistiques).
