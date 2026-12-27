@@ -1031,9 +1031,18 @@ def insights(S, spatial=None):
     cut = [f"{period_label(v['period'])} codée seulement {w} {_mmss(v['clock'])} ({why})"
            for v, w, why in ((S.get('debut_video'), 'à partir de', 'début de période non filmé'),
                              (S.get('fin_video'), "jusqu'à", 'vidéo arrêtée, suite non filmée')) if v]
+    partial = {v['period'] for v in (S.get('debut_video'), S.get('fin_video')) if v}
+    for g in S.get('trous_video_sans_but') or []:
+        # P2-1523 : morceau absent de la vidéo, aucune action codée dedans (P2-1501 / P2-1522) : période(s) codée(s) en partie
+        try:
+            p, q = int(g['periode']), int(g.get('periode_apres') or g['periode'])
+        except (TypeError, ValueError, KeyError):
+            continue
+        spans = ({q} if g.get('chrono_avant') is None else {p} if g.get('chrono_apres') is None else set(range(p, q + 1)))
+        partial |= spans
+        cut.append(f"{_gap_span(g)} non filmé ({_mmss(g['fin'] - g['debut'])} de jeu, non codé)")
     if cut and len(out) > n_before:
         # P2-1521 : deux fichiers vidéo (Q1 commencée à 1:30, Q2 arrêtée à 6:30) : AUCUNE période codée n'est entière.
-        partial = {v['period'] for v in (S.get('debut_video'), S.get('fin_video')) if v}
         compared = {p for T in 'AB' for p in (S['equipes'][T].get('buts_periode') or {}) if _regular(p)}
         if compared and compared <= partial:
             what = "comparent des périodes toutes incomplètes (aucune période codée n'est entière)"
