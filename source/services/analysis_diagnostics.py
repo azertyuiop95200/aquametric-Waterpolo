@@ -239,8 +239,11 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     start = video_start_in_period(observations, period_s)
     if start:  # P2-1469 : vidéo commencée à Q1 5:30 (0–0) : le début de Q1 non filmé n'était dit nulle part
         message += (f" Vidéo commencée en cours de Q{start['period']} (première lecture du tableau : Q{start['period']} "
-                    f"{_mmss(start['clock'])} à {_sec_fr(start['second'])} de la vidéo, période réglée à "
-                    f"{_mmss(start['period_length_s'])}) : début de Q{start['period']} non filmé, au moins "
+                    f"{_mmss(start['clock'])} à {_sec_fr(start['second'])} de la vidéo, "
+                    + (f"période d'au moins {_mmss(start['period_length_s'])} : chrono lu à Q{start['period_floor']['period']} "
+                       f"{_mmss(start['period_floor']['clock'])} à {_sec_fr(start['period_floor']['second'])}"
+                       if start.get("period_floor") else f"période réglée à {_mmss(start['period_length_s'])}")
+                    + f") : début de Q{start['period']} non filmé, au moins "
                     f"{int(round(start['missing_play_s']))} s de jeu ; aucune action de ces moments n’est vue.")
     end = video_end_unfilmed(observations)
     if end:
@@ -478,12 +481,18 @@ def video_start_in_period(observations: list, period_s: int | None) -> dict | No
     la même période Qp (1 à 4), aux chronos cohérents et qui DÉCOMPTENT (contre une erreur d'OCR). Jeu absent au moins
     ``period_s - chrono - instant vidéo de la lecture`` (le chrono s'arrête souvent : borne basse), au-delà de la
     tolérance (20 s). Rien n'est compté."""
-    if not period_s:
-        return None
     rows = [dict(o) for o in observations or []]
     stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
     if len(stable) < 2:
         return None
+    floor = None
+    if not period_s:
+        # P2-1519 : durée non réglée, mais le tableau a montré plus loin (Q2 7:46 dans le fichier suivant) : la période
+        # dure AU MOINS ce chrono lu (deux lectures consécutives concordantes) — borne basse, jamais le défaut 480 s.
+        floor = observed_period_floor(stable)
+        if not floor:
+            return None
+        period_s = floor["clock"]
     first, second = stable[0], stable[1]
     try:
         p = int(first.get("period"))
@@ -496,8 +505,29 @@ def video_start_in_period(observations: list, period_s: int | None) -> dict | No
     missing = int(period_s) - c1 - at
     if c1 >= int(period_s) or missing <= UNFILMED_GAP_TOLERANCE_S:
         return None
-    return {"period": p, "clock": c1, "second": at, "missing_play_s": round(missing, 1),
-            "period_length_s": int(period_s)}
+    out = {"period": p, "clock": c1, "second": at, "missing_play_s": round(missing, 1),
+           "period_length_s": int(period_s)}
+    if floor:
+        out["period_floor"] = floor
+    return out
+
+
+def observed_period_floor(stable: list) -> dict | None:
+    """P2-1519 : plus grand chrono de temps réglementaire (Q1–Q4) lu au tableau et confirmé par la lecture SUIVANTE de la
+    même période (chronos cohérents, qui décomptent) : la période dure au moins ce chrono. On garde le plus petit des deux
+    (borne basse). ``stable`` : lectures retenues (``_stable_score``). None si aucune paire."""
+    best = None
+    for a, b in zip(stable, stable[1:]):
+        try:
+            pa, pb = int(a.get("period")), int(b.get("period"))
+        except (TypeError, ValueError):
+            continue
+        ca, cb = _clock(a), _clock(b)
+        if pa != pb or not 1 <= pa <= 4 or ca is None or cb is None or ca - cb < 1 or not _clocks_agree(a, b):
+            continue
+        if best is None or cb > best["clock"]:
+            best = {"period": pa, "clock": int(cb), "second": float(b.get("second") or 0)}
+    return best
 
 
 def video_end_unfilmed(observations: list) -> dict | None:
