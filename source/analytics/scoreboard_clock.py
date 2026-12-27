@@ -413,6 +413,8 @@ def board_goal_shifts(events, observations, period_s=None, overtime_s=None, a_si
     du bandeau est prouvé, ``a_side``). Seulement quand ces deux listes ont exactement la même longueur (par équipe si
     côté prouvé) et que chaque paire est dans la même période ; sinon rien (aucun appariement deviné). Le déroulé du
     score (temps en tête, disettes, dernière minute) est calculé d'après le chrono CODÉ : il est alors à vérifier.
+    P2-1517 : aussi un but codé dont l'INSTANT VIDÉO (codé, pas déduit du chrono) est apparié à un passage au tableau
+    mais dont le chrono codé tombe à plus de 20 s de la fenêtre lue (même période).
     Renvoie [{'equipe', 'periode', 'chrono_code', 'debut_s', 'fin_s', 'avant', 'apres', 'chrono_avant', 'chrono_apres'}]."""
     readings = _score_readings(observations)
     coded, cache = [], {}
@@ -443,18 +445,58 @@ def board_goal_shifts(events, observations, period_s=None, overtime_s=None, a_si
             gap = 0.0 if ch[0] <= v <= ch[1] else min(abs(v - ch[0]), abs(v - ch[1]))
             if gap <= GOAL_MARGIN_S and (not sided or team_of(ch) == e.get('equipe')):
                 cands.append((gap, i, j))
-    used_c, used_g = set(), set()
+    used_c, used_g, matched = set(), set(), []
     for _gap, i, j in sorted(cands):
         if i not in used_c and j not in used_g:
             used_c.add(i)
             used_g.add(j)
+            matched.append((i, j))
+    clocks = cache.get('readings')
+    if clocks is None:
+        clocks = cache['readings'] = usable_readings(observations)
+
+    def shift(change, e):
+        """Paire (passage au tableau, but codé) : décalage du chrono codé, None s'il est juste (± 20 s), False si la
+        paire n'est pas comparable (période différente ou non lue, chrono codé absent)."""
+        start, end, before, after = change
+        p0, c0, _r0 = clock_at(start, clocks)
+        p1, c1, _r1 = clock_at(end, clocks)
+        try:
+            same = p0 is not None and p0 == p1 and c1 <= c0 and int(e.get('periode')) == int(p0)
+            coded_clock = float(e.get('chrono'))
+        except (TypeError, ValueError):
+            return False
+        if not same:
+            return False
+        if c1 - GOAL_MARGIN_S <= coded_clock <= c0 + GOAL_MARGIN_S:
+            return None  # chrono codé juste (seul l'instant vidéo est décalé, P2-1385) : le déroulé n'est pas faux
+        return {'equipe': e.get('equipe'), 'periode': p0, 'chrono_code': e.get('chrono'), 'debut_s': start,
+                'fin_s': end, 'avant': list(before), 'apres': list(after), 'chrono_avant': c0, 'chrono_apres': c1}
+
+    # P2-1517 : but codé avec un instant vidéo JUSTE (apparié au passage au tableau) mais un chrono codé faux : le
+    # déroulé, calculé au chrono codé, est faux de même (timeline vidéo à bouton chrono mal saisi)
+    out = []
+    for i, j in matched:
+        _v, e = goals[j]
+        if e.get('video_s') in (None, ''):
+            continue  # situé d'après son propre chrono : apparié parce que le chrono est juste
+        got = shift(changes[i], e)
+        if got:
+            out.append(got)
+    out += _lonely_shifts(changes, goals, used_c, used_g, sided, team_of, shift) or []
+    return sorted(out, key=lambda g: g['debut_s'])
+
+
+def _lonely_shifts(changes, goals, used_c, used_g, sided, team_of, shift):
+    """P2-1514 : buts lus sans but codé proche, appariés dans l'ordre aux buts codés sans passage proche (listes de même
+    longueur, par équipe si côté prouvé, même période) ; None si aucun appariement sûr."""
     lonely_board = [ch for i, ch in enumerate(changes) if i not in used_c]
     lonely_goals = [x for j, x in enumerate(goals) if j not in used_g]
     if not lonely_board or len(lonely_board) != len(lonely_goals):
-        return []
+        return None
     if sided and any(ch[0] - GOAL_MARGIN_S <= v <= ch[1] + GOAL_MARGIN_S and team_of(ch) != e.get('equipe')
                      for v, e in lonely_goals for ch in lonely_board):
-        return []  # but codé au moment d'un but (non apparié) de l'AUTRE équipe : équipe à vérifier, pas un chrono décalé
+        return None  # but codé au moment d'un but (non apparié) de l'AUTRE équipe : équipe à vérifier, pas un chrono décalé
 
     if sided:
         pairs = []
@@ -462,31 +504,17 @@ def board_goal_shifts(events, observations, period_s=None, overtime_s=None, a_si
             b = [ch for ch in lonely_board if team_of(ch) == T]
             g = [x for x in lonely_goals if x[1].get('equipe') == T]
             if len(b) != len(g):
-                return []
+                return None
             pairs += list(zip(b, g))
     else:
         pairs = list(zip(lonely_board, lonely_goals))
-    clocks = cache.get('readings')
-    if clocks is None:
-        clocks = cache['readings'] = usable_readings(observations)
     out = []
-    for (start, end, before, after), (_v, e) in sorted(pairs, key=lambda p: p[0][0]):
-        p0, c0, _r0 = clock_at(start, clocks)
-        p1, c1, _r1 = clock_at(end, clocks)
-        try:
-            same = p0 is not None and p0 == p1 and c1 <= c0 and int(e.get('periode')) == int(p0)
-        except (TypeError, ValueError):
-            same = False
-        if not same or e.get('chrono') in (None, ''):
-            return []
-        try:
-            coded_clock = float(e.get('chrono'))
-        except (TypeError, ValueError):
-            return []
-        if c1 - GOAL_MARGIN_S <= coded_clock <= c0 + GOAL_MARGIN_S:
-            continue  # chrono codé juste (seul l'instant vidéo est décalé, P2-1385) : le déroulé n'est pas faux
-        out.append({'equipe': e.get('equipe'), 'periode': p0, 'chrono_code': e.get('chrono'), 'debut_s': start,
-                    'fin_s': end, 'avant': list(before), 'apres': list(after), 'chrono_avant': c0, 'chrono_apres': c1})
+    for change, (_v, e) in sorted(pairs, key=lambda p: p[0][0]):
+        got = shift(change, e)
+        if got is False:
+            return None
+        if got:
+            out.append(got)
     return out
 
 
