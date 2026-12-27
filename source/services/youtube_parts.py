@@ -591,18 +591,34 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     automatic["candidates"] = _drop_disproved_goals_across_parts(automatic["observations"], automatic["candidates"])
     automatic["candidates"], overlap_notes = _drop_overlap_duplicates(automatic["candidates"])
     automatic["limitations"] += overlap_notes
+    from services.analysis_diagnostics import _junction_clock_reversal, mark_refilmed_observations
     for part, (offset, rows) in sorted(readings.items()):
         if part - 1 not in readings:
             continue
-        lap = measured_overlap(readings[part - 1][1], rows)
+        before = [r for r in readings[part - 1][1] if isinstance(r, dict) and not r.get("is_replay")]
+        after = [r for r in rows if isinstance(r, dict) and not r.get("is_replay")]
+        lap, how = measured_overlap(before, after), "même chrono du tableau lu aux deux bouts"
+        if lap is None:
+            # P1-1544 (comme P2-1542 pour les fichiers importés) : lectures trop espacées pour 3 chronos communs ; le chrono
+            # qui RECULE à la jonction, dans la même période, mesure le recouvrement.
+            lap = _junction_clock_reversal(before, after, offset - readings[part - 1][0])
+            how = "chrono du tableau qui recule à la jonction, dans la même période"
         if lap is None:
             continue
         mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
         automatic["limitations"].append(
-            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} (même chrono du "
-            f"tableau lu aux deux bouts). Ses instants sont comptés après la fin de la vidéo {part - 1} : retirer environ {mins} "
-            f"pour l'heure de jeu réelle ; durées analysées additionnées en double sur ce passage.")
+            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} ({how}). "
+            f"Ses instants sont comptés après la fin de la vidéo {part - 1} : retirer environ {mins} "
+            f"pour l'heure de jeu réelle ; durées analysées additionnées en double sur ce passage. Les lectures du tableau "
+            f"du passage revu (début de la vidéo {part}) ne servent pas aux contrôles du codage.")
         automatic.setdefault("overlaps", []).append({"parts": [part - 1, part], "seconds": lap})
+        automatic.setdefault("overlap_windows", []).append({  # P1-1544 : fenêtre du passage revu (chronologie du match)
+            "parts": [part - 1, part], "seconds": lap, "junction_second": offset,
+            "method": "same_clock" if how.startswith("même") else "reversal", "kind": "youtube"})
+    if automatic.get("overlap_windows"):
+        # P1-1544 (comme P1-1534) : le score revu au début de la vidéo suivante (redescendu puis remonté) n'est plus pris
+        # pour un nouveau but au tableau (« but oublié au codage », déroulé coupé) : lectures marquées comme une relecture.
+        automatic["observations"] = mark_refilmed_observations(automatic["observations"], automatic["overlap_windows"])
     automatic["summary"] = {
         "capture_parts": [{"part": int(c["part"]), "offset_s": float(c.get("offset_s") or 0),
                            "summary": (c.get("automatic") or {}).get("summary") or {}} for c in auto_parts],
