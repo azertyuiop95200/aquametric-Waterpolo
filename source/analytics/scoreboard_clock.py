@@ -295,6 +295,19 @@ def _unrefilmed(video, observations, cache):
     return video
 
 
+def _coded_at(e, video):
+    """P3-1553 : « à X s de vidéo » d'un événement codé, avec l'instant CODÉ (``video_s``) : quand ``_unrefilmed`` l'a
+    ramené à la 1re fois filmée, les deux sont dits (avant : seul l'instant ramené, que le codeur ne retrouve pas)."""
+    try:
+        coded = float(e.get('video_s'))
+    except (TypeError, ValueError):
+        coded = None
+    if coded is None or not math.isfinite(coded) or abs(coded - video) < 0.05:
+        return f"à {_fr(round(video, 1))} s de vidéo"
+    return (f"à {_fr(round(coded, 1))} s de vidéo (passage filmé deux fois : même moment que "
+            f"{_fr(round(video, 1))} s, 1re fois filmée)")
+
+
 def _event_instant(e, observations, cache):
     """(instant vidéo, situé d'après le chrono ?) d'un événement codé : ``video_s`` s'il existe, sinon (P2-1505 /
     P2-1506) le premier passage du chrono codé au tableau lu (``video_second_at``, règle de la chronologie P2-1479) ;
@@ -371,7 +384,7 @@ def coded_goals_vs_board(events, observations, names=None, placed_goals=False):
                        f"tableau lu affiche {left}–{right} sans changement de {_fr(round(start, 1))} s à "
                        f"{_fr(round(end, 1))} s — but, période ou chrono codés à vérifier.")
             continue
-        out.append(f"{who} but codé {when + ' ' if when else ''}à {_fr(round(video, 1))} s de vidéo ; le tableau lu "
+        out.append(f"{who} but codé {when + ' ' if when else ''}{_coded_at(e, video)} ; le tableau lu "
                    f"affiche {left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s — but, "
                    "instant vidéo ou fichier vidéo à vérifier.")
     if len(bad) > MAX_CHECK_MESSAGES:
@@ -697,7 +710,7 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
             continue
         if any(o['equipe'] == board_team and start - GOAL_MARGIN_S <= v <= end + GOAL_MARGIN_S for v, o in goals):
             continue
-        when = (f"à {_fr(round(video, 1))} s de vidéo" if id(e) not in placed else
+        when = (_coded_at(e, video) if id(e) not in placed else
                 f"à P{e['periode']} {clock_label(e['chrono'])} (≈ {_fr(round(video, 1))} s de vidéo d'après le chrono lu au tableau)")
         out.append(f"{names.get(e['equipe'], e['equipe'])} but codé {when} ; au même moment "
                    f"le tableau montre un but de {names.get(board_team, board_team)} ({before[0]}–{before[1]} → "
