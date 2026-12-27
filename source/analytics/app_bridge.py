@@ -6547,6 +6547,76 @@ def _refilmed_twin(label, e, entries, part_offsets):
             f"seule fois — à vérifier")
 
 
+REFILMED_NEAR_CLOCK_S = 2  # P1-1543 : écart de chrono toléré entre les deux codages d'un même but refilmé
+REFILMED_EDGE_S = 120  # P1-1543 : le passage commun est à la fin d'une partie et au début de la suivante
+
+
+def _refilmed_near_goal(label, e, video_index, part_offsets):
+    """P1-1543 (variante de P1-1541, sonde du passage 579) : le but du passage filmé deux fois est codé dans les deux
+    timelines avec un chrono qui diffère d'1 ou 2 s (saisie à la main, chaque codeur arrête la vidéo à un moment un peu
+    différent). Avant : gardé deux fois (2–1 au lieu de 1–1), seulement « doublon probable » dans les contrôles. Compté
+    une fois quand TOUT concorde sauf le chrono (même période, équipe, joueuse, situation…), à ≤ 2 s de jeu d'écart
+    (deux buts d'une même équipe en 2 s n'existent pas : l'adversaire remet en jeu), instants dans deux parties
+    CONSÉCUTIVES, celui de la partie précédente dans ses 120 dernières secondes et l'autre dans les 120 premières de la
+    suivante (là où se trouve un recouvrement), une seule candidate. Sinon None (inchangé)."""
+    if (len(part_offsets or []) < 2 or e.get('type') != 'tir' or e.get('issue') != 'but'
+            or e.get('situation') == SHOOTOUT):
+        return None
+    try:
+        offsets = [float(o) for o in part_offsets]
+        chrono = float(e['chrono'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    part = _part_of(e.get('video_s'), offsets)
+    if part is None:
+        return None
+    keys = {k for k in e if k not in _TWIN_IGNORED and k != 'chrono' and not str(k).startswith('_')}
+
+    def at_edges(early_row, early_part, late_row, late_part):
+        if late_part != early_part + 1 or late_part > len(offsets):
+            return False
+        early_end = offsets[early_part]  # début de la partie suivante = fin de celle-ci dans la vidéo assemblée
+        return (0 <= early_end - float(early_row['video_s']) <= REFILMED_EDGE_S
+                and 0 <= float(late_row['video_s']) - offsets[late_part - 1] <= REFILMED_EDGE_S)
+
+    twins = []
+    for entries in (video_index or {}).values():
+        for entry in entries:
+            other = entry[2]
+            if entry[0] == label or other.get('type') != 'tir' or other.get('issue') != 'but':
+                continue
+            okeys = {k for k in other if k not in _TWIN_IGNORED and k != 'chrono' and not str(k).startswith('_')}
+            if okeys != keys or any(other.get(k) != e.get(k) for k in keys):
+                continue
+            try:
+                gap = abs(float(other['chrono']) - chrono)
+            except (TypeError, ValueError, KeyError):
+                continue
+            if not 0 < gap <= REFILMED_NEAR_CLOCK_S:
+                continue
+            other_part = _part_of(other.get('video_s'), offsets)
+            if other_part is None or other_part == part:
+                continue
+            if not (at_edges(other, other_part, e, part) or at_edges(e, part, other, other_part)):
+                continue
+            twins.append((entry[0], other, other_part))
+    if len(twins) != 1:
+        return None
+    first, other, other_part = twins[0]
+
+    def rel(row, k):
+        return _fmt_video(float(row.get('video_s')) - offsets[k - 1])
+
+    def clock(row):
+        return f"{int(row['chrono']) // 60:02d}:{int(row['chrono']) % 60:02d}"
+
+    who = f" #{e.get('joueur')}" if str(e.get('joueur') or '').strip() else ''
+    return (f"{label}{REFILMED_MARK}{first} (P{other['periode']} {clock(other)}, but {e['equipe']}{who}), codée dans deux "
+            f"parties vidéo différentes (fichier {other_part} à {rel(other, other_part)}, fichier {part} à {rel(e, part)}) "
+            f"avec un chrono un peu différent ({clock(other)} dans {first}, {clock(e)} ici) : passage filmé deux fois "
+            f"(parties qui se recouvrent), but compté une seule fois, au chrono de {first} — à vérifier")
+
+
 def _drop_refilmed_twins(kept, start, dup, conflicts, video_index):
     """P1-1541 : lignes du fichier marquées par ``_refilmed_twin`` (même action déjà codée depuis l'autre partie vidéo qui
     se recouvre) : retirées (comptées comme doublons), leur « même instant que … détails différents » remplacé par la
@@ -6688,7 +6758,8 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                     kept_parsed['situation'], kept_parsed['_sit_open'] = e.get('situation'), False
                 dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
                 continue
-            refilmed = _refilmed_twin(label, e, video_index.get(bare, ()), part_offsets)
+            refilmed = (_refilmed_twin(label, e, video_index.get(bare, ()), part_offsets)
+                        or _refilmed_near_goal(label, e, video_index, part_offsets))
             if refilmed is not None and raw_slots[index] not in crowded:
                 row['_refilme'] = refilmed  # retirée après le fichier (P1-1533 passe d'abord : fichier entier en double)
             video_index.setdefault(bare, []).append((label, row, dict(e, _sit_open=shot and sit_open)))
