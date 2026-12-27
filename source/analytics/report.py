@@ -281,6 +281,17 @@ def _gap_from(g):
     return f"{period_label(g['periode'])} {_mmss(g['chrono_avant'])}"
 
 
+_UNTIL, _FROM = "jusqu'à", "à partir de"
+
+
+def _gap_at(prep, g):
+    """P2-1532 : « jusqu'à P2 5:00 » / « jusqu'au début de P2 », « à partir de P2 5:00 » / « à partir du début de P2 »."""
+    where = _gap_from(g)
+    if where.startswith('début de '):
+        return {"jusqu'à": "jusqu'au", 'à partir de': 'à partir du'}[prep] + ' ' + where
+    return f"{prep} {where}"
+
+
 def _gap_span(g):
     """Morceau non filmé : « P2 5:00 → 3:20 », « P1 3:00 → fin de P1 », « début de P2 → P2 6:30 », « P1 3:00 → P2 6:30 »."""
     p, q = g['periode'], g.get('periode_apres') or g['periode']
@@ -312,11 +323,11 @@ def score_flow_html(S):
             who = f" de {E(n[b['equipe']])}" if b.get('equipe') in n else ''
             how = ("codé pour l'autre équipe (ou absent du codage)" if b.get('autre_equipe')
                    else "absent du codage à ce moment")
-            bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : but{who} lu au tableau ({b['avant'][0]}–{b['avant'][1]} → "
+            bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : but{who} lu au tableau ({b['avant'][0]}–{b['avant'][1]} → "
                           f"{b['apres'][0]}–{b['apres'][1]}, entre {_sc_fr(round(b['debut_s'], 1))} s et {_sc_fr(round(b['fin_s'], 1))} s "
                           f"de vidéo) {how}, score codé faux ensuite")
         elif cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
-            bounds.append(f"mesuré jusqu'à {_gap_from(cut)} : "
+            bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
                           f"({_gap_span(cut)}) "
                           f"et absent{'s' if cut['buts'] > 1 else ''} du codage, score codé faux ensuite")
@@ -383,7 +394,7 @@ def score_flow_html(S):
         head += (f" — {', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])} {'non codée' if len(d['periodes_manquantes']) < 2 else 'non codées'}, écarts et changements en tête "
                  f"calculés sur les seules périodes codées")
     if d.get('coupure_non_filmee'):  # P2-1511 : changements en tête, égalisations, écarts, séries comptés jusque-là
-        head += f" jusqu'à {_gap_from(d['coupure_non_filmee'])} (score codé faux ensuite)"
+        head += f" {_gap_at(_UNTIL, d['coupure_non_filmee'])} (score codé faux ensuite)"
     return f'<p class="sub" id="derouleScore">{head} : ' + ' · '.join(parts) + '.</p>'
 
 
@@ -594,7 +605,7 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
         else:
             why = (f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
                    f"({_gap_span(cut)}) et absent{'s' if cut['buts'] > 1 else ''} du codage")
-        note = (f'<p class="sub warn" id="scoreCodeFauxApres">Score codé faux à partir de {_gap_from(cut)} ({why}) : '
+        note = (f'<p class="sub warn" id="scoreCodeFauxApres">Score codé faux {_gap_at(_FROM, cut)} ({why}) : '
                 f'colonne « Score » {"du but suivant" if len(after) == 1 else f"des {len(after)} buts suivants"} à '
                 'vérifier.</p>')
     return ('<h3 id="listeButs">Liste des buts</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th><th>Équipe</th>'
