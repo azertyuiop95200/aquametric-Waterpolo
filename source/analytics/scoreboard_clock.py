@@ -356,13 +356,16 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
     moment)."""
     from analytics import events as ev
     readings = _score_readings(observations)
-    coded, cache = [], {}
+    coded, cache, unplaced = [], {}, []
     for e in events or []:
         if e.get('situation') == 'tirs_au_but':
             continue
         video, placed = _event_instant(e, observations, cache)
+        is_goal = e.get('type') == 'tir' and e.get('issue') == 'but'
         if video is not None and (placed_goals or not placed):
-            coded.append((video, e.get('type') == 'tir' and e.get('issue') == 'but', e.get('equipe')))
+            coded.append((video, is_goal, e.get('equipe')))
+        elif is_goal and e.get('t') is not None:
+            unplaced.append(float(e['t']))  # but codé qu'on ne sait pas situer dans la vidéo (chrono non lu à ce moment)
     if not readings or not coded:
         return None
     first, last = min(c[0] for c in coded), max(c[0] for c in coded)
@@ -394,6 +397,8 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
             return None
         t0 = ev.elapsed(p0, c0, period_s or ev.PERIOD_S, overtime_s)
         t1 = max(ev.elapsed(p1, c1, period_s or ev.PERIOD_S, overtime_s), t0 + 0.5)
+        if any(u <= t1 + 60 for u in unplaced):
+            return None  # un but codé non situé au tableau peut être celui-ci : rien d'affirmé
         return {'debut': t0, 'fin': t1, 'buts': 1, 'periode': p0, 'chrono_avant': c0, 'chrono_apres': c1,
                 'tableau': {'debut_s': start, 'fin_s': end, 'avant': list(before), 'apres': list(after), 'equipe': team,
                             'autre_equipe': bool(team) and any(start - GOAL_MARGIN_S <= g <= end + GOAL_MARGIN_S

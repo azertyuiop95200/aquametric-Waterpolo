@@ -53,3 +53,15 @@ def test_codage_juste_ou_but_au_mauvais_chrono_sans_coupure():
     assert board_goal_cut(rows, []) is None
     # lectures sans chrono : rien de sûr, pas de coupure
     assert board_goal_cut(rows, [dict(o, clock_seconds=None) for o in _obs()]) is None
+
+
+def test_but_code_non_situe_au_tableau_pas_de_coupure():
+    # but de Lille codé à P1 0:30 (≈ 90 s de vidéo) quand le chrono n'est pas lu (84–100 s, score lu) : impossible de le
+    # situer ; il peut être le but lu au tableau à 76–80 s → aucune coupure affirmée
+    obs = [dict(o, clock_seconds=None) if 84 <= o["second"] <= 100 else o for o in _obs()]
+    text = HEAD + "1,1:50,A,4,tir,arret\n1,1:30,A,4,tir,but\n1,0:30,B,7,tir,but\n1,0:10,A,5,tir,arret\n"
+    rows, _ = ev.load_events(text)
+    assert board_goal_cut(rows, obs) is None
+    # même codage sans ce but : coupure
+    rows, _ = ev.load_events(text.replace("1,0:30,B,7,tir,but\n", ""))
+    assert board_goal_cut(rows, obs) is not None
