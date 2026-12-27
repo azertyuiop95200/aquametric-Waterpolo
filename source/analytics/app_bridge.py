@@ -7112,12 +7112,92 @@ def _goals_seen_in_video(l, r, a, b, start_score, a_side, at):
         f"{'n’est' if before == 1 else 'ne sont'} pas dans le codage : score du match au dernier relevé du tableau, {l}–{r}."))
 
 
+def unfilmed_goal_pieces(diag):
+    """P1-1526 : morceaux absents de la vidéo (diagnostic : ``unfilmed_gaps`` prouvés, ``assumed_period_starts``
+    supposés, P2-1524) où le score lu au tableau change : [{'label', 'before', 'after'}] (scores gauche / droite du
+    bandeau). Morceau suivi de la séance de tirs au but, sans scores ou au score qui baisse : ignoré."""
+    def mmss(v):
+        return f"{int(v) // 60}:{int(v) % 60:02d}"
+    out = []
+    pieces = [(g, False) for g in (diag or {}).get("unfilmed_gaps") or []]
+    pieces += [(g, True) for g in (diag or {}).get("assumed_period_starts") or []]
+    for g, assumed in pieces:
+        try:
+            before, after = [int(x) for x in g["score_before"]], [int(x) for x in g["score_after"]]
+            p = int(g["period"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if g.get("after_shootout") or len(before) != 2 or len(after) != 2 or before == after:
+            continue
+        if after[0] < before[0] or after[1] < before[1]:
+            continue
+        kind, cb, ca = g.get("kind"), g.get("clock_before"), g.get("clock_after")
+        if kind == "period_start":
+            label = (f"début de Q{p + 1}" + (f" (si les périodes durent {mmss(g['assumed_length'])})"
+                                              if assumed and g.get("assumed_length") else "")
+                     + (f" → Q{p + 1} {mmss(ca)}" if ca is not None else ""))
+        elif kind == "period_end" and cb is not None:
+            label = f"Q{p} {mmss(cb)} → fin de Q{p}"
+        elif kind == "period_junction" and cb is not None and ca is not None:
+            label = f"Q{p} {mmss(cb)} → Q{p + 1} {mmss(ca)}"
+        elif not kind and cb is not None and ca is not None:
+            label = f"Q{p} {mmss(cb)} → {mmss(ca)}"
+        else:
+            continue
+        out.append({"label": label, "before": before, "after": after,
+                    "assumed": _mmss_or_none(g.get("assumed_length")) if assumed else None})
+    return out
+
+
+def _mmss_or_none(v):
+    try:
+        return f"{int(v) // 60}:{int(v) % 60:02d}"
+    except (TypeError, ValueError):
+        return "8:00"
+
+
+def _unfilmed_goals_check(coded_score, ocr_score, pieces, a_side):
+    """P1-1526 : voir ``score_check`` ; None si les buts des morceaux non filmés n'expliquent pas exactement l'écart."""
+    try:
+        l, r, a, b = int(ocr_score["left"]), int(ocr_score["right"]), int(coded_score["A"]), int(coded_score["B"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    dl = sum(p["after"][0] - p["before"][0] for p in pieces)
+    dr = sum(p["after"][1] - p["before"][1] for p in pieces)
+    seen = (l - dl, r - dr)
+    if min(seen) < 0:
+        return None
+    if a_side in ("left", "right"):
+        if (seen if a_side == "left" else seen[::-1]) != (a, b):
+            return None
+        order = "équipes placées d'après leurs noms lus sur le bandeau"
+    else:
+        if sorted(seen) != sorted((a, b)):
+            return None
+        order = "ordre des équipes à confirmer"
+    second = ocr_score.get("second")
+    at = f" à {float(second):.0f} s" if second is not None else ""
+    n = dl + dr
+    assumed = next((p["assumed"] for p in pieces if p.get("assumed")), None)
+    where = "; ".join(f"{p['label']}, score lu {p['before'][0]}–{p['before'][1]} avant, {p['after'][0]}–{p['after'][1]} après"
+                      for p in pieces)
+    return dict(status="partiel", unfilmed_goals=n, message=(
+        f"Le score codé ({a}–{b}) correspond aux buts marqués pendant la vidéo"
+        + (f" si les périodes durent {assumed} (durée non réglée)" if assumed else "")
+        + f" : le tableau affiche {l}–{r}{at}, dont "
+        + ("le but marqué" if n == 1 else f"les {n} buts marqués")
+        + f" pendant {'un morceau absent' if len(pieces) == 1 else 'des morceaux absents'} de la vidéo ({where}), "
+        + ("qui ne se voit pas et ne peut pas être codé" if n == 1 else "qui ne se voient pas et ne peuvent pas être codés")
+        + f" depuis elle ({order}) ; score du match au dernier relevé du tableau : {l}–{r}."))
+
+
 def _fr_num(value):
     return f"{float(value):.1f}".replace(".", ",")
 
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
-                later_uncertain=None, end_score=None, start_coded=None, reading_coded=None, video_end_bounded=None):
+                later_uncertain=None, end_score=None, start_coded=None, reading_coded=None, video_end_bounded=None,
+                unfilmed_pieces=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7160,6 +7240,10 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     P2-1507 : ``video_end_bounded`` (``coding_bounded_by_video_end``) = fin d'une vidéo arrêtée avant la fin du match
     quand TOUT le codage s'arrête avec elle : un écart (tableau au-dessus) avec seulement des périodes non codées APRÈS
     la fin de la vidéo ne dit plus « le codage incomplet peut l'expliquer » (ces périodes ne sont pas au tableau lu).
+    P1-1526 : ``unfilmed_pieces`` (``unfilmed_goal_pieces`` du diagnostic) = morceaux absents de la vidéo où le score lu
+    au tableau a changé. Quand le tableau est au-dessus du codage d'EXACTEMENT les buts de ces morceaux (par équipe si
+    les côtés sont prouvés), l'écart n'est plus « des buts des moments filmés manquent au codage » : statut « partiel »,
+    codage juste pour les moments filmés (sonde du passage 570 : but marqué pendant le début de Q2 non filmé).
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
     if (check and check.get("status") == "partiel" and reading_coded and not end_score and (not start_score or start_coded)
@@ -7198,6 +7282,9 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         if note:
             check = dict(check, message=str(check["message"])[:-len(" : le codage incomplet peut l'expliquer.")] + note,
                          missing_after_video_end=True)
+    if (check and check.get("status") == "ecart" and unfilmed_pieces and not start_score and not shootout
+            and source != "feuille"):
+        check = _unfilmed_goals_check(coded_score, ocr_score, unfilmed_pieces, a_side) or check
     if check and check.get("status") == "partiel" and later_uncertain:
         note = _uncertain_match_note(coded_score, later_uncertain, a_side, source)
         if note:

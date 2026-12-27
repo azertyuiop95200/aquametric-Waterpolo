@@ -156,7 +156,7 @@ def _video_journal_notice(db, match) -> str:
 
 def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """Résumé du codage statistique (score codé, couverture des 12 familles) ; None sans codage."""
-    from analytics.app_bridge import coding_summary, score_check
+    from analytics.app_bridge import coding_summary, score_check, unfilmed_goal_pieces
     from analytics.rules import rules_for
     from match_stats_routes import _coding, _names, _period_settings, match_pool
     coding = _coding(db, match.id)
@@ -201,7 +201,8 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
                                              start_score=diag.get("video_start_score"),  # P2-1461
                                              later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
                                              end_score=end_score, start_coded=start_coded,
-                                             reading_coded=reading_coded, video_end_bounded=bounded)
+                                             reading_coded=reading_coded, video_end_bounded=bounded,
+                                             unfilmed_pieces=unfilmed_goal_pieces(diag))  # P1-1526
         if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
             from analytics.events import load_events
             from analytics.scoreboard_clock import coded_goal_team_mismatch
