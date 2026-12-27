@@ -56,3 +56,17 @@ def test_but_pendant_le_debut_non_filme_borne_le_deroule():
     rows, _ = ev.load_events(CSV)
     got = assumed_period_starts(_two_files(goal_before_cut=True), rows, 480)
     assert got and got[0]["score_before"] == [1, 0] and got[0]["score_after"] == [1, 1]
+
+
+def test_fin_de_q1_et_debut_de_q2_non_filmes():
+    rows, _ = ev.load_events(CSV)
+    cut = [o for o in _two_files() if not (o["period"] == 1 and o["second"] > 30)]  # Q1.mp4 arrêté à Q1 1:00 (0–0)
+    cut = [dict(o, second=o["second"] - 59) if o["period"] == 2 else o for o in cut]
+    cut = [dict(o, home_score=1 if o["period"] == 2 else o["home_score"]) for o in cut]
+    assert assumed_period_starts(cut, rows, 480) == []                               # fin de Q1 non dite : rien
+    end = [{"kind": "period_end", "period": 1, "clock_before": 62, "score_before": [0, 0], "score_after": [1, 0]}]
+    assert assumed_period_starts(cut, rows, 480, known=end) == []                    # but entre les deux : déjà compté
+    same = [dict(o, home_score=0) for o in cut]                                      # 0–0 avant et après
+    end0 = [dict(end[0], score_after=[0, 0])]
+    got = assumed_period_starts(same, rows, 480, known=end0)
+    assert len(got) == 1 and got[0]["clock_after"] == 360 and got[0]["score_before"] == got[0]["score_after"] == [0, 0]

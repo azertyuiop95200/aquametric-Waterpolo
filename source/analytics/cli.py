@@ -119,7 +119,7 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
     """P2-1522 : début d'une période Qp (2 à 4) absent de la vidéo, sous l'hypothèse de durée de période de la page
     (``period_s``, défaut 8:00), quand la durée n'est pas réglée et que le diagnostic ne le dit donc pas (P2-1261) :
     fichiers successifs dont le 2ᵉ commence en cours de Qp. Exige : Qp codée ; dernière lecture de Qp-1 à ≤ 20 s de la
-    fin ; première lecture de Qp à ≤ ``jump_s`` s de vidéo de celle-ci (saut de la vidéo, rien de filmé entre les deux)
+    fin (ou fin de Qp-1 déjà dite non filmée par le diagnostic) ; première lecture de Qp à ≤ ``jump_s`` s de vidéo de celle-ci (saut de la vidéo, rien de filmé entre les deux)
     et confirmée par la lecture suivante de Qp (chrono qui décompte) ; plus de 20 s de jeu manquant ; scores lus juste
     avant et juste après. Renvoie des morceaux au format du diagnostic (``kind`` « period_start ») avec
     ``assumed_length`` ; un morceau déjà donné par le diagnostic (``known``) n'est pas répété."""
@@ -128,6 +128,8 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
     coded = {e['periode'] for e in rows or []}
     done = {int(g['period']) for g in known or [] if isinstance(g, dict) and g.get('kind') in (
         'period_start', 'period_junction') and str(g.get('period', '')).isdigit()}
+    ends = {int(g['period']) for g in known or [] if isinstance(g, dict) and g.get('kind') == 'period_end'
+            and str(g.get('period', '')).isdigit()}  # fin de Qp-1 non filmée déjà dite (sans durée réglée, P2-1261)
     out = []
     for i in range(1, len(readings) - 1):
         prev, cur, nxt = readings[i - 1], readings[i], readings[i + 1]
@@ -135,7 +137,7 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
         if not 2 <= p <= 4 or prev[1] != p - 1 or nxt[1] != p or p not in coded or (p - 1) in done:
             continue
         length = ev.period_length(p, period_s, overtime_s)
-        if prev[2] > tolerance_s or cur[0] - prev[0] > jump_s or cur[2] - nxt[2] < 1 or not _possible(cur, nxt):
+        if (prev[2] > tolerance_s and (p - 1) not in ends) or cur[0] - prev[0] > jump_s or cur[2] - nxt[2] < 1 or not _possible(cur, nxt):
             continue
         if length - cur[2] <= tolerance_s:
             continue
@@ -143,6 +145,8 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
         after = [sc for sec, sc in scores if cur[0] <= sec <= cur[0] + 30]
         if not before or not after:
             continue
+        if prev[2] > tolerance_s and before[-1] != after[0]:
+            continue  # but entre les deux : déjà compté dans la fin de Qp-1 non filmée, jamais deux fois
         out.append({'kind': 'period_start', 'period': p - 1, 'clock_after': cur[2], 'score_before': list(before[-1]),
                     'score_after': list(after[0]), 'assumed_length': int(length)})
         done.add(p - 1)
