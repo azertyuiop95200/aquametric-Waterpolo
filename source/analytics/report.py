@@ -440,7 +440,7 @@ def after_exclusions_html(S):
     txt = ' · '.join(f"{E(n[T])} : {nb(r['exclusions'], 'exclusion adverse', 'exclusions adverses')}, suivie{'s' if r['exclusions'] > 1 else ''} d'un but marqué dans les {exclusion_s(S)} s : "
                      f"{r['suivies_but']} ({p0(100 * r['suivies_but'] / r['exclusions'])}), d'un but encaissé : "
                      f"{r['suivies_but_encaisse']}"
-                     + (f" (dont {r['fenetre_incomplete']} à moins de {exclusion_s(S)} s de la fin d'une période : fenêtre incomplète)"
+                     + (f" (dont {r['fenetre_incomplete']} à moins de {exclusion_s(S)} s de la fin d'une période sans période suivante codée : fenêtre incomplète)"
                         if r.get('fenetre_incomplete') else '')
                      + (f" (dont {r['fenetre_fin_video']} à moins de {exclusion_s(S)} s de la fin de la vidéo : suite non filmée, "
                         "non mesurée)" if r.get('fenetre_fin_video') else '') for T, r in d.items() if r['exclusions'])
@@ -704,17 +704,18 @@ def fouls_table(S, video_link=None, video_parts=None, board_readings=None):
                     f'<td><span class="chip" style="background:var(--{f["equipe"]})"></span>{E(S["noms"][f["equipe"]])}</td>'
                     f'<td>{kind}</td><td>{(_hash(f["joueur"]) + E(f["joueur"]) + _pname(S, f["equipe"], f["joueur"])) if f.get("joueur") else "–"}</td>'
                     f'<td>{(_hash(f["provoquee_par"]) + E(f["provoquee_par"]) + _pname(S, "B" if f["equipe"] == "A" else "A", f["provoquee_par"])) if f.get("provoquee_par") else "–"}</td>'
-                    f'<td>{"–" if f.get("simultanee") or no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < exclusion_s(S) else "non mesuré (fin de vidéo)" if f.get("fin_video") else "non")}</td>'
+                    f'<td>{"–" if f.get("simultanee") or no_shots or ("B" if f["equipe"] == "A" else "A") in uncoded else "oui" if f["but_adverse_20s"] else ("non (fin de période)" if c < exclusion_s(S) and not f.get("suite_codee") else "non mesuré (fin de vidéo)" if f.get("fin_video") else "non")}</td>'
                     + (f'<td>{E(precision(f)) or "–"}</td>' if show_precision else '')
                     + f'<td>{play}</td></tr>')
     return ('<h3 id="listeExclusions">Exclusions et penalties</h3><div style="overflow-x:auto"><table><thead><tr><th>Instant</th>'
             f'<th>Équipe fautive</th><th>Faute</th><th>Fautive</th><th>Provoquée par</th><th>But adverse ≤ {exclusion_s(S)} s</th>'
             + ('<th>Précision codée</th>' if show_precision else '') + '<th>Vidéo</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>'
-            f'<p class="sub">« But adverse ≤ {exclusion_s(S)} s » : but codé de l\'équipe adverse dans les {exclusion_s(S)} s suivantes de la même période '
+            f'<p class="sub">« But adverse ≤ {exclusion_s(S)} s » : but codé de l\'équipe adverse dans les {exclusion_s(S)} s de jeu suivantes (pour une exclusion '
+            'en fin de période, début de la période suivante compris : l\'exclusion continue après la pause) '
             '(durée maximale d\'une exclusion ; après une exclusion, seul le premier but compte — un but met fin à l\'exclusion — '
             'et les buts sur penalty sont exclus : ils suivent une autre faute ; pour un penalty concédé, tout but adverse '
             'de la fenêtre compte, à commencer par le penalty converti) ; '
-            f'« non (fin de période) » : faute à moins de {exclusion_s(S)} s de la fin de la période, fenêtre incomplète ; '
+            f'« non (fin de période) » : faute à moins de {exclusion_s(S)} s de la fin de la période, sans période suivante codée, fenêtre incomplète ; '
             + (f'« non mesuré (fin de vidéo) » : faute à moins de {exclusion_s(S)} s de la fin de la vidéo qui a servi au codage, '
                'suite non filmée ; ' if any(f.get('fin_video') for f in rows_in) else '') +
             '« – » = non codé'
@@ -1669,13 +1670,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     for X in (A, B)) + '</div>'
                 + simultaneous_note(S)
                 + ''.join(f'<p class="sub supFinPeriode">{E(X["nom"])} : dont {nb(X["sup_occasions_fin_periode"], "occasion")} de '
-                          f'supériorité sur exclusion à moins de {exclusion_s(S)} s de la fin d\'une période (surnombre écourté par la fin de '
-                          'période, compté comme occasion selon la convention des feuilles officielles).</p>'
+                          f'supériorité sur exclusion à moins de {exclusion_s(S)} s de la fin d\'une période sans période suivante codée (surnombre écourté par la fin du '
+                          'match, ou poursuivi dans une période non codée ; compté comme occasion selon la convention des feuilles officielles).</p>'
                           for X in (A, B) if X.get('sup_occasions_fin_periode'))
                 + ''.join(f'<p class="sub infFinPeriode">{E(X["nom"])} : dont {nb(X["inf_occasions_fin_periode"], "infériorité")} '
                           f'sur exclusion à moins de {exclusion_s(S)} s de la fin d\'une période : sans but encaissé, '
                           + ('elle compte comme défendue' if X["inf_occasions_fin_periode"] < 2 else 'elles comptent comme défendues')
-                          + ' alors que la fin de période a écourté le surnombre adverse.</p>'
+                          + ' alors que le surnombre adverse a été écourté par la fin du match ou s\'est poursuivi dans une période non codée.</p>'
                           for X in (A, B) if X.get('inf_occasions_fin_periode'))
                 + '<div class="grid2">'
                 + ''.join(f'<div><h3>{E(X["nom"])}</h3>'

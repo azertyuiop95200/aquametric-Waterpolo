@@ -23,10 +23,31 @@ def test_goal_within_20s_counts_for_beneficiary():
 
 
 def test_goal_after_window_or_other_period_or_penalty_not_counted():
+    # P1-1564 : but de P2 40 s de jeu après l'exclusion de P1 0:10 (avant : P2 7:55, désormais dans la fenêtre, voir ci-dessous).
     d = after_exclusions(_ev('1,6:00,B,3,exclusion,,\n1,5:30,A,4,tir,but,\n'
-                             '1,0:10,B,3,exclusion,,\n2,7:55,A,4,tir,but,\n'
-                             '2,5:00,B,2,exclusion,,\n2,4:55,A,7,tir,but,penalty\n'))
-    assert d['A'] == {'exclusions': 3, 'suivies_but': 0, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 1}
+                             '1,0:10,B,3,exclusion,,\n2,7:30,A,4,tir,but,\n'
+                             '2,5:00,B,2,exclusion,,\n2,4:55,A,7,tir,but,penalty\n'
+                             '3,0:10,B,3,exclusion,,\n5,1:55,A,4,tir,but,\n'))
+    assert d['A'] == {'exclusions': 4, 'suivies_but': 0, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 1}
+
+
+def test_exclusion_continues_after_the_break_p1_1564():
+    """P1-1564 : l'exclusion en cours à la fin d'une période continue à la suivante (World Aquatics, art. 2.3.8.1) : but de P2 7:55,
+    15 s de jeu après l'exclusion de P1 0:10 = suite de l'exclusion (avant : « 0 suivie d'un but » et « fenêtre incomplète »)."""
+    d = after_exclusions(_ev('1,0:10,B,3,exclusion,,\n2,7:55,A,4,tir,but,\n'))
+    assert d['A'] == {'exclusions': 1, 'suivies_but': 1, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 0}
+    d = after_exclusions(_ev('1,0:10,B,3,exclusion,,\n2,7:55,B,4,tir,but,\n'))
+    assert d['A'] == {'exclusions': 1, 'suivies_but': 0, 'suivies_but_encaisse': 1, 'fenetre_incomplete': 0}
+    # période suivante codée, sans but dans la fenêtre : fenêtre entière (pas « incomplète ») ; fin du match (P4) : incomplète
+    d = after_exclusions(_ev('1,0:10,B,3,exclusion,,\n2,6:00,A,4,tir,but,\n4,0:05,B,3,exclusion,,\n'))
+    assert d['A'] == {'exclusions': 2, 'suivies_but': 0, 'suivies_but_encaisse': 0, 'fenetre_incomplete': 1}
+    html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n2,7:55,A,4,tir,but,\n')
+    assert 'class="sub supFinPeriode"' not in html and 'écourtée' not in html
+    assert "suivie d'un but marqué dans les 20 s : 1 (100 %)" in html and 'sans période suivante codée : fenêtre' not in html
+    assert '<td>oui</td>' in html and '<td>non (fin de période)</td>' not in html  # tableau des exclusions
+    assert 'id="butsSurnombreNonCodes"' in html  # but possiblement à 6 c 5 : buts en supériorité non mesurés, pas « 0 % »
+    html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n2,6:00,A,4,tir,but,\n')
+    assert '<td>non</td>' in html and '<td>non (fin de période)</td>' not in html
 
 
 def test_goal_conceded_by_beneficiary():
@@ -63,8 +84,9 @@ def test_exclusion_in_last_20s_of_period_flagged_incomplete_p2_127():
     """P2-127 : exclusion à 0:10 de la fin -> fenêtre de 20 s tronquée, signalée dans le rapport."""
     d = after_exclusions(_ev('1,0:10,B,3,exclusion,,\n1,0:20,B,3,exclusion,,\n'))
     assert d['A']['exclusions'] == 2 and d['A']['fenetre_incomplete'] == 1
-    html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n2,6:00,A,4,tir,but,\n')
-    assert "dont 1 à moins de 20 s de la fin d'une période : fenêtre incomplète" in html
+    # P1-1564 : exclusion en fin de P4 (fin du match) ; avant, P1 0:10 suivie d'actions de P2 (désormais : fenêtre entière)
+    html, _ = generate_report(HEAD + '4,6:00,A,4,tir,but,\n4,0:10,B,3,exclusion,,\n')
+    assert "dont 1 à moins de 20 s de la fin d'une période sans période suivante codée : fenêtre incomplète" in html
     assert 'dont 1 en fin de période, fenêtre incomplète' in html
 
 
@@ -75,7 +97,8 @@ def test_exclusion_balance_says_up_to_20s_p3_15():
 
 
 def test_fouls_table_flags_end_of_period_window_p2_127():
-    html, _ = generate_report(HEAD + '1,0:10,B,3,exclusion,,\n1,5:00,B,4,exclusion,,\n2,6:00,A,4,tir,but,\n')
+    # P1-1564 : en P4 (fin du match) ; en P1 suivie d'une P2 codée, la fenêtre continue après la pause (test P1-1564)
+    html, _ = generate_report(HEAD + '4,0:10,B,3,exclusion,,\n4,5:00,B,4,exclusion,,\n4,6:00,A,4,tir,but,\n')
     assert '<td>non (fin de période)</td>' in html and '<td>non</td>' in html
     assert "durée maximale d'une exclusion" in html
 

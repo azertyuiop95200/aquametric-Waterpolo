@@ -51,9 +51,10 @@ def test_not_carried_without_proof():
     assert _occ(_stats(EXCL, '2,7:40,A,5,tir,but,superiorite,')) == (1, 2, 2, True)
     assert _occ(_stats(EXCL, '1,0:01,B,2,tir,but,inferiorite,', GOAL))[1] == 2
     assert _occ(_stats(EXCL, '2,7:55,B,7,exclusion,,,', GOAL)) == (1, 2, 2, False)
-    # Situation non codée : simple fait chronologique, rien n'est déduit à travers la pause.
+    # Situation codée « jeu_place » : aucune occasion déduite à travers la pause ; « suivie d'un but » reste un fait
+    # chronologique en temps de jeu effectif (P1-1564 : comme dans une même période, l'exclusion continuant après la pause).
     S = _stats(EXCL, '2,7:50,A,5,tir,but,jeu_place,')
-    assert S['apres_exclusion']['A']['suivies_but'] == 0 and _occ(S)[1] == 1
+    assert S['apres_exclusion']['A']['suivies_but'] == 1 and _occ(S)[1] == 1
 
 
 def test_same_period_unchanged():

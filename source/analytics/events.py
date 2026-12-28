@@ -715,15 +715,17 @@ def compute(events, pool=None, team_names=None, rules=None):
         # feuilles officielles : toute exclusion = une occasion) mais sont dénombrées pour être signalées. Seulement dans
         # les périodes où les occasions viennent des exclusions (pas de possession 6c5 codée dans la période).
         mu_coded_periods = {e['periode'] for e in mu_poss}
+        # P1-1564 : l'exclusion continue à la période suivante (art. 2.3.8.1) : écourtée seulement sans période suivante codée.
         mu_late = sum(1 for x in opp_down
-                      if x['periode'] not in mu_coded_periods and period_end(x) - x['t'] < excl_window)
+                      if x['periode'] not in mu_coded_periods and period_end(x) - x['t'] < excl_window
+                      and not advanced.next_period_coded(events, x))
         # P1-242 : aucun tir ni possession codé en supériorité / infériorité (colonne situation inutilisée pour les
         # surnombres) mais un but de l'équipe tombe dans les 20 s qui suivent une exclusion adverse : ce but a pu être
         # marqué à 6 contre 5, « 0 but en supériorité » serait affirmé sans preuve -> buts en supériorité inconnus.
         # Sans but dans ces fenêtres, 0 reste exact (pas de but, donc pas de but en surnombre).
         # P1-244 : aucun tir codé du tout (feuille de fautes seule) : buts, donc buts en surnombre, inconnus.
         sup_goals_unknown = (not sup_column_used and not shots) or (not sup_column_used and any(
-            g['situation'] != 'penalty' and any(x['periode'] == g['periode'] and 0 < g['t'] - x['t'] <= excl_window
+            g['situation'] != 'penalty' and any(advanced.in_exclusion_window(x, g, excl_window)  # P1-1564 : après la pause aussi
                                                 for x in opp_down) for g in tg))
         # P1-335 : exclusions adverses non codées (une seule équipe en a) et colonne situation inutilisée pour les
         # surnombres : les buts marqués à 6 contre 5 ne peuvent pas être repérés -> inconnus, pas « 0 ».
@@ -731,7 +733,8 @@ def compute(events, pool=None, team_names=None, rules=None):
         md_poss = [e for e in allposs if e['equipe'] == O and e['situation'] == 'superiorite']
         md_coded_periods = {e['periode'] for e in md_poss}
         md_late = sum(1 for x in own_down
-                      if x['periode'] not in md_coded_periods and period_end(x) - x['t'] < excl_window)
+                      if x['periode'] not in md_coded_periods and period_end(x) - x['t'] < excl_window
+                      and not advanced.next_period_coded(events, x))  # P1-1564
         md_conc = advanced.per_period_max([e for e in shots if e['equipe'] == O and e['issue'] == 'but' and e['situation'] == 'superiorite'],
                                  [e for e in md_poss if e['issue'] == 'but'], cap=opp_goals_by_period)
         md_args = (md_poss, own_down,
@@ -986,8 +989,10 @@ def compute(events, pool=None, team_names=None, rules=None):
             # P1-215 : un but met fin à l'exclusion (retour de l'exclue) — seul le PREMIER but de la fenêtre compte,
             # comme dans « Exclusions adverses suivies d'un but » (after_exclusions). Avant, un but de l'équipe en
             # infériorité suivi d'un but adverse dans les 20 s donnait « oui » ici et « suivie d'un but encaissé » là.
+            # P1-1564 : l'exclusion continue à la période suivante (art. 2.3.8.1), situation codée ou non.
             first = next((g for g in sorted(goals, key=lambda g: g['t'])
-                          if g['periode'] == carried.get(id(e), e)['periode'] and 0 <= g['t'] - e['t'] <= excl_window
+                          if ((g['periode'] == carried.get(id(e), e)['periode'] and 0 <= g['t'] - e['t'] <= excl_window)
+                              or (g['periode'] == e['periode'] + 1 and advanced.in_exclusion_window(e, g, excl_window)))
                           and g['situation'] != 'penalty'),
                          None)
             if id(e) in even_excl:
@@ -998,6 +1003,7 @@ def compute(events, pool=None, team_names=None, rules=None):
                                        video_s=e['video_s'], but_adverse_20s=bool(after),
                                        note=(e.get('note') or '').strip(), definitive=definitive,
                                        simultanee=id(e) in even_excl,
+                                       suite_codee=e['type'] == 'exclusion' and advanced.next_period_coded(events, e),  # P1-1564
                                        fautes_perso=grave_fouls[(e['equipe'], e['joueur'])] if e['joueur'] else 0))
     from analytics import consistency
     for k, rec in consistency.personal_fouls(events).items():
@@ -1466,8 +1472,8 @@ EXCLUSION_WINDOW_S = 20
 
 
 def after_exclusions(events, window_s=EXCLUSION_WINDOW_S, filmed_end=None):
-    """Suite de chaque exclusion temporaire (P2-43) : but marqué / encaissé dans les 20 s (18 s depuis 2025) de jeu suivantes de la même
-    période (durée réglementaire d'une exclusion). Fait chronologique, indépendant de la colonne « situation » : il ne
+    """Suite de chaque exclusion temporaire (P2-43) : but marqué / encaissé dans les 20 s (18 s depuis 2025) de jeu suivantes, de la même
+    période ou du début de la suivante (P1-1564 : l'exclusion continue après la pause, art. 2.3.8.1) (durée réglementaire d'une exclusion). Fait chronologique, indépendant de la colonne « situation » : il ne
     prouve pas que le surnombre durait encore (retour anticipé après changement de possession). Par équipe qui
     BÉNÉFICIE de l'exclusion (= adversaire de l'équipe codée) : exclusions, suivies d'un but, suivies d'un but encaissé.
     Penalties exclus. None si aucune exclusion n'est codée (non mesuré, pas zéro)."""
@@ -1487,9 +1493,12 @@ def after_exclusions(events, window_s=EXCLUSION_WINDOW_S, filmed_end=None):
         rec['exclusions'] += 1
         # P2-127 : exclusion à moins de 20 s de la fin de la période -> fenêtre d'observation tronquée (la période
         # s'arrête avant) : comptée, mais signalée pour ne pas lire « non suivie d'un but » comme un échec du surnombre.
-        truncated = period_end(x) - x['t'] < window_s
+        # P1-1564 : l'exclusion continue à la période suivante (World Aquatics, art. 2.3.8.1) : fenêtre tronquée seulement si
+        # aucune période suivante n'est codée (fin du match, ou suite non codée) ; but du début de la période suivante compté.
+        truncated = period_end(x) - x['t'] < window_s and not advanced.next_period_coded(events, x)
         rec['fenetre_incomplete'] += truncated
-        first = next((g for g in goals if g['periode'] == x['periode'] and 0 <= g['t'] - x['t'] <= window_s), None)
+        first = next((g for g in goals if (g['periode'] == x['periode'] and 0 <= g['t'] - x['t'] <= window_s)
+                      or (g['periode'] == x['periode'] + 1 and advanced.in_exclusion_window(x, g, window_s))), None)
         if first is not None:
             rec['suivies_but'] += first['equipe'] == T
             rec['suivies_but_encaisse'] += first['equipe'] != T

@@ -182,6 +182,19 @@ def carried_exclusions(events, excl_s=20):
     return out
 
 
+def next_period_coded(events, x):
+    """P1-1564 : une action est codée dans la période qui suit celle de ``x`` (tirs au but exclus). Une exclusion en cours à la fin
+    d'une période continue à la suivante (World Aquatics, art. 2.3.8.1) : sa fenêtre n'est écourtée que si le match s'arrête là ;
+    période suivante non codée : suite inconnue."""
+    return any(e.get('periode') == x['periode'] + 1 and e.get('situation') != 'tirs_au_but' for e in events)
+
+
+def in_exclusion_window(x, g, window_s):
+    """P1-1564 : ``g`` tombe dans les ``window_s`` secondes de jeu effectif qui suivent l'exclusion ``x``, dans la même période ou,
+    l'exclusion continuant après la pause (art. 2.3.8.1), au début de la période suivante (``t`` = temps de jeu cumulé)."""
+    return g['periode'] in (x['periode'], x['periode'] + 1) and 0 < g['t'] - x['t'] <= window_s
+
+
 def man_down_exclusions(events, team, excl_s=20):
     """Exclusions de ``team`` qui l'ont mise en infériorité : toutes, sauf les exclusions simultanées (P1-891). Une exclusion
     jouée à la période suivante (P1-892) y est comptée : copie avec la période de l'attaque, instant inchangé."""
