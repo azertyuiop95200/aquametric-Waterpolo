@@ -1142,15 +1142,19 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
-        if rows:
-            totals = box_score.team_totals(rows)
-            goals = {T: totals[T].get("buts") for T in ("A", "B")}
+        team = None if rows else _team_sheet(db, match)
+        if rows or team:
+            # P2-1618 : buts de la feuille par joueuse complétés par le tableau d'équipes (comme le rapport, P0-926) ; tableau
+            # d'équipes importé seul : ses buts sont comparés au tableau de score (avant : aucun contrôle, score lu jamais dit).
+            goals = _box_goals(db, match)
             if goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
-                                    sheet_period_goals=_sheet_period_goals_arg(db, match, box.csv_text),  # P3-1617
+                                    sheet_period_goals=_sheet_period_goals_arg(db, match, box.csv_text) if rows else None,  # P3-1617
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
+                if check and not rows:  # P2-1618 : tableau d'équipes seul : nommé comme tel
+                    check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
     if not check:
         if (coding and coding.event_count) or _box_score(db, match.id) or _team_sheet(db, match):
             return ""  # codage ou feuille importée sans contrôle possible : rien de plus ici (inchangé)
@@ -2189,6 +2193,19 @@ def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
                 if data.get("kind") in ("Q", "MT") and sheets else None)
     except Exception:
         return None
+
+
+def _team_sheet_wording(message: str) -> str:
+    """P2-1618 : contrôle avec le tableau de score des buts d'un tableau de totaux par équipe importé seul : « tableau
+    d'équipes », pas « feuille » (les règles du contrôle sont celles d'une feuille de totaux)."""
+    for old, new in (("du total de la feuille importée", "du total du tableau d'équipes importé"),
+                     ("au total de la feuille importée", "au total du tableau d'équipes importé"),
+                     ("Le total de la feuille importée", "Le total du tableau d'équipes importé"),
+                     ("le total de la feuille n'est", "le total du tableau d'équipes n'est"),
+                     ("dans la feuille de totaux", "dans le tableau d'équipes"),
+                     ("d'après la feuille, aucun but", "d'après le tableau d'équipes, aucun but")):
+        message = message.replace(old, new)
+    return message
 
 
 def _sheet_period_goals_arg(db: Session, match: Match, box_text: str) -> dict | None:
