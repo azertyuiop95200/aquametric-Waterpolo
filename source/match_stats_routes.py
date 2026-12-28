@@ -2407,6 +2407,16 @@ def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names:
     return (" ; écarts avec les actions codées (à vérifier, rien n'est corrigé) : " + " ; ".join(gaps)) if gaps else ""
 
 
+def _join_notes(notes) -> str:
+    """P3-1568 : notes « À vérifier » jointes par « ; » sans « ). ; » : le point final de chaque phrase est retiré
+    (pas les points de suspension), un seul point à la fin si une note en avait un."""
+    notes = [str(n).strip() for n in notes if str(n).strip()]
+    dotted = any(n.endswith(".") for n in notes)
+    parts = [n[:-1] if n.endswith(".") and not n.endswith("...") else n for n in notes]
+    text = " ; ".join(parts)
+    return text + "." if dotted and not text.endswith(".") else text
+
+
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
                         box_rows=None, board_notes=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
@@ -2429,7 +2439,7 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
             f'<p class="sub">Score {escape(names[0])} {escape(team_sheet_mod.score(sheet))} {escape(names[1])} (tel qu\'importé).'
             + (f" {escape(per)}." if per else "") + '</p>'
             + team_sheet_mod.comparison_html(sheet, label)
-            + ('<p class="sub">À vérifier : ' + escape(" ; ".join(notes)) + '</p>' if notes else '')
+            + ('<p class="sub">À vérifier : ' + escape(_join_notes(notes)) + '</p>' if notes else '')
             + ('<div id="tableauEquipesEcarts"><p class="sub">Écarts avec les actions codées, à vérifier (action non '
                'codée, en trop ou mal attribuée ? lignes rejetées à l\'import non comptées ; rien n\'est corrigé) :</p><ul>'
                + "".join(f"<li>{escape(g)}</li>" for g in gaps) + '</ul></div>' if gaps else '')
