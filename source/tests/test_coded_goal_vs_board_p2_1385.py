@@ -30,7 +30,7 @@ OBS = _obs([(31, (3, 1)), (61, (3, 2))])
 def test_goal_coded_where_the_board_never_changes_is_flagged():
     msgs = coded_goals_vs_board([_goal(30), _goal(62, "B"), _goal(180)], OBS, NAMES)
     assert len(msgs) == 1
-    assert msgs[0].startswith("Granville but codé P2 05:00 à 180 s de vidéo ; le tableau lu affiche 3–2 sans changement")
+    assert msgs[0].startswith("Granville but codé P2 5:00 à 180 s de vidéo ; le tableau lu affiche 3–2 sans changement")
     assert "à vérifier" in msgs[0]
 
 
@@ -65,7 +65,7 @@ def test_result_page_coherence_includes_the_goal_check():
     csv = ("periode,chrono,equipe,joueur,type,issue,video_s\n"
            "2,6:29,A,4,tir,but,30\n2,5:59,B,7,tir,but,62\n2,4:00,A,5,tir,but,180\n")
     summary = coding_summary(csv, names=NAMES, readings=OBS)
-    assert any("Granville but codé P2 04:00 à 180 s de vidéo" in m for m in summary["coherence"])
+    assert any("Granville but codé P2 4:00 à 180 s de vidéo" in m for m in summary["coherence"])
     assert not any("but codé" in m for m in coding_summary(csv, names=NAMES, readings=[])["coherence"])
 
 
@@ -78,6 +78,6 @@ def test_stats_report_shows_the_goal_check(client, monkeypatch):  # noqa: F811
     assert r.status_code == 200
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: OBS)
     page = client.get("/matches/1/statistiques").text
-    assert 'id="goalBoardCheck"' in page and "Granville but codé P2 04:00 à 180 s de vidéo" in page
+    assert 'id="goalBoardCheck"' in page and "Granville but codé P2 4:00 à 180 s de vidéo" in page
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: [])
     assert 'id="goalBoardCheck"' not in client.get("/matches/1/statistiques").text

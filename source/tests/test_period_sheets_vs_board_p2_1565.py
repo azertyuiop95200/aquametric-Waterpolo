@@ -24,7 +24,7 @@ SHEETS = {1: {"A": 2, "B": 0}, 2: {"A": 1, "B": 1}, 3: {"A": 0, "B": 0}, 4: {"A"
 
 def test_sheet_of_p1_contradicted_by_board_at_end_of_p1():
     msgs = period_sheets_vs_board(SHEETS, OBS, a_side="left", names=NAMES)
-    assert msgs == ["Fin de P1 : feuille de P1 Granville 2 – 0 Lille, tableau lu à la fin de P1 (P1 00:00, 89,9 s de vidéo) "
+    assert msgs == ["Fin de P1 : feuille de P1 Granville 2 – 0 Lille, tableau lu à la fin de P1 (P1 0:00, 89,9 s de vidéo) "
                     "Granville 1–0 Lille — feuille ou lecture du tableau à vérifier (rien n'est corrigé)."]
     # côtés du bandeau inconnus : les deux nombres comparés sans ordre
     msgs = period_sheets_vs_board(SHEETS, OBS, names=NAMES)
@@ -59,7 +59,7 @@ def test_cumulative_and_same_gap_not_repeated_and_halves():
     assert msgs[1].startswith("Fin de P2 : même écart entre les feuilles et le tableau")
     # P1 juste, écart en P2 seulement
     msgs = period_sheets_vs_board({1: {"A": 1, "B": 0}, 2: {"A": 1, "B": 2}}, obs, a_side="left", names=NAMES)
-    assert msgs == ["Fin de P2 : feuilles de P1 à P2 Granville 2 – 2 Lille, tableau lu à la fin de P2 (P2 00:02, 180 s de "
+    assert msgs == ["Fin de P2 : feuilles de P1 à P2 Granville 2 – 2 Lille, tableau lu à la fin de P2 (P2 0:02, 180 s de "
                     "vidéo) Granville 2–1 Lille — feuille ou lecture du tableau à vérifier (rien n'est corrigé)."]
     # feuilles de mi-temps : MT1 comparée à la fin de P2
     msgs = period_sheets_vs_board({1: {"A": 3, "B": 1}}, obs, a_side="left", names=NAMES, halves=True)
@@ -80,7 +80,7 @@ def test_stats_page_says_period_sheet_contradicts_board(monkeypatch):
     obs = [_obs(60, 1, 20, 2, 0), _obs(78, 1, 1, 2, 0)]
     monkeypatch.setattr(match_stats_routes, "_score_observations", lambda db, match: obs)
     page = client.get(f"/matches/{mid}/statistiques").text
-    assert ("Fin de P1 : feuille de P1 Granville 1 – 0 Lille, tableau lu à la fin de P1 (P1 00:01, 78 s de vidéo) 2–0 "
+    assert ("Fin de P1 : feuille de P1 Granville 1 – 0 Lille, tableau lu à la fin de P1 (P1 0:01, 78 s de vidéo) 2–0 "
             "(gauche–droite du bandeau, équipes non lues)") in page.replace("&#x27;", "'"), page.split('id="feuilleTotaux"')[-1][:1500]
     monkeypatch.setattr(match_stats_routes, "_score_observations", lambda db, match: [])
     assert "Fin de P1 :" not in client.get(f"/matches/{mid}/statistiques").text
@@ -90,7 +90,7 @@ def test_team_sheet_score_by_period_vs_board_p2_1566(monkeypatch):
     """P2-1566 : même contrôle pour le score par période (ou par mi-temps) d'un tableau de totaux par équipe importé."""
     msgs = period_sheets_vs_board(SHEETS, OBS, a_side="left", names=NAMES, source="tableau")
     assert msgs == ["Fin de P1 : tableau d'équipes, score de P1 Granville 2 – 0 Lille, tableau de score lu à la fin de P1 "
-                    "(P1 00:00, 89,9 s de vidéo) Granville 1–0 Lille — tableau d'équipes ou lecture du tableau de score à "
+                    "(P1 0:00, 89,9 s de vidéo) Granville 1–0 Lille — tableau d'équipes ou lecture du tableau de score à "
                     "vérifier (rien n'est corrigé)."]
     import match_stats_routes
     import test_team_sheets_by_period_with_actions_p2_798 as base
@@ -104,7 +104,7 @@ def test_team_sheet_score_by_period_vs_board_p2_1566(monkeypatch):
     sec = sec[:sec.index("</section>")]
     assert "Fin de P1 :" not in sec  # P1 : 1 – 0 = tableau de score
     assert ("Fin de P2 : tableau d'équipes, score cumulé de P1 à P2 Rouen 2 – 0 Nice, tableau de score lu à la fin de P2 "
-            "(P2 00:00, 160 s de vidéo) 1–0 (gauche–droite du bandeau, équipes non lues)") in sec, sec
+            "(P2 0:00, 160 s de vidéo) 1–0 (gauche–droite du bandeau, équipes non lues)") in sec, sec
     monkeypatch.setattr(match_stats_routes, "_score_observations", lambda db, match: [])
     assert "tableau de score lu à la fin" not in client.get(f"/matches/{mid}/statistiques").text
 

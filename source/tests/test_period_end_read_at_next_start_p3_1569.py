@@ -20,7 +20,7 @@ def test_end_of_p1_read_at_start_of_p2():
     assert ends[1] == ((1, 0), 500, 480, 2)
     msgs = period_sheets_vs_board({1: {"A": 2, "B": 0}}, OBS, a_side="left", names=NAMES)
     assert msgs == ["Fin de P1 : feuille de P1 Granville 2 – 0 Lille, tableau lu au début de P2 (fin de P1 non filmée ; "
-                    "P2 08:00, 500 s de vidéo) Granville 1–0 Lille — feuille ou lecture du tableau à vérifier "
+                    "P2 8:00, 500 s de vidéo) Granville 1–0 Lille — feuille ou lecture du tableau à vérifier "
                     "(rien n'est corrigé)."]
     assert period_sheets_vs_board({1: {"A": 1, "B": 0}}, OBS, a_side="left", names=NAMES) == []
 

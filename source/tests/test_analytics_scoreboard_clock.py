@@ -98,8 +98,8 @@ def test_coded_clock_is_checked_against_scoreboard():
     assert len(msgs) == 2
     excl = next(m for m in msgs if 'exclusion' in m)
     shot = next(m for m in msgs if 'Granville tir' in m)
-    assert 'Nice exclusion codé P2 06:50' in excl and 'P1 06:50' in excl
-    assert 'codé P1 05:00' in shot and 'P2 07:58' in shot
+    assert 'Nice exclusion codé P2 6:50' in excl and 'P1 6:50' in excl
+    assert 'codé P1 5:00' in shot and 'P2 7:58' in shot
     assert coding_vs_board(rows, [], None) == []
 
 

@@ -146,7 +146,7 @@ MAX_CHECK_MESSAGES = 5
 
 def _mmss(seconds):
     whole = int(round(float(seconds)))
-    return f'{whole // 60:02d}:{whole % 60:02d}'
+    return f'{whole // 60}:{whole % 60:02d}'
 
 
 def _shift_span(bad, ok):

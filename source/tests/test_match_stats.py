@@ -745,7 +745,7 @@ def test_stats_report_checks_coded_clock_against_scoreboard(client, monkeypatch)
     assert r.status_code == 200
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: obs)
     page = client.get("/matches/1/statistiques").text
-    assert 'id="clockBoardCheck"' in page and "P1 06:58" in page
+    assert 'id="clockBoardCheck"' in page and "P1 6:58" in page
     monkeypatch.setattr(match_stats_routes, "_scoreboard_readings", lambda db, match: [])
     assert 'id="clockBoardCheck"' not in client.get("/matches/1/statistiques").text
 

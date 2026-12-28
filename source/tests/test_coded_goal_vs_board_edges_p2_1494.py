@@ -18,7 +18,7 @@ def _goal(video, team="A"):
 def test_goal_coded_near_end_with_single_last_reading_after_is_flagged():
     obs = _obs([1000, 1040, 1080, 1120, 1180])  # dernière lecture 1180 s, 60 s après le but codé à 1120 - …
     msgs = coded_goals_vs_board([_goal(1140)], obs, NAMES)
-    assert len(msgs) == 1 and msgs[0].startswith("Granville but codé P4 01:00 à 1140 s de vidéo ; le tableau lu affiche "
+    assert len(msgs) == 1 and msgs[0].startswith("Granville but codé P4 1:00 à 1140 s de vidéo ; le tableau lu affiche "
                                                  "3–2 sans changement de 1080 s à 1180 s")
 
 

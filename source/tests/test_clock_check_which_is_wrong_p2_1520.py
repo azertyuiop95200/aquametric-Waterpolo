@@ -25,13 +25,13 @@ def _msgs(line, observations=True):
 
 def test_chrono_code_faux_instant_video_au_but():
     msgs = _msgs("2,7:45,B,7,tir,but,130\n")
-    assert len(msgs) == 1 and msgs[0].startswith("Lille but codé P2 07:45 ; le tableau lu à 130 s de vidéo indique P2 07:")
+    assert len(msgs) == 1 and msgs[0].startswith("Lille but codé P2 7:45 ; le tableau lu à 130 s de vidéo indique P2 7:")
     assert msgs[0].endswith("— chrono codé à vérifier (à cet instant vidéo, le score lu au tableau passe de 1–0 à 1–1).")
 
 
 def test_instant_video_faux_chrono_code_au_but():
     msgs = _msgs("2,7:20,B,7,tir,but,105\n")
-    assert len(msgs) == 1 and "indique P2 07:45 — instant vidéo du but à vérifier (le chrono codé P2 07:20 est lu au " \
+    assert len(msgs) == 1 and "indique P2 7:45 — instant vidéo du but à vérifier (le chrono codé P2 7:20 est lu au " \
                                "tableau vers 129,5 s de vidéo" in msgs[0] and "où le score lu passe de 1–0 à 1–1)." in msgs[0]
 
 

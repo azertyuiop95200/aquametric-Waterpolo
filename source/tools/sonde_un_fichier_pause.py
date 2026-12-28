@@ -21,8 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sonde_deux_fichiers import FONT, goal, text_of, timeline  # noqa: E402
 
 
-def make_single(path, pause, board):
-    q1_end, q2_start = 90, 90 + pause
+def make_single(path, pause, board, q1_len=90):
+    q1_end, q2_start = q1_len, q1_len + pause
     end = q2_start + 90
     vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
     layers = [(0, 30, "0 - 0"), (30, q2_start + 40, "1 - 0"), (q2_start + 40, q2_start + 70, "1 - 1"),
@@ -56,12 +56,17 @@ def main():
     ap.add_argument("--q3-codage", action="store_true",
                     help="partie Q3 avec un but de Granville à 30 s (2–1 → 3–1) ; XML réimporté avec ce but (Q3 7:30) et un but "
                          "de Lille à Q3 6:30, après la fin de la vidéo (codé au-delà de la vidéo)")
+    ap.add_argument("--q1-coupe", type=int, default=0,
+                    help="passage 593 : fin de Q1 non filmée (Q1 filmé de 1:30 à 1:30-(90-N)… : N s de Q1 seulement, puis "
+                         "directement Q2 8:00, chrono plein)")
+    ap.add_argument("--feuilles", choices=["", "juste", "ecart"], default="",
+                    help="passage 593 : feuilles par joueuse Q1.csv … Q4.csv importées ensuite (ecart : Granville 2 buts en Q1)")
     ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     vid = out / "Match.mp4"
-    s = make_single(vid, args.pause, args.pause_board)
+    s = make_single(vid, args.pause, args.pause_board, args.q1_coupe or 90)
     x = timeline([goal(30, 1, "1:00", "Granville", "4"), goal(s + 40, 2, "7:20", "Lille", "9"),
                   goal(s + 70, 2, "6:50", "Granville", "7")])
     (out / "Match.xml").write_bytes(x)
@@ -107,6 +112,16 @@ def main():
         if not args.no_reimport:
             print("réimport", r.status_code, r.url)
             (out / "reimport.txt").write_text(text_of(r.text))
+    if args.feuilles:
+        g4 = 2 if args.feuilles == "ecart" else 1
+        sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;0;0\nLille;9;0;1\n",
+                  2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;1\nGranville;7;1;2\nLille;9;1;1\n",
+                  3: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n",
+                  4: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n"}
+        r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", (f"Q{q}.csv", sheets[q].encode(), "text/csv")) for q in (1, 2, 3, 4)])
+        print("feuilles", r.status_code, r.url)
+        (out / "feuilles.txt").write_text(text_of(r.text))
     pages += [("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
               ("report", f"/matches/{mid}/analysis/report.html")]
     for name, url in pages:

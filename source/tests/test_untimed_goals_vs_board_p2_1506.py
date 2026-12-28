@@ -17,7 +17,7 @@ def test_untimed_goal_where_the_board_never_changes_is_flagged():
     goals = [_untimed("A", 390), _untimed("B", 359), _untimed("A", 240)]  # 6:30 (≈ 30 s), 5:59 (≈ 61 s), 4:00 (≈ 180 s)
     msgs = coded_goals_vs_board(goals, OBS, NAMES, placed_goals=True)
     assert len(msgs) == 1, msgs
-    assert msgs[0].startswith("Granville but codé P2 04:00 (≈ ")
+    assert msgs[0].startswith("Granville but codé P2 4:00 (≈ ")
     assert ("s de vidéo d'après le chrono lu au tableau) ; le tableau lu affiche 3–2 sans changement" in msgs[0]
             and "but, période ou chrono codés à vérifier." in msgs[0])
     assert coded_goals_vs_board(goals, OBS, NAMES) == []  # contrat P2-1385 inchangé par défaut
