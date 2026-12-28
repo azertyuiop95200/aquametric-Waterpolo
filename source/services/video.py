@@ -130,7 +130,7 @@ def truncated_youtube_link(url: str) -> bool:
         candidate = parsed.path.strip("/").split("/")[0]
     elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com",
                   "www.youtube-nocookie.com"}:
-        found = re.match(r"^/(?:shorts|live|embed|v|watch)/([^/?#]*)", parsed.path or "")
+        found = re.match(r"^/(?:shorts|live|embed|v|e|watch)/([^/?#]*)", parsed.path or "")
         if found:
             candidate = found.group(1)
         elif (parsed.path or "").rstrip("/") == "/watch":
@@ -214,6 +214,8 @@ def youtube_embed(url: str) -> str | None:
         # Anciens formats encore partagés : /v/ID (ancien lecteur Flash) et /watch/ID (liens d'applications).
         r"(?:www\.)?youtube\.com/v/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
         r"(?:www\.)?youtube\.com/watch/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+        # P3-1601 : ancien lien court /e/ID (partages anciens, encore servi par YouTube : redirige vers la vidéo).
+        r"(?:www\.)?youtube\.com/e/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
         r"(?:www\.)?youtube-nocookie\.com/embed/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
     ]
     parsed = urlparse(url.strip())
