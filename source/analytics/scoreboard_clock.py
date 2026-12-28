@@ -945,13 +945,14 @@ def _last_stable_in_period(observations):
     return out
 
 
-def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves):
+def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves, end_period=None):
     """P2-1692 : fin de période non lue, mais le tableau lu PENDANT la période compte déjà plus de buts pour une équipe que
     les feuilles (ou le tableau d'équipes) cumulées jusqu'à la FIN de cette période : un score ne redescend pas, l'un des
     deux est faux. Dit « à vérifier », rien n'est corrigé ; un tableau qui compte moins (buts marqués plus tard) : rien."""
     board = stable.get(period)
     if not board:
         return None
+    end_period = end_period or period
     (left, right), second, clock = board
     if a_side in ('left', 'right'):
         a, b = (left, right) if a_side == 'left' else (right, left)
@@ -971,13 +972,13 @@ def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves
         tail = "tableau d'équipes ou lecture du tableau de score à vérifier"
         where = "que dans le tableau d'équipes"
     else:
-        doc = (f"les feuilles de {'MT1' if k == 1 else 'MT1 + MT2'}" if halves
+        doc = (('la feuille de MT1' if k == 1 else 'les feuilles de MT1 + MT2') if halves
                else ('la feuille de P1' if k == 1 else f'les feuilles de P1 à P{k}'))
         tail = 'feuille ou lecture du tableau à vérifier'
         where = 'que sur les feuilles'
-    return (f"P{period} (fin de période non lue au tableau) : tableau lu en P{period} {_mmss(clock)} "
+    return (f"P{period} ({'fin de période non lue au tableau' if end_period == period else f'fin de P{end_period} non lue au tableau'}) : tableau lu en P{period} {_mmss(clock)} "
             f"({_fr(round(second, 1))} s de vidéo) {read}, alors que {doc} compte{'nt' if doc.startswith('les ') else ''} "
-            f"{names['A']} {cum['A']} – {cum['B']} {names['B']} jusqu'à la fin de P{period} : {who} {where} — {tail} "
+            f"{names['A']} {cum['A']} – {cum['B']} {names['B']} jusqu'à la fin de P{end_period} : {who} {where} — {tail} "
             "(un score ne redescend pas ; rien n'est corrigé).")
 
 
@@ -1010,7 +1011,10 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
         end_period = (2 * k) if halves else k
         board = ends.get(end_period)
         if not board:
-            ahead = _board_ahead_of_sheets(end_period, k, cum, stable, a_side, names, source, halves)  # P2-1692
+            # P2-1692 : mi-temps : lecture de P2, sinon de P1 (dans la 1re mi-temps)
+            read_p = next((p for p in ((end_period, end_period - 1) if halves else (end_period,)) if p in stable), None)
+            ahead = (_board_ahead_of_sheets(read_p, k, cum, stable, a_side, names, source, halves, end_period)
+                     if read_p else None)
             if ahead:
                 out.append(ahead)
             continue

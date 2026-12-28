@@ -36,3 +36,11 @@ def test_rien_si_le_tableau_compte_moins_ou_lecture_isolee():
     assert period_sheets_vs_board({1: {"A": 2, "B": 0}}, isolated, "left", NAMES) == []
     # côtés inconnus mais une attribution possible (1–0 lu, feuille 0 – 2 : Lille à gauche) : rien
     assert period_sheets_vs_board({1: {"A": 0, "B": 2}}, OBS[:3], None, NAMES) == []
+
+
+def test_mi_temps_lecture_de_p1():
+    out = period_sheets_vs_board({1: {"A": 2, "B": 0}, 2: {"A": 0, "B": 0}}, OBS, "left", NAMES, halves=True)
+    assert out == ["P1 (fin de P2 non lue au tableau) : tableau lu en P1 0:20 (180 s de vidéo) Granville 1–1 Lille, alors "
+                   "que la feuille de MT1 compte Granville 2 – 0 Lille jusqu'à la fin de P2 : Lille a déjà plus de buts au "
+                   "tableau de score que sur les feuilles — feuille ou lecture du tableau à vérifier (un score ne redescend "
+                   "pas ; rien n'est corrigé)."], out
