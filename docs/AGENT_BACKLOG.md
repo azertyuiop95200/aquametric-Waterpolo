@@ -397,6 +397,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-28 ~03:40–04:15 UTC (passage 592)
+- Audit : CI de main verte (3f9d519). Passage 591 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK.
+- Items : **P3-1568** [x] (jointure « ). ; »), **P3-1569** [x] (fin de période non filmée lue au début de la période suivante), sonde `--tableaux ecart` puis nouvelle variante `--tableaux mt-ecart` → **P3-1570** [x] (note d'import « enregistré tel quel » / « non importée »), **P3-1571** [x] (« mi-temps » au lieu de « période »).
+- Tests : 2 fichiers ajoutés (`test_team_sheet_notes_join_p3_1568.py` 4 tests, `test_period_end_read_at_next_start_p3_1569.py` 2) ; 3 tests existants mis au nouveau texte (aussi stricts, voir P3-1570 / P3-1571). Suite complète locale (rapidocr / measurement_recovery / ocr_lazy désélectionnés) : 7 769 passés, 30 ignorés, 0 échec (22 min).
+- Lacunes vues, non traitées : rapport du dossier « période d'au moins 5:53 : chrono lu à Q2 5:53 » alors que Q2 5:56 est lu juste avant (lecture « 1 - O » à 93,1 s écartée ? P3, sans effet sur les comptes) ; outil : `sleep` > 100 s dans le shell renvoie parfois un résultat périmé — attendre par `sleep 60`/`sleep 85`.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : vidéo d'un seul fichier dont la fin de P1 n'est pas filmée mais le début de P2 l'est (chrono plein), avec feuilles par période (valide P3-1569 de bout en bout).
+
 ### 2026-12-28 ~02:40–03:20 UTC (passage 591)
 - Audit : CI de main en cours sur 8776001 au départ (passage 590 vert localement). Aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK.
 - Items : **P2-1565** [x] (feuilles de période vs tableau lu en fin de période), **P2-1566** [x] (idem pour le score par période d'un tableau d'équipes), **P2-1567** [x] (tableau d'équipes par période vs buts codés de chaque période dans la section du rapport).
