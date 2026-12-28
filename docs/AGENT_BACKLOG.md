@@ -413,6 +413,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-28 ~07:40–08:20 UTC (passage 596)
+- Audit : CI de main en cours sur deba502 au départ (verte avant). Passage 595 encore actif (P1-1580 poussé à 07:4x, zone « journal à temps vidéo ») : sonde marquée EN COURS puis recentrée sur une zone différente (entrée YouTube). **Collision de numéro** : 595 a pris P2-1581 pendant que je l'utilisais → mon item renuméroté P2-1590 (laisser une marge de numéros quand un autre passage tourne). Environnement : pip OK.
+- Sonde : formes de liens YouTube (≈ 20 variantes) : justes sauf liens tronqués. Items : **P2-1590** [x] (lien tronqué / identifiant ≠ 11 caractères : refusé avec la raison), **P3-1591** [x] (`watch?v%3DID` décodé).
+- Tests : 1 fichier ajouté (`test_truncated_youtube_link_p2_1590.py`, 4) ; aucun test existant modifié. 300 tests ciblés (YouTube / liens / capture) verts ; CI de la branche `agent/p2-1590` verte avant l'avance rapide de main ; suite complète locale avec P3-1591 : 7 810 passés, 33 ignorés, 0 échec (18 min).
+- Lacunes vues, non traitées : lien de liste de lecture seule en lien principal (à trancher, voir sonde 596).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : capture YouTube en plusieurs liens avec une partie de durée inconnue (décalages non calés) dans le rapport.
+
 ### 2026-12-28 ~06:40–07:50 UTC (passage 595)
 - Audit : CI de main en cours sur a13a676 au départ (verte avant). Passage 594 terminé à 06:45 (son dernier commit poussé pendant le départ de ce passage) ; aucun item EN COURS ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13, 2 cœurs : suite complète ~25 min).
 - Sonde : `sonde_un_fichier_pause.py` + `--tm-exclusion`, `--sans-chrono`, `--dater`, `--tm-decalage`, `--sans-bandeau`, `--tm-texte` ; `sonde_deux_fichiers.py` + `--sans-chrono`, `--dater`, `--dater-fin` ; script ad hoc (journal non daté puis actions datées ajoutées). Justes : temps mort pendant une exclusion (fenêtre de 18 s au chrono), timelines sans chrono datées au tableau (un ou deux fichiers), bandeau « TEMPS MORT » + décompte non pris pour le chrono. Items : **P2-1576** [x], **P2-1577** [x], **P3-1578** [x], **P1-1579** [x] (feuille ET tableau d'équipes), **P1-1580** [x], **P2-1581** [x].
