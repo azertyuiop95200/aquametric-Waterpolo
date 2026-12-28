@@ -1710,6 +1710,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     _pool = match_pool(db, match)
     notes.append(f"Terrain pris pour les zones, distances et cartes : {_pool.length:g} × {_pool.width:g} m "
                  + ("(longueur réglée pour ce match)." if pool_length(db, match.id) else "(défaut de la catégorie)."))
+    _report = ""
     with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         try:
             _report = build_stats_report(db, match)
@@ -1742,6 +1743,10 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                      if box_rows and box_rows.csv_text else
                      "ne repose sur aucune donnée (toutes les statistiques non mesurées)")
             notes.append(f"evenements_codes.csv : absent — aucun codage ; le rapport {basis}.")
+            if 'id="scoreBoardOnly"' in (_report or ""):
+                # P3-1560 : la page dit le dernier score lu au tableau (P2-1558) : le README ne le tait plus.
+                notes.append("Score lu au tableau par l’analyse vidéo : dit en tête de rapport_statistique.html, à "
+                             "vérifier (observation, pas un codage : buts et score restent non mesurés dans les CSV).")
         try:
             from analytics.stats_export import periods_csv, players_csv, teams_csv
             stats = computed_stats(db, match)

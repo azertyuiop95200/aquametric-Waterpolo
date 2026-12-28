@@ -445,6 +445,17 @@ def build_team_scoring_patterns(db, match):
     periods = _periods(db, match.id)
     team = _current_side_report(match, "for", match.team.name, periods)
     opponent = _current_side_report(match, "against", match.opponent, periods)
+    from services.event_evidence import verified_events
+    if not verified_events(match.events):
+        # P2-1559 : aucun événement vérifié dans ce match : buts / tirs NON MESURÉS (null), jamais « 0 but »
+        # (scoring_patterns.json du dossier .zip disait goals: 0 alors que le tableau lisait 1–1).
+        for side in (team, opponent):
+            side["goals"] = side["shots"] = None
+            side["measured"] = False
+            for key in ("goals", "shots", "identified_scorers"):
+                side["data_quality"][key] = None
+            side["data_quality"]["note"] = ("Aucun événement vérifié dans ce match : buts et tirs non mesurés "
+                                            "(vide, jamais zéro). Score lu au tableau éventuel : voir le rapport.")
     return {
         "team": team,
         "opponent": opponent,

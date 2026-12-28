@@ -17,9 +17,9 @@
       <span class="eyebrow">{{'ÉQUIPE' if side_key=='team' else 'ADVERSAIRE'}} · {{side.data_quality.readiness}}</span>
       <h3>{{side.label}}</h3>
       <div class="result-grid">
-        <div class="result-kpi"><span>Buts observés</span><b>{{side.goals}}</b><small>{{pct(side.data_quality.phase_coverage_pct)}} avec phase</small></div>
-        <div class="result-kpi"><span>Tirs observés</span><b>{{side.shots}}</b><small>{{pct(side.conversion_pct)}} conversion</small></div>
-        <div class="result-kpi"><span>Scorers identifiés</span><b>{{side.data_quality.identified_scorers}}</b><small>{{pct(side.data_quality.scorer_coverage_pct)}} des buts</small></div>
+        <div class="result-kpi"><span>Buts observés</span><b>{{side.goals if side.goals is not none else '–'}}</b><small>{{pct(side.data_quality.phase_coverage_pct)}} avec phase</small></div>
+        <div class="result-kpi"><span>Tirs observés</span><b>{{side.shots if side.shots is not none else '–'}}</b><small>{{pct(side.conversion_pct)}} conversion</small></div>
+        <div class="result-kpi"><span>Scorers identifiés</span><b>{{side.data_quality.identified_scorers if side.data_quality.identified_scorers is not none else '–'}}</b><small>{{pct(side.data_quality.scorer_coverage_pct)}} des buts</small></div>
       </div>
 
       <h4>Buts par phase</h4>
