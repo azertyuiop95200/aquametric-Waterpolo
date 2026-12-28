@@ -74,6 +74,12 @@ def main():
     ap.add_argument("--chevauchement-variante", choices=["", "chrono", "joueur", "seul2"], default="",
                     help="avec --chevauchement : but du recouvrement codé dans Partie2.xml à 1:44 (chrono), "
                          "avec un autre joueur (joueur), ou seulement dans Partie2.xml (seul2)")
+    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q12"], default="",
+                    help="après création : importer des feuilles par joueuse Q1.csv … Q4.csv (mode ajouter) ; juste = "
+                         "cohérentes avec le codage, ecart = Granville #4 avec 2 buts en Q1, q12 = seulement Q1.csv et Q2.csv")
+    ap.add_argument("--sup-trou", action="store_true",
+                    help="exclusion de Lille #9 à Q1 0:10 (filmée, fin de Q1) puis but de Granville #4 à Q2 7:55, pendant le "
+                         "début de Q2 non filmé (Q2.mp4 commence à <q2-start>, bandeau déjà 2–0)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -93,6 +99,11 @@ def main():
         inst2.append(goal(args.lille_video_s, 2, args.code_lille, "Lille", "9"))
     x2 = timeline(inst2)
     names = ("Q1.mp4", "Q2.mp4", "Q1.xml", "Q2.xml")
+    if args.sup_trou:
+        make_video(q2, 2, s, [(0, 40, "2 - 0"), (40, 70, "2 - 1"), (70, 90, "3 - 1")])
+        excl = _instance(80, "Exclusion", [("Period", "Q1"), ("Clock", "0:10"), ("Team", "Lille"), ("Player", "9")])
+        x1 = timeline([goal(30, 1, mmss(60), "Granville", "4"), excl])
+        x2 = timeline(inst2 + [goal(args.lille_video_s, 2, "7:55", "Granville", "4")])
     if args.chevauchement:
         make_video(q1, 1, 180, [(0, 75, "0 - 0"), (75, 90, "1 - 0")])
         make_video(q2, 1, 110, [(0, 5, "0 - 0"), (5, 50, "1 - 0"), (50, 90, "1 - 1")])
@@ -141,6 +152,18 @@ def main():
         print("réimport", r.status_code, r.url)
         (out / "reimport.html").write_text(r.text)
         (out / "reimport.txt").write_text(text_of(r.text))
+    if args.feuilles:
+        g4 = 2 if args.feuilles == "ecart" else 1
+        sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;0;0\nLille;9;0;1\n",
+                  2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;1\nGranville;7;1;2\nLille;9;1;1\n",
+                  3: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n",
+                  4: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n"}
+        keep = (1, 2) if args.feuilles == "q12" else (1, 2, 3, 4)
+        r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", (f"Q{q}.csv", sheets[q].encode(), "text/csv")) for q in keep])
+        print("feuilles", r.status_code, r.url)
+        (out / "feuilles.html").write_text(r.text)
+        (out / "feuilles.txt").write_text(text_of(r.text))
     for name, url in (("import", r.headers.get("location") or str(r.url)), ("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
                       ("report", f"/matches/{mid}/analysis/report.html")):
         page = client.get(url)

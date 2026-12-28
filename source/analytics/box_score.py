@@ -1877,6 +1877,72 @@ def sum_periods(declared, aliases=None, names=None, file_team=None, absent_is_ze
     return out, errors, unread
 
 
+def period_goal_totals(declared, aliases=None, names=None, file_team=None):
+    """P2-1562 : feuilles par joueuse d'une période (``declared`` = [(nom, période, texte)], déjà additionnées en feuille du match par
+    ``sum_periods``) -> buts de chaque équipe dans chaque période {période: {'A': n | None, 'B': n | None}} : None quand une joueuse de
+    l'équipe n'a pas de case « buts » renseignée sur la feuille de cette période (jamais compté zéro). {} si une feuille ne se lit pas.
+    Gardé après la somme pour comparer le codage période par période (la feuille du match, seule, ne le permet plus)."""
+    by_period = {}
+    for name, p, text in declared:
+        by_period.setdefault(p, []).append((name, text))
+    out = {}
+    for p, files in sorted(by_period.items()):
+        rows, errs = parse_files(files, aliases, names=names, file_team=file_team, timed=True)
+        if errs or not rows:
+            return {}
+        out[p] = {}
+        for T in ('A', 'B'):
+            mine = [r for r in rows if r['equipe'] == T]
+            out[p][T] = sum(r['buts'] for r in mine) if mine and all('buts' in r for r in mine) else None
+    return out
+
+
+def period_goal_checks(period_goals, events, names=None, halves=False):
+    """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
+    (hors tirs au but). Messages : écart d'une période codée (« P1 : Granville 2 buts sur la feuille de P1, 1 codé ») ; périodes
+    réglementaires sans aucune action codée : buts de leurs feuilles (« aucun but sur leurs feuilles : les écarts de buts ne viennent
+    pas de ces périodes », dit seulement à côté d'un écart d'une période codée, ou « Granville 1 but sur la feuille de P3, non codé »). Rien quand le codage ne contient aucun tir (buts non
+    codés : comparaison sans objet), ni quand une période n'a pas de buts lisibles. Rien n'est corrigé.
+
+    P3-1563 : ``halves`` = feuilles de mi-temps (clés 1 / 2 = MT1 / MT2, comparées aux buts codés en P1–P2 / P3–P4)."""
+    from analytics.events import SHOOTOUT
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    if not period_goals or not events:
+        return []
+    play = [e for e in events if e.get('situation') != SHOOTOUT]
+    if not any(e.get('type') == 'tir' for e in play):
+        return []
+    def _p(e):
+        try:
+            p = int(e.get('periode'))
+        except (TypeError, ValueError):
+            return None
+        return ((1 if p <= 2 else 2) if p <= 4 else None) if halves else p
+    coded_periods = {_p(e) for e in play}
+    nb = lambda n: f"{n} but{'s' if n > 1 else ''}"  # noqa: E731
+    out, silent, uncoded = [], [], []
+    for p in sorted(period_goals):
+        label = f'MT{p}' if halves else _PERIOD_NAMES.get(p, f'P{p}')
+        sheet = period_goals[p]
+        if p in coded_periods:
+            coded = {T: sum(1 for e in play if _p(e) == p and e.get('type') == 'tir' and e.get('issue') == 'but'
+                            and e.get('equipe') == T) for T in ('A', 'B')}
+            diffs = [f"{names[T]} {nb(sheet[T])} sur la feuille de {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
+                     for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
+            if diffs:
+                out.append(f"{label} : " + ' ; '.join(diffs) + ' (feuille de la période comparée aux buts codés de cette période).')
+        elif p <= (2 if halves else 4):
+            if all(sheet.get(T) == 0 for T in ('A', 'B')):
+                silent.append(label)
+            elif any(sheet.get(T) for T in ('A', 'B')):
+                uncoded.append(f"{label} : " + ' ; '.join(f"{names[T]} {nb(sheet[T])} sur la feuille de {label}"
+                                                          for T in ('A', 'B') if sheet.get(T)) + ', non codé(s) (aucune action codée dans cette période).')
+    if silent and out:  # seulement pour situer un écart (sinon rien à expliquer)
+        out.append(f"{', '.join(silent)} sans action codée : aucun but sur {'sa feuille' if len(silent) < 2 else 'leurs feuilles'} "
+                   "de période (les écarts de buts ne viennent pas de " + ('cette période' if len(silent) < 2 else 'ces périodes') + ').')
+    return out + uncoded
+
+
 def to_csv(rows):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=['equipe', 'joueur', 'nom'] + ROW_STATS, extrasaction='ignore', lineterminator='\n')

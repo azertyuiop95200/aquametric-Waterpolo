@@ -2105,6 +2105,8 @@ def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
         if not (row and box_text and row.box_hash == _box_hash(box_text)):
             return None
         data = json.loads(row.sheets_json or "{}")
+        if data.get("summed"):  # P2-1562 : feuilles déjà additionnées (seuls leurs buts par période sont gardés)
+            return None
         sheets = {int(k): (str(v[0]), str(v[1])) for k, v in (data.get("sheets") or {}).items()}
         return ({"kind": data.get("kind"), "sheets": sheets, "shown": data.get("shown")}
                 if data.get("kind") in ("Q", "MT") and sheets else None)
@@ -2112,8 +2114,32 @@ def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
         return None
 
 
-def _save_box_period_sheets(db: Session, match: Match, user: User, pending: dict | None, box_text: str) -> None:
+def _box_period_goals(db: Session, match: Match, box_text: str) -> tuple[dict, bool]:
+    """P2-1562 : buts par équipe de chaque feuille par joueuse de période additionnée dans la feuille enregistrée ({période: {'A', 'B'}}) ;
+    {} si la feuille n'est pas une somme de feuilles de période (ou a changé depuis). Second élément : feuilles de mi-temps (P3-1563)."""
+    try:
+        row = db.scalar(select(MatchBoxPeriodSheets).where(MatchBoxPeriodSheets.match_id == match.id))
+        if not (row and box_text and row.box_hash == _box_hash(box_text)):
+            return {}, False
+        data = json.loads(row.sheets_json or "{}")
+        if not data.get("summed"):
+            return {}, False
+        return ({int(p): {T: (v.get(T) if isinstance(v.get(T), int) else None) for T in ("A", "B")}
+                 for p, v in (data.get("goals") or {}).items()}, data.get("kind") == "MT")
+    except Exception:
+        return {}, False
+
+
+def _save_box_period_sheets(db: Session, match: Match, user: User, pending: dict | None, box_text: str,
+                            summed_goals: dict | None = None, summed_kind: str = "Q") -> None:
     row = db.scalar(select(MatchBoxPeriodSheets).where(MatchBoxPeriodSheets.match_id == match.id))
+    if pending is None and summed_goals:  # P2-1562 : feuilles de période additionnées : leurs buts par période gardés
+        if not row:
+            row = MatchBoxPeriodSheets(match_id=match.id, owner_id=user.id)
+            db.add(row)
+        row.box_hash = _box_hash(box_text)
+        row.sheets_json = json.dumps({"kind": "MT" if summed_kind == "MT" else "Q", "summed": True, "goals": {str(p): g for p, g in summed_goals.items()}})
+        return
     if pending is None:
         if row:
             db.delete(row)
@@ -2614,9 +2640,13 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
         missing = []
         period_note += (" Écarts ci-dessus : feuille comparée aux seules actions codées en "
                         + ", ".join(f"P{q}" for q in sorted(quarters)) + ".")
+    sheet_goals, sheet_halves = _box_period_goals(db, match, box.csv_text) if not period_note else ({}, False)
+    # P2-1562 / P3-1563 : feuilles de période (ou de mi-temps) additionnées : buts comparés période par période
+    period_goals = box_score.period_goal_checks(sheet_goals, events, label, halves=sheet_halves)
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],
                                  missing,
                                  ([period_note] if period_note else [])  # P1-1090
+                                 + period_goals
                                  + box_score.minutes_checks(rows, label, period_s, overtime_s)
                                  + box_score.conceded_checks(rows, label)
                                  + box_score.foul_checks(rows, label)
@@ -3019,6 +3049,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # feuille enregistrée et additionnées dès que toutes les périodes sont là (même somme que l'import ensemble, P1-1001 / P0-944). Avant : jamais
     # additionnées, chaque quart ajouté refusé « valeurs différentes ». Rien n'est additionné tant qu'une période manque (jamais comptée zéro).
     box_pending_new = None  # état à enregistrer après la feuille (None : rien à garder)
+    box_summed_goals = None  # P2-1562 : buts par période des feuilles par joueuse de période additionnées
+    box_summed_kind = "Q"  # P3-1563 : « MT » pour des feuilles de mi-temps
     box_pending_handled = False  # la feuille enregistrée est remplacée ici (ne pas la réunir encore une fois en « Ajouter »)
     box_pending_skip: set[str] = set()
     # P1-1100 : aussi quand des actions sont importées en même temps (« actions.csv » + « Q1.csv », puis Q2… ajoutés) : avant, le 1er quart
@@ -3045,6 +3077,10 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     file_team=file_team, absent_is_zero=absent_zero)
                 if summed is None:
                     raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
+                box_summed_goals = box_score.period_goal_totals(  # P2-1562 / P3-1563 (mi-temps)
+                    period_boxes, aliases, names={"A": equipe_a.strip() or default_a or "Équipe A",
+                                                  "B": equipe_b.strip() or default_b or "Équipe B"}, file_team=file_team) or None
+                box_summed_kind = kind
                 label = ("feuilles ajoutées une par une (" + ", ".join(nm for nm, _, _ in period_boxes) + ")")[:100]
                 box_pending_skip.add(label)
                 box_files = [(label, box_score.to_csv(summed))]
@@ -3135,6 +3171,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         if summed is None:
             raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
         box_period_hints.append("totaux du match = somme des feuilles des deux mi-temps.")
+        if len(halves) == len(box_files):  # P3-1563 : buts de chaque mi-temps gardés
+            box_summed_goals = box_score.period_goal_totals(
+                [(n, halves[n], t) for n, t in box_files], aliases,
+                names={"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"},
+                file_team=file_team) or None
+            box_summed_kind = "MT"
         box_files = [(("feuilles par mi-temps (" + ", ".join(sorted(halves)) + ")")[:100], box_score.to_csv(summed))] + [
             (n, t) for n, t in box_files if n not in halves]
     if (declared_periods or box_sheet_periods) and box_files:
@@ -3147,6 +3189,10 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             if summed is None:
                 raise HTTPException(400, detail=" · ".join(box_period_errors)[:1500])
             box_period_files = {n.split(" › ")[0] for n, _, _ in period_boxes}
+            if len(period_boxes) == len(box_files):  # P2-1562 : feuille du match = cette seule somme
+                box_summed_goals = box_score.period_goal_totals(
+                    period_boxes, aliases, names={"A": equipe_a.strip() or default_a or "Équipe A",
+                                                  "B": equipe_b.strip() or default_b or "Équipe B"}, file_team=file_team) or None
             label = "feuilles par période (" + ", ".join(sorted({n for n, _, _ in period_boxes})) + ")"
             box_files = [(label[:100], box_score.to_csv(summed))] + [
                 (n, t) for n, t in box_files if not _box_period(n)]
@@ -3300,7 +3346,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(
                     (box_period_hints if hinted else []) + box_errors[:5]))[:1500])  # P0-953 : une feuille par équipe et par quart : dire quoi faire
             _save_box_score(db, match, user, box_rows)
-            _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows))  # P1-1090
+            _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows), box_summed_goals,
+                                    box_summed_kind)  # P1-1090
             if team_sheet is not None:
                 _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
             if equipe_a.strip() or equipe_b.strip():
@@ -3532,7 +3579,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         raise HTTPException(400, detail=detail[:1500])
     if box_rows:
         _save_box_score(db, match, user, box_rows)
-        _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows))  # P1-1100 : aussi avec des actions
+        _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows), box_summed_goals,
+                                box_summed_kind)  # P1-1100 : aussi avec des actions
     side_sheet_note = None
     if side_sheet is not None:
         _save_team_sheet(db, match, user, side_sheet, side_sheet_label)
