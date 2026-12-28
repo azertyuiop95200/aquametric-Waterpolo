@@ -1954,10 +1954,24 @@ def _video_journal_notice(db: Session, match: Match) -> str:
             return ""
         names = ", ".join(n for n, _ in pending["files"])[:200]
         ready = bool(_scoreboard_readings(db, match))
+        last_run = "" if ready else _last_video_workflow_status(db, match)
     except Exception:  # noqa: BLE001 — un avis facultatif ne doit jamais casser le rapport
         return ""
     style = ('class="noprint" role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;'
              'border-radius:10px;border:1px solid #16a34a;background:rgba(22,163,74,.08)"')
+    if not ready and last_run == "complete":
+        # P2-1577 : analyse terminée sans aucune lecture du tableau (vidéo filmée sans incrustation du score / chrono) :
+        # le bouton n'apparaîtra jamais, ne pas dire « revenez quand elle est terminée ».
+        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : l\'analyse '
+                'de la vidéo est terminée sans lire le tableau de score (aucune période ni chrono lisible : vidéo sans '
+                'incrustation du tableau ?). Ses actions restent comptées sans date : elles ne peuvent pas être datées '
+                'automatiquement. Pour la chronologie, les supériorités et les séquences, ajouter au fichier le chrono '
+                '(temps restant au tableau) et la période de chaque action puis le réimporter, ou coder le match.</div>')
+    if not ready and last_run == "failed":
+        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : ses actions '
+                'sont comptées sans date. L\'analyse de la vidéo s\'est arrêtée sans lire le tableau : la relancer ; une '
+                'fois le tableau lu, un bouton ici datera chaque action (période et chrono lus au tableau), sans réimporter '
+                'le fichier.</div>')
     if not ready:
         return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : ses actions '
                 'sont comptées sans date tant que l\'analyse de la vidéo n\'a pas lu le tableau. Revenez ici quand elle est '
@@ -1967,6 +1981,17 @@ def _video_journal_notice(db: Session, match: Match) -> str:
             f'chaque action ; une action sans lecture du tableau proche reste refusée, avec sa raison).'
             f'<form method="post" action="/matches/{match.id}/codage/journal-video" style="margin:8px 0 0">'
             f'<button type="submit">Dater les actions du journal au tableau</button></form></div>')
+
+
+def _last_video_workflow_status(db: Session, match: Match) -> str:
+    """P2-1577 : statut de la dernière analyse vidéo du match (« complete », « failed »…), « » si aucune ou en cours."""
+    from models import AnalysisJob
+    from video_action_routes import workflow_active
+    if workflow_active(db, match.id):
+        return ""
+    job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match.id, AnalysisJob.stage == "video_workflow")
+                    .order_by(AnalysisJob.id.desc()))
+    return str(job.status or "") if job is not None else ""
 
 
 @router.post("/matches/{match_id}/codage/journal-video")
