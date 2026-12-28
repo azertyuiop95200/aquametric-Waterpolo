@@ -57,3 +57,9 @@ def test_playlist_main_link_is_refused_on_every_creation_route():
                                                        "video_url": ok_url, "input_device": "desktop"},
                          follow_redirects=False)
         assert ok.status_code == 303, (ok_url, ok.text[:300])
+
+
+def test_playlist_in_parts_list_says_playlist():
+    from services.youtube_parts import parse_links
+    parts, errors = parse_links("Q1 https://youtu.be/AAAAAAAAAAA\nQ2 https://www.youtube.com/playlist?list=PL9")
+    assert len(errors) == 1 and "liste de lecture" in errors[0] and "ligne 2" in errors[0], errors
