@@ -817,6 +817,17 @@ def _period_end_scores(observations):
         found.sort()
         if len(found) >= 2 and found[-1][1] <= PERIOD_END_WINDOW_S and found[-1][2] == found[-2][2]:
             out[period] = (found[-1][2], found[-1][0], found[-1][1])
+    # P3-1569 : fin de période non filmée → score lu au DÉBUT de la période suivante (aucun jeu pendant la pause) :
+    # deux premières lectures de la période suivante au même score, la première avec le chrono encore plein
+    # (≥ chrono le plus haut lu dans le match − PERIOD_END_WINDOW_S, durée de période d'au moins 5 min lue).
+    full = max((c for found in rows.values() for _, c, _ in found), default=0)
+    if full >= 5 * 60:
+        for period in sorted(rows):
+            nxt = rows.get(period + 1)
+            if period in out or not nxt or len(nxt) < 2:
+                continue
+            if nxt[0][1] >= full - PERIOD_END_WINDOW_S and nxt[0][2] == nxt[1][2] and nxt[0][0] > rows[period][-1][0]:
+                out[period] = (nxt[0][2], nxt[0][0], nxt[0][1], period + 1)
     return out
 
 
@@ -849,7 +860,7 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
         board = ends.get(end_period)
         if not board:
             continue
-        (left, right), second, clock = board
+        (left, right), second, clock = board[:3]
         if source == 'tableau':
             sheets = ("tableau d'équipes, score " + (('de la 1re mi-temps' if k == 1 else 'des deux mi-temps') if halves
                                                       else ('de P1' if k == 1 else f'cumulé de P1 à P{k}')))
@@ -858,6 +869,9 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
                       else ('feuille de P1' if k == 1 else f"feuilles de P1 à P{k}"))
         board_word = 'tableau de score' if source == 'tableau' else 'tableau'
         where = f"{board_word} lu à la fin de P{end_period} (P{end_period} {_mmss(clock)}, {_fr(round(second, 1))} s de vidéo)"
+        if len(board) > 3:  # P3-1569 : lu au début de la période suivante
+            where = (f"{board_word} lu au début de P{board[3]} (fin de P{end_period} non filmée ; P{board[3]} {_mmss(clock)}, "
+                     f"{_fr(round(second, 1))} s de vidéo)")
         if a_side in ('left', 'right'):
             a, b = (left, right) if a_side == 'left' else (right, left)
             if (a, b) == (cum['A'], cum['B']):
