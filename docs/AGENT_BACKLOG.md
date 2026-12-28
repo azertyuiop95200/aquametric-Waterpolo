@@ -428,6 +428,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-28 ~12:41–13:45 UTC (passage 601)
+- Audit : CI de main verte (d5285f0). Passage 600 terminé (son journal poussé, marque EN COURS retirée) ; sonde marquée et poussée avant le code. Environnement : pip OK (Python 3.13).
+- Sonde : 3 liens YouTube, parties 1–2 capturées (Q1–Q3), partie 3 non capturée, + feuille par joueuse / feuilles Q1–Q4 / tableau d'équipes importés seuls (pages Statistiques, résultat, rapport HTML). Items : **P2-1615** [x], **P3-1616** [x] (lacune 600), **P3-1617** [x], **P2-1618** [x].
+- Tests : 3 fichiers ajoutés (`test_sheet_check_video_end_p2_1615` 4, `test_sheet_periods_video_end_p3_1617` 4, `test_team_sheet_only_board_check_p2_1618` 2) + 1 test ajouté à `test_score_check_filmed_until_end_p2_1488` ; aucun test existant modifié. Suite complète locale (rapidocr / measurement_recovery / ocr_lazy désélectionnés) : 7 819 passés, 30 ignorés, 0 échec après P3-1616 (25 min), puis 7 825 passés, 30 ignorés, 0 échec après P2-1618 (25 min).
+- Méthode : 2ᵉ item préparé dans un `git worktree` (scratchpad) pendant que la suite complète tournait sur le dépôt principal (aucune modification de source sous une suite en cours).
+- Lacunes vues, non traitées : page résultat / rapport HTML avec tableau d'équipes seul : score lu et score du tableau d'équipes dits séparément, sans contrôle entre eux (la page Statistiques le fait désormais) — P3.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : fichier vidéo unique arrêté avant la fin + feuilles Q1–Q4 (P3-1617 côté « vidéo arrêtée ») ; lacune P3 ci-dessus.
+
 ### 2026-12-28 ~11:40–12:30 UTC (passage 600)
 - Audit : CI de main verte (a7142ba). Passage 599 terminé ; aucun item EN COURS ; items marqués et poussés avant le code. Environnement : pip OK (Python 3.13).
 - Items : **P3-1613** [x] (partie du milieu non capturée : périodes et score avant / après nommés), **P3-1614** [x] (contrôle tableau / codage : captures arrêtées, pas « vidéo arrêtée / non filmé »). Les deux lacunes P3 du passage 599 sont traitées.
