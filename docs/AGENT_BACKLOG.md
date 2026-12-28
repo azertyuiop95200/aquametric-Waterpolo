@@ -443,6 +443,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-28 ~19:40–20:35 UTC (passage 608)
+- Audit : CI de main verte (e1d62a8). Passage 607 terminé ; aucun item EN COURS ; P3-1680 marqué et poussé avant le code (numéros 1680–1689 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
+- Items : **P3-1680** [x] (lacune 607).
+- Sonde : `sonde_deux_fichiers.py --sup-trou` (défaut reproduit puis corrigé : avis sur Statistiques, Résultat, import) ; `--sup-trou --sans-chrono --dater` : rien de faux (le but codé au saut est rejeté au datage, « 1 but rejeté au dernier import … instant inconnu », et le déroulé dit le but du début de P2 absent du codage).
+- Tests : 1 fichier ajouté (3 tests) ; aucun test existant modifié. Ciblés (1670, 1527, scoreboard_clock, unfilmed) : 89 passés. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 873 passés, 33 ignorés, 0 échec (24 min) ; CI GitHub de `agent/p3-1680` : succès.
+- Lacunes vues, non traitées : aucune nouvelle. Sonde de capture du lien YouTube toujours non écrite (cas couverts par tests unitaires P3-1614 / P3-1660 / P3-1661).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644.
+
 ### 2026-12-28 ~18:40–19:35 UTC (passage 607)
 - Audit : CI de main verte (2814053). Passage 606 terminé ; aucun item EN COURS (marque périmée de P3-1640 retirée) ; sonde marquée et poussée avant le code (numéros 1670–1679 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
 - Items : **P3-1670** [x] (sonde 607).
