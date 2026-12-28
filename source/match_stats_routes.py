@@ -1168,7 +1168,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
-                                    sheet_period_goals=_sheet_period_goals_arg(db, match, box.csv_text) if rows else None,  # P3-1617
+                                    sheet_period_goals=(_sheet_period_goals_arg(db, match, box.csv_text) if rows
+                                                        else _team_period_goals_arg(team)),  # P3-1617, P3-1720
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
                 if check and not rows:  # P2-1618 : tableau d'équipes seul : nommé comme tel
                     check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
@@ -2305,6 +2306,24 @@ def _sheet_period_goals_arg(db: Session, match: Match, box_text: str) -> dict | 
     if not goals:
         return None
     return {**goals, "halves": True} if halves else dict(goals)
+
+
+def _team_period_goals_arg(sheet: dict | None) -> dict | None:
+    """P3-1720 : buts par période (ou mi-temps) d'un tableau de totaux par équipe importé seul, pour
+    ``score_check(sheet_period_goals=)`` (``{'doc': 'tableau', …}`` : nommé « tableau d'équipes ») ; None sans score par période
+    complet (une valeur manquante n'est jamais prise pour zéro)."""
+    if not sheet:
+        return None
+    per, halves = sheet.get("periodes") or {}, False
+    if not per and sheet.get("mi_temps"):
+        per, halves = sheet["mi_temps"], True
+    try:
+        goals = {int(p): {T: int(v[T]) for T in ("A", "B")} for p, v in per.items() if int(p) <= (2 if halves else 4)}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    if not goals:
+        return None
+    return {**goals, "doc": "tableau", **({"halves": True} if halves else {})}
 
 
 def _box_period_goals(db: Session, match: Match, box_text: str) -> tuple[dict, bool]:

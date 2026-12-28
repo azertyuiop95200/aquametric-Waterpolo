@@ -474,7 +474,7 @@ def _team_sheet_score_check(db, match, sheet: dict, snapshot: dict | None) -> di
     relu au tableau par la vidéo, comme la page Statistiques (P2-1618) — la page résultat et le rapport exporté disaient
     les deux scores séparément, sans contrôle entre eux. Signal « à vérifier », jamais une correction ; None sinon."""
     try:
-        from match_stats_routes import _box_rows, _names, _team_sheet_wording
+        from match_stats_routes import _box_rows, _names, _team_period_goals_arg, _team_sheet_wording
         if _box_rows(db, match):
             return None  # feuille par joueuse : contrôle déjà fait par `_box_score_summary` (buts complétés)
         goals = {"A": sheet["A"].get("buts"), "B": sheet["B"].get("buts")}
@@ -489,6 +489,7 @@ def _team_sheet_score_check(db, match, sheet: dict, snapshot: dict | None) -> di
         check = score_check(goals, ocr, source="feuille",
                             a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr),
                             video_end=diag.get("video_end_unfilmed"),
+                            sheet_period_goals=_team_period_goals_arg(sheet),  # P3-1720
                             later_uncertain=diag.get("later_uncertain_scores"))
         if not check:
             return None

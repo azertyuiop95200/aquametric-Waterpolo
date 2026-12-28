@@ -7862,6 +7862,11 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
     feuilles suivantes « pas encore vus ». None si aucune feuille ne finit avec cette période ou si un cumul manque."""
     goals = dict(sheet_period_goals or {})
     halves = bool(goals.pop("halves", False))
+    # P3-1720 : buts par période d'un tableau de totaux par équipe importé seul (``{'doc': 'tableau', …}``) : nommé comme tel.
+    team = goals.pop("doc", "feuille") == "tableau"
+    one_doc, many_docs = ("du tableau d'équipes", "du tableau d'équipes") if team else ("de la feuille", "des feuilles")
+    doc_short = "tableau d'équipes" if team else "feuille"
+    board = "le tableau de score" if team else "le tableau"
     try:
         l, r = int(ocr_score["left"]), int(ocr_score["right"])
         sheets = sorted(((2 * int(k) if halves else int(k)), int(k), {T: int(v[T]) for T in ("A", "B")})
@@ -7875,8 +7880,8 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
     rest = [(k, g) for e, k, g in sheets if e > period]
     a, b = sum(g["A"] for g in upto), sum(g["B"] for g in upto)
     last = len(upto)
-    lab = ("de la feuille de MT1" if last == 1 else "des feuilles de MT1 + MT2") if halves else (
-        "de la feuille de P1" if last == 1 else f"des feuilles de P1 à P{last}")
+    lab = (f"{one_doc} de MT1" if last == 1 else f"{many_docs} de MT1 + MT2") if halves else (
+        f"{one_doc} de P1" if last == 1 else f"{many_docs} de P1 à P{last}")
     if a_side in ("left", "right"):
         same = ((l, r) if a_side == "left" else (r, l)) == (a, b)
     else:
@@ -7890,17 +7895,17 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
         else:
             ahead = not ((l <= a and r <= b) or (r <= a and l <= b))
         if ahead:
-            return (f" Buts {lab} : {a}–{b}, alors que le tableau affichait déjà {l}–{r} à ce moment : à vérifier (feuille "
-                    f"ou lecture du tableau ; le tableau compte déjà plus de buts que la feuille jusqu'à la fin de P{period}, "
-                    "un but marqué après la dernière lecture ne l'explique pas).")
-        return (f" Buts {lab} : {a}–{b}, alors que le tableau affichait {l}–{r} à ce moment : à vérifier (but marqué "
-                f"à la fin de P{period} après la dernière lecture, feuille ou lecture du tableau).")
+            return (f" Buts {lab} : {a}–{b}, alors que {board} affichait déjà {l}–{r} à ce moment : à vérifier ({doc_short} "
+                    f"ou lecture du {board[3:]} ; {board} compte déjà plus de buts que {'le' if team else 'la'} {doc_short} "
+                    f"jusqu'à la fin de P{period}, un but marqué après la dernière lecture ne l'explique pas).")
+        return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à ce moment : à vérifier (but marqué "
+                f"à la fin de P{period} après la dernière lecture, {doc_short} ou lecture du {board[3:]}).")
     later = sum(g["A"] + g["B"] for _k, g in rest)
     tail = ""
 
     def of(items):
         names = ", ".join((f"MT{k}" if halves else f"P{k}") for k, _g in items)
-        return ("de la feuille" if len(items) == 1 else "des feuilles") + f" de {names}"
+        return (one_doc if len(items) == 1 else many_docs) + f" de {names}"
     if rest and not later:
         tail = f" ; aucun but {of(rest)}"
     elif rest:
@@ -7911,7 +7916,7 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
         seen = ("pas encore été vu" if waiting else "pas été filmé") + ("" if later == 1 else "s")
         tail = (f" ; {'le but' if later == 1 else f'les {later} buts'} {of(scored)} n'{'a' if later == 1 else 'ont'} {seen}"
                 + (f" (aucun but {of(empty)})" if empty else ""))
-    return f" Buts {lab} : {a}–{b}, comme le tableau à ce moment{tail}."
+    return f" Buts {lab} : {a}–{b}, comme {board} à ce moment{tail}."
 
 
 def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_period_goals=None, sheet_goals=None):
