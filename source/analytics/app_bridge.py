@@ -7437,7 +7437,7 @@ def _fr_num(value):
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
                 later_uncertain=None, end_score=None, start_coded=None, reading_coded=None, video_end_bounded=None,
-                unfilmed_pieces=None):
+                unfilmed_pieces=None, video_end=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7486,6 +7486,10 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     codage juste pour les moments filmés (sonde du passage 570 : but marqué pendant le début de Q2 non filmé).
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
+    if check and source == "feuille" and video_end and not shootout:
+        # P2-1615 : feuille de totaux, vidéo (ou captures du lien) arrêtée avant la fin du match : dit pourquoi le tableau
+        # peut rester sous le total de la feuille, et qu'un total égal ne vérifie pas la fin du match.
+        check = _sheet_video_end_check(check, video_end)
     if (check and check.get("status") == "partiel" and reading_coded and not end_score and (not start_score or start_coded)
             and not shootout and source != "feuille"):
         # P2-1492 : vidéo commencée en cours de match mais codage du match entier (``start_coded``) : le score codé à la
@@ -7845,6 +7849,37 @@ def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=N
         return None
     return {"period": period, "clock": clock, "second": fin_video.get("second"),
             **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {})}  # P3-1614
+
+
+def _sheet_video_end_check(check, video_end):
+    """P2-1615 : contrôle feuille de totaux / tableau quand ``video_end`` (``video_end_unfilmed`` du diagnostic : période,
+    chrono, instant, parties du lien pas encore capturées) dit que la vidéo, ou les captures du lien YouTube, s'arrêtent
+    avant la fin du match. « partiel » : la phrase vague « la lecture du tableau peut s'arrêter avant la fin du match »
+    devient la cause connue ; « concordant » : le total égal au dernier score lu ne vérifie pas la fin du match. Statut
+    inchangé ; écart : inchangé."""
+    try:
+        period, clock = int(video_end["period"]), float(video_end["clock"])
+    except (KeyError, TypeError, ValueError):
+        return check
+    clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
+    at = f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else ""
+    waiting = _uncaptured_txt(video_end)
+    where = f"dernier chrono lu au tableau : Q{period} {clock_txt}{at}" + (f" ; {waiting}" if waiting else "")
+    msg = str(check.get("message", ""))
+    vague = "la lecture du tableau peut s'arrêter avant la fin du match."
+    if check.get("status") == "partiel" and msg.endswith(vague):
+        stop = "les captures du lien s'arrêtent" if waiting else "la vidéo s'arrête"
+        unseen = "n'ont pas encore été vus" if waiting else "n'ont pas été filmés"
+        msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
+               "de la feuille n'est donc pas vérifié par le tableau.")
+        return dict(check, message=msg, video_end=True)
+    if check.get("status") == "concordant":
+        stop = "captures du lien arrêtées avant la fin du match" if waiting else "vidéo arrêtée avant la fin du match"
+        msg = (f"{msg} Tableau relu seulement jusqu'à Q{period} {clock_txt}{at} ({stop}"
+               + (f" ; {waiting}" if waiting else "") + ") : d'après la feuille, aucun "
+               "but n'est marqué ensuite ; la fin du match n'est pas vérifiée par le tableau.")
+        return dict(check, message=msg, video_end=True)
+    return check
 
 
 def _uncaptured_txt(end):

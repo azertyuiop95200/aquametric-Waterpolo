@@ -1148,6 +1148,7 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
             if goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
+                                    video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     if not check:
         if (coding and coding.event_count) or _box_score(db, match.id) or _team_sheet(db, match):

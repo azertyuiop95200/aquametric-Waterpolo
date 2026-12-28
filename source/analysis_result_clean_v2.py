@@ -411,6 +411,7 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         from services.analysis_diagnostics import coded_team_side
         check = score_check(goals, ocr, source="feuille",
                             a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr),  # P2-577
+                            video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
                             later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
