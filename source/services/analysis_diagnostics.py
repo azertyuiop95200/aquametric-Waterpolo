@@ -176,6 +176,11 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     missing = missing_periods(candidates)
     if not any(c.get("event_type") == "period_change_candidate" for c in candidates or []):
         missing = sorted(set(missing) | set(video_start_unfilmed(observations)))  # P2-1458
+    # P1-1611 : période lue au tableau (au moins deux lectures de suite, hors relectures et périodes isolées) jamais dite
+    # absente : agrégat de parties dont seule la jonction porte un changement de période (« Q2 → Q3 » à la jonction, Q1
+    # lue dans la partie 1) faisait dire « Période Q1 absente de la vidéo » alors que la partie 1 la montre.
+    seen = periods_read(observations)
+    missing = [q for q in missing if q not in seen]
     message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
     unread = [q for q in missing if q in unread_periods(candidates)]
     if unread:
@@ -576,6 +581,20 @@ def video_end_unfilmed(observations: list) -> dict | None:
         return None
     return {"period": p, "clock": clock, "second": float(last.get("second") or 0),
             "later_periods": list(range(p + 1, 5))}
+
+
+def periods_read(observations: list) -> set[int]:
+    """P1-1611 : périodes lues au tableau au moins deux fois de suite (relectures et lectures isolées contredites écartées)."""
+    from services.autonomous_engine import without_period_spikes
+    rows = [r for r in without_period_spikes([dict(o) for o in observations or [] if isinstance(o, dict)])
+            if r.get("period") in (1, 2, 3, 4, 5, 6, 7, 8) and not r.get("is_replay") and _status_kind(r) != "replay"]
+    seen, prev = set(), None
+    for row in rows:
+        q = int(row["period"])
+        if q == prev:
+            seen.add(q)
+        prev = q
+    return seen
 
 
 def missing_periods(candidates: list) -> list[int]:
