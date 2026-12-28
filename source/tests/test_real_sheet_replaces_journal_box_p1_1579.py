@@ -66,3 +66,19 @@ def test_feuille_ajoutee_a_une_vraie_feuille_toujours_reunie(monkeypatch):
     assert r.status_code == 200
     assert "remplacée par la feuille importée" not in r.text
     assert _goals(mid)[("A", "4")] == "1"  # P2-82 inchangé : la valeur enregistrée est gardée, l'écart listé
+
+
+def test_tableau_d_equipes_remplace_celui_du_journal(monkeypatch):
+    """Même défaut pour un tableau de totaux par équipe ajouté : refusé « scores différents entre les tableaux d'équipes
+    (tableau déjà importé 2 – 1, …) » alors que ce « tableau déjà importé » est tiré du journal non daté."""
+    from match_stats_models import MatchTeamSheet
+    client = _client(monkeypatch)
+    mid = _create(client, [("video_file", ("m.mp4", tiny_mp4(63), "video/mp4")),
+                           ("files", ("journal.csv", JOURNAL.encode(), "text/csv"))])
+    r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                    files=[("files", ("equipes.csv", "Statistique;Granville;Lille\nButs;3;1\n".encode(), "text/csv"))])
+    assert r.status_code == 200, r.text
+    assert "tableau d'équipes tiré du journal à temps vidéo non daté remplacé par le tableau importé" in r.text.replace("&#x27;", "'")
+    with SessionLocal() as db:
+        row = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == mid))
+        assert row.source_name == "equipes.csv"

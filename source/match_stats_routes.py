@@ -1996,6 +1996,26 @@ def _is_video_journal_box(db: Session, match: Match) -> bool:
         return False
 
 
+def _is_video_journal_team_sheet(db: Session, match: Match) -> bool:
+    """P1-1579 : le tableau d'équipes enregistré est celui tiré du journal à temps vidéo gardé (même nom de source)."""
+    try:
+        from analysis_product_routes import UPLOAD_DIR
+        from services import pending_video_journal as pvj
+        pending = pvj.load(UPLOAD_DIR, match.id)
+        row = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
+        return bool(pending and pending.get("team_label") and row is not None
+                    and (row.source_name or "") == pending["team_label"][:200])
+    except Exception:  # noqa: BLE001 — en cas de doute : comportement d'avant
+        return False
+
+
+def _saved_team_sheet(db: Session, match: Match, mode: str) -> dict | None:
+    """Tableau d'équipes enregistré auquel « Ajouter » réunit les nouveaux ; pas celui tiré du journal non daté (P1-1579)."""
+    if mode != "ajouter" or _is_video_journal_team_sheet(db, match):
+        return None
+    return _team_sheet(db, match)
+
+
 def _last_video_workflow_status(db: Session, match: Match) -> str:
     """P2-1577 : statut de la dernière analyse vidéo du match (« complete », « failed »…), « » si aucune ou en cours."""
     from models import AnalysisJob
@@ -3307,7 +3327,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 raws = dict(sources)
                 current = {q_keys[n][1]: (Path(n).name, sh, _decode(raws[n]) if isinstance(raws.get(n), (bytes, bytearray)) else str(raws.get(n) or ""))
                            for n, sh in read}
-                saved_sheet = _team_sheet(db, match) if mode == "ajouter" else None
+                saved_sheet = _saved_team_sheet(db, match, mode)
                 pending = _team_period_sheets(db, match) if saved_sheet else None
                 if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
                     combined = {**pending["sheets"], **current}
@@ -3350,7 +3370,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     raise HTTPException(400, detail=why[:1500])
                 read = ([("tableaux par période", summed)]
                         + [(n, s) for n, s in read if n not in sheet_periods])
-            if mode == "ajouter" and _team_sheet(db, match) and not team_pending_handled:
+            if _saved_team_sheet(db, match, mode) and not team_pending_handled:
                 read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
             if len(read) == 1:
                 team_sheet = read[0][1]
@@ -3464,6 +3484,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if team_sheet is not None and not box_files:
         team_sheet["non_lus"] = bundle_notes + list(team_sheet.get("non_lus") or [])
+        if mode == "ajouter" and _is_video_journal_team_sheet(db, match):  # P1-1579
+            team_sheet["non_lus"].insert(0, "tableau d'équipes tiré du journal à temps vidéo non daté remplacé par le tableau importé (le "
+                                            "journal reste gardé : une fois daté au tableau, ses actions seront comparées à ce tableau)")
         _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
         db.flush()
         _save_team_period_sheets(db, match, user, team_pending_new)  # P1-1091
@@ -3544,7 +3567,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                        for n, sh in side_sheets}
             side_compare_periods = {n: (side_keys[n][1] if kind == "Q" else ((1, 2) if side_keys[n][1] == 1 else (3, 4)))
                                     for n, _ in side_sheets}  # P1-1102 : une mi-temps comparée à ses deux quarts
-            saved_sheet = _team_sheet(db, match) if mode == "ajouter" else None
+            saved_sheet = _saved_team_sheet(db, match, mode)
             pending = _team_period_sheets(db, match) if saved_sheet else None
             combined = None
             if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
@@ -3586,7 +3609,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                     sh["verifier"] = [f"« {nm[:60]} » : {what}"] + list(sh.get("verifier") or [])
                     side_sheet, side_handled = sh, True
                     side_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current))}
-        if mode == "ajouter" and _team_sheet(db, match) and not side_handled:
+        if _saved_team_sheet(db, match, mode) and not side_handled:
             read.insert(0, ("tableau déjà importé", _team_sheet(db, match)))
         if side_handled:
             pass
