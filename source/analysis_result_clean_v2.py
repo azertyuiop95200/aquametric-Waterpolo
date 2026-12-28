@@ -398,7 +398,7 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     totals = box_score.team_totals(rows)
     goals = {T: totals[T].get("buts") for T in ("A", "B")}
     from analytics.team_sheet import complete_goals
-    from match_stats_routes import _team_sheet
+    from match_stats_routes import _sheet_period_goals_arg, _team_sheet
     sums = dict(goals)
     goals = complete_goals(goals, _team_sheet(db, match))
     # P2-1209 : buts complétés par le tableau d'équipes (buts sans joueuse) : dit, au lieu de « somme des buts des joueuses ».
@@ -412,6 +412,7 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         check = score_check(goals, ocr, source="feuille",
                             a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr),  # P2-577
                             video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
+                            sheet_period_goals=_sheet_period_goals_arg(db, match, box.csv_text),  # P3-1617
                             later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)

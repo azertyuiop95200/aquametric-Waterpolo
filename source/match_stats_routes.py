@@ -1149,6 +1149,7 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
+                                    sheet_period_goals=_sheet_period_goals_arg(db, match, box.csv_text),  # P3-1617
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
     if not check:
         if (coding and coding.event_count) or _box_score(db, match.id) or _team_sheet(db, match):
@@ -2188,6 +2189,15 @@ def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
                 if data.get("kind") in ("Q", "MT") and sheets else None)
     except Exception:
         return None
+
+
+def _sheet_period_goals_arg(db: Session, match: Match, box_text: str) -> dict | None:
+    """P3-1617 : buts des feuilles par joueuse de période additionnées, pour ``score_check(sheet_period_goals=)``
+    (``{'halves': True, …}`` pour des feuilles de mi-temps) ; None sans feuilles de période."""
+    goals, halves = _box_period_goals(db, match, box_text)
+    if not goals:
+        return None
+    return {**goals, "halves": True} if halves else dict(goals)
 
 
 def _box_period_goals(db: Session, match: Match, box_text: str) -> tuple[dict, bool]:
