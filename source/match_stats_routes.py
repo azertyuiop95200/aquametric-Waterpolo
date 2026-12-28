@@ -2610,7 +2610,7 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
     notes = team_sheet_mod.named_notes(sheet.get("verifier"), label) + ([scope] if scope else [])  # P3-1561
-    notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label)  # P1-1214 : écarts avec la feuille par joueuse
+    notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label, more_goals=True)  # P1-1214, P3-1691 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")

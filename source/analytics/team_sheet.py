@@ -330,12 +330,16 @@ def complete_goals(goals, sheet):
     return {T: sheet[T]['buts'] if goals.get(T) is None or sheet[T]['buts'] > goals[T] else goals[T] for T in ('A', 'B')}
 
 
-def box_gaps(sheet, rows, names=None):
+def box_gaps(sheet, rows, names=None, more_goals=False):
     """P1-1214 : écarts entre le tableau d'équipes et la feuille par joueuse importés pour le même match (somme des lignes de
     joueuses), dits « à vérifier » — rien n'est corrigé. Avant : la réussite au tir des points clés (feuille, 6/13) et
     celle du tableau (6/15) se contredisaient sans un mot, et « Aucune incohérence détectée ». Un indicateur n'est comparé
     que si TOUTES les lignes de l'équipe le donnent (colonne partielle : somme incomplète, pas un écart). Buts : seul un
-    tableau qui en compte MOINS que la feuille est signalé (davantage = buts sans joueuse, déjà dit, P2-1210)."""
+    tableau qui en compte MOINS que la feuille est signalé (davantage = buts sans joueuse, déjà dit, P2-1210).
+
+    P3-1691 : ``more_goals`` (section « Tableau de totaux par équipe importé » de la page Statistiques, où P2-1210 n'est
+    pas affiché quand le match est codé) : un tableau qui compte PLUS de buts que la feuille le dit aussi (« 1 but de cette
+    équipe sans joueuse sur la feuille »)."""
     if not sheet or not rows:
         return []
     names = names or {'A': 'A', 'B': 'B'}
@@ -347,7 +351,13 @@ def box_gaps(sheet, rows, names=None):
             if stat not in sheet[T] or not mine or not all(stat in r for r in mine):
                 continue
             total = sum(r[stat] for r in mine)
-            if total == sheet[T][stat] or (stat == 'buts' and sheet[T][stat] > total):
+            if total == sheet[T][stat]:
+                continue
+            if stat == 'buts' and sheet[T][stat] > total:
+                if more_goals:
+                    n = sheet[T][stat] - total
+                    gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {total} sur la feuille par joueuse "
+                                f"({n} but{'s' if n > 1 else ''} de cette équipe sans joueuse sur la feuille)")
                 continue
             gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {total} sur la feuille par joueuse")
         if gaps:

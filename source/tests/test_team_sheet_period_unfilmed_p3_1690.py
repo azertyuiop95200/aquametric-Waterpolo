@@ -34,3 +34,20 @@ def test_inchange_sans_arret_connu():
     html = _section(None)
     assert ("P2 : Granville 1 but au tableau d'équipes de P2, non codé(s) (aucune action codée dans cette période)"
             in html), html
+
+
+def test_buts_sans_joueuse_dits_dans_la_section_p3_1691():
+    """P3-1691 (même sonde, `--doublon xml --feuilles juste --tableaux mt-ecart`) : match codé, feuille par joueuse 2 – 1,
+    tableau d'équipes 3 – 1 : « Score final 3 – 1 (tableau d'équipes importé) » en tête, mais nulle part sur la page que la
+    feuille par joueuse n'en compte que 2 (l'avis P2-1210 n'est affiché que sans codage)."""
+    import html as _h
+    from analytics import team_sheet
+    from match_stats_routes import _team_sheet_section
+    sheet = {"A": {"buts": 3}, "B": {"buts": 1}, "verifier": [], "mi_temps": {1: {"A": 3, "B": 1}, 2: {"A": 0, "B": 0}}}
+    rows = [{"equipe": "A", "numero": "4", "buts": 1}, {"equipe": "A", "numero": "7", "buts": 1},
+            {"equipe": "B", "numero": "9", "buts": 1}]
+    html = _h.unescape(_team_sheet_section(sheet, ("Granville", "Lille"), {"A": 2, "B": 1}, EVENTS, box_rows=rows))
+    assert ("Buts : Granville 3 dans le tableau, 2 sur la feuille par joueuse (1 but de cette équipe sans joueuse sur la "
+            "feuille)") in html, html
+    # ailleurs (comparatif de la feuille, page résultat) : inchangé, l'avis P2-1210 le dit déjà
+    assert team_sheet.box_gaps(sheet, rows, {"A": "Granville", "B": "Lille"}) == []
