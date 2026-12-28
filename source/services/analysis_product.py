@@ -517,6 +517,15 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     return aggregate_captures(captures, max([total, *per_part]))
 
 
+def _uncaptured_after(aggregate) -> dict | None:
+    """P2-1612 : parties du lien YouTube pas encore capturées APRÈS la dernière partie capturée (agrégat des captures)."""
+    if not aggregate or not aggregate.get("parts"):
+        return None
+    last = max(int(n) for n in aggregate["parts"])
+    later = [int(n) for n in aggregate.get("missing_parts") or [] if int(n) > last]
+    return {"last_captured": last, "parts": later} if later else None
+
+
 def _note_unlinked_capture_of_multi_link_match(db, match, vision, snapshot) -> None:
     """P2-1224 : match en plusieurs liens YouTube dont la dernière capture n'est rattachée à AUCUNE partie (capture
     « classique », lancée sans ``?partie=``). Elle ne lit que la vidéo partagée, jamais les N parties : le dire en tête
@@ -791,7 +800,8 @@ def analysis_snapshot(db, match):
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
                                                    team_names=match_team_names(match),  # P2-577
                                                    period_s=_explicit_period_s(  # P2-1261 / P2-1262
-                                                       db, match, snapshot["automatic"].get("observations")))
+                                                       db, match, snapshot["automatic"].get("observations")),
+                                                   uncaptured_after=_uncaptured_after(aggregate))  # P2-1612
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
     if not aggregate:
         _note_youtube_captures_not_in_file(db, match, snapshot)  # P2-1545

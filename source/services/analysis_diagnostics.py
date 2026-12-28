@@ -83,7 +83,8 @@ def label_candidate_sides(candidates: list, sides: dict | None) -> list:
     return out
 
 
-def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None) -> dict:
+def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None,
+                         uncaptured_after: dict | None = None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -272,7 +273,20 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                            f"score lu {before[0]}–{before[1]} avant, {after[0]}–{after[1]} après : but(s) dans ce "
                            "morceau, aucune action de ces moments n’est vue."))
     end = video_end_unfilmed(observations)
-    if end:
+    if end and uncaptured_after and uncaptured_after.get("parts"):
+        # P2-1612 : match en plusieurs liens YouTube dont les DERNIÈRES parties ne sont pas encore capturées : la fin du
+        # match n'est pas « non filmée » (elle est sans doute dans ces liens), elle n'est pas encore mesurée.
+        later, waiting = end["later_periods"], [int(n) for n in uncaptured_after["parts"]]
+        at = f"Q{end['period']} {_mmss(end['clock'])}" if end["clock"] is not None else f"Q{end['period']}"
+        rest = (", ".join(f"Q{q}" for q in later) if end["clock"] == 0
+                else f"fin de Q{end['period']}" + (f" et {', '.join(f'Q{q}' for q in later)}" if later else ""))
+        end["uncaptured_parts"] = waiting
+        message += (f" Captures arrêtées à la partie {int(uncaptured_after.get('last_captured') or 0)} du lien (dernière "
+                    f"lecture du tableau : {at}, à {_sec_fr(end['second'])} de la chronologie du match) : {rest} pas encore "
+                    f"mesuré{'es' if (end['clock'] == 0 and len(later) > 1) or (end['clock'] != 0 and later) else 'e'} — "
+                    f"{'partie' if len(waiting) < 2 else 'parties'} {', '.join(str(n) for n in waiting)} du lien "
+                    f"pas encore capturée{'s' if len(waiting) > 1 else ''} : {'les' if len(waiting) > 1 else 'la'} capturer pour mesurer la fin du match ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+    elif end:
         later = end["later_periods"]
         at = f"Q{end['period']} {_mmss(end['clock'])}" if end["clock"] is not None else f"Q{end['period']}"
         message += (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {at}, à {_sec_fr(end['second'])} "
