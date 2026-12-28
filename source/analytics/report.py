@@ -445,7 +445,21 @@ def after_exclusions_html(S):
                      + (f" (dont {r['fenetre_fin_video']} à moins de {exclusion_s(S)} s de la fin de la vidéo : suite non filmée, "
                         "non mesurée)" if r.get('fenetre_fin_video') else '') for T, r in d.items() if r['exclusions'])
     return (f'<p class="sub" id="apresExclusion">Après exclusion (premier but hors penalty dans les {exclusion_s(S)} s de jeu, même '
-            'période ; ne prouve pas que le surnombre durait encore) — ' + txt + '.</p>')
+            'période ; ne prouve pas que le surnombre durait encore) — ' + txt + '.' + rejected_goals_note(S) + '</p>')
+
+
+def rejected_goals_note(S):
+    """P3-1620 : buts rejetés au dernier import (chrono illisible, instant non daté au tableau…) : absents des actions, donc des
+    suites d'exclusion (« suivies d'un but 0/1 » peut venir d'un but rejeté qui suivait l'exclusion). Leur instant est
+    inconnu : rien n'est compté ni deviné, la limite est dite à côté du chiffre."""
+    rej = S.get('buts_rejetes') or {}
+    parts = [f"{E(S['noms'][T]) if T in ('A', 'B') else 'équipe non reconnue'} {n}" for T, n in sorted(rej.items()) if n]
+    if not parts:
+        return ''
+    total = sum(rej.values())
+    return (f" {nb(total, 'but rejeté', 'buts rejetés')} au dernier import ({', '.join(parts)}, instant inconnu) "
+            f"{'n’est' if total == 1 else 'ne sont'} pas compté{'' if total == 1 else 's'} ici : "
+            "une exclusion peut avoir été suivie d'un but rejeté — à recoder pour le savoir.")
 
 
 def simultaneous_note(S):
@@ -1021,7 +1035,8 @@ def insights(S, spatial=None):
              + (f" (dont {r['fenetre_fin_video']} en fin de vidéo, suite non filmée)" if r.get('fenetre_fin_video') else '')
              for T, r in ax.items() if r['exclusions']]
     if parts and (S.get('types_codes') is None or 'tir' in S['types_codes']) and not S.get('equipes_non_codees'):  # P1-244 : buts inconnus sans tir codé
-        out.append(f"Exclusions adverses suivies d'un but dans les {exclusion_s(S)} s (hors penalty) : " + ' · '.join(parts) + '.')
+        out.append(f"Exclusions adverses suivies d'un but dans les {exclusion_s(S)} s (hors penalty) : " + ' · '.join(parts) + '.'
+                   + rejected_goals_note(S))  # P3-1620
     # P1-132 : période non codée AVANT la dernière codée (buts de cette période inconnus) -> « chaque période codée »
     # et séries signalées partielles. Codage arrêté en cours de match : bandeau « périodes non codées » (P1-58).
     gap = bool((S.get('deroule_score') or {}).get('periodes_manquantes'))

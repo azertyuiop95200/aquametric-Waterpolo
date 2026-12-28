@@ -242,6 +242,9 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                 S['codage_apres_video'] = overrun
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
+    rej = (meta or {}).get('buts_rejetes')  # P3-1620 : buts rejetés au dernier import (non comptés, instant inconnu)
+    if isinstance(rej, dict) and any(isinstance(v, int) and v > 0 for v in rej.values()):
+        S['buts_rejetes'] = {k: v for k, v in rej.items() if k in ('A', 'B', '?') and isinstance(v, int) and v > 0}
     cap = (meta or {}).get('captures_youtube_hors_fichier')
     if isinstance(cap, dict) and cap.get('periods'):  # P2-1547 : capture du lien YouTube remplacée par un fichier importé
         coded = {e.get('periode') for e in rows or []}

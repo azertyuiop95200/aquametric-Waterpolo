@@ -927,6 +927,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "score_final_importe": _imported_final_score(db, match),
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
+                                         "buts_rejetes": _rejected_goals(match, coding),  # P3-1620
                                          "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
                                          "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
                                          "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
@@ -1492,6 +1493,26 @@ def _rejected_unscored_shots(match: Match, coding) -> dict:
             n = 0
         if n > 0:
             out[team] = n
+    return out
+
+
+def _rejected_goals(match: Match, coding) -> dict:
+    """P3-1620 : buts (hors penalty) parmi les lignes rejetées au dernier import, par équipe ({'A': n, 'B': n, '?': n}),
+    tant que le codage n'a pas changé depuis cet import (sinon ils ont pu être recodés). Lu dans les lignes à recoder
+    gardées avec le résumé (20 au plus : c'est un plancher)."""
+    found = _last_import_rejections(match)
+    if not found or not coding:
+        return {}
+    data = found[0]
+    if data.get("revision") != int(getattr(coding, "revision", 0) or 0):
+        return {}
+    out = {}
+    for r in (data.get("summary") or {}).get("recode") or []:
+        if not isinstance(r, dict) or r.get("type") != "tir" or r.get("issue") != "but" \
+                or str(r.get("situation") or "") in ("penalty", "tir_au_but", "tirs_au_but"):
+            continue
+        team = r.get("equipe") if r.get("equipe") in ("A", "B") else "?"
+        out[team] = out.get(team, 0) + 1
     return out
 
 
