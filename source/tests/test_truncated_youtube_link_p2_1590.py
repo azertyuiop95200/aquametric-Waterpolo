@@ -47,3 +47,10 @@ def test_truncated_main_link_is_refused_with_reason():
         "team_name": "Granville", "opponent": "Rivales", "video_url": "https://youtu.be/dQw4w9WgXcQ",
         "input_device": "desktop"}, follow_redirects=False)
     assert ok.status_code == 303, ok.text[:300]
+
+
+def test_query_encoded_once_too_often_is_decoded_p3_1591():
+    """P3-1591 : « watch?v%3DID%26t%3D30 » (requête encodée une fois de trop) : la vidéo est reconnue."""
+    for url in ("https://www.youtube.com/watch?v%3DdQw4w9WgXcQ", "youtube.com/watch?v%3DdQw4w9WgXcQ%26t%3D30"):
+        assert youtube_video_id(norm(url)) == "dQw4w9WgXcQ", url
+    assert norm("youtube.com/watch?v%3DdQw4w9WgXcQ%26t%3D30").endswith("watch?v=dQw4w9WgXcQ&t=30")

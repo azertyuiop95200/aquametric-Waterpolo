@@ -90,6 +90,11 @@ def normalize_video_url(url: str) -> str:
     # téléphone) ou « HTTPS://WWW.YOUTUBE.COM/… » désignent la même vidéo. Le chemin et la requête (identifiant de la
     # vidéo, sensible à la casse) restent intacts (P2-332).
     link = re.sub(r"^(https?://[^/?#]+)", lambda m: m.group(1).lower(), link, count=1, flags=re.I)
+    # P3-1591 : « youtube.com/watch?v%3DID%26t%3D30 » (requête encodée une fois de trop par une messagerie ou un
+    # tableur, hors enveloppe P2-406) : avant, aucun identifiant lu (lien refusé). Requête décodée une seule fois.
+    found_encoded = re.match(r"^(https://(?:www\.|m\.)?youtube\.com/watch\?)(v%3D[^#]*)$", link, re.I)
+    if found_encoded:
+        link = found_encoded.group(1) + unquote(found_encoded.group(2))
     return re.sub(r"^(https?://)music\.youtube\.com/", r"\1www.youtube.com/", link, flags=re.I)
 
 
