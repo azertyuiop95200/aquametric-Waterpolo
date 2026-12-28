@@ -70,8 +70,9 @@ def main():
     ap.add_argument("--q1-coupe", type=int, default=0,
                     help="passage 593 : fin de Q1 non filmée (Q1 filmé de 1:30 à 1:30-(90-N)… : N s de Q1 seulement, puis "
                          "directement Q2 8:00, chrono plein)")
-    ap.add_argument("--feuilles", choices=["", "juste", "ecart"], default="",
-                    help="passage 593 : feuilles par joueuse Q1.csv … Q4.csv importées ensuite (ecart : Granville 2 buts en Q1)")
+    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q3"], default="",
+                    help="passage 593 : feuilles par joueuse Q1.csv … Q4.csv importées ensuite (ecart : Granville 2 buts en Q1 ; "
+                         "q3, passage 604 : Lille 1 but en Q3, après la fin de la vidéo)")
     ap.add_argument("--tm-vide", type=int, default=0,
                     help="passage 594 : temps mort à Q2 7:40 (20 s après la reprise), bandeau entier vidé N s, chrono arrêté")
     ap.add_argument("--tm-exclusion", action="store_true",
@@ -157,7 +158,7 @@ def main():
         g4 = 2 if args.feuilles == "ecart" else 1
         sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;0;0\nLille;9;0;1\n",
                   2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;1\nGranville;7;1;2\nLille;9;1;1\n",
-                  3: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n",
+                  3: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;{int(args.feuilles == 'q3')};{int(args.feuilles == 'q3')}\n",
                   4: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n"}
         r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
                         files=[("files", (f"Q{q}.csv", sheets[q].encode(), "text/csv")) for q in (1, 2, 3, 4)])

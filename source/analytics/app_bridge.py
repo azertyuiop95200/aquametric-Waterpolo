@@ -7854,7 +7854,7 @@ def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=N
             **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {})}  # P3-1614
 
 
-def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals):
+def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting=True):
     """P3-1617 : feuilles par joueuse de période (``{période: {'A','B'}}``, clés 1–4, ou ``{'halves': True, 1: …, 2: …}`` pour
     MT1 / MT2) cumulées jusqu'à la période où la vidéo / les captures s'arrêtent, comparées au dernier score lu ; buts des
     feuilles suivantes « pas encore vus ». None si aucune feuille ne finit avec cette période ou si un cumul manque."""
@@ -7884,11 +7884,20 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals):
                 f"à la fin de P{period} après la dernière lecture, feuille ou lecture du tableau).")
     later = sum(g["A"] + g["B"] for _k, g in rest)
     tail = ""
-    if rest:
-        names = ", ".join((f"MT{k}" if halves else f"P{k}") for k, _g in rest)
-        word = "de la feuille" if len(rest) == 1 else "des feuilles"
-        tail = (f" ; {'aucun but' if not later else ('le but' if later == 1 else f'les {later} buts')} {word} de {names}"
-                + ("" if not later else (" n'a pas encore été vu" if later == 1 else " n'ont pas encore été vus")))
+
+    def of(items):
+        names = ", ".join((f"MT{k}" if halves else f"P{k}") for k, _g in items)
+        return ("de la feuille" if len(items) == 1 else "des feuilles") + f" de {names}"
+    if rest and not later:
+        tail = f" ; aucun but {of(rest)}"
+    elif rest:
+        # P3-1640 (sonde du passage 604) : vidéo vraiment arrêtée : buts suivants « pas filmés » (« pas encore vus » : captures
+        # du lien en attente) ; seules les feuilles qui ont des buts sont nommées, les autres dites sans but.
+        scored = [(k, g) for k, g in rest if g["A"] + g["B"]]
+        empty = [(k, g) for k, g in rest if not g["A"] + g["B"]]
+        seen = ("pas encore été vu" if waiting else "pas été filmé") + ("" if later == 1 else "s")
+        tail = (f" ; {'le but' if later == 1 else f'les {later} buts'} {of(scored)} n'{'a' if later == 1 else 'ont'} {seen}"
+                + (f" (aucun but {of(empty)})" if empty else ""))
     return f" Buts {lab} : {a}–{b}, comme le tableau à ce moment{tail}."
 
 
@@ -7913,14 +7922,14 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
         unseen = "n'ont pas encore été vus" if waiting else "n'ont pas été filmés"
         msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
                "de la feuille n'est donc pas vérifié par le tableau.")
-        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals) or ""  # P3-1617
+        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, bool(waiting)) or ""  # P3-1617
         return dict(check, message=msg, video_end=True)
     if check.get("status") == "concordant":
         stop = "captures du lien arrêtées avant la fin du match" if waiting else "vidéo arrêtée avant la fin du match"
         msg = (f"{msg} Tableau relu seulement jusqu'à Q{period} {clock_txt}{at} ({stop}"
                + (f" ; {waiting}" if waiting else "") + ") : d'après la feuille, aucun "
                "but n'est marqué ensuite ; la fin du match n'est pas vérifiée par le tableau.")
-        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals) or ""  # P3-1617
+        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, bool(waiting)) or ""  # P3-1617
         return dict(check, message=msg, video_end=True)
     return check
 
