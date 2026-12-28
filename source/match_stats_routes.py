@@ -1835,12 +1835,21 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             basis = ("repose sur les événements vérifiés" if verified_events(match.events) else
                      "repose sur la feuille de totaux importée seule (sections chronologiques non mesurées)"
                      if box_rows and box_rows.csv_text else
+                     # P3-1632 : tableau d'équipes importé seul : « ne repose sur aucune donnée » contredisait la section
+                     # « Tableau de totaux par équipe importé » du rapport et la ligne tableau_equipes_importe.csv.
+                     "repose sur le tableau de totaux par équipe importé seul (sans joueuses ni chronologie : "
+                     "statistiques du codage non mesurées)"
+                     if _team_sheet(db, match) else
                      "ne repose sur aucune donnée (toutes les statistiques non mesurées)")
             notes.append(f"evenements_codes.csv : absent — aucun codage ; le rapport {basis}.")
             if 'id="scoreBoardOnly"' in (_report or ""):
                 # P3-1560 : la page dit le dernier score lu au tableau (P2-1558) : le README ne le tait plus.
                 notes.append("Score lu au tableau par l’analyse vidéo : dit en tête de rapport_statistique.html, à "
                              "vérifier (observation, pas un codage : buts et score restent non mesurés dans les CSV).")
+            elif 'id="scoreBoardCheck"' in (_report or ""):
+                # P3-1632 : buts importés (feuille ou tableau d'équipes) comparés au tableau de score lu par la vidéo.
+                notes.append("Buts importés comparés au tableau de score lu par l’analyse vidéo : contrôle dit dans "
+                             "rapport_statistique.html, à vérifier (rien n’est corrigé).")
         try:
             from analytics.stats_export import periods_csv, players_csv, teams_csv
             stats = computed_stats(db, match)
