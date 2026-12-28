@@ -2615,11 +2615,23 @@ def key_points(rows, names, masculine=False, goals=None):
     return out
 
 
-def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None):
+def _unfilmed_missing(missing_periods, video_end):
+    """P3-1650 : périodes non codées qui sont aussi après la fin de la vidéo (liste triée, vide si inconnu)."""
+    try:
+        later = {int(q) for q in (video_end or {}).get('later_periods') or []}
+        int((video_end or {})['period'])
+        return sorted(int(p) for p in missing_periods if int(p) in later)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return []
+
+
+def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None, video_end=None):
     """Section HTML « Feuille de match importée » pour le rapport statistique.
 
     ``missing_periods`` : périodes réglementaires sans événement codé (P2-83) — la feuille couvre le match entier, le
-    codage non : les écarts sont alors dits possiblement dus au codage incomplet (jamais corrigés)."""
+    codage non : les écarts sont alors dits possiblement dus au codage incomplet (jamais corrigés).
+    ``video_end`` (P3-1650) : vidéo arrêtée avant la fin (``later_periods`` = périodes non filmées) : ces périodes sont
+    dites non filmées (impossibles à coder depuis la vidéo), pas seulement « sans événement codé »."""
     if not rows:
         return ''
     cols = [s for s in ROW_STATS if any(s in r for r in rows)]
@@ -2641,8 +2653,22 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
                 + ''.join(f'<li>{E(m)}</li>' for m in discrepancies) + '</ul>')
         if missing_periods:
             periods = ', '.join(str(p) for p in missing_periods)
-            disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if len(missing_periods) < 2 else "Périodes"} {E(periods)} sans événement codé : la feuille '
-                     'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
+            unfilmed = _unfilmed_missing(missing_periods, video_end)
+            if unfilmed and len(unfilmed) == len(missing_periods):
+                many = len(unfilmed) > 1
+                disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if not many else "Périodes"} {E(periods)} sans événement codé, '
+                         f'non {"filmées" if many else "filmée"} (vidéo arrêtée en P{int(video_end["period"])}) : la feuille couvre le '
+                         f'match entier, la vidéo et le codage non — une partie de ces écarts peut venir de '
+                         f'{"ces périodes, impossibles" if many else "cette période, impossible"} à coder depuis la vidéo.</p>')
+            elif unfilmed:
+                which = ', '.join(f'P{p}' for p in unfilmed)
+                disc += (f'<p class="warn" id="boxPartialCoding">Périodes {E(periods)} sans événement codé ({E(which)} non '
+                         f'{"filmées" if len(unfilmed) > 1 else "filmée"}, vidéo arrêtée en P{int(video_end["period"])}) : la feuille couvre '
+                         'le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet ou des '
+                         'moments non filmés.</p>')
+            else:
+                disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if len(missing_periods) < 2 else "Périodes"} {E(periods)} sans événement codé : la feuille '
+                         'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
     if minutes_warnings:
         disc += ('<ul class="warn" id="boxMinutesCheck">' + ''.join(f'<li>{E(m)}</li>' for m in minutes_warnings) + '</ul>')
     return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
