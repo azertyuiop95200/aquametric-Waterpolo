@@ -1983,6 +1983,19 @@ def _video_journal_notice(db: Session, match: Match) -> str:
             f'<button type="submit">Dater les actions du journal au tableau</button></form></div>')
 
 
+def _is_video_journal_box(db: Session, match: Match) -> bool:
+    """P1-1579 : la feuille par joueuse enregistrée est celle tirée du journal à temps vidéo gardé (même empreinte)."""
+    try:
+        from analysis_product_routes import UPLOAD_DIR
+        from services import pending_video_journal as pvj
+        pending = pvj.load(UPLOAD_DIR, match.id)
+        box = _box_score(db, match.id)
+        return bool(pending and pending.get("box_hash") and box is not None and box.csv_text
+                    and pvj.digest(box.csv_text) == pending["box_hash"])
+    except Exception:  # noqa: BLE001 — en cas de doute : comportement d'avant (réunion avec la feuille enregistrée)
+        return False
+
+
 def _last_video_workflow_status(db: Session, match: Match) -> str:
     """P2-1577 : statut de la dernière analyse vidéo du match (« complete », « failed »…), « » si aucune ou en cours."""
     from models import AnalysisJob
@@ -3115,6 +3128,14 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # feuille enregistrée et additionnées dès que toutes les périodes sont là (même somme que l'import ensemble, P1-1001 / P0-944). Avant : jamais
     # additionnées, chaque quart ajouté refusé « valeurs différentes ». Rien n'est additionné tant qu'une période manque (jamais comptée zéro).
     box_pending_new = None  # état à enregistrer après la feuille (None : rien à garder)
+    # P1-1579 : feuille par joueuse TIRÉE du journal à temps vidéo gardé non daté (P1-1467), puis vraie(s) feuille(s) importée(s) en
+    # « Ajouter » : avant, réunies ligne à ligne avec elle (« déjà présente (feuille déjà importée) avec des valeurs différentes —
+    # ligne ignorée ») : les totaux du journal gardés, ceux de la feuille officielle ignorés (score final faux). Elle est remplacée.
+    journal_box = bool(box_files) and not untimed and mode == "ajouter" and _is_video_journal_box(db, match)
+    if journal_box:
+        box_period_hints += [
+            "Feuille par joueuse tirée du journal à temps vidéo non daté remplacée par la feuille importée (le journal reste "
+            "gardé : une fois daté au tableau, ses actions seront comparées à cette feuille)."]
     box_summed_goals = None  # P2-1562 : buts par période des feuilles par joueuse de période additionnées
     box_summed_kind = "Q"  # P3-1563 : « MT » pour des feuilles de mi-temps
     box_pending_handled = False  # la feuille enregistrée est remplacée ici (ne pas la réunir encore une fois en « Ajouter »)
@@ -3128,7 +3149,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
         kind = next(iter(lone_keys.values()))[0]
         need = (1, 2) if kind == "MT" else (1, 2, 3, 4)
         current = {lone_keys[n][1]: (Path(n).name, t if isinstance(t, str) else str(t)) for n, t in box_files}
-        existing = _box_score(db, match.id) if mode == "ajouter" else None
+        existing = _box_score(db, match.id) if mode == "ajouter" and not journal_box else None
         pending = _box_period_sheets(db, match, existing.csv_text) if existing and existing.csv_text else None
         if pending and pending["kind"] == kind and not set(pending["sheets"]) & set(current):
             combined = {**pending["sheets"], **current}
@@ -3382,7 +3403,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     box_warnings: list[str] = []
     box_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
     if box_files:
-        existing_box = _box_score(db, match.id) if mode == "ajouter" and not box_pending_handled else None
+        existing_box = _box_score(db, match.id) if mode == "ajouter" and not box_pending_handled and not journal_box else None
         if existing_box and existing_box.csv_text:
             # P2-82 : « Ajouter » complète la feuille déjà importée (colonnes d'un autre fichier) au lieu de la remplacer ;
             # une valeur différente pour la même joueuse et la même colonne est refusée et listée.

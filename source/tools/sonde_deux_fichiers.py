@@ -87,6 +87,8 @@ def main():
                     help="passage 595 : timelines sans étiquette Clock (instants vidéo de chaque fichier seulement)")
     ap.add_argument("--dater", action="store_true",
                     help="passage 595 : après création, cliquer « Dater les actions du journal au tableau »")
+    ap.add_argument("--dater-fin", action="store_true",
+                    help="passage 595 : « Dater les actions du journal au tableau » APRÈS les autres imports (feuilles, tableaux)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -193,6 +195,10 @@ def main():
         print("tableaux", r.status_code, r.url)
         (out / "tableaux.html").write_text(r.text)
         (out / "tableaux.txt").write_text(text_of(r.text))
+    if args.dater_fin:
+        r = client.post(f"/matches/{mid}/codage/journal-video", follow_redirects=True)
+        print("dater (fin)", r.status_code, r.url)
+        (out / "dater.txt").write_text(text_of(r.text))
     for name, url in (("import", r.headers.get("location") or str(r.url)), ("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
                       ("report", f"/matches/{mid}/analysis/report.html")):
         page = client.get(url)

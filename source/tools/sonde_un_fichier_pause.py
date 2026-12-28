@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sonde_deux_fichiers import FONT, goal, text_of, timeline  # noqa: E402
 
 
-def make_single(path, pause, board, q1_len=90, tm=0, lille=40, no_board=False):
+def make_single(path, pause, board, q1_len=90, tm=0, lille=40, no_board=False, tm_text=False):
     q1_end, q2_start = q1_len, q1_len + pause
     end = q2_start + 90 + tm
     tm0 = q2_start + 20  # passage 594 : temps mort à Q2 7:40, bandeau vidé tm s, chrono arrêté
@@ -35,6 +35,12 @@ def make_single(path, pause, board, q1_len=90, tm=0, lille=40, no_board=False):
             en += f"*not(between(t,{q1_end + 0.5},{q2_start - 0.5}))"
         vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='GRANVILLE {score} LILLE'"
                   f":enable='{en}'")
+    if tm and tm_text:  # passage 595 : bandeau « TEMPS MORT LILLE 00:58 » à la place du score pendant le temps mort
+        vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='TEMPS MORT LILLE'"
+                  f":enable='between(t,{tm0},{tm0 + tm})'")
+        vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:"
+                  rf"text='%{{eif\:floor(({tm0 + tm}-t))\:d}}'"
+                  f":enable='between(t,{tm0},{tm0 + tm})'")
     q1c = r"Q1 %{eif\:floor(max(90-t\,0)/60)\:d}\:%{eif\:mod(floor(max(90-t\,0))\,60)\:d\:2}"
     vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q1c}'"
               f":enable='lt(t,{q1_end + 0.5 if board == 'blank' else q2_start})'")
@@ -80,13 +86,15 @@ def main():
                     help="passage 595 : avec --tm-exclusion : temps mort codé N s après le début du temps mort (bandeau vidé)")
     ap.add_argument("--sans-bandeau", action="store_true",
                     help="passage 595 : vidéo sans tableau incrusté (filmée des tribunes)")
+    ap.add_argument("--tm-texte", action="store_true",
+                    help="passage 595 : avec --tm-vide N : « TEMPS MORT LILLE » + décompte du temps mort à la place du bandeau")
     ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     vid = out / "Match.mp4"
     lille = 30 if args.tm_exclusion else 40
-    s = make_single(vid, args.pause, args.pause_board, args.q1_coupe or 90, args.tm_vide, lille, args.sans_bandeau)
+    s = make_single(vid, args.pause, args.pause_board, args.q1_coupe or 90, args.tm_vide, lille, args.sans_bandeau, args.tm_texte)
     tm = args.tm_vide
     extra = []
     if args.tm_exclusion:
