@@ -807,7 +807,11 @@ def _coded_scores(db, matches, coded, boxes):
         out[m.id] = {"a": notice["score_a"], "b": notice["score_b"], "name_a": notice["name_a"],
                      "name_b": notice["name_b"], "same_order": same,
                      "missing_periods": notice.get("missing_periods") or [],
-                     "silent_teams": notice.get("silent_teams") or []}
+                     "silent_teams": notice.get("silent_teams") or [],
+                     # P3-1633 : d'où vient le score (codage, feuille par joueuse, tableau d'équipes) : les listes
+                     # disaient « buts codés » / « buts de la feuille » pour le score d'un tableau d'équipes importé seul.
+                     "source": ("tableau" if notice.get("team_sheet_only") else "feuille" if notice.get("box_only")
+                                else "codage")}
     return out
 
 
