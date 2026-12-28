@@ -38,6 +38,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--debut", type=float, default=0.0, help="curseur YouTube (&t=) et source_start_second")
     ap.add_argument("--vitesse", type=float, default=2.0, help="lecture YouTube capturée (1 = normale, 2 = rapide x2)")
+    ap.add_argument("--parties", type=int, choices=[1, 2], default=1,
+                    help="2 : deux liens (Q1 : but de Granville à 30 s ; Q2 : but de Lille à 40 s), capturés l'un après l'autre")
     ap.add_argument("--sans-but-lille", action="store_true", help="capture arrêtée à 50 s (avant le but de Lille)")
     ap.add_argument("--xml", action="store_true", help="importer une timeline Sportscode Q1.xml (2 buts) après la capture")
     ap.add_argument("--xml-decalage", type=int, default=0,
@@ -50,7 +52,14 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     cap = out / "capture.webm"
     dur = 50 if args.sans_but_lille else 90
-    make_capture(cap, 90, [(0, 30, "0 - 0"), (30, 60, "1 - 0"), (60, 90, "1 - 1")], duration=dur, vitesse=args.vitesse)
+    caps = [cap]
+    if args.parties == 2:
+        make_capture(cap, 90, [(0, 30, "0 - 0"), (30, 90, "1 - 0")], duration=dur, vitesse=args.vitesse)
+        cap2 = out / "capture2.webm"
+        make_capture(cap2, 90, [(0, 40, "1 - 0"), (40, 90, "1 - 1")], duration=90, vitesse=args.vitesse, period=2)
+        caps.append(cap2)
+    else:
+        make_capture(cap, 90, [(0, 30, "0 - 0"), (30, 60, "1 - 0"), (60, 90, "1 - 1")], duration=dur, vitesse=args.vitesse)
 
     from fastapi.testclient import TestClient
     from main import app
@@ -63,28 +72,39 @@ def main():
     loc = r.headers.get("location", "")
     print("create", r.status_code, loc)
     mid = int(re.search(r"/matches/(\d+)", loc).group(1))
+    if args.parties == 2:
+        r = client.post(f"/matches/{mid}/youtube/parts", data={"links": url + "\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ"},
+                        follow_redirects=False)
+        print("parties", r.status_code, r.headers.get("location"))
+        for k in (1, 2):
+            r = client.post(f"/api/matches/{mid}/youtube/parts/{k}/duration", json={"duration_s": 90 + args.debut * (k == 1)})
+            print("durée", k, r.status_code)
     (out / "capture_page.txt").write_text(text_of(client.get(loc).text))
 
     def imports():
         last = None
         if args.xml:
             o = int(args.debut) - args.xml_decalage  # instants de la timeline = instants de la vidéo YouTube (capture commencée à --debut)
-            x = timeline([goal(o + 30, 1, "1:00", "Granville", "4"), goal(o + 60, 1, "0:30", "Lille", "9")])
+            x = timeline([goal(o + 30, 1, "1:00", "Granville", "4"), goal(o + 60, 1, "0:30", "Lille", "9")]
+                         if args.parties == 1 else
+                         [goal(o + 30, 1, "1:00", "Granville", "4"), goal(o + 90 + 40, 2, "0:50", "Lille", "9")])
             last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
                                files=[("files", ("Q1.xml", x, "application/xml"))])
             print("xml", last.status_code, last.url)
             (out / "xml.txt").write_text(text_of(last.text))
         if args.feuilles:
             g4 = 2 if args.feuilles == "ecart" else 1
-            sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nLille;9;1;1\n"}
-            for q in (2, 3, 4):
-                sheets[q] = "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nLille;9;0;0\n"
+            lq = 1 if args.parties == 1 else 2  # période du but de Lille
+            sheets = {q: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4 if q == 1 else 0};{g4 + 1 if q == 1 else 0}\n"
+                         f"Lille;9;{int(q == lq)};{int(q == lq)}\n" for q in (1, 2, 3, 4)}
             last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
                                files=[("files", (f"Q{q}.csv", s.encode(), "text/csv")) for q, s in sheets.items()])
             print("feuilles", last.status_code, last.url)
             (out / "feuilles.txt").write_text(text_of(last.text))
         if args.tableaux:
             goals = {1: ("2" if args.tableaux == "ecart" else "1", "1"), 2: ("0", "0"), 3: ("0", "0"), 4: ("0", "0")}
+            if args.parties == 2:
+                goals[1], goals[2] = (goals[1][0], "0"), ("0", "1")
             last = client.post(f"/matches/{mid}/codage/import",
                                data={"mode": "ajouter", "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in goals]},
                                files=[("files", (f"equipes_q{q}.csv", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n"
@@ -94,22 +114,29 @@ def main():
 
     if args.avant_capture:
         imports()
-    form = {"source_start_second": str(args.debut), "source_duration_seconds": "0", "playback_rate": str(args.vitesse),
-            "parallel_segments": "1"}
-    sid = client.post(f"/matches/{mid}/analysis/browser-capture/session", data=form).json()["session_id"]
-    payload = cap.read_bytes()
-    split = max(96 * 1024, len(payload) // 4)
-    for i, k in enumerate(range(0, len(payload), split)):
-        r = client.post(f"/matches/{mid}/analysis/browser-capture/chunk", data={"session_id": sid, "index": str(i)},
-                        files={"chunk": (f"capture-{i:05d}.webm", payload[k:k + split], "video/webm")})
-        assert r.status_code == 200, r.text
-    t0 = time.time()
-    r = client.post(f"/matches/{mid}/analysis/browser-capture/finish",
-                    data={"session_id": sid, **form})
-    body = r.json()
-    print("finish", r.status_code, {k: body.get(k) for k in ("ok", "accepted", "analysis_percent")})
-    status = client.get(body["status_url"]).json()
-    print("status", (status.get("progress") or {}).get("status"), f"{time.time() - t0:.1f}s")
+    for part, cfile in enumerate(caps, 1):
+        form = {"source_start_second": str(args.debut if part == 1 else 0), "source_duration_seconds": "0",
+                "playback_rate": str(args.vitesse), "parallel_segments": "1"}
+        if args.parties == 2:
+            form.update(youtube_part=str(part), youtube_part_duration=str(90 + args.debut * (part == 1)))
+        r = client.post(f"/matches/{mid}/analysis/browser-capture/session", data=form)
+        if r.status_code != 200:
+            print("session", part, r.status_code, r.text[:300])
+            return 1
+        sid = r.json()["session_id"]
+        payload = cfile.read_bytes()
+        split = max(96 * 1024, len(payload) // 4)
+        for i, k in enumerate(range(0, len(payload), split)):
+            r = client.post(f"/matches/{mid}/analysis/browser-capture/chunk", data={"session_id": sid, "index": str(i)},
+                            files={"chunk": (f"capture-{i:05d}.webm", payload[k:k + split], "video/webm")})
+            assert r.status_code == 200, r.text
+        t0 = time.time()
+        r = client.post(f"/matches/{mid}/analysis/browser-capture/finish", data={"session_id": sid, **form})
+        body = r.json()
+        print("finish", part, r.status_code, {k: body.get(k) for k in ("ok", "accepted", "analysis_percent", "detail")})
+        if body.get("status_url"):
+            status = client.get(body["status_url"]).json()
+            print("status", (status.get("progress") or {}).get("status"), f"{time.time() - t0:.1f}s")
     if not args.avant_capture:
         imports()
     for name, u in (("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
