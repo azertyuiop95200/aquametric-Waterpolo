@@ -1897,7 +1897,7 @@ def period_goal_totals(declared, aliases=None, names=None, file_team=None):
     return out
 
 
-def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille'):
+def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
     (hors tirs au but). Messages : écart d'une période codée (« P1 : Granville 2 buts sur la feuille de P1, 1 codé ») ; périodes
     réglementaires sans aucune action codée : buts de leurs feuilles (« aucun but sur leurs feuilles : les écarts de buts ne viennent
@@ -1906,7 +1906,11 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
 
     P3-1563 : ``halves`` = feuilles de mi-temps (clés 1 / 2 = MT1 / MT2, comparées aux buts codés en P1–P2 / P3–P4).
 
-    P2-1567 : ``doc`` = « tableau » pour le score par période d'un tableau de totaux par équipe importé (mêmes contrôles)."""
+    P2-1567 : ``doc`` = « tableau » pour le score par période d'un tableau de totaux par équipe importé (mêmes contrôles).
+
+    P3-1642 : ``video_end`` (``video_end_unfilmed`` du diagnostic : période de l'arrêt, ``later_periods``) : une période sans
+    action codée qui n'est pas filmée le dit (« P3 non filmée : vidéo arrêtée en P2 ») — ses buts ne peuvent être codés depuis
+    la vidéo. Quarts seulement."""
     from analytics.events import SHOOTOUT
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not period_goals or not events:
@@ -1941,8 +1945,14 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             if all(sheet.get(T) == 0 for T in ('A', 'B')):
                 silent.append(label)
             elif any(sheet.get(T) for T in ('A', 'B')):
+                why = f'aucune action codée dans cette {unit}'
+                try:
+                    if not halves and video_end and p in {int(q) for q in video_end.get('later_periods') or []}:
+                        why += f" : {label} non filmée, vidéo arrêtée en P{int(video_end['period'])}"  # P3-1642
+                except (TypeError, ValueError, KeyError, AttributeError):
+                    pass
                 uncoded.append(f"{label} : " + ' ; '.join(f"{names[T]} {nb(sheet[T])} {on} {label}"
-                                                          for T in ('A', 'B') if sheet.get(T)) + f', non codé(s) (aucune action codée dans cette {unit}).')
+                                                          for T in ('A', 'B') if sheet.get(T)) + f', non codé(s) ({why}).')
     if silent and out:  # seulement pour situer un écart (sinon rien à expliquer)
         out.append(f"{', '.join(silent)} sans action codée : aucun but "
                    + (('à son tableau' if len(silent) < 2 else 'à leurs tableaux') if team else ('sur sa feuille' if len(silent) < 2 else 'sur leurs feuilles'))
