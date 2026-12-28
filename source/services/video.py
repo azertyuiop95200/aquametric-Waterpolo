@@ -105,19 +105,54 @@ def youtube_links(text: str) -> list[str]:
 _EMBED_PSEUDO_IDS = {"live_stream", "videoseries"}
 
 
+# P2-1590 : un identifiant de vidéo YouTube fait EXACTEMENT 11 caractères. Avant, 6 suffisaient : un lien tronqué à
+# l'affichage (« https://youtu.be/dQw4w9W… » copié d'un message WhatsApp / Facebook, fin de ligne coupée) était pris pour
+# une autre vidéo (inexistante) : capture et lecteurs du rapport vides, partie de match enregistrée sous un faux
+# identifiant, sans le dire. Un identifiant plus long que 11 n'est pas non plus tronqué en silence.
+_YT_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+def truncated_youtube_link(url: str) -> bool:
+    """Lien YouTube de vidéo (watch?v=, youtu.be/, shorts/, live/, embed/) dont l'identifiant (6 caractères ou plus, ce
+    qui était pris pour une vidéo avant P2-1590) n'a pas 11 caractères. Plus court : comportement inchangé (page gardée
+    comme lien générique à capturer)."""
+    try:
+        parsed = urlparse((url or "").strip())
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    if host == "youtu.be":
+        candidate = parsed.path.strip("/").split("/")[0]
+    elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com",
+                  "www.youtube-nocookie.com"}:
+        found = re.match(r"^/(?:shorts|live|embed|v|watch)/([^/?#]*)", parsed.path or "")
+        if found:
+            candidate = found.group(1)
+        elif (parsed.path or "").rstrip("/") == "/watch":
+            candidate = (parse_qs(parsed.query).get("v") or [""])[0]
+        else:
+            return False
+    else:
+        return False
+    if not candidate or candidate.lower() in _EMBED_PSEUDO_IDS:
+        return False
+    return (len(candidate) >= 6 and re.fullmatch(r"[A-Za-z0-9_-]+", candidate) is not None
+            and not _YT_ID_RE.fullmatch(candidate))
+
+
 def youtube_embed(url: str) -> str | None:
     if not url or not is_http_url(url):
         return None
     patterns = [
-        r"(?:www\.)?youtube\.com/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]{6,})",
-        r"(?:www\.)?youtu\.be/([A-Za-z0-9_-]{6,})",
-        r"(?:www\.)?youtube\.com/embed/([A-Za-z0-9_-]{6,})",
-        r"(?:www\.)?youtube\.com/shorts/([A-Za-z0-9_-]{6,})",
-        r"(?:www\.)?youtube\.com/live/([A-Za-z0-9_-]{6,})",
+        r"(?:www\.)?youtube\.com/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+        r"(?:www\.)?youtu\.be/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+        r"(?:www\.)?youtube\.com/embed/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+        r"(?:www\.)?youtube\.com/shorts/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+        r"(?:www\.)?youtube\.com/live/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
         # Anciens formats encore partagés : /v/ID (ancien lecteur Flash) et /watch/ID (liens d'applications).
-        r"(?:www\.)?youtube\.com/v/([A-Za-z0-9_-]{6,})",
-        r"(?:www\.)?youtube\.com/watch/([A-Za-z0-9_-]{6,})",
-        r"(?:www\.)?youtube-nocookie\.com/embed/([A-Za-z0-9_-]{6,})",
+        r"(?:www\.)?youtube\.com/v/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+        r"(?:www\.)?youtube\.com/watch/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+        r"(?:www\.)?youtube-nocookie\.com/embed/([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
     ]
     parsed = urlparse(url.strip())
     host = (parsed.hostname or "").lower()

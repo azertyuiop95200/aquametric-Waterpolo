@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from db import get_db
 from models import Club, Match, Team
 from analysis_product_routes import _user
-from services.video import is_http_url, normalize_video_url, youtube_embed, youtube_links
+from services.video import is_http_url, normalize_video_url, truncated_youtube_link, youtube_embed, youtube_links
 
 
 # Équipes libres (ex-`analysis_input_routes_v2`, fusionné ici, P3-99) : deux noms quelconques + une catégorie.
@@ -130,6 +130,9 @@ def create_flexible_url_analysis(
     url = normalize_video_url(video_url)  # « youtu.be/… » sans https://, lien entouré de texte (P2-56)
     if not url or not is_http_url(url):
         raise HTTPException(status_code=400, detail="Un lien vidéo http/https valide est obligatoire.")
+    if truncated_youtube_link(url):  # P2-1590 : lien coupé à l'affichage (« youtu.be/dQw4w9W… ») : autre vidéo, inexistante
+        raise HTTPException(status_code=400, detail="Ce lien YouTube semble tronqué (un identifiant de vidéo fait 11 "
+                            "caractères) : recopiez le lien complet depuis le bouton « Partager » de YouTube.")
     opponent = (opponent or "").strip()[:160]
     if not opponent:
         raise HTTPException(status_code=400, detail="Le nom de l'adversaire est obligatoire.")

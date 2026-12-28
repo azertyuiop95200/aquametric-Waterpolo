@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-from services.video import youtube_links, youtube_video_id
+from services.video import truncated_youtube_link, youtube_links, youtube_video_id
 
 MAX_PARTS = 12
 MAX_DURATION_S = 6 * 3600
@@ -34,6 +34,10 @@ def parse_links(text: str) -> tuple[list[dict], list[str]]:
         for position, url in enumerate(found or [line]):
             label = labels[position] if position < len(labels) else ""
             video_id = youtube_video_id(url)
+            if not video_id and truncated_youtube_link(url):
+                errors.append(f"ligne {number} : « {url[:60]} » semble tronqué (un identifiant de vidéo YouTube fait "
+                              "11 caractères) : recopiez le lien complet depuis le bouton « Partager » de YouTube")
+                continue
             if not video_id:
                 errors.append(f"ligne {number} : « {url[:60]} » n'est pas un lien de vidéo YouTube")
                 continue
