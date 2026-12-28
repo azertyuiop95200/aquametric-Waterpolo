@@ -311,6 +311,43 @@ def _extend_to_changing_text(edge_maps: list[np.ndarray], fixed: np.ndarray, box
     return (min(bx1, reach(max(bx1 - 1, 0), -1)), max(bx2, reach(min(bx2, zone_w - 1), 1) + 1))
 
 
+# P1-1573 : une image est « sans l’incrustation » quand moins de cette part des contours fixes (présents sur au moins
+# la moitié des images) s'y retrouvent (± 1 px).
+_OVERLAY_PRESENT_SHARE = 0.6
+
+
+def _frames_with_overlay(frames: list[np.ndarray], zone_px: tuple[int, int, int, int]) -> list[np.ndarray]:
+    """P1-1573 : images de la zone où l'incrustation est affichée. Un bandeau retiré pendant une pause, un ralenti ou
+    un plan de coupe (fond noir ou décor seul) sur plus de 20 % des images échantillonnées empêchait la règle « contour
+    fixe sur ≥ 80 % des images » de voir les bords du bandeau : la zone n'était plus recadrée ni reconnue comme coupée,
+    et la zone « haut large » (0–72 %) coupait le chrono « Q1 1:3 » → aucun chrono lu de toute la vidéo. L'incrustation
+    = contours présents sur au moins la moitié des images ; une image qui n’en garde pas 60 % ne la montre pas (le seul
+    cadre du bandeau vidé n’y suffit pas) et est écartée du recadrage, si au moins la moitié des images (et 3) restent.
+    Bandeau toujours affiché : rien ne change."""
+    x1, y1, x2, y2 = zone_px
+    maps = []
+    for frame in frames:
+        roi = frame[y1:y2, x1:x2]
+        if roi.size == 0:
+            return frames
+        maps.append(cv2.Canny(cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY), 80, 180) > 0)
+    if len(maps) < 6:
+        return frames
+    counts = np.sum(np.stack(maps), axis=0)
+    core = counts >= int(math.ceil(len(maps) * 0.5))
+    total = int(core.sum())
+    if total < _REFINE_MIN_SPECK_PX:
+        return frames
+    keep = []
+    for frame, edges in zip(frames, maps):
+        near = cv2.dilate(edges.astype(np.uint8), _TOL_KERNEL) > 0
+        if float(np.count_nonzero(near & core)) / total >= _OVERLAY_PRESENT_SHARE:
+            keep.append(frame)
+    if len(keep) == len(frames) or len(keep) < max(3, int(math.ceil(len(frames) * 0.5))):
+        return frames
+    return keep
+
+
 def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float, float, float]
                               ) -> tuple[tuple[float, float, float, float], bool]:
     """Comme ``_refine_overlay_rect`` ; renvoie aussi ``cut`` = l'incrustation fixe touche un bord intérieur de la
@@ -321,6 +358,7 @@ def _refine_overlay_rect_info(frames: list[np.ndarray], rect: tuple[float, float
     x, y, rw, rh = rect
     x1, y1 = int(x * w), int(y * h)
     x2, y2 = max(x1 + 1, int((x + rw) * w)), max(y1 + 1, int((y + rh) * h))
+    frames = _frames_with_overlay([f for f in frames if f.shape[:2] == (h, w)], (x1, y1, x2, y2))
     counts = None
     counts_tol = None
     grays = []
