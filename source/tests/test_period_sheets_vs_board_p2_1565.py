@@ -107,3 +107,25 @@ def test_team_sheet_score_by_period_vs_board_p2_1566(monkeypatch):
             "(P2 00:00, 160 s de vidéo) 1–0 (gauche–droite du bandeau, équipes non lues)") in sec, sec
     monkeypatch.setattr(match_stats_routes, "_score_observations", lambda db, match: [])
     assert "tableau de score lu à la fin" not in client.get(f"/matches/{mid}/statistiques").text
+
+
+def test_team_sheet_goals_by_period_vs_coding_p2_1567():
+    """P2-1567 : score par période d'un tableau d'équipes comparé aux buts codés de chaque période dans la section du rapport
+    (avant : seulement dans la note de l'import, puis « score du tableau 5 – 0, buts codés 4 – 0 » au total)."""
+    from analytics import box_score
+    events = [{"periode": p, "type": "tir", "issue": "but", "equipe": "A"} for p in (1, 2)]
+    msgs = box_score.period_goal_checks({1: {"A": 2, "B": 0}, 2: {"A": 1, "B": 0}, 3: {"A": 0, "B": 0}, 4: {"A": 0, "B": 0}},
+                                        events, NAMES, doc="tableau")
+    assert msgs == ["P1 : Granville 2 buts au tableau d'équipes de P1, 1 codé (tableau de la période comparé aux buts codés de "
+                    "cette période).",
+                    "P3, P4 sans action codée : aucun but à leurs tableaux de période (les écarts de buts ne viennent pas de ces "
+                    "périodes)."]
+    import test_team_sheets_by_period_with_actions_p2_798 as base
+    sheets = {q: base._sheet() for q in range(1, 5)}
+    sheets[2] = base._sheet("2;0")
+    client, url = base._import(sheets, declare=True)
+    sec = client.get(f"/matches/{int(url.split('/')[2])}/statistiques").text.replace("&#x27;", "'")
+    sec = sec[sec.index('id="tableauEquipes"'):]
+    sec = sec[:sec.index("</section>")]
+    assert "P2 : Rouen 2 buts au tableau d'équipes de P2, 1 codé (tableau de la période comparé" in sec, sec
+    assert "P1 : Rouen" not in sec

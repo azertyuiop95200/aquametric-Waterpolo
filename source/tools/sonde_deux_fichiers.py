@@ -77,6 +77,9 @@ def main():
     ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q12"], default="",
                     help="après création : importer des feuilles par joueuse Q1.csv … Q4.csv (mode ajouter) ; juste = "
                          "cohérentes avec le codage, ecart = Granville #4 avec 2 buts en Q1, q12 = seulement Q1.csv et Q2.csv")
+    ap.add_argument("--tableaux", choices=["", "juste", "ecart"], default="",
+                    help="après création : tableaux de totaux par équipe equipes_q1.csv … equipes_q4.csv, périodes déclarées "
+                         "(mode ajouter) ; ecart = Granville 2 buts en P1 (le tableau de score lit 1–0 à la fin de P1)")
     ap.add_argument("--sup-trou", action="store_true",
                     help="exclusion de Lille #9 à Q1 0:10 (filmée, fin de Q1) puis but de Granville #4 à Q2 7:55, pendant le "
                          "début de Q2 non filmé (Q2.mp4 commence à <q2-start>, bandeau déjà 2–0)")
@@ -164,6 +167,15 @@ def main():
         print("feuilles", r.status_code, r.url)
         (out / "feuilles.html").write_text(r.text)
         (out / "feuilles.txt").write_text(text_of(r.text))
+    if args.tableaux:
+        goals = {1: ("2" if args.tableaux == "ecart" else "1", "0"), 2: ("1", "1"), 3: ("0", "0"), 4: ("0", "0")}
+        r = client.post(f"/matches/{mid}/codage/import",
+                        data={"mode": "ajouter", "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in goals]},
+                        files=[("files", (f"equipes_q{q}.csv", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n".encode(),
+                                          "text/csv")) for q, g in goals.items()])
+        print("tableaux", r.status_code, r.url)
+        (out / "tableaux.html").write_text(r.text)
+        (out / "tableaux.txt").write_text(text_of(r.text))
     for name, url in (("import", r.headers.get("location") or str(r.url)), ("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
                       ("report", f"/matches/{mid}/analysis/report.html")):
         page = client.get(url)

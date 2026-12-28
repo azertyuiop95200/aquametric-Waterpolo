@@ -2417,6 +2417,11 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
+    if coded_goals is not None:  # P2-1567 : score par période (ou mi-temps) du tableau comparé aux buts codés de chaque période
+        per_goals, halves = sheet.get("periodes") or {}, False
+        if not per_goals and sheet.get("mi_temps"):
+            per_goals, halves = sheet["mi_temps"], True
+        notes += box_score.period_goal_checks(per_goals, events or [], label, halves=halves, doc="tableau")
     notes += list(board_notes or [])  # P2-1566 : score par période du tableau comparé au tableau de score lu en fin de période
     gaps = team_sheet_mod.coding_gaps(sheet, events or [], label)  # P2-795
     per = team_sheet_mod.periods_text(sheet, label)
