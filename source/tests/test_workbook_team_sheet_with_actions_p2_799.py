@@ -108,7 +108,8 @@ def test_p2_801_period_sheets_named_q1_q4_summed():
     sec = html[html.index('id="tableauEquipes"'):]
     assert "P1 1 – 0 · P2 2 – 0 · P3 1 – 0 · P4 1 – 0" in sec[:sec.index("</section>")]
     # Q2 : 2 buts au tableau, 1 codé en P2 -> écart dit pour cette période seulement
-    assert "match.xlsx › Q2 : tableau de totaux par équipe déclaré P2 — buts du tableau A 2 – 0 B, buts codés en P2" in html
+    assert ("match.xlsx › Q2 : tableau de totaux par équipe déclaré P2 — buts du tableau Rouen 2 – 0 Nice, buts codés en "
+            "P2 Rouen 1 – 0 Nice") in html  # P3-1561 : noms des équipes
     assert "match.xlsx › Q1 : tableau de totaux par équipe déclaré" not in html
 
 

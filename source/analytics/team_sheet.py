@@ -355,6 +355,17 @@ def box_gaps(sheet, rows, names=None):
     return out
 
 
+_TEAM_LETTER = re.compile(r"(?:\bl'|\b)équipe ([AB])\b")
+
+
+def named_notes(notes, names):
+    """P3-1561 : contrôles « équipe A : … de l'équipe B 1 » écrits avec le code interne de l'équipe ; le rapport montre
+    son nom (« Granville : … de Lille 1 »), comme partout ailleurs. ``names`` : {'A': nom, 'B': nom}."""
+    if not names:
+        return list(notes or [])
+    return [_TEAM_LETTER.sub(lambda m: str(names.get(m.group(1)) or m.group(0)), str(n)) for n in notes or []]
+
+
 def periods_text(sheet, names):
     per = sheet.get('periodes') or {}
     if not per and sheet.get('mi_temps'):  # P2-1203 : tableau par mi-temps (score par quart inconnu)

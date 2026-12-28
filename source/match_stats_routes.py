@@ -1340,7 +1340,19 @@ def _overlap_team_names(conflicts: list[str], names: tuple[str, str]) -> list[st
     label = {"A": names[0], "B": names[1]}
     return [re.sub(r"(\(P\d+ \d+:\d\d, \S+ )([AB])((?: #[^)]*)?)\)",
                    lambda m: f"{m.group(1)}{label[m.group(2)]}{m.group(3)})", c)
-            if OVERLAP_MARK in c or REFILMED_MARK in c else c for c in conflicts]  # P1-1541 : même action filmée deux fois
+            if OVERLAP_MARK in c or REFILMED_MARK in c else _sheet_score_names(c, label)
+            for c in conflicts]  # P1-1541 : même action filmée deux fois
+
+
+def _sheet_score_names(note: str, label: dict) -> str:
+    """P3-1561 : contrôle d'un tableau / d'une feuille de totaux par équipe contre les buts codés (« buts du tableau
+    A 2 – 0 B … écart pour l'équipe A ») : noms des équipes au lieu de leur code interne."""
+    import re
+    if "de totaux par équipe" not in note:
+        return note
+    note = re.sub(r"\bA (\d+) – (\d+) B\b", lambda m: f"{label['A']} {m.group(1)} – {m.group(2)} {label['B']}", note)
+    return re.sub(r"écart pour l'équipe ([AB](?: et [AB])?)\b",
+                  lambda m: "écart pour " + " et ".join(label[t] for t in m.group(1).split(" et ")), note)
 
 
 def _recode_player(value) -> str:
@@ -1789,7 +1801,9 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          "joueuses ni chronologie ; cellule vide = indicateur absent, jamais zéro)"
                          + ("" if coding and coding.event_count else
                             " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier")
-                         + (" ; à vérifier : " + " ; ".join(sheet.get("verifier")) if sheet.get("verifier") else "")
+                         + (" ; à vérifier : " + " ; ".join(team_sheet_mod.named_notes(sheet.get("verifier"),
+                                                                                    {"A": a_, "B": b_}))
+                            if sheet.get("verifier") else "")  # P3-1561
                          # P2-1198 : lignes / colonnes non lues (non reconnues…) dites aussi dans le dossier, absentes du tableur
                          + (" ; non lu (absent de ce fichier) : " + " ; ".join(sheet.get("non_lus")) if sheet.get("non_lus") else "")
                          + _team_sheet_gaps_note(sheet, coding, db, match, {"A": a_, "B": b_}) + ".")
@@ -2368,7 +2382,7 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
-    notes = list(sheet.get("verifier") or []) + ([scope] if scope else [])
+    notes = team_sheet_mod.named_notes(sheet.get("verifier"), label) + ([scope] if scope else [])  # P3-1561
     notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label)  # P1-1214 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "

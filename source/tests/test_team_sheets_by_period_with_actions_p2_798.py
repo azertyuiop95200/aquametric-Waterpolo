@@ -54,8 +54,8 @@ def test_declared_period_sheet_checked_against_its_period_only():
     sheets[2] = _sheet("2;0")
     client, url = _import(sheets, declare=True)
     html = client.get(url).text
-    assert ("equipes_q2.csv : tableau de totaux par équipe déclaré P2 — buts du tableau A 2 – 0 B, buts codés en P2 "
-            "A 1 – 0 B") in html
+    assert ("equipes_q2.csv : tableau de totaux par équipe déclaré P2 — buts du tableau Rouen 2 – 0 Nice, buts codés en P2 "
+            "Rouen 1 – 0 Nice : écart pour Rouen") in html  # P3-1561 : noms des équipes, plus « A » / « B »
     assert "equipes_q1.csv : tableau de totaux par équipe déclaré" not in html
 
 
