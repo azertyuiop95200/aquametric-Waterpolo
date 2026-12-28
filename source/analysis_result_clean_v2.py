@@ -436,7 +436,7 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 
-def _team_sheet_summary(db, match) -> dict | None:
+def _team_sheet_summary(db, match, snapshot: dict | None = None) -> dict | None:
     """P2-508 : tableau de totaux par équipe importé (score tel qu'importé), None sinon."""
     try:
         from match_stats_routes import _team_sheet
@@ -454,7 +454,35 @@ def _team_sheet_summary(db, match) -> dict | None:
     except Exception:
         gaps = []
     return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or []),
-            "box_gaps": gaps}
+            "box_gaps": gaps, "score_check": _team_sheet_score_check(db, match, sheet, snapshot)}  # P3-1630
+
+
+def _team_sheet_score_check(db, match, sheet: dict, snapshot: dict | None) -> dict | None:
+    """P3-1630 : tableau de totaux par équipe importé SEUL (sans feuille par joueuse) : ses buts comparés au dernier score
+    relu au tableau par la vidéo, comme la page Statistiques (P2-1618) — la page résultat et le rapport exporté disaient
+    les deux scores séparément, sans contrôle entre eux. Signal « à vérifier », jamais une correction ; None sinon."""
+    try:
+        from match_stats_routes import _box_rows, _names, _team_sheet_wording
+        if _box_rows(db, match):
+            return None  # feuille par joueuse : contrôle déjà fait par `_box_score_summary` (buts complétés)
+        goals = {"A": sheet["A"].get("buts"), "B": sheet["B"].get("buts")}
+        if goals["A"] is None or goals["B"] is None:
+            return None  # buts absents ≠ zéro : pas de contrôle
+        diag = (snapshot or {}).get("diagnostics") or {}
+        ocr = diag.get("latest_repeated_score")
+        if not ocr:
+            return None
+        from analytics.app_bridge import score_check
+        from services.analysis_diagnostics import coded_team_side
+        check = score_check(goals, ocr, source="feuille",
+                            a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr),
+                            video_end=diag.get("video_end_unfilmed"),
+                            later_uncertain=diag.get("later_uncertain_scores"))
+        if not check:
+            return None
+        return dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
+    except Exception:
+        return None
 
 
 def _tracking_state(db: Session | None, match) -> dict | None:
@@ -648,7 +676,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match, snapshot),
-            "team_sheet": _team_sheet_summary(db, match),
+            "team_sheet": _team_sheet_summary(db, match, snapshot),
             "video_journal_notice": _video_journal_notice(db, match),  # P1-1467
             "tracking_state": _tracking_state(db, match),
             "video_prefix": _video_prefix(db, match),
@@ -680,13 +708,13 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'youtube_parts': _youtube_parts(db, match),
         'box_score': _box_score_summary(db, match, snapshot),
         # P2-1201 : tableau de totaux par équipe importé — le rapport exporté n'en disait rien (« Buts : non mesuré »).
-        'team_sheet_report': _team_sheet_report(db, match),
+        'team_sheet_report': _team_sheet_report(db, match, snapshot),
         # P2-1219 : codage partiel + feuille / tableau du match entier : score final importé rappelé dans l'avertissement.
         'imported_final_score': _imported_final_score_safe(db, match, stats_summary),
     }
 
 
-def _team_sheet_report(db, match) -> dict | None:
+def _team_sheet_report(db, match, snapshot: dict | None = None) -> dict | None:
     """Tableau d'équipes importé pour le rapport exporté : score, score par période et indicateurs, tels qu'importés."""
     try:
         from analytics import box_score
@@ -702,7 +730,8 @@ def _team_sheet_report(db, match) -> dict | None:
         return {"names": names, "goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]},
                 "periods": periods_text(sheet, names), "rows": rows,
                 "checks": list(sheet.get("verifier") or []) + box_gaps(sheet, _box_rows(db, match), names),  # P1-1214
-                "unread": list(sheet.get("non_lus") or [])}
+                "unread": list(sheet.get("non_lus") or []),
+                "score_check": _team_sheet_score_check(db, match, sheet, snapshot)}  # P3-1630
     except Exception:
         return None
 
