@@ -1315,7 +1315,7 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
     # inconnu pendant ce temps : avant, ce temps était compté « en tête » / « à égalité » et dans la plus longue période
     # sans marquer (« 31:00 sans but » à travers une P2 non codée). Temps en tête et disette non mesurés, raison écrite.
     gaps = [p for p in range(1, max(bornes) + 1) if p not in bornes] if bornes else []
-    holes, cut = [], None
+    holes, cut, outside = [], None, None
     if bornes and not gaps:
         start = min(b[0] for b in bornes.values())
         end = max(b[1] for b in bornes.values())
@@ -1337,6 +1337,11 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
                 break
         holes = [h for h in holes if h['fin'] <= end]
         flow = [g for g in timeline if g['t'] <= end] if cut else timeline
+        # P2-1713 : but codé juste après l'arrêt de la vidéo (≤ 10 s, toléré par ``filmed_end``) ou juste avant son début :
+        # temps non mesuré, raison dite (avant : « bornes des périodes inconnues », alors qu'elles le sont).
+        outside = {'apres': sum(1 for g in flow if g['t'] > end) if filmed_end is not None and end == filmed_end else 0,
+                   'avant': sum(1 for g in flow if g['t'] < start)
+                   if filmed_start is not None and start == filmed_start else 0}
         if end > start and all(start <= g['t'] <= end for g in flow):
             time = {'A': 0.0, 'B': 0.0, 'egalite': 0.0}
             state, last = None, start
@@ -1413,7 +1418,8 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
             'debut_filme': filmed_start if time is not None and filmed_start is not None and start == filmed_start
             else None,
             'trous_non_filmes': holes if time is not None and holes else [],
-            'coupure_non_filmee': cut if time is not None and cut else None}
+            'coupure_non_filmee': cut if time is not None and cut else None,
+            'buts_hors_bornes_video': outside if time is None and outside and any(outside.values()) else None}
 
 
 TIMEOUT_WINDOW_S = 35

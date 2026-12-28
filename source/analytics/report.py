@@ -359,6 +359,18 @@ def score_flow_html(S):
         gaps = ', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])
         parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} {"non codée" if len(d['periodes_manquantes']) < 2 else "non codées"} : '
                      f'score inconnu pendant ce temps)')
+    elif d.get('buts_hors_bornes_video'):  # P2-1713
+        o, fv, dv = d['buts_hors_bornes_video'], S.get('fin_video'), S.get('debut_video')
+        why = []
+        if o.get('apres'):
+            where = f", vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}" if fv else ''
+            why.append(f"{nb(o['apres'], 'but codé', 'buts codés')} après le dernier chrono lu au tableau{where} : non "
+                       "filmé ou chrono codé à vérifier")
+        if o.get('avant'):
+            where = f", vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}" if dv else ''
+            why.append(f"{nb(o['avant'], 'but codé', 'buts codés')} avant le premier chrono lu au tableau{where} : non "
+                       "filmé ou chrono codé à vérifier")
+        parts.append(f"temps passé en tête et plus longue période sans marquer non mesurés ({' ; '.join(why)})")
     else:
         parts.append('temps passé en tête non mesuré (bornes des périodes inconnues)')
     runs = d.get('serie_max')

@@ -73,3 +73,19 @@ def test_but_place_ailleurs_par_la_video_garde_la_coupure():
     rows, _ = ev.load_events(text)
     cut = board_goal_cut(rows, _obs())
     assert cut is not None and cut["tableau"]["apres"] == [1, 1]
+
+
+def test_but_code_juste_apres_l_arret_de_la_video_p2_1713():
+    """P2-1713 (sonde 611 `--sans-but-lille --xml`) : capture arrêtée à P1 0:40, but de Lille codé à P1 0:30 (10 s plus
+    tard, toléré par la borne de fin de vidéo) : « temps passé en tête non mesuré (bornes des périodes inconnues) »."""
+    obs = [o for o in _obs(0) if o["second"] <= 50]
+    text = HEAD + "1,1:00,A,4,tir,but,30\n1,0:30,B,9,tir,but,60\n"
+    html, errors = generate_report(text, team_names=("Granville", "Lille"),
+                                   meta={"observations_tableau": obs, "fin_video": {"period": 1, "clock": 40}})
+    assert not errors
+    assert "bornes des périodes inconnues" not in html
+    assert ("temps passé en tête et plus longue période sans marquer non mesurés (1 but codé après le dernier chrono lu "
+            "au tableau, vidéo arrêtée à P1 0:40 : non filmé ou chrono codé à vérifier)") in html
+    d = ev.score_flow([{"t": 420.0, "equipe": "A", "A": 1, "B": 0, "periode": 1},
+                       {"t": 430.0, "equipe": "B", "A": 1, "B": 1, "periode": 1}], {1: (0, 480)}, filmed_end=440.0)
+    assert d["temps"] is not None and d["buts_hors_bornes_video"] is None  # tout avant l'arrêt : inchangé
