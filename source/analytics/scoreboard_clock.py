@@ -192,13 +192,16 @@ def coding_vs_board(events, readings, names=None, observations=None):
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not readings:
         return []
-    checked, bad, ok = 0, [], []
+    checked, bad, ok, jumps = 0, [], [], []
     for e in events:
         video = e.get('video_s')
         if video in (None, '') or e.get('situation') == 'tirs_au_but':
             continue
         period, clock, reason = clock_at(video, readings)
         if reason:
+            jump = _unfilmed_jump(e, readings, names)  # P3-1670
+            if jump:
+                jumps.append(jump)
             continue
         checked += 1
         coded_p, coded_c = int(e['periode']), float(e['chrono'])
@@ -206,13 +209,14 @@ def coding_vs_board(events, readings, names=None, observations=None):
             bad.append((e, period, clock, coded_c - clock if coded_p == period else None))
         else:
             ok.append(float(video))
+    jumps = jumps[:MAX_CHECK_MESSAGES]
     if not bad:
-        return []
+        return jumps
     deltas = sorted(d for *_x, d in bad if d is not None)
     if checked >= 3 and len(deltas) >= 0.6 * checked:
         median = deltas[len(deltas) // 2]
         if all(abs(d - median) <= 3 for d in deltas):
-            return [f"Écart constant d'environ {abs(median):.0f} s entre le chrono codé et le tableau lu par la vidéo "
+            return jumps + [f"Écart constant d'environ {abs(median):.0f} s entre le chrono codé et le tableau lu par la vidéo "
                     f"sur {len(deltas)} des {checked} événements contrôlés{_shift_span(bad, ok)} — vidéo du codage "
                     "décalée ou autre fichier vidéo : synchronisation à vérifier."]
     out = []
@@ -225,7 +229,54 @@ def coding_vs_board(events, readings, names=None, observations=None):
                    + _which_is_wrong(e, readings, changes, period))
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) événement(s) codé(s) en écart avec le tableau — à vérifier.")
-    return out
+    return jumps + out
+
+
+def _confirmed(readings, i, step):
+    """Lecture ``i`` confirmée par sa voisine (``step`` = -1 : celle d'avant, +1 : celle d'après) : même période, à
+    moins de ``WIDE_GAP_S``, chronos compatibles — une seule lecture fausse ne suffit pas à affirmer un saut."""
+    j = i + step
+    if not 0 <= j < len(readings):
+        return False
+    a, b = (readings[j], readings[i]) if step < 0 else (readings[i], readings[j])
+    return a[1] == b[1] and b[0] - a[0] <= WIDE_GAP_S and _possible(a, b)
+
+
+def _unfilmed_jump(e, readings, names):
+    """P3-1670 : action codée avec un instant vidéo pris entre deux lectures de périodes différentes (saut de la
+    vidéo : fin ou début de période non filmé, deux fichiers bout à bout) alors que sa période / son chrono codés
+    tombent dans le passage absent de la vidéo : le chrono ne peut pas avoir couru autant en si peu de vidéo (il ne
+    remonte jamais et ne court pas plus vite que la vidéo). Avant, rien n'était dit (« changement de période autour de
+    … ») et le lien ▶ de l'action menait à un moment qui ne la montre pas. Lectures confirmées par une voisine ; écart
+    toléré ``CHECK_TOLERANCE_S`` (chrono noté à la main). Rien n'est corrigé."""
+    try:
+        v, coded_p, coded_c = float(e['video_s']), int(e['periode']), float(e['chrono'])
+    except (TypeError, ValueError, KeyError, OverflowError):
+        return None
+    times = [r[0] for r in readings]
+    i = bisect_right(times, v)
+    if i == 0 or i >= len(readings):
+        return None
+    prev, nxt = readings[i - 1], readings[i]
+    if nxt[1] <= prev[1] or v - prev[0] > MAX_GAP_S or nxt[0] - v > MAX_GAP_S:
+        return None
+    if not (_confirmed(readings, i - 1, -1) and _confirmed(readings, i, 1)):
+        return None
+    if coded_p == nxt[1]:
+        impossible = coded_c - nxt[2] > (nxt[0] - v) + CHECK_TOLERANCE_S
+    elif coded_p == prev[1]:
+        impossible = prev[2] - coded_c > (v - prev[0]) + CHECK_TOLERANCE_S
+    else:
+        return None
+    if not impossible:
+        return None
+    who = (names or {}).get(e.get('equipe'), e.get('equipe', ''))
+    kind = 'but' if e.get('type') == 'tir' and e.get('issue') == 'but' else e.get('type', '')
+    return (f"{who} {kind} codé P{coded_p} {_mmss(coded_c)} à {_fr(round(v, 1))} s de vidéo : le tableau lit "
+            f"P{prev[1]} {_mmss(prev[2])} à {_fr(round(prev[0], 1))} s puis P{nxt[1]} {_mmss(nxt[2])} à "
+            f"{_fr(round(nxt[0], 1))} s — ce moment du match tombe entre les deux, dans un passage absent de la vidéo "
+            "(saut de la vidéo à cet endroit) : l'action n'est pas filmée et son instant vidéo ne la montre pas "
+            "(chrono codé ou instant vidéo à vérifier, rien n'est corrigé).")
 
 
 WHICH_MARGIN_S = 8.0  # P2-1520 : instant (ou chrono situé) à moins de 8 s d'un changement de score lu = « au but »
