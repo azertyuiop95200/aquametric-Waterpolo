@@ -2053,12 +2053,17 @@ async def import_pending_video_journal(match_id: int, request: Request, db: Sess
     files = [StarletteUpload(io.BytesIO(raw), filename=name) for name, raw in pending["files"]]
     text_opt = lambda k: str(opts.get(k) or "")[:200]  # noqa: E731
     list_opt = lambda k: [str(v)[:200] for v in (opts.get(k) or [])][:MAX_IMPORT_FILES] if isinstance(opts.get(k), list) else []  # noqa: E731
-    return await coding_import(match.id, request, files=files, mode="remplacer", equipe_a=text_opt("equipe_a"),
+    # P1-1580 : actions datées ajoutées depuis (« Ajouter ») : le journal daté les complète (« Ajouter »), il ne les efface pas.
+    coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == match.id))
+    mode = "ajouter" if coding is not None and coding.event_count else "remplacer"
+    response = await coding_import(match.id, request, files=files, mode=mode, equipe_a=text_opt("equipe_a"),
                                equipe_b=text_opt("equipe_b"), categorie=text_opt("categorie"),
                                notre_equipe=text_opt("notre_equipe"), equipe_fichiers=text_opt("equipe_fichiers"),
                                colonne_temps=text_opt("colonne_temps"), fichiers_inverses=[], periodes_fichiers=[],
                                periodes_absentes_zero="", equipes_fichiers=list_opt("equipes_fichiers"),
                                sigles_fichiers=list_opt("sigles_fichiers"), db=db)
+    pvj.clear(UPLOAD_DIR, match.id)  # daté (en « Ajouter », coding_import le garde) : plus rien en attente
+    return response
 
 
 def _board_reader(db: Session, match: Match):
@@ -3725,7 +3730,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # P2-1400 : instants relatifs à une partie YouTube non calée, gardés pour être recalés quand sa durée sera relevée.
     pending_part_instants.store(db, match, user.id, [] if match.video_path else pending_instants,
                                 replace=carry_from is None)
-    _keep_video_journal(match, None, [], [], "", {}, replace=True)  # P1-1467 : actions importées : plus rien en attente
+    # P1-1467 : actions importées : plus rien en attente. P1-1580 : sauf des actions datées AJOUTÉES (« Ajouter ») à côté du journal à
+    # temps vidéo gardé : avant, il était oublié sans un mot (bouton « Dater » disparu, ses actions jamais datées).
+    _keep_video_journal(match, None, [], [], "", {}, replace=mode != "ajouter")
     db.commit()
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
     score_checks = [c for c in conflicts if c.startswith("colonne score")]
