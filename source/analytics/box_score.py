@@ -2625,6 +2625,20 @@ def _unfilmed_missing(missing_periods, video_end):
         return []
 
 
+def _waiting_parts_txt(video_end):
+    """P3-1660 : « partie 3 du lien pas encore capturée » si la fin de la vidéo vient de captures YouTube arrêtées avant
+    les dernières parties (``uncaptured_parts``, P2-1612), sinon « »."""
+    try:
+        waiting = [int(n) for n in (video_end or {}).get('uncaptured_parts') or []]
+    except (TypeError, ValueError, AttributeError):
+        return ''
+    if not waiting:
+        return ''
+    many = len(waiting) > 1
+    return (f"{'parties' if many else 'partie'} {', '.join(str(n) for n in waiting)} du lien pas encore "
+            f"capturée{'s' if many else ''}")
+
+
 def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None, video_end=None):
     """Section HTML « Feuille de match importée » pour le rapport statistique.
 
@@ -2654,7 +2668,25 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
         if missing_periods:
             periods = ', '.join(str(p) for p in missing_periods)
             unfilmed = _unfilmed_missing(missing_periods, video_end)
-            if unfilmed and len(unfilmed) == len(missing_periods):
+            waiting = _waiting_parts_txt(video_end) if unfilmed else ''
+            if waiting:  # P3-1660 : captures du lien YouTube en attente : périodes pas encore mesurées, pas « non filmées »
+                many = len(unfilmed) > 1
+                which = ', '.join(f'P{p}' for p in unfilmed)
+                head = ('' if len(unfilmed) == len(missing_periods)
+                        else f'{which} ')
+                state = f'pas encore {"mesurées" if many else "mesurée"}'
+                if len(unfilmed) == len(missing_periods):
+                    disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if not many else "Périodes"} {E(periods)} sans événement codé, '
+                             f'{state} (captures arrêtées en P{int(video_end["period"])}, {E(waiting)}) : la feuille couvre le '
+                             f'match entier, les captures et le codage pas encore — une partie de ces écarts peut venir de '
+                             f'{"ces périodes, à coder" if many else "cette période, à coder"} une fois capturée{"s" if many else ""} '
+                             f'(ou sur le lecteur du lien).</p>')
+                else:
+                    disc += (f'<p class="warn" id="boxPartialCoding">Périodes {E(periods)} sans événement codé ({E(head)}{state}, '
+                             f'captures arrêtées en P{int(video_end["period"])}, {E(waiting)}) : la feuille couvre le match entier, '
+                             'le codage non — une partie de ces écarts peut venir du codage incomplet ou des parties pas encore '
+                             'capturées.</p>')
+            elif unfilmed and len(unfilmed) == len(missing_periods):
                 many = len(unfilmed) > 1
                 disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if not many else "Périodes"} {E(periods)} sans événement codé, '
                          f'non {"filmées" if many else "filmée"} (vidéo arrêtée en P{int(video_end["period"])}) : la feuille couvre le '

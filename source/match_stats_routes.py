@@ -1086,6 +1086,17 @@ def _video_diag(db: Session, match: Match, key: str) -> dict | None:
         return None
 
 
+def _video_end_pending(db: Session, match: Match) -> dict | None:
+    """P3-1660 : fin des captures des liens YouTube arrêtées avant les dernières parties (``uncaptured_parts``, écartée
+    par ``_video_diag``, P2-1612) : seulement pour dire « pas encore mesurées » dans l'avis des périodes non codées."""
+    try:
+        from services import analysis_product
+        end = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("video_end_unfilmed")
+        return end if (end or {}).get("uncaptured_parts") else None
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return None
+
+
 def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | None, names: tuple[str, str]) -> str:
     """P2-63 : score codé (sinon buts de la feuille de totaux) comparé au dernier score relu au tableau par la vidéo.
 
@@ -2876,7 +2887,7 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                  + box_score.team_cross_checks(rows, label, goals=_box_goals(db, match),
                                                                periods=max([4] + [p for p in (_int_or_none(e.get("periode")) for e in events)
                                                                                   if p is not None])),
-                                 video_end=video_end)  # P3-1650
+                                 video_end=video_end or (_video_end_pending(db, match) if missing else None))  # P3-1650 / P3-1660
 
 
 # P2-1390 : parties vidéo importées À LA CRÉATION du match, pas encore assemblées (assemblage en tâche de fond) quand
