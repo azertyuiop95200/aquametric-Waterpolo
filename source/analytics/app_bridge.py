@@ -3839,7 +3839,7 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                 details.append(f"{name} : feuille A {score['A']} – {score['B']} B, codé A {got['A']} – {got['B']} B")
         if gaps or details:
             where = f" ; par période — {' ; '.join(details)}" if details else ''
-            out.append(f"{label} : feuille de totaux par équipe (non importée, les totaux du rapport sont recalculés à "
+            out.append(f"{label} : feuille de totaux par équipe (pas ajoutée aux actions : les totaux du rapport sont recalculés à "
                        f"partir des actions) — buts de la feuille A {sheet['A']} – {sheet['B']} B, buts codés "
                        f"A {coded['A']} – {coded['B']} B"
                        + (f" : écart pour l'équipe {' et '.join(gaps)} (but manquant, en trop ou mal attribué ?)"

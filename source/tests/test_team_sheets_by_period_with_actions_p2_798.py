@@ -44,7 +44,7 @@ def test_declared_period_sheets_summed_and_checked_per_period():
     sec = html[html.index('id="tableauEquipes"'):]
     assert "P1 1 – 0 · P2 1 – 0 · P3 1 – 0 · P4 1 – 0" in sec[:sec.index("</section>")]
     # chaque tableau a le score de sa période : aucun écart de score dit
-    assert "feuille de totaux par équipe (non importée" not in html and "déclaré P" not in html
+    assert "feuille de totaux par équipe (pas ajoutée aux actions" not in html and "déclaré P" not in html
     match_id = int(url.split("/")[2])
     assert client.get(f"/matches/{match_id}/statistiques.csv").text.count("\n") == 13  # 12 actions, rien d'ajouté
 

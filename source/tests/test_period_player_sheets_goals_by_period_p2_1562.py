@@ -82,9 +82,9 @@ def test_half_sheets_goals_compared_by_half_p3_1563():
     """P3-1563 : même comparaison pour des feuilles de mi-temps (« MT1.csv » + « MT2.csv ») : MT1 = P1–P2, MT2 = P3–P4."""
     halves = {1: {"A": 3, "B": 1}, 2: {"A": 1, "B": 1}}
     msgs = box_score.period_goal_checks(halves, _events((1, "A"), (2, "B")), NAMES, halves=True)
-    assert msgs == ["MT1 : Granville 3 buts sur la feuille de MT1, 1 codé (feuille de la période comparée aux buts codés de cette période).",
+    assert msgs == ["MT1 : Granville 3 buts sur la feuille de MT1, 1 codé (feuille de la mi-temps comparée aux buts codés de cette mi-temps).",
                     "MT2 : Granville 1 but sur la feuille de MT2 ; Lille 1 but sur la feuille de MT2, non codé(s) (aucune action codée "
-                    "dans cette période)."]
+                    "dans cette mi-temps)."]  # P3-1571 : « mi-temps », plus « période »
     assert box_score.period_goal_checks(halves, _events((1, "A"), (2, "A"), (2, "A"), (2, "B"), (3, "A"), (4, "B")), NAMES,
                                         halves=True) == []
     base = _client()

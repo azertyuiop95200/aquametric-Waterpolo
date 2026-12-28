@@ -77,7 +77,7 @@ def main():
     ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q12"], default="",
                     help="après création : importer des feuilles par joueuse Q1.csv … Q4.csv (mode ajouter) ; juste = "
                          "cohérentes avec le codage, ecart = Granville #4 avec 2 buts en Q1, q12 = seulement Q1.csv et Q2.csv")
-    ap.add_argument("--tableaux", choices=["", "juste", "ecart"], default="",
+    ap.add_argument("--tableaux", choices=["", "juste", "ecart", "mt-ecart"], default="",
                     help="après création : tableaux de totaux par équipe equipes_q1.csv … equipes_q4.csv, périodes déclarées "
                          "(mode ajouter) ; ecart = Granville 2 buts en P1 (le tableau de score lit 1–0 à la fin de P1)")
     ap.add_argument("--sup-trou", action="store_true",
@@ -167,7 +167,14 @@ def main():
         print("feuilles", r.status_code, r.url)
         (out / "feuilles.html").write_text(r.text)
         (out / "feuilles.txt").write_text(text_of(r.text))
-    if args.tableaux:
+    if args.tableaux == "mt-ecart":  # passage 592 : un tableau d'équipes par MI-TEMPS (Granville 3 buts en MT1, 2 codés)
+        r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", ("equipes_mt.csv", "Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\n"
+                                          "Buts;3;0;1;0\n".encode(), "text/csv"))])
+        print("tableaux", r.status_code, r.url)
+        (out / "tableaux.html").write_text(r.text)
+        (out / "tableaux.txt").write_text(text_of(r.text))
+    elif args.tableaux:
         goals = {1: ("2" if args.tableaux == "ecart" else "1", "0"), 2: ("1", "1"), 3: ("0", "0"), 4: ("0", "0")}
         r = client.post(f"/matches/{mid}/codage/import",
                         data={"mode": "ajouter", "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in goals]},

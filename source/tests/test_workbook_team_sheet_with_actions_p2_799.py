@@ -87,7 +87,7 @@ def test_team_sheet_of_the_workbook_kept_and_compared():
 def test_workbook_team_sheet_with_other_score_still_checked():
     _, html = _import([("Actions", ACTIONS), ("Bilan", [["Statistique", "Rouen", "Nice"], ["Buts", 3, 0]])])
     assert "match.xlsx › Bilan : tableau de totaux par équipe enregistré tel quel (score 3 – 0)" in html
-    assert "match.xlsx › Bilan : feuille de totaux par équipe (non importée" in html  # contrôle du score conservé
+    assert "match.xlsx › Bilan : feuille de totaux par équipe (pas ajoutée aux actions" in html  # contrôle du score conservé
 
 
 def test_workbook_without_team_sheet_unchanged():

@@ -1922,6 +1922,7 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
         return ((1 if p <= 2 else 2) if p <= 4 else None) if halves else p
     coded_periods = {_p(e) for e in play}
     team = doc == 'tableau'
+    unit = 'mi-temps' if halves else 'période'  # P3-1571 : « feuille de la mi-temps », pas « de la période »
     on = "au tableau d'équipes de" if team else 'sur la feuille de'
     nb = lambda n: f"{n} but{'s' if n > 1 else ''}"  # noqa: E731
     out, silent, uncoded = [], [], []
@@ -1934,18 +1935,19 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
             if diffs:
-                out.append(f"{label} : " + ' ; '.join(diffs) + (' (tableau de la période comparé aux buts codés de cette période).' if team else
-                                                    ' (feuille de la période comparée aux buts codés de cette période).'))
+                out.append(f"{label} : " + ' ; '.join(diffs) + (f' (tableau de la {unit} comparé aux buts codés de cette {unit}).' if team else
+                                                    f' (feuille de la {unit} comparée aux buts codés de cette {unit}).'))
         elif p <= (2 if halves else 4):
             if all(sheet.get(T) == 0 for T in ('A', 'B')):
                 silent.append(label)
             elif any(sheet.get(T) for T in ('A', 'B')):
                 uncoded.append(f"{label} : " + ' ; '.join(f"{names[T]} {nb(sheet[T])} {on} {label}"
-                                                          for T in ('A', 'B') if sheet.get(T)) + ', non codé(s) (aucune action codée dans cette période).')
+                                                          for T in ('A', 'B') if sheet.get(T)) + f', non codé(s) (aucune action codée dans cette {unit}).')
     if silent and out:  # seulement pour situer un écart (sinon rien à expliquer)
         out.append(f"{', '.join(silent)} sans action codée : aucun but "
                    + (('à son tableau' if len(silent) < 2 else 'à leurs tableaux') if team else ('sur sa feuille' if len(silent) < 2 else 'sur leurs feuilles'))
-                   + " de période (les écarts de buts ne viennent pas de " + ('cette période' if len(silent) < 2 else 'ces périodes') + ').')
+                   + f" de {unit} (les écarts de buts ne viennent pas de "
+                   + (f'cette {unit}' if len(silent) < 2 else ('ces mi-temps' if halves else 'ces périodes')) + ').')
     return out + uncoded
 
 
