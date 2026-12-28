@@ -7880,6 +7880,17 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
     else:
         same = sorted((l, r)) == sorted((a, b))
     if not same:
+        # P3-1693 : tableau qui compte déjà PLUS de buts pour une équipe que les feuilles jusqu'à la fin de cette période : un but
+        # marqué après la dernière lecture ne l'explique pas (un score ne redescend pas) — seule la feuille ou la lecture.
+        if a_side in ("left", "right"):
+            ba, bb = (l, r) if a_side == "left" else (r, l)
+            ahead = ba > a or bb > b
+        else:
+            ahead = not ((l <= a and r <= b) or (r <= a and l <= b))
+        if ahead:
+            return (f" Buts {lab} : {a}–{b}, alors que le tableau affichait déjà {l}–{r} à ce moment : à vérifier (feuille "
+                    f"ou lecture du tableau ; le tableau compte déjà plus de buts que la feuille jusqu'à la fin de P{period}, "
+                    "un but marqué après la dernière lecture ne l'explique pas).")
         return (f" Buts {lab} : {a}–{b}, alors que le tableau affichait {l}–{r} à ce moment : à vérifier (but marqué "
                 f"à la fin de P{period} après la dernière lecture, feuille ou lecture du tableau).")
     later = sum(g["A"] + g["B"] for _k, g in rest)
