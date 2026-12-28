@@ -387,6 +387,10 @@ def premium_create_match(
                 raise
     if video_url and not is_http_url(video_url):
         raise HTTPException(status_code=400, detail="Seuls les liens vidéo http/https sont acceptés.")
+    if video_url and not any(f is not None and (f.filename or "").strip() for f in (video_file or [])) and not video_envois:
+        from services.video import youtube_listing_reason  # sonde 597 : liste de lecture / chaîne, aucune vidéo
+        if youtube_listing_reason(video_url):
+            raise HTTPException(status_code=400, detail=youtube_listing_reason(video_url))
     # P1-356 : fichiers de statistiques choisis dans le même formulaire que la vidéo (champ « files ») : avant,
     # perdus en silence. Réglages vérifiés AVANT de créer quoi que ce soit (même règle que /stats/import/new).
     stats_files = [f for f in (files or []) if f is not None and (f.filename or "").strip()]

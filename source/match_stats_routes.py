@@ -3998,6 +3998,9 @@ async def create_match_from_stats_files(
         url = normalize_video_url(video_url)
         if not url or not is_http_url(url):
             raise HTTPException(400, detail="Lien vidéo invalide (http/https attendu) : corrige-le ou vide le champ.")
+        from services.video import youtube_listing_reason
+        if youtube_listing_reason(url):  # sonde 597 : liste de lecture / chaîne / recherche, aucune vidéo à capturer
+            raise HTTPException(400, detail=youtube_listing_reason(url))
         # P2-1401 : plusieurs liens dans le champ principal (« Q1 : lien ; Q2 : lien ») : comme /analysis/url/create
         # (P2-407 / P2-1397) — avant, seul le 1er était gardé, les autres parties perdues sans un mot et les lignes
         # « partie 2 » du fichier de stats rejetées (« partie 2 inconnue »), buts compris.

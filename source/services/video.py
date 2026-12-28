@@ -145,6 +145,63 @@ def truncated_youtube_link(url: str) -> bool:
             and not _YT_ID_RE.fullmatch(candidate))
 
 
+# Sonde 597 : page YouTube qui ne passe aucune vidéo du match (liste de lecture seule, chaîne, recherche, accueil). Avant,
+# acceptée comme « page générique à capturer » : partage d'onglet d'une liste de vignettes (rien à lire), ou vidéos
+# enchaînées par la lecture automatique sans chronologie des parties (décalages non calés). Le direct d'une chaîne
+# (« /@club/live », « /channel/UC…/live ») et le lecteur intégré (« /embed/live_stream », « /embed/videoseries ») restent
+# acceptés : ils lisent une vidéo.
+_YT_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
+_CHANNEL_TABS = {"", "videos", "streams", "shorts", "featured", "playlists", "community", "about", "podcasts", "releases",
+                 "search", "posts"}
+
+
+def youtube_listing_page(url: str) -> str:
+    """« playlist », « chaîne », « recherche » ou « accueil » pour une page YouTube sans vidéo précise ; '' sinon."""
+    try:
+        parsed = urlparse((url or "").strip())
+    except ValueError:
+        return ""
+    if (parsed.hostname or "").lower() not in _YT_HOSTS:
+        return ""
+    query = parse_qs(parsed.query)
+    segments = [seg for seg in (parsed.path or "").split("/") if seg]
+    if query.get("v"):
+        return ""
+    if not segments:
+        return "accueil"
+    head = segments[0].lower()
+    if head == "playlist":
+        return "playlist"
+    if head == "results":
+        return "recherche"
+    if head in {"feed", "gaming"}:
+        return "accueil"
+    if head.startswith("@"):
+        tab = segments[1].lower() if len(segments) > 1 else ""
+        return "chaîne" if tab in _CHANNEL_TABS else ""
+    if head in {"channel", "c", "user"} and len(segments) >= 2:
+        tab = segments[2].lower() if len(segments) > 2 else ""
+        return "chaîne" if tab in _CHANNEL_TABS else ""
+    return ""
+
+
+_LISTING_REASONS = {
+    "playlist": "Ce lien est une liste de lecture YouTube, pas une vidéo",
+    "chaîne": "Ce lien mène à une chaîne YouTube, pas à une vidéo",
+    "recherche": "Ce lien est une recherche YouTube, pas une vidéo",
+    "accueil": "Ce lien mène à l'accueil de YouTube, pas à une vidéo",
+}
+
+
+def youtube_listing_reason(url: str) -> str:
+    """Message d'erreur pour ``youtube_listing_page`` ('' si le lien désigne une vidéo ou n'est pas YouTube)."""
+    kind = youtube_listing_page(url)
+    if not kind:
+        return ""
+    return (_LISTING_REASONS[kind] + " : ouvrez la vidéo du match et copiez son lien (bouton « Partager »). Match en "
+            "plusieurs vidéos : collez un lien par partie, un par ligne.")
+
+
 def youtube_embed(url: str) -> str | None:
     if not url or not is_http_url(url):
         return None
