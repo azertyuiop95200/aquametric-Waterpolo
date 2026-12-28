@@ -443,7 +443,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### 2026-12-28 ~17:40–18:40 UTC (passage 606)
 - Audit : CI de main verte (2814053). Passage 605 terminé ; aucun item EN COURS ; P3-1660 marqué et poussé avant le code (numéros 1660–1669 réservés). Environnement : pip OK après `pip install --break-system-packages -r source/requirements.txt` (fastapi absent au départ).
 - Items : **P3-1660** [x] (lacune 605), **P3-1661** [x] (même lacune côté feuilles de période, P3-1642).
-- Tests : 2 fichiers ajoutés (3 + 2) ; aucun test existant modifié. CI GitHub de `agent/p3-1660` (deux items) : succès ; suite complète locale (P3-1660 seul au départ, measurement_recovery / ocr_lazy désélectionnés) : aucun échec jusqu’à 91 % (~40 min, interrompue pour pousser).
+- Tests : 2 fichiers ajoutés (3 + 2) ; aucun test existant modifié. CI GitHub de `agent/p3-1660` (deux items) : succès ; suite complète locale (P3-1660 seul au départ, measurement_recovery / ocr_lazy désélectionnés) : 7 864 passés, 33 ignorés, 0 échec (31 min).
 - Lacunes vues, non traitées : aucune nouvelle. Pas de sonde de bout en bout « lien YouTube capturé + feuilles » (aucun outil de sonde de capture navigateur dans `source/tools/`) — à écrire si utile (P3).
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : outil de sonde « captures du lien YouTube partielles + feuille / codage » (diagnostic `uncaptured_parts`).
