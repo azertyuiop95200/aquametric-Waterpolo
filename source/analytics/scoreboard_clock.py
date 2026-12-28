@@ -15,6 +15,7 @@ TOLERANCE_S = 1.5     # lectures entières du tableau, échantillonnage de la vi
 EXACT_S = 0.5
 NARROW_WINDOW_S = 3.0  # P2-1499 : fenêtre certaine maximale pour situer un chrono entre deux lectures espacées de 8 à 15 s
 WIDE_GAP_S = 15.0      # P2-1499 : écart maximal entre deux lectures pour situer un chrono (fenêtre étroite exigée au-delà de 8 s)
+STOPPED_GAP_S = 180.0  # P2-1576 : bandeau masqué pendant un arrêt (temps mort, blessure) : même chrono lu avant et après
 
 
 
@@ -88,6 +89,8 @@ def clock_at(second, readings):
         # P2-1499 : lectures espacées de 8 à 15 s (analyse d'un fichier) gardées seulement si le chrono a couru sans
         # arrêt entre elles (ou est resté arrêté) : sa valeur à l'instant est alors connue à la tolérance de lecture près.
         if not (dt <= WIDE_GAP_S and prev[1] == nxt[1] and (abs(dc - dt) <= TOLERANCE_S or 0 <= dc <= TOLERANCE_S)):
+            if _stopped_through(readings, i - 1, i):
+                return prev[1], float(prev[2]), None
             return None, None, f"aucune lecture du tableau à moins de {_fr(MAX_GAP_S)} s avant ET après {_fr(s)} s"
     if prev[1] != nxt[1]:
         return None, None, f"changement de période au tableau autour de {_fr(s)} s — instant à vérifier"
@@ -97,6 +100,22 @@ def clock_at(second, readings):
         return prev[1], max(0.0, float(prev[2]) - (s - prev[0])), None  # chrono qui tourne
     return None, None, (f"lectures du tableau incohérentes autour de {_fr(s)} s (chrono arrêté puis relancé, ou mal lu) "
                         "— instant à vérifier")
+
+
+def _stopped_through(readings, i, j):
+    """P2-1576 : bandeau masqué (ou illisible) pendant un arrêt de jeu — temps mort, blessure — entre les lectures ``i``
+    et ``j`` : le chrono est forcément resté arrêté pendant tout le trou s'il affiche la même valeur (à la seconde entière
+    près : lectures entières, reprise juste avant la lecture suivante), dans la même période, juste avant et juste après
+    (il ne remonte jamais dans une période) ; l'instant est daté au chrono lu avant le trou (± 1 s). Chacune des deux lectures doit être
+    confirmée par sa voisine extérieure (même période, à moins de ``WIDE_GAP_S``, compatible) : une seule lecture fausse
+    ne suffit pas. Trou plafonné à ``STOPPED_GAP_S`` ; sinon rien n'est affirmé."""
+    if i < 1 or j + 1 >= len(readings):
+        return False
+    before, prev, nxt, after = readings[i - 1], readings[i], readings[j], readings[j + 1]
+    if not (prev[1] == nxt[1] and 0 <= prev[2] - nxt[2] <= 1 and nxt[0] - prev[0] <= STOPPED_GAP_S):
+        return False
+    return (before[1] == prev[1] and prev[0] - before[0] <= WIDE_GAP_S and _possible(before, prev)
+            and after[1] == nxt[1] and after[0] - nxt[0] <= WIDE_GAP_S and _possible(nxt, after))
 
 
 def video_second_at(period, clock, readings):

@@ -21,12 +21,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sonde_deux_fichiers import FONT, goal, text_of, timeline  # noqa: E402
 
 
-def make_single(path, pause, board, q1_len=90, tm=0):
+def make_single(path, pause, board, q1_len=90, tm=0, lille=40, no_board=False):
     q1_end, q2_start = q1_len, q1_len + pause
     end = q2_start + 90 + tm
     tm0 = q2_start + 20  # passage 594 : temps mort à Q2 7:40, bandeau vidé tm s, chrono arrêté
     vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
-    layers = [(0, 30, "0 - 0"), (30, q2_start + 40 + tm, "1 - 0"), (q2_start + 40 + tm, q2_start + 70 + tm, "1 - 1"),
+    layers = [(0, 30, "0 - 0"), (30, q2_start + lille + tm, "1 - 0"), (q2_start + lille + tm, q2_start + 70 + tm, "1 - 1"),
               (q2_start + 70 + tm, end, "2 - 1")]
     tm_off = f"*not(between(t,{tm0},{tm0 + tm}))" if tm else ""
     for t0, t1, score in layers:
@@ -42,6 +42,8 @@ def make_single(path, pause, board, q1_len=90, tm=0):
     el = f"(t-{s}-{tm}*gte(t\\,{tm0 + tm}))"
     q2c = rf"Q2 %{{eif\:floor((480-{el})/60)\:d}}\:%{{eif\:mod(floor(480-{el})\,60)\:d\:2}}"
     vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q2c}':enable='gte(t,{s}){tm_off}'")
+    if no_board:  # passage 595 : vidéo filmée des tribunes, sans incrustation du tableau
+        vf = ["drawbox=x=300:y=200:w=40:h=40:color=white@1:t=fill"]
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
                     f"color=c=0x1e6fa8:s=854x480:r=10:d={end}", "-vf", ",".join(vf), "-c:v", "libx264",
                     "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
@@ -66,15 +68,36 @@ def main():
                     help="passage 593 : feuilles par joueuse Q1.csv … Q4.csv importées ensuite (ecart : Granville 2 buts en Q1)")
     ap.add_argument("--tm-vide", type=int, default=0,
                     help="passage 594 : temps mort à Q2 7:40 (20 s après la reprise), bandeau entier vidé N s, chrono arrêté")
+    ap.add_argument("--tm-exclusion", action="store_true",
+                    help="passage 595 : avec --tm-vide N : exclusion de Granville #7 à Q2 7:45 (filmée), temps mort de Lille "
+                         "codé à Q2 7:40 pendant l'exclusion (bandeau vidé N s), but de Lille à Q2 7:30 (15 s de jeu après "
+                         "l'exclusion, 15 + N s de vidéo)")
+    ap.add_argument("--sans-chrono", action="store_true",
+                    help="passage 595 : timeline sans étiquette Clock (instants vidéo seulement, cas courant d'un export Sportscode)")
+    ap.add_argument("--dater", action="store_true",
+                    help="passage 595 : avec --sans-chrono : cliquer « Dater les actions du journal au tableau » après création")
+    ap.add_argument("--tm-decalage", type=int, default=0,
+                    help="passage 595 : avec --tm-exclusion : temps mort codé N s après le début du temps mort (bandeau vidé)")
+    ap.add_argument("--sans-bandeau", action="store_true",
+                    help="passage 595 : vidéo sans tableau incrusté (filmée des tribunes)")
     ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     vid = out / "Match.mp4"
-    s = make_single(vid, args.pause, args.pause_board, args.q1_coupe or 90, args.tm_vide)
+    lille = 30 if args.tm_exclusion else 40
+    s = make_single(vid, args.pause, args.pause_board, args.q1_coupe or 90, args.tm_vide, lille, args.sans_bandeau)
     tm = args.tm_vide
-    x = timeline([goal(30, 1, "1:00", "Granville", "4"), goal(s + 40 + tm, 2, "7:20", "Lille", "9"),
-                  goal(s + 70 + tm, 2, "6:50", "Granville", "7")])
+    extra = []
+    if args.tm_exclusion:
+        from sonde_deux_fichiers import _instance
+        extra = [_instance(s + 15, "Exclusion", [("Period", "Q2"), ("Clock", "7:45"), ("Team", "Granville"), ("Player", "7")]),
+                 _instance(s + 20 + args.tm_decalage, "Timeout", [("Period", "Q2"), ("Clock", "7:40"), ("Team", "Lille")])]
+    x = timeline([goal(30, 1, "1:00", "Granville", "4")] + extra
+                 + [goal(s + lille + tm, 2, "7:30" if args.tm_exclusion else "7:20", "Lille", "9"),
+                    goal(s + 70 + tm, 2, "6:50", "Granville", "7")])
+    if args.sans_chrono:
+        x = re.sub(rb"<label><group>Clock</group><text>[^<]*</text></label>", b"", x)
     (out / "Match.xml").write_bytes(x)
 
     from fastapi.testclient import TestClient
@@ -118,6 +141,10 @@ def main():
         if not args.no_reimport:
             print("réimport", r.status_code, r.url)
             (out / "reimport.txt").write_text(text_of(r.text))
+    if args.dater:
+        r = client.post(f"/matches/{mid}/codage/journal-video", follow_redirects=True)
+        print("dater", r.status_code, r.url)
+        (out / "dater.txt").write_text(text_of(r.text))
     if args.feuilles:
         g4 = 2 if args.feuilles == "ecart" else 1
         sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;0;0\nLille;9;0;1\n",

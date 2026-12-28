@@ -83,6 +83,10 @@ def main():
     ap.add_argument("--sup-trou", action="store_true",
                     help="exclusion de Lille #9 à Q1 0:10 (filmée, fin de Q1) puis but de Granville #4 à Q2 7:55, pendant le "
                          "début de Q2 non filmé (Q2.mp4 commence à <q2-start>, bandeau déjà 2–0)")
+    ap.add_argument("--sans-chrono", action="store_true",
+                    help="passage 595 : timelines sans étiquette Clock (instants vidéo de chaque fichier seulement)")
+    ap.add_argument("--dater", action="store_true",
+                    help="passage 595 : après création, cliquer « Dater les actions du journal au tableau »")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -118,6 +122,8 @@ def main():
             x1 = timeline([])
         names = ("Partie1.mp4", "Partie2.mp4", "Partie1.xml", "Partie2.xml")
 
+    if args.sans_chrono:
+        x1, x2 = (re.sub(rb"<label><group>Clock</group><text>[^<]*</text></label>", b"", x) for x in (x1, x2))
     from fastapi.testclient import TestClient
     from main import app
     client = TestClient(app)
@@ -149,6 +155,10 @@ def main():
         print(text_of(r.text)[:1500])
         return 1
     mid = int(re.search(r"/matches/(\d+)", r.headers.get("location", "")).group(1))
+    if args.dater:
+        r = client.post(f"/matches/{mid}/codage/journal-video", follow_redirects=True)
+        print("dater", r.status_code, r.url)
+        (out / "dater.txt").write_text(text_of(r.text))
     if args.reimport:
         r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
                         files=[("files", (args.reimport, x2, "application/xml"))])
