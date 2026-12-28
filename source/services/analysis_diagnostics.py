@@ -84,7 +84,7 @@ def label_candidate_sides(candidates: list, sides: dict | None) -> list:
 
 
 def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None,
-                         uncaptured_after: dict | None = None) -> dict:
+                         uncaptured_after: dict | None = None, uncaptured_middle: dict | None = None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -235,6 +235,10 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"de la vidéo {where} "
                     f"({'au moins' if at_change else 'environ'} {total} s de jeu au chrono) : "
                     "aucune action de ces moments n’est vue.")
+    middle = uncaptured_middle_parts(observations, (uncaptured_middle or {}).get("captured"),
+                                     (uncaptured_middle or {}).get("missing"), period_s)
+    for m in middle:  # P3-1613
+        message += " " + m["label"]
     if impossible:
         first = impossible[0]
         clock = _clock(first)
@@ -303,6 +307,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "missing_periods": all_missing,
         "unread_periods": unread,
         "unfilmed_gaps": gaps,
+        "uncaptured_middle": middle,  # P3-1613
         "assumed_period_starts": assumed,  # P2-1524
         "ocr_reason": reason,
         "observations": len(observations),
@@ -595,6 +600,85 @@ def video_end_unfilmed(observations: list) -> dict | None:
         return None
     return {"period": p, "clock": clock, "second": float(last.get("second") or 0),
             "later_periods": list(range(p + 1, 5))}
+
+
+def uncaptured_middle_parts(observations: list, captured, missing, period_s: int | None = None) -> list[dict]:
+    """P3-1613 : match en plusieurs liens YouTube dont une partie du MILIEU n'est pas encore capturée (parties 1 et 3
+    capturées, partie 2 non) : seule l'en-tête « Parties non capturées : 2 » le disait, sans les périodes qu'elle contient
+    (aucun changement de période n'est lu à travers une partie manquante). Dernière lecture du tableau avant la partie
+    manquante, première après : périodes entre les deux, fin / début de période seulement d'après le chrono lu (début
+    affirmé seulement si la durée de période est réglée), score avant / après. Rien n'est compté, rien n'est deviné."""
+    captured = sorted({int(n) for n in captured or []})
+    missing = sorted({int(n) for n in missing or []})
+    runs: list[list[int]] = []
+    for n in missing:
+        if runs and runs[-1][-1] == n - 1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    rows = []
+    for r in observations or []:
+        if not isinstance(r, dict) or r.get("is_replay") or _status_kind(r) in {"replay", "break"}:
+            continue
+        try:
+            part = int(r.get("partie"))
+        except (TypeError, ValueError):
+            continue
+        if _period_of(r) is None:
+            continue
+        rows.append((float(r.get("second") or 0), part, r))
+    rows.sort(key=lambda x: x[0])
+    out = []
+    for run in runs:
+        first, last = run[0], run[-1]
+        if not any(n < first for n in captured) or not any(n > last for n in captured):
+            continue  # parties manquantes au début (P2-1458) ou à la fin (P2-1612) : dites ailleurs
+        before = [x for x in rows if x[1] < first]
+        after = [x for x in rows if x[1] > last]
+        if not before or not after:
+            continue
+        b, a = before[-1][2], after[0][2]
+        bp, ap, bc, ac = _period_of(b), _period_of(a), _clock(b), _clock(a)
+        if ap < bp:
+            continue  # chronologie incohérente : rien affirmé
+        pieces = []
+        if ap == bp:
+            pieces.append(f"suite de Q{bp}")
+        else:
+            if bc is None or bc > 1:
+                pieces.append(f"fin de Q{bp}")
+            pieces += [f"Q{q}" for q in range(bp + 1, ap)]
+            if period_s and ac is not None and ac < int(period_s) - 5:
+                pieces.append(f"début de Q{ap}")
+        if not pieces:
+            pieces.append(f"passage entre Q{bp} et Q{ap}")
+        what = pieces[0] if len(pieces) == 1 else ", ".join(pieces[:-1]) + " et " + pieces[-1]
+        many_parts = len(run) > 1
+        names = ", ".join(str(n) for n in run)
+
+        def read(row):
+            clk = _clock(row)
+            score = (f", score {row['home_score']}–{row['away_score']}" if row.get("home_score") is not None
+                     and row.get("away_score") is not None else "")
+            return f"Q{_period_of(row)}" + (f" {_mmss(clk)}" if clk is not None else "") + score
+        bs = (b.get("home_score"), b.get("away_score"))
+        as_ = (a.get("home_score"), a.get("away_score"))
+        score_note = ""
+        if None not in bs and None not in as_:
+            score_note = (f" Score lu inchangé ({bs[0]}–{bs[1]}) avant et après." if bs == as_ else
+                          f" Score lu {bs[0]}–{bs[1]} avant, {as_[0]}–{as_[1]} après : but(s) marqué(s) pendant "
+                          f"{'ces parties' if many_parts else 'cette partie'}, pas encore vu(s).")
+        masc = any(x.startswith(("début", "passage")) for x in pieces)
+        agree = ("é" if masc else "ée") + ("s" if len(pieces) > 1 else "")
+        label = (f"{'Parties' if many_parts else 'Partie'} {names} du lien pas encore capturée{'s' if many_parts else ''} "
+                 f"(dernière lecture du tableau avant : {read(b)} à {_sec_fr(before[-1][0])} de la chronologie du match, "
+                 f"partie {before[-1][1]} ; première lecture après : {read(a)} à {_sec_fr(after[0][0])}, partie {after[0][1]}) : "
+                 f"{what} pas encore mesur{agree} — "
+                 f"{'les' if many_parts else 'la'} capturer pour compléter le match ; aucune action de ces moments n’est vue."
+                 + score_note)
+        out.append({"parts": run, "periods": list(range(bp + 1, ap)), "label": label,
+                    "score_before": list(bs), "score_after": list(as_)})
+    return out
 
 
 def periods_read(observations: list) -> set[int]:

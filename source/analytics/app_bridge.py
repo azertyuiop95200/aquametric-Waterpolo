@@ -7712,13 +7712,15 @@ def _filmed_only_until_end(coded_score, ocr_score, start_score, end_score, a_sid
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
     second = ocr_score.get("second")
     at = f" à {float(second):.0f} s" if second is not None else ""
-    goals = ("le but codé après ce moment n'a pas été filmé" if after == 1 else
-             f"les {after} buts codés après ce moment n'ont pas été filmés")
+    waiting = _uncaptured_txt(end_score)  # P3-1614
+    unseen = ("pas encore été vu" if waiting else "pas été filmé") if after == 1 else ("pas encore été vus" if waiting else "pas été filmés")
+    goals = (f"le but codé après ce moment n'a {unseen}" if after == 1 else
+             f"les {after} buts codés après ce moment n'ont {unseen}")
     return dict(status="partiel", filmed_until_end=True, message=(
         f"Le codage correspond aux buts marqués pendant la vidéo jusqu'à sa fin : le tableau affichait déjà {sl}–{sr} à sa "
         f"première lecture ({_fr_num(since)} s : vidéo commencée en cours de match), puis {l}–{r}{at}, soit +{dl} / +{dr} "
-        f"({order}), et le codage donnait {ea}–{eb} au dernier chrono lu (Q{period} {clock_txt}) ; {goals} (vidéo arrêtée "
-        f"avant la fin du match) : le score codé ({a}–{b}) n'est donc pas vérifié par le tableau ; "
+        f"({order}), et le codage donnait {ea}–{eb} au dernier chrono lu (Q{period} {clock_txt}) ; {goals} "
+        + (f"({waiting})" if waiting else "(vidéo arrêtée avant la fin du match)") + f" : le score codé ({a}–{b}) n'est donc pas vérifié par le tableau ; "
         f"{'le but marqué' if before == 1 else f'les {before} buts marqués'} avant le début de la vidéo "
         f"{'n’est' if before == 1 else 'ne sont'} pas dans le codage."))
 
@@ -7822,7 +7824,8 @@ def coded_score_at_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None
     if not after:
         return None
     return {"A": sum(e.get("equipe") == "A" for e in before), "B": sum(e.get("equipe") == "B" for e in before),
-            "after": after, "period": period, "clock": clock, "second": fin_video.get("second")}
+            "after": after, "period": period, "clock": clock, "second": fin_video.get("second"),
+            **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {})}  # P3-1614
 
 
 def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):
@@ -7840,7 +7843,22 @@ def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=N
     events = split_shootout(rows or [])[0]
     if not events or any(e.get("t") is None or float(e["t"]) > end + margin_s for e in events):
         return None
-    return {"period": period, "clock": clock, "second": fin_video.get("second")}
+    return {"period": period, "clock": clock, "second": fin_video.get("second"),
+            **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {})}  # P3-1614
+
+
+def _uncaptured_txt(end):
+    """P3-1614 : « partie 3 du lien pas encore capturée » (captures YouTube arrêtées avant les dernières parties, P2-1612),
+    sinon « » (la vidéo s'arrête vraiment là)."""
+    try:
+        waiting = [int(n) for n in (end or {}).get("uncaptured_parts") or []]
+    except (TypeError, ValueError, AttributeError):
+        return ""
+    if not waiting:
+        return ""
+    many = len(waiting) > 1
+    return (f"{'parties' if many else 'partie'} {', '.join(str(n) for n in waiting)} du lien pas encore "
+            f"capturée{'s' if many else ''}")
 
 
 def _missing_after_video_end_note(missing_periods, video_end):
@@ -7855,6 +7873,12 @@ def _missing_after_video_end_note(missing_periods, video_end):
         return None
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
     at = f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else ""
+    waiting = _uncaptured_txt(video_end)
+    if waiting:  # P3-1614 : captures du lien arrêtées avant les dernières parties : pas « non filmée »
+        return (f", pas encore {'mesurée' if len(missing) < 2 else 'mesurées'} (captures arrêtées à Q{period} {clock_txt}{at}, "
+                f"dernier chrono lu au tableau ; {waiting}) : {'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} "
+                "pas cet écart. Le codage s'arrête avec les captures : des buts des moments capturés manquent au codage ou y "
+                "sont attribués à la mauvaise équipe.")
     return (f", non {'filmée' if len(missing) < 2 else 'filmées'} (vidéo arrêtée à Q{period} {clock_txt}{at}, dernier "
             f"chrono lu au tableau) : {'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} pas cet écart. "
             "Le codage s'arrête avec la vidéo : des buts des moments filmés manquent au codage ou y sont attribués à la "
@@ -7871,20 +7895,24 @@ def _video_end_note(end_score, ocr_score, a_side):
         return None
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
     at = f", à {_fr_num(end_score['second'])} s" if end_score.get("second") is not None else ""
-    moment = f"À la fin de la vidéo (dernier chrono lu au tableau : Q{period} {clock_txt}{at})"
+    waiting = _uncaptured_txt(end_score)  # P3-1614
+    moment = (f"À la fin des captures du lien (dernier chrono lu au tableau : Q{period} {clock_txt}{at} ; {waiting})"
+              if waiting else f"À la fin de la vidéo (dernier chrono lu au tableau : Q{period} {clock_txt}{at})")
     if a_side in ("left", "right"):
         same = ((l, r) if a_side == "left" else (r, l)) == (a, b)
     else:
         same = sorted((l, r)) == sorted((a, b))
-    goals = ("le but codé après ce moment n'a pas été filmé" if after == 1 else
-             f"les {after} buts codés après ce moment n'ont pas été filmés")
+    unseen = ("pas encore été vu" if waiting else "pas été filmé") if after == 1 else ("pas encore été vus" if waiting else "pas été filmés")
+    goals = (f"le but codé après ce moment n'a {unseen}" if after == 1 else
+             f"les {after} buts codés après ce moment n'ont {unseen}")
     if same:
-        return (f"{moment}, le codage donnait {a}–{b}, comme le tableau : {goals} (vidéo arrêtée avant "
-                f"la fin du match), le score final codé n'est donc pas vérifié par le tableau.", True)
+        return (f"{moment}, le codage donnait {a}–{b}, comme le tableau : {goals}"
+                + ("" if waiting else " (vidéo arrêtée avant la fin du match)")
+                + ", le score final codé n'est donc pas vérifié par le tableau.", True)
     late = ""
     if after:  # P2-1538 : buts codés après l'arrêt de la vidéo : ils n'expliquent pas l'écart à ce moment
-        late = (" ; le but codé après ce moment n'a pas été filmé et n'explique pas cet écart" if after == 1 else
-                f" ; les {after} buts codés après ce moment n'ont pas été filmés et n'expliquent pas cet écart")
+        late = (f" ; le but codé après ce moment n'a {unseen} et n'explique pas cet écart" if after == 1 else
+                f" ; les {after} buts codés après ce moment n'ont {unseen} et n'expliquent pas cet écart")
     return (f"{moment}, le codage donnait {a}–{b}, alors que le tableau affichait {l}–{r} : à vérifier (chrono ou "
             f"équipe d'un but codé, ou lecture du tableau){late}.", False)
 

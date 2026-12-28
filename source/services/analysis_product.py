@@ -801,7 +801,10 @@ def analysis_snapshot(db, match):
                                                    team_names=match_team_names(match),  # P2-577
                                                    period_s=_explicit_period_s(  # P2-1261 / P2-1262
                                                        db, match, snapshot["automatic"].get("observations")),
-                                                   uncaptured_after=_uncaptured_after(aggregate))  # P2-1612
+                                                   uncaptured_after=_uncaptured_after(aggregate),  # P2-1612
+                                                   uncaptured_middle=({"captured": aggregate.get("parts"),  # P3-1613
+                                                                       "missing": aggregate.get("missing_parts")}
+                                                                      if aggregate else None))
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
     if not aggregate:
         _note_youtube_captures_not_in_file(db, match, snapshot)  # P2-1545
