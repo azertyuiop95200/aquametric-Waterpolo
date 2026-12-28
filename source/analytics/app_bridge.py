@@ -7489,7 +7489,7 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     if check and source == "feuille" and video_end and not shootout:
         # P2-1615 : feuille de totaux, vidéo (ou captures du lien) arrêtée avant la fin du match : dit pourquoi le tableau
         # peut rester sous le total de la feuille, et qu'un total égal ne vérifie pas la fin du match.
-        check = _sheet_video_end_check(check, video_end, ocr_score, a_side, sheet_period_goals)
+        check = _sheet_video_end_check(check, video_end, ocr_score, a_side, sheet_period_goals, coded_score)
     if (check and check.get("status") == "partiel" and reading_coded and not end_score and (not start_score or start_coded)
             and not shootout and source != "feuille"):
         # P2-1492 : vidéo commencée en cours de match mais codage du match entier (``start_coded``) : le score codé à la
@@ -7912,7 +7912,7 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
     return f" Buts {lab} : {a}–{b}, comme le tableau à ce moment{tail}."
 
 
-def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_period_goals=None):
+def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_period_goals=None, sheet_goals=None):
     """P2-1615 : contrôle feuille de totaux / tableau quand ``video_end`` (``video_end_unfilmed`` du diagnostic : période,
     chrono, instant, parties du lien pas encore capturées) dit que la vidéo, ou les captures du lien YouTube, s'arrêtent
     avant la fin du match. « partiel » : la phrase vague « la lecture du tableau peut s'arrêter avant la fin du match »
@@ -7942,7 +7942,43 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
                "but n'est marqué ensuite ; la fin du match n'est pas vérifiée par le tableau.")
         msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, bool(waiting)) or ""  # P3-1617
         return dict(check, message=msg, video_end=True)
+    if check.get("status") == "ecart":
+        note = _sheet_ecart_video_end_note(sheet_goals, ocr_score, a_side, where, waiting)  # P3-1701
+        if note:
+            msg = f"{msg} {note}"
+            msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, bool(waiting)) or ""
+            return dict(check, message=msg, video_end=True)
     return check
+
+
+def _sheet_ecart_video_end_note(sheet_goals, ocr_score, a_side, where, waiting):
+    """P3-1701 : écart feuille de totaux / tableau quand la vidéo (ou les captures du lien) s'arrête avant la fin du match et
+    qu'une équipe a plus de buts sur la feuille qu'au dernier tableau lu : les buts marqués ensuite peuvent l'expliquer, jamais
+    l'équipe qui en a déjà plus au tableau (un score ne redescend pas). Avant, l'arrêt n'était pas dit pour un écart (P2-1615 :
+    partiel / concordant seulement). Tableau seulement au-dessus de la feuille : rien ajouté (l'arrêt n'y change rien, P2-1615).
+    Rien n'est corrigé ; statut inchangé."""
+    try:
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        a, b = int(sheet_goals["A"]), int(sheet_goals["B"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    stop = "les captures du lien s'arrêtent" if waiting else "la vidéo s'arrête"
+    unseen = "pas encore vus" if waiting else "non filmés"
+    head = f"{stop[0].upper()}{stop[1:]} avant la fin du match ({where}) : "
+    if a_side not in ("left", "right"):
+        if not ((l < a or r < b) and (r < a or l < b)):  # dans chaque ordre, une équipe au-dessus du tableau sur la feuille
+            return None
+        return (head + f"des buts marqués ensuite, {unseen}, peuvent expliquer qu'une équipe ait plus de buts sur la feuille "
+                "qu'au tableau, pas que l'autre en ait déjà plus au tableau que sur la feuille (quel que soit l'ordre des "
+                "équipes ; un score ne redescend pas).")
+    ra, rb = (l, r) if a_side == "left" else (r, l)
+    pair = lambda x, y: f"l'équipe à {x} au tableau et {y} sur la feuille"  # noqa: E731
+    ahead = [pair(x, y) for x, y in ((ra, a), (rb, b)) if x > y]
+    behind = [pair(x, y) for x, y in ((ra, a), (rb, b)) if x < y]
+    if not (ahead and behind):
+        return None
+    return (head + f"des buts marqués ensuite, {unseen}, peuvent expliquer l'écart de {behind[0]}, pas celui de "
+            f"{ahead[0]} (un score ne redescend pas).")
 
 
 def _uncaptured_txt(end):
