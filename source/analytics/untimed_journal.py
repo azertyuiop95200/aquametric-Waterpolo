@@ -312,7 +312,9 @@ def read(files, aliases=None, file_team=None, loose=()):
     n = len(rows)
     why, how = "journal sans temps", "ajouter"
     if 'video' in left_out:
-        why, how = "temps vidéo seul, sans quart ni chrono", "lancer l'analyse vidéo du match (lecture du tableau) puis réimporter ce fichier, ou ajouter"
+        # P3-1578 : timeline avec la période (étiquette « Period », colonne « quart ») : ne pas dire « sans quart ».
+        why = "temps vidéo seul, avec la période mais sans chrono" if known else "temps vidéo seul, sans quart ni chrono"
+        how = "lancer l'analyse vidéo du match (lecture du tableau) puis réimporter ce fichier, ou ajouter"
     elif 'minute' in left_out:
         why, how = "colonne « Minute » en minutes entières, trop peu précise pour placer une action", "ajouter"
     out['notes'].append(f"{why} : {n} action{'s' if n > 1 else ''} comptée{'s' if n > 1 else ''} par joueuse et par équipe, aucune datée — {how} une colonne « chrono » (temps restant au tableau) pour la chronologie, les supériorités et les séquences")
