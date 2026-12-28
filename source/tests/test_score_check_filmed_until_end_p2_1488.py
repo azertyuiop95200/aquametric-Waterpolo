@@ -32,3 +32,13 @@ def test_ecart_garde_si_les_buts_jusqu_a_la_fin_different():
     odd = score_check({"A": 2, "B": 1}, LAST, None, [1, 2, 4], a_side="left", start_score=START,
                       end_score=dict(END, after=3))
     assert odd["status"] == "ecart"
+
+
+def test_captures_du_lien_arretees_pas_la_video_jusqu_a_sa_fin():
+    """Lacune du passage 600 : captures YouTube arrêtées avant les dernières parties (P2-1612 / P3-1614)."""
+    msg = score_check({"A": 2, "B": 1}, LAST, None, [1, 2, 4], a_side="left", start_score=START,
+                      end_score=dict(END, uncaptured_parts=[3]))["message"]
+    assert msg.startswith("Le codage correspond aux buts marqués pendant les captures du lien, jusqu'à leur arrêt : le "
+                          "tableau affichait déjà 4–3 à la première lecture (0,0 s : vidéo commencée en cours de match)"), msg
+    assert "le but codé après ce moment n'a pas encore été vu (partie 3 du lien pas encore capturée)" in msg
+    assert "la vidéo jusqu'à sa fin" not in msg and "filmé" not in msg

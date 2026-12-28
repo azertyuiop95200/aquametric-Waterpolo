@@ -7721,8 +7721,11 @@ def _filmed_only_until_end(coded_score, ocr_score, start_score, end_score, a_sid
     goals = (f"le but codé après ce moment n'a {unseen}" if after == 1 else
              f"les {after} buts codés après ce moment n'ont {unseen}")
     return dict(status="partiel", filmed_until_end=True, message=(
-        f"Le codage correspond aux buts marqués pendant la vidéo jusqu'à sa fin : le tableau affichait déjà {sl}–{sr} à sa "
-        f"première lecture ({_fr_num(since)} s : vidéo commencée en cours de match), puis {l}–{r}{at}, soit +{dl} / +{dr} "
+        ("Le codage correspond aux buts marqués pendant les captures du lien, jusqu'à leur arrêt : le tableau affichait "
+           f"déjà {sl}–{sr} à la première lecture" if waiting else  # lacune 600 : pas « la vidéo jusqu'à sa fin »
+           f"Le codage correspond aux buts marqués pendant la vidéo jusqu'à sa fin : le tableau affichait déjà {sl}–{sr} à sa "
+           "première lecture")
+        + f" ({_fr_num(since)} s : vidéo commencée en cours de match), puis {l}–{r}{at}, soit +{dl} / +{dr} "
         f"({order}), et le codage donnait {ea}–{eb} au dernier chrono lu (Q{period} {clock_txt}) ; {goals} "
         + (f"({waiting})" if waiting else "(vidéo arrêtée avant la fin du match)") + f" : le score codé ({a}–{b}) n'est donc pas vérifié par le tableau ; "
         f"{'le but marqué' if before == 1 else f'les {before} buts marqués'} avant le début de la vidéo "
