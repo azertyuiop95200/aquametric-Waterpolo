@@ -546,11 +546,26 @@ _CODED = {
 }
 
 
-def coding_gaps(sheet, events, names=None):
+_REFILMED_WHAT = {'tir': ('tir', 'tirs'), 'exclusion': ('exclusion', 'exclusions'),
+                  'penalty_concede': ('penalty concédé', 'penalties concédés'),
+                  'interception': ('interception', 'interceptions'), 'perte': ('perte de balle', 'pertes de balle')}
+
+
+def _refilmed_note(etype, n):
+    """P3-1631 : renvoi à la fusion à l'import d'actions du passage filmé deux fois (parties vidéo qui se recouvrent)."""
+    one, many = _REFILMED_WHAT.get(etype, (etype, etype))
+    return (f" ({n} {one if n == 1 else many} de cette équipe {'codée' if n == 1 else 'codées'} dans deux parties vidéo qui "
+            f"se recouvrent {'a été comptée' if n == 1 else 'ont été comptées'} une seule fois à l'import, comme le "
+            f"même passage filmé deux fois : si c'étaient deux actions distinctes, l'écart peut venir de là)")
+
+
+def coding_gaps(sheet, events, names=None, refilmed=None):
     """P2-795 : écarts entre les indicateurs du tableau de totaux par équipe et les actions codées (hors tirs au but),
     dits « à vérifier » — rien n'est corrigé, ni le tableau ni le codage. Un indicateur n'est comparé que si le codage
     contient ce type d'action et que l'équipe dont les actions comptent a au moins une action codée (codage d'une seule
-    équipe : l'autre n'est pas déclarée « 0 »). Buts : contrôlés à part (score)."""
+    équipe : l'autre n'est pas déclarée « 0 »). Buts : contrôlés à part (score).
+    ``refilmed`` : {(type, équipe): n} actions fusionnées au dernier import (même action codée dans deux parties vidéo qui
+    se recouvrent, P1-1541) : renvoi dit à côté d'un écart où le tableau compte plus que le codage (P3-1631)."""
     if not sheet or not events:
         return []
     names = names or {'A': 'A', 'B': 'B'}
@@ -575,9 +590,11 @@ def coding_gaps(sheet, events, names=None):
                 continue
             coded = sum(1 for e in events if e.get('type') == etype and e.get('equipe') == src and test(e))
             if coded != sheet[T][stat]:
+                merged = int((refilmed or {}).get((etype, src)) or 0)  # P3-1631
                 gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {coded} codé{'s' if coded > 1 else ''}"
                             + ((" (seuls les buts de " + names[src] + " sont codés : tirs manqués non codés)")
-                               if etype == 'tir' and goals_only[src] else ""))
+                               if etype == 'tir' and goals_only[src] else "")
+                            + (_refilmed_note(etype, merged) if merged and coded < sheet[T][stat] else ""))
         if gaps:
             label = box_score.FULL_LABELS.get(stat, box_score.LABELS[stat])
             out.append(f"{label} : " + " ; ".join(gaps))

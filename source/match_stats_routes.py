@@ -1022,7 +1022,8 @@ def build_stats_report(db: Session, match: Match) -> str:
             per, halves = sheet["mi_temps"], True
         board_notes = _period_sheets_board_checks(db, match, per, {"A": a, "B": b}, halves, source="tableau")  # P2-1566
         html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "",
-                                                                  _box_rows(db, match), board_notes) + "</main>", 1).replace(
+                                                                  _box_rows(db, match), board_notes,
+                                                                  _refilmed_merges(match, coding)) + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
@@ -1350,6 +1351,48 @@ def _recode_query(row: dict) -> str:
         q["bonnet"] = str(int(cap))
     q["ligne"] = str(row.get("error") or "")[:260]
     return urlencode(q)
+
+
+def _refilmed_counts(conflicts) -> list:
+    """P3-1631 : actions fusionnées à l'import parce que codées dans deux parties vidéo qui se recouvrent (note P1-1541
+    « … : même action que … (P1 01:45, exclusion B #9), codée dans deux parties vidéo différentes … »), comptées par type
+    et équipe : [{"type", "equipe", "n"}]."""
+    import re
+    from collections import Counter
+    from analytics.app_bridge import REFILMED_MARK
+    found = Counter()
+    for c in conflicts or []:
+        c = str(c)
+        if REFILMED_MARK not in c or "codée dans deux parties vidéo" not in c:
+            continue
+        m = re.search(r"\(P\d+ \d+:\d\d, (\S+) ([AB])(?: #[^)]*)?\)", c.split(REFILMED_MARK, 1)[1])
+        if m:
+            found[("tir" if m.group(1) == "but" else m.group(1), m.group(2))] += 1
+    return [{"type": t, "equipe": e, "n": n} for (t, e), n in sorted(found.items())]
+
+
+def _refilmed_merges(match: Match, coding) -> dict:
+    """P3-1631 : {(type, équipe): n} fusions « passage filmé deux fois » du dernier import, tant que le codage n'a pas
+    changé depuis (même révision) ; {} sinon."""
+    import json
+    if not coding:
+        return {}
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0) \
+            or data.get("revision") != int(getattr(coding, "revision", 0) or 0):
+        return {}
+    out = {}
+    for r in ((data.get("summary") or {}).get("refilmed") or []):
+        try:
+            if r.get("equipe") in ("A", "B") and int(r.get("n") or 0) > 0:
+                out[(str(r.get("type")), r["equipe"])] = int(r["n"])
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return out
 
 
 def _overlap_team_names(conflicts: list[str], names: tuple[str, str]) -> list[str]:
@@ -2519,7 +2562,7 @@ def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names:
         period_s, overtime_s = _period_settings(db, match.id)
         events, _ = split_shootout(load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)[0])
         events, scope = _team_sheet_scope(db, match, events)  # P1-1104
-        gaps = team_sheet_mod.coding_gaps(sheet, events, names) if events else []
+        gaps = team_sheet_mod.coding_gaps(sheet, events, names, refilmed=_refilmed_merges(match, coding)) if events else []
         if gaps and scope:
             gaps.append(scope)
     except Exception:
@@ -2538,7 +2581,7 @@ def _join_notes(notes) -> str:
 
 
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
-                        box_rows=None, board_notes=None) -> str:
+                        box_rows=None, board_notes=None, refilmed=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
@@ -2553,7 +2596,7 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
             per_goals, halves = sheet["mi_temps"], True
         notes += box_score.period_goal_checks(per_goals, events or [], label, halves=halves, doc="tableau")
     notes += list(board_notes or [])  # P2-1566 : score par période du tableau comparé au tableau de score lu en fin de période
-    gaps = team_sheet_mod.coding_gaps(sheet, events or [], label)  # P2-795
+    gaps = team_sheet_mod.coding_gaps(sheet, events or [], label, refilmed=refilmed)  # P2-795, P3-1631
     per = team_sheet_mod.periods_text(sheet, label)
     return ('<section id="tableauEquipes"><h2>Tableau de totaux par équipe importé</h2>'
             f'<p class="sub">Score {escape(names[0])} {escape(team_sheet_mod.score(sheet))} {escape(names[1])} (tel qu\'importé).'
@@ -3803,6 +3846,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     video_checks = [c for c in conflicts if c.startswith("instant vidéo")]
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
                  and not c.startswith("instant vidéo")]
+    refilmed = _refilmed_counts(conflicts)  # P3-1631 : avant les noms d'équipes (codes A / B)
     conflicts = _overlap_team_names(conflicts, _names(match, coding))  # P3-1170
     request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
@@ -3815,6 +3859,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                        "box_checks": [c[:400] for c in box_checks[:6]],
                                        "box_warnings": [c[:500] for c in box_warnings[:4]],
                                        "recode": recode, "rejected_shots": shots_rejected, "existing": existing,
+                                       **({"refilmed": refilmed} if refilmed else {}),
                                        **({"team_sheet": side_sheet_note} if side_sheet_note else {})},
                                        carry_from_revision=carry_from)
     if "application/json" in (request.headers.get("accept") or ""):
