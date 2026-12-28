@@ -21,14 +21,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sonde_deux_fichiers import FONT, goal, text_of, timeline  # noqa: E402
 
 
-def make_single(path, pause, board, q1_len=90):
+def make_single(path, pause, board, q1_len=90, tm=0):
     q1_end, q2_start = q1_len, q1_len + pause
-    end = q2_start + 90
+    end = q2_start + 90 + tm
+    tm0 = q2_start + 20  # passage 594 : temps mort à Q2 7:40, bandeau vidé tm s, chrono arrêté
     vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
-    layers = [(0, 30, "0 - 0"), (30, q2_start + 40, "1 - 0"), (q2_start + 40, q2_start + 70, "1 - 1"),
-              (q2_start + 70, end, "2 - 1")]
+    layers = [(0, 30, "0 - 0"), (30, q2_start + 40 + tm, "1 - 0"), (q2_start + 40 + tm, q2_start + 70 + tm, "1 - 1"),
+              (q2_start + 70 + tm, end, "2 - 1")]
+    tm_off = f"*not(between(t,{tm0},{tm0 + tm}))" if tm else ""
     for t0, t1, score in layers:
-        en = f"between(t,{t0},{t1})"
+        en = f"between(t,{t0},{t1})" + tm_off
         if board == "blank":
             en += f"*not(between(t,{q1_end + 0.5},{q2_start - 0.5}))"
         vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='GRANVILLE {score} LILLE'"
@@ -37,8 +39,9 @@ def make_single(path, pause, board, q1_len=90):
     vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q1c}'"
               f":enable='lt(t,{q1_end + 0.5 if board == 'blank' else q2_start})'")
     s = q2_start
-    q2c = rf"Q2 %{{eif\:floor((480-(t-{s}))/60)\:d}}\:%{{eif\:mod(floor(480-(t-{s}))\,60)\:d\:2}}"
-    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q2c}':enable='gte(t,{s})'")
+    el = f"(t-{s}-{tm}*gte(t\\,{tm0 + tm}))"
+    q2c = rf"Q2 %{{eif\:floor((480-{el})/60)\:d}}\:%{{eif\:mod(floor(480-{el})\,60)\:d\:2}}"
+    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q2c}':enable='gte(t,{s}){tm_off}'")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
                     f"color=c=0x1e6fa8:s=854x480:r=10:d={end}", "-vf", ",".join(vf), "-c:v", "libx264",
                     "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
@@ -61,14 +64,17 @@ def main():
                          "directement Q2 8:00, chrono plein)")
     ap.add_argument("--feuilles", choices=["", "juste", "ecart"], default="",
                     help="passage 593 : feuilles par joueuse Q1.csv … Q4.csv importées ensuite (ecart : Granville 2 buts en Q1)")
+    ap.add_argument("--tm-vide", type=int, default=0,
+                    help="passage 594 : temps mort à Q2 7:40 (20 s après la reprise), bandeau entier vidé N s, chrono arrêté")
     ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     vid = out / "Match.mp4"
-    s = make_single(vid, args.pause, args.pause_board, args.q1_coupe or 90)
-    x = timeline([goal(30, 1, "1:00", "Granville", "4"), goal(s + 40, 2, "7:20", "Lille", "9"),
-                  goal(s + 70, 2, "6:50", "Granville", "7")])
+    s = make_single(vid, args.pause, args.pause_board, args.q1_coupe or 90, args.tm_vide)
+    tm = args.tm_vide
+    x = timeline([goal(30, 1, "1:00", "Granville", "4"), goal(s + 40 + tm, 2, "7:20", "Lille", "9"),
+                  goal(s + 70 + tm, 2, "6:50", "Granville", "7")])
     (out / "Match.xml").write_bytes(x)
 
     from fastapi.testclient import TestClient

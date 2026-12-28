@@ -795,6 +795,11 @@ def _trailing_status_score_window(
 
 
 UNFILMED_GAP_TOLERANCE_S = 20.0
+# P3-1574 : fin de période seule non filmée (dernière lecture de Qp corroborée par une lecture précédente qui décompte,
+# Qp+1 lue deux fois) : le reste de Qp au chrono ne peut pas tenir dans moins de vidéo ; seule l'erreur de lecture du
+# chrono (± 3 s, `_clocks_agree`) est à absorber, pas la marge de 20 s d'un trou à l'intérieur d'une période. Sinon une
+# pause entre périodes filmée (20 s de vidéo pour 0:30 restantes en Q1) cachait 8 s de jeu absentes.
+PERIOD_END_GAP_TOLERANCE_S = 5.0
 
 
 def _clocks_agree(earlier: dict, later: dict, rate: float = 1.0) -> bool:
@@ -966,7 +971,8 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
             continue
         elapsed = max(0.0, float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0)) * rate
         missing = (pc if end_ok else 0) + ((length - rc) if start_ok else 0) - elapsed
-        if missing <= UNFILMED_GAP_TOLERANCE_S:
+        tolerance = PERIOD_END_GAP_TOLERANCE_S if end_ok and not start_ok else UNFILMED_GAP_TOLERANCE_S
+        if missing <= tolerance:
             continue
         kind = "period_junction" if end_ok and start_ok else ("period_end" if end_ok else "period_start")
         gap = {"kind": kind, "period": p, "clock_before": pc if end_ok else None,
@@ -998,7 +1004,21 @@ def _mmss(seconds: int) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
-def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0, period_s: int | None = None) -> str | None:
+def _period_end_corroborated(stable: list[dict], prev_index: int, row_index: int, rate: float = 1.0) -> bool:
+    """P3-1574 : mêmes preuves que ``period_end_gaps`` pour une fin de période : la dernière lecture de Qp est précédée
+    d'une lecture de Qp au chrono cohérent qui DÉCOMPTE, et Qp+1 est relue juste après la première lecture."""
+    prev, row = stable[prev_index], stable[row_index]
+    before = next((r for r in reversed(stable[:prev_index]) if not _status_blocked(r)), None)
+    after = next((r for r in stable[row_index + 1:] if not _status_blocked(r)), None)
+    if before is None or after is None or after.get("period") is None or row.get("period") is None:
+        return False
+    pc, bc = _clock(prev), _clock(before)
+    return (int(after["period"]) == int(row["period"]) and pc is not None and bc is not None
+            and _clocks_agree(before, prev, max(1.0, float(rate or 1.0))) and bc - pc >= 2)
+
+
+def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0, period_s: int | None = None,
+                             corroborated: bool = False) -> str | None:
     """P1-1525 : score changé entre la dernière lecture de Qp et la première de Qp+1, mais Qp+1 est déjà bien entamée à
     sa première lecture alors que la vidéo n'a presque pas avancé (2ᵉ fichier commencé en cours de Q2, sonde du passage
     570 : Q1 0:00 à 89,9 s puis Q2 5:56 à 93,1 s). Le but n'est alors pas forcément « à la sirène » : il a pu être marqué
@@ -1010,7 +1030,8 @@ def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0, per
     if before is None or after is None:
         return None
     elapsed = max(0.0, (float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0)) * float(time_scale or 1.0))
-    end_missing = before > UNFILMED_GAP_TOLERANCE_S + elapsed
+    # P3-1574 : fin de Qp corroborée (comme ``period_end_gaps``) : seule l'erreur de lecture du chrono est absorbée
+    end_missing = before > (PERIOD_END_GAP_TOLERANCE_S if corroborated else UNFILMED_GAP_TOLERANCE_S) + elapsed
     start_floor = after + elapsed  # au-delà, le début de Qp+1 manque forcément
     start_maybe = start_floor + UNFILMED_GAP_TOLERANCE_S < (period_s or 480)
     if not (end_missing or start_maybe):
@@ -1333,7 +1354,8 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                 if not skipped and not _status_blocked(prev) and _both_sides_scored(dh, da):
                     # P1-541 : les deux équipes ont marqué entre la dernière lecture d'une période et la première de la
                     # suivante : deux fenêtres à vérifier (jamais comptées), rattachées à la période qui se termine.
-                    jump = _across_period_jump_note(prev, row, time_scale, period_s)
+                    jump = _across_period_jump_note(prev, row, time_scale, period_s,
+                                                   _period_end_corroborated(stable, prev_index, index, time_scale))
                     for cand in _both_sides_windows(prev, narrowed, dh, da, interesting_moments):
                         cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']}"
                                          + (f".{jump}" if jump else " : à vérifier sur la vidéo."))
@@ -1349,7 +1371,8 @@ def infer_candidates(observations: list[dict], interesting_moments: list[dict], 
                     # « truth gate v7 »), mais gardé comme fenêtre à vérifier au lieu de disparaître sans trace.
                     side, delta = ("home", dh) if dh else ("away", da)
                     cand = _score_change_candidate(prev, narrowed, side, delta, interesting_moments, strict_goal=False)
-                    jump = _across_period_jump_note(prev, row, time_scale, period_s)
+                    jump = _across_period_jump_note(prev, row, time_scale, period_s,
+                                                   _period_end_corroborated(stable, prev_index, index, time_scale))
                     cand.summary += (f" Changement vu de part et d'autre de la fin de la période Q{prev['period']}"
                                      + (f".{jump}" if jump else " (but probable à la sirène) : à vérifier sur la vidéo."))
                     # Rattaché à la période qui se termine (le but n'a pas pu être marqué pendant la pause).
