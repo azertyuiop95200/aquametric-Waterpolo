@@ -64,3 +64,18 @@ def test_goal_across_period_end_without_proof_keeps_the_old_wording():
         cands = _across(rows)
         assert len(cands) == 1
         assert "but probable à la sirène" in cands[0].summary and "absente" not in cands[0].summary
+
+
+def test_short_missing_start_of_period_with_set_length_is_reported_p3_1575():
+    # P3-1575 : Q1 lue jusqu'à 0:00, puis Q2 lue 7:45 deux secondes plus tard, périodes réglées à 8:00 : au moins 13 s
+    # du début de Q2 absentes (sous l'ancienne marge de 20 s : rien n'était dit).
+    rows = [_row(0, 1, 30), _row(10, 1, 20), _row(20, 1, 10), _row(30, 1, 0)]
+    rows += [_row(32, 2, 465), _row(42, 2, 455), _row(52, 2, 445)]
+    gaps = period_end_gaps(rows, period_s=480)
+    assert [(g["kind"], g["missing_play_s"]) for g in gaps] == [("period_junction", 13.0)]
+    d = analysis_diagnostics({"observations": rows}, [], period_s=480)
+    assert d["unfilmed_gaps"][0]["label"].startswith("début de Q2 : dernier chrono lu 0:00")
+    # durée non réglée : rien (le défaut 480 s n'est jamais pris pour la durée réelle) ; Q2 lue 7:57 : dans la marge.
+    assert period_end_gaps(rows) == []
+    rows[4:] = [_row(32, 2, 477), _row(42, 2, 467), _row(52, 2, 457)]
+    assert period_end_gaps(rows, period_s=480) == []

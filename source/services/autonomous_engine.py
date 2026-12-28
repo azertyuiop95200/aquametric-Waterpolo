@@ -971,8 +971,8 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
             continue
         elapsed = max(0.0, float(row.get("second", 0) or 0) - float(prev.get("second", 0) or 0)) * rate
         missing = (pc if end_ok else 0) + ((length - rc) if start_ok else 0) - elapsed
-        tolerance = PERIOD_END_GAP_TOLERANCE_S if end_ok and not start_ok else UNFILMED_GAP_TOLERANCE_S
-        if missing <= tolerance:
+        # P3-1575 : début de période (durée réglée) et jonction : mêmes preuves (lectures corroborées qui décomptent), même marge
+        if missing <= PERIOD_END_GAP_TOLERANCE_S:
             continue
         kind = "period_junction" if end_ok and start_ok else ("period_end" if end_ok else "period_start")
         gap = {"kind": kind, "period": p, "clock_before": pc if end_ok else None,
