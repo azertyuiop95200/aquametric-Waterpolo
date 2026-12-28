@@ -249,9 +249,23 @@ def _unfilmed_jump(e, readings, names):
     remonte jamais et ne court pas plus vite que la vidéo). Avant, rien n'était dit (« changement de période autour de
     … ») et le lien ▶ de l'action menait à un moment qui ne la montre pas. Lectures confirmées par une voisine ; écart
     toléré ``CHECK_TOLERANCE_S`` (chrono noté à la main). Rien n'est corrigé."""
+    span = unfilmed_jump_span(e, readings)
+    if not span:
+        return None
+    prev, nxt = span
+    v, coded_p, coded_c = float(e['video_s']), int(e['periode']), float(e['chrono'])
+    return _unfilmed_jump_text(e, prev, nxt, names, v, coded_p, coded_c)
+
+
+def unfilmed_jump_span(e, readings):
+    """P3-1680 : (lecture d'avant, lecture d'après) du saut de la vidéo où tombe l'instant vidéo de ``e`` quand sa
+    période / son chrono codés sont dans le passage absent (critères de ``_unfilmed_jump``) ; None sinon. Sert aussi
+    à la liste des buts : le lien ▶ d'un tel but ouvre un instant qui ne le montre pas."""
     try:
         v, coded_p, coded_c = float(e['video_s']), int(e['periode']), float(e['chrono'])
     except (TypeError, ValueError, KeyError, OverflowError):
+        return None
+    if not readings:
         return None
     times = [r[0] for r in readings]
     i = bisect_right(times, v)
@@ -268,8 +282,10 @@ def _unfilmed_jump(e, readings, names):
         impossible = prev[2] - coded_c > (v - prev[0]) + CHECK_TOLERANCE_S
     else:
         return None
-    if not impossible:
-        return None
+    return (prev, nxt) if impossible else None
+
+
+def _unfilmed_jump_text(e, prev, nxt, names, v, coded_p, coded_c):
     who = (names or {}).get(e.get('equipe'), e.get('equipe', ''))
     kind = 'but' if e.get('type') == 'tir' and e.get('issue') == 'but' else e.get('type', '')
     return (f"{who} {kind} codé P{coded_p} {_mmss(coded_c)} à {_fr(round(v, 1))} s de vidéo : le tableau lit "

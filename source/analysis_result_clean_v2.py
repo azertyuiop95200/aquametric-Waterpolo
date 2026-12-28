@@ -254,16 +254,28 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
             if _period_length_set(db, match.id):
                 extra = [dict(g, length_set=True) for g in extra]
             trous += extra
-        if not trous:
-            return
-        spans = {}
-        for e, hole in events_in_unfilmed(rows, trous, rows, period_s, overtime_s):
-            key = (e["periode"], f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}", e["equipe"], e["video_s"])
-            spans[key] = _gap_span(hole)
+        key_of = lambda e: (e["periode"], f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",  # noqa: E731
+                            e["equipe"], e["video_s"])
+        spans, jumps = {}, {}
+        for e, hole in (events_in_unfilmed(rows, trous, rows, period_s, overtime_s) if trous else []):
+            spans[key_of(e)] = _gap_span(hole)
+        if observations:  # P3-1680 : instant vidéo au saut de la vidéo, chrono codé dans le passage absent (P3-1670)
+            from analytics.events import period_label
+            from analytics.scoreboard_clock import _fr, _mmss, unfilmed_jump_span, usable_readings
+            readings = usable_readings(observations)
+            for e in rows:
+                k = key_of(e) if e.get("video_s") is not None else None
+                span = None if k is None or k in spans else unfilmed_jump_span(e, readings)
+                if span:
+                    a, b = span
+                    jumps[k] = (f"tableau lu {period_label(a[1])} {_mmss(a[2])} à {_fr(round(a[0], 1))} s puis "
+                                f"{period_label(b[1])} {_mmss(b[2])} à {_fr(round(b[0], 1))} s")
         for t in summary.get("timeline") or []:
-            span = spans.get((t.get("periode"), t.get("chrono"), t.get("equipe"), t.get("video_s")))
-            if span:
-                t["hors_video"] = span
+            key = (t.get("periode"), t.get("chrono"), t.get("equipe"), t.get("video_s"))
+            if spans.get(key):
+                t["hors_video"] = spans[key]
+            elif jumps.get(key):
+                t["hors_video_saut"] = jumps[key]
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return
 

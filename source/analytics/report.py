@@ -606,7 +606,13 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
             play += (f' <span class="sub apresVideo">codé après la fin de la vidéo ({period_label(ov["period"])} '
                      f'{_mmss(ov["clock"])}) : but non filmé, non vérifiable par la vidéo</span>')
         off = off_video.get((g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('video_s')))
-        if off:  # P2-1527 : chrono codé dans un morceau absent de la vidéo : le lien ne montre pas ce but
+        if off and off.get('saut'):  # P3-1680 : instant vidéo au saut de la vidéo, chrono dans le passage absent
+            a, b = off['saut']['avant'], off['saut']['apres']
+            play += (f' <span class="sub horsVideo">instant vidéo au saut de la vidéo (tableau lu '
+                     f'{period_label(a[1])} {_mmss(a[2])} à {_fr1(a[0])} s puis {period_label(b[1])} {_mmss(b[2])} à '
+                     f'{_fr1(b[0])} s) : chrono codé dans le passage absent, ce but ne se voit pas à cet instant, '
+                     'à vérifier</span>')
+        elif off:  # P2-1527 : chrono codé dans un morceau absent de la vidéo : le lien ne montre pas ce but
             play += (f' <span class="sub horsVideo">chrono codé dans un morceau absent de la vidéo '
                      f'({E(_gap_span(off["morceau"]))}) : ce but ne se voit pas à cet instant, à vérifier</span>')
         passer = (_hash(g['passeuse']) + E(g['passeuse']) + _pname(S, g['equipe'], g['passeuse'])) if g.get('passeuse') else '–'

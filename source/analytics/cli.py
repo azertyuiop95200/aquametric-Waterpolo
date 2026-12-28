@@ -281,6 +281,18 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     off_video = [{'equipe': e.get('equipe'), 'periode': e.get('periode'), 'chrono': e.get('chrono'),
                   'video_s': e.get('video_s'), 'morceau': hole}
                  for e, hole in events_in_unfilmed(S.get('timeline') or [], trous, rows, period_s, overtime_s)]
+    if (meta or {}).get('observations_tableau'):
+        # P3-1680 : but codé avec un instant vidéo au SAUT de la vidéo (fin / début de période non filmé) et un chrono
+        # dans le passage absent (P3-1670), sans morceau connu : le lien « ▶ » ne le montre pas non plus.
+        from analytics.scoreboard_clock import unfilmed_jump_span, usable_readings
+        readings = usable_readings(meta['observations_tableau'])
+        known = {(o['equipe'], o['periode'], o['chrono'], o['video_s']) for o in off_video}
+        for e in S.get('timeline') or []:
+            key = (e.get('equipe'), e.get('periode'), e.get('chrono'), e.get('video_s'))
+            span = None if key in known else unfilmed_jump_span(e, readings)
+            if span:
+                off_video.append({'equipe': key[0], 'periode': key[1], 'chrono': key[2], 'video_s': key[3],
+                                  'saut': {'avant': list(span[0][:3]), 'apres': list(span[1][:3])}})
     if off_video:
         S['buts_hors_video'] = off_video
     if (end is not None or begin is not None or holes) and S.get('deroule_score'):
