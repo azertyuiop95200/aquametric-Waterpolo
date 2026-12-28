@@ -2600,6 +2600,10 @@ def _imported_final_score(db: Session, match: Match) -> str:
         rows, sheet = _box_rows(db, match), _team_sheet(db, match)
         if rows and _box_period_note(db, match).strip():
             return ""  # feuille d'une partie du match seulement (P1-1090) : pas un score final
+        if _is_video_journal_box(db, match) or _is_video_journal_team_sheet(db, match):
+            # P2-1581 : totaux tirés du journal à temps vidéo gardé non daté (P1-1467), à côté d'actions codées (P1-1580) : ni une
+            # feuille importée ni un score final (ses actions, pas encore datées, s'ajoutent à celles codées).
+            return ""
         if sheet and _team_sheet_scope(db, match, [])[1]:
             sheet = None  # tableau d'une partie du match seulement (P1-1104)
         goals = _box_goals(db, match) if rows else {"A": None, "B": None}
