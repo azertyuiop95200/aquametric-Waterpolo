@@ -1230,11 +1230,13 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
         out = (f'<div class="sub warn" id="clockBoardCheck" style="margin:8px 0 0">Contrôle du chrono codé avec le tableau '
                f'lu par la vidéo :<ul style="margin:4px 0 0">{items}</ul></div>')
     # P2-1385 : chaque but codé comparé au score lu au tableau autour de son instant vidéo.
-    from analytics.scoreboard_clock import board_goals_messages, coded_goals_vs_board
+    from analytics.scoreboard_clock import board_goals_messages, coded_goals_off_capture, coded_goals_vs_board
     from services.analysis_product import _explicit_period_s
     goals = (coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]}, placed_goals=True)  # P2-1506
              + board_goals_messages(rows, readings, {"A": names[0], "B": names[1]}, placed_goals=True,  # P2-1386
-                                    period_s=_explicit_period_s(db, match, readings)))  # P2-1528
+                                    period_s=_explicit_period_s(db, match, readings))  # P2-1528
+             + coded_goals_off_capture(rows, readings, {"A": names[0], "B": names[1]},  # P2-1712
+                                       period_s=period_s, overtime_s=overtime_s))
     try:  # P2-1387 : côté du bandeau de l'équipe A prouvé par les noms lus → équipe du but codé contrôlée
         from analytics.scoreboard_clock import coded_goal_team_mismatch
         from services import analysis_product

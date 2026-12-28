@@ -537,7 +537,7 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
     moment)."""
     from analytics import events as ev
     readings = _score_readings(observations)
-    coded, cache, unplaced = [], {}, []
+    coded, cache, unplaced, timed_goals = [], {}, [], []
     for e in events or []:
         if e.get('situation') == 'tirs_au_but':
             continue
@@ -545,6 +545,8 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
         is_goal = e.get('type') == 'tir' and e.get('issue') == 'but'
         if video is not None and (placed_goals or not placed):
             coded.append((video, is_goal, e.get('equipe')))
+            if is_goal and not placed and e.get('t') is not None:
+                timed_goals.append((float(e['t']), e.get('equipe'), video))  # P2-1711 : instant vidéo CODÉ + chrono codé
         elif is_goal and e.get('t') is not None:
             unplaced.append((float(e['t']), e.get('equipe')))  # but codé non situable dans la vidéo (chrono non lu)
     if not readings or not coded:
@@ -597,6 +599,17 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
         # un but codé non situé au tableau peut être celui-ci : rien d'affirmé. P2-1537 : sauf un but de l'AUTRE équipe
         # quand le côté du bandeau est prouvé (but de Lille codé après la fin de la vidéo, but de Granville lu oublié)
         if any(u <= t1 + 60 and not (team and ut in ('A', 'B') and ut != team) for u, ut in unplaced):
+            return None
+        # P2-1711 : un but codé (de cette équipe si le côté est prouvé) AU CHRONO de ce passage au tableau (± 10 s), mais à
+        # un instant vidéo éloigné (timeline d'un autre fichier, capture commencée plus loin dans le lien) : le but n'est
+        # pas absent du codage, c'est son instant vidéo qui est à vérifier : pas de « score codé faux ».
+        # Seulement un but codé qu'aucun passage au tableau n'explique déjà à son instant vidéo (sinon il est celui-là).
+        all_changes = cache.get('changes')
+        if all_changes is None:
+            all_changes = cache['changes'] = _board_goal_changes(readings)
+        if any(t0 - CHECK_TOLERANCE_S <= ct <= t1 + CHECK_TOLERANCE_S and not (team and tt in ('A', 'B') and tt != team)
+               and not any(s0 - GOAL_MARGIN_S <= cv <= s1 + GOAL_MARGIN_S for s0, s1, _b, _a in all_changes)
+               for ct, tt, cv in timed_goals):
             return None
         return {'debut': t0, 'fin': t1, 'buts': 1, 'periode': p0, 'chrono_avant': c0, 'chrono_apres': c1,
                 'tableau': {'debut_s': start, 'fin_s': end, 'avant': list(before), 'apres': list(after), 'equipe': team,
@@ -1052,4 +1065,67 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
         out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
                    + ("tableau d'équipes ou lecture du tableau de score" if source == 'tableau' else "feuille ou lecture du tableau")
                    + " à vérifier (rien n'est corrigé).")
+    return out
+
+
+def coded_goals_off_capture(events, observations, names=None, period_s=None, overtime_s=None):
+    """P2-1712 : buts codés AVEC instant vidéo situé HORS de la partie lue au tableau (timeline faite sur un autre fichier,
+    capture d'un lien commencée plus loin), dont le chrono codé (± 10 s) correspond à UN seul passage au score lu sans but
+    codé proche à son instant vidéo : l'instant vidéo du codage est à vérifier (les liens ▶ mènent ailleurs). Écart
+    quasi constant (± 5 s) sur au moins deux buts : dit une seule fois. Rien n'est corrigé ; [] si rien de sûr."""
+    from analytics import events as ev
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    readings = _score_readings(observations)
+    if not readings:
+        return []
+    clocks = usable_readings(observations)
+    lo, hi = readings[0][0], readings[-1][0]
+    goals = []
+    for e in events or []:
+        if e.get('situation') == 'tirs_au_but' or e.get('type') != 'tir' or e.get('issue') != 'but':
+            continue
+        try:
+            video, t = float(e.get('video_s')), float(e.get('t'))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(video) and math.isfinite(t):
+            goals.append((video, t, e))
+    inside = [v for v, _t, _e in goals if lo - GOAL_MARGIN_S <= v <= hi + GOAL_MARGIN_S]
+    windows = []
+    for start, end, before, after in _board_goal_changes(readings):
+        if any(start - GOAL_MARGIN_S <= v <= end + GOAL_MARGIN_S for v in inside):
+            continue
+        p0, c0, _r0 = clock_at(start, clocks)
+        p1, c1, _r1 = clock_at(end, clocks)
+        if p0 is None or p1 is None or p0 != p1 or c1 > c0:
+            continue
+        t0 = ev.elapsed(p0, c0, period_s or ev.PERIOD_S, overtime_s)
+        t1 = ev.elapsed(p1, c1, period_s or ev.PERIOD_S, overtime_s)
+        windows.append((t0, t1, start, end, before, after))
+    pairs = []
+    for video, t, e in goals:
+        if lo - GOAL_MARGIN_S <= video <= hi + GOAL_MARGIN_S:
+            continue
+        hits = [w for w in windows if w[0] - CHECK_TOLERANCE_S <= t <= w[1] + CHECK_TOLERANCE_S]
+        if len(hits) == 1:
+            pairs.append((video, e, hits[0], (hits[0][2] + hits[0][3]) / 2 - video))
+    if not pairs:
+        return []
+    span = f"de {_fr(round(lo, 1))} s à {_fr(round(hi, 1))} s"
+    deltas = sorted(p[3] for p in pairs)
+    median = deltas[len(deltas) // 2]
+    if len(pairs) >= 2 and all(abs(d - median) <= 5 for d in deltas):
+        vids = sorted(p[0] for p in pairs)
+        return [f"{len(pairs)} buts codés à des instants vidéo ({_fr(round(vids[0], 1))} s à {_fr(round(vids[-1], 1))} s) hors "
+                f"de la partie lue au tableau ({span}), mais leurs chronos codés correspondent chacun à un passage du score "
+                f"lu dans cette partie, environ {_fr(round(abs(median)))} s {'plus loin' if median > 0 else 'plus tôt'} — "
+                "instants vidéo du codage décalés (timeline faite sur un autre fichier vidéo ?) : synchronisation à "
+                "vérifier (les liens ▶ de ces buts mènent ailleurs dans la vidéo)."]
+    out = []
+    for video, e, (_t0, _t1, start, end, before, after), _d in pairs[:MAX_CHECK_MESSAGES]:
+        who = names.get(e.get('equipe'), e.get('equipe', ''))
+        out.append(f"{who} but codé P{e.get('periode')} {_mmss(float(e.get('chrono') or 0))} à {_fr(round(video, 1))} s de "
+                   f"vidéo, hors de la partie lue au tableau ({span}) ; ce chrono correspond au passage "
+                   f"{before[0]}–{before[1]} → {after[0]}–{after[1]} lu entre {_fr(round(start, 1))} s et "
+                   f"{_fr(round(end, 1))} s — instant vidéo du codage à vérifier (autre fichier vidéo ?).")
     return out

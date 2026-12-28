@@ -7175,10 +7175,12 @@ def _board_checks(rows, readings, names, period_set_s=None):
     """P1-64 : chrono codé contre le tableau lu par la vidéo (lectures OCR brutes de l'analyse, ou rien)."""
     if not readings:
         return []
-    from analytics.scoreboard_clock import board_goals_messages, coded_goals_vs_board, coding_vs_board, usable_readings
+    from analytics.scoreboard_clock import (board_goals_messages, coded_goals_off_capture, coded_goals_vs_board,
+                                            coding_vs_board, usable_readings)
     # P2-1385 : buts codés à un instant où le score lu au tableau ne change pas ; P2-1386 : buts lus sans but codé proche.
     return (coding_vs_board(rows, usable_readings(readings), names, observations=readings) + coded_goals_vs_board(rows, readings, names, placed_goals=True)
-            + board_goals_messages(rows, readings, names, placed_goals=True, period_s=period_set_s))  # P2-1506, P2-1528
+            + board_goals_messages(rows, readings, names, placed_goals=True, period_s=period_set_s)  # P2-1506, P2-1528
+            + coded_goals_off_capture(rows, readings, names, period_s=period_set_s))  # P2-1712
 
 
 import threading as _threading
