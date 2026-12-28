@@ -65,3 +65,21 @@ def test_actions_importees_en_remplacer_oublient_le_journal(monkeypatch):
     client.post(f"/matches/{mid}/codage/import", data={"mode": "remplacer"},
                 files=[("files", ("q3.csv", TIMED.encode(), "text/csv"))])
     assert 'id="videoJournalPending"' not in client.get(f"/matches/{mid}/statistiques").text  # P1-1467 inchangé
+
+
+def test_pas_de_score_final_tire_du_journal_non_date(monkeypatch):
+    """P2-1581 : avant « Dater », l'en-tête disait « Score final 1 – 0 (feuille par joueuse importée) » : totaux du journal non daté,
+    pas une feuille importée, et sans le but de Lille codé en Q3."""
+    monkeypatch.setattr(video_action_routes, "upload_analysis_background", lambda *a, **k: None)
+    client = TestClient(app)
+    client.post("/register", data={"name": "C", "email": f"p1581-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"}, follow_redirects=False)
+    r = client.post("/matches", data={"team_name": "Granville", "opponent": f"Lille {uuid.uuid4().hex[:5]}"},
+                    files=[("video_file", ("m.mp4", tiny_mp4(63), "video/mp4")),
+                           ("files", ("journal.csv", JOURNAL.encode(), "text/csv"))], follow_redirects=False)
+    mid = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                files=[("files", ("q3.csv", TIMED.encode(), "text/csv"))])
+    page = client.get(f"/matches/{mid}/statistiques").text
+    assert "(feuille par joueuse importée), sans chronologie" not in page
+    assert 'id="videoJournalPending"' in page
