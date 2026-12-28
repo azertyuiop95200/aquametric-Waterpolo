@@ -786,3 +786,98 @@ def board_goals_messages(events, observations, names=None, placed_goals=False, p
     if len(found) > MAX_CHECK_MESSAGES:
         out.append(f"{len(found) - MAX_CHECK_MESSAGES} autre(s) but(s) lu(s) au tableau sans but codé proche — à vérifier.")
     return out
+
+
+PERIOD_END_WINDOW_S = 10  # lecture « en fin de période » : chrono restant ≤ 10 s
+
+
+def _period_end_scores(observations):
+    """P2-1565 : score lu au tableau en fin de chaque période {période: ((gauche, droite), seconde vidéo, chrono)}.
+
+    Lectures fiables (ni replay, ni pause, ni passage filmé deux fois, confiance du score suffisante) de chaque période ;
+    retenu seulement quand la DERNIÈRE lecture de la période a un chrono restant ≤ ``PERIOD_END_WINDOW_S`` et que la
+    lecture précédente de la même période donne le même score (une lecture isolée ne suffit pas)."""
+    rows = {}
+    for o in observations or []:
+        if not isinstance(o, dict) or o.get('is_replay') or o.get('is_break'):
+            continue
+        try:
+            second, period, clock = float(o.get('second')), int(o.get('period')), int(o.get('clock_seconds'))
+            left, right = int(o.get('home_score')), int(o.get('away_score'))
+            confidence = float(o.get('ocr_confidence') if o.get('ocr_confidence') is not None else 1.0)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not (math.isfinite(second) and math.isfinite(confidence)) or second < 0 or confidence < SCORE_CONFIDENCE:
+            continue
+        if not (1 <= period <= 8 and 0 <= clock <= 15 * 60 and 0 <= left <= 40 and 0 <= right <= 40):
+            continue
+        rows.setdefault(period, []).append((second, clock, (left, right)))
+    out = {}
+    for period, found in rows.items():
+        found.sort()
+        if len(found) >= 2 and found[-1][1] <= PERIOD_END_WINDOW_S and found[-1][2] == found[-2][2]:
+            out[period] = (found[-1][2], found[-1][0], found[-1][1])
+    return out
+
+
+def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, halves=False, source='feuille'):
+    """P2-1565 : feuilles par joueuse de période (ou de mi-temps) additionnées comparées au score lu au tableau EN FIN de
+    période. Score des feuilles cumulé depuis P1 (toutes les feuilles précédentes doivent avoir leurs buts) ; comparé
+    seulement quand le tableau a été lu de façon stable en fin de cette période (``_period_end_scores``). Côtés du bandeau
+    connus par les noms lus (``a_side``) : score par équipe ; sinon les deux nombres sans ordre (gauche–droite dits).
+    Signal « feuille ou lecture à vérifier », rien n'est corrigé. Un écart égal à celui de la fin de période précédente
+    n'est pas répété (« même écart … »).
+
+    P2-1566 : ``source`` = « tableau » pour le score par période (ou par mi-temps) d'un tableau de totaux par équipe importé."""
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
+    if not period_goals:
+        return []
+    ends = _period_end_scores(observations)
+    if not ends:
+        return []
+    cum, out, last_diff = {'A': 0, 'B': 0}, [], None
+    keys = (1, 2) if halves else (1, 2, 3, 4)
+    for k in keys:
+        sheet = period_goals.get(k)
+        if not sheet or sheet.get('A') is None or sheet.get('B') is None:
+            break  # cumul impossible au-delà d'une feuille absente ou sans buts lisibles
+        try:
+            cum = {T: cum[T] + int(sheet[T]) for T in ('A', 'B')}
+        except (TypeError, ValueError):
+            break
+        end_period = (2 * k) if halves else k
+        board = ends.get(end_period)
+        if not board:
+            continue
+        (left, right), second, clock = board
+        if source == 'tableau':
+            sheets = ("tableau d'équipes, score " + (('de la 1re mi-temps' if k == 1 else 'des deux mi-temps') if halves
+                                                      else ('de P1' if k == 1 else f'cumulé de P1 à P{k}')))
+        else:
+            sheets = (f"feuilles de {'MT1' if k == 1 else 'MT1 + MT2'}" if halves
+                      else ('feuille de P1' if k == 1 else f"feuilles de P1 à P{k}"))
+        board_word = 'tableau de score' if source == 'tableau' else 'tableau'
+        where = f"{board_word} lu à la fin de P{end_period} (P{end_period} {_mmss(clock)}, {_fr(round(second, 1))} s de vidéo)"
+        if a_side in ('left', 'right'):
+            a, b = (left, right) if a_side == 'left' else (right, left)
+            if (a, b) == (cum['A'], cum['B']):
+                last_diff = (0, 0)
+                continue
+            diff = (cum['A'] - a, cum['B'] - b)
+            read = f"{names['A']} {a}–{b} {names['B']}"
+        else:
+            if sorted((left, right)) == sorted((cum['A'], cum['B'])):
+                last_diff = (0, 0)
+                continue
+            diff = ('?', tuple(sorted((cum['A'], cum['B']))), tuple(sorted((left, right))))
+            read = f"{left}–{right} (gauche–droite du bandeau, équipes non lues)"
+        if diff == last_diff:
+            what = "le tableau d'équipes et le tableau de score" if source == 'tableau' else 'les feuilles et le tableau'
+            out.append(f"Fin de P{end_period} : même écart entre {what} qu'à la fin de la période "
+                       "précédente (aucun écart nouveau dans cette période).")
+            continue
+        last_diff = diff
+        out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
+                   + ("tableau d'équipes ou lecture du tableau de score" if source == 'tableau' else "feuille ou lecture du tableau")
+                   + " à vérifier (rien n'est corrigé).")
+    return out

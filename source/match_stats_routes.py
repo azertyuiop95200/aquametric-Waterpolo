@@ -1016,8 +1016,12 @@ def build_stats_report(db: Session, match: Match) -> str:
         events, scope = _team_sheet_scope(db, match, events)  # P1-1104 : tableau d'une partie du match -> actions de sa période
         coded = ({T: sum(1 for e in events if e["equipe"] == T and e["type"] == "tir" and e.get("issue") == "but")
                   for T in ("A", "B")} if has_shots else None)
+        per, halves = sheet.get("periodes") or {}, False
+        if not per and sheet.get("mi_temps"):
+            per, halves = sheet["mi_temps"], True
+        board_notes = _period_sheets_board_checks(db, match, per, {"A": a, "B": b}, halves, source="tableau")  # P2-1566
         html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "",
-                                                                  _box_rows(db, match)) + "</main>", 1).replace(
+                                                                  _box_rows(db, match), board_notes) + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
     if box_html:
@@ -2404,7 +2408,7 @@ def _team_sheet_gaps_note(sheet: dict, coding, db: Session, match: Match, names:
 
 
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
-                        box_rows=None) -> str:
+                        box_rows=None, board_notes=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
@@ -2413,6 +2417,7 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
+    notes += list(board_notes or [])  # P2-1566 : score par période du tableau comparé au tableau de score lu en fin de période
     gaps = team_sheet_mod.coding_gaps(sheet, events or [], label)  # P2-795
     per = team_sheet_mod.periods_text(sheet, label)
     return ('<section id="tableauEquipes"><h2>Tableau de totaux par équipe importé</h2>'
@@ -2618,6 +2623,26 @@ def _box_goals(db: Session, match: Match) -> dict:
     return team_sheet_mod.complete_goals(goals, _team_sheet(db, match))
 
 
+def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, label: dict, halves: bool,
+                                source: str = "feuille") -> list[str]:
+    """P2-1565 : feuilles par joueuse de période additionnées comparées au score lu au tableau en fin de période (sonde 590 :
+    feuille de P1 « Granville 2 buts » alors que le tableau lisait 1–0 à P1 0:00, non dit quand le codage concorde avec le tableau)."""
+    if not sheet_goals:
+        return []
+    observations = _score_observations(db, match)  # vidéo actuelle seulement (jamais ``stale_source``)
+    if not observations:
+        return []
+    from analytics.scoreboard_clock import period_sheets_vs_board
+    from services.analysis_diagnostics import coded_team_side
+    try:
+        from services import analysis_product
+        ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("latest_repeated_score")
+    except Exception:
+        ocr = None
+    return period_sheets_vs_board(sheet_goals, observations, a_side=coded_team_side(label, ocr), names=label, halves=halves,
+                                  source=source)
+
+
 def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
     box = _box_score(db, match.id)
     rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
@@ -2643,6 +2668,7 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     sheet_goals, sheet_halves = _box_period_goals(db, match, box.csv_text) if not period_note else ({}, False)
     # P2-1562 / P3-1563 : feuilles de période (ou de mi-temps) additionnées : buts comparés période par période
     period_goals = box_score.period_goal_checks(sheet_goals, events, label, halves=sheet_halves)
+    period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves)  # P2-1565
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],
                                  missing,
                                  ([period_note] if period_note else [])  # P1-1090
