@@ -6368,7 +6368,7 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
     return None
 
 
-def _board_clock(row, readings):
+def _board_clock(row, readings, part_offsets=None):
     """Période/chrono lus au tableau à l'instant video_s de la ligne (P2-66) ; message d'erreur ou None."""
     from analytics.scoreboard_clock import clock_at, clock_label
     video = (row.get('video_s') or '').strip()
@@ -6382,7 +6382,7 @@ def _board_clock(row, readings):
             readings[:] = sorted(set(readings) | {tuple(r) for r in added})
             period, clock, reason = clock_at(video, readings)
     if reason:
-        return f'période/chrono non lus au tableau — {reason}'
+        return f'période/chrono non lus au tableau — {_part_start_reason(video, readings, part_offsets) or reason}'
     given = (row.get('periode') or '').strip()
     if given and given != str(period):
         return f'période {given} du fichier ≠ période {period} lue au tableau à {video} s — à vérifier'
@@ -6390,6 +6390,29 @@ def _board_clock(row, readings):
     note = (row.get('note') or '').strip()
     row['note'] = ((note + ' · ') if note else '') + 'période/chrono lus au tableau (vidéo)'
     return None
+
+
+def _part_start_reason(video, readings, part_offsets):
+    """P3-1600 : instant au tout début d'une partie vidéo (2ᵉ fichier ou plus d'une vidéo assemblée, lien suivant), avant
+    la première lecture du tableau de cette partie : la lecture précédente vient de la partie d'avant (autre moment du
+    match), d'où « changement de période au tableau » ou « aucune lecture » — vrai, mais la cause est la jonction. Message
+    plus clair ; rien n'est daté (le chrono a pu être arrêté entre le début de la partie et la première lecture)."""
+    from analytics.scoreboard_clock import _fr, _mmss
+    part = _part_of(video, part_offsets)
+    if not part or part < 2 or not readings:
+        return None
+    try:
+        t, start = float(video), float(part_offsets[part - 1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    if any(start <= r[0] <= t for r in readings):
+        return None
+    after = [r for r in readings if r[0] > t]
+    first = (f" ; première lecture de cette partie à {_fr(after[0][0])} s (P{after[0][1]} {_mmss(after[0][2])})"
+             if after and (part >= len(part_offsets) or after[0][0] < float(part_offsets[part])) else '')
+    return (f"instant au début de la partie {part} de la vidéo (commence à {_fr(start)} s) : aucune lecture du tableau "
+            f"dans cette partie avant {_fr(t)} s{first} ; la lecture précédente vient de la partie {part - 1} — instant "
+            "non daté (écrire la période et le chrono de l'action dans le fichier)")
 
 
 COMPLEMENTARY = ('video_s', 'x', 'y', 'joueur2', 'gardienne', 'note', 'zone')
@@ -6719,7 +6742,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             errors.append(f'{label}, ligne {n} : {part_error}')
             continue
         if board and row.get('situation') != SHOOTOUT:
-            board_error = _board_clock(row, readings)
+            board_error = _board_clock(row, readings, part_offsets)
             if board_error:
                 errors.append(f'{label}, ligne {n} : {board_error}')
                 continue
