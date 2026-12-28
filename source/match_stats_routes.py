@@ -2870,8 +2870,8 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     sheet_goals, sheet_halves = _box_period_goals(db, match, box.csv_text) if not period_note else ({}, False)
     # P2-1562 / P3-1563 : feuilles de période (ou de mi-temps) additionnées : buts comparés période par période
     video_end = _video_diag(db, match, "video_end_unfilmed") if (sheet_goals or missing) else None
-    period_goals = box_score.period_goal_checks(sheet_goals, events, label, halves=sheet_halves,
-                                                video_end=video_end if sheet_goals else None)
+    period_goals = box_score.period_goal_checks(sheet_goals, events, label, halves=sheet_halves,  # P3-1661 : captures en attente
+                                                video_end=(video_end or _video_end_pending(db, match)) if sheet_goals else None)
     period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves)  # P2-1565
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],
                                  missing,

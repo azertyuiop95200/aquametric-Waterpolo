@@ -1948,7 +1948,10 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                 why = f'aucune action codée dans cette {unit}'
                 try:
                     if not halves and video_end and p in {int(q) for q in video_end.get('later_periods') or []}:
-                        why += f" : {label} non filmée, vidéo arrêtée en P{int(video_end['period'])}"  # P3-1642
+                        waiting = _waiting_parts_txt(video_end)
+                        why += (f" : {label} pas encore mesurée, captures arrêtées en P{int(video_end['period'])}, {waiting}"
+                                if waiting else  # P3-1661 : captures du lien YouTube en attente
+                                f" : {label} non filmée, vidéo arrêtée en P{int(video_end['period'])}")  # P3-1642
                 except (TypeError, ValueError, KeyError, AttributeError):
                     pass
                 uncoded.append(f"{label} : " + ' ; '.join(f"{names[T]} {nb(sheet[T])} {on} {label}"
