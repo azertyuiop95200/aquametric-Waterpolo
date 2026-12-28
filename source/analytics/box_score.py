@@ -2642,13 +2642,35 @@ def _waiting_parts_txt(video_end):
             f"capturée{'s' if many else ''}")
 
 
-def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None, video_end=None):
+def _goal_free_txt(missing_periods, goal_free):
+    """P3-1700 : précision ajoutée à l'avis « périodes sans événement codé » quand des feuilles de période importées
+    montrent qu'aucun but n'a été marqué dans certaines de ces périodes (``goal_free``) : les écarts de buts n'en viennent pas."""
+    try:
+        free = sorted({int(p) for p in goal_free or []} & {int(p) for p in missing_periods or []})
+    except (TypeError, ValueError):
+        return ''
+    if not free:
+        return ''
+    which = ', '.join(f'P{p}' for p in free)
+    if len(free) == len(missing_periods):
+        many = len(free) > 1
+        return (f" Aucun but sur {'les feuilles' if many else 'la feuille'} de période de {which} : les écarts de buts "
+                f"ne viennent pas de {'ces périodes' if many else 'cette période'}, seuls ceux des autres statistiques peuvent en venir.")
+    many = len(free) > 1
+    return (f" Aucun but sur {'les feuilles' if many else 'la feuille'} de période de {which} : les écarts de buts ne "
+            f"viennent pas de {'ces périodes' if many else 'cette période'}.")
+
+
+def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None, video_end=None,
+                goal_free=None):
     """Section HTML « Feuille de match importée » pour le rapport statistique.
 
     ``missing_periods`` : périodes réglementaires sans événement codé (P2-83) — la feuille couvre le match entier, le
     codage non : les écarts sont alors dits possiblement dus au codage incomplet (jamais corrigés).
     ``video_end`` (P3-1650) : vidéo arrêtée avant la fin (``later_periods`` = périodes non filmées) : ces périodes sont
-    dites non filmées (impossibles à coder depuis la vidéo), pas seulement « sans événement codé »."""
+    dites non filmées (impossibles à coder depuis la vidéo), pas seulement « sans événement codé ».
+    ``goal_free`` (P3-1700) : périodes dont les feuilles de période importées ne comptent aucun but (les deux équipes) :
+    l'avis précise que les écarts de buts ne viennent pas de ces périodes."""
     if not rows:
         return ''
     cols = [s for s in ROW_STATS if any(s in r for r in rows)]
@@ -2704,6 +2726,9 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             else:
                 disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if len(missing_periods) < 2 else "Périodes"} {E(periods)} sans événement codé : la feuille '
                          'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
+            extra = _goal_free_txt(missing_periods, goal_free)
+            if extra and disc.endswith('</p>'):
+                disc = disc[:-4] + E(extra) + '</p>'
     if minutes_warnings:
         disc += ('<ul class="warn" id="boxMinutesCheck">' + ''.join(f'<li>{E(m)}</li>' for m in minutes_warnings) + '</ul>')
     return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
