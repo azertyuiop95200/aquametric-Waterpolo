@@ -2878,6 +2878,7 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     period_goals = box_score.period_goal_checks(sheet_goals, events, label, halves=sheet_halves,  # P3-1661 : captures en attente
                                                 video_end=(video_end or _video_end_pending(db, match)) if sheet_goals else None)
     period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves)  # P2-1565
+    goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],
                                  missing,
                                  ([period_note] if period_note else [])  # P1-1090
@@ -2892,7 +2893,22 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                  + box_score.team_cross_checks(rows, label, goals=_box_goals(db, match),
                                                                periods=max([4] + [p for p in (_int_or_none(e.get("periode")) for e in events)
                                                                                   if p is not None])),
-                                 video_end=video_end or (_video_end_pending(db, match) if missing else None))  # P3-1650 / P3-1660
+                                 video_end=video_end or (_video_end_pending(db, match) if missing else None),  # P3-1650 / P3-1660
+                                 goal_free=goal_free)
+
+
+def _goal_free_periods(missing, sheet_goals, halves):
+    """P3-1700 : périodes sans événement codé dont la feuille de période (ou de mi-temps) importée compte 0 but pour les deux
+    équipes (buts lisibles). Une feuille de mi-temps à 0 but couvre ses deux quarts."""
+    out = []
+    for p in missing or []:
+        q = _int_or_none(p)
+        if q is None or q > 4:
+            continue
+        sheet = (sheet_goals or {}).get((1 if q <= 2 else 2) if halves else q) or {}
+        if sheet and all(sheet.get(T) == 0 for T in ("A", "B")):
+            out.append(q)
+    return out
 
 
 # P2-1390 : parties vidéo importées À LA CRÉATION du match, pas encore assemblées (assemblage en tâche de fond) quand
