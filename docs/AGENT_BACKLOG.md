@@ -420,6 +420,15 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-29 ~07:40–08:30 UTC (passage 620)
+- Audit : CI de main verte (266c8dd, passage 619 terminé) ; aucun item EN COURS ; sonde 620 marquée et poussée avant le code (numéros 1800–1809 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
+- Items : sonde 620 (option `--tableaux mt-juste|mt-ecart` de `sonde_youtube_capture.py`), **P3-1800** [x].
+- Tests : 1 fichier ajouté (`tests/test_stats_box_check_team_sheet_score_p3_1800.py`, 3 tests) ; aucun test existant modifié. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 937 passés, 33 ignorés, 0 échec (18 min).
+- Sondes : `sonde_youtube_capture.py --tableaux mt-ecart|mt-juste` (± `--parties 2`, `--feuilles juste|ecart`, `--xml`), `--tableaux ecart --feuilles juste` : après P3-1800, page Statistiques, page résultat et rapport nomment le même fichier et donnent le même contrôle.
+- Lacunes vues, non traitées (précision, rien de faux) : 1 partie capturée (Q1) + tableau de mi-temps mt-ecart : « les buts marqués ensuite n'ont pas été filmés » pourrait préciser que, d'après le tableau de MT2 (0–0), l'écart ne peut venir que de P2 (non filmée).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97,8 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; nouvelles sondes (feuilles par mi-temps + `--q1-coupe` ; `sonde_deux_fichiers.py --tableaux mt-ecart --feuilles juste`).
+
 ### 2026-12-29 ~06:40–07:15 UTC (passage 619)
 - Audit : CI de main verte (ab7799a, passage 618 terminé) ; aucun item EN COURS ; sonde 619 marquée et poussée avant le code (numéros 1790–1799 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`). Note : dans cette session, `sleep` dans l'outil Bash ne bloquait pas le temps réel et des commandes identiques renvoyaient la même sortie : attendre la suite avec `timeout 115 bash -c "until grep -qE ' (passed|failed)' log; do sleep 5; done"`.
 - Items : sonde 619 (option `--tableaux mt-juste|mt-ecart` de `sonde_un_fichier_pause.py`), **P3-1790** [x].
