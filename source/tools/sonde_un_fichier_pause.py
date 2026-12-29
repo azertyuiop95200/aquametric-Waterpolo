@@ -89,6 +89,9 @@ def main():
                     help="passage 595 : vidéo sans tableau incrusté (filmée des tribunes)")
     ap.add_argument("--tm-texte", action="store_true",
                     help="passage 595 : avec --tm-vide N : « TEMPS MORT LILLE » + décompte du temps mort à la place du bandeau")
+    ap.add_argument("--tableaux", choices=["", "juste", "ecart"], default="",
+                    help="passage 617 : tableaux d'équipes par période equipes_q1.csv … q4 importés après les feuilles "
+                         "(ecart : Granville 2 buts en Q1)")
     ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
@@ -164,6 +167,14 @@ def main():
                         files=[("files", (f"Q{q}.csv", sheets[q].encode(), "text/csv")) for q in (1, 2, 3, 4)])
         print("feuilles", r.status_code, r.url)
         (out / "feuilles.txt").write_text(text_of(r.text))
+    if args.tableaux:
+        goals = {1: ("2" if args.tableaux == "ecart" else "1", "0"), 2: ("1", "1"), 3: ("0", "0"), 4: ("0", "0")}
+        r = client.post(f"/matches/{mid}/codage/import",
+                        data={"mode": "ajouter", "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in goals]},
+                        files=[("files", (f"equipes_q{q}.csv", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n".encode(),
+                                          "text/csv")) for q, g in goals.items()])
+        print("tableaux", r.status_code, r.url)
+        (out / "tableaux.txt").write_text(text_of(r.text))
     pages += [("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
               ("report", f"/matches/{mid}/analysis/report.html")]
     for name, url in pages:
