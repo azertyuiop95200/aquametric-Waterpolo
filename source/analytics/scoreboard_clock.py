@@ -894,6 +894,30 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
     return None
 
 
+def _goal_whose_chrono_is_here(events, observations, start, end):
+    """P3-1940 : (but codé, instant vidéo codé) du SEUL but codé avec instant vidéo CODÉ, loin (> 20 s) de tout changement de
+    score lu, dont la période / le chrono codés sont lus au tableau (``video_second_at``) à moins de ``WHICH_MARGIN_S`` de la
+    fenêtre [start, end] ; None sinon (aucun, plusieurs, ou chrono non lu : rien n'est deviné)."""
+    readings = usable_readings(observations)
+    changes = _board_goal_changes(_score_readings(observations))
+    hits = []
+    for g in events or []:
+        if g.get('type') != 'tir' or g.get('issue') != 'but' or g.get('situation') == 'tirs_au_but':
+            continue
+        try:
+            video = float(g.get('video_s'))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(video) or any(ch[0] - GOAL_MARGIN_S <= video <= ch[1] + GOAL_MARGIN_S for ch in changes):
+            continue
+        if g.get('periode') in (None, '') or g.get('chrono') in (None, ''):
+            continue
+        at = video_second_at(g.get('periode'), g.get('chrono'), readings)
+        if at and float(at['low']) <= end + WHICH_MARGIN_S and start - WHICH_MARGIN_S <= float(at['high']):
+            hits.append((g, video))
+    return hits[0] if len(hits) == 1 else None
+
+
 def board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None):
     """Messages du contrôle P2-1386 (5 au plus, reste compté). ``period_s`` : durée de période réglée (P2-1528)."""
     found = board_goals_without_coded_goal(events, observations, placed_goals)
@@ -902,7 +926,19 @@ def board_goals_messages(events, observations, names=None, placed_goals=False, p
     timed = any(_event_instant(e, observations, {'readings': []})[0] is not None for e in events or [])
     what = "instant vidéo du but codé" if timed or not placed_goals else "période ou chrono du but codé"
     out = []
+    names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     for s, e, (a, b), (c, d) in found[:MAX_CHECK_MESSAGES]:
+        own = _goal_whose_chrono_is_here(events, observations, s, e) if timed else None
+        if own is not None:
+            # P3-1940 (sonde 634 : timeline faite sur un autre fichier, décalée de 30 s) : le chrono codé d'un but codé ailleurs
+            # tombe sur ce passage au tableau — l'hypothèse « but oublié au codage » n'est plus la seule, l'instant de ce but
+            # codé est nommé (le contrôle du chrono codé le dit aussi) ; rien n'est déplacé.
+            g, at = own
+            out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de vidéo, "
+                       f"sans but codé à moins de 20 s ; le chrono codé du but de {names.get(g.get('equipe'), g.get('equipe'))} "
+                       f"(P{g.get('periode')} {clock_label(g.get('chrono'))}, codé à {_fr(round(at, 1))} s de vidéo) est lu au "
+                       "tableau à ce moment — instant vidéo de ce but codé à vérifier, sinon but oublié au codage.")
+            continue
         jump = video_jump_between(observations, s, e, period_s=period_s)
         if jump:  # P1-1526 : but marqué sans doute hors de la vidéo (2ᵉ fichier commencé en cours de période)
             out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de "
