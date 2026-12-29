@@ -242,6 +242,13 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                 S['codage_apres_video'] = overrun
     if begin is not None:  # P2-1469 : vidéo commencée en cours de période
         S['debut_video'] = dict(meta['debut_video'])
+    sup = (meta or {}).get('debut_video_suppose')
+    if begin is None and isinstance(sup, dict) and rows:  # P2-1880 : début peut-être non filmé (durée non réglée)
+        try:
+            if int(sup['period']) == min(e['periode'] for e in rows) and sup.get('clock') is not None:
+                S['debut_video_suppose'] = dict(sup)
+        except (TypeError, ValueError, KeyError):
+            pass
     rej = (meta or {}).get('buts_rejetes')  # P3-1620 : buts rejetés au dernier import (non comptés, instant inconnu)
     if isinstance(rej, dict) and any(isinstance(v, int) and v > 0 for v in rej.values()):
         S['buts_rejetes'] = {k: v for k, v in rej.items() if k in ('A', 'B', '?') and isinstance(v, int) and v > 0}

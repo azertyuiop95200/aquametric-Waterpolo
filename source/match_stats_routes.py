@@ -931,6 +931,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "buts_rejetes": _rejected_goals(match, coding),  # P3-1620
                                          "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
                                          "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
+                                         "debut_video_suppose": _video_diag(db, match, "assumed_video_start"),  # P2-1880
                                          "trous_video": _video_diag(db, match, "unfilmed_gaps"),  # P2-1474
                                          "fichiers_recouvrement": (_video_diag(db, match, "uploaded_overlaps")  # P1-1534
                                                                     or _video_diag(db, match, "youtube_overlaps")),  # P1-1544

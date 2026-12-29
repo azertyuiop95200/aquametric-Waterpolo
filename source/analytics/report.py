@@ -314,7 +314,10 @@ def score_flow_html(S):
     if t:
         fv = S.get('fin_video') if d.get('fin_filmee') is not None else None
         dv = S.get('debut_video') if d.get('debut_filme') is not None else None
+        sv = None if dv else S.get('debut_video_suppose')  # P2-1880
         bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
+            [f"début de {period_label(sv['period'])} peut-être non filmé (première lecture du tableau à "
+             f"{period_label(sv['period'])} {_mmss(sv['clock'])}, durée de période non réglée)"] if sv else []) + (
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
         ov = S.get('codage_apres_video')
         if ov and (d.get('coupure_non_filmee') or {}).get('debut', ov['fin'] + 1) <= ov['fin']:
@@ -351,7 +354,8 @@ def score_flow_html(S):
         else:
             # P2-1509 : seule borne = but lu au tableau absent du codage : rien ne dit que tout ce temps est filmé
             only_board = (bool(cut and cut.get('tableau')) and not (fv or dv or holes)) or bool(ov)
-            scope = (f"sur {_mmss(t['total'])} de {'périodes codées' if only_board else 'jeu filmé'} : {', '.join(bounds)}"
+            word = 'périodes codées' if only_board else 'jeu' if sv else 'jeu filmé'  # P2-1880 : début peut-être non filmé
+            scope = (f"sur {_mmss(t['total'])} de {word} : {', '.join(bounds)}"
                      if bounds else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
                      f"égalité {_mmss(t['egalite'])} ({scope})")

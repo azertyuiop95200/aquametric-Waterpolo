@@ -262,6 +262,16 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                        if start.get("period_floor") else f"période réglée à {_mmss(start['period_length_s'])}")
                     + f") : début de Q{start['period']} non filmé, au moins "
                     f"{int(round(start['missing_play_s']))} s de jeu ; aucune action de ces moments n’est vue.")
+    # P2-1880 : vidéo (ou capture du lien) commencée à Q1 3:00, durée de période non réglée : rien ne le disait (P2-1469
+    # exige une durée réglée), alors que le début de Q2 « peut-être absent » l'était (P2-1524, même hypothèse de 8:00).
+    assumed_start = assumed_video_start(observations, period_s) if not start else None
+    if assumed_start:
+        q = assumed_start["period"]
+        message += (f" Début de Q{q} peut-être absent de la vidéo : première lecture du tableau Q{q} "
+                    f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo : "
+                    f"{_mmss(assumed_start['missing_play_s'])} de jeu non filmées si les périodes durent "
+                    f"{_mmss(assumed_start['period_length_s'])} (durée de période non réglée, supposée ; la régler dans "
+                    "« Coder le match » pour l’affirmer) ; aucune action de ces moments n’est vue.")
     # P2-1524 : 2ᵉ fichier commencé en cours de Q2 (Q2 5:56 juste après Q1 0:00), durée de période non réglée : le
     # rapport d'analyse n'en disait rien (P2-1261 : durée réglée seulement) alors que la page Statistiques le dit sous
     # l'hypothèse de 8:00 (P2-1522). Dit ici avec la même hypothèse, jamais affirmé.
@@ -310,6 +320,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "outcome": "partial" if observations or verified_events else "no_measurements",
         "video_end_unfilmed": end,
         "video_start_in_period": start,
+        "assumed_video_start": assumed_start,  # P2-1880
         "message": message,
         "missing_periods": all_missing,
         "unread_periods": unread,
@@ -564,6 +575,20 @@ def video_start_in_period(observations: list, period_s: int | None) -> dict | No
     if floor:
         out["period_floor"] = floor
     return out
+
+
+def assumed_video_start(observations: list, period_s: int | None, assumed_s: int = 480) -> dict | None:
+    """P2-1880 : vidéo commencée en cours de période quand la durée de période n'est PAS réglée et qu'aucune borne lue ne
+    permet de l'affirmer (``video_start_in_period`` → None) : mêmes critères que P2-1469 sous l'hypothèse de périodes de
+    ``assumed_s`` (8:00), comme P2-1524 pour un début de période après un saut. Jamais affirmé : clé ``assumed`` ; le
+    texte dit « peut-être » et « si les périodes durent 8:00 ». None si la durée est réglée."""
+    if period_s or video_start_in_period(observations, period_s):
+        return None
+    start = video_start_in_period(observations, assumed_s)
+    if not start:
+        return None
+    start["assumed"] = True
+    return start
 
 
 def observed_period_floor(stable: list) -> dict | None:
