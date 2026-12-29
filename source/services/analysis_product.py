@@ -514,7 +514,54 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
                          "vision": _vision_payload(v) if v else None,
                          "automatic": _automatic_payload(db, a) if a else None})
     total = len(parts) or max(per_part or [0])
-    return aggregate_captures(captures, max([total, *per_part]))
+    aggregate = aggregate_captures(captures, max([total, *per_part]))
+    short = _short_captured_parts(db, rows, per_part, parts)  # P2-1731
+    if short and isinstance(aggregate, dict):
+        aggregate["short_parts"] = short
+    return aggregate
+
+
+def _capture_row_length(db, row) -> float | None:
+    """Durée lue par une capture de partie (s, instants de la partie) : durée décodée par le passage visuel, sinon
+    dernière lecture horodatée ; None si inconnue."""
+    best = None
+    try:
+        if row.vision_id:
+            v = db.get(VisionAnalysis, row.vision_id)
+            if v is not None and float(v.duration_seconds or 0) > 0:
+                best = float(v.duration_seconds)
+        if row.autonomous_id:
+            a = db.get(AutonomousAnalysis, row.autonomous_id)
+            obs = json.loads(a.observations_json or "[]") if a is not None else []
+            last = max((float(o.get("second") or 0) for o in obs if isinstance(o, dict)), default=0.0)
+            if last > 0:
+                best = max(best or 0.0, last)
+    except Exception:
+        return best
+    return best
+
+
+def _short_captured_parts(db, rows, per_part: dict, parts: list) -> list[dict]:
+    """P2-1731 : partie du lien dont la DERNIÈRE capture (la seule agrégée) s'arrête bien avant la fin de la partie
+    (durée relevée) — capture interrompue ou recapture trop courte. La fin de la partie n'était dite nulle part, et une
+    capture précédente plus longue de la même partie était écartée sans un mot. Rien n'est deviné : durée de partie
+    inconnue ou durée lue inconnue → rien."""
+    from services.youtube_parts import valid_duration
+    out = []
+    for part, (row, offset) in sorted(per_part.items()):
+        if part < 1 or part > len(parts or []):
+            continue
+        duration = valid_duration((parts[part - 1] or {}).get("duration_s"))
+        length = _capture_row_length(db, row)
+        if duration is None or length is None or length >= duration - max(10.0, 0.1 * duration):
+            continue
+        earlier = [x for x in (_capture_row_length(db, r) for r in rows
+                               if int(r.part or 0) == part and r.id != row.id and (r.vision_id or r.autonomous_id))
+                   if x is not None]
+        longest = max(earlier, default=None)
+        out.append({"part": part, "offset_s": float(offset), "captured_s": round(length, 1), "duration_s": duration,
+                    "earlier_longer_s": round(longest, 1) if longest is not None and longest > length + 5 else None})
+    return out
 
 
 def _uncaptured_after(aggregate) -> dict | None:
@@ -804,7 +851,8 @@ def analysis_snapshot(db, match):
                                                    uncaptured_after=_uncaptured_after(aggregate),  # P2-1612
                                                    uncaptured_middle=({"captured": aggregate.get("parts"),  # P3-1613
                                                                        "missing": aggregate.get("missing_parts")}
-                                                                      if aggregate else None))
+                                                                      if aggregate else None),
+                                                   short_parts=(aggregate or {}).get("short_parts"))  # P2-1731
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
     if not aggregate:
         _note_youtube_captures_not_in_file(db, match, snapshot)  # P2-1545
