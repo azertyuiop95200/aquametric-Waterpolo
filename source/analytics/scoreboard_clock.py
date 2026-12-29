@@ -319,6 +319,12 @@ def _which_is_wrong(e, readings, changes, board_period=None):
         what = "chrono codé" if str(board_period) == str(e.get('periode')) else "période ou chrono codés"
         return (f"{what} à vérifier (à cet instant vidéo, le score lu au tableau passe de {cv[0][0]}–{cv[0][1]} à "
                 f"{cv[1][0]}–{cv[1][1]}).")
+    if dv <= WHICH_MARGIN_S and dc <= WHICH_MARGIN_S and cv != cc:
+        # P2-1930 (sonde 633) : instant vidéo et chrono codé tombent chacun sur un changement de score lu, mais pas le même
+        # (timeline décalée d'un but à l'autre) : les deux sont dits, sans trancher (avant : message générique).
+        return (f"instant vidéo ou chrono codé à vérifier (à cet instant vidéo, le score lu passe de {cv[0][0]}–{cv[0][1]} "
+                f"à {cv[1][0]}–{cv[1][1]} ; le chrono codé P{e['periode']} {_mmss(e['chrono'])} est lu au tableau vers "
+                f"{_fr(float(placed['second']))} s de vidéo, où il passe de {cc[0][0]}–{cc[0][1]} à {cc[1][0]}–{cc[1][1]}).")
     if dc <= WHICH_MARGIN_S and dv > GOAL_MARGIN_S:
         return (f"instant vidéo du but à vérifier (le chrono codé P{e['periode']} {_mmss(e['chrono'])} est lu au tableau "
                 f"vers {_fr(float(placed['second']))} s de vidéo, où le score lu passe de {cc[0][0]}–{cc[0][1]} à "
@@ -772,6 +778,25 @@ def _board_goal_changes(readings):
     return out
 
 
+def _chrono_on_own_team_change(e, near_change, changes, a_side, observations, cache):
+    """P2-1930 : vrai quand la période / le chrono codés de ``e`` sont lus au tableau (``video_second_at``) à moins de
+    ``WHICH_MARGIN_S`` d'UN SEUL changement de score, autre que ``near_change``, qui est un but de l'équipe codée."""
+    if e.get('periode') in (None, '') or e.get('chrono') in (None, ''):
+        return False
+    if 'readings' not in cache:
+        cache['readings'] = usable_readings(observations)
+    at = video_second_at(e.get('periode'), e.get('chrono'), cache['readings'])
+    if not at:
+        return False
+    lo, hi = float(at['low']), float(at['high'])
+    hits = [c for c in changes if c[0] - WHICH_MARGIN_S <= hi and lo <= c[1] + WHICH_MARGIN_S]
+    if len(hits) != 1 or hits[0] == near_change:
+        return False
+    start, end, before, after = hits[0]
+    side = 'left' if after[0] > before[0] else 'right'
+    return ('A' if side == a_side else 'B') == e.get('equipe')
+
+
 def coded_goal_team_mismatch(events, observations, a_side, names=None):
     """P2-1387 : but codé pour une équipe pendant que le tableau montre, au même moment, un but de L'AUTRE équipe.
 
@@ -808,6 +833,11 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
         if board_team == e['equipe']:
             continue
         if any(o['equipe'] == board_team and start - GOAL_MARGIN_S <= v <= end + GOAL_MARGIN_S for v, o in goals):
+            continue
+        if id(e) not in placed and _chrono_on_own_team_change(e, near[0], changes, a_side, observations, cache):
+            # P2-1930 (sonde 633 : timeline décalée de 30 s) : le chrono codé tombe sur un but de la BONNE équipe lu à un
+            # autre instant : c'est l'instant vidéo qui est décalé (dit par le contrôle du chrono codé), pas l'équipe —
+            # avant : « équipe du but à vérifier », faux indice.
             continue
         when = (_coded_at(e, video) if id(e) not in placed else
                 f"à P{e['periode']} {clock_label(e['chrono'])} (≈ {_fr(round(video, 1))} s de vidéo d'après le chrono lu au tableau)")
