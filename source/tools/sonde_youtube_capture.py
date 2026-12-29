@@ -2,7 +2,7 @@
 
 Usage (depuis source/, variables d'environnement de test neuves) :
   PYTHONPATH=. DATABASE_URL=sqlite:///$T/s.db UPLOAD_DIR=$T/up EVIDENCE_DIR=$T/ev \
-      python tools/sonde_youtube_capture.py --out $T/sonde [--debut 0] [--feuilles juste|ecart] [--tableaux juste|ecart]
+      python tools/sonde_youtube_capture.py --out $T/sonde [--debut 0] [--feuilles juste|ecart] [--tableaux juste|ecart|mt-juste|mt-ecart]
 
 Scénario : la capture (WebM VP8, 90 s de match lus à --vitesse, bandeau « GRANVILLE a - b LILLE » + chrono Q1 1:30 → 0:00) contient un but de
 Granville à 30 s et un but de Lille à 60 s. Le lien porte « &t=<debut>s » ; /finish envoie source_start_second=<debut>.
@@ -45,7 +45,9 @@ def main():
     ap.add_argument("--xml-decalage", type=int, default=0,
                     help="timeline codée sur un autre fichier : ses instants sont décalés de N s (avant) par rapport au lien")
     ap.add_argument("--feuilles", choices=["", "juste", "ecart"], default="")
-    ap.add_argument("--tableaux", choices=["", "juste", "ecart"], default="")
+    ap.add_argument("--tableaux", choices=["", "juste", "ecart", "mt-juste", "mt-ecart"], default="",
+                    help="tableaux d'équipes par période (equipes_q1…q4.csv) ; mt-* (passage 620) : un seul tableau par mi-temps "
+                         "equipes_mt.csv (mt-ecart : Granville 2 buts en MT1, 1 capturé)")
     ap.add_argument("--recapture", choices=["", "courte-avant", "courte-apres"], default="",
                     help="partie 1 capturée deux fois : une capture arrêtée à 28 s (avant le but) AVANT ou APRÈS la capture complète")
     ap.add_argument("--recapture-partie", type=int, choices=[1, 2], default=1,
@@ -105,7 +107,14 @@ def main():
                                files=[("files", (f"Q{q}.csv", s.encode(), "text/csv")) for q, s in sheets.items()])
             print("feuilles", last.status_code, last.url)
             (out / "feuilles.txt").write_text(text_of(last.text))
-        if args.tableaux:
+        if args.tableaux.startswith("mt-"):  # passage 620 : tableau d'équipes par MI-TEMPS (les buts capturés sont tous en MT1)
+            g1 = 2 if args.tableaux == "mt-ecart" else 1
+            last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                               files=[("files", ("equipes_mt.csv", ("Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\n"
+                                                                    f"Buts;{g1};0;1;0\n").encode(), "text/csv"))])
+            print("tableaux", last.status_code, last.url)
+            (out / "tableaux.txt").write_text(text_of(last.text))
+        elif args.tableaux:
             goals = {1: ("2" if args.tableaux == "ecart" else "1", "1"), 2: ("0", "0"), 3: ("0", "0"), 4: ("0", "0")}
             if args.parties == 2:
                 goals[1], goals[2] = (goals[1][0], "0"), ("0", "1")

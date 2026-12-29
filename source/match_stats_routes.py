@@ -1161,19 +1161,24 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
-        team = None if rows else _team_sheet(db, match)
+        team = _team_sheet(db, match)
         if rows or team:
             # P2-1618 : buts de la feuille par joueuse complétés par le tableau d'équipes (comme le rapport, P0-926) ; tableau
             # d'équipes importé seul : ses buts sont comparés au tableau de score (avant : aucun contrôle, score lu jamais dit).
             goals = _box_goals(db, match)
+            # P3-1800 (sonde 620) : feuille par joueuse complétée par le tableau d'équipes, score entièrement celui du tableau :
+            # contrôle fait avec les buts par période DU TABLEAU et nommé « tableau d'équipes », comme la page résultat (P3-1773).
+            # Avant : « total de la feuille importée (2–1) » puis « Buts de la feuille de P1 : 1–1 », deux fichiers mélangés.
+            team_total = bool(rows) and _team_gives_whole_score(rows, goals, team)
             if goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
-                                    sheet_period_goals=(_sheet_period_goals_arg(db, match, box.csv_text) if rows
-                                                        else _team_period_goals_arg(team)),  # P3-1617, P3-1720
+                                    sheet_period_goals=(_sheet_period_goals_arg(db, match, box.csv_text)
+                                                        if rows and not team_total
+                                                        else _team_period_goals_arg(team)),  # P3-1617, P3-1720, P3-1800
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
-                if check and not rows:  # P2-1618 : tableau d'équipes seul : nommé comme tel
+                if check and (not rows or team_total):  # P2-1618 : tableau d'équipes seul (ou qui donne le score) : nommé comme tel
                     check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
     if not check:
         if (coding and coding.event_count) or _box_score(db, match.id) or _team_sheet(db, match):
@@ -2289,6 +2294,19 @@ def _box_period_sheets(db: Session, match: Match, box_text=None) -> dict | None:
                 if data.get("kind") in ("Q", "MT") and sheets else None)
     except Exception:
         return None
+
+
+def _team_gives_whole_score(rows, goals: dict, team: dict | None) -> bool:
+    """P3-1800 : buts de la feuille par joueuse complétés par le tableau d'équipes (somme des joueuses différente) et égaux,
+    pour les deux équipes, aux buts du tableau : le score affiché est entièrement celui du tableau d'équipes."""
+    if not team:
+        return False
+    sums = {T: sum(r.get("buts") or 0 for r in rows if r.get("equipe") == T) for T in ("A", "B")}
+    try:
+        return (any(goals[T] != sums[T] for T in ("A", "B"))
+                and all(goals[T] is not None and goals[T] == (team.get(T) or {}).get("buts") for T in ("A", "B")))
+    except (KeyError, TypeError, AttributeError):
+        return False
 
 
 def _team_sheet_wording(message: str) -> str:
