@@ -1074,9 +1074,17 @@ def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves
                else ('la feuille de P1' if k == 1 else f'les feuilles de P1 à P{k}'))
         tail = 'feuille ou lecture du tableau à vérifier'
         where = 'que sur les feuilles'
-    return (f"P{period} ({'fin de période non lue au tableau' if end_period == period else f'fin de P{end_period} non lue au tableau'}) : tableau lu en P{period} {_mmss(clock)} "
+    # P3-1931 (lacune 632) : mi-temps : « P3 (fin de P4 non lue au tableau) » ne disait pas que P4 termine la 2e mi-temps
+    # (feuille ou tableau de MT2) → « P3 (fin de MT2, P4, non lue au tableau) », « jusqu'à la fin de MT2 (P4) ».
+    if end_period == period:
+        head, until = 'fin de période non lue au tableau', f'P{end_period}'
+    elif halves:
+        head, until = f'fin de MT{k}, P{end_period}, non lue au tableau', f'MT{k} (P{end_period})'
+    else:
+        head, until = f'fin de P{end_period} non lue au tableau', f'P{end_period}'
+    return (f"P{period} ({head}) : tableau lu en P{period} {_mmss(clock)} "
             f"({_fr(round(second, 1))} s de vidéo) {read}, alors que {doc} compte{'nt' if doc.startswith('les ') else ''} "
-            f"{names['A']} {cum['A']} – {cum['B']} {names['B']} jusqu'à la fin de P{end_period} : {who} {where} — {tail} "
+            f"{names['A']} {cum['A']} – {cum['B']} {names['B']} jusqu'à la fin de {until} : {who} {where} — {tail} "
             "(un score ne redescend pas ; rien n'est corrigé).")
 
 
