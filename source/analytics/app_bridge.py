@@ -7858,7 +7858,7 @@ def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=N
             **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {})}  # P3-1733
 
 
-def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None):
+def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None, start=None):
     """P3-1617 : feuilles par joueuse de période (``{période: {'A','B'}}``, clés 1–4, ou ``{'halves': True, 1: …, 2: …}`` pour
     MT1 / MT2) cumulées jusqu'à la période où la vidéo / les captures s'arrêtent, comparées au dernier score lu ; buts des
     feuilles suivantes « pas encore vus ». None si aucune feuille ne finit avec cette période ou si un cumul manque."""
@@ -7915,6 +7915,27 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
                 return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à ce moment : à vérifier ({doc_short} "
                         f"ou lecture du {board[3:]} ; les buts qui manquent au {board[3:]} ne sont pas sur {art} {doc_short} de "
                         f"{stop_lab}, un but marqué à la fin de P{period} après la dernière lecture ne les explique pas).")
+        # P3-1760 (lacune 615) : tableau lu au début de la période de l'arrêt (première lecture confirmée) qui compte déjà MOINS de
+        # buts pour une équipe que les feuilles des périodes précédentes : un but marqué à la fin de cette période ne l'explique
+        # pas (le manque est d'avant) — seule la feuille ou la lecture (côtés inconnus : quel que soit l'ordre).
+        before = [g for e, _k, g in sheets if e < period]
+        try:
+            sl, sr = int(start["left"]), int(start["right"])
+        except (KeyError, TypeError, ValueError):
+            before = []
+        if before:
+            pa, pb = sum(g["A"] for g in before), sum(g["B"] for g in before)
+            orders = [(sl, sr) if a_side == "left" else (sr, sl)] if a_side in ("left", "right") else [(sl, sr), (sr, sl)]
+            if all(oa < pa or ob < pb for oa, ob in orders):
+                n = len(before)
+                obj = "le tableau d'équipes" if team else ("la feuille" if n == 1 else "les feuilles")
+                prev_lab = f"{obj} de " + (("MT1" if n == 1 else "MT1 + MT2") if halves else ("P1" if n == 1 else f"P1 à P{n}"))
+                sc = start.get("clock")
+                at = f"P{period} {int(sc // 60)}:{int(sc % 60):02d}" if isinstance(sc, (int, float)) else f"P{period}"
+                return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à ce moment : à vérifier ({doc_short} "
+                        f"ou lecture du {board[3:]} ; {board} lu en {at} ({sl}–{sr}, première lecture de P{period}) compte "
+                        f"déjà moins de buts que {prev_lab}, un but "
+                        f"marqué à la fin de P{period} après la dernière lecture ne l'explique pas).")
         # P3-1750 (sonde du passage 615) : captures du lien arrêtées (partie pas encore capturée, ou recapturée trop courte) :
         # la première cause est l'attendue — le dire, sans rien affirmer (la feuille ou la lecture peuvent aussi se tromper).
         pending = ""
@@ -7964,20 +7985,20 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
         unseen = "n'ont pas encore été vus" if waiting else "n'ont pas été filmés"
         msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
                "de la feuille n'est donc pas vérifié par le tableau.")
-        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock) or ""  # P3-1617
+        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock, video_end.get("period_start")) or ""  # P3-1617
         return dict(check, message=msg, video_end=True)
     if check.get("status") == "concordant":
         stop = "captures du lien arrêtées avant la fin du match" if waiting else "vidéo arrêtée avant la fin du match"
         msg = (f"{msg} Tableau relu seulement jusqu'à Q{period} {clock_txt}{at} ({stop}"
                + (f" ; {waiting}" if waiting else "") + ") : d'après la feuille, aucun "
                "but n'est marqué ensuite ; la fin du match n'est pas vérifiée par le tableau.")
-        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock) or ""  # P3-1617
+        msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock, video_end.get("period_start")) or ""  # P3-1617
         return dict(check, message=msg, video_end=True)
     if check.get("status") == "ecart":
         note = _sheet_ecart_video_end_note(sheet_goals, ocr_score, a_side, where, waiting)  # P3-1701
         if note:
             msg = f"{msg} {note}"
-            msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock) or ""
+            msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock, video_end.get("period_start")) or ""
             return dict(check, message=msg, video_end=True)
     return check
 

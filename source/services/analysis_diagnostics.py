@@ -606,8 +606,20 @@ def video_end_unfilmed(observations: list) -> dict | None:
     if p == 4 and not (clock is not None and before is not None and before - clock >= 2
                        and clock > UNFILMED_GAP_TOLERANCE_S):
         return None
-    return {"period": p, "clock": clock, "second": float(last.get("second") or 0),
-            "later_periods": list(range(p + 1, 5))}
+    out = {"period": p, "clock": clock, "second": float(last.get("second") or 0),
+           "later_periods": list(range(p + 1, 5))}
+    # P3-1760 : première lecture confirmée de cette période (score, chrono, instant) : le contrôle des feuilles de période sait
+    # si le tableau comptait déjà moins de buts que les feuilles des périodes précédentes au début de la période de l'arrêt.
+    for r in stable[:-1]:
+        try:
+            if int(r.get("period")) != p or not r.get("score_state_confirmed"):
+                continue
+            out["period_start"] = {"left": int(r["home_score"]), "right": int(r["away_score"]), "clock": _clock(r),
+                                   "second": float(r.get("second") or 0)}
+        except (KeyError, TypeError, ValueError):
+            continue
+        break
+    return out
 
 
 def _end_at(end: dict) -> str:
