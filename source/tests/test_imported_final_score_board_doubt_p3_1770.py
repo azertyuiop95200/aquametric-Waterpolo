@@ -139,3 +139,34 @@ def test_result_hero_and_report_player_sheet_completed_by_team_sheet(monkeypatch
     assert "feuille par joueuse : 1 – 1) ; à vérifier : tableau d'équipes différent" in res, res[:3000]
     assert "À vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1." in rep, rep[-4000:]
     assert "tableau" in seen
+
+
+# P3-1773 : page résultat, feuille par joueuse complétée par le tableau d'équipes (score entièrement celui du tableau) : contrôle
+# avec le tableau de score fait avec les buts par période DU TABLEAU et nommé « tableau d'équipes » (avant : « total de la feuille
+# importée (2–1) » puis « Buts de la feuille de P1 : 1–1 », deux fichiers mélangés).
+def test_result_box_check_uses_team_sheet_periods_when_it_gives_the_score(monkeypatch):
+    import analysis_result_clean_v2 as res
+    import analytics.app_bridge as bridge
+    team = {"A": {"buts": 2}, "B": {"buts": 1}, "periodes": {1: {"A": 2, "B": 1}, 2: {"A": 0, "B": 0},
+                                                              3: {"A": 0, "B": 0}, 4: {"A": 0, "B": 0}}}
+    calls = []
+
+    def fake_check(goals, ocr, **kw):
+        calls.append((goals, kw.get("sheet_period_goals")))
+        return {"status": "partiel", "message": "… dans l'ordre du total de la feuille importée (2–1) …"}
+    monkeypatch.setattr(bridge, "score_check", fake_check)
+    monkeypatch.setattr(msr, "_box_score", lambda db, mid: SimpleNamespace(csv_text="x"))
+    monkeypatch.setattr(msr, "_team_sheet", lambda db, match: team)
+    monkeypatch.setattr(msr, "_sheet_period_goals_arg", lambda db, match, text: {1: {"A": 1, "B": 1}})
+    monkeypatch.setattr(msr, "_final_score_board_doubt", lambda *a: "")
+    import analytics.box_score as bs
+    monkeypatch.setattr(bs, "from_csv", lambda text: [{"equipe": "A", "joueur": "3", "buts": 1},
+                                                      {"equipe": "B", "joueur": "7", "buts": 1}])
+    out = res._box_score_summary(None, MATCH, {"diagnostics": {"latest_repeated_score": {"left": 1, "right": 1}}})
+    assert out["goals"] == {"A": 2, "B": 1} and out["goals_from_team_sheet"]
+    assert calls[-1][1]["doc"] == "tableau" and calls[-1][1][1] == {"A": 2, "B": 1}
+    assert out["score_check"]["message"] == "… dans l'ordre du total du tableau d'équipes importé (2–1) …"
+    # tableau qui ne donne pas tout le score (plus petit pour Lille : buts de la feuille gardés) : feuilles par joueuse, mot inchangé
+    team.update({"B": {"buts": 0}})
+    out = res._box_score_summary(None, MATCH, {"diagnostics": {"latest_repeated_score": {"left": 1, "right": 1}}})
+    assert calls[-1][1] == {1: {"A": 1, "B": 1}} and "feuille importée" in out["score_check"]["message"]
