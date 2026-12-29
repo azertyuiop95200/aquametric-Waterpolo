@@ -380,8 +380,16 @@ def _part_captures(db, match) -> dict:
                           for c in db.scalars(select(AutonomousEventCandidate)
                                               .where(AutonomousEventCandidate.analysis_id == row.autonomous_id)
                                               .order_by(AutonomousEventCandidate.second)).all()]
+        # P3-1930 : capture ouverte au curseur du lien (&t=465s) : « 1:30 lues » disait seulement la durée, pas quelle
+        # portion de la partie (de 7:45 à 9:15) ; début = curseur de l'analyse automatique (0 si inconnu).
+        try:
+            from services.analysis_product import _capture_row_span
+            span_start = float(_capture_row_span(db, row)[0] or 0.0)
+        except Exception:
+            span_start = 0.0
         out[int(row.part)] = {
             "offset_s": offset,
+            "start_s": span_start if span_start > 0.5 else None,
             "duration_s": float(vision.duration_seconds or 0) if vision else None,
             "active_s": float(vision.active_seconds_estimate or 0) if vision else None,
             "candidate_count": len(candidates),
