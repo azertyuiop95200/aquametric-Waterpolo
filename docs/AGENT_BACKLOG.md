@@ -465,7 +465,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (2dd8764). Passage 609 terminé ; aucun item EN COURS ; P3-1700 puis P3-1701 marqués et poussés avant le code (numéros 1700–1709 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
 - Items : **P3-1700** [x] (lacune 609), **P3-1701** [x] (sonde 610).
 - Tests : 2 fichiers ajoutés (4 + 3) ; aucun test existant modifié (une première version de P3-1701 contredisait `test_sheet_check_video_end_p2_1615::test_ecart_et_codage_inchanges` : restreinte au cas où l'arrêt explique une partie de l'écart). Suite complète locale de P3-1700 (measurement_recovery / ocr_lazy désélectionnés) : 7 886 passés, 33 ignorés, 0 échec (22 min) ; CI GitHub `agent/p3-1700` puis `agent/p3-1700-1701` (P3-1701 préparé dans un worktree pendant la suite) : succès.
-- Lacunes vues, non traitées : aucune nouvelle. CI « AquaMetric local (Windows / macOS) » en échec sur f8da95e : job macOS ANNULÉ (runner), Windows vert, 83bf204 vert — pas un défaut du code.
+- Lacunes vues, non traitées : aucune nouvelle.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : outil de sonde de capture du lien YouTube (toujours non écrit).
 
@@ -531,6 +531,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Audit : CI de main verte (207546b). Passage 601 encore actif (son journal poussé à 13:43, pendant ce passage ; P3-1617 / P2-1618 hors de mes numéros réservés, zone différente) ; aucun item EN COURS ; item marqué et poussé avant le code (numéros 1620–1629 réservés). Environnement : pip OK.
 - Item : **P3-1620** [x] (but rejeté à l'import dit à côté des suites d'exclusion).
 - Tests : 1 fichier ajouté (`test_rejected_goal_after_exclusion_p3_1620`, 3) ; aucun test existant modifié. 210 tests ciblés (rejets, exclusions, rapport, page Statistiques) verts ; suite complète locale (rapidocr / measurement_recovery / ocr_lazy désélectionnés) : 7 822 passés, 30 ignorés, 0 échec (22 min).
-- Lacunes vues, non traitées : aucune nouvelle. CI « AquaMetric local (Windows / macOS) » en échec sur f8da95e : job macOS ANNULÉ (runner), Windows vert, 83bf204 vert — pas un défaut du code.
+- Lacunes vues, non traitées : aucune nouvelle.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Lacunes P3 anciennes : écart d'exclusions avec le tableau d'équipes sans renvoi à la fusion du passage filmé deux fois (589) ; « période d'au moins 5:53 » (592).
