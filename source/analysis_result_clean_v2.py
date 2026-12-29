@@ -459,6 +459,17 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
                  else _final_score_board_doubt(db, match, None, rows))
     except Exception:
         doubt = ""
+    team_now = _team_sheet(db, match) if from_team_sheet else None
+    # P3-1822 (sonde 622) : tableau d'équipes plus grand pour une équipe, plus petit pour l'autre : le score mêle les deux fichiers
+    # (« 2 – 2 tableau d'équipes importé » alors que ce tableau dit 2 – 1) — dit, avec le score du tableau seul à vérifier.
+    mixed = bool(team_now) and any(goals[T] != (team_now.get(T) or {}).get("buts") for T in ("A", "B"))
+    if mixed:
+        try:
+            from match_stats_routes import _final_score_team_sheet_doubt, _one_check_word
+            extra = _final_score_team_sheet_doubt(team_now, goals, totals, True)
+            doubt = _one_check_word(doubt + extra[extra.find(" ; "):] if extra else doubt)
+        except Exception:
+            pass
     if not from_team_sheet:
         # P3-1821 (sonde 622) : tableau d'équipes importé pour le même match qui compte MOINS de buts que la feuille par joueuse
         # (feuille gardée, P0-926) : l'en-tête de la page résultat et le « Score final » du rapport exporté l'affirmaient sans
@@ -469,7 +480,7 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         except Exception:
             pass
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
-            "goals_from_team_sheet": from_team_sheet, "player_goals": sums, "board_doubt": doubt,
+            "goals_from_team_sheet": from_team_sheet, "goals_mixed": mixed, "player_goals": sums, "board_doubt": doubt,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 

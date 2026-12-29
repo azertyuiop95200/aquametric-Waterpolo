@@ -924,7 +924,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)
                                          or _team_sheet_only_score(db, match, text, period_s, overtime_s),
                                          "buts_feuille": _one_sided_sheet_goals(_box_rows(db, match), (a, b)),
-                                         "score_feuille_source": "" if _box_rows(db, match) else "tableau d'équipes",
+                                         "score_feuille_source": _box_only_score_source(db, match),
                                          "score_final_importe": _imported_final_score(db, match),
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
@@ -2702,10 +2702,18 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
     goals = {T: totals[T].get("buts") for T in ("A", "B")}
     full = team_sheet_mod.complete_goals(goals, _team_sheet(db, match))
     from_sheet, goals = full != goals, full
+    team = _team_sheet(db, match) if from_sheet else None
+    # P3-1822 : tableau plus grand pour une équipe, plus petit pour l'autre : buts pris dans les deux fichiers, dit
+    mixed = bool(team) and any(goals[T] != (team.get(T) or {}).get("buts") for T in ("A", "B"))
+    mixed_txt = ""
+    if mixed:
+        extra = _final_score_team_sheet_doubt(team, goals, totals, True)
+        mixed_txt = ("tableau d'équipes importé et feuille par joueuse : pour chaque équipe, le fichier qui compte le plus de "
+                     "buts" + (extra[extra.find(" ; "):] if extra else ""))
     known = [T for T in ("A", "B") if goals[T] is not None]
     g = {T: "?" if goals[T] is None else goals[T] for T in ("A", "B")}
     score = (f" ; buts {names[0]} {g['A']} – {g['B']} {names[1]} ("
-             + ("tableau d'équipes importé, qui compte aussi des buts sans joueuse" if from_sheet else
+             + (mixed_txt if mixed else "tableau d'équipes importé, qui compte aussi des buts sans joueuse" if from_sheet else
                 "somme des lignes de joueuses de la feuille, telle qu'importée") + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
              + ")" if known else "")
     n = len(rows)
@@ -2759,6 +2767,27 @@ def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtim
         goals.append(sum(r["buts"] for r in mine))
     full = team_sheet_mod.complete_goals(dict(zip("AB", goals)), _team_sheet(db, match))
     return f"{full['A']} – {full['B']}"
+
+
+def _box_only_score_source(db: Session, match: Match) -> str:
+    """Source du score de l'en-tête sans codage (« feuille de totaux » par défaut, '') : P3-1822 — le score complété par le
+    tableau d'équipes était donné comme « feuille de totaux » (« 2 – 2 feuille de totaux » alors que la feuille dit 1 – 2 et le
+    tableau 2 – 1)."""
+    rows = _box_rows(db, match)
+    if not rows:
+        return "tableau d'équipes"
+    try:
+        totals = box_score.team_totals(rows)
+        sums = {T: totals[T].get("buts") for T in ("A", "B")}
+        team = _team_sheet(db, match)
+        full = team_sheet_mod.complete_goals(sums, team)
+    except Exception:
+        return ""
+    if full == sums:
+        return ""
+    if all(full[T] == (team.get(T) or {}).get("buts") for T in ("A", "B")):
+        return "tableau d'équipes"
+    return "feuille de totaux et tableau d'équipes"
 
 
 def _imported_final_score(db: Session, match: Match) -> str:
