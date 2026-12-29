@@ -3062,7 +3062,7 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                                                periods=max([4] + [p for p in (_int_or_none(e.get("periode")) for e in events)
                                                                                   if p is not None])),
                                  video_end=video_end or (_video_end_pending(db, match) if missing else None),  # P3-1650 / P3-1660
-                                 goal_free=goal_free)
+                                 goal_free=goal_free, goal_free_halves=sheet_halves)  # P3-1811
 
 
 def _goal_free_periods(missing, sheet_goals, halves):

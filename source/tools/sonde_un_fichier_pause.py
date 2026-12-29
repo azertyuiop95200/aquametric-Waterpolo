@@ -70,9 +70,10 @@ def main():
     ap.add_argument("--q1-coupe", type=int, default=0,
                     help="passage 593 : fin de Q1 non filmée (Q1 filmé de 1:30 à 1:30-(90-N)… : N s de Q1 seulement, puis "
                          "directement Q2 8:00, chrono plein)")
-    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q3"], default="",
+    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q3", "mt-juste", "mt-ecart"], default="",
                     help="passage 593 : feuilles par joueuse Q1.csv … Q4.csv importées ensuite (ecart : Granville 2 buts en Q1 ; "
-                         "q3, passage 604 : Lille 1 but en Q3, après la fin de la vidéo)")
+                         "q3, passage 604 : Lille 1 but en Q3, après la fin de la vidéo ; passage 621 : mt-juste / mt-ecart = feuilles par "
+                         "joueuse de MI-TEMPS MT1.csv / MT2.csv, mt-ecart : Granville 3 buts en MT1, 2 codés)")
     ap.add_argument("--tm-vide", type=int, default=0,
                     help="passage 594 : temps mort à Q2 7:40 (20 s après la reprise), bandeau entier vidé N s, chrono arrêté")
     ap.add_argument("--tm-exclusion", action="store_true",
@@ -158,7 +159,15 @@ def main():
         r = client.post(f"/matches/{mid}/codage/journal-video", follow_redirects=True)
         print("dater", r.status_code, r.url)
         (out / "dater.txt").write_text(text_of(r.text))
-    if args.feuilles:
+    if args.feuilles.startswith("mt-"):  # passage 621 : feuilles par joueuse de MI-TEMPS (MT2 sans but)
+        g4 = 2 if args.feuilles == "mt-ecart" else 1
+        sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 2}\nGranville;7;1;2\nLille;9;1;2\n",
+                  2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n"}
+        r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", (f"MT{h}.csv", sheets[h].encode(), "text/csv")) for h in (1, 2)])
+        print("feuilles", r.status_code, r.url)
+        (out / "feuilles.txt").write_text(text_of(r.text))
+    elif args.feuilles:
         g4 = 2 if args.feuilles == "ecart" else 1
         sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;0;0\nLille;9;0;1\n",
                   2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;1\nGranville;7;1;2\nLille;9;1;1\n",

@@ -54,3 +54,17 @@ def test_periodes_sans_but_lues_sur_les_feuilles():
     assert _goal_free_periods([3, 4], {}, False) == []
     assert _goal_free_periods([3, 4], {1: {"A": 3, "B": 1}, 2: {"A": 0, "B": 0}}, True) == [3, 4]
     assert _goal_free_periods([2, 3], {1: {"A": 3, "B": 1}, 2: {"A": 0, "B": 0}}, True) == [3]
+
+
+def test_feuilles_de_mi_temps_nommees_p3_1811():
+    """P3-1811 (sonde 621) : feuilles par joueuse de MI-TEMPS (MT1.csv / MT2.csv) : « la feuille de mi-temps de MT2 (P3, P4) »,
+    pas « les feuilles de période de P3, P4 » (aucun fichier de P3 ni de P4 n'a été importé)."""
+    rows, _ = box_score.parse_files([("feuille.csv", SHEET)], team_aliases("Nice", "Lille"))
+    coded, _ = ev.load_events(CODED)
+    msgs = box_score.compare_with_coding(rows, coded, NAMES)
+    html = box_score.render_html(rows, NAMES, msgs, ev.missing_regular_periods(coded), video_end=STOP_P2,
+                                 goal_free=[3, 4], goal_free_halves=True)
+    note = html.split('id="boxPartialCoding">')[1].split("</p>")[0]
+    assert note.endswith(" Aucun but sur la feuille de mi-temps de MT2 (P3, P4) : les écarts de buts ne viennent pas de ces "
+                         "périodes, seuls ceux des autres statistiques peuvent en venir."), note
+    assert "feuilles de période" not in note

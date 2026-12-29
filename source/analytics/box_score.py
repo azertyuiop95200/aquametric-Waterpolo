@@ -2643,7 +2643,7 @@ def _waiting_parts_txt(video_end):
             f"capturée{'s' if many else ''}")
 
 
-def _goal_free_txt(missing_periods, goal_free):
+def _goal_free_txt(missing_periods, goal_free, halves=False):
     """P3-1700 : précision ajoutée à l'avis « périodes sans événement codé » quand des feuilles de période importées
     montrent qu'aucun but n'a été marqué dans certaines de ces périodes (``goal_free``) : les écarts de buts n'en viennent pas."""
     try:
@@ -2653,6 +2653,13 @@ def _goal_free_txt(missing_periods, goal_free):
     if not free:
         return ''
     which = ', '.join(f'P{p}' for p in free)
+    if halves:  # P3-1811 (sonde 621) : feuilles de MI-TEMPS (MT1.csv / MT2.csv) : nommées comme telles, pas « de période de P3, P4 »
+        hs = sorted({1 if p <= 2 else 2 for p in free})
+        many = len(free) > 1
+        doc = (f"la feuille de mi-temps de MT{hs[0]}" if len(hs) == 1 else "les feuilles de mi-temps de MT1, MT2") + f" ({which})"
+        rest = ", seuls ceux des autres statistiques peuvent en venir" if len(free) == len(missing_periods) else ""
+        return (f" Aucun but sur {doc} : les écarts de buts ne viennent pas de "
+                f"{'ces périodes' if many else 'cette période'}{rest}.")
     if len(free) == len(missing_periods):
         many = len(free) > 1
         return (f" Aucun but sur {'les feuilles' if many else 'la feuille'} de période de {which} : les écarts de buts "
@@ -2663,7 +2670,7 @@ def _goal_free_txt(missing_periods, goal_free):
 
 
 def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None, video_end=None,
-                goal_free=None):
+                goal_free=None, goal_free_halves=False):
     """Section HTML « Feuille de match importée » pour le rapport statistique.
 
     ``missing_periods`` : périodes réglementaires sans événement codé (P2-83) — la feuille couvre le match entier, le
@@ -2727,7 +2734,7 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             else:
                 disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if len(missing_periods) < 2 else "Périodes"} {E(periods)} sans événement codé : la feuille '
                          'couvre le match entier, le codage non — une partie de ces écarts peut venir du codage incomplet.</p>')
-            extra = _goal_free_txt(missing_periods, goal_free)
+            extra = _goal_free_txt(missing_periods, goal_free, goal_free_halves)
             if extra and disc.endswith('</p>'):
                 disc = disc[:-4] + E(extra) + '</p>'
     if minutes_warnings:
