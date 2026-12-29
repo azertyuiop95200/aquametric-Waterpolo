@@ -479,8 +479,15 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
             doubt = _one_check_word(doubt + _final_score_team_sheet_doubt(_team_sheet(db, match), goals, totals))
         except Exception:
             pass
+    partial = ""
+    if from_team_sheet:
+        try:  # P3-1891 : feuille par joueuse d'une partie du match seulement : le tableau ne compte pas « des buts sans joueuse »
+            from match_stats_routes import _box_partial_scope
+            partial = _box_partial_scope(db, match)
+        except Exception:
+            partial = ""
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
-            "goals_from_team_sheet": from_team_sheet, "goals_mixed": mixed, "player_goals": sums, "board_doubt": doubt,
+            "goals_from_team_sheet": from_team_sheet, "partial_scope": partial, "goals_mixed": mixed, "player_goals": sums, "board_doubt": doubt,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 
@@ -496,9 +503,10 @@ def _team_sheet_summary(db, match, snapshot: dict | None = None) -> dict | None:
     gaps = []
     try:  # P1-1214 : écarts avec la feuille par joueuse du même match (à vérifier, rien n'est corrigé)
         from analytics.team_sheet import box_gaps
-        from match_stats_routes import _box_rows, _names
+        from match_stats_routes import _box_partial_scope, _box_rows, _names
         a, b = _names(match, None)
-        gaps = box_gaps(sheet, _box_rows(db, match), {"A": a, "B": b})
+        partial = _box_partial_scope(db, match)  # P3-1891 : feuille d'une partie du match seulement, pas comparable au tableau
+        gaps = [] if partial else box_gaps(sheet, _box_rows(db, match), {"A": a, "B": b})  # dite par « Feuille de totaux importée »
     except Exception:
         gaps = []
     return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or []),
@@ -778,7 +786,7 @@ def _team_sheet_report(db, match, snapshot: dict | None = None) -> dict | None:
     try:
         from analytics import box_score
         from analytics.team_sheet import TEAM_STATS, box_gaps, periods_text
-        from match_stats_routes import _box_rows, _names, _team_sheet
+        from match_stats_routes import _box_partial_scope, _box_rows, _names, _team_sheet
         sheet = _team_sheet(db, match)
         if not sheet:
             return None
@@ -788,7 +796,9 @@ def _team_sheet_report(db, match, snapshot: dict | None = None) -> dict | None:
                 for s_ in TEAM_STATS if s_ in sheet["A"] or s_ in sheet["B"]]
         return {"names": names, "goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]},
                 "periods": periods_text(sheet, names), "rows": rows,
-                "checks": list(sheet.get("verifier") or []) + box_gaps(sheet, _box_rows(db, match), names),  # P1-1214
+                "checks": list(sheet.get("verifier") or []) + (  # P1-1214 ; P3-1891 : feuille d'une partie du match
+                    [f"feuille par joueuse non comparée à ce tableau : {_box_partial_scope(db, match)}"]
+                    if _box_partial_scope(db, match) and _box_rows(db, match) else box_gaps(sheet, _box_rows(db, match), names)),
                 "unread": list(sheet.get("non_lus") or []),
                 "score_check": _team_sheet_score_check(db, match, sheet, snapshot),  # P3-1630
                 "board_doubt": _sheet_board_doubt(db, match, sheet)}  # P3-1772

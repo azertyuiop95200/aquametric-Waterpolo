@@ -969,7 +969,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                   if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
         sheet_only = None if _box_rows(db, match) else _team_sheet(db, match)
         if points and not sheet_only:  # P1-1214 : points clés (feuille) contredits en silence par le tableau d'équipes
-            gaps = team_sheet_mod.box_gaps(_team_sheet(db, match), _box_rows(db, match), {"A": a, "B": b})
+            gaps = ([] if _box_partial_scope(db, match)  # P3-1891 : feuille d'une partie du match, pas comparable
+                    else team_sheet_mod.box_gaps(_team_sheet(db, match), _box_rows(db, match), {"A": a, "B": b}))
             if gaps:
                 points = list(points) + [escape("Feuille par joueuse et tableau d'équipes importés ne concordent pas (à vérifier, rien "
                                                 "n'est corrigé ; points ci-dessus d'après la feuille) — " + " ; ".join(gaps) + ".")]
@@ -1029,7 +1030,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                                                   # P3-1690 : période du tableau non codée car non filmée / pas encore capturée
                                                                   (_video_diag(db, match, "video_end_unfilmed")
                                                                    or _video_end_pending(db, match)) if (per and has_shots) else None,
-                                                                  _unfilmed_pieces(db, match) if (per and has_shots) else None)  # P3-1840
+                                                                  _unfilmed_pieces(db, match) if (per and has_shots) else None,  # P3-1840
+                                                                  _box_partial_scope(db, match))  # P3-1891
                    + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
@@ -2452,6 +2454,27 @@ def _box_period_note(db: Session, match: Match) -> str:
             "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») : elles seront alors additionnées.")
 
 
+def _box_partial_scope(db: Session, match: Match) -> str:
+    """P3-1891 (sonde 629, `sonde_deux_fichiers.py --feuilles q12 --tableaux ecart`) : feuille par joueuse d'une partie du match seulement
+    (feuilles de période en attente, P1-1090) comparée au tableau d'équipes du match ENTIER : « Granville 3 dans le tableau, 1 sur la
+    feuille par joueuse (2 buts de cette équipe sans joueuse sur la feuille) », « tableau d'équipes importé, qui compte aussi des buts
+    sans joueuse » — faux, les buts manquants sont ceux des périodes absentes. Renvoie « la feuille par joueuse ne couvre qu'une partie
+    du match (totaux de « Q1.csv » ; manque(nt) : P3, P4) », ou '' (feuille du match entier)."""
+    try:
+        pending = _box_period_sheets(db, match)
+        if not pending:
+            return ""
+        kind, got = pending["kind"], set(pending["sheets"])
+        missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
+        if not missing:
+            return ""
+        first = pending["sheets"][_shown_period(pending)][0]
+        return (f"la feuille par joueuse ne couvre qu'une partie du match (totaux de « {first[:40]} » ; "
+                f"manque(nt) : {_period_list(kind, missing)})")
+    except Exception:
+        return ""
+
+
 def _read_team_sheet_source(raw, aliases):
     """P2-507 : octets d'un fichier importé -> tableau de totaux par équipe lu (``analytics.team_sheet``), sinon None.
     Classeur : seulement s'il n'a qu'une feuille non vide."""
@@ -2661,12 +2684,16 @@ def _join_notes(notes) -> str:
 
 
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
-                        box_rows=None, board_notes=None, refilmed=None, video_end=None, unfilmed_pieces=None) -> str:
+                        box_rows=None, board_notes=None, refilmed=None, video_end=None, unfilmed_pieces=None,
+                        box_partial: str = "") -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
     notes = team_sheet_mod.named_notes(sheet.get("verifier"), label) + ([scope] if scope else [])  # P3-1561
-    notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label, more_goals=True)  # P1-1214, P3-1691 : écarts avec la feuille par joueuse
+    if box_partial and box_rows:  # P3-1891 : feuille d'une partie du match seulement : ses totaux ne se comparent pas au tableau
+        notes.append(f"feuille par joueuse non comparée à ce tableau : {box_partial}")
+    else:
+        notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label, more_goals=True)  # P1-1214, P3-1691 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
@@ -2725,7 +2752,9 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
     known = [T for T in ("A", "B") if goals[T] is not None]
     g = {T: "?" if goals[T] is None else goals[T] for T in ("A", "B")}
     score = (f" ; buts {names[0]} {g['A']} – {g['B']} {names[1]} ("
-             + (mixed_txt if mixed else "tableau d'équipes importé, qui compte aussi des buts sans joueuse" if from_sheet else
+             + (mixed_txt if mixed else ("tableau d'équipes importé ; " + _box_partial_scope(db, match)  # P3-1891
+                                          if from_sheet and _box_partial_scope(db, match) else
+                                          "tableau d'équipes importé, qui compte aussi des buts sans joueuse") if from_sheet else
                 "somme des lignes de joueuses de la feuille, telle qu'importée") + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
              + ")" if known else "")
     n = len(rows)
@@ -3070,11 +3099,13 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
     if html and sheet:  # P2-1210 : comparatif de la feuille par joueuse (6 – 3) sous un en-tête 7 – 3 venu du tableau d'équipes
         tot = box_score.team_totals(rows)
         diff = [T for T in ("A", "B") if tot[T].get("buts") != sheet[T]["buts"]]
-        gaps = team_sheet_mod.box_gaps(sheet, rows, {"A": names[0], "B": names[1]})  # P1-1214
+        partial = _box_partial_scope(db, match)  # P3-1891 : feuille d'une partie du match seulement, pas comparable
+        gaps = [] if partial else team_sheet_mod.box_gaps(sheet, rows, {"A": names[0], "B": names[1]})  # P1-1214
         html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub" id="cmpFeuilleTableau">'
                             + escape(f"Un tableau de totaux par équipe est aussi importé (buts {names[0]} {sheet['A']['buts']} – "
                                      f"{sheet['B']['buts']} {names[1]}"
-                                     + (", il compte des buts absents des lignes de joueuses" if diff else "")
+                                     + (f" ; {partial}, elle n'est pas comparée à ce tableau" if partial and diff else
+                                        ", il compte des buts absents des lignes de joueuses" if diff else "")
                                      + ") : ses indicateurs, tels qu'importés, sont dans « Tableau de totaux par équipe importé »."
                                      + (" Écarts avec la feuille par joueuse, à vérifier (rien n'est corrigé ; comparatif ci-dessous "
                                         "d'après la feuille) : " + " ; ".join(gaps) + "." if gaps else ""))
