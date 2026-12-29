@@ -48,6 +48,8 @@ def main():
     ap.add_argument("--tableaux", choices=["", "juste", "ecart"], default="")
     ap.add_argument("--recapture", choices=["", "courte-avant", "courte-apres"], default="",
                     help="partie 1 capturée deux fois : une capture arrêtée à 28 s (avant le but) AVANT ou APRÈS la capture complète")
+    ap.add_argument("--recapture-partie", type=int, choices=[1, 2], default=1,
+                    help="partie recapturée courte (2 : dernière partie de --parties 2, capture arrêtée à 28 s avant le but de Lille)")
     ap.add_argument("--avant-capture", action="store_true", help="importer feuilles/tableaux AVANT la capture")
     args = ap.parse_args()
     out = Path(args.out)
@@ -119,8 +121,12 @@ def main():
     plan = list(enumerate(caps, 1))
     if args.recapture:  # passage 613
         short = out / "capture_courte.webm"
-        make_capture(short, 90, [(0, 28, "0 - 0")], duration=28, vitesse=args.vitesse)
-        plan = [(1, short)] + plan if args.recapture == "courte-avant" else plan + [(1, short)]
+        rp = args.recapture_partie if args.parties == 2 else 1  # passage 615 : partie 2 recapturée courte
+        if rp == 2:
+            make_capture(short, 90, [(0, 28, "1 - 0")], duration=28, vitesse=args.vitesse, period=2)
+        else:
+            make_capture(short, 90, [(0, 28, "0 - 0")], duration=28, vitesse=args.vitesse)
+        plan = [(rp, short)] + plan if args.recapture == "courte-avant" else plan + [(rp, short)]
     for part, cfile in plan:
         form = {"source_start_second": str(args.debut if part == 1 else 0), "source_duration_seconds": "0",
                 "playback_rate": str(args.vitesse), "parallel_segments": "1"}
