@@ -516,6 +516,11 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     total = len(parts) or max(per_part or [0])
     aggregate = aggregate_captures(captures, max([total, *per_part]))
     short = _short_captured_parts(db, rows, per_part, parts)  # P2-1731
+    if 1 in per_part and isinstance(aggregate, dict):
+        # P2-1920 : partie 1 capturée depuis le curseur du lien (&t=465s) : de 0:00 au curseur, rien n'est capturé
+        start1 = _capture_row_span(db, per_part[1][0])[0]
+        if start1 > 0.5:
+            aggregate["capture_start"] = {"second": round(float(per_part[1][1]) + start1, 1), "part": 1}
     if short and isinstance(aggregate, dict):
         aggregate["short_parts"] = short
         _mark_junctions_after_short_parts(aggregate, short)  # P2-1900
@@ -617,6 +622,17 @@ def _short_captured_parts(db, rows, per_part: dict, parts: list) -> list[dict]:
                     "earlier_longer_s": round(longest, 1) if longest is not None and longest > length + 5 else None,
                     "start_s": round(start, 1) if start else 0.0})  # P2-1910 : curseur du lien
     return out
+
+
+def _link_capture_start(auto) -> dict | None:
+    """P2-1920 : lien YouTube seul (sans parties) capturé depuis son curseur (&t=465s, ``source_time_offset_seconds`` de
+    l'analyse automatique) : de 0:00 au curseur, rien n'est capturé. None si la capture part du début ou si c'est inconnu."""
+    try:
+        summary = json.loads(auto.summary_json or "{}") if auto is not None else {}
+        off = float(summary.get("source_time_offset_seconds") or 0) if isinstance(summary, dict) else 0.0
+    except Exception:
+        return None
+    return {"second": round(off, 1), "part": None} if off > 0.5 else None
 
 
 def _uncaptured_after(aggregate) -> dict | None:
@@ -938,7 +954,10 @@ def analysis_snapshot(db, match):
                                                    uncaptured_middle=({"captured": aggregate.get("parts"),  # P3-1613
                                                                        "missing": aggregate.get("missing_parts")}
                                                                       if aggregate else None),
-                                                   short_parts=(aggregate or {}).get("short_parts"))  # P2-1731
+                                                   short_parts=(aggregate or {}).get("short_parts"),  # P2-1731
+                                                   capture_start=(aggregate.get("capture_start") if aggregate
+                                                                  else None if superseded or match.video_path
+                                                                  else _link_capture_start(auto)))  # P2-1920
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
     if not aggregate and not superseded:
         _note_shorter_than_earlier_capture(db, match, auto, snapshot)  # P2-1732

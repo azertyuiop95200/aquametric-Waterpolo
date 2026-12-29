@@ -85,7 +85,7 @@ def label_candidate_sides(candidates: list, sides: dict | None) -> list:
 
 def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None,
                          uncaptured_after: dict | None = None, uncaptured_middle: dict | None = None,
-                         short_parts: list | None = None) -> dict:
+                         short_parts: list | None = None, capture_start: dict | None = None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -253,8 +253,13 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     + ") : chiffre probablement mal lu (0 barré ou pointé lu 6 ou 8 ?), à vérifier sur la vidéo.")
     # P2-1455 : vidéo arrêtée en Q2 à 7:31 (sonde du passage 541) : seul le trou de la fin de Q1 était signalé ; la fin
     # de Q2, Q3 et Q4 non filmées n'étaient dites nulle part (« pas nécessairement le score final », sans la raison).
-    start = video_start_in_period(observations, period_s)
-    if start:  # P2-1469 : vidéo commencée à Q1 5:30 (0–0) : le début de Q1 non filmé n'était dit nulle part
+    origin = float((capture_start or {}).get("second") or 0)
+    start = video_start_in_period(observations, period_s, origin)
+    if start and origin:
+        start["capture_start"] = dict(capture_start)
+    if start and origin:  # P2-1920 : capture du lien commencée au curseur : début pas encore capturé, pas « non filmé »
+        message += capture_start_sentence(start, capture_start)
+    elif start:  # P2-1469 : vidéo commencée à Q1 5:30 (0–0) : le début de Q1 non filmé n'était dit nulle part
         message += (f" Vidéo commencée en cours de Q{start['period']} (première lecture du tableau : Q{start['period']} "
                     f"{_mmss(start['clock'])} à {_sec_fr(start['second'])} de la vidéo, "
                     + (f"période d'au moins {_mmss(start['period_length_s'])} : chrono lu à Q{start['period_floor']['period']} "
@@ -264,8 +269,11 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"{int(round(start['missing_play_s']))} s de jeu ; aucune action de ces moments n’est vue.")
     # P2-1880 : vidéo (ou capture du lien) commencée à Q1 3:00, durée de période non réglée : rien ne le disait (P2-1469
     # exige une durée réglée), alors que le début de Q2 « peut-être absent » l'était (P2-1524, même hypothèse de 8:00).
-    assumed_start = assumed_video_start(observations, period_s) if not start else None
-    if assumed_start:
+    assumed_start = assumed_video_start(observations, period_s, origin_s=origin) if not start else None
+    if assumed_start and origin:
+        assumed_start["capture_start"] = dict(capture_start)
+        message += capture_start_sentence(assumed_start, capture_start)
+    elif assumed_start:
         q = assumed_start["period"]
         message += (f" Début de Q{q} peut-être absent de la vidéo : première lecture du tableau Q{q} "
                     f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo : "
@@ -548,13 +556,14 @@ def video_start_unfilmed(observations: list) -> list[int]:
     return list(range(1, first)) if first == second and 2 <= first <= 4 else []
 
 
-def video_start_in_period(observations: list, period_s: int | None) -> dict | None:
+def video_start_in_period(observations: list, period_s: int | None, origin_s: float = 0.0) -> dict | None:
     """P2-1469 : vidéo commencée EN COURS de période (première lecture Q1 5:30, à 0–0 ou non). P2-1261 ne voyait un début
     de période absent qu'à une jonction entre deux périodes lues. Seulement avec une durée de période RÉGLÉE (jamais le
     défaut 480 s : un match à 4 × 7 min ferait signaler 60 s à tort) ; les deux premières lectures en jeu retenues sont de
     la même période Qp (1 à 4), aux chronos cohérents et qui DÉCOMPTENT (contre une erreur d'OCR). Jeu absent au moins
     ``period_s - chrono - instant vidéo de la lecture`` (le chrono s'arrête souvent : borne basse), au-delà de la
-    tolérance (20 s). Rien n'est compté."""
+    tolérance (20 s). Rien n'est compté. ``origin_s`` (P2-1920) : instant où la capture commence (curseur du lien) ; le jeu
+    d'avant n'est pas capturé, il ne compte pas comme filmé."""
     rows = [dict(o) for o in observations or []]
     stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
     if len(stable) < 2:
@@ -576,7 +585,7 @@ def video_start_in_period(observations: list, period_s: int | None) -> dict | No
     if not 1 <= p <= 4 or c1 is None or c2 is None or not _clocks_agree(first, second) or c1 - c2 < 2:
         return None
     at = float(first.get("second") or 0)
-    missing = int(period_s) - c1 - at
+    missing = int(period_s) - c1 - max(0.0, at - float(origin_s or 0))
     if c1 >= int(period_s) or missing <= UNFILMED_GAP_TOLERANCE_S:
         return None
     out = {"period": p, "clock": c1, "second": at, "missing_play_s": round(missing, 1),
@@ -586,14 +595,33 @@ def video_start_in_period(observations: list, period_s: int | None) -> dict | No
     return out
 
 
-def assumed_video_start(observations: list, period_s: int | None, assumed_s: int = 480) -> dict | None:
+def capture_start_sentence(start: dict, capture_start: dict) -> str:
+    """P2-1920 (sonde 632) : lien YouTube ouvert au curseur (&t=465s) et capturé à partir de là, première lecture Q1 1:30 :
+    rien ne disait que le début de Q1 manque (P2-1469 / P2-1880 comptaient les 7:45 d'avant la capture comme du jeu filmé).
+    Ce début n'est pas « non filmé » : il est dans le lien, avant le curseur, pas encore capturé."""
+    q, origin = start["period"], float(capture_start.get("second") or 0)
+    part = capture_start.get("part")
+    where = f"la partie {part} du lien" if part else "le lien"
+    of = f"de la partie {part} du lien" if part else "du lien"
+    length = (f"si les périodes durent {_mmss(start['period_length_s'])} (durée de période non réglée, supposée ; la régler "
+              "dans « Coder le match » pour l’affirmer)" if start.get("assumed")
+              else f"période d'au moins {_mmss(start['period_length_s'])}" if start.get("period_floor")
+              else f"période réglée à {_mmss(start['period_length_s'])}")
+    return (f" Capture {of} commencée à {_mmss(origin)} (curseur du lien), en cours de Q{q} : première lecture du "
+            f"tableau Q{q} {_mmss(start['clock'])} à {_sec_fr(start['second'])} de la chronologie du match — début de Q{q} "
+            f"pas encore capturé ({_mmss(start['missing_play_s'])} de jeu {length}) : de 0:00 à {_mmss(origin)} {of}, "
+            f"rien n’est mesuré ; recapturer {where} depuis 0:00 pour le mesurer ; aucune action de ces moments n’est vue.")
+
+
+def assumed_video_start(observations: list, period_s: int | None, assumed_s: int = 480,
+                        origin_s: float = 0.0) -> dict | None:
     """P2-1880 : vidéo commencée en cours de période quand la durée de période n'est PAS réglée et qu'aucune borne lue ne
     permet de l'affirmer (``video_start_in_period`` → None) : mêmes critères que P2-1469 sous l'hypothèse de périodes de
     ``assumed_s`` (8:00), comme P2-1524 pour un début de période après un saut. Jamais affirmé : clé ``assumed`` ; le
     texte dit « peut-être » et « si les périodes durent 8:00 ». None si la durée est réglée."""
-    if period_s or video_start_in_period(observations, period_s):
+    if period_s or video_start_in_period(observations, period_s, origin_s):
         return None
-    start = video_start_in_period(observations, assumed_s)
+    start = video_start_in_period(observations, assumed_s, origin_s)
     if not start:
         return None
     start["assumed"] = True
