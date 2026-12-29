@@ -44,7 +44,9 @@ def main():
     ap.add_argument("--xml", action="store_true", help="importer une timeline Sportscode Q1.xml (2 buts) après la capture")
     ap.add_argument("--xml-decalage", type=int, default=0,
                     help="timeline codée sur un autre fichier : ses instants sont décalés de N s (avant) par rapport au lien")
-    ap.add_argument("--feuilles", choices=["", "juste", "ecart"], default="")
+    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "mt-juste", "mt-ecart"], default="",
+                    help="feuilles par joueuse par période Q1…Q4.csv ; mt-* (passage 622) : feuilles de MI-TEMPS MT1.csv / MT2.csv "
+                         "(MT2 sans but ; mt-ecart : Granville 2 buts en MT1, 1 capturé)")
     ap.add_argument("--tableaux", choices=["", "juste", "ecart", "mt-juste", "mt-ecart"], default="",
                     help="tableaux d'équipes par période (equipes_q1…q4.csv) ; mt-* (passage 620) : un seul tableau par mi-temps "
                          "equipes_mt.csv (mt-ecart : Granville 2 buts en MT1, 1 capturé)")
@@ -98,7 +100,15 @@ def main():
                                files=[("files", ("Q1.xml", x, "application/xml"))])
             print("xml", last.status_code, last.url)
             (out / "xml.txt").write_text(text_of(last.text))
-        if args.feuilles:
+        if args.feuilles.startswith("mt-"):  # passage 622 : feuilles par joueuse de MI-TEMPS (MT2 sans but)
+            g4 = 2 if args.feuilles == "mt-ecart" else 1
+            sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nLille;9;1;1\n",
+                      2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nLille;9;0;0\n"}
+            last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                               files=[("files", (f"MT{h}.csv", sheets[h].encode(), "text/csv")) for h in (1, 2)])
+            print("feuilles", last.status_code, last.url)
+            (out / "feuilles.txt").write_text(text_of(last.text))
+        elif args.feuilles:
             g4 = 2 if args.feuilles == "ecart" else 1
             lq = 1 if args.parties == 1 else 2  # période du but de Lille
             sheets = {q: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4 if q == 1 else 0};{g4 + 1 if q == 1 else 0}\n"

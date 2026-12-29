@@ -63,7 +63,7 @@ def test_cumulative_and_same_gap_not_repeated_and_halves():
                     "vidéo) Granville 2–1 Lille — feuille ou lecture du tableau à vérifier (rien n'est corrigé)."]
     # feuilles de mi-temps : MT1 comparée à la fin de P2
     msgs = period_sheets_vs_board({1: {"A": 3, "B": 1}}, obs, a_side="left", names=NAMES, halves=True)
-    assert msgs and msgs[0].startswith("Fin de P2 : feuilles de MT1 Granville 3 – 1 Lille")
+    assert msgs and msgs[0].startswith("Fin de P2 : feuille de MT1 Granville 3 – 1 Lille")  # P3-1820 : un seul fichier
     assert period_sheets_vs_board({1: {"A": 2, "B": 1}}, obs, a_side="left", halves=True) == []
 
 

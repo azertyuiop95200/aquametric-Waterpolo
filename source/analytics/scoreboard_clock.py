@@ -1105,7 +1105,7 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
             sheets = ("tableau d'équipes, score " + (('de la 1re mi-temps' if k == 1 else 'des deux mi-temps') if halves
                                                       else ('de P1' if k == 1 else f'cumulé de P1 à P{k}')))
         else:
-            sheets = (f"feuilles de {'MT1' if k == 1 else 'MT1 + MT2'}" if halves
+            sheets = (('feuille de MT1' if k == 1 else 'feuilles de MT1 + MT2') if halves  # P3-1820 : un seul fichier en MT1
                       else ('feuille de P1' if k == 1 else f"feuilles de P1 à P{k}"))
         board_word = 'tableau de score' if source == 'tableau' else 'tableau'
         where = f"{board_word} lu à la fin de P{end_period} (P{end_period} {_mmss(clock)}, {_fr(round(second, 1))} s de vidéo)"
