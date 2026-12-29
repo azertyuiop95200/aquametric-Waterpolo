@@ -1919,7 +1919,31 @@ def _coded_period_end_unfilmed(video_end, p, halves, label):
     return f" ; fin de {label} non filmée (vidéo arrêtée en {at}) : des buts marqués ensuite peuvent manquer au codage"
 
 
-def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None):
+def _coded_period_unfilmed_pieces(pieces, p, halves):
+    """P3-1840 : morceaux absents de la vidéo (``unfilmed_goal_pieces``) situés dans la période (ou mi-temps) ``p`` où le score
+    lu au tableau monte : « ; morceau absent de la vidéo (début de P2 → P2 5:56) où le tableau de score lu passe de 1–0 à 1–1 : un but a pu y
+    être marqué, sans pouvoir être codé ». '' sinon (lacune 623 : la phrase P3-1831 ne citait que la fin non filmée alors que le
+    tableau lisait déjà le but au début de P2)."""
+    import re
+    quarters = {2 * p - 1, 2 * p} if halves else {p}
+    out = []
+    for piece in pieces or []:
+        try:
+            if not quarters & {int(q) for q in piece.get('periods') or []}:
+                continue
+            before, after = [int(x) for x in piece['before']], [int(x) for x in piece['after']]
+            label = re.sub(r'\bQ(\d)', r'P\1', str(piece['label']))
+        except (TypeError, ValueError, KeyError, AttributeError):
+            continue
+        n = (after[0] - before[0]) + (after[1] - before[1])
+        if n <= 0:
+            continue
+        out.append(f" ; morceau absent de la vidéo ({label}) où le tableau de score lu passe de {before[0]}–{before[1]} à {after[0]}–{after[1]} : "
+                   + ("un but a pu y être marqué" if n == 1 else f"{n} buts ont pu y être marqués") + ", sans pouvoir être codé")
+    return ''.join(out)
+
+
+def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None, unfilmed_pieces=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
     (hors tirs au but). Messages : écart d'une période codée (« P1 : Granville 2 buts sur la feuille de P1, 1 codé ») ; périodes
     réglementaires sans aucune action codée : buts de leurs feuilles (« aucun but sur leurs feuilles : les écarts de buts ne viennent
@@ -1932,7 +1956,10 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
 
     P3-1642 : ``video_end`` (``video_end_unfilmed`` du diagnostic : période de l'arrêt, ``later_periods``) : une période sans
     action codée qui n'est pas filmée le dit (« P3 non filmée : vidéo arrêtée en P2 ») — ses buts ne peuvent être codés depuis
-    la vidéo. Quarts seulement."""
+    la vidéo. Quarts seulement.
+
+    P3-1840 : ``unfilmed_pieces`` (``unfilmed_goal_pieces`` du diagnostic) : une période codée dont la feuille compte plus de buts
+    que le codage nomme le morceau absent de la vidéo de cette période où le tableau lu a changé."""
     from analytics.events import SHOOTOUT
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not period_goals or not events:
@@ -1962,7 +1989,8 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
             if diffs:
                 more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
-                end_txt = _coded_period_end_unfilmed(video_end, p, halves, label) if more else ''
+                end_txt = ((_coded_period_unfilmed_pieces(unfilmed_pieces, p, halves)  # P3-1840
+                            + _coded_period_end_unfilmed(video_end, p, halves, label)) if more else '')
                 out.append(f"{label} : " + ' ; '.join(diffs) + ((f' (tableau de la {unit} comparé aux buts codés de cette {unit}' if team else
                                                     f' (feuille de la {unit} comparée aux buts codés de cette {unit}') + end_txt + ').'))
         elif p <= (2 if halves else 4):

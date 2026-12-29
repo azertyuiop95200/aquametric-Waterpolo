@@ -7386,8 +7386,14 @@ def unfilmed_goal_pieces(diag):
             label = f"Q{p} {mmss(cb)} → {mmss(ca)}"
         else:
             continue
+        if kind == "period_start":  # P3-1840 : période(s) où se trouve le morceau
+            periods = [p + 1]
+        elif kind == "period_junction":
+            periods = [p + 1] if float(cb) <= 1 else [p, p + 1]
+        else:
+            periods = [p]
         out.append({"label": label, "before": before, "after": after,
-                    "assumed": _mmss_or_none(g.get("assumed_length")) if assumed else None})
+                    "assumed": _mmss_or_none(g.get("assumed_length")) if assumed else None, "periods": periods})
     return out
 
 
