@@ -2633,10 +2633,11 @@ def _waiting_parts_txt(video_end):
     les dernières parties (``uncaptured_parts``, P2-1612), sinon « »."""
     try:
         waiting = [int(n) for n in (video_end or {}).get('uncaptured_parts') or []]
+        short = str(((video_end or {}).get('capture_short') or {}).get('txt') or '')
     except (TypeError, ValueError, AttributeError):
         return ''
     if not waiting:
-        return ''
+        return short  # P3-1733 : capture courte de la dernière partie / du lien
     many = len(waiting) > 1
     return (f"{'parties' if many else 'partie'} {', '.join(str(n) for n in waiting)} du lien pas encore "
             f"capturée{'s' if many else ''}")

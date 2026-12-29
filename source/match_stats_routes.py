@@ -1081,7 +1081,8 @@ def _video_diag(db: Session, match: Match, key: str) -> dict | None:
         diag = (analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}
         if key == "video_start_in_period" and diag.get("video_start_score"):
             return None  # score déjà marqué avant la vidéo (P2-1461) : le déroulé codé ne part pas de 0–0, rien à borner
-        if key == "video_end_unfilmed" and (diag.get(key) or {}).get("uncaptured_parts"):
+        if key == "video_end_unfilmed" and ((diag.get(key) or {}).get("uncaptured_parts")
+                                            or (diag.get(key) or {}).get("capture_short")):  # P3-1733
             # P2-1612 : captures des liens YouTube arrêtées avant les dernières parties : la suite du match est dans ces
             # liens (codable sur leur lecteur), pas « non filmée » : rien n'est borné ni dit non filmé sur cette page.
             return None
@@ -1096,7 +1097,7 @@ def _video_end_pending(db: Session, match: Match) -> dict | None:
     try:
         from services import analysis_product
         end = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("video_end_unfilmed")
-        return end if (end or {}).get("uncaptured_parts") else None
+        return end if ((end or {}).get("uncaptured_parts") or (end or {}).get("capture_short")) else None  # P3-1733
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return None
 
@@ -1203,7 +1204,10 @@ def _scoreboard_only_html(ocr: dict, names: tuple[str, str], diag: dict) -> str:
     waiting = end.get("uncaptured_parts") or []
     tail = ((f" Les captures s’arrêtent avant la fin du match (partie{'s' if len(waiting) > 1 else ''} "
              f"{', '.join(str(n) for n in waiting)} du lien pas encore capturée{'s' if len(waiting) > 1 else ''})."
-             if waiting else " La vidéo s’arrête avant la fin du match.") if end else "")  # P2-1612
+             if waiting else
+             f" Les captures s’arrêtent avant la fin du match ({end['capture_short']['txt']})."
+             if (end.get("capture_short") or {}).get("txt") else  # P3-1733
+             " La vidéo s’arrête avant la fin du match.") if end else "")  # P2-1612
     if diag.get("later_uncertain_scores"):
         tail += " D’autres scores, lus plus tard avec moins de confiance, sont à vérifier sur la page du match."
     return (f'<p class="sub" id="scoreBoardOnly" style="margin:8px 0 0">Score lu au tableau par l’analyse vidéo '

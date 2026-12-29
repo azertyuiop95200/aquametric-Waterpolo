@@ -294,15 +294,18 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"mesuré{'es' if (end['clock'] == 0 and len(later) > 1) or (end['clock'] != 0 and later) else 'e'} — "
                     f"{'partie' if len(waiting) < 2 else 'parties'} {', '.join(str(n) for n in waiting)} du lien "
                     f"pas encore capturée{'s' if len(waiting) > 1 else ''} : {'les' if len(waiting) > 1 else 'la'} capturer pour mesurer la fin du match ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+    elif end and _short_last_part(end, short):
+        # P3-1733 : la dernière lecture tombe dans une partie du lien capturée seulement en partie (P2-1731) : la suite
+        # de la partie n'est pas « non filmée », elle n'est pas encore mesurée (recapture interrompue).
+        cut = _short_last_part(end, short)
+        end["capture_short"] = cut
+        message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
+                    f"{_sec_fr(end['second'])} de la chronologie du match) : {_end_rest(end)} pas encore "
+                    f"{_end_measured(end)} jusqu’à {_mmss(cut['to_s'])} au moins (fin de la partie {cut['part']} du lien, "
+                    f"capturée seulement sur {_mmss(cut['captured_s'])}) — recapturer la partie {cut['part']} en entier "
+                    "pour mesurer la suite ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     elif end:
-        later = end["later_periods"]
-        at = f"Q{end['period']} {_mmss(end['clock'])}" if end["clock"] is not None else f"Q{end['period']}"
-        message += (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {at}, à {_sec_fr(end['second'])} "
-                    + ("de la vidéo) : " + ", ".join(f"Q{q}" for q in later) + (" non filmées" if len(later) > 1 else " non filmée")
-                       if end["clock"] == 0 else
-                       f"de la vidéo) : fin de Q{end['period']}"
-                       + (f" et {', '.join(f'Q{q}' for q in later)} non filmées" if later else " non filmée"))
-                    + " ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+        message += video_end_sentence(end)
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
         "video_end_unfilmed": end,
@@ -607,6 +610,75 @@ def video_end_unfilmed(observations: list) -> dict | None:
             "later_periods": list(range(p + 1, 5))}
 
 
+def _end_at(end: dict) -> str:
+    return f"Q{end['period']} {_mmss(end['clock'])}" if end["clock"] is not None else f"Q{end['period']}"
+
+
+def _end_rest(end: dict) -> str:
+    later = end["later_periods"]
+    if end["clock"] == 0:
+        return ", ".join(f"Q{q}" for q in later)
+    return f"fin de Q{end['period']}" + (f" et {', '.join(f'Q{q}' for q in later)}" if later else "")
+
+
+def _end_plural(end: dict) -> bool:
+    later = end["later_periods"]
+    return (end["clock"] == 0 and len(later) > 1) or (end["clock"] != 0 and bool(later))
+
+
+def _end_measured(end: dict) -> str:
+    return "mesurées" if _end_plural(end) else "mesurée"
+
+
+def video_end_sentence(end: dict) -> str:
+    """Phrase « Vidéo arrêtée avant la fin du match … non filmée(s) » du diagnostic (P2-1455)."""
+    return (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
+            f"{_sec_fr(end['second'])} de la vidéo) : {_end_rest(end)} non filmée{'s' if _end_plural(end) else ''}"
+            " ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+
+
+def _short_last_part(end: dict, short: list) -> dict | None:
+    """P3-1733 : partie du lien capturée seulement en partie (P2-1731) qui contient la dernière lecture du tableau."""
+    try:
+        second = float(end["second"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    for item in sorted(short or [], key=lambda x: -int(x.get("part") or 0)):
+        try:
+            offset = float(item["to_s"]) - float(item["duration_s"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if offset - 0.5 <= second <= float(item["from_s"]) + 0.5:
+            captured = float(item["captured_s"])
+            return {"part": int(item["part"]), "captured_s": captured, "duration_s": float(item["duration_s"]),
+                    "to_s": float(item["to_s"]),
+                    "txt": (f"partie {int(item['part'])} du lien capturée seulement sur {_mmss(captured)} "
+                            f"(durée de la partie : {_mmss(float(item['duration_s']))})")}
+    return None
+
+
+def mark_shorter_than_earlier_capture(diag: dict, found: dict) -> None:
+    """P3-1733 : lien unique dont la dernière capture s'arrête avant une capture précédente (P2-1732) : la phrase « vidéo
+    arrêtée … non filmée(s) » devient « pas encore mesurée(s) » (non filmée seulement si la vidéo s'arrête vraiment là),
+    et ``video_end_unfilmed`` porte ``capture_short`` pour la page Statistiques. Rien n'est fusionné ni compté."""
+    end = diag.get("video_end_unfilmed")
+    if not isinstance(end, dict) or end.get("uncaptured_parts") or end.get("capture_short"):
+        return
+    try:
+        old = video_end_sentence(end)
+    except (KeyError, TypeError, ValueError):
+        return
+    new = (f" Dernière capture arrêtée avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
+           f"{_sec_fr(end['second'])} de la vidéo) : {_end_rest(end)} pas encore {_end_measured(end)} (non "
+           f"{'filmées' if _end_plural(end) else 'filmée'} seulement si la vidéo s’arrête là : une capture précédente "
+           "allait plus loin) ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+    message = str(diag.get("message") or "")
+    if old in message:
+        diag["message"] = message.replace(old, new)
+    end["capture_short"] = {"earlier_s": found.get("earlier_s"), "latest_s": found.get("latest_s"),
+                            "txt": "dernière capture du lien plus courte qu’une capture précédente"}
+
+
 def shorter_than_earlier_capture(latest: list, earlier_runs: list) -> dict | None:
     """P2-1732 : dernière lecture fiable (hors relectures / pauses) de la dernière capture comparée à celle de chaque
     capture précédente du même match ; la plus longue des précédentes, si elle va au moins 10 s plus loin, est dite.
@@ -693,6 +765,7 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
             label += (f" Une capture précédente de cette partie couvrait {_mmss(float(item['earlier_longer_s']))} : le rapport "
                       "ne garde que la dernière capture de chaque partie.")
         out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label,
+                    "captured_s": round(captured, 1), "duration_s": duration,  # P3-1733
                     "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None})
     return out
 

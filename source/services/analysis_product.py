@@ -739,6 +739,8 @@ def _note_shorter_than_earlier_capture(db, match, auto, snapshot) -> None:
         return
     if found:
         diag["shorter_than_earlier_capture"] = found
+        from services.analysis_diagnostics import mark_shorter_than_earlier_capture
+        mark_shorter_than_earlier_capture(diag, found)  # P3-1733
         diag["message"] = str(diag.get("message") or "") + " " + found["note"]
 
 

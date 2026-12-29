@@ -7834,7 +7834,8 @@ def coded_score_at_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None
         return None
     return {"A": sum(e.get("equipe") == "A" for e in before), "B": sum(e.get("equipe") == "B" for e in before),
             "after": after, "period": period, "clock": clock, "second": fin_video.get("second"),
-            **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {})}  # P3-1614
+            **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {}),  # P3-1614
+            **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {})}  # P3-1733
 
 
 def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):
@@ -7853,7 +7854,8 @@ def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=N
     if not events or any(e.get("t") is None or float(e["t"]) > end + margin_s for e in events):
         return None
     return {"period": period, "clock": clock, "second": fin_video.get("second"),
-            **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {})}  # P3-1614
+            **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {}),  # P3-1614
+            **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {})}  # P3-1733
 
 
 def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None):
@@ -7996,10 +7998,11 @@ def _uncaptured_txt(end):
     sinon « » (la vidéo s'arrête vraiment là)."""
     try:
         waiting = [int(n) for n in (end or {}).get("uncaptured_parts") or []]
+        short = str(((end or {}).get("capture_short") or {}).get("txt") or "")
     except (TypeError, ValueError, AttributeError):
         return ""
     if not waiting:
-        return ""
+        return short  # P3-1733 : capture courte de la dernière partie / du lien : pas encore mesuré, pas « non filmé »
     many = len(waiting) > 1
     return (f"{'parties' if many else 'partie'} {', '.join(str(n) for n in waiting)} du lien pas encore "
             f"capturée{'s' if many else ''}")
