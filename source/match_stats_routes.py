@@ -2921,12 +2921,30 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
         return (f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) non expliqué par les périodes non codées "
                 f"({doc} de {', '.join(labels)} : {unc['A']} – {unc['B']})"
                 + _uncoded_gap_unfilmed_end(db, match, miss, halves,
-                                            any(goals[T] - unc[T] > coded[T] for T in ("A", "B"))))
+                                            any(goals[T] - unc[T] > coded[T] for T in ("A", "B")),
+                                            per=per, events=events))
     except Exception:
         return ""
 
 
-def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: bool, more: bool) -> str:
+def _period_file_may_lack_coded_goals(per: dict | None, events: list | None, key: int, halves: bool) -> bool:
+    """P3-1890 (sonde 629) : le fichier de la période (ou mi-temps) ``key`` compte-t-il PLUS de buts que le codage de cette période
+    pour une équipe ? Fichier absent ou valeur manquante : True (inconnu, la cause reste possible). Avant, « fin de P2 non filmée : des
+    buts marqués ensuite peuvent manquer au codage » était cité dans l'en-tête alors que la feuille de P2 comptait autant de buts que
+    le codage de P2 (l'écart était en P1, dont la fin est filmée)."""
+    if per is None or events is None:
+        return True
+    v = per.get(key) or {}
+    if not all(isinstance(v.get(T), int) for T in ("A", "B")):
+        return True
+    quarters = {2 * key - 1, 2 * key} if halves else {key}
+    coded = {T: sum(1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T
+                    and _int_or_none(e.get("periode")) in quarters) for T in ("A", "B")}
+    return any(v[T] > coded[T] for T in ("A", "B"))
+
+
+def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: bool, more: bool,
+                              per: dict | None = None, events: list | None = None) -> str:
     """P3-1850 (lacune 624) : écart du score final avec le score codé non expliqué par les périodes non codées, la vidéo s'arrêtant
     PENDANT une période codée (chrono lu non nul) : « ; fin de MT1 non filmée (vidéo arrêtée en P2 6:30) : des buts marqués ensuite
     peuvent manquer au codage » — cause possible, dite seulement quand le fichier compte PLUS de buts que le codage (``more``) ;
@@ -2938,6 +2956,8 @@ def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: b
         from analytics.box_score import _coded_period_end_unfilmed, _coded_period_unfilmed_pieces
         coded_keys = ([h for h in (1, 2) if not {2 * h - 1, 2 * h} & missing] if halves
                       else [q for q in (1, 2, 3, 4) if q not in missing])
+        # P3-1890 : seules les périodes codées dont le fichier compte plus de buts que le codage (ou inconnu) peuvent l'expliquer
+        coded_keys = [k for k in coded_keys if _period_file_may_lack_coded_goals(per, events, k, halves)]
         pieces = _unfilmed_pieces(db, match)  # P3-1840 : morceau absent d'une période codée où le score lu monte
         out = "".join(_coded_period_unfilmed_pieces(pieces, k, halves) for k in coded_keys) if pieces else ""
         video_end = _video_diag(db, match, "video_end_unfilmed") or _video_end_pending(db, match)

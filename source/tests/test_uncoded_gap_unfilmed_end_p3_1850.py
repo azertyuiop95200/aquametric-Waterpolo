@@ -29,8 +29,9 @@ def test_coded_half_end_unfilmed_cited(monkeypatch):
     _patch(monkeypatch, end={"period": 2, "clock": 390, "later_periods": [3, 4]})
     assert msr._final_score_uncoded_gap_doubt(None, MATCH, {"A": 3, "B": 1}, HALVES) == (
         BASE + " ; fin de MT1 non filmée (vidéo arrêtée en P2 6:30) : des buts marqués ensuite peuvent manquer au codage")
-    # fichiers de quarts : la période codée elle-même
-    quarters = {"periodes": {1: {"A": 2, "B": 0}, 2: {"A": 1, "B": 1}, 3: {"A": 0, "B": 0}, 4: {"A": 0, "B": 0}}}
+    # fichiers de quarts : la période codée elle-même, quand son fichier compte plus de buts que son codage (P3-1890 : avant,
+    # cité aussi avec un tableau de P2 égal au codage de P2, l'écart venant de P1 — voir test_uncoded_gap_period_file_p3_1890)
+    quarters = {"periodes": {1: {"A": 1, "B": 0}, 2: {"A": 2, "B": 1}, 3: {"A": 0, "B": 0}, 4: {"A": 0, "B": 0}}}
     assert msr._final_score_uncoded_gap_doubt(None, MATCH, {"A": 3, "B": 1}, quarters).endswith(
         "(tableau d'équipes de P3, P4 : 0 – 0) ; fin de P2 non filmée (vidéo arrêtée en P2 6:30) : des buts marqués ensuite "
         "peuvent manquer au codage")
