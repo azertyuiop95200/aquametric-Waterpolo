@@ -1031,7 +1031,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                                                   (_video_diag(db, match, "video_end_unfilmed")
                                                                    or _video_end_pending(db, match)) if (per and has_shots) else None,
                                                                   _unfilmed_pieces(db, match) if (per and has_shots) else None,  # P3-1840
-                                                                  _box_partial_scope(db, match))  # P3-1891
+                                                                  _box_partial_scope(db, match),  # P3-1891
+                                                                  _box_period_goals_other(db, match, halves) if (per and has_shots) else None)  # P3-1950
                    + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
@@ -2349,6 +2350,27 @@ def _sheet_period_goals_arg(db: Session, match: Match, box_text: str) -> dict | 
     return {**goals, "halves": True} if halves else dict(goals)
 
 
+def _other_period_goals(goals_arg: dict | None, halves: bool) -> dict | None:
+    """P3-1950 : buts par période de l'autre fichier importé ({période: {'A', 'B'}}), seulement s'il a le même découpage
+    (quarts ou mi-temps) que le fichier contrôlé ; None sinon."""
+    if not goals_arg or bool(goals_arg.get("halves")) != bool(halves):
+        return None
+    return {k: v for k, v in goals_arg.items() if isinstance(k, int)} or None
+
+
+def _box_period_goals_other(db: Session, match: Match, halves: bool) -> dict | None:
+    """P3-1950 : buts par période des feuilles par joueuse additionnées (même découpage que le tableau d'équipes), None si la
+    feuille n'est pas une somme de feuilles de période, ne couvre qu'une partie du match, ou a un autre découpage."""
+    try:
+        box = _box_score(db, match.id)
+        if not (box and box.csv_text) or _box_partial_scope(db, match):
+            return None
+        goals, box_halves = _box_period_goals(db, match, box.csv_text)
+    except Exception:
+        return None
+    return _other_period_goals({**goals, **({"halves": True} if box_halves else {})}, halves) if goals else None
+
+
 def _team_period_goals_arg(sheet: dict | None) -> dict | None:
     """P3-1720 : buts par période (ou mi-temps) d'un tableau de totaux par équipe importé seul, pour
     ``score_check(sheet_period_goals=)`` (``{'doc': 'tableau', …}`` : nommé « tableau d'équipes ») ; None sans score par période
@@ -2689,7 +2711,7 @@ def _join_notes(notes) -> str:
 
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
                         box_rows=None, board_notes=None, refilmed=None, video_end=None, unfilmed_pieces=None,
-                        box_partial: str = "") -> str:
+                        box_partial: str = "", other_goals=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
@@ -2706,7 +2728,8 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
         if not per_goals and sheet.get("mi_temps"):
             per_goals, halves = sheet["mi_temps"], True
         notes += box_score.period_goal_checks(per_goals, events or [], label, halves=halves, doc="tableau",
-                                              video_end=video_end, unfilmed_pieces=unfilmed_pieces)  # P3-1690, P3-1840 : comme les feuilles de période (P3-1642 / P3-1661)
+                                              video_end=video_end, unfilmed_pieces=unfilmed_pieces,  # P3-1690, P3-1840 : comme les feuilles de période (P3-1642 / P3-1661)
+                                              other=other_goals)  # P3-1950
     notes += list(board_notes or [])  # P2-1566 : score par période du tableau comparé au tableau de score lu en fin de période
     gaps = team_sheet_mod.coding_gaps(sheet, events or [], label, refilmed=refilmed)  # P2-795, P3-1631
     per = team_sheet_mod.periods_text(sheet, label)
@@ -3241,7 +3264,9 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     video_end = _video_diag(db, match, "video_end_unfilmed") if (sheet_goals or missing) else None
     period_goals = box_score.period_goal_checks(sheet_goals, events, label, halves=sheet_halves,  # P3-1661 : captures en attente
                                                 video_end=(video_end or _video_end_pending(db, match)) if sheet_goals else None,
-                                                unfilmed_pieces=_unfilmed_pieces(db, match) if sheet_goals else None)  # P3-1840
+                                                unfilmed_pieces=_unfilmed_pieces(db, match) if sheet_goals else None,  # P3-1840
+                                                other=_other_period_goals(_team_period_goals_arg(_team_sheet(db, match)),
+                                                                          sheet_halves) if sheet_goals else None)  # P3-1950
     period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves)  # P2-1565
     goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],

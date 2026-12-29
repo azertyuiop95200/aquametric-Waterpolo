@@ -1975,7 +1975,21 @@ def _coded_period_unfilmed_pieces(pieces, p, halves):
     return ''.join(out)
 
 
-def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None, unfilmed_pieces=None):
+def _other_file_agrees(other, p, T, coded, label, team):
+    """P3-1950 : « (le tableau d'équipes de MT1 en compte 2, comme le codage) » quand l'autre fichier importé compte, pour cette
+    équipe et cette période, autant de buts que le codage ; '' sinon (ou valeur absente)."""
+    try:
+        value = (other or {}).get(p, {}).get(T)
+    except AttributeError:
+        return ''
+    if not isinstance(value, int) or isinstance(value, bool) or value != coded:
+        return ''
+    what = f"la feuille par joueuse de {label}" if team else f"le tableau d'équipes de {label}"
+    return f" ({what} en compte {value}, comme le codage)"
+
+
+def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None, unfilmed_pieces=None,
+                       other=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
     (hors tirs au but). Messages : écart d'une période codée (« P1 : Granville 2 buts sur la feuille de P1, 1 codé ») ; périodes
     réglementaires sans aucune action codée : buts de leurs feuilles (« aucun but sur leurs feuilles : les écarts de buts ne viennent
@@ -1991,7 +2005,12 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
     la vidéo. Quarts seulement.
 
     P3-1840 : ``unfilmed_pieces`` (``unfilmed_goal_pieces`` du diagnostic) : une période codée dont la feuille compte plus de buts
-    que le codage nomme le morceau absent de la vidéo de cette période où le tableau lu a changé."""
+    que le codage nomme le morceau absent de la vidéo de cette période où le tableau lu a changé.
+
+    P3-1950 : ``other`` = buts par période (ou mi-temps, même découpage) de L'AUTRE fichier importé (tableau d'équipes pour
+    les feuilles par joueuse, feuilles par joueuse pour le tableau d'équipes) : une équipe en écart dont l'autre fichier
+    compte autant de buts que le codage pour la même période le dit (« le tableau d'équipes de MT1 en compte 2, comme le
+    codage ») — l'écart vient alors plutôt du fichier contrôlé. Valeur absente : rien n'est dit. Rien n'est corrigé."""
     from analytics.events import SHOOTOUT
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not period_goals or not events:
@@ -2018,6 +2037,7 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             coded = {T: sum(1 for e in play if _p(e) == p and e.get('type') == 'tir' and e.get('issue') == 'but'
                             and e.get('equipe') == T) for T in ('A', 'B')}
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
+                     + _other_file_agrees(other, p, T, coded[T], label, team)
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
             if diffs:
                 more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
