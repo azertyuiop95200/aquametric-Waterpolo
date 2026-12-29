@@ -89,9 +89,10 @@ def main():
                     help="passage 595 : vidéo sans tableau incrusté (filmée des tribunes)")
     ap.add_argument("--tm-texte", action="store_true",
                     help="passage 595 : avec --tm-vide N : « TEMPS MORT LILLE » + décompte du temps mort à la place du bandeau")
-    ap.add_argument("--tableaux", choices=["", "juste", "ecart"], default="",
+    ap.add_argument("--tableaux", choices=["", "juste", "ecart", "mt-juste", "mt-ecart"], default="",
                     help="passage 617 : tableaux d'équipes par période equipes_q1.csv … q4 importés après les feuilles "
-                         "(ecart : Granville 2 buts en Q1)")
+                         "(ecart : Granville 2 buts en Q1) ; passage 619 : mt-juste / mt-ecart = un seul tableau par mi-temps "
+                         "equipes_mt.csv (mt-ecart : Granville 3 buts en MT1)")
     ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
@@ -167,7 +168,14 @@ def main():
                         files=[("files", (f"Q{q}.csv", sheets[q].encode(), "text/csv")) for q in (1, 2, 3, 4)])
         print("feuilles", r.status_code, r.url)
         (out / "feuilles.txt").write_text(text_of(r.text))
-    if args.tableaux:
+    if args.tableaux.startswith("mt-"):  # passage 619 : un tableau d'équipes par MI-TEMPS (mt-ecart : Granville 3 buts en MT1, 2 codés)
+        g1 = 3 if args.tableaux == "mt-ecart" else 2
+        r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", ("equipes_mt.csv", ("Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\n"
+                                          f"Buts;{g1};0;1;0\n").encode(), "text/csv"))])
+        print("tableaux", r.status_code, r.url)
+        (out / "tableaux.txt").write_text(text_of(r.text))
+    elif args.tableaux:
         goals = {1: ("2" if args.tableaux == "ecart" else "1", "0"), 2: ("1", "1"), 3: ("0", "0"), 4: ("0", "0")}
         r = client.post(f"/matches/{mid}/codage/import",
                         data={"mode": "ajouter", "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in goals]},

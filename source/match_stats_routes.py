@@ -2763,10 +2763,15 @@ def _imported_final_score(db: Session, match: Match) -> str:
             from_sheet = sheet and any(goals[T] != totals[T].get("buts") for T in ("A", "B"))
             return (f"{goals['A']} – {goals['B']} ("
                     + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
-                    + _final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
-                    + _final_score_team_sheet_doubt(sheet, goals, totals, bool(from_sheet)) + ")")
+                    + _one_check_word(_final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
+                                      + _final_score_team_sheet_doubt(sheet, goals, totals, bool(from_sheet))
+                                      + _final_score_uncoded_gap_doubt(db, match, goals, sheet if from_sheet else None))
+                    + ")")  # P3-1790
         if sheet and not rows:
-            return f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé{_final_score_board_doubt(db, match, sheet, None)})"
+            team_goals = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
+            return (f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé"
+                    + _one_check_word(_final_score_board_doubt(db, match, sheet, None)
+                                      + _final_score_uncoded_gap_doubt(db, match, team_goals, sheet)) + ")")  # P3-1790
     except Exception:
         return ""
     return ""
@@ -2791,6 +2796,73 @@ def _final_score_team_sheet_doubt(sheet: dict | None, goals: dict, totals: dict,
     if from_sheet:  # tableau plus grand pour une équipe (source dite), plus petit pour l'autre : buts de celle-ci pris sur la feuille
         return f" et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit {team['A']} – {team['B']}"
     return f" ; à vérifier : le tableau d'équipes importé dit {team['A']} – {team['B']}"
+
+
+def _one_check_word(text: str) -> str:
+    """P3-1790 : réserves de l'en-tête mises bout à bout : un seul « à vérifier : » (« ; à vérifier : X ; Y »)."""
+    head, sep, tail = text.partition(" ; à vérifier : ")
+    return head + sep + tail.replace(" ; à vérifier : ", " ; ") if sep else text
+
+
+def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet: dict | None) -> str:
+    """P3-1790 (sonde 619) : en-tête d'un codage partiel « score codé 2 – 1, partiel : périodes 3, 4 non codées · score final 3 – 1
+    (tableau d'équipes importé) » alors que le fichier importé donne lui-même 0 but aux périodes non codées (tableau de MT2 0 – 0) :
+    l'en-tête laissait croire que l'écart venait des périodes non codées. Buts du fichier dans les périodes non codées (période par
+    période, ou mi-temps entièrement non codées ; une valeur absente n'est jamais prise pour zéro) comparés à l'écart entre le score
+    final importé et le score codé. Renvoie « ; à vérifier : … » ou '' (rien n'est corrigé)."""
+    try:
+        from analytics.events import load_events, missing_regular_periods, split_shootout
+        coding = _coding(db, match.id)
+        period_s, overtime_s = _period_settings(db, match.id)
+        events = split_shootout(load_events(coding.csv_text if coding else "", period_s=period_s, overtime_s=overtime_s)[0])[0]
+        missing = missing_regular_periods(events)
+        if not events or not missing or any((_int_or_none(e.get("periode")) or 0) > 4 for e in events):
+            return ""
+        if not any(e.get("type") == "tir" for e in events):
+            return ""  # aucun tir codé : score codé inconnu (jamais « 0 – 0 »)
+        coded = {T: sum(1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T)
+                 for T in ("A", "B")}
+        if sheet is not None:
+            per, halves = sheet.get("periodes") or {}, False
+            if not per and sheet.get("mi_temps"):
+                per, halves = sheet["mi_temps"], True
+            doc = "tableau d'équipes"
+        else:
+            box = _box_score(db, match.id)
+            per, halves = _box_period_goals(db, match, box.csv_text if box else "")
+            doc = None
+        per = {int(k): v for k, v in (per or {}).items()}
+        miss = {int(p) for p in missing}
+        if halves:
+            keys = []
+            for h in (1, 2):
+                quarters = {2 * h - 1, 2 * h}
+                if quarters <= miss:
+                    keys.append(h)
+                elif quarters & miss:
+                    return ""  # mi-temps codée en partie : ses buts non codés ne se séparent pas
+        else:
+            keys = sorted(miss)
+        if not keys:
+            return ""
+        unc = {T: 0 for T in ("A", "B")}
+        for k in keys:
+            v = per.get(k) or {}
+            if not all(isinstance(v.get(T), int) for T in ("A", "B")):
+                return ""
+            for T in ("A", "B"):
+                unc[T] += v[T]
+        if not all(isinstance(goals.get(T), int) for T in ("A", "B")):
+            return ""
+        if all(goals[T] - unc[T] == coded[T] for T in ("A", "B")):
+            return ""
+        labels = [f"MT{k}" if halves else f"P{k}" for k in keys]
+        if doc is None:
+            doc = "feuille" if len(keys) == 1 else "feuilles"
+        return (f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) non expliqué par les périodes non codées "
+                f"({doc} de {', '.join(labels)} : {unc['A']} – {unc['B']})")
+    except Exception:
+        return ""
 
 
 def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows) -> str:
