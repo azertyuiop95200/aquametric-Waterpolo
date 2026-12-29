@@ -7964,6 +7964,35 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
     return f" Buts {lab} : {a}–{b}, comme {board} à ce moment{tail}."
 
 
+def _sheet_periods_none_after(period, ocr_score, a_side, sheet_period_goals):
+    """P3-1780 (lacune 617) : fichiers de période qui couvrent le match et ne comptent AUCUN but après la période où la vidéo
+    (ou les captures) s'arrête, alors que leur cumul jusqu'à cette période diffère du dernier score lu : « les buts marqués
+    ensuite n'ont pas été filmés » serait contredit par ces fichiers. Renvoie (« les feuilles de P3, P4 », « P3, P4 ») ou None."""
+    goals = dict(sheet_period_goals or {})
+    halves = bool(goals.pop("halves", False))
+    team = goals.pop("doc", "feuille") == "tableau"
+    try:
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        sheets = sorted(((2 * int(k) if halves else int(k)), int(k), {T: int(v[T]) for T in ("A", "B")})
+                        for k, v in goals.items())
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    keys = [k for _e, k, _g in sheets]
+    if keys != list(range(1, len(keys) + 1)) or period not in [e for e, _k, _g in sheets] or len(keys) != (2 if halves else 4):
+        return None
+    rest = [(k, g) for e, k, g in sheets if e > period]
+    if not rest or any(g["A"] + g["B"] for _k, g in rest):
+        return None
+    a = sum(g["A"] for e, _k, g in sheets if e <= period)
+    b = sum(g["B"] for e, _k, g in sheets if e <= period)
+    same = (((l, r) if a_side == "left" else (r, l)) == (a, b)) if a_side in ("left", "right") else sorted((l, r)) == sorted((a, b))
+    if same:
+        return None
+    names = ", ".join((f"MT{k}" if halves else f"P{k}") for k, _g in rest)
+    doc = "le tableau d'équipes" if team else ("la feuille" if len(rest) == 1 else "les feuilles")
+    return f"{doc} de {names}", names
+
+
 def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_period_goals=None, sheet_goals=None):
     """P2-1615 : contrôle feuille de totaux / tableau quand ``video_end`` (``video_end_unfilmed`` du diagnostic : période,
     chrono, instant, parties du lien pas encore capturées) dit que la vidéo, ou les captures du lien YouTube, s'arrêtent
@@ -7983,8 +8012,16 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
     if check.get("status") == "partiel" and msg.endswith(vague):
         stop = "les captures du lien s'arrêtent" if waiting else "la vidéo s'arrête"
         unseen = "n'ont pas encore été vus" if waiting else "n'ont pas été filmés"
-        msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
-               "de la feuille n'est donc pas vérifié par le tableau.")
+        none_after = _sheet_periods_none_after(period, ocr_score, a_side, sheet_period_goals)  # P3-1780
+        if none_after:
+            later = "pas encore capturée" if waiting else "non filmée"
+            later += "s" if "," in none_after[1] else ""
+            msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) ; d'après {none_after[0]}, aucun but n'est "
+                   f"marqué après P{period} : l'écart ne vient pas de {none_after[1]} ({later}), le total de la feuille "
+                   "n'est pas vérifié par le tableau.")
+        else:
+            msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
+                   "de la feuille n'est donc pas vérifié par le tableau.")
         msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock, video_end.get("period_start")) or ""  # P3-1617
         return dict(check, message=msg, video_end=True)
     if check.get("status") == "concordant":
