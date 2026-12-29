@@ -713,6 +713,35 @@ def _note_youtube_captures_not_in_file(db, match, snapshot) -> None:
         diag["message"] = str(diag.get("message") or "") + found["note"]
 
 
+def _note_shorter_than_earlier_capture(db, match, auto, snapshot) -> None:
+    """P2-1732 : lien YouTube capturé plusieurs fois (sans parties), la DERNIÈRE capture (seule lue) s'arrête bien avant
+    une capture précédente du match : « vidéo arrêtée avant la fin du match … non filmées » laissait croire que la vidéo
+    s'arrête là, et la capture plus longue était écartée sans un mot. Dit au diagnostic (« si c'est le même lien » : le lien
+    a pu changer entre les captures) ; rien n'est fusionné ni compté."""
+    diag = snapshot.get("diagnostics")
+    if (not isinstance(diag, dict) or auto is None or match.video_path or not match.video_url
+            or snapshot["automatic"].get("stale_source")):
+        return
+    try:
+        from match_stats_routes import _youtube_parts
+        if len(_youtube_parts(db, match.id)) > 1:
+            return  # match en plusieurs liens : captures par partie (P2-1731)
+        from services.analysis_diagnostics import shorter_than_earlier_capture
+        latest = snapshot["automatic"].get("observations") or []
+        earlier = db.scalars(select(AutonomousAnalysis).where(AutonomousAnalysis.match_id == match.id,
+                                                              AutonomousAnalysis.id != auto.id)
+                             .order_by(AutonomousAnalysis.id)).all()
+        found = shorter_than_earlier_capture(latest, [_safe_json(a.observations_json, []) for a in earlier
+                                                      if a.created_at is None or auto.created_at is None
+                                                      or a.created_at <= auto.created_at])
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        logging.getLogger(__name__).exception("captures précédentes non comparées (match %s)", match.id)
+        return
+    if found:
+        diag["shorter_than_earlier_capture"] = found
+        diag["message"] = str(diag.get("message") or "") + " " + found["note"]
+
+
 def _note_uploaded_overlaps(match, snapshot) -> None:
     """P2-1470 : fichiers vidéo importés ensemble qui se recouvrent (mesuré par le chrono du tableau) : dit au diagnostic."""
     diag = snapshot.get("diagnostics")
@@ -854,6 +883,8 @@ def analysis_snapshot(db, match):
                                                                       if aggregate else None),
                                                    short_parts=(aggregate or {}).get("short_parts"))  # P2-1731
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
+    if not aggregate and not superseded:
+        _note_shorter_than_earlier_capture(db, match, auto, snapshot)  # P2-1732
     if not aggregate:
         _note_youtube_captures_not_in_file(db, match, snapshot)  # P2-1545
     if (aggregate and snapshot["automatic"].get("overlap_windows") and not snapshot["automatic"].get("stale_source")

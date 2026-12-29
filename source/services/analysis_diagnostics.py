@@ -607,6 +607,41 @@ def video_end_unfilmed(observations: list) -> dict | None:
             "later_periods": list(range(p + 1, 5))}
 
 
+def shorter_than_earlier_capture(latest: list, earlier_runs: list) -> dict | None:
+    """P2-1732 : dernière lecture fiable (hors relectures / pauses) de la dernière capture comparée à celle de chaque
+    capture précédente du même match ; la plus longue des précédentes, si elle va au moins 10 s plus loin, est dite.
+    Rien n'est compté ni deviné."""
+    def last_read(rows):
+        good = [r for r in rows or [] if isinstance(r, dict) and not r.get("is_replay")
+                and _status_kind(r) not in {"replay", "break"} and _period_of(r) is not None]
+        return max(good, key=lambda r: float(r.get("second") or 0), default=None)
+
+    mine = last_read(latest)
+    if mine is None:
+        return None
+    stop = float(mine.get("second") or 0)
+    best = None
+    for rows in earlier_runs or []:
+        row = last_read(rows)
+        if row is not None and float(row.get("second") or 0) > stop + 10 and (
+                best is None or float(row.get("second") or 0) > float(best.get("second") or 0)):
+            best = row
+    if best is None:
+        return None
+
+    def read(row):
+        clk = _clock(row)
+        score = (f", score {row['home_score']}–{row['away_score']}" if row.get("home_score") is not None
+                 and row.get("away_score") is not None else "")
+        return f"Q{_period_of(row)}" + (f" {_mmss(clk)}" if clk is not None else "") + score
+    far = float(best.get("second") or 0)
+    note = (f"Une capture précédente de ce match allait plus loin (dernière lecture du tableau : {read(best)} à {_sec_fr(far)}, "
+            f"contre {read(mine)} à {_sec_fr(stop)} pour la dernière capture) : si c'est le même lien, la vidéo continue après "
+            "l'arrêt de la dernière capture, et ce qui suit n'est pas encore mesuré plutôt que non filmé — le rapport ne garde "
+            "que la dernière capture ; recapturer le lien en entier.")
+    return {"latest_s": round(stop, 1), "earlier_s": round(far, 1), "note": note}
+
+
 def short_captured_parts(observations: list, short_parts) -> list[dict]:
     """P2-1731 : partie du lien dont la dernière capture (seule agrégée) s'arrête bien avant la fin de la partie
     (``short_parts`` de l'agrégat : partie, décalage, durée lue, durée de la partie, capture précédente plus longue).
