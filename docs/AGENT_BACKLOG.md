@@ -72,6 +72,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **P3-1960 EN COURS 2026-12-29 23:58 UTC** capture YouTube commencée à Q1 1:30 (durée non réglée) : « Début de Q1 peut-être absent » alors qu'aucune période ne dure 1:30 (sonde 636 `--recapture courte-avant --xml --xml-decalage 30 --vitesse 1 --feuilles mt-juste`).
 - [ ] **SONDE PASSAGE 636 EN COURS 2026-12-29 23:42 UTC** (numéros 1960–1969 réservés ; le passage 635 semble encore en cours : items 195x non touchés).
 - [ ] **SONDE PASSAGE 635 EN COURS 2026-12-29 22:45 UTC** (numéros 1950–1959 réservés).
 - [ ] **P2-1950 EN COURS 2026-12-29 23:05 UTC** deux buts codés au même décalage d'instant vidéo (timeline décalée de 30 s) : pas de message commun.
