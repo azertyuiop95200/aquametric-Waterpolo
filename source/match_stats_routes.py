@@ -2937,7 +2937,12 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
                       for m in [re.match(r"(?:Fin de )?P(\d)\b", n)] if m})
     if not periods:
         return ""
-    return (" ; à vérifier : " + what + " différent" + ("es" if what == "feuilles" else "") + " du tableau de score lu par la vidéo "
+    if what == "feuilles" and periods[-1] <= (2 if halves else 1):
+        # P3-1830 : jusqu'à la dernière période en cause, un seul fichier est additionné (feuille de MT1, ou de P1) — avant :
+        # « feuilles différentes » au pluriel générique (sonde YouTube 2 parties + feuilles de mi-temps, lacune 622)
+        what = "feuille de " + ("MT1" if halves else "P1")
+    return (" ; à vérifier : " + what + " différent" + ("es" if what == "feuilles" else "e" if what.startswith("feuille ") else "")
+            + " du tableau de score lu par la vidéo "
             + "en fin de " + (", ".join(f"P{p}" for p in periods[:-1]) + " et " if len(periods) > 1 else "") + f"P{periods[-1]}")
 
 
