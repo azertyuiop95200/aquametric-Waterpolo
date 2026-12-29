@@ -39,7 +39,9 @@ def test_player_sheet_final_score_in_partial_banner():
 
 def test_team_sheet_goals_without_player_named_as_source():
     t = _report([("feuille.csv", SHEET), ("bilan.csv", "Statistique;{t};Sète\nButs;7;3\n")])
-    assert "Score final 7 – 3 (tableau d'équipes importé), sans chronologie" in t, t
+    # P3-1932 : le tableau d'équipes reste la source dite ; la feuille par joueuse (6 – 3) est rappelée
+    assert ("Score final 7 – 3 (tableau d'équipes importé, qui compte aussi des buts sans joueuse ; feuille par joueuse : "
+            "6 – 3), sans chronologie") in t, t
 
 
 def test_team_sheet_alone():

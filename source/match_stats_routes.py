@@ -2853,8 +2853,16 @@ def _imported_final_score(db: Session, match: Match) -> str:
         if rows and goals["A"] is not None and goals["B"] is not None:
             totals = box_score.team_totals(rows)
             from_sheet = sheet and any(goals[T] != totals[T].get("buts") for T in ("A", "B"))
+            # P3-1932 (sonde 633 : feuilles de mi-temps 2 – 1, tableau d'équipes 3 – 1, codage partiel) : le tableau d'équipes,
+            # source du score dit, compte plus de buts que la feuille par joueuse — l'en-tête le taisait (« (tableau d'équipes
+            # importé ; à vérifier : …) »), alors que la page sans codage dit « compte aussi des buts sans joueuse ; feuille
+            # par joueuse : 2 – 1 ». Score pris dans les deux fichiers (P3-1822) : dit par ``_final_score_team_sheet_doubt``.
+            plain = from_sheet and all(goals[T] == (sheet.get(T) or {}).get("buts") for T in ("A", "B"))
+            player = {T: totals[T].get("buts") for T in ("A", "B")}
             return (f"{goals['A']} – {goals['B']} ("
-                    + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
+                    + (("tableau d'équipes importé, qui compte aussi des buts sans joueuse ; feuille par joueuse : "
+                        f"{'?' if player['A'] is None else player['A']} – {'?' if player['B'] is None else player['B']}")
+                       if plain else "tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
                     + _one_check_word(_final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
                                       + _final_score_team_sheet_doubt(sheet, goals, totals, bool(from_sheet))
                                       + (_final_score_below_coded_doubt(db, match, goals)
