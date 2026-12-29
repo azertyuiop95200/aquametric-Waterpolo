@@ -221,7 +221,7 @@ def coding_vs_board(events, readings, names=None, observations=None):
                     "décalée ou autre fichier vidéo : synchronisation à vérifier."]
     out = []
     changes = _board_goal_changes(_score_readings(observations)) if observations else []
-    shifted = _all_goals_shifted(bad, checked, readings, changes)
+    shifted = _all_goals_shifted(bad, checked, readings, changes, names)
     if shifted:
         return jumps + [shifted]
     for e, period, clock, _d in bad[:MAX_CHECK_MESSAGES]:
@@ -301,36 +301,59 @@ def _unfilmed_jump_text(e, prev, nxt, names, v, coded_p, coded_c):
 WHICH_MARGIN_S = 8.0  # P2-1520 : instant (ou chrono situé) à moins de 8 s d'un changement de score lu = « au but »
 
 
-def _all_goals_shifted(bad, checked, readings, changes):
+def _all_goals_shifted(bad, checked, readings, changes, names=None):
     """P2-1950 (sonde 635 : timeline décalée de 30 s, 2 buts codés) : TOUS les événements contrôlés (au moins 2) sont des
     buts en écart, et le chrono codé de chacun est lu au tableau sur un changement de score lu DIFFÉRENT, au même
     décalage d'instant vidéo (± 5 s) : la timeline est décalée d'un bloc. Avant, chaque but était dit à part (« instant
     vidéo ou chrono codé à vérifier ») — l'écart constant P1-64 exige 3 événements ; ici, les changements de score lus
-    confirment chaque but. Un seul message ; rien n'est corrigé."""
+    confirment chaque but. Un seul message ; rien n'est corrigé.
+
+    P3-1951 : un but dont le chrono codé n'est pas lu au tableau (partie pas encore capturée, non filmée) est admis si son
+    écart de chrono avec le tableau est le même (± 3 s, même période) que le décalage des buts situés (au moins un)."""
     if not changes or checked < 2 or len(bad) != checked:
         return None
-    shifts, used = [], set()
-    for e, *_x in bad:
+    shifts, used, unplaced = [], set(), []
+    for e, _period, _clock, delta in bad:
         if e.get('type') != 'tir' or e.get('issue') != 'but':
             return None
         placed = video_second_at(e.get('periode'), e.get('chrono'), readings)
         if not placed:
-            return None
+            if delta is None:
+                return None
+            unplaced.append((e, delta))
+            continue
         lo, hi = float(placed['low']), float(placed['high'])
         hits = [i for i, c in enumerate(changes) if max(c[0] - hi, lo - c[1], 0.0) <= WHICH_MARGIN_S]
         if len(hits) != 1 or hits[0] in used:
             return None
         used.add(hits[0])
         shifts.append(float(placed['second']) - float(e['video_s']))
+    if not shifts:
+        return None
     ordered = sorted(shifts)
     median = ordered[len(ordered) // 2]
     if abs(median) <= GOAL_MARGIN_S or any(abs(s - median) > 5 for s in shifts):
         return None
+    if any(abs(-d - median) > 5 for _e, d in unplaced):  # chrono restant : plus petit au codage → lu plus loin
+        return None
     vids = sorted(float(e['video_s']) for e, *_x in bad)
-    return (f"Les {len(bad)} buts codés contrôlés sont tous en écart avec le tableau lu par la vidéo (instants vidéo de "
+    head = (f"Les {len(bad)} buts codés contrôlés sont tous en écart avec le tableau lu par la vidéo (instants vidéo de "
             f"{_fr(round(vids[0], 1))} s à {_fr(round(vids[-1], 1))} s), et le chrono codé de chacun est lu au tableau "
             f"sur un changement de score, environ {_fr(round(abs(median)))} s "
-            f"{'plus loin' if median > 0 else 'plus tôt'} dans la vidéo — instants vidéo du codage décalés d'un bloc "
+            f"{'plus loin' if median > 0 else 'plus tôt'} dans la vidéo")
+    if unplaced:
+        names = names or {}
+        who = ', '.join(f"{names.get(e.get('equipe'), e.get('equipe', ''))} P{e.get('periode')} {_mmss(float(e['chrono']))}"
+                        for e, _d in unplaced)
+        n_ok = len(bad) - len(unplaced)
+        head = (f"Les {len(bad)} buts codés contrôlés sont tous en écart avec le tableau lu par la vidéo (instants vidéo de "
+                f"{_fr(round(vids[0], 1))} s à {_fr(round(vids[-1], 1))} s) : le chrono codé de "
+                + (f"{n_ok} d'entre eux est lu" if n_ok > 1 else "l'un d'eux est lu")
+                + f" au tableau sur un changement de score, environ {_fr(round(abs(median)))} s "
+                f"{'plus loin' if median > 0 else 'plus tôt'} dans la vidéo, et l'écart de chrono "
+                f"{'de l’autre' if len(unplaced) == 1 else 'des autres'} ({who}, chrono "
+                "codé pas lu au tableau : pas encore capturé ou non filmé) est le même")
+    return (head + " — instants vidéo du codage décalés d'un bloc "
             "(timeline faite sur un autre fichier vidéo, ou démarrée à un autre moment ?) : synchronisation à vérifier "
             "(les liens ▶ de ces buts mènent ailleurs dans la vidéo ; rien n'est corrigé).")
 
