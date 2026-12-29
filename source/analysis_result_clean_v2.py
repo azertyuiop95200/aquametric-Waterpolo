@@ -459,6 +459,15 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
                  else _final_score_board_doubt(db, match, None, rows))
     except Exception:
         doubt = ""
+    if not from_team_sheet:
+        # P3-1821 (sonde 622) : tableau d'équipes importé pour le même match qui compte MOINS de buts que la feuille par joueuse
+        # (feuille gardée, P0-926) : l'en-tête de la page résultat et le « Score final » du rapport exporté l'affirmaient sans
+        # réserve (« 2 – 1 feuille de totaux importée ») ; même réserve que l'en-tête du rapport statistique (P3-1771).
+        try:
+            from match_stats_routes import _final_score_team_sheet_doubt, _one_check_word
+            doubt = _one_check_word(doubt + _final_score_team_sheet_doubt(_team_sheet(db, match), goals, totals))
+        except Exception:
+            pass
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
             "goals_from_team_sheet": from_team_sheet, "player_goals": sums, "board_doubt": doubt,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
