@@ -16,7 +16,9 @@ def test_video_stopped_in_q2_names_the_unfilmed_periods():
     d = analysis_diagnostics({"observations": rows}, [])
     assert d["video_end_unfilmed"] == {"period": 2, "clock": 451, "second": 59.75, "later_periods": [3, 4],
                                        # P3-1760 : première lecture confirmée de la période de l'arrêt
-                                       "period_start": {"left": 1, "right": 1, "clock": 470, "second": 40.0}}
+                                       "period_start": {"left": 1, "right": 1, "clock": 470, "second": 40.0},
+                                       # P2-1940 : dernier score lu (gauche, droite)
+                                       "score": [1, 1]}
     assert ("Vidéo arrêtée avant la fin du match (dernière lecture du tableau : Q2 7:31, à 59,8 s de la vidéo) : fin de "
             "Q2 et Q3, Q4 non filmées") in d["message"]
 

@@ -3040,7 +3040,9 @@ def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: b
         p = (stop + 1) // 2 if halves else stop
         if p not in coded_keys:
             return out  # arrêt dans une période non codée : déjà couverte par la comparaison ci-dessus
-        return out + _coded_period_end_unfilmed(video_end, p, halves, f"MT{p}" if halves else f"P{p}")
+        from analytics.box_score import _sheet_upto
+        return out + _coded_period_end_unfilmed(video_end, p, halves, f"MT{p}" if halves else f"P{p}",
+                                                _sheet_upto(per, p) if per is not None else None)  # P2-1940
     except Exception:
         return ""
 

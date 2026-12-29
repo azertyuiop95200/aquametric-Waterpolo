@@ -670,6 +670,12 @@ def video_end_unfilmed(observations: list) -> dict | None:
         return None
     out = {"period": p, "clock": clock, "second": float(last.get("second") or 0),
            "later_periods": list(range(p + 1, 5))}
+    # P2-1940 : dernier score lu (gauche, droite) : une fin de période non filmée n'explique pas un but de la feuille de cette
+    # période quand ce score atteint déjà le total de la feuille jusqu'à la fin de la période.
+    try:
+        out["score"] = [int(last["home_score"]), int(last["away_score"])]
+    except (KeyError, TypeError, ValueError):
+        pass
     # P3-1760 : première lecture confirmée de cette période (score, chrono, instant) : le contrôle des feuilles de période sait
     # si le tableau comptait déjà moins de buts que les feuilles des périodes précédentes au début de la période de l'arrêt.
     for r in stable[:-1]:

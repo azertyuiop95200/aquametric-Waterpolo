@@ -1897,7 +1897,36 @@ def period_goal_totals(declared, aliases=None, names=None, file_team=None):
     return out
 
 
-def _coded_period_end_unfilmed(video_end, p, halves, label):
+def _sheet_upto(period_goals, p):
+    """P2-1940 : buts du fichier par période (ou mi-temps) cumulés de la 1re à ``p`` comprise ({'A', 'B'}) ; None si une valeur
+    manque (jamais prise pour zéro)."""
+    try:
+        tot = {'A': 0, 'B': 0}
+        for k in range(1, int(p) + 1):
+            v = (period_goals or {}).get(k) or {}
+            for T in ('A', 'B'):
+                if not isinstance(v.get(T), int):
+                    return None
+                tot[T] += v[T]
+        return tot
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def _end_already_reached(video_end, upto):
+    """P2-1940 : le dernier score lu (``video_end['score']``) compte-t-il déjà au moins autant de buts, au total, que le fichier
+    jusqu'à la fin de la période de l'arrêt (``upto``) ? Alors aucun but de ce fichier n'est marqué après la dernière lecture
+    dans cette période (un score ne redescend pas ; vrai quel que soit l'ordre des équipes)."""
+    try:
+        score = (video_end or {}).get('score')
+        if not upto or not score or len(score) != 2:
+            return False
+        return int(score[0]) + int(score[1]) >= upto['A'] + upto['B']
+    except (TypeError, ValueError, KeyError):
+        return False
+
+
+def _coded_period_end_unfilmed(video_end, p, halves, label, upto=None):
     """P3-1831 : période (ou mi-temps) codée dont la feuille compte plus de buts que le codage, la vidéo s'arrêtant PENDANT cette
     période (chrono lu non nul) : « ; fin de MT1 non filmée (vidéo arrêtée en P2 4:30) : des buts marqués ensuite peuvent manquer
     au codage » (captures du lien en attente : « pas encore mesurée … pas encore vus »). '' sinon (sonde 623 : feuille de MT1
@@ -1911,6 +1940,9 @@ def _coded_period_end_unfilmed(video_end, p, halves, label):
         clock = video_end.get('clock')
         at = f"P{stop}" + (f" {int(clock) // 60}:{int(clock) % 60:02d}" if isinstance(clock, (int, float)) else '')
     except (TypeError, ValueError, KeyError, AttributeError):
+        return ''
+    if _end_already_reached(video_end, upto):
+        # P2-1940 (sonde 634) : dernier score lu 2–1 = feuille de MT1 2–1 : la fin non filmée n'explique rien (cause impossible)
         return ''
     waiting = _waiting_parts_txt(video_end)
     if waiting:
@@ -1990,7 +2022,8 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             if diffs:
                 more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
                 end_txt = ((_coded_period_unfilmed_pieces(unfilmed_pieces, p, halves)  # P3-1840
-                            + _coded_period_end_unfilmed(video_end, p, halves, label)) if more else '')
+                            + _coded_period_end_unfilmed(video_end, p, halves, label, _sheet_upto(period_goals, p)))
+                           if more else '')
                 out.append(f"{label} : " + ' ; '.join(diffs) + ((f' (tableau de la {unit} comparé aux buts codés de cette {unit}' if team else
                                                     f' (feuille de la {unit} comparée aux buts codés de cette {unit}') + end_txt + ').'))
         elif p <= (2 if halves else 4):
