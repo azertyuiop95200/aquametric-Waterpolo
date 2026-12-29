@@ -986,7 +986,25 @@ def _first_stable_in_period(observations):
     return out
 
 
-def _board_behind_sheets(next_p, k, cum, first, a_side, names, source, halves, end_period):
+def _pending_end_txt(pending, end_period, before, after_second):
+    """P3-1900 : fin de période non lue parce que la partie du lien qui la contient est capturée trop court (P2-1731) :
+    « (fin de période non lue au tableau : pas encore capturée, partie 1 du lien capturée seulement sur 0:28) ». Seulement
+    quand le passage pas encore mesuré tombe entre la dernière lecture de la période et la lecture suivante."""
+    for item in pending or []:
+        try:
+            start, stop = float(item['from_s']), float(item['to_s'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if before is not None and start < float(before) - 1:
+            continue
+        if not start < float(after_second) or stop > float(after_second) + 1:
+            continue
+        txt = str(item.get('txt') or '').strip()
+        return 'fin de période non lue au tableau : pas encore capturée' + (f', {txt}' if txt else '')
+    return 'fin de période non lue au tableau'
+
+
+def _board_behind_sheets(next_p, k, cum, first, a_side, names, source, halves, end_period, pending=None, stable=None):
     """P2-1721 : fin de la période non lue, mais le tableau lu au début de la période SUIVANTE (première lecture stable) compte
     MOINS de buts pour une équipe que les feuilles (ou le tableau d'équipes) cumulées jusqu'à la fin de cette période : un score
     ne redescend pas, l'un des deux est faux (avant : rien, seul le tableau en avance était dit, P2-1692). Côtés inconnus : seul
@@ -1017,7 +1035,9 @@ def _board_behind_sheets(next_p, k, cum, first, a_side, names, source, halves, e
                else ('la feuille de P1' if k == 1 else f'les feuilles de P1 à P{k}'))
         tail = 'feuille ou lecture du tableau à vérifier'
         where = 'que sur les feuilles'
-    return (f"P{end_period} (fin de période non lue au tableau) : tableau lu ensuite en P{next_p} {_mmss(clock)} "
+    last = (stable or {}).get(end_period)
+    head = _pending_end_txt(pending, end_period, last[1] if last else None, second)
+    return (f"P{end_period} ({head}) : tableau lu ensuite en P{next_p} {_mmss(clock)} "
             f"({_fr(round(second, 1))} s de vidéo) {read}, alors que {doc} compte{'nt' if doc.startswith('les ') else ''} "
             f"{names['A']} {cum['A']} – {cum['B']} {names['B']} jusqu'à la fin de P{end_period} : {who} pendant P{next_p} "
             f"{where} à la fin de P{end_period} — {tail} (un score ne redescend pas ; rien n'est corrigé).")
@@ -1060,7 +1080,8 @@ def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves
             "(un score ne redescend pas ; rien n'est corrigé).")
 
 
-def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, halves=False, source='feuille'):
+def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, halves=False, source='feuille',
+                           pending=None):
     """P2-1565 : feuilles par joueuse de période (ou de mi-temps) additionnées comparées au score lu au tableau EN FIN de
     période. Score des feuilles cumulé depuis P1 (toutes les feuilles précédentes doivent avoir leurs buts) ; comparé
     seulement quand le tableau a été lu de façon stable en fin de cette période (``_period_end_scores``). Côtés du bandeau
@@ -1068,7 +1089,9 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
     Signal « feuille ou lecture à vérifier », rien n'est corrigé. Un écart égal à celui de la fin de période précédente
     n'est pas répété (« même écart … »).
 
-    P2-1566 : ``source`` = « tableau » pour le score par période (ou par mi-temps) d'un tableau de totaux par équipe importé."""
+    P2-1566 : ``source`` = « tableau » pour le score par période (ou par mi-temps) d'un tableau de totaux par équipe importé.
+    P3-1900 : ``pending`` = passages pas encore capturés des parties du lien capturées trop court (``from_s``, ``to_s``,
+    ``txt``) : une fin de période non lue qui y tombe est dite « pas encore capturée »."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not period_goals:
         return []
@@ -1096,7 +1119,8 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
                      if read_p else None)
             if ahead:
                 out.append(ahead)
-            behind = _board_behind_sheets(end_period + 1, k, cum, first, a_side, names, source, halves, end_period)
+            behind = _board_behind_sheets(end_period + 1, k, cum, first, a_side, names, source, halves, end_period,
+                                          pending=pending, stable=stable)
             if behind:  # P2-1721
                 out.append(behind)
                 # P3-1860 (sonde 626) : écart au début de la période suivante retenu comme écart de cette période — la fin de

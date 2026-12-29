@@ -3136,11 +3136,17 @@ def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, la
     from services.analysis_diagnostics import coded_team_side
     try:
         from services import analysis_product
-        ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        diag = (analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}
+        ocr = diag.get("latest_repeated_score")
+        pending = [{"from_s": m.get("from_s"), "to_s": m.get("to_s"),  # P3-1900
+                    "txt": (f"partie {m['part']} du lien capturée seulement sur "
+                            f"{int(float(m['captured_s'])) // 60}:{int(float(m['captured_s'])) % 60:02d}")}
+                   for m in diag.get("short_captured_parts") or [] if isinstance(m, dict) and m.get("part")
+                   and m.get("captured_s") is not None]
     except Exception:
-        ocr = None
+        ocr, pending = None, []
     return period_sheets_vs_board(sheet_goals, observations, a_side=coded_team_side(label, ocr), names=label, halves=halves,
-                                  source=source)
+                                  source=source, pending=pending)
 
 
 def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
