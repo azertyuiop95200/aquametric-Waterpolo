@@ -2918,7 +2918,35 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
         if doc is None:
             doc = "feuille" if len(keys) == 1 else "feuilles"
         return (f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) non expliqué par les périodes non codées "
-                f"({doc} de {', '.join(labels)} : {unc['A']} – {unc['B']})")
+                f"({doc} de {', '.join(labels)} : {unc['A']} – {unc['B']})"
+                + _uncoded_gap_unfilmed_end(db, match, miss, halves,
+                                            any(goals[T] - unc[T] > coded[T] for T in ("A", "B"))))
+    except Exception:
+        return ""
+
+
+def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: bool, more: bool) -> str:
+    """P3-1850 (lacune 624) : écart du score final avec le score codé non expliqué par les périodes non codées, la vidéo s'arrêtant
+    PENDANT une période codée (chrono lu non nul) : « ; fin de MT1 non filmée (vidéo arrêtée en P2 6:30) : des buts marqués ensuite
+    peuvent manquer au codage » — cause possible, dite seulement quand le fichier compte PLUS de buts que le codage (``more``) ;
+    morceau absent de la vidéo d'une période codée où le score lu monte (P3-1840) cité avant ; captures du lien en attente : « pas encore mesurée … ». Avant, cette cause n'était dite que plus bas, dans la section feuille.
+    '' sinon (rien n'est corrigé)."""
+    if not more:
+        return ""
+    try:
+        from analytics.box_score import _coded_period_end_unfilmed, _coded_period_unfilmed_pieces
+        coded_keys = ([h for h in (1, 2) if not {2 * h - 1, 2 * h} & missing] if halves
+                      else [q for q in (1, 2, 3, 4) if q not in missing])
+        pieces = _unfilmed_pieces(db, match)  # P3-1840 : morceau absent d'une période codée où le score lu monte
+        out = "".join(_coded_period_unfilmed_pieces(pieces, k, halves) for k in coded_keys) if pieces else ""
+        video_end = _video_diag(db, match, "video_end_unfilmed") or _video_end_pending(db, match)
+        if not video_end or video_end.get("clock") == 0:
+            return out
+        stop = int(video_end["period"])
+        p = (stop + 1) // 2 if halves else stop
+        if p not in coded_keys:
+            return out  # arrêt dans une période non codée : déjà couverte par la comparaison ci-dessus
+        return out + _coded_period_end_unfilmed(video_end, p, halves, f"MT{p}" if halves else f"P{p}")
     except Exception:
         return ""
 
