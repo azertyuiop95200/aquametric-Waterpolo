@@ -1096,6 +1096,10 @@ def _video_diag(db: Session, match: Match, key: str) -> dict | None:
         diag = (analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}
         if key == "video_start_in_period" and diag.get("video_start_score"):
             return None  # score déjà marqué avant la vidéo (P2-1461) : le déroulé codé ne part pas de 0–0, rien à borner
+        if key in ("video_start_in_period", "assumed_video_start") and (diag.get(key) or {}).get("capture_start"):
+            # P2-1920 : capture du lien commencée à son curseur : le début est dans le lien (codable sur son lecteur), pas
+            # « non filmé » : rien n'est borné sur cette page.
+            return None
         if key == "video_end_unfilmed" and ((diag.get(key) or {}).get("uncaptured_parts")
                                             or (diag.get(key) or {}).get("capture_short")):  # P3-1733
             # P2-1612 : captures des liens YouTube arrêtées avant les dernières parties : la suite du match est dans ces
@@ -2853,13 +2857,15 @@ def _imported_final_score(db: Session, match: Match) -> str:
                     + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
                     + _one_check_word(_final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
                                       + _final_score_team_sheet_doubt(sheet, goals, totals, bool(from_sheet))
-                                      + _final_score_uncoded_gap_doubt(db, match, goals, sheet if from_sheet else None))
+                                      + (_final_score_below_coded_doubt(db, match, goals)
+                                         or _final_score_uncoded_gap_doubt(db, match, goals, sheet if from_sheet else None)))
                     + ")")  # P3-1790
         if sheet and not rows:
             team_goals = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
             return (f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé"
                     + _one_check_word(_final_score_board_doubt(db, match, sheet, None)
-                                      + _final_score_uncoded_gap_doubt(db, match, team_goals, sheet)) + ")")  # P3-1790
+                                      + (_final_score_below_coded_doubt(db, match, team_goals)
+                                         or _final_score_uncoded_gap_doubt(db, match, team_goals, sheet))) + ")")  # P3-1790
     except Exception:
         return ""
     return ""
@@ -2884,6 +2890,36 @@ def _final_score_team_sheet_doubt(sheet: dict | None, goals: dict, totals: dict,
     if from_sheet:  # tableau plus grand pour une équipe (source dite), plus petit pour l'autre : buts de celle-ci pris sur la feuille
         return f" et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit {team['A']} – {team['B']}"
     return f" ; à vérifier : le tableau d'équipes importé dit {team['A']} – {team['B']}"
+
+
+def _final_score_below_coded_doubt(db: Session, match: Match, goals: dict) -> str:
+    """P3-1920 (sonde 632) : en-tête d'un codage partiel « score codé 3 – 2, partiel : période 4 non codée · score final 3 – 1
+    (tableau d'équipes importé …) » : le score final importé compte MOINS de buts pour une équipe que les seules périodes codées,
+    ce qui est impossible (un score ne redescend pas) ; l'écart n'était dit que plus bas (section du fichier), sans réserve dans
+    l'en-tête (et la comparaison aux périodes non codées, P3-1790, ne se fait pas pour une mi-temps codée en partie). Renvoie
+    « ; à vérifier : … » ou '' (rien n'est corrigé ; buts codés après la fin de la vidéo comptés à part)."""
+    try:
+        from analytics.events import load_events, split_shootout
+        if not all(isinstance(goals.get(T), int) for T in ("A", "B")):
+            return ""
+        coding = _coding(db, match.id)
+        period_s, overtime_s = _period_settings(db, match.id)
+        events = split_shootout(load_events(coding.csv_text if coding else "", period_s=period_s, overtime_s=overtime_s)[0])[0]
+        if not any(e.get("type") == "tir" for e in events):
+            return ""  # aucun tir codé : score codé inconnu
+        coded = {T: sum(1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T)
+                 for T in ("A", "B")}
+        over = [T for T in ("A", "B") if coded[T] > goals[T]]
+        if not over:
+            return ""
+        a, b = _names(match, coding)
+        names = {"A": a, "B": b}
+        who = " et ".join(f"{names[T]} ({coded[T]} codé{'s' if coded[T] > 1 else ''}, "
+                          f"{goals[T]} dans ce score)" for T in over)
+        return (f" ; à vérifier : le score codé, même partiel ({coded['A']} – {coded['B']}), compte déjà plus de buts que ce score "
+                f"final pour {who} — but codé en trop ou mal attribué, ou fichier importé faux (un score ne redescend pas)")
+    except Exception:
+        return ""
 
 
 def _one_check_word(text: str) -> str:
