@@ -65,3 +65,35 @@ def test_header_carries_the_doubt(monkeypatch):
     monkeypatch.setattr(msr.team_sheet_mod, "score", lambda sheet: "3 – 1")
     assert msr._imported_final_score(None, MATCH) == (
         "3 – 1 (tableau d'équipes importé ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1)")
+
+
+# P3-1771 : score final de la feuille par joueuse contredit par le tableau d'équipes importé (qui compte moins de buts)
+def test_player_sheet_final_score_contradicted_by_smaller_team_sheet():
+    totals = {"A": {"buts": 2}, "B": {"buts": 2}}
+    small = {"A": {"buts": 2}, "B": {"buts": 1}}
+    assert msr._final_score_team_sheet_doubt(small, {"A": 2, "B": 2}, totals) == (
+        " ; à vérifier : le tableau d'équipes importé dit 2 – 1")
+    # tableau égal, ou plus grand (buts sans joueuse : il complète la feuille et devient la source) : rien
+    assert msr._final_score_team_sheet_doubt({"A": {"buts": 2}, "B": {"buts": 2}}, {"A": 2, "B": 2}, totals) == ""
+    assert msr._final_score_team_sheet_doubt({"A": {"buts": 3}, "B": {"buts": 2}}, {"A": 3, "B": 2}, totals, True) == ""
+    # mixte : plus grand pour A (source dite), plus petit pour B (buts de la feuille gardés)
+    assert msr._final_score_team_sheet_doubt({"A": {"buts": 3}, "B": {"buts": 1}}, {"A": 3, "B": 2}, totals, True) == (
+        " et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit 3 – 1")
+    # pas de tableau, buts illisibles : rien
+    assert msr._final_score_team_sheet_doubt(None, {"A": 2, "B": 2}, totals) == ""
+    assert msr._final_score_team_sheet_doubt({"A": {}, "B": {"buts": 1}}, {"A": 2, "B": 2}, totals) == ""
+
+
+def test_header_player_sheet_with_smaller_team_sheet(monkeypatch):
+    _patch(monkeypatch, [])
+    rows = [{"equipe": "A", "buts": 2}, {"equipe": "B", "buts": 2}]
+    monkeypatch.setattr(msr, "_box_rows", lambda db, match: rows)
+    monkeypatch.setattr(msr, "_box_period_note", lambda db, match: "")
+    monkeypatch.setattr(msr, "_team_sheet", lambda db, match: {"A": {"buts": 2}, "B": {"buts": 1}})
+    monkeypatch.setattr(msr, "_is_video_journal_box", lambda db, match: False)
+    monkeypatch.setattr(msr, "_is_video_journal_team_sheet", lambda db, match: False)
+    monkeypatch.setattr(msr, "_team_sheet_scope", lambda db, match, ev: (ev, ""))
+    monkeypatch.setattr(msr, "_box_goals", lambda db, match: {"A": 2, "B": 2})
+    monkeypatch.setattr(msr, "_box_score", lambda db, mid: None)
+    assert msr._imported_final_score(None, MATCH) == (
+        "2 – 2 (feuille par joueuse importée ; à vérifier : le tableau d'équipes importé dit 2 – 1)")

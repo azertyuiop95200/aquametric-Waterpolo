@@ -2763,12 +2763,34 @@ def _imported_final_score(db: Session, match: Match) -> str:
             from_sheet = sheet and any(goals[T] != totals[T].get("buts") for T in ("A", "B"))
             return (f"{goals['A']} – {goals['B']} ("
                     + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
-                    + _final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows) + ")")
+                    + _final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
+                    + _final_score_team_sheet_doubt(sheet, goals, totals, bool(from_sheet)) + ")")
         if sheet and not rows:
             return f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé{_final_score_board_doubt(db, match, sheet, None)})"
     except Exception:
         return ""
     return ""
+
+
+def _final_score_team_sheet_doubt(sheet: dict | None, goals: dict, totals: dict, from_sheet: bool = False) -> str:
+    """P3-1771 : score final de la feuille par joueuse (en-tête « Score final 2 – 2 (feuille par joueuse importée) ») alors que le
+    tableau d'équipes importé pour le même match compte MOINS de buts pour une équipe (la feuille est gardée, P0-926) : l'écart
+    n'était dit qu'en fin de rapport (sonde 617 : feuilles 2–2, tableau d'équipes 2–1). Un tableau qui en compte davantage
+    complète la feuille (buts sans joueuse) et devient la source dite : rien à ajouter. Renvoie « ; à vérifier : … » ou ''."""
+    if not sheet:
+        return ""
+    try:
+        team = {T: sheet[T]["buts"] for T in ("A", "B")}
+    except (KeyError, TypeError):
+        return ""
+    if not all(isinstance(team[T], int) and isinstance(goals.get(T), int) for T in ("A", "B")):
+        return ""
+    # buts de la feuille gardés plutôt que ceux du tableau, plus petits (P0-926) : contradiction entre les deux fichiers
+    if not any(team[T] < goals[T] and goals[T] == (totals.get(T) or {}).get("buts") for T in ("A", "B")):
+        return ""
+    if from_sheet:  # tableau plus grand pour une équipe (source dite), plus petit pour l'autre : buts de celle-ci pris sur la feuille
+        return f" et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit {team['A']} – {team['B']}"
+    return f" ; à vérifier : le tableau d'équipes importé dit {team['A']} – {team['B']}"
 
 
 def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows) -> str:
