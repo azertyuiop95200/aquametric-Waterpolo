@@ -312,7 +312,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
                     f"{_sec_fr(end['second'])} de la chronologie du match) : {_end_rest(end)} pas encore "
                     f"{_end_measured(end)} jusqu’à {_mmss(cut['to_s'])} au moins (fin de la partie {cut['part']} du lien, "
-                    f"capturée seulement sur {_mmss(cut['captured_s'])}) — recapturer la partie {cut['part']} en entier "
+                    f"capturée seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}) — recapturer la partie {cut['part']} en entier "
                     "pour mesurer la suite ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     elif end:
         message += video_end_sentence(end)
@@ -482,6 +482,15 @@ def _period_of(row) -> int | None:
 def _mmss(seconds) -> str:
     seconds = int(seconds)
     return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def short_part_span(captured, start=0.0) -> str:
+    """P2-1910 : « sur 0:28 » (capture depuis le début de la partie) ; lien ouvert plus loin (curseur &t=) : « de 7:45 à
+    8:13, soit 0:28 lues » — ``captured`` est l'instant de la partie atteint, pas une durée."""
+    captured, start = float(captured), float(start or 0)
+    if start <= 0.5:
+        return f"sur {_mmss(captured)}"
+    return f"de {_mmss(start)} à {_mmss(captured)}, soit {_mmss(max(0.0, captured - start))} lues"
 
 
 def _sec_fr(second) -> str:
@@ -687,9 +696,10 @@ def _short_last_part(end: dict, short: list) -> dict | None:
             continue
         if offset - 0.5 <= second <= float(item["from_s"]) + 0.5:
             captured = float(item["captured_s"])
+            start = float(item.get("start_s") or 0)
             return {"part": int(item["part"]), "captured_s": captured, "duration_s": float(item["duration_s"]),
-                    "to_s": float(item["to_s"]),
-                    "txt": (f"partie {int(item['part'])} du lien capturée seulement sur {_mmss(captured)} "
+                    "to_s": float(item["to_s"]), "start_s": start,
+                    "txt": (f"partie {int(item['part'])} du lien capturée seulement {short_part_span(captured, start)} "
                             f"(durée de la partie : {_mmss(float(item['duration_s']))})")}
     return None
 
@@ -780,7 +790,8 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
         stop, end = offset + captured, offset + duration
         before = [x for x in rows if offset - 0.5 <= x[0] <= stop + 0.5]
         after = [x for x in rows if x[0] >= end - 0.5]
-        label = (f"Partie {part} du lien capturée seulement sur {_mmss(captured)} (durée de la partie : {_mmss(duration)}, "
+        start = float(item.get("start_s") or 0)  # P2-1910
+        label = (f"Partie {part} du lien capturée seulement {short_part_span(captured, start)} (durée de la partie : {_mmss(duration)}, "
                  f"dernière capture de cette partie) : de {_mmss(stop)} à {_mmss(end)} de la chronologie du match, pas encore mesuré")
         reads = []
         if before:
@@ -799,10 +810,13 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
                           f" Score lu {bs[0]}–{bs[1]} avant, {as_[0]}–{as_[1]} après : but(s) marqué(s) pendant ce passage, "
                           "pas encore vu(s).")
         if item.get("earlier_longer_s"):
-            label += (f" Une capture précédente de cette partie couvrait {_mmss(float(item['earlier_longer_s']))} : le rapport "
+            label += (f" Une capture précédente de cette partie "
+                      + (f"couvrait {_mmss(float(item['earlier_longer_s']))}" if start <= 0.5 else
+                         f"allait jusqu’à {_mmss(float(item['earlier_longer_s']))} de la partie")
+                      + " : le rapport "
                       "ne garde que la dernière capture de chaque partie.")
         out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label,
-                    "captured_s": round(captured, 1), "duration_s": duration,  # P3-1733
+                    "captured_s": round(captured, 1), "duration_s": duration, "start_s": start,  # P3-1733, P2-1910
                     "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None})
     return out
 

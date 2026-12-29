@@ -529,11 +529,12 @@ def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> Non
     pas filmé … » : ces secondes ne sont pas de la vidéo vue mais la fin de la partie p, pas encore capturée, où le but a pu
     être marqué (fin de période comprise) — ce que le texte ne citait jamais. Rien n'est déplacé ni compté : le texte dit
     le passage pas encore mesuré."""
-    from services.analysis_diagnostics import _mmss
+    from services.analysis_diagnostics import _mmss, short_part_span
     by_part = {}
     for item in short or []:
         try:
-            by_part[int(item["part"])] = (float(item["offset_s"]), float(item["captured_s"]), float(item["duration_s"]))
+            by_part[int(item["part"])] = (float(item["offset_s"]), float(item["captured_s"]), float(item["duration_s"]),
+                                          float(item.get("start_s") or 0))
         except (KeyError, TypeError, ValueError):
             continue
     automatic = aggregate.get("automatic") if isinstance(aggregate.get("automatic"), dict) else None
@@ -550,11 +551,11 @@ def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> Non
         if first not in by_part:
             out.append(cand)
             continue
-        offset, captured, duration = by_part[first]
+        offset, captured, duration, start = by_part[first]
         summary = str(cand.get("summary") or "").replace(
             " de vidéo plus tard (saut de la vidéo) :",
             f" plus tard dans la chronologie du match, dont la fin de la partie {first} du lien pas encore capturée :")
-        summary += (f" La partie {first} du lien n’est capturée que sur {_mmss(captured)} (durée de la partie : "
+        summary += (f" La partie {first} du lien n’est capturée que {short_part_span(captured, start)} (durée de la partie : "
                     f"{_mmss(duration)}) : de {_mmss(offset + captured)} à {_mmss(offset + duration)} de la chronologie du "
                     "match, rien n’est encore mesuré, et le but a pu être marqué dans ce passage (fin de période comprise) "
                     f"— recapturer la partie {first} en entier.")
@@ -562,24 +563,36 @@ def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> Non
     automatic["candidates"] = out
 
 
-def _capture_row_length(db, row) -> float | None:
-    """Durée lue par une capture de partie (s, instants de la partie) : durée décodée par le passage visuel, sinon
-    dernière lecture horodatée ; None si inconnue."""
-    best = None
+def _capture_row_span(db, row) -> tuple[float, float | None]:
+    """P2-1910 : (début, fin) de ce que lit une capture de partie, en instants de la partie. Début = curseur du lien
+    (``source_time_offset_seconds`` de l'analyse automatique, 0 si inconnu) ; fin = début + durée décodée par le passage
+    visuel, ou dernière lecture horodatée si plus loin ; fin None si inconnue. Avant : la durée décodée (relative) et la
+    dernière lecture (instant de la partie) étaient comparées telles quelles — un lien ouvert à 7:45 et capturé 0:28 était
+    dit « capturé sur 8:12 »."""
+    start, end = 0.0, None
     try:
+        a = db.get(AutonomousAnalysis, row.autonomous_id) if row.autonomous_id else None
+        if a is not None:
+            summary = json.loads(a.summary_json or "{}")
+            off = float(summary.get("source_time_offset_seconds") or 0) if isinstance(summary, dict) else 0.0
+            start = off if off > 0.5 else 0.0
         if row.vision_id:
             v = db.get(VisionAnalysis, row.vision_id)
             if v is not None and float(v.duration_seconds or 0) > 0:
-                best = float(v.duration_seconds)
-        if row.autonomous_id:
-            a = db.get(AutonomousAnalysis, row.autonomous_id)
-            obs = json.loads(a.observations_json or "[]") if a is not None else []
+                end = start + float(v.duration_seconds)
+        if a is not None:
+            obs = json.loads(a.observations_json or "[]")
             last = max((float(o.get("second") or 0) for o in obs if isinstance(o, dict)), default=0.0)
             if last > 0:
-                best = max(best or 0.0, last)
+                end = max(end or 0.0, last)
     except Exception:
-        return best
-    return best
+        return start, end
+    return start, end
+
+
+def _capture_row_length(db, row) -> float | None:
+    """Instant de la partie atteint par une capture (fin de ce qu'elle lit, curseur du lien compris) ; None si inconnu."""
+    return _capture_row_span(db, row)[1]
 
 
 def _short_captured_parts(db, rows, per_part: dict, parts: list) -> list[dict]:
@@ -593,7 +606,7 @@ def _short_captured_parts(db, rows, per_part: dict, parts: list) -> list[dict]:
         if part < 1 or part > len(parts or []):
             continue
         duration = valid_duration((parts[part - 1] or {}).get("duration_s"))
-        length = _capture_row_length(db, row)
+        start, length = _capture_row_span(db, row)
         if duration is None or length is None or length >= duration - max(10.0, 0.1 * duration):
             continue
         earlier = [x for x in (_capture_row_length(db, r) for r in rows
@@ -601,7 +614,8 @@ def _short_captured_parts(db, rows, per_part: dict, parts: list) -> list[dict]:
                    if x is not None]
         longest = max(earlier, default=None)
         out.append({"part": part, "offset_s": float(offset), "captured_s": round(length, 1), "duration_s": duration,
-                    "earlier_longer_s": round(longest, 1) if longest is not None and longest > length + 5 else None})
+                    "earlier_longer_s": round(longest, 1) if longest is not None and longest > length + 5 else None,
+                    "start_s": round(start, 1) if start else 0.0})  # P2-1910 : curseur du lien
     return out
 
 

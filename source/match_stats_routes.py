@@ -3133,14 +3133,14 @@ def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, la
     if not observations:
         return []
     from analytics.scoreboard_clock import period_sheets_vs_board
-    from services.analysis_diagnostics import coded_team_side
+    from services.analysis_diagnostics import coded_team_side, short_part_span
     try:
         from services import analysis_product
         diag = (analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}
         ocr = diag.get("latest_repeated_score")
         pending = [{"from_s": m.get("from_s"), "to_s": m.get("to_s"),  # P3-1900
-                    "txt": (f"partie {m['part']} du lien capturée seulement sur "
-                            f"{int(float(m['captured_s'])) // 60}:{int(float(m['captured_s'])) % 60:02d}")}
+                    "txt": (f"partie {m['part']} du lien capturée seulement "
+                            f"{short_part_span(m['captured_s'], m.get('start_s'))}")}
                    for m in diag.get("short_captured_parts") or [] if isinstance(m, dict) and m.get("part")
                    and m.get("captured_s") is not None]
     except Exception:
