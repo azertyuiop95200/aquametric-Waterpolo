@@ -416,6 +416,9 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-29 ~06:45 UTC (passage 619) — EN COURS 2026-12-29T06:45Z
+- Sonde 619 (`sonde_un_fichier_pause.py --tableaux mt-ecart --q1-coupe`) EN COURS ; numéros 1790–1799 réservés.
+
 ### 2026-12-29 ~05:40–06:10 UTC (passage 618)
 - Audit : CI de main en cours sur 31d9ced (journal 617, code vérifié par la CI de branche) ; aucun item EN COURS ; P3-1780 marqué et poussé avant le code (numéros 1780–1789 réservés). Environnement : pip OK.
 - Items : **P3-1780** [x] (lacune 617 (1)).
