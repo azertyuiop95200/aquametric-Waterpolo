@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
@@ -2761,12 +2762,42 @@ def _imported_final_score(db: Session, match: Match) -> str:
             totals = box_score.team_totals(rows)
             from_sheet = sheet and any(goals[T] != totals[T].get("buts") for T in ("A", "B"))
             return (f"{goals['A']} – {goals['B']} ("
-                    + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée") + ")")
+                    + ("tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
+                    + _final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows) + ")")
         if sheet and not rows:
-            return f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé)"
+            return f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé{_final_score_board_doubt(db, match, sheet, None)})"
     except Exception:
         return ""
     return ""
+
+
+def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows) -> str:
+    """P3-1770 : score final importé (en-tête « Score final 3 – 1 (tableau d'équipes importé) ») contredit par le tableau de score lu
+    par la vidéo en fin d'une période (fichiers de période additionnés : P2-1565 / P2-1566) — avant, l'en-tête l'affirmait sans
+    réserve, l'écart n'étant dit qu'en fin de rapport (sonde 617 : tableau d'équipes de P1 2–0, tableau de score 1–0 au début de P2).
+    Renvoie « ; à vérifier : … » ou ''."""
+    try:
+        label = dict(zip("AB", _names(match, _coding(db, match.id))))
+        if sheet is not None:
+            per, halves = sheet.get("periodes") or {}, False
+            if not per and sheet.get("mi_temps"):
+                per, halves = sheet["mi_temps"], True
+            notes = _period_sheets_board_checks(db, match, per, label, halves, source="tableau")
+            what = "tableau d'équipes"
+        else:
+            box = _box_score(db, match.id)
+            per, halves = _box_period_goals(db, match, box.csv_text if box else "")
+            notes = _period_sheets_board_checks(db, match, per, label, halves)
+            what = "feuilles"
+    except Exception:
+        return ""
+    # « même écart qu'à la fin de la période précédente » : pas un nouvel écart, la période fautive est déjà dite
+    periods = sorted({int(m.group(1)) for n in notes or [] if "même écart" not in n
+                      for m in [re.match(r"(?:Fin de )?P(\d)\b", n)] if m})
+    if not periods:
+        return ""
+    return (" ; à vérifier : " + what + " différent" + ("es" if what == "feuilles" else "") + " du tableau de score lu par la vidéo "
+            + "en fin de " + (", ".join(f"P{p}" for p in periods[:-1]) + " et " if len(periods) > 1 else "") + f"P{periods[-1]}")
 
 
 def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:

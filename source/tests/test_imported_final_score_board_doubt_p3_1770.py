@@ -1,0 +1,67 @@
+"""P3-1770 : en-tête « Score final 3 – 1 (tableau d'équipes importé), sans chronologie » affirmé sans réserve alors que le
+tableau de score lu par la vidéo contredit le fichier de période (sonde 617 : tableau d'équipes de P1 2–0, tableau de score
+1–0 au début de P2 ; l'écart n'était dit qu'en fin de rapport). Maintenant : « … ; à vérifier : tableau d'équipes différent
+du tableau de score lu par la vidéo en fin de P1 »."""
+import os
+from types import SimpleNamespace
+
+os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
+
+import match_stats_routes as msr
+
+MATCH = SimpleNamespace(id=1, team=SimpleNamespace(name="Granville"), opponent="Lille")
+SHEET = {"periodes": {1: {"A": 2, "B": 0}, 2: {"A": 1, "B": 1}}}
+
+
+def _patch(monkeypatch, notes, seen=None):
+    def fake(db, match, per, label, halves, source="feuille"):
+        if seen is not None:
+            seen.append((per, label, halves, source))
+        return list(notes)
+    monkeypatch.setattr(msr, "_period_sheets_board_checks", fake)
+    monkeypatch.setattr(msr, "_coding", lambda db, mid: None)
+
+
+def test_team_sheet_contradicted_at_end_of_p1(monkeypatch):
+    seen = []
+    _patch(monkeypatch, ["Fin de P1 : tableau d'équipes, score de P1 Granville 2 – 0 Lille, tableau de score lu au début de P2 …",
+                         "Fin de P2 : même écart entre le tableau d'équipes et le tableau de score qu'à la fin de la période "
+                         "précédente (aucun écart nouveau dans cette période)."], seen)
+    assert msr._final_score_board_doubt(None, MATCH, SHEET, None) == (
+        " ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1")
+    assert seen == [(SHEET["periodes"], {"A": "Granville", "B": "Lille"}, False, "tableau")]
+
+
+def test_halves_and_several_periods_and_player_sheets(monkeypatch):
+    seen = []
+    _patch(monkeypatch, ["Fin de P2 : …", "P4 (fin de période non lue au tableau) : tableau lu en P4 1:00 …"], seen)
+    assert msr._final_score_board_doubt(None, MATCH, {"mi_temps": {1: {"A": 1, "B": 0}}}, None).endswith(
+        "tableau d'équipes différent du tableau de score lu par la vidéo en fin de P2 et P4")
+    assert seen[-1][2] is True and seen[-1][3] == "tableau"
+    monkeypatch.setattr(msr, "_box_score", lambda db, mid: SimpleNamespace(csv_text="x"))
+    monkeypatch.setattr(msr, "_box_period_goals", lambda db, match, text: ({1: {"A": 2, "B": 0}}, False))
+    assert msr._final_score_board_doubt(None, MATCH, None, [{"equipe": "A"}]).startswith(
+        " ; à vérifier : feuilles différentes du tableau de score lu par la vidéo en fin de P")
+    assert seen[-1] == ({1: {"A": 2, "B": 0}}, {"A": "Granville", "B": "Lille"}, False, "feuille")
+
+
+def test_nothing_when_board_agrees_or_check_fails(monkeypatch):
+    _patch(monkeypatch, [])
+    assert msr._final_score_board_doubt(None, MATCH, SHEET, None) == ""
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(msr, "_period_sheets_board_checks", boom)
+    assert msr._final_score_board_doubt(None, MATCH, SHEET, None) == ""
+
+
+def test_header_carries_the_doubt(monkeypatch):
+    _patch(monkeypatch, ["Fin de P1 : …"])
+    monkeypatch.setattr(msr, "_box_rows", lambda db, match: [])
+    monkeypatch.setattr(msr, "_team_sheet", lambda db, match: SHEET)
+    monkeypatch.setattr(msr, "_is_video_journal_box", lambda db, match: False)
+    monkeypatch.setattr(msr, "_is_video_journal_team_sheet", lambda db, match: False)
+    monkeypatch.setattr(msr, "_team_sheet_scope", lambda db, match, ev: (ev, ""))
+    monkeypatch.setattr(msr.team_sheet_mod, "score", lambda sheet: "3 – 1")
+    assert msr._imported_final_score(None, MATCH) == (
+        "3 – 1 (tableau d'équipes importé ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1)")
