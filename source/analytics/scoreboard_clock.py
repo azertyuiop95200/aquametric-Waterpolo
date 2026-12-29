@@ -1099,6 +1099,15 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
             behind = _board_behind_sheets(end_period + 1, k, cum, first, a_side, names, source, halves, end_period)
             if behind:  # P2-1721
                 out.append(behind)
+                # P3-1860 (sonde 626) : écart au début de la période suivante retenu comme écart de cette période — la fin de
+                # période suivante avec le même écart disait un « nouvel » écart (« fin de P1 et P2 » dans l'en-tête) au lieu
+                # de « même écart … » ; seulement quand le tableau n'est en avance pour aucune équipe (sinon buts déjà marqués).
+                nxt = first.get(end_period + 1)
+                if nxt and a_side in ('left', 'right'):
+                    (nl, nr) = nxt[0]
+                    na, nb = (nl, nr) if a_side == 'left' else (nr, nl)
+                    if na <= cum['A'] and nb <= cum['B']:
+                        last_diff = (cum['A'] - na, cum['B'] - nb)
             continue
         (left, right), second, clock = board[:3]
         if source == 'tableau':
