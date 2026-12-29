@@ -3001,6 +3001,12 @@ def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: b
         return ""
 
 
+def _new_gap_periods(notes) -> list[int]:
+    """Périodes des contrôles fichiers de période / tableau de score lu qui disent un écart nouveau (« même écart » exclu)."""
+    return sorted({int(m.group(1)) for n in notes or [] if "même écart" not in n
+                   for m in [re.match(r"(?:Fin de )?P(\d)\b", n)] if m})
+
+
 def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows) -> str:
     """P3-1770 : score final importé (en-tête « Score final 3 – 1 (tableau d'équipes importé) ») contredit par le tableau de score lu
     par la vidéo en fin d'une période (fichiers de période additionnés : P2-1565 / P2-1566) — avant, l'en-tête l'affirmait sans
@@ -3019,11 +3025,24 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
             per, halves = _box_period_goals(db, match, box.csv_text if box else "")
             notes = _period_sheets_board_checks(db, match, per, label, halves)
             what = "feuilles"
+            if not _new_gap_periods(notes):
+                # P3-1910 : feuilles par joueuse de MI-TEMPS (fin de MT1 non lue) ou sans écart, mais tableau d'équipes de période
+                # importé, au même total que la feuille, qui contredit le tableau de score lu (sonde 631 : tableau d'équipes de P1
+                # 2–0, tableau lu 1–1 en P1) : l'en-tête « Score final 3 – 1 (feuille par joueuse importée) » le taisait.
+                team = _team_sheet(db, match)
+                goals = _box_goals(db, match)
+                if (team and not _team_sheet_scope(db, match, [])[1]
+                        and all(isinstance(goals.get(T), int) and (team.get(T) or {}).get("buts") == goals[T] for T in "AB")):
+                    tper, thalves = team.get("periodes") or {}, False
+                    if not tper and team.get("mi_temps"):
+                        tper, thalves = team["mi_temps"], True
+                    tnotes = _period_sheets_board_checks(db, match, tper, label, thalves, source="tableau")
+                    if _new_gap_periods(tnotes):
+                        notes, halves, what = tnotes, thalves, "tableau d'équipes"
     except Exception:
         return ""
     # « même écart qu'à la fin de la période précédente » : pas un nouvel écart, la période fautive est déjà dite
-    periods = sorted({int(m.group(1)) for n in notes or [] if "même écart" not in n
-                      for m in [re.match(r"(?:Fin de )?P(\d)\b", n)] if m})
+    periods = _new_gap_periods(notes)
     if not periods:
         return ""
     if what == "feuilles" and periods[-1] <= (2 if halves else 1):
