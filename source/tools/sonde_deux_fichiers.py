@@ -74,7 +74,7 @@ def main():
     ap.add_argument("--chevauchement-variante", choices=["", "chrono", "joueur", "seul2"], default="",
                     help="avec --chevauchement : but du recouvrement codé dans Partie2.xml à 1:44 (chrono), "
                          "avec un autre joueur (joueur), ou seulement dans Partie2.xml (seul2)")
-    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q12"], default="",
+    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "q12", "mt-juste", "mt-ecart"], default="",
                     help="après création : importer des feuilles par joueuse Q1.csv … Q4.csv (mode ajouter) ; juste = "
                          "cohérentes avec le codage, ecart = Granville #4 avec 2 buts en Q1, q12 = seulement Q1.csv et Q2.csv")
     ap.add_argument("--tableaux", choices=["", "juste", "ecart", "mt-ecart"], default="",
@@ -167,7 +167,17 @@ def main():
         print("réimport", r.status_code, r.url)
         (out / "reimport.html").write_text(r.text)
         (out / "reimport.txt").write_text(text_of(r.text))
-    if args.feuilles:
+    if args.feuilles.startswith("mt-"):  # passage 623 : feuilles par joueuse de MI-TEMPS MT1.csv / MT2.csv (MT2 sans but ;
+        # mt-ecart : Granville 3 buts en MT1, 2 filmés)
+        g4 = 2 if args.feuilles == "mt-ecart" else 1
+        sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;1;2\nLille;9;1;1\n",
+                  2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n"}
+        r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
+                        files=[("files", (f"MT{h}.csv", sheets[h].encode(), "text/csv")) for h in (1, 2)])
+        print("feuilles", r.status_code, r.url)
+        (out / "feuilles.html").write_text(r.text)
+        (out / "feuilles.txt").write_text(text_of(r.text))
+    elif args.feuilles:
         g4 = 2 if args.feuilles == "ecart" else 1
         sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;0;0\nLille;9;0;1\n",
                   2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;1\nGranville;7;1;2\nLille;9;1;1\n",

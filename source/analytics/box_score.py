@@ -1897,6 +1897,28 @@ def period_goal_totals(declared, aliases=None, names=None, file_team=None):
     return out
 
 
+def _coded_period_end_unfilmed(video_end, p, halves, label):
+    """P3-1831 : période (ou mi-temps) codée dont la feuille compte plus de buts que le codage, la vidéo s'arrêtant PENDANT cette
+    période (chrono lu non nul) : « ; fin de MT1 non filmée (vidéo arrêtée en P2 4:30) : des buts marqués ensuite peuvent manquer
+    au codage » (captures du lien en attente : « pas encore mesurée … pas encore vus »). '' sinon (sonde 623 : feuille de MT1
+    3–1, codage 2–1, vidéo arrêtée en P2 4:30 — avant, rien ne disait que la fin de MT1 n'était pas filmée)."""
+    try:
+        if not video_end or video_end.get('clock') == 0:
+            return ''
+        stop = int(video_end['period'])
+        if stop not in ((2 * p - 1, 2 * p) if halves else (p,)):
+            return ''
+        clock = video_end.get('clock')
+        at = f"P{stop}" + (f" {int(clock) // 60}:{int(clock) % 60:02d}" if isinstance(clock, (int, float)) else '')
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return ''
+    waiting = _waiting_parts_txt(video_end)
+    if waiting:
+        return (f" ; fin de {label} pas encore mesurée (captures arrêtées en {at}, {waiting}) : des buts marqués ensuite peuvent "
+                "ne pas encore avoir été vus")
+    return f" ; fin de {label} non filmée (vidéo arrêtée en {at}) : des buts marqués ensuite peuvent manquer au codage"
+
+
 def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
     (hors tirs au but). Messages : écart d'une période codée (« P1 : Granville 2 buts sur la feuille de P1, 1 codé ») ; périodes
@@ -1939,8 +1961,10 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
             if diffs:
-                out.append(f"{label} : " + ' ; '.join(diffs) + (f' (tableau de la {unit} comparé aux buts codés de cette {unit}).' if team else
-                                                    f' (feuille de la {unit} comparée aux buts codés de cette {unit}).'))
+                more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
+                end_txt = _coded_period_end_unfilmed(video_end, p, halves, label) if more else ''
+                out.append(f"{label} : " + ' ; '.join(diffs) + ((f' (tableau de la {unit} comparé aux buts codés de cette {unit}' if team else
+                                                    f' (feuille de la {unit} comparée aux buts codés de cette {unit}') + end_txt + ').'))
         elif p <= (2 if halves else 4):
             if all(sheet.get(T) == 0 for T in ('A', 'B')):
                 silent.append(label)
