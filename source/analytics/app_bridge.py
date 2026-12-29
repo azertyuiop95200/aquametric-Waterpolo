@@ -7993,6 +7993,29 @@ def _sheet_periods_none_after(period, ocr_score, a_side, sheet_period_goals):
     return f"{doc} de {names}", names
 
 
+def _sheet_half_none_after(period, ocr_score, a_side, sheet_period_goals):
+    """P3-1810 (lacune 620) : vidéo (ou captures) arrêtée en P1, fichiers de MI-TEMPS complets (MT1, MT2) dont celui de MT2 ne
+    compte aucun but, cumul de MT1 différent du dernier score lu mais qui peut le compléter (aucune équipe déjà au-dessus au
+    tableau) : les buts qui manquent ne peuvent venir que de la fin de P1 et de P2 (MT1), pas de P3 / P4. Renvoie (« le tableau
+    d'équipes de MT2 », « le tableau d'équipes ») ou None (P3-1780 couvre les arrêts en fin de mi-temps)."""
+    goals = dict(sheet_period_goals or {})
+    if not goals.pop("halves", False) or period != 1:
+        return None
+    team = goals.pop("doc", "feuille") == "tableau"
+    try:
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        mt = {int(k): {T: int(v[T]) for T in ("A", "B")} for k, v in goals.items()}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    if sorted(mt) != [1, 2] or mt[2]["A"] + mt[2]["B"]:
+        return None
+    a, b = mt[1]["A"], mt[1]["B"]
+    orders = [(l, r) if a_side == "left" else (r, l)] if a_side in ("left", "right") else [(l, r), (r, l)]
+    if any((x, y) == (a, b) for x, y in orders) or not any(x <= a and y <= b for x, y in orders):
+        return None
+    return ("le tableau d'équipes de MT2" if team else "la feuille de MT2"), ("le tableau d'équipes" if team else "la feuille")
+
+
 def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_period_goals=None, sheet_goals=None):
     """P2-1615 : contrôle feuille de totaux / tableau quand ``video_end`` (``video_end_unfilmed`` du diagnostic : période,
     chrono, instant, parties du lien pas encore capturées) dit que la vidéo, ou les captures du lien YouTube, s'arrêtent
@@ -8019,6 +8042,13 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
             msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) ; d'après {none_after[0]}, aucun but n'est "
                    f"marqué après P{period} : l'écart ne vient pas de {none_after[1]} ({later}), le total de la feuille "
                    "n'est pas vérifié par le tableau.")
+        elif _sheet_half_none_after(period, ocr_score, a_side, sheet_period_goals):  # P3-1810
+            half_doc, half_short = _sheet_half_none_after(period, ocr_score, a_side, sheet_period_goals)
+            later = "pas encore capturée" if waiting else "non filmée"
+            when = f"en P2 ({later})" if clock <= 0 else f"à la fin de P1 ou en P2 ({later}s)"
+            msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) ; d'après {half_doc}, aucun but n'est marqué "
+                   f"après P2 : seuls des buts marqués {when} peuvent expliquer l'écart, sinon {half_short} ou la lecture "
+                   f"du tableau{' de score' if 'équipes' in half_short else ''} ; le total de la feuille n'est donc pas vérifié par le tableau.")
         else:
             msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
                    "de la feuille n'est donc pas vérifié par le tableau.")
