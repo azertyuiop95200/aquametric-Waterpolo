@@ -419,13 +419,21 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     if goals["A"] is not None and goals["B"] is not None:
         from analytics.app_bridge import score_check
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
-        from match_stats_routes import _names
+        from match_stats_routes import _names, _team_period_goals_arg, _team_sheet_wording
         from services.analysis_diagnostics import coded_team_side
+        # P3-1773 : score entièrement celui du tableau d'équipes (qui complète la feuille) : contrôlé avec SES buts par période et
+        # nommé « tableau d'équipes » — avant, « total de la feuille importée (2–1) » puis « Buts de la feuille de P1 : 1–1, comme
+        # le tableau à ce moment » (feuilles par joueuse de période), deux fichiers mélangés dans une même phrase.
+        team = _team_sheet(db, match) if from_team_sheet else None
+        team_total = bool(team) and all(goals[T] == (team.get(T) or {}).get("buts") for T in ("A", "B"))
         check = score_check(goals, ocr, source="feuille",
                             a_side=coded_team_side(dict(zip(("A", "B"), _names(match, None))), ocr),  # P2-577
                             video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
-                            sheet_period_goals=_sheet_period_goals_arg(db, match, box.csv_text),  # P3-1617
+                            sheet_period_goals=(_team_period_goals_arg(team) if team_total
+                                                else _sheet_period_goals_arg(db, match, box.csv_text)),  # P3-1617
                             later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
+        if check and team_total:
+            check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
                    for T in ("A", "B"))
