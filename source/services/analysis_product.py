@@ -518,7 +518,48 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
     short = _short_captured_parts(db, rows, per_part, parts)  # P2-1731
     if short and isinstance(aggregate, dict):
         aggregate["short_parts"] = short
+        _mark_junctions_after_short_parts(aggregate, short)  # P2-1900
     return aggregate
+
+
+def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> None:
+    """P2-1900 : candidat « vu entre la fin de la vidéo p et le début de la vidéo p+1 » quand la DERNIÈRE capture de la
+    partie p s'arrête bien avant la fin de la partie (P2-1731). Le texte disait « Q1 lue pour la dernière fois à 1:02 et
+    Q2 dès 1:30, 62,2 s de vidéo plus tard (saut de la vidéo) : si les périodes durent plus de 2:32, le début de Q2 n'est
+    pas filmé … » : ces secondes ne sont pas de la vidéo vue mais la fin de la partie p, pas encore capturée, où le but a pu
+    être marqué (fin de période comprise) — ce que le texte ne citait jamais. Rien n'est déplacé ni compté : le texte dit
+    le passage pas encore mesuré."""
+    from services.analysis_diagnostics import _mmss
+    by_part = {}
+    for item in short or []:
+        try:
+            by_part[int(item["part"])] = (float(item["offset_s"]), float(item["captured_s"]), float(item["duration_s"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    automatic = aggregate.get("automatic") if isinstance(aggregate.get("automatic"), dict) else None
+    if not by_part or not automatic:
+        return
+    out = []
+    for cand in automatic.get("candidates") or []:
+        ev = cand.get("evidence") if isinstance(cand, dict) else None
+        across = (ev or {}).get("across_parts")
+        try:
+            first = int(across[0]) if across else None
+        except (TypeError, ValueError, IndexError):
+            first = None
+        if first not in by_part:
+            out.append(cand)
+            continue
+        offset, captured, duration = by_part[first]
+        summary = str(cand.get("summary") or "").replace(
+            " de vidéo plus tard (saut de la vidéo) :",
+            f" plus tard dans la chronologie du match, dont la fin de la partie {first} du lien pas encore capturée :")
+        summary += (f" La partie {first} du lien n’est capturée que sur {_mmss(captured)} (durée de la partie : "
+                    f"{_mmss(duration)}) : de {_mmss(offset + captured)} à {_mmss(offset + duration)} de la chronologie du "
+                    "match, rien n’est encore mesuré, et le but a pu être marqué dans ce passage (fin de période comprise) "
+                    f"— recapturer la partie {first} en entier.")
+        out.append(dict(cand, summary=summary, evidence=dict(ev, short_part_before=first)))
+    automatic["candidates"] = out
 
 
 def _capture_row_length(db, row) -> float | None:
