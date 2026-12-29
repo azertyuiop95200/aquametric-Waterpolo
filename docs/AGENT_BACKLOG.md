@@ -72,7 +72,6 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
-- [ ] **P3-1771 / P3-1772 / P3-1773 (passage 617) — EN COURS 2026-12-29 05:30 UTC** : faits sur la branche `agent/p3-1771`, CI en cours ; numéros 1770–1779 réservés (en-têtes « score final » importés contredits par le tableau de score ou le tableau d'équipes).
 - [x] **SONDE PASSAGE 617 (faite)** : nouvelle option `--tableaux juste|ecart` de `sonde_un_fichier_pause.py` (tableaux d'équipes par période equipes_q1…q4.csv, ecart : Granville 2 buts en Q1). `--q1-coupe 30 --tableaux ecart` (± `--feuilles juste|ecart`) → **P3-1770** ; `--tableaux juste --feuilles juste` : rien de faux.
 - [x] **P3-1770 EN-TÊTE « SCORE FINAL 3 – 1 (TABLEAU D'ÉQUIPES IMPORTÉ), SANS CHRONOLOGIE » AFFIRMÉ SANS RÉSERVE ALORS QUE LE TABLEAU DE SCORE LU PAR LA VIDÉO CONTREDIT LE FICHIER DE PÉRIODE** (sonde 617 : tableau d'équipes de P1 2–0, tableau de score 1–0 au début de P2 ; écart dit seulement en fin de rapport) **FAIT (passage 617)** : `match_stats_routes._final_score_board_doubt` (appelé par `_imported_final_score`, donc page Statistiques, héros de la page résultat, report.html) réutilise `_period_sheets_board_checks` (P2-1565 / P2-1566 ; tableau d'équipes si c'est lui qui donne le score, sinon feuilles de période) → « 3 – 1 (tableau d'équipes importé ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1) » (« feuilles différentes … » ; plusieurs périodes : « en fin de P1 et P3 » ; « même écart » non recompté). Concordance ou erreur : inchangé. Test `tests/test_imported_final_score_board_doubt_p3_1770.py` (4).
 - [x] **P3-1771 EN-TÊTE « SCORE FINAL 2 – 2 (FEUILLE PAR JOUEUSE IMPORTÉE) » ALORS QUE LE TABLEAU D'ÉQUIPES IMPORTÉ POUR LE MÊME MATCH DIT 2 – 1** (sonde 617 `sonde_un_fichier_pause.py --tableaux juste --q1-coupe 30 --feuilles q3` ; la feuille est gardée quand le tableau compte moins de buts, P0-926 ; écart dit seulement en fin de rapport et sous le héros de la page résultat) **FAIT (passage 617)** : `match_stats_routes._final_score_team_sheet_doubt` (appelé par `_imported_final_score` : Statistiques, page résultat, report.html) → « 2 – 2 (feuille par joueuse importée ; à vérifier : le tableau d'équipes importé dit 2 – 1) » ; tableau plus grand pour une équipe et plus petit pour l'autre : « (tableau d'équipes importé et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit 3 – 1) ». Tableau égal ou plus grand : inchangé. Tests ajoutés dans `tests/test_imported_final_score_board_doubt_p3_1770.py` (2).
@@ -416,6 +415,16 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-29 ~04:40–05:35 UTC (passage 617)
+- Audit : CI de main verte (cf222d8) ; aucun item EN COURS ; sonde 617 marquée et poussée avant le code (numéros 1770–1779 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
+- Items : sonde 617 (option `--tableaux juste|ecart` de `sonde_un_fichier_pause.py`), **P3-1770** [x], **P3-1771** [x], **P3-1772** [x], **P3-1773** [x] (tous : en-têtes « score final » importés affirmés sans la réserve d'un contrôle déjà fait plus bas).
+- Méthode : P3-1770 vérifié par la suite locale ; P3-1771–1773 préparés dans un worktree (branche `agent/p3-1771`, marqués EN COURS sur main) et vérifiés par la CI de la branche (3 runs verts), puis cherry-pick sur main (sources identiques au dernier commit vérifié).
+- Tests : 1 fichier ajouté (`tests/test_imported_final_score_board_doubt_p3_1770.py`, 9 tests) ; aucun test existant modifié. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 922 passés, 33 ignorés, 0 échec (23 min) ; 112 fichiers de tests des pages résultat / rapport sur la branche : 509 passés ; CI `agent/p3-1771` verte sur 7629fa8, 76cc931, 15484db.
+- Sondes : `sonde_un_fichier_pause.py --q1-coupe 30 --tableaux ecart` (± `--feuilles juste|ecart`), `--tableaux ecart --reimport-after-parts --q3-codage`, `--tableaux juste --q1-coupe 30 --feuilles q3`, `--tableaux juste --feuilles juste` ; `sonde_deux_fichiers.py --tableaux ecart --feuilles ecart|juste`, `--tableaux mt-ecart` ; `sonde_youtube_capture.py --xml --tableaux ecart --parties 2`, `--feuilles juste --tableaux ecart`, `--tableaux ecart`.
+- Lacunes vues, non traitées : (1) page résultat, contrôle « partiel » vidéo arrêtée : « les buts marqués ensuite n'ont pas été filmés, le total … n'est donc pas vérifié » même quand les fichiers de période disent 0 but après la période de l'arrêt (la phrase suivante dit bien l'écart de période) — P3, piste : `_sheet_video_end_check` / `_sheet_periods_at_video_end`. (2) Feuille + tableau d'équipes au même total (sonde `--feuilles ecart --tableaux ecart`) : l'en-tête ne cite que la feuille (voulu).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97,7 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; lacune (1) ci-dessus ; nouvelles sondes.
+
 ### 2026-12-29 ~03:41–04:35 UTC (passage 616)
 - Audit : CI de main en cours sur f8da95e au départ (passage 615 terminé à ~03:30, Web Smoke vert) ; aucun item EN COURS ; P3-1760 marqué et poussé avant le code (numéros 1760–1769 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
 - Items : **P3-1760** [x] (lacune 615).
@@ -474,69 +483,3 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 - Lacunes vues, non traitées : aucune nouvelle.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : outil de sonde de capture du lien YouTube (toujours non écrit).
-
-### 2026-12-28 ~20:40–21:25 UTC (passage 609)
-- Audit : CI de main verte (e1d62a8). Passage 608 terminé ; aucun item EN COURS ; sonde marquée et poussée avant le code (numéros 1690–1699 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
-- Items : **P3-1690** [x], **P3-1691** [x], **P2-1692** [x], **P3-1693** [x] (tous de la sonde 609 : feuilles / tableau d'équipes de période + vidéo en deux fichiers qui se recouvrent, arrêtée en P1).
-- Tests : 3 fichiers ajoutés (4 + 3 + 2 tests) ; aucun test existant modifié. Ciblés (team_sheet, period_sheets, scoreboard_clock, sheet_periods) : tous passés. Suite complète locale (à P2-1692, measurement_recovery / ocr_lazy désélectionnés) : 7 879 passés, 33 ignorés, 0 échec (24 min) ; CI GitHub de `agent/p3-1690` (4 items) : succès, puis fast-forward sur main.
-- Lacunes vues, non traitées (P3) : avis `#boxPartialCoding` « une partie de ces écarts peut venir de ces périodes (non filmées) » à côté de « P3, P4 … aucun but sur leurs feuilles de période (les écarts de buts ne viennent pas de ces périodes) » — pas faux (écarts de tirs), mais à préciser ; feuilles de QUELQUES périodes (`--feuilles q12`) : seule la 1re affichée (règle voulue « rien n'est additionné tant qu'une période manque », décision humaine P2-1106 / P1-1092).
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : outil de sonde de capture du lien YouTube (toujours non écrit).
-
-### 2026-12-28 ~19:40–20:35 UTC (passage 608)
-- Audit : CI de main verte (e1d62a8). Passage 607 terminé ; aucun item EN COURS ; P3-1680 marqué et poussé avant le code (numéros 1680–1689 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
-- Items : **P3-1680** [x] (lacune 607).
-- Sonde : `sonde_deux_fichiers.py --sup-trou` (défaut reproduit puis corrigé : avis sur Statistiques, Résultat, import) ; `--sup-trou --sans-chrono --dater` : rien de faux (le but codé au saut est rejeté au datage, « 1 but rejeté au dernier import … instant inconnu », et le déroulé dit le but du début de P2 absent du codage).
-- Tests : 1 fichier ajouté (3 tests) ; aucun test existant modifié. Ciblés (1670, 1527, scoreboard_clock, unfilmed) : 89 passés. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 873 passés, 33 ignorés, 0 échec (24 min) ; CI GitHub de `agent/p3-1680` : succès.
-- Lacunes vues, non traitées : aucune nouvelle. Sonde de capture du lien YouTube toujours non écrite (cas couverts par tests unitaires P3-1614 / P3-1660 / P3-1661).
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644.
-
-### 2026-12-28 ~18:40–19:35 UTC (passage 607)
-- Audit : CI de main verte (2814053). Passage 606 terminé ; aucun item EN COURS (marque périmée de P3-1640 retirée) ; sonde marquée et poussée avant le code (numéros 1670–1679 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
-- Items : **P3-1670** [x] (sonde 607).
-- Tests : 1 fichier ajouté (4 tests) ; aucun test existant modifié. 35 fichiers ciblés (`scoreboard_clock`, contrôles du chrono) : 174 passés. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 870 passés, 33 ignorés, 0 échec (23 min) ; CI GitHub de `agent/p3-1670` : succès.
-- Lacunes vues, non traitées : le lien ▶ de la liste des buts reste affiché pour une action dite « non filmée » par P3-1670 (le contrôle le dit juste au-dessus) — P3.
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : outil de sonde « captures du lien YouTube partielles + feuille / codage » (proposée par 606).
-
-### 2026-12-28 ~17:40–18:40 UTC (passage 606)
-- Audit : CI de main verte (2814053). Passage 605 terminé ; aucun item EN COURS ; P3-1660 marqué et poussé avant le code (numéros 1660–1669 réservés). Environnement : pip OK après `pip install --break-system-packages -r source/requirements.txt` (fastapi absent au départ).
-- Items : **P3-1660** [x] (lacune 605), **P3-1661** [x] (même lacune côté feuilles de période, P3-1642).
-- Tests : 2 fichiers ajoutés (3 + 2) ; aucun test existant modifié. CI GitHub de `agent/p3-1660` (deux items) : succès ; suite complète locale (P3-1660 seul au départ, measurement_recovery / ocr_lazy désélectionnés) : 7 864 passés, 33 ignorés, 0 échec (31 min).
-- Lacunes vues, non traitées : aucune nouvelle. Pas de sonde de bout en bout « lien YouTube capturé + feuilles » (aucun outil de sonde de capture navigateur dans `source/tools/`) — à écrire si utile (P3).
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : outil de sonde « captures du lien YouTube partielles + feuille / codage » (diagnostic `uncaptured_parts`).
-
-### 2026-12-28 ~16:40–17:55 UTC (passage 605)
-- Audit : CI de main verte (2814053). Passage 604 terminé ; aucun item EN COURS ; items marqués et poussés avant le code (numéros 1650–1659 réservés). Environnement : pip OK (Python 3.13).
-- Items : **P3-1650** [x] (lacune 604), **P3-1651** [x] (lacune 603, préparé dans un worktree marqué EN COURS sur main, vérifié par la CI de la branche pendant la suite locale).
-- Sonde : `sonde_deux_fichiers.py --feuilles juste --tableaux juste` (deux fichiers vidéo, vidéo arrêtée à Q2 4:30, feuilles Q1–Q4 + tableaux d'équipes par période, P3/P4 non codées) : seule lacune = P3-1650 (« Périodes 3, 4 sans événement codé … codage incomplet ») ; « période d'au moins 5:53 » = lacune 592 déjà tranchée « voulu ».
-- Tests : 2 fichiers ajoutés (4 + 2) ; aucun test existant modifié. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 859 passés, 33 ignorés, 0 échec (P3-1650, 22 min) ; CI GitHub de `agent/p3-1651` : succès (~14 min, plus lente qu'avant).
-- Lacunes vues, non traitées : aucune nouvelle. P3-1650 ne couvre pas les captures du lien en attente (`_video_diag` → None, phrase générique « codage incomplet », juste mais moins précise que « pas encore mesurées ») — P3.
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : feuille de totaux + captures YouTube en attente (variante P3 ci-dessus).
-
-### 2026-12-28 ~15:40–16:40 UTC (passage 604)
-- Audit : CI de main verte (257b991). Passage 603 encore actif ; P3-1640 marqué et poussé avant le code — mais le 603 avait déjà la même lacune en cours dans un worktree, non marquée → **doublon** : P3-1640 (fait, suite complète verte) abandonné au rebase (conflit avec P3-1631, même correctif), rien poussé. Environnement : pip OK (Python 3.13).
-- Sonde : `sonde_un_fichier_pause.py --pause 20 --feuilles juste|q3` (nouvelle variante `q3` : Lille 1 but sur la feuille de P3, après la fin de la vidéo arrêtée à Q2 6:30). `juste` : rien de faux. `q3` : **P3-1641** [x], **P3-1642** [x].
-- Tests : 2 fichiers ajoutés (2 + 2) ; aucun test existant modifié. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 834 passés, 0 échec (P3-1640, abandonné) ; puis 7 841 passés, 30 ignorés, 0 échec avec P3-1641 / P3-1642 sur main du passage 603 (25 min).
-- Lacunes vues, non traitées : « Périodes 3, 4 sans événement codé : … une partie de ces écarts peut venir du codage incomplet » (`box_score.render_html`, `#boxPartialCoding`) ne dit pas non plus que ces périodes ne sont pas filmées — P3.
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : feuille par joueuse + tableau d'équipes + codage partiel sur un fichier vidéo en deux parties (proposée par 603).
-
-### 2026-12-28 ~14:40–15:50 UTC (passage 603)
-- Audit : CI de main verte (d2143e1). Passage 602 terminé ; aucun item EN COURS ; item marqué et poussé avant le code (numéros 1630–1639 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt`).
-- Items : **P3-1630** [x] (lacune 601), **P3-1631** [x] (lacune 589), **P3-1632** [x] et **P3-1633** [x] (sonde 603 : tableau d'équipes importé seul + captures YouTube : page résultat, rapport HTML, dossier .zip, listes de matchs) ; lacune 592 tranchée « voulu ».
-- Tests : 4 fichiers ajoutés (3 + 3 + 1 + 2 tests) ; aucun test existant modifié. Suite complète locale (measurement_recovery / ocr_lazy désélectionnés) : 7 845 passés, 33 ignorés, 0 échec après P3-1630 (30 min) ; puis 7 851 passés, 33 ignorés, 0 échec avec P3-1631–1633 (28 min).
-- Méthode : items 2–4 préparés dans un `git worktree` (scratchpad) pendant la suite complète, puis cherry-pick sur main. **Collision** : ces items n'étaient marqués nulle part pendant la suite → le passage 604 (départ 15:45) a pris la même lacune (P3-1640 = P3-1631, marqué doublon). Leçon : marquer EN COURS sur main CHAQUE item préparé en worktree dès qu'on le commence.
-- Lacunes vues, non traitées : en-tête de colonne « Score codé » des listes (`matches.html`, `my_team.html`) aussi pour un score de feuille / tableau d'équipes (l'infobulle le précise désormais dans `matches.html`) — P3.
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Sonde possible : feuille par joueuse + tableau d'équipes + codage partiel ensemble sur un fichier vidéo en deux parties.
-### 2026-12-28 ~13:40–14:30 UTC (passage 602)
-- Audit : CI de main verte (207546b). Passage 601 encore actif (son journal poussé à 13:43, pendant ce passage ; P3-1617 / P2-1618 hors de mes numéros réservés, zone différente) ; aucun item EN COURS ; item marqué et poussé avant le code (numéros 1620–1629 réservés). Environnement : pip OK.
-- Item : **P3-1620** [x] (but rejeté à l'import dit à côté des suites d'exclusion).
-- Tests : 1 fichier ajouté (`test_rejected_goal_after_exclusion_p3_1620`, 3) ; aucun test existant modifié. 210 tests ciblés (rejets, exclusions, rapport, page Statistiques) verts ; suite complète locale (rapidocr / measurement_recovery / ocr_lazy désélectionnés) : 7 822 passés, 30 ignorés, 0 échec (22 min).
-- Lacunes vues, non traitées : aucune nouvelle.
-- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~97 % (en ligne : bloqué par P0-886 / P1-530).
-- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644. Lacunes P3 anciennes : écart d'exclusions avec le tableau d'équipes sans renvoi à la fusion du passage filmé deux fois (589) ; « période d'au moins 5:53 » (592).
