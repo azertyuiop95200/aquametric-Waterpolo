@@ -84,7 +84,8 @@ def label_candidate_sides(candidates: list, sides: dict | None) -> list:
 
 
 def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None,
-                         uncaptured_after: dict | None = None, uncaptured_middle: dict | None = None) -> dict:
+                         uncaptured_after: dict | None = None, uncaptured_middle: dict | None = None,
+                         short_parts: list | None = None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -239,6 +240,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                                      (uncaptured_middle or {}).get("missing"), period_s)
     for m in middle:  # P3-1613
         message += " " + m["label"]
+    short = short_captured_parts(observations, short_parts)
+    for m in short:  # P2-1731
+        message += " " + m["label"]
     if impossible:
         first = impossible[0]
         clock = _clock(first)
@@ -308,6 +312,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "unread_periods": unread,
         "unfilmed_gaps": gaps,
         "uncaptured_middle": middle,  # P3-1613
+        "short_captured_parts": short,  # P2-1731
         "assumed_period_starts": assumed,  # P2-1524
         "ocr_reason": reason,
         "observations": len(observations),
@@ -600,6 +605,61 @@ def video_end_unfilmed(observations: list) -> dict | None:
         return None
     return {"period": p, "clock": clock, "second": float(last.get("second") or 0),
             "later_periods": list(range(p + 1, 5))}
+
+
+def short_captured_parts(observations: list, short_parts) -> list[dict]:
+    """P2-1731 : partie du lien dont la dernière capture (seule agrégée) s'arrête bien avant la fin de la partie
+    (``short_parts`` de l'agrégat : partie, décalage, durée lue, durée de la partie, capture précédente plus longue).
+    Dernière lecture du tableau dans la partie, première lecture après (partie suivante), score avant / après. Rien
+    n'est compté ni deviné ; la fin de partie est dite « pas encore mesurée »."""
+    rows = []
+    for r in observations or []:
+        if not isinstance(r, dict) or r.get("is_replay") or _status_kind(r) in {"replay", "break"}:
+            continue
+        if _period_of(r) is None:
+            continue
+        rows.append((float(r.get("second") or 0), r))
+    rows.sort(key=lambda x: x[0])
+
+    def read(second, row):
+        clk = _clock(row)
+        score = (f", score {row['home_score']}–{row['away_score']}" if row.get("home_score") is not None
+                 and row.get("away_score") is not None else "")
+        return f"Q{_period_of(row)}" + (f" {_mmss(clk)}" if clk is not None else "") + score + f" à {_sec_fr(second)}"
+    out = []
+    for item in short_parts or []:
+        try:
+            part, offset = int(item["part"]), float(item["offset_s"])
+            captured, duration = float(item["captured_s"]), float(item["duration_s"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        stop, end = offset + captured, offset + duration
+        before = [x for x in rows if offset - 0.5 <= x[0] <= stop + 0.5]
+        after = [x for x in rows if x[0] >= end - 0.5]
+        label = (f"Partie {part} du lien capturée seulement sur {_mmss(captured)} (durée de la partie : {_mmss(duration)}, "
+                 f"dernière capture de cette partie) : de {_mmss(stop)} à {_mmss(end)} de la chronologie du match, pas encore mesuré")
+        reads = []
+        if before:
+            reads.append(f"dernière lecture du tableau dans cette partie : {read(*before[-1])}")
+        if after:
+            reads.append(f"lecture suivante : {read(*after[0])}")
+        if reads:
+            label += " (" + " ; ".join(reads) + ")"
+        label += f" — recapturer la partie {part} en entier ; aucune action de ce passage n’est vue."
+        bs = as_ = None
+        if before and after:
+            b, a = before[-1][1], after[0][1]
+            bs, as_ = (b.get("home_score"), b.get("away_score")), (a.get("home_score"), a.get("away_score"))
+            if None not in bs and None not in as_:
+                label += (f" Score lu inchangé ({bs[0]}–{bs[1]}) avant et après." if bs == as_ else
+                          f" Score lu {bs[0]}–{bs[1]} avant, {as_[0]}–{as_[1]} après : but(s) marqué(s) pendant ce passage, "
+                          "pas encore vu(s).")
+        if item.get("earlier_longer_s"):
+            label += (f" Une capture précédente de cette partie couvrait {_mmss(float(item['earlier_longer_s']))} : le rapport "
+                      "ne garde que la dernière capture de chaque partie.")
+        out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label,
+                    "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None})
+    return out
 
 
 def uncaptured_middle_parts(observations: list, captured, missing, period_s: int | None = None) -> list[dict]:
