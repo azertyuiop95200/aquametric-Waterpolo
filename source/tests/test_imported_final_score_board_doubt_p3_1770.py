@@ -97,3 +97,45 @@ def test_header_player_sheet_with_smaller_team_sheet(monkeypatch):
     monkeypatch.setattr(msr, "_box_score", lambda db, mid: None)
     assert msr._imported_final_score(None, MATCH) == (
         "2 – 2 (feuille par joueuse importée ; à vérifier : le tableau d'équipes importé dit 2 – 1)")
+
+
+# P3-1772 : sans codage, l'en-tête de la page résultat (« 2 – 1 tableau d'équipes importé … ») et le rapport exporté
+# (« Score final 2 – 1 : celui du tableau … ») affirmaient le score sans la réserve du tableau de score lu en fin de période.
+def _result_and_report(monkeypatch, files):
+    import re
+    import uuid
+    from fastapi.testclient import TestClient
+    from main import app
+    seen = []
+
+    def fake(db, match, sheet, rows):
+        seen.append("tableau" if sheet is not None else "feuilles")
+        return " ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1"
+    monkeypatch.setattr(msr, "_final_score_board_doubt", fake)
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p31772-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    team = f"Caen {uuid.uuid4().hex[:6]}"
+    r = client.post("/stats/import/new", files=[("files", (n, c.format(t=team).encode(), "text/csv")) for n, c in files],
+                    data={"team_name": team, "category": "Women", "opponent": "Sète"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    mid = int(r.headers["location"].split("/")[2])
+    flat = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).replace("&#39;", "'").replace("&#x27;", "'")
+    return (flat(client.get(f"/matches/{mid}/analysis/result").text),
+            flat(client.get(f"/matches/{mid}/analysis/report.html").text), seen)
+
+
+def test_result_hero_and_report_team_sheet_only(monkeypatch):
+    res, rep, seen = _result_and_report(monkeypatch, [("bilan.csv", "Statistique;{t};Sète\nButs;2;1\nTirs;9;7\n")])
+    doubt = "à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1"
+    assert "tableau de totaux par équipe importé ; " + doubt in res, res[:3000]
+    assert "À vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1." in rep, rep[-4000:]
+    assert seen and set(seen) == {"tableau"}
+
+
+def test_result_hero_and_report_player_sheet_completed_by_team_sheet(monkeypatch):
+    res, rep, seen = _result_and_report(monkeypatch, [("feuille.csv", "Equipe;Numero;Nom;Buts;Tirs\n{t};3;Ana;1;4\nSète;7;Cy;1;3\n"),
+                                                     ("bilan.csv", "Statistique;{t};Sète\nButs;2;1\n")])
+    assert "feuille par joueuse : 1 – 1) ; à vérifier : tableau d'équipes différent" in res, res[:3000]
+    assert "À vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1." in rep, rep[-4000:]
+    assert "tableau" in seen

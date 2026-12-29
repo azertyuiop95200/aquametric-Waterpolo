@@ -443,8 +443,16 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
                     "name": r.get("nom") if r.get("nom") and r.get("nom") != r["joueur"] else "",
                     "values": [r.get(s_) for s_ in stats]}
                    for r in sorted(rows, key=lambda r: (r["equipe"], -(r.get("buts") or 0)))]
+    # P3-1772 : score de l'en-tête (tableau d'équipes qui complète la feuille, ou feuille) contredit par le tableau de score lu par
+    # la vidéo en fin de période (fichiers de période additionnés) : « à vérifier » dans l'en-tête, comme sur la page Statistiques.
+    try:
+        from match_stats_routes import _final_score_board_doubt
+        doubt = (_final_score_board_doubt(db, match, _team_sheet(db, match), None) if from_team_sheet
+                 else _final_score_board_doubt(db, match, None, rows))
+    except Exception:
+        doubt = ""
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
-            "goals_from_team_sheet": from_team_sheet, "player_goals": sums,
+            "goals_from_team_sheet": from_team_sheet, "player_goals": sums, "board_doubt": doubt,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 
@@ -466,7 +474,17 @@ def _team_sheet_summary(db, match, snapshot: dict | None = None) -> dict | None:
     except Exception:
         gaps = []
     return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or []),
-            "box_gaps": gaps, "score_check": _team_sheet_score_check(db, match, sheet, snapshot)}  # P3-1630
+            "box_gaps": gaps, "score_check": _team_sheet_score_check(db, match, sheet, snapshot),  # P3-1630
+            "board_doubt": _sheet_board_doubt(db, match, sheet)}  # P3-1772
+
+
+def _sheet_board_doubt(db, match, sheet) -> str:
+    """P3-1772 : « ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1 » ('' sinon)."""
+    try:
+        from match_stats_routes import _final_score_board_doubt
+        return _final_score_board_doubt(db, match, sheet, None)
+    except Exception:
+        return ""
 
 
 def _team_sheet_score_check(db, match, sheet: dict, snapshot: dict | None) -> dict | None:
@@ -744,7 +762,8 @@ def _team_sheet_report(db, match, snapshot: dict | None = None) -> dict | None:
                 "periods": periods_text(sheet, names), "rows": rows,
                 "checks": list(sheet.get("verifier") or []) + box_gaps(sheet, _box_rows(db, match), names),  # P1-1214
                 "unread": list(sheet.get("non_lus") or []),
-                "score_check": _team_sheet_score_check(db, match, sheet, snapshot)}  # P3-1630
+                "score_check": _team_sheet_score_check(db, match, sheet, snapshot),  # P3-1630
+                "board_doubt": _sheet_board_doubt(db, match, sheet)}  # P3-1772
     except Exception:
         return None
 
