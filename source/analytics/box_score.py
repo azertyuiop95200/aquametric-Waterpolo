@@ -1988,6 +1988,43 @@ def _other_file_agrees(other, p, T, coded, label, team):
     return f" ({what} en compte {value}, comme le codage)"
 
 
+def _compensating_period_gaps(gaps, play, period_of, names, halves, team):
+    """P3-1961 (sonde 636, `sonde_deux_fichiers.py --doublon xml2 --feuilles ecart --sup-trou`) : feuille de P1 « Granville 2 buts,
+    1 codé » et feuille de P2 « Granville 1 but, 2 codés » étaient dites comme deux écarts sans lien, alors qu'ils se compensent
+    (même total) : un but compté dans la période voisine par l'un des deux. Dit, avec le but codé de la période en trop le plus
+    proche du changement de période (chrono à vérifier). ``gaps`` : {période : {équipe : buts du fichier − buts codés}} des
+    périodes codées ; rien n'est corrigé."""
+    unit = 'mi-temps' if halves else 'période'
+    where = "au tableau d'équipes" if team else 'sur la feuille'
+    out = []
+    for p in sorted(gaps):
+        q = p + 1
+        if q not in gaps:
+            continue
+        for T in ('A', 'B'):
+            d1, d2 = gaps[p].get(T), gaps[q].get(T)
+            if not d1 or d2 is None or d1 + d2 != 0:
+                continue
+            lp, lq = (f'MT{p}', f'MT{q}') if halves else (_PERIOD_NAMES.get(p, f'P{p}'), _PERIOD_NAMES.get(q, f'P{q}'))
+            k = abs(d1)
+            more, less = (lp, lq) if d1 > 0 else (lq, lp)
+            extra_p = q if d1 > 0 else p  # période où le codage compte le(s) but(s) en trop
+            goals = [e for e in play if period_of(e) == extra_p and e.get('type') == 'tir' and e.get('issue') == 'but'
+                     and e.get('equipe') == T and isinstance(e.get('chrono'), (int, float))]
+            near = ''
+            if goals:
+                key = lambda e: (int(e.get('periode') or 0), -e['chrono'])  # noqa: E731 : ordre du match
+                g = min(goals, key=key) if extra_p == q else max(goals, key=key)
+                c = int(g['chrono'])
+                near = (f" ; but de {names[T]} codé {_PERIOD_NAMES.get(int(g['periode']), 'P' + str(g['periode']))} "
+                        f"{c // 60}:{c % 60:02d}, le plus proche du changement de {unit}, à vérifier")
+            plural = 's' if k > 1 else ''
+            out.append(f"{lp} et {lq} : écarts de {names[T]} qui se compensent ({k} but{plural} de plus {where} en {more}, "
+                       f"{k} de moins en {less}, même total) : but{plural} compté{plural} dans l'autre {unit} {where} ou au "
+                       f"codage ?{near}.")
+    return out
+
+
 def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None, unfilmed_pieces=None,
                        other=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
@@ -2029,7 +2066,7 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
     unit = 'mi-temps' if halves else 'période'  # P3-1571 : « feuille de la mi-temps », pas « de la période »
     on = "au tableau d'équipes de" if team else 'sur la feuille de'
     nb = lambda n: f"{n} but{'s' if n > 1 else ''}"  # noqa: E731
-    out, silent, uncoded = [], [], []
+    out, silent, uncoded, gaps = [], [], [], {}
     for p in sorted(period_goals):
         label = f'MT{p}' if halves else _PERIOD_NAMES.get(p, f'P{p}')
         sheet = period_goals[p]
@@ -2039,6 +2076,7 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
                      + _other_file_agrees(other, p, T, coded[T], label, team)
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
+            gaps[p] = {T: sheet[T] - coded[T] for T in ('A', 'B') if isinstance(sheet.get(T), int)}
             if diffs:
                 more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
                 end_txt = ((_coded_period_unfilmed_pieces(unfilmed_pieces, p, halves)  # P3-1840
@@ -2061,6 +2099,7 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                     pass
                 uncoded.append(f"{label} : " + ' ; '.join(f"{names[T]} {nb(sheet[T])} {on} {label}"
                                                           for T in ('A', 'B') if sheet.get(T)) + f', non codé(s) ({why}).')
+    out += _compensating_period_gaps(gaps, play, _p, names, halves, team)  # P3-1961
     if silent and out:  # seulement pour situer un écart (sinon rien à expliquer)
         out.append(f"{', '.join(silent)} sans action codée : aucun but "
                    + (('à son tableau' if len(silent) < 2 else 'à leurs tableaux') if team else ('sur sa feuille' if len(silent) < 2 else 'sur leurs feuilles'))
