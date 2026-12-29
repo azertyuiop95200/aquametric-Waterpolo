@@ -351,7 +351,7 @@ def _all_goals_shifted(bad, checked, readings, changes, names=None):
                 + (f"{n_ok} d'entre eux est lu" if n_ok > 1 else "l'un d'eux est lu")
                 + f" au tableau sur un changement de score, environ {_fr(round(abs(median)))} s "
                 f"{'plus loin' if median > 0 else 'plus tôt'} dans la vidéo, et l'écart de chrono "
-                f"{'de l’autre' if len(unplaced) == 1 else 'des autres'} ({who}, chrono "
+                + ("de l'autre" if len(unplaced) == 1 else "des autres") + f" ({who}, chrono "
                 "codé pas lu au tableau : pas encore capturé ou non filmé) est le même")
     return (head + " — instants vidéo du codage décalés d'un bloc "
             "(timeline faite sur un autre fichier vidéo, ou démarrée à un autre moment ?) : synchronisation à vérifier "

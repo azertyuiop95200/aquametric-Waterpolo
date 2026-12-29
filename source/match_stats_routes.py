@@ -2662,9 +2662,25 @@ def _team_sheet(db: Session, match: Match) -> dict | None:
     """P2-507 : tableau de totaux par équipe importé (None si aucun ou illisible)."""
     try:
         row = db.scalar(select(MatchTeamSheet).where(MatchTeamSheet.match_id == match.id))
-        return team_sheet_mod.from_json(row.sheet_json) if row else None
+        sheet = team_sheet_mod.from_json(row.sheet_json) if row else None
     except Exception:
         return None
+    if sheet and any(str(n).startswith(_JOURNAL_TEAM_NOTE) for n in sheet.get("non_lus") or []):
+        # P3-1952 (sonde 635 `--sans-chrono --dater-fin --tableaux mt-ecart`) : note de l'import « journal à temps vidéo non
+        # daté … une fois daté au tableau, ses actions seront comparées à ce tableau » encore affichée après le clic « Dater
+        # les actions du journal au tableau » (journal daté, plus rien en attente) : retirée quand le journal n'est plus en attente.
+        try:
+            from analysis_product_routes import UPLOAD_DIR
+            from services import pending_video_journal as pvj
+            still_pending = bool(pvj.load(UPLOAD_DIR, match.id))
+        except Exception:  # noqa: BLE001 — en cas de doute : note gardée
+            still_pending = True
+        if not still_pending:
+            sheet["non_lus"] = [n for n in sheet["non_lus"] if not str(n).startswith(_JOURNAL_TEAM_NOTE)]
+    return sheet
+
+
+_JOURNAL_TEAM_NOTE = "tableau d'équipes tiré du journal à temps vidéo non daté remplacé par le tableau importé"
 
 
 def _team_sheet_scope(db: Session, match: Match, events):

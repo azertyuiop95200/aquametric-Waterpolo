@@ -58,7 +58,7 @@ def test_but_non_situe_au_meme_ecart_admis():
     assert len(msgs) == 1, msgs
     m = msgs[0]
     assert ": le chrono codé de l'un d'eux est lu au tableau sur un changement de score, environ " in m, m
-    assert "et l'écart de chrono de l’autre (Lille P2 0:57, chrono codé pas lu au tableau : pas encore capturé ou non filmé) " \
+    assert "et l'écart de chrono de l'autre (Lille P2 0:57, chrono codé pas lu au tableau : pas encore capturé ou non filmé) " \
            "est le même — instants vidéo du codage décalés d'un bloc" in m, m
 
 
