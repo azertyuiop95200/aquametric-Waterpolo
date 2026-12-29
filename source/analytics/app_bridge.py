@@ -7864,6 +7864,29 @@ def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=N
             **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {})}  # P3-1733
 
 
+def _start_behind_previous(sheets, period, start, a_side, halves, team):
+    """P3-1760 / P3-1870 : première lecture confirmée de la période ``period`` (``start``) qui compte déjà MOINS de buts pour une
+    équipe que le cumul des fichiers des périodes précédentes (côtés inconnus : quel que soit l'ordre). Renvoie (« P2 8:00 », 1, 0,
+    « la feuille de P1 ») ou None."""
+    before = [g for e, _k, g in sheets if e < period]
+    if not before:
+        return None
+    try:
+        sl, sr = int(start["left"]), int(start["right"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    pa, pb = sum(g["A"] for g in before), sum(g["B"] for g in before)
+    orders = [(sl, sr) if a_side == "left" else (sr, sl)] if a_side in ("left", "right") else [(sl, sr), (sr, sl)]
+    if not all(oa < pa or ob < pb for oa, ob in orders):
+        return None
+    n = len(before)
+    obj = "le tableau d'équipes" if team else ("la feuille" if n == 1 else "les feuilles")
+    prev_lab = f"{obj} de " + (("MT1" if n == 1 else "MT1 + MT2") if halves else ("P1" if n == 1 else f"P1 à P{n}"))
+    sc = start.get("clock")
+    at = f"P{period} {int(sc // 60)}:{int(sc % 60):02d}" if isinstance(sc, (int, float)) else f"P{period}"
+    return at, sl, sr, prev_lab
+
+
 def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None, start=None):
     """P3-1617 : feuilles par joueuse de période (``{période: {'A','B'}}``, clés 1–4, ou ``{'halves': True, 1: …, 2: …}`` pour
     MT1 / MT2) cumulées jusqu'à la période où la vidéo / les captures s'arrêtent, comparées au dernier score lu ; buts des
@@ -7906,9 +7929,17 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
             return (f" Buts {lab} : {a}–{b}, alors que {board} affichait déjà {l}–{r} à ce moment : à vérifier ({doc_short} "
                     f"ou lecture du {board[3:]} ; {board} compte déjà plus de buts que {'le' if team else 'la'} {doc_short} "
                     f"jusqu'à la fin de P{period}, un but marqué après la dernière lecture ne l'explique pas).")
+        behind = _start_behind_previous(sheets, period, start, a_side, halves, team)  # P3-1760
         if clock is not None and clock <= 0:  # P3-1722 : fin de la période lue (chrono à 0:00) : aucun but ne peut la suivre
+            # P3-1870 (lacune 626) : tableau déjà en retard sur les fichiers des périodes précédentes à la première lecture de
+            # la période : l'écart apparaît avant (dit plus bas / dans l'en-tête) — renvoyer à ce moment.
+            since = ""
+            if behind:
+                at, sl, sr, prev_lab = behind
+                since = (f" L'écart apparaît avant P{period} : {board} lu en {at} ({sl}–{sr}, première lecture de P{period}) "
+                         f"compte déjà moins de buts que {prev_lab}.")
             return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à la fin de P{period} (chrono à 0:00) : à "
-                    f"vérifier ({doc_short} ou lecture du {board[3:]}).")
+                    f"vérifier ({doc_short} ou lecture du {board[3:]}).{since}")
         # P3-1751 : buts qui manquent au tableau absents de la feuille de la période de l'arrêt (ils sont sur une feuille
         # antérieure) : un but marqué à la fin de cette période ne les explique pas — seule la feuille ou la lecture.
         stop_k, stop_g = next(((k, g) for e, k, g in sheets if e == period), (None, None))
@@ -7924,24 +7955,12 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
         # P3-1760 (lacune 615) : tableau lu au début de la période de l'arrêt (première lecture confirmée) qui compte déjà MOINS de
         # buts pour une équipe que les feuilles des périodes précédentes : un but marqué à la fin de cette période ne l'explique
         # pas (le manque est d'avant) — seule la feuille ou la lecture (côtés inconnus : quel que soit l'ordre).
-        before = [g for e, _k, g in sheets if e < period]
-        try:
-            sl, sr = int(start["left"]), int(start["right"])
-        except (KeyError, TypeError, ValueError):
-            before = []
-        if before:
-            pa, pb = sum(g["A"] for g in before), sum(g["B"] for g in before)
-            orders = [(sl, sr) if a_side == "left" else (sr, sl)] if a_side in ("left", "right") else [(sl, sr), (sr, sl)]
-            if all(oa < pa or ob < pb for oa, ob in orders):
-                n = len(before)
-                obj = "le tableau d'équipes" if team else ("la feuille" if n == 1 else "les feuilles")
-                prev_lab = f"{obj} de " + (("MT1" if n == 1 else "MT1 + MT2") if halves else ("P1" if n == 1 else f"P1 à P{n}"))
-                sc = start.get("clock")
-                at = f"P{period} {int(sc // 60)}:{int(sc % 60):02d}" if isinstance(sc, (int, float)) else f"P{period}"
-                return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à ce moment : à vérifier ({doc_short} "
-                        f"ou lecture du {board[3:]} ; {board} lu en {at} ({sl}–{sr}, première lecture de P{period}) compte "
-                        f"déjà moins de buts que {prev_lab}, un but "
-                        f"marqué à la fin de P{period} après la dernière lecture ne l'explique pas).")
+        if behind:
+            at, sl, sr, prev_lab = behind
+            return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à ce moment : à vérifier ({doc_short} "
+                    f"ou lecture du {board[3:]} ; {board} lu en {at} ({sl}–{sr}, première lecture de P{period}) compte "
+                    f"déjà moins de buts que {prev_lab}, un but "
+                    f"marqué à la fin de P{period} après la dernière lecture ne l'explique pas).")
         # P3-1750 (sonde du passage 615) : captures du lien arrêtées (partie pas encore capturée, ou recapturée trop courte) :
         # la première cause est l'attendue — le dire, sans rien affirmer (la feuille ou la lecture peuvent aussi se tromper).
         pending = ""
