@@ -273,6 +273,15 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     if assumed_start and origin:
         assumed_start["capture_start"] = dict(capture_start)
         message += capture_start_sentence(assumed_start, capture_start)
+    elif assumed_start and assumed_start.get("sure"):
+        # P3-1960 (sonde 636) : capture commencée à Q1 1:30 : « peut-être absent » alors qu'aucune période ne dure 1:30.
+        q = assumed_start["period"]
+        message += (f" Début de Q{q} absent de la vidéo : première lecture du tableau Q{q} "
+                    f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo, alors qu'une "
+                    f"période dure au moins {_mmss(SHORTEST_PERIOD_S)} : au moins {_mmss(assumed_start['sure_missing_s'])} "
+                    f"de jeu non filmées, {_mmss(assumed_start['missing_play_s'])} si les périodes durent "
+                    f"{_mmss(assumed_start['period_length_s'])} (durée de période non réglée, supposée ; la régler dans "
+                    "« Coder le match » pour mesurer ce manque) ; aucune action de ces moments n’est vue.")
     elif assumed_start:
         q = assumed_start["period"]
         message += (f" Début de Q{q} peut-être absent de la vidéo : première lecture du tableau Q{q} "
@@ -613,6 +622,9 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
             f"rien n’est mesuré ; recapturer {where} depuis 0:00 pour le mesurer ; aucune action de ces moments n’est vue.")
 
 
+SHORTEST_PERIOD_S = 180  # P3-1960 : aucune période (même de jeunes) ne dure moins de 3:00 ; la plus courte proposée : 5:00
+
+
 def assumed_video_start(observations: list, period_s: int | None, assumed_s: int = 480,
                         origin_s: float = 0.0) -> dict | None:
     """P2-1880 : vidéo commencée en cours de période quand la durée de période n'est PAS réglée et qu'aucune borne lue ne
@@ -625,6 +637,12 @@ def assumed_video_start(observations: list, period_s: int | None, assumed_s: int
     if not start:
         return None
     start["assumed"] = True
+    # P3-1960 : début de période FORCÉMENT absent quand le chrono lu à l'ouverture (plus le temps de vidéo déjà écoulé et la
+    # tolérance) est sous la plus courte durée de période possible (3:00) : seule la quantité reste supposée.
+    seen = start["clock"] + max(0.0, start["second"] - float(origin_s or 0))
+    if seen + UNFILMED_GAP_TOLERANCE_S <= SHORTEST_PERIOD_S:
+        start["sure"] = True
+        start["sure_missing_s"] = int(SHORTEST_PERIOD_S - seen)
     return start
 
 
