@@ -250,6 +250,14 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
     for i in range(1, len(readings) - 1):
         prev, cur, nxt = readings[i - 1], readings[i], readings[i + 1]
         p = cur[1]
+        # P2-2080 (sonde 648) : 2ᵉ fichier ouvert sur un chrono ARRÊTÉ (Q2 6:00 affiché 20 s avant l'engagement) : la
+        # lecture suivante répète le même chrono, la confirmation par un décompte se fait sur la première lecture de Qp
+        # au chrono différent (toutes celles d'avant : même période, même chrono).
+        j = i + 1
+        while j + 1 < len(readings) and readings[j][1] == p and readings[j][2] == cur[2]:
+            j += 1
+        if j > i + 1 and readings[j][1] == p:
+            nxt = readings[j]
         if not 2 <= p <= 4 or prev[1] != p - 1 or nxt[1] != p or (p not in coded and not any_period) or (p - 1) in done:
             continue
         length = ev.period_length(p, period_s, overtime_s)
