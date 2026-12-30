@@ -945,9 +945,17 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
         return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} non filmée"
                 + (f" (et début de P{p1}, périodes de {clock_label(period_s)})" if missing > tolerance_s else ""))
     start_maybe = floor + tolerance_s < assumed_period_s
+    from analytics.cli import SHORTEST_PERIOD_S
+    # P3-2042 : chrono lu après le saut sous la plus courte période possible (3:00) : début de Pp+1 forcément absent
+    # (comme ``autonomous_engine._across_period_jump_note``, P3-2031) ; plus de « si les périodes durent plus de 1:30 ».
+    start_sure = floor + tolerance_s <= SHORTEST_PERIOD_S
     if end_missing:
         return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} non filmée"
-                + (f" (et début de P{p1} si les périodes durent plus de {clock_label(floor)})" if start_maybe else ""))
+                + (f" (et début de P{p1} : une période dure au moins {clock_label(SHORTEST_PERIOD_S)})" if start_sure else
+                   f" (et début de P{p1} si les périodes durent plus de {clock_label(floor)})" if start_maybe else ""))
+    if start_sure:
+        return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé (une période dure au moins "
+                f"{clock_label(SHORTEST_PERIOD_S)})")
     if start_maybe:
         return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé si les périodes durent plus de "
                 f"{clock_label(floor)}")
