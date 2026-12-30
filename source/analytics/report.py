@@ -1136,6 +1136,14 @@ def insights(S, spatial=None):
     gap = bool((S.get('deroule_score') or {}).get('periodes_manquantes'))
     each = 'chaque période codée' if gap else 'chaque période'
     serie = (lambda n: _serie(n) + ' (périodes codées seulement)') if gap else _serie
+    # P2-2050 (sonde 645) : but marqué pendant un morceau absent de la vidéo et absent du codage (score codé faux ensuite) :
+    # le déroulé compte les séries jusque-là (« plus longue série de buts sans réponse : Granville 1 »), les points clés
+    # disaient « plus longue série : 2 buts consécutifs » par-dessus le but non codé de l'autre équipe -> mêmes séries.
+    cut = (S.get('deroule_score') or {}).get('coupure_non_filmee')
+    series = S['meilleure_serie']
+    if cut and (S.get('deroule_score') or {}).get('serie_max'):
+        series = S['deroule_score']['serie_max']
+        serie = (lambda n, base=serie: base(n) + f" (séries comptées {_gap_at(_UNTIL, cut)} : score codé faux ensuite)")
     def _regular(p):
         try:
             return int(p) <= 4
@@ -1155,10 +1163,10 @@ def insights(S, spatial=None):
             if g and len(best) < len(per):
                 which = (f"{period_label(best[0])} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
                          f"{', '.join(f'{period_label(p)}' for p in best[:-1])} et {period_label(best[-1])} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
-                out.append(f"Meilleure période {de(X['nom'])}{reg_note} : {which} ; {serie(S['meilleure_serie'][T])}.")
+                out.append(f"Meilleure période {de(X['nom'])}{reg_note} : {which} ; {serie(series[T])}.")
             elif g and len(best) > 1:
                 out.append(f"{E(X['nom'])} marque autant dans {each.replace('période', 'période réglementaire') if has_ot else each} ({g} but{'s' if g > 1 else ''}) ; "
-                           f"{serie(S['meilleure_serie'][T])}.")
+                           f"{serie(series[T])}.")
     # P2-1218 : codage arrêté avant la fin (P3, P4 sans aucune action APRÈS la dernière codée) : « meilleure période » et
     # « marque autant dans chaque période » ne comparent que les périodes codées -> réserve dite juste après.
     tail = [p for p in ((S.get('qualite') or {}).get('periodes_non_codees') or [])
