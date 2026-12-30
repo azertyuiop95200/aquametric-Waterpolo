@@ -43,6 +43,20 @@ def is_timeline_xml(raw) -> bool:
     return re.search(rb'<\s*instance[\s>]', sample[:2_000_000], re.I) is not None
 
 
+def is_empty_timeline_xml(raw) -> bool:
+    """P3-2071 (sonde 647) : export timeline (Sportscode, Nacsport…) SANS aucune ``<instance>`` (partie où rien n'est codé) :
+    racine XML avec ``<ALL_INSTANCES>`` / ``<SESSION_INFO>`` / ``<instances>``. Lu avant comme un tableur d'une colonne et
+    refusé « colonnes obligatoires absentes : periode, chrono, equipe, type — ajouter des groupes Period et Clock », trompeur."""
+    if is_timeline_xml(raw):
+        return False
+    head = raw[:4096] if isinstance(raw, (bytes, bytearray)) else str(raw)[:4096].encode('utf-8', 'ignore')
+    head = head.lstrip(b'\xef\xbb\xbf').lstrip()
+    if not head.startswith(b'<'):
+        return False
+    sample = raw if isinstance(raw, (bytes, bytearray)) else str(raw).encode('utf-8', 'ignore')
+    return re.search(rb'<\s*(all_instances|session_info|instances)[\s/>]', sample[:2_000_000], re.I) is not None
+
+
 def _local(tag):
     return str(tag).rsplit('}', 1)[-1].lower()
 

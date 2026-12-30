@@ -35,7 +35,7 @@ def rejected_row_for(error: str, sink: dict | None):
 
 from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, TYPES, load_events, missing_regular_periods, period_label, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
-from analytics.timeline_xml import UNUSED_MARKERS, is_timeline_xml, timeline_to_csv
+from analytics.timeline_xml import UNUSED_MARKERS, is_empty_timeline_xml, is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_timeline_xml, json_to_csv
 
 COLS = ['periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation', 'x', 'y', 'joueur2', 'video_s', 'note',
@@ -5510,6 +5510,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 errors.extend(f'{label}, {r}' for r in rejects)
                 if conflicts is not None:
                     conflicts.extend(f'{label} : {n}' for n in notices)
+            elif is_empty_timeline_xml(raw):  # P3-2071 : timeline exportée sans aucune action
+                raise ValueError("aucune action (<instance>) dans ce fichier XML : timeline exportée vide, rien n'est "
+                                 "importé de ce fichier (l'exporter après y avoir codé les actions)")
             elif is_json_events(raw):  # export JSON d'un outil de codage (liste d'objets) — P2-140
                 refs = []
                 parts = [(label, json_to_csv(raw, rejects, refs=refs))]
