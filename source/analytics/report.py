@@ -1210,6 +1210,19 @@ def insights(S, spatial=None):
         elif len(partial) > 1:
             entire = len(compared - partial)
             what = f"comparent des périodes incomplètes à {'une période entière' if entire == 1 else 'des périodes entières'}"
+            # P3-2072 (sonde 647) : la seule période « entière » est celle où le codage continue après l'arrêt de la vidéo
+            # (P2-1536) : codée jusqu'au bout, mais filmée seulement jusqu'à l'arrêt — pas « entière » sans réserve.
+            ov0 = S.get('codage_apres_video') or {}
+            try:
+                ovp = set(range(int(ov0['period']), int(ov0.get('last_period') or ov0['period']) + 1)) if ov0 else set()
+            except (TypeError, ValueError, KeyError):
+                ovp = set()
+            rest = compared - partial
+            if rest and rest <= ovp:
+                labs = ', '.join(period_label(p) for p in sorted(rest))
+                many = len(rest) > 1
+                what = (f"comparent des périodes incomplètes à {labs}, codée{'s' if many else ''} jusqu'au bout mais "
+                        f"filmée{'s' if many else ''} seulement jusqu'à {period_label(ov0['period'])} {_mmss(ov0['clock'])}")
         else:
             what = "comparent une période incomplète à des périodes entières"
         joined = ' ; '.join(cut)  # P3-2063 : phrase qui commence par « début de P2 → … » : majuscule
