@@ -414,7 +414,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 ### 2026-12-30 ~07:40–08:20 UTC (passage 644)
 - Audit : CI de main verte (dc813f2) ; aucun item EN COURS ; sonde 644 marquée et poussée avant le code (numéros 2040–2049 réservés). Environnement : pip OK (`pip install --break-system-packages -r source/requirements.txt pytest`).
 - Items : **P2-2040** [x], **P2-2041** [x], **P3-2042** [x], **P3-2043** [x] (lacune trouvée par la sonde), sonde 644 (4 sondes).
-- Tests : 3 fichiers ajoutés (`test_hole_goal_coded_later_p2_2040.py` (4), `test_jump_goal_coded_late_p2_2041.py` (2), `test_jump_note_sure_start_p3_2042.py` (3)), `test_part_scoreboard_note_p3_2043.py` (2) ; chacun en échec sans le correctif. Suite complète locale (worktree, measurement_recovery / ocr_lazy désélectionnés) : voir ligne suivante.
+- Tests : 3 fichiers ajoutés (`test_hole_goal_coded_later_p2_2040.py` (4), `test_jump_goal_coded_late_p2_2041.py` (2), `test_jump_note_sure_start_p3_2042.py` (3)), `test_part_scoreboard_note_p3_2043.py` (2) ; chacun en échec sans le correctif. Suite complète locale sur 2dc7802 (worktree, measurement_recovery / ocr_lazy désélectionnés) : 8 062 passés, 33 ignorés, 0 échec (23 min) ; CI GitHub `agent/p644` verte sur 3ef0247.
 - Lacunes : aucune autre trouvée.
 - Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
 - Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; reste P1-1411 / P1-644 ; harmoniser la base du temps en tête (lacune 639).
