@@ -21,17 +21,19 @@ from pathlib import Path
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
-def _clock_expr(period, start):
-    return (rf"Q{period} %{{eif\:floor(({start}-t)/60)\:d}}\:%{{eif\:mod(floor({start}-t)\,60)\:d\:2}}")
+def _clock_expr(period, start, frozen=0):
+    # passage 639 : frozen > 0 : chrono arrêté à start pendant les frozen premières secondes du fichier
+    el = f"max(t-{frozen}\\,0)" if frozen else "t"
+    return (rf"Q{period} %{{eif\:floor(({start}-{el})/60)\:d}}\:%{{eif\:mod(floor({start}-{el})\,60)\:d\:2}}")
 
 
-def make_video(path, period, start, layers, duration=90):
+def make_video(path, period, start, layers, duration=90, frozen=0):
     """layers : [(t0, t1, 'a - b')] : score affiché entre t0 et t1."""
     vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
     for t0, t1, score in layers:
         vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='GRANVILLE {score} LILLE'"
                   f":enable='between(t,{t0},{t1})'")
-    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{_clock_expr(period, start)}'")
+    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{_clock_expr(period, start, frozen)}'")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
                     f"color=c=0x1e6fa8:s=854x480:r=10:d={duration}", "-vf", ",".join(vf), "-c:v", "libx264",
                     "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
@@ -89,21 +91,24 @@ def main():
                     help="passage 595 : après création, cliquer « Dater les actions du journal au tableau »")
     ap.add_argument("--dater-fin", action="store_true",
                     help="passage 595 : « Dater les actions du journal au tableau » APRÈS les autres imports (feuilles, tableaux)")
+    ap.add_argument("--q2-fige", type=int, default=0,
+                    help="passage 639 : Q2.mp4 s'ouvre sur un chrono arrêté (Q2 <q2-start> affiché N s, puis décompte)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     q1, q2 = out / "Q1.mp4", out / "Q2.mp4"
     make_video(q1, 1, 90, [(0, 30, "0 - 0"), (30, 90, "1 - 0")])
     s = args.q2_start
+    fz = args.q2_fige
     if args.lille_goal_unfilmed:
-        make_video(q2, 2, s, [(0, 70, "1 - 1"), (70, 90, "2 - 1")])
+        make_video(q2, 2, s, [(0, 70, "1 - 1"), (70, 90, "2 - 1")], frozen=fz)
     else:
-        make_video(q2, 2, s, [(0, 40, "1 - 0"), (40, 70, "1 - 1"), (70, 90, "2 - 1")])
+        make_video(q2, 2, s, [(0, 40, "1 - 0"), (40, 70, "1 - 1"), (70, 90, "2 - 1")], frozen=fz)
     mmss = lambda v: f"{v // 60}:{v % 60:02d}"  # noqa: E731
     x1 = timeline([goal(30, 1, mmss(60), "Granville", "4")])
-    inst2 = [goal(70, 2, mmss(s - 70), "Granville", "7")]
+    inst2 = [goal(70, 2, mmss(s - 70 + fz), "Granville", "7")]
     if not args.lille_goal_unfilmed:
-        inst2.append(goal(40, 2, mmss(s - 40), "Lille", "9"))
+        inst2.append(goal(40, 2, mmss(s - 40 + fz), "Lille", "9"))
     elif args.code_lille:
         inst2.append(goal(args.lille_video_s, 2, args.code_lille, "Lille", "9"))
     x2 = timeline(inst2)
