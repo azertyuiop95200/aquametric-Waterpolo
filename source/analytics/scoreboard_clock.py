@@ -543,6 +543,8 @@ def coded_goals_vs_board(events, observations, names=None, placed_goals=False, p
             # nommé ; le total codé est celui du tableau. Rien n'est déplacé.
             s0, s1, sc0 = before_change
             jump = video_jump_between(observations, s0, s1, period_s=period_s)
+            if jump and _said_by_board_check(events, observations, e, s0, s1, placed_goals):
+                continue  # P3-2135 : même but, même changement lu : déjà dit par le contrôle P2-2041 (board_goals_messages)
             if jump:
                 # P3-2131 (sonde 653 : même cas, périodes de 7:00 réglées) : ce changement lu enjambe un morceau absent de
                 # la vidéo (fin de la capture de la partie 1 → partie 2) — dit comme P2-2041, rien n'est déplacé.
@@ -566,6 +568,19 @@ def coded_goals_vs_board(events, observations, names=None, placed_goals=False, p
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) but(s) codé(s) sans changement du tableau — à vérifier.")
     return out
+
+
+def _said_by_board_check(events, observations, goal, s0, s1, placed_goals):
+    """P3-2135 (sonde 653 : lien en 2 parties, partie 2 déjà à 1–1, but de Lille codé P2 0:50) : le changement lu (s0 → s1)
+    est signalé par ``board_goals_messages`` comme but lu sans but codé, à un saut de la vidéo, ET y désigne ce même but codé
+    après le saut (P2-2041) : les deux contrôles disaient la même chose deux fois."""
+    try:
+        found = board_goals_without_coded_goal(events, observations, placed_goals)
+        late = _stray_goal_after_jump(events, observations, s1)
+    except Exception:
+        return False
+    return (late is not None and late[0] is goal
+            and any(abs(a - s0) < 0.5 and abs(b - s1) < 0.5 for a, b, *_rest in found))
 
 
 def _uncoded_change_before(events, observations, readings, score, start):

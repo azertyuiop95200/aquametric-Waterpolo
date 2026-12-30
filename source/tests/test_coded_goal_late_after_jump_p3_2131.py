@@ -69,3 +69,20 @@ def test_score_flow_hole_says_lower_bound_p3_2133():
     assert "hors 2:04 de jeu au chrono, dont au moins 2:01 non filmées, où le score a changé (" in html, html
     S["deroule_score"]["trous_non_filmes"][0].pop("non_filme_min")
     assert "hors 2:04 non filmées où le score a changé (" in score_flow_html(S)
+
+
+def test_not_said_twice_with_board_check_p3_2135():
+    """P3-2135 (sonde 653 : `--duree 7 --parties 2 --lille-saut --tableaux ecart --feuilles juste --avant-capture --xml`) :
+    partie 2 lue dès 90 s déjà à 1–1 : le contrôle P2-2041 (but lu sans but codé, à un saut, « sans doute ce but, codé après le
+    saut ») et P3-2131 disaient la même chose deux fois."""
+    from analytics.scoreboard_clock import board_goals_messages
+    obs = [_obs(s, 0 if s < 31 else 1, 0, 1, 90 - s) for s in range(0, 90, 4)] + [_obs(89.8, 1, 0, 1, 0)]
+    obs += [_obs(s, 1, 1, 2, 90 - (s - 90)) for s in range(90, 181, 4)]
+    goals = [GRANVILLE, LILLE]
+    board = board_goals_messages(goals, obs, NAMES, period_s=420)
+    coded = coded_goals_vs_board(goals, obs, NAMES, period_s=420)
+    both = board + coded
+    assert sum("codé après le saut" in m for m in both) == 1, both
+    assert any("le but de Lille codé P2 0:50" in m for m in board), board
+    # partie 1 arrêtée avant sa fin (cas P3-2131) : le message du contrôle des buts codés reste
+    assert len(coded_goals_vs_board(goals, _clocked(), NAMES, period_s=420)) == 1
