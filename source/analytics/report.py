@@ -272,7 +272,8 @@ def _mmss(sec):
 def _gap_from(g):
     """Début d'un morceau non filmé (P2-1474 / P2-1475) : « P2 5:00 » ou, au bord d'une période, « début de P3 »."""
     if g.get('chrono_avant') is None:
-        hyp = f" (si les périodes durent {_mmss(g['duree_supposee'])})" if g.get('duree_supposee') else ''  # P2-1522
+        hyp = (f" (si les périodes durent {_mmss(g['duree_supposee'])})"  # P2-1522 ; P3-2032 : début sûr, pas d'hypothèse
+               if g.get('duree_supposee') and g.get('debut_sur_min') is None else '')
         return f"début de {period_label(g.get('periode_apres') or g['periode'] + 1)}{hyp}"
     q = g.get('periode_apres')
     if q and q != g['periode'] and g['chrono_avant'] <= 1:
@@ -322,6 +323,10 @@ def _gap_len(g):
     (fin de période coupée quelques secondes après la dernière lecture), le jeu au chrono n'est pas entièrement non filmé :
     « 0:30 de jeu au chrono, dont au moins 27 s non filmées » (même borne que la page résultat)."""
     span = g['fin'] - g['debut']
+    if g.get('debut_sur_min') is not None and g.get('duree_supposee'):
+        # P3-2032 : début de période sûrement absent, durée supposée : borne sûre, puis quantité sous l'hypothèse.
+        return (f"au moins {_mmss(g['debut_sur_min'])} de jeu, {_mmss(span)} si les périodes durent "
+                f"{_mmss(g['duree_supposee'])}")
     low = g.get('non_filme_min')
     if low is not None and span - float(low) >= 1:
         return f"{_mmss(span)} de jeu au chrono, dont au moins {_secs_txt(low)} non filmées"
@@ -372,7 +377,10 @@ def score_flow_html(S):
                           f"et absent{'s' if cut['buts'] > 1 else ''} du codage, score codé faux ensuite")
         holes = d.get('trous_non_filmes') or []
         if holes:  # P2-1474 : but codé pendant un morceau non filmé : instant exact non vu, équipe en tête inconnue
-            bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} non filmées où le score a changé ("
+            # P3-2032 : début de période sûrement absent mais durée supposée : la quantité reste sous l'hypothèse
+            hyp = next((f" si les périodes durent {_mmss(h['duree_supposee'])}" for h in holes
+                        if h.get('debut_sur_min') is not None and h.get('duree_supposee')), '')
+            bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} non filmées{hyp} où le score a changé ("
                           + ', '.join(_gap_span(h) for h in holes) + ")")
         quiet = d.get('trous_score_inchange') or []
         if quiet:  # P2-1498 : temps mesuré qui inclut des morceaux non filmés (score inchangé au tableau)

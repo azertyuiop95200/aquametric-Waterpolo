@@ -66,5 +66,22 @@ def test_report_gap_unconditional_when_sure():
     assert sure and sure[0]["sure"] is True
     maybe = assumed_period_starts(_two_parts(356), rows, 480)
     assert maybe and "sure" not in maybe[0]
-    assert "duree_supposee" not in filmed_gaps(sure, rows, 480)[0]
-    assert filmed_gaps(maybe, rows, 480)[0]["duree_supposee"] == 480
+    from analytics.report import _gap_len, _gap_span
+    gs, gm = filmed_gaps(sure, rows, 480)[0], filmed_gaps(maybe, rows, 480)[0]
+    assert gs["duree_supposee"] == 480 and gs["debut_sur_min"] == 90 and "debut_sur_min" not in gm
+    assert _gap_span(gs) == "début de P2 → P2 1:30"
+    assert _gap_len(gs) == "au moins 1:30 de jeu, 6:30 si les périodes durent 8:00"
+    assert _gap_span(gm) == "début de P2 (si les périodes durent 8:00) → P2 5:56"
+    assert _gap_len(gm) == "2:04 de jeu"
+
+
+def test_score_flow_hole_quantity_keeps_hypothesis():
+    from analytics.report import score_flow_html
+    hole = {"debut": 480, "fin": 864, "buts": 1, "periode": 1, "periode_apres": 2, "chrono_avant": 0, "chrono_apres": 96,
+            "duree_supposee": 480, "debut_sur_min": 84}
+    S = {"noms": {"A": "Granville", "B": "Lille"},
+         "deroule_score": {"changements_en_tete": 0, "egalisations": 1, "ecart_max": {"A": 1, "B": 0},
+                           "temps": {"A": 80, "B": 0, "egalite": 486, "total": 566, "non_filme": 384},
+                           "trous_non_filmes": [hole]}}
+    html = score_flow_html(S)
+    assert "hors 6:24 non filmées si les périodes durent 8:00 où le score a changé (début de P2 → P2 1:36)" in html

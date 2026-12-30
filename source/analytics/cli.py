@@ -170,8 +170,12 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
             low = None
         if low is not None and 0 < low < stop - start - 1:
             gap['non_filme_min'] = round(low, 1)
-        if g.get('assumed_length') and not g.get('length_set') and not g.get('sure'):  # P2-1522 (P3-2031 : sûr) : durée de période supposée (non réglée)
+        if g.get('assumed_length') and not g.get('length_set'):  # P2-1522 : durée de période supposée (non réglée)
             gap['duree_supposee'] = int(g['assumed_length'])
+            if g.get('sure') and ca is not None:
+                # P3-2032 : début de période forcément absent (P3-2031) : sa présence est affirmée, seule sa durée reste
+                # supposée ; borne basse sûre = plus courte période possible − chrono lu.
+                gap['debut_sur_min'] = max(0, SHORTEST_PERIOD_S - int(ca))
         if p_end != period:
             gap['periode_apres'] = p_end
         out.append(gap)
