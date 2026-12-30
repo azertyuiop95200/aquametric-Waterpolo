@@ -2213,6 +2213,25 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         f'{period_label(dv["period"])} {_mmss(dv["clock"])} (première lecture du tableau) : début de '
                         f'{period_label(dv["period"])} non filmé{_start_missing_txt(dv)} ; aucune action de ces moments n\'est codée, temps en '
                         f'tête et périodes sans marquer mesurés à partir du début de la vidéo.</p>')
+    sv = None if dv else S.get('debut_video_suppose')
+    if sv and not sv.get('hors_lien'):
+        # P2-2143 (sonde 654, `sonde_deux_fichiers.py --chevauchement --chevauchement-variante joueur`) : durée de période non réglée,
+        # vidéo commencée à P1 3:00 : seul le déroulé disait « début de P1 peut-être non filmé » ; l'en-tête, qui dit déjà
+        # « Vidéo arrêtée à P1 0:20 », taisait le début. Rien n'est affirmé ni borné (P2-1880) : le temps en tête compte ce début.
+        try:
+            p_lab = period_label(sv['period'])
+            amount = ''
+            if sv.get('missing_play_s') and sv.get('period_length_s'):
+                amount = (f" (au moins {_mmss(sv['sure_missing_s'])} de jeu, {_mmss(sv['missing_play_s'])} si les périodes durent "
+                          f"{_mmss(sv['period_length_s'])})" if sv.get('sure') and sv.get('sure_missing_s') else
+                          f" ({_mmss(sv['missing_play_s'])} de jeu si les périodes durent {_mmss(sv['period_length_s'])})")
+            banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Vidéo commencée à {p_lab} '
+                            f'{_mmss(sv["clock"])} (première lecture du tableau) : début de {p_lab} '
+                            f'{"" if sv.get("sure") else "peut-être "}non filmé{amount}, durée de période non réglée (la régler '
+                            f'dans « Coder le match » pour le mesurer) ; aucune action de ces moments n\'est codée, mais le temps en '
+                            f'tête et les périodes sans marquer les comptent depuis le début de {p_lab}.</p>')
+        except (TypeError, ValueError, KeyError):
+            pass
     fv = S.get('fin_video')
     if fv:  # P2-1468 : codage d'une vidéo arrêtée en cours de période : la suite du match n'est pas filmée
         later = [period_label(q) for q in fv.get('later_periods') or []]
