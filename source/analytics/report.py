@@ -419,7 +419,15 @@ def score_flow_html(S):
             hyp = next((f" si les périodes durent {_mmss(h['duree_supposee'])}" for h in holes
                         if h.get('debut_sur_min') is not None and h.get('duree_supposee')), '')
             seen = 'non vues' if all(h.get('non_capture') for h in holes) else 'non filmées'  # P2-2091
-            bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} {seen}{hyp} où le score a changé ("
+            total = float(t.get('non_filme') or 0)
+            # P3-2133 (sonde 653 : 2ᵉ fichier commencé à P2 5:00, première lecture P2 4:56 à 3,2 s) : « hors 2:04 non
+            # filmées » alors que la vidéo a avancé entre les deux lectures (les points clés : « dont au moins 2:01 non
+            # filmées ») : même borne qu'un morceau où le score n'a pas changé (P3-1980).
+            low = sum(float(h['non_filme_min']) if h.get('non_filme_min') is not None else h['fin'] - h['debut']
+                      for h in holes)
+            amount = (f"{_mmss(total)} de jeu au chrono, dont au moins {_secs_txt(low)} {seen},"
+                      if not hyp and seen == 'non filmées' and total - low >= 1 else f"{_mmss(total)} {seen}{hyp}")
+            bounds.append(f"hors {amount} où le score a changé ("
                           + ', '.join(_gap_span(h) for h in holes) + ")")
         quiet = d.get('trous_score_inchange') or []
         if quiet:  # P2-1498 : temps mesuré qui inclut des morceaux non filmés (score inchangé au tableau)

@@ -53,3 +53,19 @@ def test_jump_text_counts_both_ends_p3_2132():
     obs = [_obs(s, 0, 0, 1, 10 - s) for s in range(0, 10, 2)] + [_obs(10, 0, 0, 1, 0)]
     obs += [_obs(13 + s, 0, 0, 2, 356 - s) for s in range(0, 20, 2)]  # P1 0:00 puis P2 5:56 : inchangé (P2-1528)
     assert "début de P2 non filmé (environ 61 s de jeu" in video_jump_between(obs, 10, 13, period_s=420)
+
+
+def test_score_flow_hole_says_lower_bound_p3_2133():
+    """P3-2133 (sonde 653 : 2ᵉ fichier commencé à P2 5:00, première lecture P2 4:56 à 3,2 s) : le déroulé disait « hors 2:04
+    non filmées où le score a changé » alors que la vidéo a avancé entre les deux lectures (points clés : « dont au moins
+    2:01 non filmées »)."""
+    from analytics.report import score_flow_html
+    S = {"noms": {"A": "Granville", "B": "Lille"},
+         "deroule_score": {"changements_en_tete": 0, "egalisations": 1, "ecart_max": {"A": 1, "B": 0},
+                           "temps": {"A": 80, "B": 0, "egalite": 96, "total": 176, "non_filme": 124},
+                           "trous_non_filmes": [{"debut": 420, "fin": 544, "buts": 1, "periode": 2, "chrono_avant": 300,
+                                                 "chrono_apres": 176, "non_filme_min": 120.8}]}}
+    html = score_flow_html(S)
+    assert "hors 2:04 de jeu au chrono, dont au moins 2:01 non filmées, où le score a changé (" in html, html
+    S["deroule_score"]["trous_non_filmes"][0].pop("non_filme_min")
+    assert "hors 2:04 non filmées où le score a changé (" in score_flow_html(S)
