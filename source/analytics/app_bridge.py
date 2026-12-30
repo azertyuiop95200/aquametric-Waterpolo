@@ -7363,6 +7363,9 @@ def unfilmed_goal_pieces(diag):
     pieces = [(g, False) for g in (diag or {}).get("unfilmed_gaps") or []]
     pieces += [(g, True) for g in (diag or {}).get("assumed_period_starts") or []]
     for g, assumed in pieces:
+        # P3-2031 : début de période forcément absent (première lecture sous la plus courte période, 3:00) : le morceau
+        # est sûr, seule sa durée est supposée : plus de « si les périodes durent 8:00 » sur sa présence.
+        assumed = assumed and not g.get("sure")
         try:
             before, after = [int(x) for x in g["score_before"]], [int(x) for x in g["score_after"]]
             p = int(g["period"])

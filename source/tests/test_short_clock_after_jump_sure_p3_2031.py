@@ -47,3 +47,24 @@ def test_jump_note_affirms_start_below_shortest_period():
 def test_jump_note_end_missing_and_start_sure():
     note = _across_period_jump_note(_obs(89.8, 1, 60, 1, 0), _obs(90.0, 2, 90, 1, 1))
     assert "fin de Q1 absente de la vidéo (et début de Q2 : une période dure au moins 3:00)" in note
+
+
+def test_statistics_piece_unconditional_when_sure():
+    from analytics.app_bridge import unfilmed_goal_pieces
+    g = {"kind": "period_start", "period": 1, "clock_after": 90, "score_before": [1, 0], "score_after": [1, 1],
+         "assumed_length": 480}
+    maybe = unfilmed_goal_pieces({"assumed_period_starts": [dict(g)]})[0]
+    assert maybe["label"] == "début de Q2 (si les périodes durent 8:00) → Q2 1:30" and maybe["assumed"] == "8:00"
+    sure = unfilmed_goal_pieces({"assumed_period_starts": [dict(g, sure=True, sure_missing_s=90)]})[0]
+    assert sure["label"] == "début de Q2 → Q2 1:30" and sure["assumed"] is None
+
+
+def test_report_gap_unconditional_when_sure():
+    from analytics.cli import assumed_period_starts, filmed_gaps
+    rows = [{"periode": 1, "chrono": 60, "equipe": "A"}, {"periode": 2, "chrono": 30, "equipe": "B"}]
+    sure = assumed_period_starts(_two_parts(90), rows, 480)
+    assert sure and sure[0]["sure"] is True
+    maybe = assumed_period_starts(_two_parts(356), rows, 480)
+    assert maybe and "sure" not in maybe[0]
+    assert "duree_supposee" not in filmed_gaps(sure, rows, 480)[0]
+    assert filmed_gaps(maybe, rows, 480)[0]["duree_supposee"] == 480

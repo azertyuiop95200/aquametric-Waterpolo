@@ -170,12 +170,15 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
             low = None
         if low is not None and 0 < low < stop - start - 1:
             gap['non_filme_min'] = round(low, 1)
-        if g.get('assumed_length') and not g.get('length_set'):  # P2-1522 : durée de période supposée (non réglée)
+        if g.get('assumed_length') and not g.get('length_set') and not g.get('sure'):  # P2-1522 (P3-2031 : sûr) : durée de période supposée (non réglée)
             gap['duree_supposee'] = int(g['assumed_length'])
         if p_end != period:
             gap['periode_apres'] = p_end
         out.append(gap)
     return out
+
+
+SHORTEST_PERIOD_S = 180  # P3-1960 / P3-2031 : aucune période (même de jeunes) ne dure moins de 3:00
 
 
 def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=None, tolerance_s=20, jump_s=10,
@@ -211,8 +214,11 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
             continue
         if prev[2] > tolerance_s and before[-1] != after[0]:
             continue  # but entre les deux : déjà compté dans la fin de Qp-1 non filmée, jamais deux fois
-        out.append({'kind': 'period_start', 'period': p - 1, 'clock_after': cur[2], 'score_before': list(before[-1]),
-                    'score_after': list(after[0]), 'assumed_length': int(length)})
+        piece = {'kind': 'period_start', 'period': p - 1, 'clock_after': cur[2], 'score_before': list(before[-1]),
+                 'score_after': list(after[0]), 'assumed_length': int(length)}
+        if cur[2] + tolerance_s <= SHORTEST_PERIOD_S:
+            piece['sure'] = True  # P3-2031 : aucune période ne dure ce chrono : début de Qp forcément absent
+        out.append(piece)
         done.add(p - 1)
     return out
 
