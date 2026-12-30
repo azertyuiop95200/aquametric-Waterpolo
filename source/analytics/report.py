@@ -363,6 +363,20 @@ def _gap_len(g):
     return f"{_mmss(span)} de jeu"
 
 
+def _duplicate_goal_groups(S):
+    """P3-2170 : buts codés de la même équipe à la même période et au même chrono (doublon probable, contrôle de
+    cohérence 4 de ``consistency``) : [(équipe, période, chrono, nombre)], dans l'ordre de la liste des buts."""
+    from collections import Counter
+    tl = [g for g in S.get('timeline') or [] if g.get('equipe') in ('A', 'B')]
+    seen = Counter((g['equipe'], g.get('periode'), int(g.get('chrono') or 0)) for g in tl)
+    out = []
+    for g in tl:
+        k = (g['equipe'], g.get('periode'), int(g.get('chrono') or 0))
+        if seen.get(k, 0) > 1 and k not in [o[:3] for o in out]:
+            out.append(k + (seen[k],))
+    return out
+
+
 def score_flow_html(S):
     """Déroulé du score (P2-33) : en tête, égalisations, plus grand écart, temps passé en tête (buts codés)."""
     d = S.get('deroule_score')
@@ -512,6 +526,11 @@ def score_flow_html(S):
         parts.append('<span id="butsDecales">chrono codé différent du tableau : ' + ' ; '.join(items) + more
                      + " — temps en tête, plus longue période sans marquer et buts de dernière minute calculés d'après "
                        "le chrono codé, à vérifier</span>")
+    dups = _duplicate_goal_groups(S)
+    if dups:  # P3-2170 : écarts, séries et temps en tête comptent chaque but du doublon probable
+        items = [f"{k} buts de {E(n[T])} codés au même instant ({period_label(p)} {_mmss(c)})" for T, p, c, k in dups]
+        parts.append('<span id="butsDoublons">à vérifier : ' + ' ; '.join(items) + ' — doublon probable, compté'
+                     + ('s' if len(dups) > 1 else '') + " tel quel dans les écarts, les séries et le temps en tête</span>")
     head = 'Déroulé du score (buts codés)'
     if d.get('periodes_manquantes'):
         # Score de départ supposé 0–0 et buts des périodes absentes inconnus : écarts et changements en tête partiels.
@@ -716,6 +735,8 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
         moved.setdefault((mv.get('equipe'), mv.get('periode'), mv.get('chrono_code'), mv.get('video_code')), mv)
     off_video = {(o.get('equipe'), o.get('periode'), o.get('chrono'), o.get('video_s')): o
                  for o in S.get('buts_hors_video') or []}
+    dup_keys = {k[:3] for k in _duplicate_goal_groups(S)}  # P3-2170
+    dup_seen = set()
     for g in tl:
         c = int(g.get('chrono') or 0)
         sh = shifted.pop((g.get('equipe'), g.get('periode'), g.get('chrono')), None)
@@ -725,6 +746,12 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
             seen = (f"à {pl} {_mmss(sh['chrono_avant'])}" if sh['chrono_avant'] == sh['chrono_apres']
                     else f"entre {pl} {_mmss(sh['chrono_avant'])} et {_mmss(sh['chrono_apres'])}")
             when_note = f' <span class="sub butDecale">chrono codé ; but lu au tableau {seen}, à vérifier</span>'
+        dk = (g.get('equipe'), g.get('periode'), c)
+        if dk in dup_keys:  # P3-2170 : même équipe, même chrono qu'un autre but codé
+            if dk in dup_seen:
+                when_note += (' <span class="sub butDoublon">même équipe et même chrono qu\'un but codé au-dessus : '
+                              'doublon probable, à vérifier</span>')
+            dup_seen.add(dk)
         play = _play_cell(link, g, board_readings, video_parts)
         if (g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('t')) in late:  # P2-2040
             when_note += (f' <span class="sub butCodeTard">chrono codé après le morceau absent de la vidéo '
