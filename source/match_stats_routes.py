@@ -2942,8 +2942,12 @@ def _imported_final_score(db: Session, match: Match) -> str:
     alors que la feuille du même match dit 6 – 3, rappelée seulement en fin de rapport). Vide si les buts ne sont pas connus."""
     try:
         rows, sheet = _box_rows(db, match), _team_sheet(db, match)
+        partial_box = False
         if rows and _box_period_note(db, match).strip():
-            return ""  # feuille d'une partie du match seulement (P1-1090) : pas un score final
+            # feuille d'une partie du match seulement (P1-1090) : pas un score final. P2-2134 (sonde 653 : feuilles Q1 / Q2 +
+            # tableau d'équipes de MI-TEMPS complet 3 – 1, codage partiel) : l'en-tête taisait alors le score final du
+            # tableau d'équipes complet (dit seulement en fin de rapport) : la feuille est écartée, le tableau reste.
+            rows, partial_box = None, True
         if _is_video_journal_box(db, match) or _is_video_journal_team_sheet(db, match):
             # P2-1581 : totaux tirés du journal à temps vidéo gardé non daté (P1-1467), à côté d'actions codées (P1-1580) : ni une
             # feuille importée ni un score final (ses actions, pas encore datées, s'ajoutent à celles codées).
@@ -2978,6 +2982,7 @@ def _imported_final_score(db: Session, match: Match) -> str:
         if sheet and not rows:
             team_goals = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
             return (f"{team_sheet_mod.score(sheet)} (tableau d'équipes importé"
+                    + (", la feuille par joueuse ne couvrant qu'une partie du match" if partial_box else "")
                     + _one_check_word(_final_score_board_doubt(db, match, sheet, None)
                                       + (_final_score_below_coded_doubt(db, match, team_goals)
                                          or _final_score_uncoded_gap_doubt(db, match, team_goals, sheet))) + ")")  # P3-1790
