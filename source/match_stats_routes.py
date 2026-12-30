@@ -1954,6 +1954,17 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             _tb = notice_text(len(youtube_timebase_keys(db, match, coding)))
             if _tb:
                 notes.append(f"evenements_codes.csv : {_tb}")
+            try:  # P1-2163 : lignes du codage enregistré non comptées par le rapport (durée de période réglée après…)
+                from analytics.events import load_events
+                _ps, _os = _period_settings(db, match.id)
+                _nc = coding_rows_not_counted(coding.csv_text or "", load_events(coding.csv_text or "", period_s=_ps,
+                                                                                 overtime_s=_os)[1], _names(match, coding))
+            except Exception:  # noqa: BLE001
+                _nc = []
+            if _nc:
+                notes.append(f"evenements_codes.csv : {nb(len(_nc), 'ligne non comptée', 'lignes non comptées')} par le "
+                             f"rapport (score, buts et statistiques calculés sans {pl(len(_nc), 'elle', 'elles')}, rien n'est corrigé) : "
+                             + " ; ".join(_nc[:5]) + (f" ; et {len(_nc) - 5} autre(s)" if len(_nc) > 5 else "") + ".")
         else:
             # P1-316 : sans événement vérifié non plus (match créé depuis une feuille de totaux), ne pas dire que le
             # rapport « repose sur les événements vérifiés ».

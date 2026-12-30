@@ -47,6 +47,17 @@ def test_stats_page_says_row_not_counted_after_shorter_period():
     assert ("1 ligne du codage enregistré non comptée</b> (score, buts et statistiques calculés sans elle, rien "
             "n'est corrigé) : P2 7:20 Lille #9 tir but — chrono invalide (période de 7:00).") in html
     assert "régler la durée ou corriger la ligne dans « Coder le match »" in html
+    import io
+    import zipfile
+    import match_stats_routes as msr
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w"):
+        pass
+    with SessionLocal() as db:
+        msr.append_statistics_to_zip(buf, db, db.get(Match, mid), "export")
+    readme = zipfile.ZipFile(buf).read("export/07_statistiques/README.txt").decode()
+    assert ("evenements_codes.csv : 1 ligne non comptée par le rapport (score, buts et statistiques calculés sans elle, "
+            "rien n'est corrigé) : P2 7:20 Lille #9 tir but — chrono invalide (période de 7:00).") in readme
 
 
 def test_result_page_fragment():
