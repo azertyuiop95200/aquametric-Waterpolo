@@ -394,7 +394,18 @@ def score_flow_html(S):
             lows = [float(g['non_filme_min']) if g.get('non_filme_min') is not None else g['fin'] - g['debut'] for g in quiet]
             # P3-1980 : vidéo écoulée entre les deux lectures : une partie de ce temps au chrono a pu être filmée
             lo = (f", au moins {_secs_txt(sum(lows))} non filmées," if q - sum(lows) >= 1 else '')
-            known = (f", dont {_mmss(q)} {'au chrono non vues' if lo else 'non filmées'}{lo} où le score lu au tableau n'a pas changé ("
+            # P3-2082 (sonde 648) : début de période sûrement absent, durée supposée (P3-2032 : son libellé ne porte plus
+            # l'hypothèse) : la quantité reste sous l'hypothèse, avec la borne sûre (« 6:30 … si les périodes durent 8:00,
+            # au moins 1:30 »), comme le bandeau du morceau absent.
+            qhyp = next((f" si les périodes durent {_mmss(g['duree_supposee'])}" for g in quiet
+                         if g.get('debut_sur_min') is not None and g.get('duree_supposee')), '')
+            if qhyp and not lo:
+                sure = sum(float(g['debut_sur_min']) if g.get('debut_sur_min') is not None and g.get('duree_supposee')
+                           else g['fin'] - g['debut'] for g in quiet)
+                qhyp += f" (au moins {_mmss(int(round(sure)))})"
+            else:
+                qhyp = ''
+            known = (f", dont {_mmss(q)} {'au chrono non vues' if lo else 'non filmées'}{qhyp}{lo} où le score lu au tableau n'a pas changé ("
                      + ', '.join(_gap_span(g) for g in quiet) + ")")
             scope = (f"sur {_mmss(t['total'])} de jeu{known} : {', '.join(bounds)}" if bounds
                      else f"sur {_mmss(t['total'])} de périodes codées{known}")
