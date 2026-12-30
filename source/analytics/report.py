@@ -2222,18 +2222,23 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                else 'même chrono du tableau lu dans les deux, ou chrono qui recule à la jonction')  # P3-1548
         if laps_txt:
             yt = all(o.get('kind') == 'youtube' for o in laps)
+            coded_any = bool(events) or bool((S.get('qualite') or {}).get('evenements'))
             banner_html += (f'<p class="sub warn" id="fichiersRecouvrement" style="margin:8px 0 0">'
                             f'{"Vidéos YouTube" if yt else "Fichiers vidéo"} qui se '
                             f'recouvrent ({how}) : {laps_txt}. Ce passage est filmé deux '
                             + ('fois (la vidéo suivante reprend avant la fin de la précédente) : ' if yt else
                                'fois (enregistrements qui se chevauchent, ou même partie importée deux fois) : ')
-                            + f'ses lectures du tableau ne servent pas aux contrôles '
-                            f'du codage ; une action codée dans les deux {"vidéos" if yt else "fichiers"} avec les mêmes valeurs '
-                            f'n’est comptée qu’une fois '
-                            f'(dit à l’import), comme un but, une exclusion, un penalty ou un temps mort codé avec un chrono '
-                            f'décalé d’1 ou 2 s ; mais une autre action codée avec un chrono différent, ou toute action codée '
-                            f'avec une joueuse différente, serait comptée deux fois — '
-                            f'à vérifier.</p>')
+                            + (f'ses lectures du tableau ne servent pas aux contrôles '
+                               f'du codage ; une action codée dans les deux {"vidéos" if yt else "fichiers"} avec les mêmes valeurs '
+                               f'n’est comptée qu’une fois '
+                               f'(dit à l’import), comme un but, une exclusion, un penalty ou un temps mort codé avec un chrono '
+                               f'décalé d’1 ou 2 s ; mais une autre action codée avec un chrono différent, ou toute action codée '
+                               f'avec une joueuse différente, serait comptée deux fois — '
+                               f'à vérifier.</p>' if coded_any else
+                               # P3-2090 (sonde 649) : aucun codage (feuille / tableau d'équipes seuls) : le doublon d'actions
+                               # codées ne concerne rien ; seules les lectures du passage revu sont écartées.
+                               'ses lectures du tableau ne servent pas aux contrôles (aucune action codée pour ce match : '
+                               'rien n’y est compté deux fois).</p>'))
     cap = S.get('captures_youtube_hors_fichier')
     if cap:  # P2-1547 : périodes lues sur la capture du lien YouTube, absentes du fichier vidéo importé qui le remplace
         def _q(qs):

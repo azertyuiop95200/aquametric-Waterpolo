@@ -93,6 +93,8 @@ def main():
                     help="passage 595 : « Dater les actions du journal au tableau » APRÈS les autres imports (feuilles, tableaux)")
     ap.add_argument("--q2-fige", type=int, default=0,
                     help="passage 639 : Q2.mp4 s'ouvre sur un chrono arrêté (Q2 <q2-start> affiché N s, puis décompte)")
+    ap.add_argument("--sans-xml", action="store_true",
+                    help="passage 649 : importer seulement les deux vidéos (aucune timeline : pas de codage)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -142,6 +144,8 @@ def main():
     files = [("video_file", (names[0], q1.read_bytes(), "video/mp4")),
              ("video_file", (names[1], q2.read_bytes(), "video/mp4")),
              ("files", (names[2], x1, "application/xml")), ("files", (names[3], x2, "application/xml"))]
+    if args.sans_xml:
+        files = files[:2]
     if args.doublon == "video-reenc":  # même partie réencodée : contenu différent octet pour octet
         q1b = out / "Q1 copie.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(q1), "-c:v", "libx264", "-crf", "34",
