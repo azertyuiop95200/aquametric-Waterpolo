@@ -923,7 +923,8 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "video_parts": _assembled_video_parts(db, match),
                                          "score_feuille": _box_only_score(db, match, text, period_s, overtime_s)
                                          or _team_sheet_only_score(db, match, text, period_s, overtime_s),
-                                         "buts_feuille": _one_sided_sheet_goals(_box_rows(db, match), (a, b)),
+                                         "buts_feuille": (_one_sided_sheet_goals(_box_rows(db, match), (a, b))
+                                                          or _partial_box_goals_note(db, match, (a, b))),  # P3-2142
                                          "score_feuille_source": _box_only_score_source(db, match),
                                          "score_final_importe": _imported_final_score(db, match),
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
@@ -1216,7 +1217,13 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
             # contrôle fait avec les buts par période DU TABLEAU et nommé « tableau d'équipes », comme la page résultat (P3-1773).
             # Avant : « total de la feuille importée (2–1) » puis « Buts de la feuille de P1 : 1–1 », deux fichiers mélangés.
             team_total = bool(rows) and _team_gives_whole_score(rows, goals, team)
-            if goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
+            partial = _box_partial_scope(db, match) if rows else ""
+            if partial and not team_total and goals == {T: box_score.team_totals(rows)[T].get("buts") for T in ("A", "B")}:
+                # P3-2142 : totaux de « Q1.csv » seule comparés au dernier score lu en P2 : « des buts manquent … dans la feuille » — faux
+                check = {"status": "partiel",
+                         "message": (f"feuille de totaux non contrôlée : {partial} ; ses buts ne sont pas ceux du match entier "
+                                     "(rien n'est additionné tant qu'une période manque).")}
+            elif goals["A"] is not None and goals["B"] is not None:  # buts absents ≠ zéro : pas de contrôle
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
@@ -2851,7 +2858,8 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
              + (mixed_txt if mixed else ("tableau d'équipes importé ; " + _box_partial_scope(db, match)  # P3-1891
                                           if from_sheet and _box_partial_scope(db, match) else
                                           "tableau d'équipes importé, qui compte aussi des buts sans joueuse") if from_sheet else
-                "somme des lignes de joueuses de la feuille, telle qu'importée") + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
+                "somme des lignes de joueuses de la feuille, telle qu'importée"
+                + (" ; " + _box_partial_scope(db, match) if _box_partial_scope(db, match) else "")) + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
              + ")" if known else "")
     n = len(rows)
     # P3-2073 (sonde 647) : tableau de totaux par équipe importé AUSSI (feuilles par joueuse + tableaux d'équipes) : « seule une
@@ -2912,7 +2920,29 @@ def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtim
             return ""
         goals.append(sum(r["buts"] for r in mine))
     full = team_sheet_mod.complete_goals(dict(zip("AB", goals)), _team_sheet(db, match))
+    if full == dict(zip("AB", goals)) and _box_partial_scope(db, match):
+        return ""  # P3-2142 : totaux d'une période (« Q1.csv ») : jamais le score de l'en-tête (dit par ``_partial_box_goals_note``)
     return f"{full['A']} – {full['B']}"
+
+
+def _partial_box_goals_note(db: Session, match: Match, names: tuple[str, str]) -> str:
+    """P3-2142 (sonde 654, `sonde_deux_fichiers.py --sans-xml --feuilles q12`) : feuilles par joueuse « Q1.csv » + « Q2.csv » seulement,
+    sans codage ni tableau d'équipes qui complète les buts : l'en-tête de la page Statistiques affichait « Granville 1 – 0 feuille de
+    totaux Lille » (totaux de « Q1.csv », P1-1090) et « Évolution du score » un « Score final 1 – 0 ». Phrase de la section, '' sinon."""
+    try:
+        rows = _box_rows(db, match)
+        partial = _box_partial_scope(db, match) if rows else ""
+        if not partial:
+            return ""
+        totals = box_score.team_totals(rows)
+        sums = {T: totals[T].get("buts") for T in ("A", "B")}
+        if None in sums.values() or team_sheet_mod.complete_goals(sums, _team_sheet(db, match)) != sums:
+            return ""
+    except Exception:
+        return ""
+    return (f"Score final non mesuré : {partial} — buts {names[0]} {sums['A']} – {sums['B']} {names[1]} dans "
+            "ces totaux, pas ceux du match entier (rien n'est additionné tant qu'une période manque). Déroulé du score (temps en tête, "
+            "séries, égalisations) non mesuré : la feuille ne donne pas l'instant de chaque but.")
 
 
 def _box_only_score_source(db: Session, match: Match) -> str:

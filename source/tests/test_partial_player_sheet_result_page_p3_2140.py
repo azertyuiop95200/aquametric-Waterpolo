@@ -53,3 +53,17 @@ def test_complete_sheet_unchanged():
     result = html.unescape(client.get(f"/matches/{mid}/analysis/result").text)
     assert SCOPE not in result
     assert 'id="heroScoreBox"' in result and "buts 4 – 2" in result
+
+
+def test_stats_page_partial_sheet_no_final_score_p3_2142():
+    """P3-2142 : même cas, page Statistiques : en-tête « Granville 1 – 0 feuille de totaux Lille » et « Score final 1 – 0 »."""
+    import re
+    client = base._client()
+    mid = _partial_match(client)
+    raw = client.get(f"/matches/{mid}/statistiques").text
+    page = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(raw)))
+    assert 'id="scoreFeuille"' not in raw
+    assert "Score final 1 – 0" not in page
+    assert ("Score final non mesuré : la feuille par joueuse ne couvre qu'une partie du match (totaux de « Q1.csv » ; manque(nt) : "
+            "P3, P4) — buts") in page, page[:5000]
+    assert f"somme des lignes de joueuses de la feuille, telle qu'importée ; {SCOPE}" in page
