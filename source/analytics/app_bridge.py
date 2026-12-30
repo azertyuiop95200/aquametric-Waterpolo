@@ -7882,6 +7882,10 @@ def _start_behind_previous(sheets, period, start, a_side, halves, team):
     n = len(before)
     obj = "le tableau d'équipes" if team else ("la feuille" if n == 1 else "les feuilles")
     prev_lab = f"{obj} de " + (("MT1" if n == 1 else "MT1 + MT2") if halves else ("P1" if n == 1 else f"P1 à P{n}"))
+    if sl + sr >= pa + pb:
+        # P3-2001 (sonde 640) : 1–1 lu contre 2–0 au tableau d'équipes de P1 : même total, une seule équipe en retard —
+        # « compte déjà moins de buts » se lisait comme un total plus faible.
+        prev_lab += f" ({pa}–{pb}) pour une équipe"
     sc = start.get("clock")
     at = f"P{period} {int(sc // 60)}:{int(sc % 60):02d}" if isinstance(sc, (int, float)) else f"P{period}"
     return at, sl, sr, prev_lab
