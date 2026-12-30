@@ -307,6 +307,16 @@ def _secs_txt(x):
     return f"{x} s" if x < 60 else _mmss(x)
 
 
+def _start_missing_txt(dv: dict) -> str:
+    """P3-1991 : quantité du début de période non filmé (borne basse ``missing_play_s`` du diagnostic, comme la page
+    résultat « au moins 330 s de jeu ») : « (au moins 5:30 de jeu) » ; absente ou illisible : rien."""
+    try:
+        low = float(dv.get("missing_play_s"))
+    except (TypeError, ValueError):
+        return ""
+    return f" (au moins {_mmss(int(round(low)))} de jeu)" if low >= 1 else ""
+
+
 def _gap_len(g):
     """P3-1980 : durée d'un morceau non filmé : « 0:30 de jeu » ; si la vidéo a avancé entre les deux lectures du tableau
     (fin de période coupée quelques secondes après la dernière lecture), le jeu au chrono n'est pas entièrement non filmé :
@@ -2077,7 +2087,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if dv:  # P2-1469 : codage d'une vidéo commencée en cours de période
         banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Vidéo commencée à '
                         f'{period_label(dv["period"])} {_mmss(dv["clock"])} (première lecture du tableau) : début de '
-                        f'{period_label(dv["period"])} non filmé ; aucune action de ces moments n\'est codée, temps en '
+                        f'{period_label(dv["period"])} non filmé{_start_missing_txt(dv)} ; aucune action de ces moments n\'est codée, temps en '
                         f'tête et périodes sans marquer mesurés à partir du début de la vidéo.</p>')
     fv = S.get('fin_video')
     if fv:  # P2-1468 : codage d'une vidéo arrêtée en cours de période : la suite du match n'est pas filmée
