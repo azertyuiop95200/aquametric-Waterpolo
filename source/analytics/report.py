@@ -319,7 +319,16 @@ def _start_missing_txt(dv: dict) -> str:
         low = float(dv.get("missing_play_s"))
     except (TypeError, ValueError):
         return ""
-    return f" (au moins {_mmss(int(round(low)))} de jeu)" if low >= 1 else ""
+    if low < 1:
+        return ""
+    try:  # P3-2192 : début borné par un chrono lu plus loin, durée non réglée / 8:00 non confirmée : quantité supposée
+        hyp = float(dv.get("missing_if_default_s"))
+    except (TypeError, ValueError):
+        hyp = None
+    if hyp is not None and hyp - low >= 1:
+        return (f" (au moins {_mmss(int(round(low)))} de jeu, {_mmss(int(round(hyp)))} si les périodes durent 8:00 : "
+                f"{_unset_length_short(dv)})")
+    return f" (au moins {_mmss(int(round(low)))} de jeu)"
 
 
 def _link_where(v: dict) -> str:

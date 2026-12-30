@@ -269,6 +269,15 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     # de Q2, Q3 et Q4 non filmées n'étaient dites nulle part (« pas nécessairement le score final », sans la raison).
     origin = float((capture_start or {}).get("second") or 0)
     start = video_start_in_period(observations, period_s, origin)
+    if start and start.get("period_floor") and not origin:
+        # P3-2192 : durée non réglée (ou 8:00 par défaut non confirmé), début borné par un chrono lu plus loin (Q2 5:00) :
+        # la page Statistiques ne disait que la borne basse ; quantité sous l'hypothèse de 8:00 de la page, pour l'en-tête.
+        offset = max(0.0, float(start.get("second") or 0))
+        assumed = 480 - int(start["clock"]) - offset
+        if int(start["clock"]) < 480 and assumed - float(start["missing_play_s"]) >= 1:
+            start["missing_if_default_s"] = round(assumed, 1)
+            if period_default_unconfirmed:
+                start["defaut_non_confirme"] = True
     if start and origin:
         start["capture_start"] = dict(capture_start)
     if start and origin:  # P2-1920 : capture du lien commencée au curseur : début pas encore capturé, pas « non filmé »
