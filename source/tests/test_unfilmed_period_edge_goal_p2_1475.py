@@ -45,9 +45,9 @@ def test_but_code_dans_la_fin_de_periode_non_filmee():
     assert d["derniere_minute"] is None
     html, errors = generate_report(CSV, team_names=("Granville", "Lille"), meta={"trous_video": [END]})
     assert not errors
-    assert "hors 3:00 non filmées où le score a changé (P1 3:00 → fin de P1)" in html
+    assert "hors 3:00 de jeu au chrono, dont au moins 2:58 non filmées, où le score a changé (P1 3:00 → fin de P1)" in html
     html, _ = generate_report(CSV, team_names=("Granville", "Lille"), meta={"trous_video": [JUNCTION]})
-    assert "hors 5:30 non filmées où le score a changé (P1 3:00 → P2 5:30)" in html   # fin de Q1 + début de Q2
+    assert "hors 5:30 de jeu au chrono, dont au moins 5:28 non filmées, où le score a changé (P1 3:00 → P2 5:30)" in html   # fin de Q1 + début de Q2
     html, _ = generate_report(CSV.replace("1,1:00,B,7", "2,7:00,B,7"), team_names=("Granville", "Lille"),
                               meta={"trous_video": [START]})
     assert "(début de P2 → P2 5:30)" in html

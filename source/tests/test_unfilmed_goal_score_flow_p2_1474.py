@@ -46,7 +46,7 @@ def test_but_code_dans_le_morceau_retire_du_temps_mesure():
     assert d["derniere_minute"] is not None and d["coupure_non_filmee"] is None
     html, errors = generate_report(CSV, team_names=("Granville", "Lille"), meta={"trous_video": [GAP]})
     assert not errors
-    assert "sur 30:20 de jeu filmé : hors 1:40 non filmées où le score a changé (P2 5:00 → 3:20)" in html
+    assert "sur 30:20 de jeu filmé : hors 1:40 de jeu au chrono, dont au moins 1:38 non filmées, où le score a changé (P2 5:00 → 3:20)" in html
 
 
 def test_but_non_filme_absent_du_codage_borne_la_mesure():
@@ -87,6 +87,6 @@ def test_page_statistiques_dit_le_morceau(client, monkeypatch):  # noqa: F811
     assert r.status_code == 200
     monkeypatch.setattr(product, "cached_snapshot", lambda db, match: {"diagnostics": {"unfilmed_gaps": [GAP]}})
     page = client.get("/matches/1/statistiques").text
-    assert "hors 1:40 non filmées où le score a changé (P2 5:00 → 3:20)" in page
+    assert "hors 1:40 de jeu au chrono, dont au moins 1:38 non filmées, où le score a changé (P2 5:00 → 3:20)" in page
     monkeypatch.setattr(product, "cached_snapshot", lambda db, match: {"diagnostics": {}})
     assert "non filmées où le score a changé" not in client.get("/matches/1/statistiques").text
