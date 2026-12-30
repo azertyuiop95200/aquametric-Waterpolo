@@ -2854,10 +2854,12 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
                      "buts" + (extra[extra.find(" ; "):] if extra else ""))
     known = [T for T in ("A", "B") if goals[T] is not None]
     g = {T: "?" if goals[T] is None else goals[T] for T in ("A", "B")}
+    _q = lambda v: "?" if v is None else v  # noqa: E731
     score = (f" ; buts {names[0]} {g['A']} – {g['B']} {names[1]} ("
              + (mixed_txt if mixed else ("tableau d'équipes importé ; " + _box_partial_scope(db, match)  # P3-1891
                                           if from_sheet and _box_partial_scope(db, match) else
-                                          "tableau d'équipes importé, qui compte aussi des buts sans joueuse") if from_sheet else
+                                          "tableau d'équipes importé, qui compte aussi des buts sans joueuse ; feuille par "  # P3-2152
+                                          f"joueuse : {_q(totals['A'].get('buts'))} – {_q(totals['B'].get('buts'))}") if from_sheet else
                 "somme des lignes de joueuses de la feuille, telle qu'importée"
                 + (" ; " + _box_partial_scope(db, match) if _box_partial_scope(db, match) else "")) + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
              + ")" if known else "")
