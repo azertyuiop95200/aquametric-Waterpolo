@@ -182,6 +182,51 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
     return out
 
 
+def cut_goal_coded_later(cut, trous, rows, timeline, observations, a_side, period_s, overtime_s=None):
+    """P2-2040 : buts du morceau absent de la vidéo qui coupe le déroulé (``coupure_non_filmee`` sans ``tableau``),
+    absents du codage DANS le morceau mais codés APRÈS lui : [{'equipe', 'periode', 'chrono', 't'}] (premiers buts codés
+    de l'équipe qui a marqué pendant le morceau, d'après le tableau), seulement si le score codé de chaque équipe à la fin
+    du codage est exactement le dernier score lu au tableau (aucun but ne manque au total). Côté du bandeau inconnu : les
+    deux équipes doivent avoir marqué autant pendant le morceau, ou une seule équipe dont le compte se lit sans ambiguïté
+    (scores lus et codés égaux dans un seul ordre). Sinon None (rien n'est deviné)."""
+    from analytics.scoreboard_clock import _score_readings
+    hole = None
+    for g in trous or []:
+        got = filmed_gaps([g], rows, period_s, overtime_s)
+        if got and abs(got[0]['debut'] - cut['debut']) < 0.5 and abs(got[0]['fin'] - cut['fin']) < 0.5:
+            hole = g
+            break
+    readings = _score_readings(observations)
+    if hole is None or not readings or not timeline:
+        return None
+    try:
+        before, after = [int(x) for x in hole['score_before']], [int(x) for x in hole['score_after']]
+    except (KeyError, TypeError, ValueError):
+        return None
+    last = readings[-1][1]
+    coded = {T: sum(1 for g in timeline if g.get('equipe') == T) for T in 'AB'}
+    if a_side in ('left', 'right'):
+        order = ('A', 'B') if a_side == 'left' else ('B', 'A')
+    else:
+        options = [o for o in (('A', 'B'), ('B', 'A')) if (coded[o[0]], coded[o[1]]) == tuple(last)]
+        if len(options) != 1 and not (options and after[0] - before[0] == after[1] - before[1]):
+            return None
+        order = options[0] if options else None
+    if order is None or (coded[order[0]], coded[order[1]]) != tuple(last):
+        return None
+    out = []
+    for side, T in enumerate(order):
+        n = after[side] - before[side]
+        if n <= 0:
+            continue
+        later = sorted((g for g in timeline if g.get('equipe') == T and g.get('t') is not None and g['t'] >= cut['fin']),
+                       key=lambda g: g['t'])
+        if len(later) < n:
+            return None
+        out += [{'equipe': T, 'periode': g.get('periode'), 'chrono': g.get('chrono'), 't': g['t']} for g in later[:n]]
+    return sorted(out, key=lambda g: g['t']) or None
+
+
 SHORTEST_PERIOD_S = 180  # P3-1960 / P3-2031 : aucune période (même de jeunes) ne dure moins de 3:00
 
 
@@ -323,6 +368,14 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                                            filmed_start=begin, unfilmed=holes)
     if shifts and S.get('deroule_score'):
         S['deroule_score'] = dict(S['deroule_score'], buts_decales=shifts)
+    cut = (S.get('deroule_score') or {}).get('coupure_non_filmee')
+    if cut and not cut.get('tableau') and (meta or {}).get('observations_tableau'):
+        # P2-2040 : but marqué pendant un morceau absent de la vidéo, codé APRÈS ce morceau (timeline importée : but de
+        # Lille codé P2 0:50 alors que le tableau montre 1–1 dès P2 1:30) : pas « absent du codage ».
+        late = cut_goal_coded_later(cut, trous, rows, S.get('timeline') or [], meta['observations_tableau'],
+                                    meta.get('cote_equipe_a'), period_s or ev.PERIOD_S, overtime_s)
+        if late:
+            S['deroule_score'] = dict(S['deroule_score'], coupure_non_filmee=dict(cut, code_plus_tard=late))
     quiet = [g for g in filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s, quiet=True)
              if (begin is None or g['debut'] >= begin) and (end is None or g['fin'] <= end)]
     if quiet and (S.get('deroule_score') or {}).get('temps'):

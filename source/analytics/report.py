@@ -370,6 +370,11 @@ def score_flow_html(S):
             bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : but{who} lu au tableau ({b['avant'][0]}–{b['avant'][1]} → "
                           f"{b['apres'][0]}–{b['apres'][1]}, entre {_sc_fr(round(b['debut_s'], 1))} s et {_sc_fr(round(b['fin_s'], 1))} s "
                           f"de vidéo) {how}, score codé faux ensuite")
+        elif cut and cut.get('code_plus_tard'):  # P2-2040 : but du morceau codé seulement après lui
+            bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : "
+                          f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
+                          f"({_gap_span(cut)}), d'après le tableau, et codé{'s' if cut['buts'] > 1 else ''} seulement après "
+                          f"({_late_goals_txt(S, cut)} : chrono codé à vérifier), score codé faux de ce morceau à ce but")
         elif cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
             bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
@@ -457,8 +462,17 @@ def score_flow_html(S):
         head += (f" — {', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])} {'non codée' if len(d['periodes_manquantes']) < 2 else 'non codées'}, écarts et changements en tête "
                  f"calculés sur les seules périodes codées")
     if d.get('coupure_non_filmee'):  # P2-1511 : changements en tête, égalisations, écarts, séries comptés jusque-là
-        head += f" {_gap_at(_UNTIL, d['coupure_non_filmee'])} (score codé faux ensuite)"
+        late = d['coupure_non_filmee'].get('code_plus_tard')  # P2-2040
+        head += (f" {_gap_at(_UNTIL, d['coupure_non_filmee'])} (score codé faux ensuite"
+                 + (f", jusqu'au {_late_goals_txt(S, d['coupure_non_filmee'])})" if late else ")"))
     return f'<p class="sub" id="derouleScore">{head} : ' + ' · '.join(parts) + '.</p>'
+
+
+def _late_goals_txt(S, cut):
+    """P2-2040 : « but de Lille codé P2 0:50 » (buts d'un morceau absent de la vidéo codés après lui)."""
+    items = [f"but de {E(S['noms'].get(x['equipe'], x['equipe']))} codé {period_label(x['periode'])} {_mmss(x['chrono'] or 0)}"
+             for x in cut.get('code_plus_tard') or []]
+    return ', '.join(items)
 
 
 def after_timeouts_html(S):
@@ -633,6 +647,10 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
     # codé des buts suivants est faux ; avant, « 2–0 » affiché sans réserve alors que le tableau montrait 2–1.
     cut = (S.get('deroule_score') or {}).get('coupure_non_filmee')
     after = [g for g in tl if cut and g.get('t') is not None and g['t'] > cut['debut']]
+    late = {(x['equipe'], x['periode'], x['chrono'], x['t']) for x in (cut or {}).get('code_plus_tard') or []}
+    if late:  # P2-2040 : but du morceau codé plus tard : score juste à partir de ce but (lui compris)
+        until = max(x[3] for x in late)
+        after = [g for g in after if g['t'] < until and (g.get('equipe'), g.get('periode'), g.get('chrono'), g['t']) not in late]
     # P2-1515 : but codé au mauvais moment (P2-1514) : chrono lu au tableau pour ce but affiché dans sa ligne
     shifted = {}
     for sh in (S.get('deroule_score') or {}).get('buts_decales') or []:
@@ -652,6 +670,9 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
                     else f"entre {pl} {_mmss(sh['chrono_avant'])} et {_mmss(sh['chrono_apres'])}")
             when_note = f' <span class="sub butDecale">chrono codé ; but lu au tableau {seen}, à vérifier</span>'
         play = _play_cell(link, g, board_readings, video_parts)
+        if (g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('t')) in late:  # P2-2040
+            when_note += (f' <span class="sub butCodeTard">chrono codé après le morceau absent de la vidéo '
+                          f'({E(_gap_span(cut))}) où le tableau montre ce but : chrono codé à vérifier</span>')
         mv = moved.pop((g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('video_s')), None)
         if mv:  # P2-1518 : instant vidéo codé loin du but lu au tableau (chrono codé juste)
             seen = (f"à {_fr1(mv['debut_s'])} s" if mv['debut_s'] == mv['fin_s']
@@ -683,7 +704,17 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
                     + (' <span class="sub">score codé, à vérifier</span>' if any(g is x for x in after) else '')
                     + f'</td><td>{play}</td></tr>')
     note = ''
-    if after:
+    if late and not after:  # P2-2040 : aucun autre but entre le morceau et le but codé plus tard
+        note = (f'<p class="sub warn" id="butCodeApresMorceau">{nb(cut["buts"], "but")} marqué'
+                f'{"s" if cut["buts"] > 1 else ""} pendant un morceau absent de la vidéo ({E(_gap_span(cut))}), d\'après le '
+                f'tableau, codé{"s" if cut["buts"] > 1 else ""} seulement après ({_late_goals_txt(S, cut)}) : chrono codé à '
+                'vérifier ; le score codé correspond au dernier score lu au tableau.</p>')
+    elif after and late:
+        note = (f'<p class="sub warn" id="scoreCodeFauxApres">Score codé faux {_gap_at(_FROM, cut)} ({nb(cut["buts"], "but")} '
+                f'marqué{"s" if cut["buts"] > 1 else ""} pendant un morceau absent de la vidéo ({E(_gap_span(cut))}), '
+                f'codé{"s" if cut["buts"] > 1 else ""} seulement au {_late_goals_txt(S, cut)}) : colonne « Score » '
+                f'{"du but" if len(after) == 1 else f"des {len(after)} buts"} d\'avant ce but à vérifier.</p>')
+    elif after:
         if cut.get('tableau'):
             b = cut['tableau']
             who = f" de {E(S['noms'][b['equipe']])}" if b.get('equipe') in S['noms'] else ''
