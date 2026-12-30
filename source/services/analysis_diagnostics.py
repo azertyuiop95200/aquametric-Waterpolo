@@ -717,7 +717,12 @@ def video_end_unfilmed(observations: list) -> dict | None:
             # lecture confirmée, ou relue à l'identique par la lecture confirmée suivante (début de Qp)
             same_next = bool(nxt.get("score_state_confirmed")) and (int(nxt["home_score"]), int(nxt["away_score"])) == (
                 int(r["home_score"]), int(r["away_score"]))
-            if not (r.get("score_state_confirmed") or same_next):
+            # P3-2021 (sonde 642) : ou même score que la lecture confirmée précédente de la même période (le score ne
+            # redescend pas) — quand un but marqué dans le début non filmé de Qp change la lecture suivante.
+            prv = stable[i - 1] if i >= 1 else None
+            same_prev = bool(prv is not None and prv.get("score_state_confirmed") and int(prv.get("period") or 0) == p - 1
+                             and (int(prv["home_score"]), int(prv["away_score"])) == (int(r["home_score"]), int(r["away_score"])))
+            if not (r.get("score_state_confirmed") or same_next or same_prev):
                 break
             c = _clock(r)
             if c is None or c > 0:
