@@ -344,8 +344,14 @@ def _link_start_assumed_txt(sv: dict) -> str:
               f"durent {L}" if sv.get('sure') else
               f"{_mmss(sv['missing_play_s'])} de jeu non filmées si les périodes durent {L}")
     return (f"début de {p} {'' if sv.get('sure') else 'peut-être '}hors {_link_where(sv)} (première lecture du "
-            f"tableau à {p} {_mmss(sv['first_clock'])}, {_mmss(sv['origin'])} de vidéo avant le curseur, durée de période "
-            f"non réglée : {amount})")
+            f"tableau à {p} {_mmss(sv['first_clock'])}, {_mmss(sv['origin'])} de vidéo avant le curseur, "
+            f"{_unset_length_short(sv)} : {amount})")
+
+
+def _unset_length_short(sv: dict) -> str:
+    """P2-2180 : « durée de période non réglée », ou, réglage 8:00 par défaut enregistré mais qu'aucun chrono lu au-delà
+    de 7:00 ne confirme (``defaut_non_confirme``), « durée de période de 8:00 non confirmée »."""
+    return "durée de période de 8:00 non confirmée" if sv.get('defaut_non_confirme') else "durée de période non réglée"
 
 
 def _gap_len(g):
@@ -407,7 +413,7 @@ def score_flow_html(S):
                    f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
             [_link_start_assumed_txt(sv)] if sv and sv.get('hors_lien') else
             [f"début de {period_label(sv['period'])} {'' if sv.get('sure') else 'peut-être '}non filmé (première "
-             f"lecture du tableau à {period_label(sv['period'])} {_mmss(sv['clock'])}, durée de période non réglée"
+             f"lecture du tableau à {period_label(sv['period'])} {_mmss(sv['clock'])}, {_unset_length_short(sv)}"
              + (f" : {_mmss(sv['missing_play_s'])} de jeu si les périodes durent {_mmss(sv['period_length_s'])}"  # P3-1970
                 if sv.get('missing_play_s') and sv.get('period_length_s') else '') + ")"]
             if sv else []) + (  # P3-1960 : « sure » : chrono lu à l'ouverture plus court que toute période
@@ -2268,14 +2274,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         f'tête et périodes sans marquer mesurés à partir du début de la vidéo.</p>')
     sv = None if dv else S.get('debut_video_suppose')
     if sv and sv.get('hors_lien'):
+        set_hint = ('' if sv.get('defaut_non_confirme') else  # P2-2180 : 8:00 déjà réglé, rien à régler
+                    'régler la durée de période dans « Coder le match » pour les borner ; ')
         # P3-2161 (lacune 654) : lien YouTube capturé depuis un curseur court, durée de période non réglée : seul le déroulé
         # disait le début de période (peut-être) hors du lien ; l'en-tête le dit aussi. Rien n'est borné (comme P2-1880).
         try:
             banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Capture commencée au curseur '
                             f'{_link_where(sv)} ({_mmss(sv["origin"])}) : {_link_start_assumed_txt(sv)} ; aucune action de ces '
                             f'moments n\'est codée, mais le temps en tête et les périodes sans marquer les comptent depuis le '
-                            f'début de {period_label(sv["period"])} (régler la durée de période dans « Coder le match » pour '
-                            f'les borner ; les {_mmss(sv["origin"])} du lien avant le curseur restent codables sur son '
+                            f'début de {period_label(sv["period"])} ({set_hint}les {_mmss(sv["origin"])} du lien avant le curseur restent codables sur son '
                             f'lecteur).</p>')
         except (TypeError, ValueError, KeyError):
             pass
@@ -2290,10 +2297,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 amount = (f" (au moins {_mmss(sv['sure_missing_s'])} de jeu, {_mmss(sv['missing_play_s'])} si les périodes durent "
                           f"{_mmss(sv['period_length_s'])})" if sv.get('sure') and sv.get('sure_missing_s') else
                           f" ({_mmss(sv['missing_play_s'])} de jeu si les périodes durent {_mmss(sv['period_length_s'])})")
+            why = ("durée de période de 8:00 non confirmée (réglage par défaut de « Coder le match », aucun chrono lu "
+                   "au tableau au-delà de 7:00)" if sv.get('defaut_non_confirme') else
+                   "durée de période non réglée (la régler dans « Coder le match » pour le mesurer)")  # P2-2180
             banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Vidéo commencée à {p_lab} '
                             f'{_mmss(sv["clock"])} (première lecture du tableau) : début de {p_lab} '
-                            f'{"" if sv.get("sure") else "peut-être "}non filmé{amount}, durée de période non réglée (la régler '
-                            f'dans « Coder le match » pour le mesurer) ; aucune action de ces moments n\'est codée, mais le temps en '
+                            f'{"" if sv.get("sure") else "peut-être "}non filmé{amount}, {why} ; aucune action de ces moments n\'est codée, mais le temps en '
                             f'tête et les périodes sans marquer les comptent depuis le début de {p_lab}.</p>')
         except (TypeError, ValueError, KeyError):
             pass

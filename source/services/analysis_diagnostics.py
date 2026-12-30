@@ -83,9 +83,21 @@ def label_candidate_sides(candidates: list, sides: dict | None) -> list:
     return out
 
 
+def unset_length_txt(default_setting: bool, goal: str = "l’affirmer") -> str:
+    """P2-2180 (sonde 658) : raison pour laquelle la durée de période est seulement supposée. Sans réglage : « durée de
+    période non réglée, supposée ; la régler dans « Coder le match » pour l’affirmer ». Réglage 4 × 8:00 enregistré
+    (sélecteur par défaut de la page de codage, P2-1262) mais qu'aucun chrono lu au-delà de 7:00 ne confirme : la phrase
+    « non réglée … la régler » était fausse pour l'utilisatrice qui avait choisi 8 min (et le réglage ne changeait rien)."""
+    if default_setting:
+        return ("durée de période de 8:00 non confirmée : réglage par défaut de « Coder le match », aucun chrono lu au "
+                "tableau au-delà de 7:00")
+    return f"durée de période non réglée, supposée ; la régler dans « Coder le match » pour {goal}"
+
+
 def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None,
                          uncaptured_after: dict | None = None, uncaptured_middle: dict | None = None,
-                         short_parts: list | None = None, capture_start: dict | None = None) -> dict:
+                         short_parts: list | None = None, capture_start: dict | None = None,
+                         period_default_unconfirmed: bool = False) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -272,6 +284,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     # P2-1880 : vidéo (ou capture du lien) commencée à Q1 3:00, durée de période non réglée : rien ne le disait (P2-1469
     # exige une durée réglée), alors que le début de Q2 « peut-être absent » l'était (P2-1524, même hypothèse de 8:00).
     assumed_start = assumed_video_start(observations, period_s, origin_s=origin) if not start else None
+    if assumed_start and period_default_unconfirmed:
+        assumed_start["defaut_non_confirme"] = True  # P2-2180
     if assumed_start and origin:
         assumed_start["capture_start"] = dict(capture_start)
         message += capture_start_sentence(assumed_start, capture_start)
@@ -282,15 +296,16 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                     f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo, alors qu'une "
                     f"période dure au moins {_mmss(SHORTEST_PERIOD_S)} : au moins {_mmss(assumed_start['sure_missing_s'])} "
                     f"de jeu non filmées, {_mmss(assumed_start['missing_play_s'])} si les périodes durent "
-                    f"{_mmss(assumed_start['period_length_s'])} (durée de période non réglée, supposée ; la régler dans "
-                    "« Coder le match » pour mesurer ce manque) ; aucune action de ces moments n’est vue.")
+                    f"{_mmss(assumed_start['period_length_s'])} "
+                    f"({unset_length_txt(period_default_unconfirmed, 'mesurer ce manque')}) ; "
+                    "aucune action de ces moments n’est vue.")
     elif assumed_start:
         q = assumed_start["period"]
         message += (f" Début de Q{q} peut-être absent de la vidéo : première lecture du tableau Q{q} "
                     f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo : "
                     f"{_mmss(assumed_start['missing_play_s'])} de jeu non filmées si les périodes durent "
-                    f"{_mmss(assumed_start['period_length_s'])} (durée de période non réglée, supposée ; la régler dans "
-                    "« Coder le match » pour l’affirmer) ; aucune action de ces moments n’est vue.")
+                    f"{_mmss(assumed_start['period_length_s'])} ({unset_length_txt(period_default_unconfirmed)}) ; "
+                    "aucune action de ces moments n’est vue.")
     # P2-1524 : 2ᵉ fichier commencé en cours de Q2 (Q2 5:56 juste après Q1 0:00), durée de période non réglée : le
     # rapport d'analyse n'en disait rien (P2-1261 : durée réglée seulement) alors que la page Statistiques le dit sous
     # l'hypothèse de 8:00 (P2-1522). Dit ici avec la même hypothèse, jamais affirmé.
@@ -301,6 +316,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         for g in assumed:
             q, before, after = g["period"] + 1, g["score_before"], g["score_after"]
             g["missing_play_s"] = g["assumed_length"] - g["clock_after"]
+            if period_default_unconfirmed:
+                g["defaut_non_confirme"] = True  # P2-2180
             # P3-2031 (sonde 643) : Q2 lue dès 1:30 juste après la fin de Q1 : aucune période ne dure 1:30 (P3-1960) ; le
             # début de Q2 manque forcément, seule la quantité reste supposée (comme le début de Q1 dans le même rapport).
             if g["clock_after"] + UNFILMED_GAP_TOLERANCE_S <= SHORTEST_PERIOD_S:
@@ -309,13 +326,13 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                 head = (f" Début de Q{q} absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue dès "
                         f"{_mmss(g['clock_after'])} (saut de la vidéo), alors qu'une période dure au moins "
                         f"{_mmss(SHORTEST_PERIOD_S)} : au moins {_mmss(g['sure_missing_s'])} de jeu non filmées, "
-                        f"{_mmss(g['missing_play_s'])} si les périodes durent {_mmss(g['assumed_length'])} (durée de "
-                        "période non réglée, supposée ; la régler dans « Coder le match » pour mesurer ce manque) ; ")
+                        f"{_mmss(g['missing_play_s'])} si les périodes durent {_mmss(g['assumed_length'])} "
+                        f"({unset_length_txt(period_default_unconfirmed, 'mesurer ce manque')}) ; ")
             else:
                 head = (f" Début de Q{q} peut-être absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue "
                         f"dès {_mmss(g['clock_after'])} (saut de la vidéo) : {_mmss(g['missing_play_s'])} de jeu non "
-                        f"filmées si les périodes durent {_mmss(g['assumed_length'])} (durée de période non réglée, "
-                        "supposée ; la régler dans « Coder le match » pour l’affirmer) ; ")
+                        f"filmées si les périodes durent {_mmss(g['assumed_length'])} "
+                        f"({unset_length_txt(period_default_unconfirmed)}) ; ")
             message += (head
                         + (f"score lu inchangé ({before[0]}–{before[1]}) avant et après."
                            if before == after else
@@ -629,8 +646,8 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
     part = capture_start.get("part")
     where = f"la partie {part} du lien" if part else "le lien"
     of = f"de la partie {part} du lien" if part else "du lien"
-    length = (f"si les périodes durent {_mmss(start['period_length_s'])} (durée de période non réglée, supposée ; la régler "
-              "dans « Coder le match » pour l’affirmer)" if start.get("assumed")
+    length = (f"si les périodes durent {_mmss(start['period_length_s'])} "
+              f"({unset_length_txt(bool(start.get('defaut_non_confirme')))})" if start.get("assumed")
               else f"période d'au moins {_mmss(start['period_length_s'])}" if start.get("period_floor")
               else f"période réglée à {_mmss(start['period_length_s'])}")
     # P3-2100 (lacune 648 (1)) : curseur COURT (0:30) alors que le jeu manquant est plus long (6:30) : la vidéo d'avant le
@@ -686,6 +703,8 @@ def capture_start_outside_link(start: dict | None) -> dict | None:
         out["period_floor"] = start["period_floor"]
     if start.get("assumed"):
         out["assumed"] = True
+        if start.get("defaut_non_confirme"):
+            out["defaut_non_confirme"] = True  # P2-2180
         sure = SHORTEST_PERIOD_S - c1 - max(0.0, at - origin) - origin
         if sure > UNFILMED_GAP_TOLERANCE_S:
             out["sure"] = True

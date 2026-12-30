@@ -62,6 +62,18 @@ def _explicit_period_s(db, match, observations: list[dict] | None = None) -> int
             return None
     return int(row.period_s)
 
+def _default_period_unconfirmed(db, match, observations: list[dict] | None = None) -> bool:
+    """P2-2180 : réglage 4 × 8:00 enregistré (sélecteur par défaut de la page de codage) mais écarté par
+    ``_explicit_period_s`` faute de chrono lu au-delà de 7:00 : la durée n'est pas « non réglée », seulement non confirmée."""
+    try:
+        from sqlalchemy import select
+        from match_stats_models import MatchStatSettings
+        row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match.id))
+    except Exception:
+        return False
+    return bool(row is not None and row.period_s and _explicit_period_s(db, match, observations) is None)
+
+
 def _safe_json(raw, fallback):
     try:
         value = json.loads(raw or "")
@@ -958,6 +970,8 @@ def analysis_snapshot(db, match):
     snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
                                                    team_names=match_team_names(match),  # P2-577
                                                    period_s=_explicit_period_s(  # P2-1261 / P2-1262
+                                                       db, match, snapshot["automatic"].get("observations")),
+                                                   period_default_unconfirmed=_default_period_unconfirmed(  # P2-2180
                                                        db, match, snapshot["automatic"].get("observations")),
                                                    uncaptured_after=_uncaptured_after(aggregate),  # P2-1612
                                                    uncaptured_middle=({"captured": aggregate.get("parts"),  # P3-1613
