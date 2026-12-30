@@ -429,7 +429,19 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     # P2-1209 : buts complétés par le tableau d'équipes (buts sans joueuse) : dit, au lieu de « somme des buts des joueuses ».
     from_team_sheet = any(goals[T] != sums[T] for T in ("A", "B"))
     check = None
-    if goals["A"] is not None and goals["B"] is not None:
+    try:  # P3-2140 : feuille par joueuse d'une partie du match seulement (feuilles de période en attente, P1-1090)
+        from match_stats_routes import _box_partial_scope
+        box_partial = _box_partial_scope(db, match)
+    except Exception:
+        box_partial = ""
+    if box_partial and not from_team_sheet:
+        # P3-2140 (sonde 654, `sonde_deux_fichiers.py --feuilles q12`) : « buts 1 – 0 » (totaux de « Q1.csv ») comparés au dernier
+        # score lu (2–1, en P2) : « des buts manquent ou sont attribués à la mauvaise équipe dans la feuille de totaux » — faux, les
+        # buts manquants sont ceux des feuilles de période non additionnées. Pas de contrôle tant que la feuille est partielle : dit.
+        check = {"status": "partiel",
+                 "message": (f"Feuille de totaux non contrôlée avec le tableau de score lu par la vidéo : {box_partial} ; ses buts "
+                             "ne sont pas ceux du match entier (rien n'est additionné tant qu'une période manque).")}
+    elif goals["A"] is not None and goals["B"] is not None:
         from analytics.app_bridge import score_check
         ocr = ((snapshot or {}).get("diagnostics") or {}).get("latest_repeated_score")
         from match_stats_routes import _names, _team_period_goals_arg, _team_sheet_wording
@@ -450,6 +462,8 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
     complete = all(any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T)
                    for T in ("A", "B"))
+    if box_partial and not from_team_sheet:
+        complete = False  # P3-2140 : totaux d'une période (« Q1.csv ») : jamais le score final de l'en-tête
     # P2-1208 : le rapport exporté ne donnait que « 5 joueuses, buts 6 – 3 » : totaux par équipe et lignes des joueuses,
     # tels qu'importés (« – » : colonne absente, jamais zéro ; temps de jeu et colonnes signées laissés au rapport statistique).
     from match_stats_routes import _names as _nm
@@ -492,13 +506,9 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
             doubt = _one_check_word(doubt + _final_score_team_sheet_doubt(_team_sheet(db, match), goals, totals))
         except Exception:
             pass
-    partial = ""
-    if from_team_sheet:
-        try:  # P3-1891 : feuille par joueuse d'une partie du match seulement : le tableau ne compte pas « des buts sans joueuse »
-            from match_stats_routes import _box_partial_scope
-            partial = _box_partial_scope(db, match)
-        except Exception:
-            partial = ""
+    # P3-1891 : feuille par joueuse d'une partie du match seulement : le tableau ne compte pas « des buts sans joueuse » ;
+    # P3-2140 : dit aussi sans tableau d'équipes (« buts 1 – 0 (la feuille par joueuse ne couvre qu'une partie du match …) »).
+    partial = box_partial
     return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
             "goals_from_team_sheet": from_team_sheet, "partial_scope": partial, "goals_mixed": mixed, "player_goals": sums, "board_doubt": doubt,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
