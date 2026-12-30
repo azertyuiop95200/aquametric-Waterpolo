@@ -536,12 +536,52 @@ def coded_goals_vs_board(events, observations, names=None, placed_goals=False):
                        f"tableau lu affiche {left}–{right} sans changement de {_fr(round(start, 1))} s à "
                        f"{_fr(round(end, 1))} s — but, période ou chrono codés à vérifier.")
             continue
+        before_change = _uncoded_change_before(events, observations, readings, (left, right), start)
+        if before_change is not None:
+            # P3-2051 (sonde 645 : partie 1 du lien capturée jusqu'à 0:50, score lu 1–0 → 1–1 avant la partie 2 ; but de
+            # Lille codé P2 0:50, où le tableau ne bouge plus) : le changement lu juste avant, sans but codé près de lui, est
+            # nommé ; le total codé est celui du tableau. Rien n'est déplacé.
+            s0, s1, sc0 = before_change
+            out.append(f"{who} but codé {when + ' ' if when else ''}{_coded_at(e, video)} ; le tableau lu affiche "
+                       f"{left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s, et il est "
+                       f"passé de {sc0[0]}–{sc0[1]} à {left}–{right} juste avant, entre {_fr(round(s0, 1))} s et "
+                       f"{_fr(round(s1, 1))} s de vidéo, sans but codé à moins de 20 s, alors que le total codé est celui "
+                       "du tableau : sans doute ce but, marqué plus tôt — instant vidéo et chrono codés à vérifier.")
+            continue
         out.append(f"{who} but codé {when + ' ' if when else ''}{_coded_at(e, video)} ; le tableau lu "
                    f"affiche {left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s — but, "
                    "instant vidéo ou fichier vidéo à vérifier.")
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) but(s) codé(s) sans changement du tableau — à vérifier.")
     return out
+
+
+def _uncoded_change_before(events, observations, readings, score, start):
+    """P3-2051 : (dernière lecture avant, première lecture après, score avant) du changement de score lu (un but) qui mène
+    au score ``score`` affiché dès ``start``, quand aucun but codé (instant vidéo codé) n'est à moins de 20 s de ce
+    changement et que le nombre de buts codés est le total du dernier score lu ; None sinon."""
+    every = _board_goal_changes(readings)
+    changes = [ch for ch in every if tuple(ch[3]) == tuple(score) and ch[1] <= start + 0.5]
+    if not changes:
+        return None
+    s0, s1, before, _after = changes[-1]
+    others = [ch for ch in every if ch is not changes[-1]]
+    goals, near = 0, False
+    for g in events or []:
+        if g.get('type') != 'tir' or g.get('issue') != 'but' or g.get('situation') == 'tirs_au_but':
+            continue
+        goals += 1
+        try:
+            video = float(g.get('video_s'))
+        except (TypeError, ValueError):
+            continue
+        # un but codé près de ce changement mais sur un AUTRE changement lu (but précédent) en est expliqué
+        if (math.isfinite(video) and s0 - GOAL_MARGIN_S <= video <= s1 + GOAL_MARGIN_S
+                and not any(ch[0] - GOAL_MARGIN_S <= video <= ch[1] + GOAL_MARGIN_S for ch in others)):
+            near = True
+    if near or goals != sum(readings[-1][1]):
+        return None
+    return s0, s1, tuple(before)
 
 
 def board_goals_without_coded_goal(events, observations, placed_goals=False):
