@@ -974,7 +974,18 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
                 before = stable[back]
         bc = _clock(before) if before is not None else None
         end_ok = (pc is not None and bc is not None and _clocks_agree(before, prev, rate) and bc - pc >= 2)
-        rc, ac = _clock(row), _clock(after)
+        rc = _clock(row)
+        if rc is not None:
+            # P2-1971 : chrono FIGÉ au début de Qp+1 (arrêt de jeu filmé dès l'ouverture du 2ᵉ fichier) : la lecture qui
+            # décompte est celle d'après ce chrono figé.
+            fwd = i + 2
+            while (fwd < len(stable) - 1 and stable[fwd].get("period") is not None and int(stable[fwd]["period"]) == p + 1
+                   and _clock(stable[fwd]) is not None and abs(_clock(stable[fwd]) - rc) <= 1):
+                fwd += 1
+            if (fwd != i + 2 and stable[fwd].get("period") is not None and int(stable[fwd]["period"]) == p + 1
+                    and _clock(stable[fwd]) is not None):
+                after = stable[fwd]
+        ac = _clock(after)
         start_ok = (length is not None and p + 1 <= 4 and rc is not None and ac is not None
                     and _clocks_agree(row, after, rate) and rc - ac >= 2 and rc < length)
         if not end_ok and not start_ok:

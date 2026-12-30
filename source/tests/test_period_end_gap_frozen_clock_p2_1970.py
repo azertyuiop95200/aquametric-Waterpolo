@@ -35,3 +35,14 @@ def test_frozen_run_only_without_descending_reading_stays_silent():
     # lectures de Q1 toutes figées (aucune ne décompte) : pas de preuve que le chrono est le temps restant
     rows = [_row(t, 1, 30) for t in (64.2, 77.0, 89.9)] + [_row(93.1, 2, 476), _row(105.9, 2, 463), _row(118.7, 2, 450)]
     assert period_end_gaps(rows) == []
+
+
+def test_frozen_clock_at_start_of_next_period_reports_start_p2_1971():
+    # 2ᵉ fichier ouvert à Q2 6:00 chrono arrêté (lu 3 fois), puis 5:50 : début de Q2 absent (période réglée à 8:00)
+    rows = [_row(0, 1, 30), _row(10, 1, 20), _row(20, 1, 10), _row(30, 1, 0)]
+    rows += [_row(t, 2, 360) for t in (32, 42, 52)] + [_row(62, 2, 350), _row(72, 2, 340)]
+    gaps = period_end_gaps(rows, period_s=480)
+    assert [(g["kind"], g["clock_after"], g["missing_play_s"]) for g in gaps] == [("period_junction", 360, 118.0)]
+    # chrono de Q2 figé sans jamais décompter ensuite : rien (pas de preuve que c'est le temps restant)
+    rows = rows[:7]
+    assert period_end_gaps(rows, period_s=480) == []
