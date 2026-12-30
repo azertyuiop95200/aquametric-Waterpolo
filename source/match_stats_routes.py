@@ -2824,6 +2824,15 @@ def _box_only_banner(db: Session, match: Match, names: tuple[str, str]) -> str:
                 "somme des lignes de joueuses de la feuille, telle qu'importée") + ("" if len(known) == 2 else " ; « ? » : équipe absente de la feuille, buts inconnus")
              + ")" if known else "")
     n = len(rows)
+    # P3-2073 (sonde 647) : tableau de totaux par équipe importé AUSSI (feuilles par joueuse + tableaux d'équipes) : « seule une
+    # feuille … est importée » était faux ; les deux fichiers sont dits, chacun détaillé en fin de rapport.
+    if _team_sheet(db, match):
+        return (f"Aucun codage action par action pour ce match : seuls une feuille de totaux par joueuse "
+                f"({n} {'joueuse' if n < 2 else 'joueuses'}{score}) et un tableau de totaux par équipe sont importés, "
+                "détaillés en fin de rapport (« Feuille de match importée », « Tableau de totaux par équipe importé »). "
+                "Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
+                "supériorités, possessions…) restent non mesurées (« – ») : coder le match ou importer le journal des "
+                "actions pour les obtenir." + _box_period_note(db, match))
     return (f"Aucun codage action par action pour ce match : seule une feuille de totaux par joueuse est importée "
             f"({n} {'joueuse' if n < 2 else 'joueuses'}{score}), détaillée en fin de rapport (« Feuille de match "
             "importée »). Les sections construites sur la chronologie des actions (score par période, tirs localisés, "
