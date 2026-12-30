@@ -26,7 +26,8 @@ CSV_MISSING = ("periode,chrono,equipe,joueur,type,issue\n"
 def test_morceaux_de_bord_de_periode():
     rows, _ = ev.load_events(CSV)
     assert filmed_gaps([END], rows, ev.PERIOD_S) == [
-        {"debut": 300, "fin": 480, "buts": 1, "periode": 1, "chrono_avant": 180.0, "chrono_apres": None, "periode_apres": 2}]
+        {"debut": 300, "fin": 480, "buts": 1, "periode": 1, "chrono_avant": 180.0, "chrono_apres": None, "non_filme_min": 178.0,
+         "periode_apres": 2}]  # P3-1980 : borne basse gardée
     assert filmed_gaps([START], rows, ev.PERIOD_S)[0]["debut"] == 480
     assert filmed_gaps([START], rows, ev.PERIOD_S)[0]["fin"] == 630
     assert [(g["debut"], g["fin"]) for g in filmed_gaps([JUNCTION], rows, ev.PERIOD_S)] == [(300, 630)]

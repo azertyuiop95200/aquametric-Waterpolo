@@ -164,6 +164,12 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
         if stop <= start:
             continue
         gap = {'debut': start, 'fin': stop, 'buts': goals, 'periode': period, 'chrono_avant': cb, 'chrono_apres': ca}
+        try:  # P3-1980 : jeu non filmé au moins (chrono − vidéo écoulée entre les deux lectures), dit par la page résultat
+            low = float(g['missing_play_s'])
+        except (TypeError, ValueError, KeyError):
+            low = None
+        if low is not None and 0 < low < stop - start - 1:
+            gap['non_filme_min'] = round(low, 1)
         if g.get('assumed_length') and not g.get('length_set'):  # P2-1522 : durée de période supposée (non réglée)
             gap['duree_supposee'] = int(g['assumed_length'])
         if p_end != period:

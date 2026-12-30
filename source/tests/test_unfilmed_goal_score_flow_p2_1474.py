@@ -22,11 +22,13 @@ CSV_MISSING = ("periode,chrono,equipe,joueur,type,issue\n"
 def test_morceaux_retenus():
     rows, _ = ev.load_events(CSV)
     got = filmed_gaps([GAP], rows, ev.PERIOD_S)
-    assert got == [{"debut": 660, "fin": 760, "buts": 1, "periode": 2, "chrono_avant": 300.0, "chrono_apres": 200.0}]
+    assert got == [{"debut": 660, "fin": 760, "buts": 1, "periode": 2, "chrono_avant": 300.0, "chrono_apres": 200.0,
+                   "non_filme_min": 98.0}]  # P3-1980 : borne basse gardée
     assert filmed_gaps([dict(GAP, score_after=[1, 0])], rows, ev.PERIOD_S) == []   # score inchangé : rien à borner
     # morceau de fin de période (P2-1260) : jusqu'à la fin de P2 (P2-1475, avant : ignoré)
     assert filmed_gaps([dict(GAP, kind="period_end")], rows, ev.PERIOD_S) == [
-        {"debut": 660, "fin": 960, "buts": 1, "periode": 2, "chrono_avant": 300.0, "chrono_apres": None, "periode_apres": 3}]
+        {"debut": 660, "fin": 960, "buts": 1, "periode": 2, "chrono_avant": 300.0, "chrono_apres": None, "non_filme_min": 98.0,
+         "periode_apres": 3}]
     assert filmed_gaps([dict(GAP, kind="autre")], rows, ev.PERIOD_S) == []
     assert filmed_gaps([{k: v for k, v in GAP.items() if k != "score_before"}], rows, ev.PERIOD_S) == []
     assert filmed_gaps([dict(GAP, period=5)], rows, ev.PERIOD_S) == []             # période non codée

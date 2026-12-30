@@ -301,6 +301,23 @@ def _gap_span(g):
     return f"{_gap_from(g)} → {end}"
 
 
+def _secs_txt(x):
+    """« 27 s » sous la minute, « 1:05 » au-delà."""
+    x = int(round(float(x)))
+    return f"{x} s" if x < 60 else _mmss(x)
+
+
+def _gap_len(g):
+    """P3-1980 : durée d'un morceau non filmé : « 0:30 de jeu » ; si la vidéo a avancé entre les deux lectures du tableau
+    (fin de période coupée quelques secondes après la dernière lecture), le jeu au chrono n'est pas entièrement non filmé :
+    « 0:30 de jeu au chrono, dont au moins 27 s non filmées » (même borne que la page résultat)."""
+    span = g['fin'] - g['debut']
+    low = g.get('non_filme_min')
+    if low is not None and span - float(low) >= 1:
+        return f"{_mmss(span)} de jeu au chrono, dont au moins {_secs_txt(low)} non filmées"
+    return f"{_mmss(span)} de jeu"
+
+
 def score_flow_html(S):
     """Déroulé du score (P2-33) : en tête, égalisations, plus grand écart, temps passé en tête (buts codés)."""
     d = S.get('deroule_score')
@@ -350,7 +367,10 @@ def score_flow_html(S):
         quiet = d.get('trous_score_inchange') or []
         if quiet:  # P2-1498 : temps mesuré qui inclut des morceaux non filmés (score inchangé au tableau)
             q = sum(g['fin'] - g['debut'] for g in quiet)
-            known = (f", dont {_mmss(q)} non filmées où le score lu au tableau n'a pas changé ("
+            lows = [float(g['non_filme_min']) if g.get('non_filme_min') is not None else g['fin'] - g['debut'] for g in quiet]
+            # P3-1980 : vidéo écoulée entre les deux lectures : une partie de ce temps au chrono a pu être filmée
+            lo = (f", au moins {_secs_txt(sum(lows))} non filmées," if q - sum(lows) >= 1 else '')
+            known = (f", dont {_mmss(q)} {'au chrono non vues' if lo else 'non filmées'}{lo} où le score lu au tableau n'a pas changé ("
                      + ', '.join(_gap_span(g) for g in quiet) + ")")
             scope = (f"sur {_mmss(t['total'])} de jeu{known} : {', '.join(bounds)}" if bounds
                      else f"sur {_mmss(t['total'])} de périodes codées{known}")
@@ -1121,9 +1141,9 @@ def insights(S, spatial=None):
             n = int(g.get('buts') or 0)
             what = (f"{n} but{'s' if n > 1 else ''} marqué{'s' if n > 1 else ''} pendant ce morceau, selon le tableau"
                     if n else "score changé pendant ce morceau, selon le tableau")
-            cut.append(f"{_gap_span(g)} non filmé ({_mmss(g['fin'] - g['debut'])} de jeu, {what})")
+            cut.append(f"{_gap_span(g)} non filmé ({_gap_len(g)}, {what})")
         else:
-            cut.append(f"{_gap_span(g)} non filmé ({_mmss(g['fin'] - g['debut'])} de jeu, non codé)")
+            cut.append(f"{_gap_span(g)} non filmé ({_gap_len(g)}, non codé)")
     if cut and len(out) > n_before:
         # P2-1521 : deux fichiers vidéo (Q1 commencée à 1:30, Q2 arrêtée à 6:30) : AUCUNE période codée n'est entière.
         compared = {p for T in 'AB' for p in (S['equipes'][T].get('buts_periode') or {}) if _regular(p)}
@@ -2149,7 +2169,7 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         many = len(holes) > 1
         banner_html += (f'<p class="sub warn" id="morceauxNonFilmes" style="margin:8px 0 0">'
                         f'{"Morceaux" if many else "Morceau"} du match absent{"s" if many else ""} de la vidéo : '
-                        + ', '.join(f'{_gap_span(g)} ({_mmss(g["fin"] - g["debut"])} de jeu)' for g in holes)
+                        + ', '.join(f'{_gap_span(g)} ({_gap_len(g)})' for g in holes)
                         + f' ; score inchangé au tableau avant et après, mais aucune action de ces moments n\'est codée '
                         '(tirs, fautes, exclusions non mesurés pendant ce temps).</p>')
     score_txt = (f"{'?' if 'A' in uncoded else A['buts']} – {'?' if 'B' in uncoded else B['buts']}" if goals_known
