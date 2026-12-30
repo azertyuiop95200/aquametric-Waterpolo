@@ -962,6 +962,16 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
         if int(row["period"]) != p + 1 or int(after["period"]) != p + 1:
             continue
         pc = _clock(prev)
+        if pc is not None and before is not None:
+            # P2-1970 : chrono FIGÉ en fin de Qp (arrêt de jeu, pause filmée : « Q1 0:30 » lu 30 s de suite, puis Q2 8:00) :
+            # la lecture qui décompte est celle d'avant ce chrono figé ; le temps écoulé reste compté depuis la DERNIÈRE
+            # lecture de Qp (le chrono n'a pu tourner qu'après elle).
+            back = i - 1
+            while (back > 0 and stable[back].get("period") is not None and int(stable[back]["period"]) == p
+                   and _clock(stable[back]) is not None and abs(_clock(stable[back]) - pc) <= 1):
+                back -= 1
+            if back != i - 1 and stable[back].get("period") is not None and int(stable[back]["period"]) == p:
+                before = stable[back]
         bc = _clock(before) if before is not None else None
         end_ok = (pc is not None and bc is not None and _clocks_agree(before, prev, rate) and bc - pc >= 2)
         rc, ac = _clock(row), _clock(after)

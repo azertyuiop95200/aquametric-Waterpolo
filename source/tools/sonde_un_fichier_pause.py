@@ -41,7 +41,9 @@ def make_single(path, pause, board, q1_len=90, tm=0, lille=40, no_board=False, t
         vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:"
                   rf"text='%{{eif\:floor(({tm0 + tm}-t))\:d}}'"
                   f":enable='between(t,{tm0},{tm0 + tm})'")
-    q1c = r"Q1 %{eif\:floor(max(90-t\,0)/60)\:d}\:%{eif\:mod(floor(max(90-t\,0))\,60)\:d\:2}"
+    # passage 637 : chrono de Q1 figé à la coupure (q1_len < 90 : la pause montrait encore Q1 jusqu'à 0:00)
+    q1t = f"max(90-min(t\\,{q1_end})\\,0)"
+    q1c = rf"Q1 %{{eif\:floor({q1t}/60)\:d}}\:%{{eif\:mod(floor({q1t})\,60)\:d\:2}}"
     vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{q1c}'"
               f":enable='lt(t,{q1_end + 0.5 if board == 'blank' else q2_start})'")
     s = q2_start
