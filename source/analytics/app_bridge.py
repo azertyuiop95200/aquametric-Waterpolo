@@ -7967,6 +7967,25 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
             if fits and not any(fits):
                 stop_lab = f"MT{stop_k}" if halves else f"P{period}"
                 art = "le" if team else "la"
+                # P3-2070 (sonde 647) : 2 buts manquent (Granville en P1, Lille en P2) : celui de Lille EST sur le fichier de P2 et
+                # peut suivre la dernière lecture — ne dire « ne l'explique pas » que du nombre qui dépasse (même compte pour
+                # chaque ordre possible des côtés, sinon phrase générale).
+                split = {((a - ba) + (b - bb), max(0, a - ba - stop_g["A"]) + max(0, b - bb - stop_g["B"]))
+                         for ba, bb in orders if ba <= a and bb <= b}
+                if len(split) == 1:
+                    miss, odd = next(iter(split))
+                    if 0 < odd < miss:
+                        rest_n = miss - odd
+                        no = (f"1 n'est pas sur {art} {doc_short} de {stop_lab} (un but marqué à la fin de P{period} après la "
+                              "dernière lecture ne l'explique pas)") if odd == 1 else (
+                              f"{odd} ne sont pas sur {art} {doc_short} de {stop_lab} (un but marqué à la fin de P{period} après "
+                              "la dernière lecture ne les explique pas)")
+                        yes = (f"l'autre, sur {art} {doc_short} de {stop_lab}, peut avoir été marqué après la dernière lecture"
+                               if rest_n == 1 else f"les {rest_n} autres, sur {art} {doc_short} de {stop_lab}, peuvent avoir "
+                               "été marqués après la dernière lecture")
+                        return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à ce moment : à vérifier "
+                                f"({doc_short} ou lecture du {board[3:]} ; sur les {miss} buts qui manquent au {board[3:]}, "
+                                f"{no} ; {yes}).")
                 return (f" Buts {lab} : {a}–{b}, alors que {board} affichait {l}–{r} à ce moment : à vérifier ({doc_short} "
                         f"ou lecture du {board[3:]} ; les buts qui manquent au {board[3:]} ne sont pas sur {art} {doc_short} de "
                         f"{stop_lab}, un but marqué à la fin de P{period} après la dernière lecture ne les explique pas).")
