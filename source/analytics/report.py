@@ -1212,7 +1212,8 @@ def insights(S, spatial=None):
             what = f"comparent des périodes incomplètes à {'une période entière' if entire == 1 else 'des périodes entières'}"
         else:
             what = "comparent une période incomplète à des périodes entières"
-        out.append(' ; '.join(cut) + f" : meilleure période et régularité ci-dessus {what}.")
+        joined = ' ; '.join(cut)  # P3-2063 : phrase qui commence par « début de P2 → … » : majuscule
+        out.append(joined[:1].upper() + joined[1:] + f" : meilleure période et régularité ci-dessus {what}.")
     # P2-1540 : vidéo arrêtée pendant le temps codé, codage poursuivi au-delà (P2-1536) : les buts codés après l'arrêt de la
     # vidéo comptent dans « meilleure période » / « régularité » sans être filmés -> réserve dite dans les points clés.
     ov = S.get('codage_apres_video')

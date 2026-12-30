@@ -12,7 +12,8 @@ MIDDLE = {"period": 2, "clock_before": 280, "clock_after": 200, "score_before": 
 def test_debut_de_periode_non_filme_dit_dans_les_points_cles():
     html, errors = generate_report(CSV, team_names=("Granville", "Lille"), meta={"trous_video": [START_Q2]})
     assert not errors
-    assert ("début de P2 → P2 6:00 non filmé (2:00 de jeu, non codé) : meilleure période et régularité ci-dessus "
+    # P3-2063 : la phrase commence par une majuscule
+    assert ("Début de P2 → P2 6:00 non filmé (2:00 de jeu, non codé) : meilleure période et régularité ci-dessus "
             "comparent une période incomplète à des périodes entières.") in html
 
 
