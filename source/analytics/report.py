@@ -317,7 +317,9 @@ def score_flow_html(S):
         sv = None if dv else S.get('debut_video_suppose')  # P2-1880
         bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
             [f"début de {period_label(sv['period'])} {'' if sv.get('sure') else 'peut-être '}non filmé (première "
-             f"lecture du tableau à {period_label(sv['period'])} {_mmss(sv['clock'])}, durée de période non réglée)"]
+             f"lecture du tableau à {period_label(sv['period'])} {_mmss(sv['clock'])}, durée de période non réglée"
+             + (f" : {_mmss(sv['missing_play_s'])} de jeu si les périodes durent {_mmss(sv['period_length_s'])}"  # P3-1970
+                if sv.get('missing_play_s') and sv.get('period_length_s') else '') + ")"]
             if sv else []) + (  # P3-1960 : « sure » : chrono lu à l'ouverture plus court que toute période
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
         ov = S.get('codage_apres_video')
