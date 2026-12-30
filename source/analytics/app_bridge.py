@@ -5595,6 +5595,9 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
             hint = _rising_clock_hint(label, rows)
             if hint and conflicts is not None:
                 conflicts.append(hint)
+            hint = _part_shift_hint(label, rows, readings, part_offsets)  # P2-2162
+            if hint and conflicts is not None:
+                conflicts.append(hint)
             _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime_s, seen, file_keys, slots,
                         kept, dup, readings, orphans, part_count=part_count, video_index=video_index,
                         bare_penalties=bare_penalties)
@@ -6132,6 +6135,54 @@ def _integer_minutes_hint(label, rows, period_s=None):
 
 RISING_CLOCK_MIN_PAIRS = 6
 RISING_CLOCK_SHARE = 0.85
+
+
+def _part_shift_hint(label, rows, readings, part_offsets, min_rows=2):
+    """P2-2162 (sonde 656 `sonde_un_fichier_pause.py --reimport-after-parts --position 1 --sans-chrono --dater`) : journal à
+    temps vidéo (période sans chrono, daté au tableau) codé sur UN fichier du match, importé alors qu'une partie a été
+    placée AVANT lui dans la vidéo assemblée : ses instants sont décalés de la durée de cette partie. Les lignes dont la
+    période ne concorde pas sont refusées (« période 2 du fichier ≠ période 1 lue au tableau ») et, pire, une ligne dont la
+    période concorde par hasard est datée au mauvais moment, sans un mot. Si, décalés du début d'une autre partie de la
+    vidéo, TOUS les instants des lignes à dater (≥ ``min_rows``) tombaient dans la période écrite dans le fichier alors que
+    sans décalage au moins une ne concorde pas : avertissement « à vérifier ». Rien n'est décalé d'office."""
+    from analytics.scoreboard_clock import clock_at, _fr
+    try:
+        offsets = [float(o) for o in part_offsets or []]
+    except (TypeError, ValueError):
+        return None
+    if len(offsets) < 2 or not readings:
+        return None
+    pts = []
+    for _, r in rows:
+        if not r.get('_tableau') or r.get('_erreur') or (r.get('_partie') or '').strip():
+            continue
+        given = str(r.get('periode') or '').strip()
+        try:
+            video = float(str(r.get('video_s') or '').strip().replace(',', '.'))
+        except ValueError:
+            continue
+        if given.isdigit():
+            pts.append((video, int(given)))
+    if len(pts) < min_rows:
+        return None
+
+    def _fits(shift):
+        for video, given in pts:
+            period, _, reason = clock_at(str(round(video + shift, 3)), readings)
+            if reason or period != given:
+                return False
+        return True
+    if _fits(0.0):
+        return None
+    for k, start in enumerate(offsets[1:], 2):
+        if start > 0 and _fits(start):
+            return (f"{label} : les instants vidéo de ce journal semblent comptés depuis le début de la partie {k} de la "
+                    f"vidéo du match (qui commence à {_fr(start)} s), pas depuis le début de la vidéo entière : décalées de "
+                    f"{_fr(start)} s, les {len(pts)} lignes à dater tombent toutes dans la période écrite dans le fichier, "
+                    f"alors que sans décalage certaines sont refusées et les autres peuvent être datées au mauvais moment — "
+                    f"journal codé sur ce fichier seul ? Le réexporter avec une colonne « partie » (n° {k}) ou avec les "
+                    f"instants de la vidéo entière ; rien n'est décalé d'office (à vérifier).")
+    return None
 
 
 def _rising_clock_hint(label, rows):
