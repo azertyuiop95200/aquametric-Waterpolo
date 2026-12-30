@@ -1146,10 +1146,96 @@ def uploaded_parts_overlaps(observations: list, parts: list) -> list[dict]:
         if lap is None:
             lap, method = _junction_clock_reversal(buckets[k - 1], buckets[k], bounds[k][0] - bounds[k - 1][0]), "reversal"
         if lap is None:
+            # P1-2201 (sonde 660) : le fichier remontre un passage d'un fichier PLUS ANCIEN que le précédent (même partie
+            # importée deux fois, sans être placée juste après elle par l'ordre des noms) : chrono qui recule de plus que
+            # la durée du fichier précédent, non mesuré — ses lectures (score revu 1–0 après 1–1) passaient pour un but
+            # « absent du codage » et un score codé « au-dessus du tableau ».
+            ends = [b[0] for b in bounds[k + 1:]] + [_parts_end(parts)]
+            earlier = _earlier_clock_replay(buckets[:k], buckets[k], bounds[k][0], ends[0])
+            if earlier is None:
+                continue
+            lap, shift, src = earlier
+            out.append({"parts": [bounds[src][1], bounds[k][1]], "names": [bounds[src][2], bounds[k][2]],
+                        "seconds": lap, "junction_second": bounds[k][0], "method": "earlier", "shift": shift,
+                        "previous": [bounds[k - 1][1], bounds[k - 1][2]]})
             continue
         out.append({"parts": [bounds[k - 1][1], bounds[k][1]], "names": [bounds[k - 1][2], bounds[k][2]],
                     "seconds": lap, "junction_second": bounds[k][0], "method": method})
     return out
+
+
+def _parts_end(parts: list) -> float | None:
+    """Fin de la vidéo assemblée d'après le manifeste (début + durée de la dernière partie), None si inconnue."""
+    try:
+        return max(float(p.get("offset") or 0) + float(p.get("duration")) for p in parts if isinstance(p, dict))
+    except (TypeError, ValueError):
+        return None
+
+
+def _earlier_clock_replay(earlier_buckets: list, after: list, junction: float, file_end: float | None):
+    """P1-2201 : (secondes du fichier revues, décalage entre les deux fois filmées, indice du fichier déjà filmé) quand les
+    lectures du début du fichier (au moins 3, même période, chrono qui décompte normalement) retrouvent CHACUNE le même
+    chrono de la même période dans un fichier antérieur, avec des décalages concordants (± 3 s) et un chrono plus haut
+    qu'à la fin du fichier précédent (il recule à la jonction) ; None sinon. Le passage revu va jusqu'à la dernière lecture
+    du fichier dont le chrono était déjà lu au même décalage (fin du fichier si toutes)."""
+    def usable(rows):
+        out = []
+        for r in rows or []:
+            try:
+                if r.get("period") in (None, "") or r.get("clock_seconds") is None:
+                    continue
+                out.append((float(r["second"]), str(r["period"]), float(r["clock_seconds"]),
+                            (r.get("home_score"), r.get("away_score"))))
+            except (KeyError, TypeError, ValueError):
+                continue
+        return sorted(out)
+    b = usable(after)
+    prev = usable(earlier_buckets[-1]) if earlier_buckets else []
+    if len(b) < 3 or not prev:
+        return None
+    head = b[:3]
+    if len({x[1] for x in head}) != 1 or prev[-1][1] != head[0][1] or head[0][2] - prev[-1][2] < 3:
+        return None
+    for (t1, _, c1, _s1), (t2, _, c2, _s2) in zip(head, head[1:]):
+        if t2 <= t1 or abs((c1 - c2) - (t2 - t1)) > 2:
+            return None  # chrono arrêté ou lecture incohérente : rien n'est affirmé
+    # chronos déjà filmés : chaque lecture d'un fichier antérieur, et entre deux lectures successives du même fichier où le
+    # chrono tourne normalement (lectures espacées), l'instant interpolé — (indice du fichier, t, période, chrono haut,
+    # chrono bas, scores possibles)
+    olds = []
+    for i, rows in enumerate(earlier_buckets):
+        seq = usable(rows)
+        for (t1, p1, c1, s1), (t2, p2, c2, s2) in zip(seq, seq[1:]):
+            if p1 == p2 and 0 < t2 - t1 <= 30 and abs((c1 - c2) - (t2 - t1)) <= 2:
+                olds.append((i, t1, p1, c1, c2, (s1, s2)))
+        olds.extend((i, t, p, c, c, (sc,)) for t, p, c, sc in seq)
+
+    def same(a, b):  # score revu identique (lecture absente d'un côté : non contredit)
+        return None in a or None in b or tuple(map(str, a)) == tuple(map(str, b))
+
+    def match(row, shift=None):
+        t, period, clock, score = row
+        cands = [(i, t - (ot + max(0.0, hi - clock))) for i, ot, op, hi, lo, scores in olds
+                 if op == period and lo - 1.5 <= clock <= hi + 1.5 and ot < junction and any(same(score, x) for x in scores)]
+        if shift is not None:
+            cands = [c for c in cands if abs(c[1] - shift) <= 3]
+        return cands
+    found = next(((src, shift) for src, shift in match(head[0])
+                  if all(match(row, shift=shift) for row in head[1:])), None)
+    if found is None:
+        return None
+    src, shift = found
+    last, stop = head[-1][0], None
+    for row in b[3:]:
+        t = row[0]
+        if not match(row, shift=shift):
+            stop = t  # 1re lecture à un chrono jamais lu avant : la suite du fichier est nouvelle
+            break
+        last = t
+    if stop is None:
+        stop = file_end if file_end is not None and file_end > last else last + 1.0
+    lap = round(stop - junction, 1)
+    return (lap, round(shift, 1), src) if lap >= 3 else None
 
 
 def _junction_clock_reversal(before: list, after: list, span: float) -> float | None:
@@ -1199,7 +1285,7 @@ def mark_refilmed_observations(observations: list, overlaps: list) -> list:
     for o in overlaps or []:
         try:
             start = float(o["junction_second"])
-            windows.append((start, start + float(o["seconds"])))
+            windows.append((start, start + float(o["seconds"]), o.get("shift")))
         except (KeyError, TypeError, ValueError):
             continue
     if not windows:
@@ -1210,12 +1296,14 @@ def mark_refilmed_observations(observations: list, overlaps: list) -> list:
             second = float(row.get("second")) if isinstance(row, dict) else None
         except (TypeError, ValueError):
             second = None
-        window = next(((a, b) for a, b in windows if second is not None and a <= second < b), None)
+        window = next(((a, b, sh) for a, b, sh in windows if second is not None and a <= second < b), None)
         if window and not row.get("is_replay"):
             # P1-1546 : fenêtre gardée sur la lecture : un but codé à l'instant du passage revu (2ᵉ fois filmé) est
             # ramené à l'instant de la 1re fois (``scoreboard_clock._event_instant``) pour les contrôles du codage.
             row = dict(row, is_replay=True, replay_reason="refilmed_overlap",
                        refilmed_window=[round(window[0], 3), round(window[1], 3)])
+            if window[2] is not None:  # P1-2201 : passage d'un fichier plus ancien : décalage mesuré, pas la fenêtre
+                row["refilmed_shift"] = float(window[2])
         out.append(row)
     return out
 
@@ -1230,6 +1318,11 @@ def overlaps_note(overlaps: list) -> str:
         na, nb = (o.get("names") or ["", ""])[:2]
         how = ("chrono du tableau qui recule à la jonction, dans la même période" if o.get("method") == "reversal"
                else "même chrono du tableau lu aux deux bouts")  # P2-1542
+        if o.get("method") == "earlier":  # P1-2201 : passage d'un fichier plus ancien que le précédent
+            notes.append(f"le fichier {b}{f' ({nb})' if nb else ''} remontre un passage déjà filmé dans le fichier "
+                         f"{a}{f' ({na})' if na else ''} (même chrono du tableau, même score, lus dans les deux ; "
+                         f"environ {mins} de ce fichier ; même partie importée deux fois ?)")
+            continue
         notes.append(f"le fichier {b}{f' ({nb})' if nb else ''} reprend environ {mins} avant la fin du fichier "
                      f"{a}{f' ({na})' if na else ''} ({how})")
     if not notes:

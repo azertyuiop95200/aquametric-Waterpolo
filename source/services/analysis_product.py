@@ -967,7 +967,8 @@ def analysis_snapshot(db, match):
         ]
     from services.analysis_diagnostics import analysis_diagnostics
     from services.scoreboard_ocr import match_team_names
-    snapshot["diagnostics"] = analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
+    def _diagnostics():
+        return analysis_diagnostics(snapshot["automatic"], snapshot["verified_events"],
                                                    team_names=match_team_names(match),  # P2-577
                                                    period_s=_explicit_period_s(  # P2-1261 / P2-1262
                                                        db, match, snapshot["automatic"].get("observations")),
@@ -981,7 +982,19 @@ def analysis_snapshot(db, match):
                                                    capture_start=(aggregate.get("capture_start") if aggregate
                                                                   else None if superseded or match.video_path
                                                                   else _link_capture_start(auto)))  # P2-1920
+    snapshot["diagnostics"] = _diagnostics()
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
+    laps = (snapshot.get("diagnostics") or {}).get("uploaded_overlaps") or []
+    if any(isinstance(o, dict) and o.get("method") == "earlier" for o in laps):
+        # P1-2201 : fichier qui remontre un passage d'un fichier plus ancien (même partie importée deux fois, placée plus
+        # loin) : ses lectures, désormais marquées, ne sont plus le « dernier score relu » ni la fin de la vidéo — le
+        # diagnostic est refait sans elles (le recouvrement juste avant, P2-1470, n'en a pas besoin : la suite du fichier
+        # est nouvelle).
+        from services.analysis_diagnostics import overlaps_note
+        snapshot["diagnostics"] = _diagnostics()
+        if isinstance(snapshot["diagnostics"], dict):
+            snapshot["diagnostics"]["uploaded_overlaps"] = laps
+            snapshot["diagnostics"]["message"] = str(snapshot["diagnostics"].get("message") or "") + overlaps_note(laps)
     if not aggregate and not superseded:
         _note_shorter_than_earlier_capture(db, match, auto, snapshot)  # P2-1732
     if not aggregate:

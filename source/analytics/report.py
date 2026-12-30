@@ -2350,6 +2350,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             try:
                 a, b = o['parts'][:2]
                 na, nb = (list(o.get('names') or []) + ['', ''])[:2]
+                if o.get('method') == 'earlier':  # P1-2201 : passage d'un fichier plus ancien que le précédent
+                    return (f'le fichier {int(b)}{f" ({E(nb)})" if nb else ""} remontre un passage déjà filmé dans le '
+                            f'fichier {int(a)}{f" ({E(na)})" if na else ""} (environ {_mmss(float(o["seconds"]))} de ce '
+                            f'fichier ; même partie importée deux fois ?)')
                 if o.get('kind') == 'youtube':  # P1-1544 : liens YouTube d'un même match qui se recouvrent
                     return (f'la vidéo {int(b)} reprend environ {_mmss(float(o["seconds"]))} avant la fin de la vidéo '
                             f'{int(a)}')
@@ -2358,9 +2362,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             except (KeyError, TypeError, ValueError, IndexError):
                 return ''
         laps_txt = ' ; '.join(t for t in map(_lap, laps) if t)
-        methods = {o.get('method') == 'reversal' for o in laps}
+        methods = {o.get('method') == 'reversal' for o in laps if o.get('method') != 'earlier'}
         how = ('chrono du tableau qui recule à la jonction' if methods == {True}
-               else 'même chrono du tableau lu dans les deux' if methods == {False}  # P2-1542
+               else 'même chrono du tableau lu dans les deux' if methods in ({False}, set())  # P2-1542, P1-2201
                else 'même chrono du tableau lu dans les deux, ou chrono qui recule à la jonction')  # P3-1548
         if laps_txt:
             yt = all(o.get('kind') == 'youtube' for o in laps)

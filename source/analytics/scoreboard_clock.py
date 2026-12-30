@@ -441,9 +441,13 @@ def _unrefilmed(video, observations, cache):
     changement du tableau."""
     if 'refilmed' not in cache:
         cache['refilmed'] = _refilmed_windows(observations)
+        # P1-2201 : passage d'un fichier plus ancien que le précédent : décalage mesuré entre les deux fois filmées
+        cache['refilmed_shift'] = {(float(r['refilmed_window'][0]), float(r['refilmed_window'][1])): float(r['refilmed_shift'])
+                                   for r in observations or [] if isinstance(r, dict) and r.get('refilmed_shift') is not None
+                                   and r.get('refilmed_window')}
     for a, b in cache['refilmed']:
         if a <= video < b:
-            return round(video - (b - a), 3)
+            return round(video - (cache.get('refilmed_shift') or {}).get((a, b), b - a), 3)
     return video
 
 

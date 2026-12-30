@@ -317,6 +317,7 @@ def mark_overlap_repeats(report, overlaps):
     for o in overlaps:
         try:
             lap, junction = float(o["seconds"]), float(o["junction_second"])
+            shift = float(o.get("shift") or lap)  # P1-2201 : passage d'un fichier plus ancien : décalage mesuré
             a, b = (o.get("parts") or [None, None])[:2]
         except (KeyError, TypeError, ValueError):
             continue
@@ -326,10 +327,10 @@ def mark_overlap_repeats(report, overlaps):
         for action in sorted(rows, key=lambda r: r["second"]):
             if not junction <= action["second"] < junction + lap or action.get("overlap_repeat"):
                 continue
-            target = action["second"] - lap
+            target = action["second"] - shift
             twins = [old for old in rows
                      if id(old) not in used and old.get("counted") and not old.get("overlap_repeat")
-                     and junction - lap - OVERLAP_TWIN_S <= old["second"] < junction
+                     and junction - shift - OVERLAP_TWIN_S <= old["second"] < min(junction, junction - shift + lap + OVERLAP_TWIN_S)
                      and old["side"] == action["side"]
                      and _action_family(old["event_type"]) == _action_family(action["event_type"])
                      and (not old["cap_number"] or not action["cap_number"] or old["cap_number"] == action["cap_number"])
