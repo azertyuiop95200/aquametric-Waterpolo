@@ -96,6 +96,7 @@ def main():
                     help="passage 617 : tableaux d'équipes par période equipes_q1.csv … q4 importés après les feuilles "
                          "(ecart : Granville 2 buts en Q1) ; passage 619 : mt-juste / mt-ecart = un seul tableau par mi-temps "
                          "equipes_mt.csv (mt-ecart : Granville 3 buts en MT1)")
+    ap.add_argument("--duree", default="", help="durée de période réglée (minutes, ex. 8 ; passage 656, comme sonde_youtube_capture.py)")
     ap.add_argument("--q3-oubli", action="store_true", help="avec --q3-codage : but de Granville de Q3 (filmé) absent du XML")
     args = ap.parse_args()
     out = Path(args.out)
@@ -133,6 +134,21 @@ def main():
     loc = r.headers["location"]
     mid = int(re.search(r"/matches/(\d+)", loc).group(1))
     pages = [("import", loc)]
+    if args.duree:  # passage 656 : durée réglée comme par la page de codage (MatchStatSettings)
+        from analytics.events import parse_period_length
+        from db import SessionLocal
+        from match_stats_models import MatchStatSettings
+        from models import Match
+        with SessionLocal() as db:
+            m = db.get(Match, mid)
+            row = db.query(MatchStatSettings).filter_by(match_id=mid).first()
+            if row:
+                row.period_s = parse_period_length(args.duree)
+            else:
+                db.add(MatchStatSettings(match_id=mid, owner_id=m.owner_id, period_s=parse_period_length(args.duree),
+                                         overtime_s=0))
+            db.commit()
+        print("durée de période réglée", args.duree)
     if args.reimport_after_parts:
         q3 = out / "Q3.mp4"
         from sonde_deux_fichiers import make_video
