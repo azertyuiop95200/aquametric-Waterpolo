@@ -633,10 +633,26 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
               "dans « Coder le match » pour l’affirmer)" if start.get("assumed")
               else f"période d'au moins {_mmss(start['period_length_s'])}" if start.get("period_floor")
               else f"période réglée à {_mmss(start['period_length_s'])}")
+    # P3-2100 (lacune 648 (1)) : curseur COURT (0:30) alors que le jeu manquant est plus long (6:30) : la vidéo d'avant le
+    # curseur contient au plus sa durée de jeu (le chrono ne tourne pas plus vite que la vidéo) ; le reste du début de la
+    # période n'est pas dans le lien du tout : non filmé, et une recapture depuis 0:00 ne le montrera pas.
+    beyond = float(start["missing_play_s"]) - origin
+    outside = ""
+    if beyond > UNFILMED_GAP_TOLERANCE_S:
+        if start.get("assumed"):
+            sure = (SHORTEST_PERIOD_S - float(start["clock"]) - max(0.0, float(start["second"]) - origin) - origin)
+            amount = (f"au moins {_mmss(sure)}, {_mmss(beyond)} si les périodes durent {_mmss(start['period_length_s'])}"
+                      if sure > UNFILMED_GAP_TOLERANCE_S else f"{_mmss(beyond)} si les périodes durent "
+                      f"{_mmss(start['period_length_s'])}")
+        else:
+            amount = f"au moins {_mmss(beyond)}"
+        outside = (f" ; ces {_mmss(origin)} de vidéo avant le curseur contiennent au plus {_mmss(origin)} de jeu : "
+                   f"{amount} de ce début de Q{q} ne sont pas dans {where} (non filmées, aucune recapture ne les montrera)")
     return (f" Capture {of} commencée à {_mmss(origin)} (curseur du lien), en cours de Q{q} : première lecture du "
             f"tableau Q{q} {_mmss(start['clock'])} à {_sec_fr(start['second'])} de la chronologie du match — début de Q{q} "
-            f"pas encore capturé ({_mmss(start['missing_play_s'])} de jeu {length}) : de 0:00 à {_mmss(origin)} {of}, "
-            f"rien n’est mesuré ; recapturer {where} depuis 0:00 pour le mesurer ; aucune action de ces moments n’est vue.")
+            f"{'absent de la capture' if outside else 'pas encore capturé'} ({_mmss(start['missing_play_s'])} de jeu {length}) : de 0:00 à {_mmss(origin)} {of}, "
+            f"rien n’est mesuré ; recapturer {where} depuis 0:00 pour le mesurer{outside} ; aucune action de ces moments "
+            "n’est vue.")
 
 
 from services.autonomous_engine import SHORTEST_PERIOD_S  # noqa: E402  P3-1960 (définie avec la tolérance, P3-2031)
