@@ -2930,12 +2930,18 @@ def _imported_final_score(db: Session, match: Match) -> str:
             # par joueuse : 2 – 1 ». Score pris dans les deux fichiers (P3-1822) : dit par ``_final_score_team_sheet_doubt``.
             plain = from_sheet and all(goals[T] == (sheet.get(T) or {}).get("buts") for T in ("A", "B"))
             player = {T: totals[T].get("buts") for T in ("A", "B")}
+            team_doubt = _final_score_team_sheet_doubt(sheet, goals, totals, bool(from_sheet))
+            # P3-2080 (sonde 648) : score pris dans les deux fichiers : « et feuille par joueuse » complète la SOURCE
+            # (« tableau d'équipes importé et feuille par joueuse ; à vérifier : … »), jamais ajouté derrière une autre réserve.
+            both = " et feuille par joueuse" if team_doubt.startswith(" et feuille par joueuse") else ""
+            team_doubt = team_doubt[len(both):]
             return (f"{goals['A']} – {goals['B']} ("
                     + (("tableau d'équipes importé, qui compte aussi des buts sans joueuse ; feuille par joueuse : "
                         f"{'?' if player['A'] is None else player['A']} – {'?' if player['B'] is None else player['B']}")
                        if plain else "tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
+                    + both
                     + _one_check_word(_final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
-                                      + _final_score_team_sheet_doubt(sheet, goals, totals, bool(from_sheet))
+                                      + team_doubt
                                       + (_final_score_below_coded_doubt(db, match, goals)
                                          or _final_score_uncoded_gap_doubt(db, match, goals, sheet if from_sheet else None)))
                     + ")")  # P3-1790
