@@ -3159,9 +3159,27 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
                 f"({doc} de {', '.join(labels)} : {unc['A']} – {unc['B']})"
                 + _uncoded_gap_unfilmed_end(db, match, miss, halves,
                                             any(goals[T] - unc[T] > coded[T] for T in ("A", "B")),
-                                            per=per, events=events))
+                                            per=per, events=events)
+                + _rejected_goals_cause(match, coding, {T for T in ("A", "B") if goals[T] - unc[T] > coded[T]}))
     except Exception:
         return ""
+
+
+def _rejected_goals_cause(match: Match, coding, lacking: set) -> str:
+    """P3-2173 (sonde 657) : écart du score final avec le score codé (le fichier compte plus de buts que le codage pour une
+    équipe) alors qu'un but de cette équipe a été rejeté au dernier import (chrono invalide, instant non daté…) : cause
+    possible dite dans l'en-tête (avant : seulement dans le rappel du dernier import). '' sinon."""
+    try:
+        rej = _rejected_goals(match, coding)
+    except Exception:  # noqa: BLE001
+        return ""
+    names = dict(zip(("A", "B"), _names(match, coding)))
+    parts = [f"{nb(int(rej[T]), 'but', 'buts')} de {names[T]}" for T in ("A", "B") if T in lacking and rej.get(T)]
+    if not parts:
+        return ""
+    total = sum(int(rej[T]) for T in ("A", "B") if T in lacking and rej.get(T))
+    return (f" ; {' et '.join(parts)} {'rejeté' if total == 1 else 'rejetés'} à l'import, "
+            f"{'non compté' if total == 1 else 'non comptés'} (à recoder)")
 
 
 def _period_file_may_lack_coded_goals(per: dict | None, events: list | None, key: int, halves: bool) -> bool:
