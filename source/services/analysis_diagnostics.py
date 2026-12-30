@@ -707,6 +707,26 @@ def video_end_unfilmed(observations: list) -> dict | None:
         except (KeyError, TypeError, ValueError):
             continue
         break
+    # P3-2010 (lacune 640) : fin de la période précédente lue (dernière lecture confirmée de Q(p-1), chrono à 0:00) : le contrôle
+    # des feuilles de période y renvoie, plutôt qu'à la première lecture de Qp, quand le tableau y compte déjà moins de buts.
+    for i in range(len(stable) - 2, -1, -1):
+        r, nxt = stable[i], stable[i + 1]
+        try:
+            if int(r.get("period")) != p - 1:
+                continue
+            # lecture confirmée, ou relue à l'identique par la lecture confirmée suivante (début de Qp)
+            same_next = bool(nxt.get("score_state_confirmed")) and (int(nxt["home_score"]), int(nxt["away_score"])) == (
+                int(r["home_score"]), int(r["away_score"]))
+            if not (r.get("score_state_confirmed") or same_next):
+                break
+            c = _clock(r)
+            if c is None or c > 0:
+                break
+            out["prev_period_end"] = {"left": int(r["home_score"]), "right": int(r["away_score"]), "clock": c,
+                                      "second": float(r.get("second") or 0), "period": p - 1}
+        except (KeyError, TypeError, ValueError):
+            continue
+        break
     return out
 
 
