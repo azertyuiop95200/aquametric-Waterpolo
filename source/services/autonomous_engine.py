@@ -795,6 +795,7 @@ def _trailing_status_score_window(
 
 
 UNFILMED_GAP_TOLERANCE_S = 20.0
+SHORTEST_PERIOD_S = 180  # P3-1960 : aucune période (même de jeunes) ne dure moins de 3:00 ; la plus courte proposée : 5:00
 # P3-1574 : fin de période seule non filmée (dernière lecture de Qp corroborée par une lecture précédente qui décompte,
 # Qp+1 lue deux fois) : le reste de Qp au chrono ne peut pas tenir dans moins de vidéo ; seule l'erreur de lecture du
 # chrono (± 3 s, `_clocks_agree`) est à absorber, pas la marge de 20 s d'un trou à l'intérieur d'une période. Sinon une
@@ -1068,9 +1069,17 @@ def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0, per
             body = (f"le début de Q{q} n'est pas filmé (environ {int(round(period_s - start_floor))} s de jeu, périodes de "
                     f"{_mmss(period_s)}) et le but a pu y être marqué, hors de la vidéo (pas forcément à la sirène)")
         return head + body + " : instant non affiné, à vérifier."
+    # P3-2031 (sonde 643) : Qp+1 lue dès 1:30 juste après la fin de Qp : aucune période ne dure 1:30 (plus courte : 3:00),
+    # le début de Qp+1 manque forcément ; seule sa durée reste inconnue (comme le début de Q1, P3-1960).
+    start_sure = start_floor + UNFILMED_GAP_TOLERANCE_S <= SHORTEST_PERIOD_S
     if end_missing:
-        body = (f"fin de Q{p} absente de la vidéo{f' (et début de Q{q} si les périodes durent plus de {_mmss(round(start_floor))})' if start_maybe else ''} ; "
-                "le but a pu y être marqué, hors de la vidéo")
+        body = (f"fin de Q{p} absente de la vidéo"
+                + ((f" (et début de Q{q} : une période dure au moins {_mmss(SHORTEST_PERIOD_S)})" if start_sure else
+                    f" (et début de Q{q} si les périodes durent plus de {_mmss(round(start_floor))})") if start_maybe else "")
+                + " ; le but a pu y être marqué, hors de la vidéo")
+    elif start_sure:
+        body = (f"le début de Q{q} n'est pas filmé (une période dure au moins {_mmss(SHORTEST_PERIOD_S)}) et le but a pu y "
+                "être marqué, hors de la vidéo (pas forcément à la sirène)")
     else:
         body = (f"si les périodes durent plus de {_mmss(round(start_floor))}, le début de Q{q} n'est pas filmé et le but a "
                 "pu y être marqué, hors de la vidéo (pas forcément à la sirène)")

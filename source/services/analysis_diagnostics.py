@@ -301,10 +301,22 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         for g in assumed:
             q, before, after = g["period"] + 1, g["score_before"], g["score_after"]
             g["missing_play_s"] = g["assumed_length"] - g["clock_after"]
-            message += (f" Début de Q{q} peut-être absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue "
+            # P3-2031 (sonde 643) : Q2 lue dès 1:30 juste après la fin de Q1 : aucune période ne dure 1:30 (P3-1960) ; le
+            # début de Q2 manque forcément, seule la quantité reste supposée (comme le début de Q1 dans le même rapport).
+            if g["clock_after"] + UNFILMED_GAP_TOLERANCE_S <= SHORTEST_PERIOD_S:
+                g["sure"] = True
+                g["sure_missing_s"] = int(SHORTEST_PERIOD_S - g["clock_after"])
+                head = (f" Début de Q{q} absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue dès "
+                        f"{_mmss(g['clock_after'])} (saut de la vidéo), alors qu'une période dure au moins "
+                        f"{_mmss(SHORTEST_PERIOD_S)} : au moins {_mmss(g['sure_missing_s'])} de jeu non filmées, "
+                        f"{_mmss(g['missing_play_s'])} si les périodes durent {_mmss(g['assumed_length'])} (durée de "
+                        "période non réglée, supposée ; la régler dans « Coder le match » pour mesurer ce manque) ; ")
+            else:
+                head = (f" Début de Q{q} peut-être absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue "
                         f"dès {_mmss(g['clock_after'])} (saut de la vidéo) : {_mmss(g['missing_play_s'])} de jeu non "
                         f"filmées si les périodes durent {_mmss(g['assumed_length'])} (durée de période non réglée, "
-                        "supposée ; la régler dans « Coder le match » pour l’affirmer) ; "
+                        "supposée ; la régler dans « Coder le match » pour l’affirmer) ; ")
+            message += (head
                         + (f"score lu inchangé ({before[0]}–{before[1]}) avant et après."
                            if before == after else
                            f"score lu {before[0]}–{before[1]} avant, {after[0]}–{after[1]} après : but(s) dans ce "
@@ -624,7 +636,7 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
             f"rien n’est mesuré ; recapturer {where} depuis 0:00 pour le mesurer ; aucune action de ces moments n’est vue.")
 
 
-SHORTEST_PERIOD_S = 180  # P3-1960 : aucune période (même de jeunes) ne dure moins de 3:00 ; la plus courte proposée : 5:00
+from services.autonomous_engine import SHORTEST_PERIOD_S  # noqa: E402  P3-1960 (définie avec la tolérance, P3-2031)
 
 
 def assumed_video_start(observations: list, period_s: int | None, assumed_s: int = 480,
