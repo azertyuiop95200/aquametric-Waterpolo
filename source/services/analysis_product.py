@@ -671,6 +671,16 @@ SCOREBOARD_NOT_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des ca
                             "n'est faite à ce stade.")
 SCOREBOARD_READ_NOTE = ("Les zones du tableau d'affichage ne sont que des candidates ; le passage visuel ne lit pas le "
                         "tableau, ses lectures (score, chrono) viennent de l'étape suivante et restent à vérifier.")
+def _scoreboard_read_note(item):
+    """P1-337 / P3-2043 : remplace la limite « aucune lecture du score ou du chrono » quand le tableau a été lu, y compris
+    préfixée « Partie k : » (limites des parties d'un lien YouTube agrégées, ``youtube_parts._label``)."""
+    if item == SCOREBOARD_NOT_READ_NOTE:
+        return SCOREBOARD_READ_NOTE
+    if isinstance(item, str) and item.endswith(" : " + SCOREBOARD_NOT_READ_NOTE) and item.startswith("Partie "):
+        return item[: -len(SCOREBOARD_NOT_READ_NOTE)] + SCOREBOARD_READ_NOTE
+    return item
+
+
 VISION_STALE_NOTE = ("Pré-analyse Vision faite sur une version antérieure de la vidéo (avant ajout ou insertion de "
                      "parties) : durée, images et moments repérés ne couvrent pas la vidéo actuelle.")
 
@@ -941,8 +951,7 @@ def analysis_snapshot(db, match):
         # P1-337 : le passage visuel ne lit pas le tableau, mais l'étape suivante l'a lu : la limite « aucune lecture
         # du score ou du chrono » contredisait les lectures horodatées affichées dans le même rapport.
         snapshot["vision"]["limitations"] = [
-            SCOREBOARD_READ_NOTE if item == SCOREBOARD_NOT_READ_NOTE else item
-            for item in (snapshot["vision"].get("limitations") or [])
+            _scoreboard_read_note(item) for item in (snapshot["vision"].get("limitations") or [])
         ]
     from services.analysis_diagnostics import analysis_diagnostics
     from services.scoreboard_ocr import match_team_names
