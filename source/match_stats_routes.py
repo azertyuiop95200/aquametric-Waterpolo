@@ -957,7 +957,8 @@ def build_stats_report(db: Session, match: Match) -> str:
         if tactics["actions"]:
             html = html.replace("</main>", actions_html(tactics["actions"], job_url=tactics["job_url"], teams=tactics.get("teams")) + "</main>", 1).replace(
                 '<a href="#qualite">', '<a href="#actionsAuto">Actions auto</a><a href="#qualite">', 1)
-    check_html = _scoreboard_check_html(db, match, coding, (a, b)) + _clock_check_html(db, match, coding, (a, b))
+    check_html = (_coding_rows_not_counted_html(text, errors, (a, b), period_s)  # P1-2163
+                  + _scoreboard_check_html(db, match, coding, (a, b)) + _clock_check_html(db, match, coding, (a, b)))
     if check_html:
         html = html.replace("</header>", check_html + "</header>", 1)
     cmp_box = _box_only_comparison(db, match, text, (a, b), period_s, overtime_s)
@@ -3163,6 +3164,57 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
                 + _rejected_goals_cause(match, coding, {T for T in ("A", "B") if goals[T] - unc[T] > coded[T]}))
     except Exception:
         return ""
+
+
+def coding_rows_not_counted(text: str, errors, names) -> list[str]:
+    """P1-2163 (sonde 656 : durée de période réglée à 7:00 APRÈS l'import d'un journal codé en 8:00) : lignes du codage
+    ENREGISTRÉ que le calcul du rapport ne compte pas (« ligne 3 : chrono invalide (période de 7:00) »), décrites par leur
+    contenu : [« P2 7:20 Lille #9 tir but — chrono invalide (période de 7:00) »]. Avant, elles disparaissaient du score et
+    des listes sans un mot. Rien n'est corrigé."""
+    from analytics.events import period_label as ev_period_label
+    msgs = {}
+    for e in errors or []:
+        m = re.match(r"ligne (\d+) : (.+)$", str(e))
+        if m:
+            msgs.setdefault(int(m.group(1)), m.group(2))
+    if not msgs:
+        return [str(e) for e in errors or []][:20]
+    body = (text or "").lstrip("\ufeff")
+    first = body.split("\n", 1)[0]
+    dialect = ";" if first.count(";") > first.count(",") else ","
+    label = {"A": names[0], "B": names[1]}
+    out = []
+    for n, r in enumerate(csv.DictReader(io.StringIO(body), delimiter=dialect), start=2):
+        if n not in msgs:
+            continue
+        per = str(r.get("periode") or "").strip()
+        cap = str(r.get("joueur") or "").strip()
+        what = " ".join(x for x in (
+            (ev_period_label(per) if per.isdecimal() else per), str(r.get("chrono") or "").strip(),
+            label.get(str(r.get("equipe") or "").strip().upper(), str(r.get("equipe") or "").strip()),
+            (f"#{cap}" if cap else ""), str(r.get("type") or "").replace("_", " ").strip(),
+            str(r.get("issue") or "").replace("_", " ").strip()) if x)
+        out.append(f"{what or f'ligne {n}'} — {msgs.pop(n)}")
+    out += [f"ligne {n} — {m}" for n, m in sorted(msgs.items())]
+    return out
+
+
+def _coding_rows_not_counted_html(text: str, errors, names, period_s) -> str:
+    """P1-2163 : bandeau de la page Statistiques pour ``coding_rows_not_counted``."""
+    items = coding_rows_not_counted(text, errors, names)
+    if not items:
+        return ""
+    n = len(items)
+    shown = " ; ".join(items[:5]) + (f" ; et {n - 5} autre{'s' if n - 5 > 1 else ''}" if n > 5 else "")
+    hint = ""
+    from analytics.report import _duree_min
+    if any("chrono invalide" in i for i in items):
+        hint = (f" Chrono plus long que la durée de période réglée ({_duree_min(period_s)}) : régler la durée ou corriger "
+                "la ligne dans « Coder le match ».")
+    return (f'<p class="warn" id="codageLignesNonComptees" style="margin:8px 0 0"><b>'
+            f'{n} {pl(n, "ligne du codage enregistré non comptée", "lignes du codage enregistré non comptées")}</b> '
+            f'(score, buts et statistiques calculés sans {pl(n, "elle", "elles")}, rien n\'est corrigé) : '
+            f'{escape(shown)}.{escape(hint)}</p>')
 
 
 def _rejected_goals_cause(match: Match, coding, lacking: set) -> str:

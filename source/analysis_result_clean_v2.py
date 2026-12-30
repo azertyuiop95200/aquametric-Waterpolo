@@ -212,6 +212,14 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
             summary["coherence"] = list(summary.get("coherence") or []) + coded_goal_team_mismatch(rows, readings, a_side, names)
         _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s)  # P2-1527
         summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
+        try:  # P1-2163 : lignes du codage enregistré que le calcul ne compte pas (durée de période réglée après l'import…)
+            from analytics.events import load_events
+            from match_stats_routes import coding_rows_not_counted
+            _rows, _errs = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+            summary["rows_not_counted"] = coding_rows_not_counted(coding.csv_text or "", _errs, _names(match, coding))
+            summary["rows_not_counted_clock"] = any("chrono invalide" in x for x in summary["rows_not_counted"])
+        except Exception:  # noqa: BLE001 — résumé sans ce rappel
+            summary["rows_not_counted"] = []
         _place_untimed_on_board(summary, snapshot)  # P2-1482
         parts = _timeline_parts(db, match)
         if len(parts) >= 2 and summary.get("timeline"):  # P2-246 / P2-248 : vidéo d'origine de chaque instant codé
