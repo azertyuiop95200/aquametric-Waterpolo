@@ -1374,6 +1374,8 @@ def _carry_previous_rejections(match: Match, summary: dict, revision) -> dict:
         try:
             cur["tirs"] = int(cur.get("tirs") or 0) + int(d.get("tirs") or 0)
             cur["non_marques"] = int(cur.get("non_marques") or 0) + int(d.get("non_marques") or 0)
+            if cur.get("buts") or d.get("buts"):  # P3-2171
+                cur["buts"] = int(cur.get("buts") or 0) + int(d.get("buts") or 0)
         except (TypeError, ValueError):
             continue
         caps = list(cur.get("bonnets_non_marques") or []) + list(d.get("bonnets_non_marques") or [])
@@ -1547,7 +1549,7 @@ def _rejected_shots_html(match: Match, coding, shots) -> str:
     if not isinstance(shots, dict):
         return ""
     names = dict(zip(("A", "B"), _names(match, coding)))
-    total = missed = 0
+    total = missed = goals = 0
     parts = []
     for team in ("A", "B", "?"):
         d = shots.get(team)
@@ -1555,17 +1557,26 @@ def _rejected_shots_html(match: Match, coding, shots) -> str:
             continue
         try:
             n, m = int(d.get("tirs") or 0), int(d.get("non_marques") or 0)
+            g = int(d.get("buts") or 0)  # P3-2171 (absent des résumés plus anciens : 0)
         except (TypeError, ValueError):
             continue
         if n <= 0:
             continue
         total += n
         missed += min(m, n)
+        goals += max(0, min(g, n - min(m, n)))
         parts.append(f'{names.get(team, "équipe non reconnue")} {n}')
     if not total:
         return ""
+    teams = "cette équipe" if len(parts) == 1 else "ces équipes"
+    if goals and goals == total:  # P3-2171 : tous des buts (issue connue) : le score codé est calculé sans eux
+        text = (f'Dont {nb(total, "but", "buts")} ({", ".join(parts)}) : score, buts, nombre de tirs et réussite au tir '
+                f'de {teams} calculés SANS {"lui" if total == 1 else "eux"} — à recoder (période, chrono).')
+        return f'<span id="rejectedShots" style="display:block;margin:6px 0 0"><b>{escape(text)}</b></span>'
     text = (f'Dont {nb(total, "tir", "tirs")} ({", ".join(parts)}) : nombre de tirs, réussite au tir et cadrage de '
-            f'{"cette équipe" if len(parts) == 1 else "ces équipes"} calculés SANS {"lui" if total == 1 else "eux"}')
+            f'{teams} calculés SANS {"lui" if total == 1 else "eux"}')
+    if goals:  # P3-2171
+        text += f' (dont {nb(goals, "but", "buts")} : score codé calculé sans {"lui" if goals == 1 else "eux"})'
     if missed == total:
         text += (" — ce sont des tirs non marqués : la réussite au tir affichée est SURESTIMÉE tant qu'ils ne sont "
                  "pas recodés avec leur issue (arret, hors_cadre, contre, poteau).")
@@ -1654,8 +1665,17 @@ def _rejected_shots_text(shots) -> str:
         return ""
     if total <= 0:
         return ""
+    try:  # P3-2171 : buts rejetés (issue connue) : score codé calculé sans eux
+        goals = sum(int(d.get("buts") or 0) for d in shots.values() if isinstance(d, dict))
+    except (TypeError, ValueError):
+        goals = 0
+    if goals and goals >= total:
+        return (f" Dont {nb(total, 'but', 'buts')} : score, buts, nombre de tirs et réussite au tir calculés sans "
+                f"{'lui' if total == 1 else 'eux'} (à recoder).")
     return (f" Dont {nb(total, 'tir', 'tirs')} : nombre de tirs, réussite au tir et cadrage calculés sans "
-            f"{'lui' if total == 1 else 'eux'} (réussite surestimée si ce sont des tirs non marqués).")
+            f"{'lui' if total == 1 else 'eux'}"
+            + (f" (dont {nb(goals, 'but', 'buts')} : score codé calculé sans {'lui' if goals == 1 else 'eux'})" if goals else '')
+            + " (réussite surestimée si ce sont des tirs non marqués).")
 
 
 def _carried_rejections(data: dict, count: int) -> int:

@@ -59,6 +59,9 @@ PHASE_MAP = {'power_play': 'superiorite', 'penalty_kill': 'inferiorite', 'counte
              'centre_play': 'centre'}
 
 
+_REJECTED_GOAL_ISSUES = {'but', 'buts', 'goal', 'goals', 'gol'}
+
+
 def rejected_shots(errors, sink):
     """P1-716 : tirs parmi les lignes rejetées d'un import, par équipe ({'A': {'tirs', 'non_marques'}, ...}).
 
@@ -78,6 +81,10 @@ def rejected_shots(errors, sink):
         d = out.setdefault(team, {'tirs': 0, 'non_marques': 0})
         d['tirs'] += 1
         d['non_marques'] += bool(missed)
+        # P3-2171 : but rejeté (issue « but » connue) : le SCORE codé de l'équipe est calculé sans lui (clé posée
+        # seulement s'il y en a un)
+        if not missed and str(fields.get('issue') or '').strip().lower() in _REJECTED_GOAL_ISSUES:
+            d['buts'] = d.get('buts', 0) + 1
         cap = str(fields.get('joueur') or '').strip()[:12]
         if missed and cap and len(d.setdefault('bonnets_non_marques', [])) < 14:
             d['bonnets_non_marques'].append(cap)  # P1-716 (c) : réussite individuelle de ces tireuses surestimée
