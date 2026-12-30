@@ -40,6 +40,8 @@ def main():
     ap.add_argument("--vitesse", type=float, default=2.0, help="lecture YouTube capturée (1 = normale, 2 = rapide x2)")
     ap.add_argument("--parties", type=int, choices=[1, 2], default=1,
                     help="2 : deux liens (Q1 : but de Granville à 30 s ; Q2 : but de Lille à 40 s), capturés l'un après l'autre")
+    ap.add_argument("--lille-saut", action="store_true",
+                    help="avec --parties 2 : la capture 2 commence déjà à 1 - 1 (but de Lille marqué dans le saut entre captures, passage 643)")
     ap.add_argument("--sans-but-lille", action="store_true", help="capture arrêtée à 50 s (avant le but de Lille)")
     ap.add_argument("--xml", action="store_true", help="importer une timeline Sportscode Q1.xml (2 buts) après la capture")
     ap.add_argument("--xml-decalage", type=int, default=0,
@@ -64,7 +66,8 @@ def main():
     if args.parties == 2:
         make_capture(cap, 90, [(0, 30, "0 - 0"), (30, 90, "1 - 0")], duration=dur, vitesse=args.vitesse)
         cap2 = out / "capture2.webm"
-        make_capture(cap2, 90, [(0, 40, "1 - 0"), (40, 90, "1 - 1")], duration=90, vitesse=args.vitesse, period=2)
+        make_capture(cap2, 90, [(0, 90, "1 - 1")] if args.lille_saut else [(0, 40, "1 - 0"), (40, 90, "1 - 1")],
+                     duration=90, vitesse=args.vitesse, period=2)
         caps.append(cap2)
     else:
         make_capture(cap, 90, [(0, 30, "0 - 0"), (30, 60, "1 - 0"), (60, 90, "1 - 1")], duration=dur, vitesse=args.vitesse)

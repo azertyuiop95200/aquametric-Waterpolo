@@ -614,6 +614,11 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
         if row.get("match_time") or row.get("second") is None:
             continue
         period, clock, _reason = clock_at(row["second"], readings)
+        if period is None and row.get("board_period_end"):
+            # P3-2030 : la dernière lecture de la période et la première de la suivante sont à moins d'une seconde
+            # (captures successives d'un lien) : `clock_at` les voit toutes deux « à l'instant » et renonce. La ligne est
+            # rattachée à la période qui se termine : seules les lectures jusqu'à elle comptent (jamais la suivante).
+            period, clock, _reason = clock_at(row["second"], [r for r in readings if isinstance(r, tuple) and r[0] <= row["second"] + 1e-6])
         if period is not None:
             # P2-1183 : période 5+ lue au tableau = prolongation (« Prol. 1 »), comme le rapport statistique.
             label = f"{period_label(period)} {clock_label(clock)}"
@@ -621,6 +626,9 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
                 # P3-2020 : variation vue de part et d'autre d'une fin de période, vidéo sautée entre les deux lectures :
                 # le but a pu être marqué dans la partie non filmée → fenêtre de jeu, jamais le seul instant de fin de période.
                 p2, c2, _r2 = clock_at(row["board_jump_end"], readings)
+                if p2 is None:  # P3-2030 : même cas, côté début de la période suivante
+                    p2, c2, _r2 = clock_at(row["board_jump_end"],
+                                           [r for r in readings if isinstance(r, tuple) and r[0] >= row["board_jump_end"] - 1e-6])
                 if p2 is not None and (p2, c2) != (period, clock):
                     label = f"entre {label} et {period_label(p2)} {clock_label(c2)}"
             row["match_time"] = f"{label} (tableau)"
