@@ -3337,13 +3337,20 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
     if html and sheet:  # P2-1210 : comparatif de la feuille par joueuse (6 – 3) sous un en-tête 7 – 3 venu du tableau d'équipes
         tot = box_score.team_totals(rows)
         diff = [T for T in ("A", "B") if tot[T].get("buts") != sheet[T]["buts"]]
+        # P3-2151 (sonde 655 : feuille par joueuse 3 – 1, tableau d'équipes 2 – 1) : « il compte des buts absents des lignes
+        # de joueuses » n'est vrai que si le tableau compte PLUS de buts que la feuille pour chaque équipe qui diffère.
+        def _more(T):
+            a, b = tot[T].get("buts"), sheet[T]["buts"]
+            return isinstance(a, (int, float)) and isinstance(b, (int, float)) and b > a
+        what = (", il compte des buts absents des lignes de joueuses" if diff and all(_more(T) for T in diff) else
+                ", ses buts diffèrent de ceux des lignes de joueuses")
         partial = _box_partial_scope(db, match)  # P3-1891 : feuille d'une partie du match seulement, pas comparable
         gaps = [] if partial else team_sheet_mod.box_gaps(sheet, rows, {"A": names[0], "B": names[1]})  # P1-1214
         html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub" id="cmpFeuilleTableau">'
                             + escape(f"Un tableau de totaux par équipe est aussi importé (buts {names[0]} {sheet['A']['buts']} – "
                                      f"{sheet['B']['buts']} {names[1]}"
                                      + (f" ; {partial}, elle n'est pas comparée à ce tableau" if partial and diff else
-                                        ", il compte des buts absents des lignes de joueuses" if diff else "")
+                                        what if diff else "")
                                      + ") : ses indicateurs, tels qu'importés, sont dans « Tableau de totaux par équipe importé »."
                                      + (" Écarts avec la feuille par joueuse, à vérifier (rien n'est corrigé ; comparatif ci-dessous "
                                         "d'après la feuille) : " + " ; ".join(gaps) + "." if gaps else ""))
