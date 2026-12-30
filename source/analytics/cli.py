@@ -117,7 +117,7 @@ def events_in_unfilmed(events, trous, rows, period_s=None, overtime_s=None, marg
     return out
 
 
-def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
+def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False, a_side=None):
     """P2-1474 : morceaux absents de la vidéo À L'INTÉRIEUR d'une période codée (``unfilmed_gaps`` du diagnostic, sans
     ``kind``) pendant lesquels le score lu au tableau a changé → ``{'debut', 'fin', 'buts', 'periode', 'chrono_avant',
     'chrono_apres'}`` en temps écoulé. Un morceau sans changement de score, d'une période non codée ou sans scores lus :
@@ -164,6 +164,9 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
         if stop <= start:
             continue
         gap = {'debut': start, 'fin': stop, 'buts': goals, 'periode': period, 'chrono_avant': cb, 'chrono_apres': ca}
+        if not quiet and a_side in ('left', 'right'):  # P3-2172 : côté du bandeau prouvé : buts du morceau par équipe
+            left, right = after[0] - before[0], after[1] - before[1]
+            gap['buts_equipes'] = {'A': left, 'B': right} if a_side == 'left' else {'A': right, 'B': left}
         try:  # P3-1980 : jeu non filmé au moins (chrono − vidéo écoulée entre les deux lectures), dit par la page résultat
             low = float(g['missing_play_s'])
         except (TypeError, ValueError, KeyError):
@@ -401,7 +404,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         if meta.get('duree_periode_reglee'):
             extra = [dict(g, length_set=True) for g in extra]
         trous += extra
-    holes = filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s)
+    holes = filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s,
+                        a_side=(meta or {}).get('cote_equipe_a'))  # P3-2172
     shifts = []
     if (meta or {}).get('observations_tableau') and S.get('deroule_score'):
         # P2-1509 : but lu au tableau, filmé, absent du codage : score codé faux ensuite (déroulé mesuré jusque-là)

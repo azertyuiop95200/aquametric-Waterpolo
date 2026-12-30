@@ -1327,12 +1327,21 @@ def score_flow(timeline, bornes, filmed_end=None, filmed_start=None, unfilmed=No
             if not start < u['debut'] < u['fin'] <= end:
                 continue
             coded = sum(1 for g in timeline if u['debut'] < g['t'] < u['fin'])
+            # P3-2172 : buts du morceau par équipe connus (côté du bandeau prouvé) : un but de l'AUTRE équipe codé dans le
+            # morceau ne comble pas celui de l'équipe qui a marqué (comme P2-1512 pour un but filmé)
+            by_team = u.get('buts_equipes') or {}
+            lacking = [T for T in ('A', 'B') if sum(1 for g in timeline if u['debut'] < g['t'] < u['fin']
+                                                   and g.get('equipe') == T) < int(by_team.get(T) or 0)]
             # P2-1509 / P2-1512 : coupure décidée au tableau (but filmé absent du codage, ou codé pour l'autre équipe) :
             # jamais un « trou » (un but de l'AUTRE équipe codé dans la fenêtre ne la comble pas)
-            if coded >= int(u.get('buts') or 0) and not u.get('tableau'):
+            if coded >= int(u.get('buts') or 0) and not u.get('tableau') and not lacking:
                 holes.append(dict(u, codes=coded))
             else:
                 cut = dict(u, codes=coded)  # P2-1474 : but non filmé et non codé : score codé faux à partir d'ici
+                if lacking and not u.get('tableau') and coded >= int(u.get('buts') or 0):
+                    cut['autre_equipe'] = lacking  # P3-2172 : assez de buts codés dedans, mais pas pour cette équipe
+                    cut['codes_autre'] = sum(1 for g in timeline if u['debut'] < g['t'] < u['fin']
+                                             and g.get('equipe') not in lacking)
                 end = u['debut']
                 break
         holes = [h for h in holes if h['fin'] <= end]

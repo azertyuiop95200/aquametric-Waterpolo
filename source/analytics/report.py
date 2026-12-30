@@ -377,6 +377,18 @@ def _duplicate_goal_groups(S):
     return out
 
 
+def _other_team_piece_txt(S, cut):
+    """P3-2172 : morceau absent de la vidéo où le tableau montre un but d'une équipe, alors que le but codé dans ce morceau
+    est de l'autre équipe."""
+    n = S['noms']
+    lack = [T for T in cut.get('autre_equipe') or [] if T in n]
+    who = ' et '.join(E(n[T]) for T in lack)
+    coded = nb(cut.get('codes_autre') or cut.get('codes') or 0, 'but codé', 'buts codés')
+    return (f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
+            f"({_gap_span(cut)}), d'après le tableau, par {who} ; {coded} dans ce morceau pour l'autre équipe "
+            f"(équipe du but codé à vérifier)")
+
+
 def score_flow_html(S):
     """Déroulé du score (P2-33) : en tête, égalisations, plus grand écart, temps passé en tête (buts codés)."""
     d = S.get('deroule_score')
@@ -424,6 +436,8 @@ def score_flow_html(S):
                           + (f"{nb(cut['codes'], 'codé')} dedans et {nb(len(cut['code_plus_tard']), 'codé')} seulement après "
                              if cut.get('codes') else f"et codé{'s' if cut['buts'] > 1 else ''} seulement après ")
                           + f"({_late_goals_txt(S, cut)} : chrono codé à vérifier), score codé faux de ce morceau à ce but")
+        elif cut and cut.get('autre_equipe'):  # P3-2172 : but du morceau codé dedans pour l'autre équipe
+            bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : {_other_team_piece_txt(S, cut)}, score codé faux ensuite")
         elif cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
             bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
@@ -803,6 +817,8 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
             who = f" de {E(S['noms'][b['equipe']])}" if b.get('equipe') in S['noms'] else ''
             why = (f"but{who} {b['avant'][0]}–{b['avant'][1]} → {b['apres'][0]}–{b['apres'][1]} lu au tableau, "
                    + ("codé pour l'autre équipe" if b.get('autre_equipe') else "absent du codage"))
+        elif cut.get('autre_equipe'):  # P3-2172
+            why = _other_team_piece_txt(S, cut)
         else:
             why = (f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
                    f"({_gap_span(cut)}) et absent{'s' if cut['buts'] > 1 else ''} du codage")
