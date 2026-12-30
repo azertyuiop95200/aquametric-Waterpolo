@@ -156,11 +156,15 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         # P2-579 : but candidat dont le côté du bandeau est prouvé par les noms lus (P2-578) → équipe de ce côté, avec sa
         # provenance écrite ; le candidat reste « à vérifier ».
         side_team = str(c.get("side_team") or "").strip()
+        # P3-2020 : variation de bandeau de part et d'autre d'une fin de période avec saut de la vidéo (début de la
+        # période suivante / fin de la précédente non filmés) : la fin de la fenêtre sert au temps de jeu (« entre … et … »).
+        ev = c.get("evidence") if isinstance(c.get("evidence"), dict) else {}
+        jump_end = _second(ev.get("bracket_end_second")) if ev.get("unfilmed_jump") else None
         rows.append(dict(second=_second(c.get("second")), source=SOURCE_CANDIDATE,
                          action=c.get("event_type") or "", team=side_team, who="",
                          detail=" · ".join(x for x in (c.get("summary") or "", (label if label.lower().startswith("confiance") else f"confiance {label.lower()}") if label else "",
                                                        "équipe = côté du bandeau où son nom a été lu" if side_team else "") if x),
-                         match_time="", url=""))
+                         match_time="", url="", **({"board_jump_end": jump_end} if jump_end is not None else {})))
     for a in video_actions or []:
         conf = a.get("confidence")
         conf_text = "confiance " + f"{float(conf):.2f}".replace(".", ",") if isinstance(conf, (int, float)) else ""

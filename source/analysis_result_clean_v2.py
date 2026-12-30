@@ -616,7 +616,14 @@ def _add_board_clock(timeline: dict, automatic: dict) -> None:
         period, clock, _reason = clock_at(row["second"], readings)
         if period is not None:
             # P2-1183 : période 5+ lue au tableau = prolongation (« Prol. 1 »), comme le rapport statistique.
-            row["match_time"] = f"{period_label(period)} {clock_label(clock)} (tableau)"
+            label = f"{period_label(period)} {clock_label(clock)}"
+            if row.get("board_jump_end") is not None:
+                # P3-2020 : variation vue de part et d'autre d'une fin de période, vidéo sautée entre les deux lectures :
+                # le but a pu être marqué dans la partie non filmée → fenêtre de jeu, jamais le seul instant de fin de période.
+                p2, c2, _r2 = clock_at(row["board_jump_end"], readings)
+                if p2 is not None and (p2, c2) != (period, clock):
+                    label = f"entre {label} et {period_label(p2)} {clock_label(c2)}"
+            row["match_time"] = f"{label} (tableau)"
 
 
 def _board_readings_for_coded(automatic: dict) -> list:
