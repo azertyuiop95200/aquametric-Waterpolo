@@ -658,6 +658,40 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
 from services.autonomous_engine import SHORTEST_PERIOD_S  # noqa: E402  P3-1960 (définie avec la tolérance, P3-2031)
 
 
+def capture_start_outside_link(start: dict | None) -> dict | None:
+    """Lacune 650 (2) (suite de P3-2100) : part du début de période SÛREMENT hors du lien quand la capture commence à un
+    curseur COURT (0:30) : la vidéo d'avant le curseur contient au plus sa durée de jeu, le reste du début de la période
+    n'est dans aucune vidéo (non filmé). Pour la page Statistiques, qui ne bornait rien dès qu'une capture partait du
+    curseur (P2-1920). ``start`` : ``video_start_in_period`` / ``assumed_video_start`` portant ``capture_start``.
+    Renvoie période, ``first_clock`` (première lecture), ``bound_clock`` (chrono le plus haut que le début du lien peut
+    montrer : période − part hors du lien), ``missing_play_s`` (part hors du lien), ``origin`` (curseur), ``part`` ;
+    ``assumed`` (durée supposée) avec ``sure`` / ``sure_missing_s`` quand une part est sûre quelle que soit la durée
+    (aucune période ne dure moins de 3:00). None si la part hors du lien reste dans la tolérance."""
+    if not isinstance(start, dict) or not isinstance(start.get("capture_start"), dict):
+        return None
+    try:
+        origin = float(start["capture_start"].get("second") or 0)
+        beyond = float(start["missing_play_s"]) - origin
+        c1, at, length = float(start["clock"]), float(start["second"]), int(start["period_length_s"])
+        period = int(start["period"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if origin <= 0 or beyond <= UNFILMED_GAP_TOLERANCE_S:
+        return None
+    out = {"period": period, "first_clock": c1, "second": at, "origin": origin,
+           "part": start["capture_start"].get("part"), "missing_play_s": round(beyond, 1), "period_length_s": length,
+           "bound_clock": int(round(length - beyond)), "hors_lien": True}
+    if start.get("period_floor"):
+        out["period_floor"] = start["period_floor"]
+    if start.get("assumed"):
+        out["assumed"] = True
+        sure = SHORTEST_PERIOD_S - c1 - max(0.0, at - origin) - origin
+        if sure > UNFILMED_GAP_TOLERANCE_S:
+            out["sure"] = True
+            out["sure_missing_s"] = int(sure)
+    return out
+
+
 def assumed_video_start(observations: list, period_s: int | None, assumed_s: int = 480,
                         origin_s: float = 0.0) -> dict | None:
     """P2-1880 : vidéo commencée en cours de période quand la durée de période n'est PAS réglée et qu'aucune borne lue ne

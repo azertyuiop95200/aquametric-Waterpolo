@@ -1101,8 +1101,16 @@ def _video_diag(db: Session, match: Match, key: str) -> dict | None:
             return None  # score déjà marqué avant la vidéo (P2-1461) : le déroulé codé ne part pas de 0–0, rien à borner
         if key in ("video_start_in_period", "assumed_video_start") and (diag.get(key) or {}).get("capture_start"):
             # P2-1920 : capture du lien commencée à son curseur : le début est dans le lien (codable sur son lecteur), pas
-            # « non filmé » : rien n'est borné sur cette page.
-            return None
+            # « non filmé » : rien n'est borné sur cette page… sauf (lacune 650 (2), suite de P3-2100) la part SÛREMENT hors
+            # du lien d'un curseur court (0:30 de vidéo avant le curseur, 6:30 de jeu manquant) : non filmée, bornée comme
+            # un début de vidéo au chrono le plus haut que le lien peut montrer (``bound_clock``, jamais plus tard).
+            from services.analysis_diagnostics import capture_start_outside_link
+            out = capture_start_outside_link(diag.get(key))
+            if not out:
+                return None
+            if key == "video_start_in_period":
+                return {**out, "clock": out["bound_clock"]}
+            return {**out, "clock": out["first_clock"]}
         if key == "video_end_unfilmed" and ((diag.get(key) or {}).get("uncaptured_parts")
                                             or (diag.get(key) or {}).get("capture_short")):  # P3-1733
             # P2-1612 : captures des liens YouTube arrêtées avant les dernières parties : la suite du match est dans ces

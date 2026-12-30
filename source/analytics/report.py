@@ -320,6 +320,32 @@ def _start_missing_txt(dv: dict) -> str:
     return f" (au moins {_mmss(int(round(low)))} de jeu)" if low >= 1 else ""
 
 
+def _link_where(v: dict) -> str:
+    return f"de la partie {v['part']} du lien" if v.get('part') else "du lien"
+
+
+def _link_start_txt(dv: dict) -> str:
+    """Lacune 650 (2) : lien YouTube capturé depuis un curseur court, durée de période connue : début de la période
+    sûrement hors du lien (``analysis_diagnostics.capture_start_outside_link``) ; le temps est mesuré à partir du chrono
+    le plus haut que le début du lien peut montrer (``clock``)."""
+    p = period_label(dv['period'])
+    return (f"début de {p} hors {_link_where(dv)} jusqu'à {p} {_mmss(dv['clock'])} au plus tôt (première lecture du "
+            f"tableau à {p} {_mmss(dv['first_clock'])}, {_mmss(dv['origin'])} de vidéo avant le curseur : au moins "
+            f"{_mmss(dv['missing_play_s'])} de jeu non filmées)")
+
+
+def _link_start_assumed_txt(sv: dict) -> str:
+    """Lacune 650 (2) : même cas, durée de période non réglée : quantité sous l'hypothèse, borne sûre si elle existe ;
+    rien n'est borné (comme P2-1880)."""
+    p, L = period_label(sv['period']), _mmss(sv['period_length_s'])
+    amount = (f"au moins {_mmss(sv['sure_missing_s'])} de jeu non filmées, {_mmss(sv['missing_play_s'])} si les périodes "
+              f"durent {L}" if sv.get('sure') else
+              f"{_mmss(sv['missing_play_s'])} de jeu non filmées si les périodes durent {L}")
+    return (f"début de {p} {'' if sv.get('sure') else 'peut-être '}hors {_link_where(sv)} (première lecture du "
+            f"tableau à {p} {_mmss(sv['first_clock'])}, {_mmss(sv['origin'])} de vidéo avant le curseur, durée de période "
+            f"non réglée : {amount})")
+
+
 def _gap_len(g):
     """P3-1980 : durée d'un morceau non filmé : « 0:30 de jeu » ; si la vidéo a avancé entre les deux lectures du tableau
     (fin de période coupée quelques secondes après la dernière lecture), le jeu au chrono n'est pas entièrement non filmé :
@@ -349,7 +375,9 @@ def score_flow_html(S):
         fv = S.get('fin_video') if d.get('fin_filmee') is not None else None
         dv = S.get('debut_video') if d.get('debut_filme') is not None else None
         sv = None if dv else S.get('debut_video_suppose')  # P2-1880
-        bounds = ([f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
+        bounds = ([_link_start_txt(dv) if dv.get('hors_lien') else
+                   f"vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}"] if dv else []) + (
+            [_link_start_assumed_txt(sv)] if sv and sv.get('hors_lien') else
             [f"début de {period_label(sv['period'])} {'' if sv.get('sure') else 'peut-être '}non filmé (première "
              f"lecture du tableau à {period_label(sv['period'])} {_mmss(sv['clock'])}, durée de période non réglée"
              + (f" : {_mmss(sv['missing_play_s'])} de jeu si les périodes durent {_mmss(sv['period_length_s'])}"  # P3-1970
@@ -432,7 +460,8 @@ def score_flow_html(S):
             why.append(f"{nb(o['apres'], 'but codé', 'buts codés')} après le dernier chrono lu au tableau{where} : non "
                        "filmé ou chrono codé à vérifier")
         if o.get('avant'):
-            where = f", vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}" if dv else ''
+            where = (f", lien commencé au plus tôt à {period_label(dv['period'])} {_mmss(dv['clock'])}" if dv and dv.get('hors_lien')
+                     else f", vidéo commencée à {period_label(dv['period'])} {_mmss(dv['clock'])}" if dv else '')
             why.append(f"{nb(o['avant'], 'but codé', 'buts codés')} avant le premier chrono lu au tableau{where} : non "
                        "filmé ou chrono codé à vérifier")
         parts.append(f"temps passé en tête et plus longue période sans marquer non mesurés ({' ; '.join(why)})")
@@ -1196,7 +1225,7 @@ def insights(S, spatial=None):
     # P2-1500 : vidéo arrêtée (commencée) en cours de période, bornant le codage (P2-1468 / P2-1469) : cette période n'est
     # codée qu'en partie — « meilleure période » / « marque autant dans chaque période » la comparent à des périodes entières.
     cut = [f"{period_label(v['period'])} codée seulement {w} {_mmss(v['clock'])} ({why})"
-           for v, w, why in ((S.get('debut_video'), 'à partir de', 'début de période non filmé'),
+           for v, w, why in ((S.get('debut_video'), 'à partir de', 'début de période hors du lien' if (S.get('debut_video') or {}).get('hors_lien') else 'début de période non filmé'),
                              (S.get('fin_video'), "jusqu'à", 'vidéo arrêtée, suite non filmée')) if v]
     partial = {v['period'] for v in (S.get('debut_video'), S.get('fin_video')) if v}
     sv = None if S.get('debut_video') else S.get('debut_video_suppose')
@@ -1206,7 +1235,7 @@ def insights(S, spatial=None):
         # périodes entières », alors que P1 commence à 1:30) ; « peut-être » non filmé : rien n'est affirmé.
         try:
             cut.insert(0, f"{period_label(sv['period'])} codée seulement à partir de {_mmss(sv['clock'])} (début de période "
-                          "non filmé)")
+                          + ("hors du lien)" if sv.get('hors_lien') else "non filmé)"))
             partial.add(int(sv['period']))
         except (TypeError, ValueError, KeyError):
             pass
@@ -2171,7 +2200,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        + (f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
                           'détaillées.' if meta.get('score_final_importe') else '') + '</p>') + banner_html
     dv = S.get('debut_video')
-    if dv:  # P2-1469 : codage d'une vidéo commencée en cours de période
+    if dv and dv.get('hors_lien'):  # lacune 650 (2) : capture depuis un curseur court, début sûrement hors du lien
+        banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Capture commencée au curseur '
+                        f'{_link_where(dv)} ({_mmss(dv["origin"])}) : {_link_start_txt(dv)} ; aucune action de ces moments '
+                        f'n\'est codée, temps en tête et périodes sans marquer mesurés à partir de {period_label(dv["period"])} '
+                        f'{_mmss(dv["clock"])} (les {_mmss(dv["origin"])} du lien avant le curseur restent codables sur son '
+                        f'lecteur).</p>')
+    elif dv:  # P2-1469 : codage d'une vidéo commencée en cours de période
         banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Vidéo commencée à '
                         f'{period_label(dv["period"])} {_mmss(dv["clock"])} (première lecture du tableau) : début de '
                         f'{period_label(dv["period"])} non filmé{_start_missing_txt(dv)} ; aucune action de ces moments n\'est codée, temps en '
