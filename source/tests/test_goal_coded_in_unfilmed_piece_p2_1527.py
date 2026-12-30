@@ -41,7 +41,7 @@ def test_chronologie_codee_de_la_page_resultat(monkeypatch):
     from types import SimpleNamespace
     from analysis_result_clean_v2 import _mark_off_video
     monkeypatch.setattr(match_stats_routes, "_score_observations", lambda db, match: _two_files())
-    monkeypatch.setattr(match_stats_routes, "_period_length_set", lambda db, match_id: False)
+    monkeypatch.setattr(match_stats_routes, "_period_length_set", lambda db, match_id, observations=None: False)
     summary = {"timeline": [{"periode": 2, "chrono": "07:10", "equipe": "B", "video_s": 91.0},
                             {"periode": 2, "chrono": "04:50", "equipe": "A", "video_s": 160.0}]}
     _mark_off_video(None, SimpleNamespace(id=1), SimpleNamespace(csv_text=CSV), summary, {}, None, None)

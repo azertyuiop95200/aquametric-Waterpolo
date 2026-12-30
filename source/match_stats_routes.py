@@ -271,11 +271,21 @@ def _period_settings(db: Session, match_id: int) -> tuple[int, int | None]:
     return int(row.period_s or 480), (int(row.overtime_s) if row.overtime_s else None)
 
 
-def _period_length_set(db: Session, match_id: int) -> bool:
-    """P2-1522 : durée de période réglée par l'utilisatrice (sinon 8:00 par défaut, seulement supposé)."""
+def _period_length_set(db: Session, match_id: int, observations: list | None = None) -> bool:
+    """P2-1522 : durée de période réglée par l'utilisatrice (sinon 8:00 par défaut, seulement supposé).
+
+    P2-2190 : réglage 4 × 8:00 sans prolongation (sélecteur par défaut de « Coder le match », P2-1262) qu'aucun chrono lu
+    au tableau au-delà de 7:00 ne confirme (``observations`` de la vidéo) : supposé, comme pour le diagnostic
+    (``analysis_product._explicit_period_s``) — sinon un début de période non filmé était dit « 3:00 de jeu » sans
+    réserve sur la page Statistiques, alors que la page résultat dit « si les périodes durent 8:00 »."""
     try:
         row = db.scalar(select(MatchStatSettings).where(MatchStatSettings.match_id == match_id))
-        return bool(row and row.period_s)
+        if not (row and row.period_s):
+            return False
+        if observations and int(row.period_s) == 480 and not int(row.overtime_s or 0):
+            from services.autonomous_engine import period_length_evidenced
+            return period_length_evidenced(observations, 480)
+        return True
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return False
 
@@ -941,7 +951,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                              db, match, "youtube_captures_not_in_file"),
                                          "lectures_tableau": _goal_list_readings(db, match),  # P2-1480
                                          "observations_tableau": _score_observations(db, match),  # P2-1509
-                                         "duree_periode_reglee": _period_length_set(db, match.id),  # P2-1522
+                                         "duree_periode_reglee": _period_length_set(db, match.id, _score_observations(db, match)),  # P2-1522, P2-2190
                                          "cote_equipe_a": _coded_a_side(db, match, (a, b))},  # P2-1512
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))

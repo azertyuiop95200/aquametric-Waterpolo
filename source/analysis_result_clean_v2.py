@@ -259,7 +259,7 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
         observations = _score_observations(db, match)
         if observations:
             extra = assumed_period_starts(observations, rows, period_s or PERIOD_S, overtime_s, known=trous)
-            if _period_length_set(db, match.id):
+            if _period_length_set(db, match.id, observations):  # P2-2190
                 extra = [dict(g, length_set=True) for g in extra]
             trous += extra
         key_of = lambda e: (e["periode"], f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",  # noqa: E731
