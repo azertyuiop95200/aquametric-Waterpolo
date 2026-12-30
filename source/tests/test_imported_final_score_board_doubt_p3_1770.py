@@ -36,7 +36,7 @@ def test_halves_and_several_periods_and_player_sheets(monkeypatch):
     seen = []
     _patch(monkeypatch, ["Fin de P2 : …", "P4 (fin de période non lue au tableau) : tableau lu en P4 1:00 …"], seen)
     assert msr._final_score_board_doubt(None, MATCH, {"mi_temps": {1: {"A": 1, "B": 0}}}, None).endswith(
-        "tableau d'équipes différent du tableau de score lu par la vidéo en fin de P2 et P4")
+        "tableau d'équipes différent du tableau de score lu par la vidéo en fin de P2 et en P4 1:00 (fin de P4 non lue)")  # P3-2200
     assert seen[-1][2] is True and seen[-1][3] == "tableau"
     monkeypatch.setattr(msr, "_box_score", lambda db, mid: SimpleNamespace(csv_text="x"))
     monkeypatch.setattr(msr, "_box_period_goals", lambda db, match, text: ({1: {"A": 2, "B": 0}}, False))

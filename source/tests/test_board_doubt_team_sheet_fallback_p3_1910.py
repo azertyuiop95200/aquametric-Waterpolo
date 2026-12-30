@@ -34,8 +34,8 @@ def _patch(monkeypatch, team=TEAM, goals=None, scope=""):
 
 def test_team_sheet_of_same_total_contradicts_board(monkeypatch):
     seen = _patch(monkeypatch)
-    assert msr._final_score_board_doubt(None, MATCH, None, [{"equipe": "A"}]) == (
-        " ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P1")
+    assert msr._final_score_board_doubt(None, MATCH, None, [{"equipe": "A"}]) == (  # P3-2200 : lecture avant la fin de P1
+        " ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en P1 0:20 (fin de P1 non lue)")
     assert seen == ["feuille", "tableau"]
 
 

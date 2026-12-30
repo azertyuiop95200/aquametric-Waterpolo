@@ -3382,9 +3382,21 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
         # P3-1830 : jusqu'à la dernière période en cause, un seul fichier est additionné (feuille de MT1, ou de P1) — avant :
         # « feuilles différentes » au pluriel générique (sonde YouTube 2 parties + feuilles de mi-temps, lacune 622)
         what = "feuille de " + ("MT1" if halves else "P1")
+    # P3-2200 (sonde 660) : tableau lu avant la fin de la période (vidéo arrêtée à P1 0:20) : « lu par la vidéo en fin de P1 »
+    # faisait croire à une lecture en fin de période ; le contrôle détaillé dit « P1 (fin de période non lue au tableau) ».
+    early = {}
+    for n in notes or []:
+        m = re.match(r"P(\d) \((fin de [^)]*?non lue) au tableau[^)]*\) : tableau lu en (P\d \d+:\d\d)", n)
+        if m and "même écart" not in n:
+            early.setdefault(int(m.group(1)), (m.group(3), m.group(2).replace("fin de période", f"fin de P{m.group(1)}")))
+    where = " du tableau de score lu par la vidéo "
+    if any(p in early for p in periods):
+        spots = [(f"en {early[p][0]} ({early[p][1]})" if p in early else f"en fin de P{p}") for p in periods]
+        where += (", ".join(spots[:-1]) + " et " if len(spots) > 1 else "") + spots[-1]
+    else:
+        where += "en fin de " + (", ".join(f"P{p}" for p in periods[:-1]) + " et " if len(periods) > 1 else "") + f"P{periods[-1]}"
     return (" ; à vérifier : " + what + " différent" + ("es" if what == "feuilles" else "e" if what.startswith("feuille ") else "")
-            + " du tableau de score lu par la vidéo "
-            + "en fin de " + (", ".join(f"P{p}" for p in periods[:-1]) + " et " if len(periods) > 1 else "") + f"P{periods[-1]}")
+            + where)
 
 
 def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:
