@@ -292,11 +292,12 @@ def _last_import_rejected(match, coding) -> dict | None:
         return None
     data, count, _ = found
     shots = (data.get("summary") or {}).get("rejected_shots")
-    n_shots = 0
+    n_shots = n_goals = 0
     if isinstance(shots, dict):
         for d in shots.values():
             try:
                 n_shots += max(0, int((d or {}).get("tirs") or 0)) if isinstance(d, dict) else 0
+                n_goals += max(0, int((d or {}).get("buts") or 0)) if isinstance(d, dict) else 0  # P3-2171
             except (TypeError, ValueError):
                 pass
     try:  # P3-2130 : lignes reprises de l'import précédent
@@ -304,7 +305,7 @@ def _last_import_rejected(match, coding) -> dict | None:
         text = _rejected_count_text(data, int(count))
     except Exception:
         text = ""
-    return {"count": int(count), "shots": n_shots, "at": str(data.get("at") or ""), "text": text,
+    return {"count": int(count), "shots": n_shots, "goals": min(n_goals, n_shots), "at": str(data.get("at") or ""), "text": text,
             "changed": data.get("revision") != int(getattr(coding, "revision", 0) or 0)}
 
 
