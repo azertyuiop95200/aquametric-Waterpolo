@@ -364,6 +364,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "score_readings": score_readings,
         "verified_events": len(verified_events),
         "goal_candidates": sum(str(c.get("event_type", "")).startswith("goal_candidate_") for c in candidates),
+        # P3-2060 : fenêtres « plusieurs buts entre deux lectures » (score_change_window_*) : changements de score
+        # candidats eux aussi (avant : « 0 changement de score candidat à vérifier » au-dessus de deux fenêtres listées).
+        "score_change_windows": sum(str(c.get("event_type", "")).startswith("score_change_window") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
         "latest_same_seconds": latest_same[:200],  # P2-1493
