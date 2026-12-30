@@ -1,0 +1,43 @@
+"""P3-2131 (sonde 653 : `sonde_youtube_capture.py --duree 7 --parties 2 --lille-saut --sans-but-lille --feuilles mt-ecart --xml
+--vitesse 1`) : le changement 1–0 → 1–1 lu juste avant le but de Lille codé P2 0:50 (P3-2051) enjambe un morceau absent de la
+vidéo (partie 1 capturée jusqu'à P1 0:40, partie 2 lue dès P2 1:30) ; le contrôle disait « sans doute ce but, marqué plus
+tôt » sans dire que ce passage n'est pas filmé (le déroulé, lui, le disait)."""
+from analytics.scoreboard_clock import coded_goals_vs_board
+
+NAMES = {"A": "Granville", "B": "Lille"}
+
+
+def _obs(second, home, away, period=None, clock=None):
+    o = {"second": float(second), "home_score": home, "away_score": away, "ocr_confidence": .9}
+    if period is not None:
+        o.update(period=period, clock_seconds=int(clock))
+    return o
+
+
+def _clocked():
+    obs = [_obs(s, 0 if s < 31 else 1, 0, 1, 90 - s) for s in range(0, 50, 4)] + [_obs(49.8, 1, 0, 1, 40)]
+    obs += [_obs(s, 1, 1, 2, 90 - (s - 90)) for s in range(90, 181, 4)]
+    return obs
+
+
+GRANVILLE = {"type": "tir", "issue": "but", "equipe": "A", "periode": 1, "chrono": 60, "video_s": 30}
+LILLE = {"type": "tir", "issue": "but", "equipe": "B", "periode": 2, "chrono": 50, "video_s": 130}
+
+
+def test_change_across_unfilmed_piece_is_said():
+    out = coded_goals_vs_board([GRANVILLE, LILLE], _clocked(), NAMES, period_s=420)
+    assert len(out) == 1, out
+    msg = out[0]
+    assert msg.startswith("Lille but codé P2 0:50"), msg
+    assert "entre 49,8 s et 90 s de vidéo, à un saut de la vidéo (P1 0:40 puis P2 1:30 en 40,2 s de vidéo : début de P2 " \
+           "non filmé" in msg, msg
+    assert "marqué pendant ce morceau absent de la vidéo, où il ne se voit pas, et codé après le saut — chrono et instant " \
+           "vidéo codés à vérifier." in msg, msg
+    assert "marqué plus tôt" not in msg
+
+
+def test_no_jump_keeps_p3_2051_message():
+    obs = [_obs(s, 0 if s < 31 else 1, 0, 1, 180 - s) for s in range(0, 50, 4)] + [_obs(49.8, 1, 0, 1, 130)]
+    obs += [_obs(s, 1, 1, 1, 180 - s) for s in range(90, 181, 4)]  # même période, chrono continu : vidéo continue
+    out = coded_goals_vs_board([GRANVILLE, dict(LILLE, periode=1)], obs, NAMES, period_s=420)
+    assert len(out) == 1 and "marqué plus tôt" in out[0] and "saut" not in out[0], out

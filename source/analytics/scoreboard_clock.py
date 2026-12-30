@@ -480,7 +480,7 @@ def _event_instant(e, observations, cache):
     return (float(at['second']), True) if at else (None, False)
 
 
-def coded_goals_vs_board(events, observations, names=None, placed_goals=False):
+def coded_goals_vs_board(events, observations, names=None, placed_goals=False, period_s=None):
     """P2-1385 : chaque but CODÉ (instant vidéo connu) comparé au score lu au tableau autour de cet instant.
 
     Le contrôle P1-64 ne regardait que la période / le chrono codés : un but codé à un instant où le tableau n'a pas
@@ -542,6 +542,18 @@ def coded_goals_vs_board(events, observations, names=None, placed_goals=False):
             # Lille codé P2 0:50, où le tableau ne bouge plus) : le changement lu juste avant, sans but codé près de lui, est
             # nommé ; le total codé est celui du tableau. Rien n'est déplacé.
             s0, s1, sc0 = before_change
+            jump = video_jump_between(observations, s0, s1, period_s=period_s)
+            if jump:
+                # P3-2131 (sonde 653 : même cas, périodes de 7:00 réglées) : ce changement lu enjambe un morceau absent de
+                # la vidéo (fin de la capture de la partie 1 → partie 2) — dit comme P2-2041, rien n'est déplacé.
+                out.append(f"{who} but codé {when + ' ' if when else ''}{_coded_at(e, video)} ; le tableau lu affiche "
+                           f"{left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s, et il "
+                           f"est passé de {sc0[0]}–{sc0[1]} à {left}–{right} juste avant, entre {_fr(round(s0, 1))} s et "
+                           f"{_fr(round(s1, 1))} s de vidéo, à un saut de la vidéo ({jump}), sans but codé à moins de "
+                           "20 s, alors que le total codé est celui du tableau : sans doute ce but, marqué pendant ce "
+                           "morceau absent de la vidéo, où il ne se voit pas, et codé après le saut — chrono et instant "
+                           "vidéo codés à vérifier.")
+                continue
             out.append(f"{who} but codé {when + ' ' if when else ''}{_coded_at(e, video)} ; le tableau lu affiche "
                        f"{left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s, et il est "
                        f"passé de {sc0[0]}–{sc0[1]} à {left}–{right} juste avant, entre {_fr(round(s0, 1))} s et "
