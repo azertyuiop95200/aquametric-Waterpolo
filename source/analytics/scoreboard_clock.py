@@ -996,6 +996,15 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
         return None
     end_missing = c0 > tolerance_s + span
     floor = c1 + span
+    if period_s and not end_missing and c0 > tolerance_s and period_s - c1 > tolerance_s:
+        # P3-2132 (sonde 653 : partie 1 du lien capturée jusqu'à P1 0:40, partie 2 lue dès P2 1:30, 40,2 s plus loin) :
+        # « début de P2 non filmé (environ 290 s) » comptait les 40 s de vidéo comme du jeu de P2 et taisait la fin de P1 ;
+        # les deux bouts manquent, ensemble au moins 0:40 + 5:30 − 40,2 s (comme le déroulé : « dont au moins 5:30 »).
+        missing = c0 + period_s - floor
+        if missing > tolerance_s:
+            return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} et début de P{p1} non filmés (au moins "
+                    f"{int(round(missing))} s de jeu, périodes de {clock_label(period_s)})")
+        return None
     if period_s and not end_missing:  # P2-1528 : durée réglée : le début manquant de Pp+1 est sûr (ou absent)
         missing = period_s - floor
         if missing <= tolerance_s:

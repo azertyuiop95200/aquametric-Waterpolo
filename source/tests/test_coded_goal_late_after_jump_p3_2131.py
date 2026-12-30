@@ -29,8 +29,8 @@ def test_change_across_unfilmed_piece_is_said():
     assert len(out) == 1, out
     msg = out[0]
     assert msg.startswith("Lille but codé P2 0:50"), msg
-    assert "entre 49,8 s et 90 s de vidéo, à un saut de la vidéo (P1 0:40 puis P2 1:30 en 40,2 s de vidéo : début de P2 " \
-           "non filmé" in msg, msg
+    assert "entre 49,8 s et 90 s de vidéo, à un saut de la vidéo (P1 0:40 puis P2 1:30 en 40,2 s de vidéo : fin de P1 et " \
+           "début de P2 non filmés (au moins 330 s de jeu, périodes de 7:00))" in msg, msg
     assert "marqué pendant ce morceau absent de la vidéo, où il ne se voit pas, et codé après le saut — chrono et instant " \
            "vidéo codés à vérifier." in msg, msg
     assert "marqué plus tôt" not in msg
@@ -41,3 +41,15 @@ def test_no_jump_keeps_p3_2051_message():
     obs += [_obs(s, 1, 1, 1, 180 - s) for s in range(90, 181, 4)]  # même période, chrono continu : vidéo continue
     out = coded_goals_vs_board([GRANVILLE, dict(LILLE, periode=1)], obs, NAMES, period_s=420)
     assert len(out) == 1 and "marqué plus tôt" in out[0] and "saut" not in out[0], out
+
+
+def test_jump_text_counts_both_ends_p3_2132():
+    """P3-2132 : « début de P2 non filmé (environ 290 s) » taisait la fin de P1 (0:40) et comptait les 40 s de vidéo comme
+    du jeu de P2 : 0:40 + 5:30 − 40,2 s ≈ 330 s, au moins."""
+    from analytics.scoreboard_clock import video_jump_between
+    text = video_jump_between(_clocked(), 49.8, 90, period_s=420)
+    assert text == ("P1 0:40 puis P2 1:30 en 40,2 s de vidéo : fin de P1 et début de P2 non filmés (au moins 330 s de jeu, "
+                    "périodes de 7:00)"), text
+    obs = [_obs(s, 0, 0, 1, 10 - s) for s in range(0, 10, 2)] + [_obs(10, 0, 0, 1, 0)]
+    obs += [_obs(13 + s, 0, 0, 2, 356 - s) for s in range(0, 20, 2)]  # P1 0:00 puis P2 5:56 : inchangé (P2-1528)
+    assert "début de P2 non filmé (environ 61 s de jeu" in video_jump_between(obs, 10, 13, period_s=420)
