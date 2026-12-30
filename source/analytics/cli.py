@@ -67,7 +67,7 @@ def coded_after_video_end(fin_video, rows, goals, period_s, overtime_s=None, tol
     late_goals = [g for g in goals or [] if g.get('t') is not None and g['t'] > end + tolerance_s]
     tail = ev.elapsed(max(coded), 0, period_s, overtime_s) - end
     return {'period': period, 'clock': clock, 'fin': end, 'actions': len(later), 'buts': len(late_goals),
-            'non_filme': max(0.0, tail)}
+            'non_filme': max(0.0, tail), 'last_period': max(coded)}  # P3-2061 : période jusqu'où ce temps est compté
 
 
 def bound_windows_to_video(S, rows, end, excl_window=None):

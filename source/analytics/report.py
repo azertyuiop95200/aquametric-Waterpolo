@@ -359,7 +359,8 @@ def score_flow_html(S):
             ov = None  # P2-1537 : déroulé mesuré jusqu'à une coupure AVANT l'arrêt de la vidéo : ce temps n'est pas compté
         if ov:  # P2-1536 : codage poursuivi après l'arrêt de la vidéo : ce temps compté n'est pas filmé
             bounds.append(f"vidéo arrêtée à {period_label(ov['period'])} {_mmss(ov['clock'])} : "
-                          f"{_mmss(ov.get('non_filme') or 0)} de jeu codées ensuite, non filmées")
+                          f"{_mmss(ov.get('non_filme') or 0)} de jeu comptées ensuite jusqu'à la fin de "
+                          f"{period_label(ov.get('last_period') or ov['period'])}, non filmées")  # P3-2061
         cut = d.get('coupure_non_filmee')
         if cut and cut.get('tableau'):  # P2-1509 : but lu au tableau (filmé), absent du codage à ce moment
             from analytics.scoreboard_clock import _fr as _sc_fr
@@ -2162,8 +2163,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         banner_html += (f'<p class="sub warn" id="codageApresVideo" style="margin:8px 0 0">Vidéo arrêtée à '
                         f'{period_label(ov["period"])} {_mmss(ov["clock"])} (dernière lecture du tableau), mais le codage '
                         f'continue après : {nb(ov["actions"], "action codée", "actions codées")} plus tard{goals_txt}, '
-                        f'pendant des moments non filmés ({_mmss(ov.get("non_filme") or 0)} de jeu codé après l\'arrêt de la '
-                        f'vidéo) : ces actions sont comptées mais ne peuvent pas être vérifiées par la vidéo ni par le tableau '
+                        f'pendant des moments non filmés ({_mmss(ov.get("non_filme") or 0)} de jeu non filmé de l\'arrêt de la '
+                        f'vidéo à la fin de {period_label(ov.get("last_period") or ov["period"])}, dernière période codée) : ces actions sont comptées mais ne peuvent pas être vérifiées par la vidéo ni par le tableau '
                         f'de score.</p>')
     laps = S.get('fichiers_recouvrement')
     if laps:  # P1-1534 : même passage filmé deux fois (ex. la même partie importée deux fois), dit aussi ici

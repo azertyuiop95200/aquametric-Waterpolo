@@ -14,7 +14,8 @@ def test_codage_apres_l_arret_de_la_video():
     assert filmed_end(END, rows, ev.PERIOD_S) is None              # ne borne rien : actions codées après
     goals = [{"t": e["t"]} for e in rows if e["issue"] == "but"]
     got = coded_after_video_end(END, rows, goals, ev.PERIOD_S)
-    assert got == {"period": 3, "clock": 420.0, "fin": 1020.0, "actions": 1, "buts": 1, "non_filme": 420.0}
+    assert got == {"period": 3, "clock": 420.0, "fin": 1020.0, "actions": 1, "buts": 1, "non_filme": 420.0,
+                   "last_period": 3}
     assert coded_after_video_end({**END, "clock": 380.0}, rows, goals, ev.PERIOD_S) is None  # 10 s de tolérance
     assert coded_after_video_end({**END, "period": 4}, rows, goals, ev.PERIOD_S) is None     # cas P2-1535
     assert coded_after_video_end({**END, "clock": 0}, rows, goals, ev.PERIOD_S) is None
@@ -27,7 +28,9 @@ def test_rapport_dit_le_codage_non_filme():
     assert 'id="codageApresVideo"' in html and 'id="finVideo"' not in html and 'id="finVideoNonCodee"' not in html
     assert ("Vidéo arrêtée à P3 7:00 (dernière lecture du tableau), mais le codage continue après : 1 action codée plus "
             "tard (dont 1 but)") in html
-    assert "vidéo arrêtée à P3 7:00 : 7:00 de jeu codées ensuite, non filmées" in html
+    # P3-2061 : ce temps va jusqu'à la fin de P3 (dernière période codée), il n'est pas « codé » (1 action à P3 6:30)
+    assert "vidéo arrêtée à P3 7:00 : 7:00 de jeu comptées ensuite jusqu'à la fin de P3, non filmées" in html
+    assert ("(7:00 de jeu non filmé de l'arrêt de la vidéo à la fin de P3, dernière période codée)" in html), html
     assert "jeu filmé" not in html.split('id="derouleScore"')[1].split("</p>")[0]
     assert html.count("codé après la fin de la vidéo (P3 7:00) : but non filmé") == 1
     plain, _ = generate_report(CSV, team_names=("Granville", "Lille"))
