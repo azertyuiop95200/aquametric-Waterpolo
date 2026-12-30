@@ -437,6 +437,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-30 ~13:40–14:35 UTC (passage 650)
+- Audit : CI de main en cours puis verte (ce577c1) ; aucun item EN COURS ; P2-2091 marqué et poussé avant le code. Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Items : **P2-2091** [x] (couvre aussi la lacune 648 (2)), **P3-2100** [x] (lacune 648 (1), partie résultat seulement).
+- Tests : `tests/test_short_captured_part_gap_p2_2091.py` (5), `tests/test_short_cursor_start_outside_link_p3_2100.py` (3) ; suite complète locale 8 110 passés (hors 4 échecs environnementaux connus, désélectionnés) ; CI GitHub `agent/p650` verte avant chaque poussée sur main.
+- Lacunes : (1) choix discutable assumé : un passage d'une partie du lien pas encore capturée, au MILIEU (suivi d'une lecture), est retiré du temps en tête quand le score y change (comme un morceau non filmé, P2-1474), alors qu'une fin de capture courte de la DERNIÈRE partie reste comptée sans borne (P2-1612 / P3-1733 : codable sur le lecteur du lien) ; ici le passage contient aussi un début de P2 sûrement absent de tout lien, ce qui justifie la borne. (2) P3-2100 : la page Statistiques ne borne rien pour un curseur court (déroulé « sur 8:00 de jeu »). (3) Sonde `--parties 2 --xml --recapture courte-apres --recapture-partie 2 --tableaux ecart` : rien de faux (fin de partie 2 non capturée comptée, conforme à P3-1733).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : lacune 650 (2) ; P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; sondes combinant `--recapture` et `--debut` ; reste P1-1411 / P1-644.
+
 ### 2026-12-30 ~12:40–13:25 UTC (passage 649)
 - Audit : CI de main en cours sur a08ce40 (P3-2082) ; sonde 648 marquée EN COURS depuis 55 min (encore en cours : P3-2083 / P2-2084 et son journal sont arrivés pendant ce passage) ; sonde 649 marquée et poussée avant le code (numéros 2090–2099 réservés). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Items : **P3-2090** [x], **P2-2091** ouvert (diagnostic et piste notés), sonde 649 (20 sondes, dont 9 sans codage : nouvelle option `sonde_deux_fichiers.py --sans-xml`).
