@@ -218,7 +218,10 @@ def cut_goal_coded_later(cut, trous, rows, timeline, observations, a_side, perio
         return None
     out = []
     for side, T in enumerate(order):
-        n = after[side] - before[side]
+        # P2-2122 (sonde 652) : but de l'équipe déjà codé DANS le morceau (but de Granville codé P1 1:00 dans « P1 1:02 →
+        # P2 1:30 », 0–0 → 1–1) : seul le reste doit être codé après (avant, aucun but de Granville après → None).
+        inside = sum(1 for g in timeline if g.get('equipe') == T and g.get('t') is not None and cut['debut'] < g['t'] < cut['fin'])
+        n = after[side] - before[side] - inside
         if n <= 0:
             continue
         later = sorted((g for g in timeline if g.get('equipe') == T and g.get('t') is not None and g['t'] >= cut['fin']),

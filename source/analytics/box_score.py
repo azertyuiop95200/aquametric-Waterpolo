@@ -2018,10 +2018,13 @@ def _coded_period_unfilmed_pieces(pieces, p, halves, lacking=None, a_side=None, 
                 inside = {T: sum(1 for e in events if e.get('type') == 'tir' and e.get('issue') == 'but'
                                  and e.get('equipe') == T and _goal_in_piece(span, e.get('periode'), e.get('chrono')))
                           for T in ('A', 'B')}
-                if all(inside[T] >= after[idx[T]] - before[idx[T]] for T in ('A', 'B')):
+                # P3-2121 (sonde 652) : il suffit que les buts du morceau des équipes EN ÉCART y soient déjà codés (but de
+                # Granville codé P1 1:00 dans « P1 1:02 → P2 1:30 », où le tableau passe de 0–0 à 1–1 : le but de Lille du
+                # morceau n'explique pas l'écart de Granville).
+                if all(inside[T] >= after[idx[T]] - before[idx[T]] for T in lacking):
                     continue
         out.append(f" ; morceau absent de la vidéo ({label}) où le tableau de score lu passe de {before[0]}–{before[1]} à {after[0]}–{after[1]} : "
-                   + ("un but a pu y être marqué" if n == 1 else f"{n} buts ont pu y être marqués") + ", sans pouvoir être codé")
+                   + ("un but a pu y être marqué" if n == 1 else f"{n} buts ont pu y être marqués") + (", sans pouvoir être codé" if n == 1 else ", sans pouvoir être codés"))
     return ''.join(out)
 
 

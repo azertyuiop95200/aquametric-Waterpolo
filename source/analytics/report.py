@@ -404,8 +404,10 @@ def score_flow_html(S):
         elif cut and cut.get('code_plus_tard'):  # P2-2040 : but du morceau codé seulement après lui
             bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
-                          f"({_gap_span(cut)}), d'après le tableau, et codé{'s' if cut['buts'] > 1 else ''} seulement après "
-                          f"({_late_goals_txt(S, cut)} : chrono codé à vérifier), score codé faux de ce morceau à ce but")
+                          f"({_gap_span(cut)}), d'après le tableau, "
+                          + (f"{nb(cut['codes'], 'codé')} dedans et {nb(len(cut['code_plus_tard']), 'codé')} seulement après "
+                             if cut.get('codes') else f"et codé{'s' if cut['buts'] > 1 else ''} seulement après ")
+                          + f"({_late_goals_txt(S, cut)} : chrono codé à vérifier), score codé faux de ce morceau à ce but")
         elif cut:  # P2-1474 : but marqué pendant un morceau non filmé, absent du codage : score codé faux ensuite
             bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
