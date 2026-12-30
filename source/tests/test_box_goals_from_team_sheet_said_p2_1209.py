@@ -30,9 +30,9 @@ def test_score_completed_by_team_sheet_is_attributed_to_it():
     assert ("Score final 7 – 3 : celui du tableau de totaux par équipe importé, qui compte aussi des buts sans joueuse "
             "(feuille par joueuse : 6 – 3)") in report, report
     assert "somme des buts des joueuses" not in report
-    assert "buts 7 – 3 (tableau d’équipes importé, qui compte aussi des buts sans joueuse)" in report
+    assert "buts 7 – 3 (tableau d’équipes importé, qui compte aussi des buts sans joueuse ; feuille par joueuse : 6 – 3)" in report
     assert "7 – 3 tableau d’équipes importé (compte aussi des buts sans joueuse ; feuille par joueuse : 6 – 3)" in page
-    assert "buts 7 – 3 (tableau d’équipes importé, qui compte aussi des buts sans joueuse)" in page
+    assert "buts 7 – 3 (tableau d’équipes importé, qui compte aussi des buts sans joueuse ; feuille par joueuse : 6 – 3)" in page
 
 
 def test_player_sheet_alone_unchanged():

@@ -18,4 +18,4 @@ def test_mixed_goals_summary_names_both_files():
 
 def test_team_sheet_above_both_unchanged():
     res, _ = _pages([SHEET, ("bilan.csv", "Statistique;{t};Sète\nButs;3;2\n")])
-    assert "buts 3 – 2 (tableau d’équipes importé, qui compte aussi des buts sans joueuse)" in res, res[:4000]
+    assert "buts 3 – 2 (tableau d’équipes importé, qui compte aussi des buts sans joueuse ; feuille par joueuse : 2 – 1)" in res, res[:4000]
