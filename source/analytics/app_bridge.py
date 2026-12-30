@@ -7399,7 +7399,9 @@ def unfilmed_goal_pieces(diag):
         else:
             periods = [p]
         out.append({"label": label, "before": before, "after": after,
-                    "assumed": _mmss_or_none(g.get("assumed_length")) if assumed else None, "periods": periods})
+                    "assumed": _mmss_or_none(g.get("assumed_length")) if assumed else None, "periods": periods,
+                    # P3-2111 : bornes du morceau (période, chronos lus avant / après) pour y chercher les buts codés
+                    "span": {"kind": kind, "period": p, "clock_before": cb, "clock_after": ca}})
     return out
 
 

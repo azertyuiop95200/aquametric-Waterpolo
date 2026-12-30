@@ -1963,7 +1963,27 @@ def _coded_period_end_unfilmed(video_end, p, halves, label, upto=None, lacking=N
     return f" ; fin de {label} non filmée (vidéo arrêtée en {at}) : des buts marqués ensuite peuvent manquer au codage"
 
 
-def _coded_period_unfilmed_pieces(pieces, p, halves, lacking=None, a_side=None):
+def _goal_in_piece(span, period, clock):
+    """P3-2111 : but codé (période, chrono en s) DANS le morceau absent ``span`` (``unfilmed_goal_pieces``) ; faux si inconnu."""
+    try:
+        kind, p = span.get('kind'), int(span['period'])
+        cb, ca = span.get('clock_before'), span.get('clock_after')
+        period, clock = int(period), float(clock)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return False
+    if kind == 'period_end':
+        return cb is not None and period == p and clock < float(cb)
+    if kind == 'period_start':
+        return period == p + 1 and (ca is None or clock > float(ca))
+    if kind == 'period_junction':
+        return ((period == p and cb is not None and float(cb) > 1 and clock < float(cb))
+                or (period == p + 1 and ca is not None and clock > float(ca)))
+    if not kind:
+        return cb is not None and ca is not None and period == p and float(ca) < clock < float(cb)
+    return False
+
+
+def _coded_period_unfilmed_pieces(pieces, p, halves, lacking=None, a_side=None, events=None):
     """P3-1840 : morceaux absents de la vidéo (``unfilmed_goal_pieces``) situés dans la période (ou mi-temps) ``p`` où le score
     lu au tableau monte : « ; morceau absent de la vidéo (début de P2 → P2 5:56) où le tableau de score lu passe de 1–0 à 1–1 : un but a pu y
     être marqué, sans pouvoir être codé ». '' sinon (lacune 623 : la phrase P3-1831 ne citait que la fin non filmée alors que le
@@ -1989,6 +2009,17 @@ def _coded_period_unfilmed_pieces(pieces, p, halves, lacking=None, a_side=None):
             idx = {'A': 0 if a_side == 'left' else 1, 'B': 1 if a_side == 'left' else 0}
             if not any(after[idx[T]] > before[idx[T]] for T in lacking):
                 continue
+            # P3-2111 (sonde 651 `sonde_un_fichier_pause.py --pause 30 --pause-board blank --q1-coupe 30 --tm-vide 10
+            # --tableaux ecart`) : chaque but du morceau (équipe dont le score lu y monte) est déjà codé DANS le morceau
+            # (but de Granville codé P1 1:00 dans « P1 1:03 → fin de P1 ») : « sans pouvoir être codé » est faux, et ce
+            # but n'explique pas l'écart : non cité.
+            span = piece.get('span')
+            if span and events:
+                inside = {T: sum(1 for e in events if e.get('type') == 'tir' and e.get('issue') == 'but'
+                                 and e.get('equipe') == T and _goal_in_piece(span, e.get('periode'), e.get('chrono')))
+                          for T in ('A', 'B')}
+                if all(inside[T] >= after[idx[T]] - before[idx[T]] for T in ('A', 'B')):
+                    continue
         out.append(f" ; morceau absent de la vidéo ({label}) où le tableau de score lu passe de {before[0]}–{before[1]} à {after[0]}–{after[1]} : "
                    + ("un but a pu y être marqué" if n == 1 else f"{n} buts ont pu y être marqués") + ", sans pouvoir être codé")
     return ''.join(out)
@@ -2100,7 +2131,8 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                 more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
                 end_txt = ((_coded_period_unfilmed_pieces(unfilmed_pieces, p, halves,  # P3-1840 ; P3-2081
                                                           {T for T in ('A', 'B') if isinstance(sheet.get(T), int)
-                                                           and sheet[T] > coded[T]}, (video_end or {}).get('a_side'))
+                                                           and sheet[T] > coded[T]}, (video_end or {}).get('a_side'),
+                                                          play)  # P3-2111
                             + _coded_period_end_unfilmed(video_end, p, halves, label, _sheet_upto(period_goals, p),
                                                          {T for T in ('A', 'B') if isinstance(sheet.get(T), int)
                                                           and sheet[T] > coded[T]}))  # P3-2000

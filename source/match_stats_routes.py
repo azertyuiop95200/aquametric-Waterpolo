@@ -3138,7 +3138,7 @@ def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: b
                         piece_lacking[k] = {T for T in ("A", "B") if v[T] > sum(
                             1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T
                             and _int_or_none(e.get("periode")) in qs)}
-            out = "".join(_coded_period_unfilmed_pieces(pieces, k, halves, piece_lacking.get(k), piece_side)
+            out = "".join(_coded_period_unfilmed_pieces(pieces, k, halves, piece_lacking.get(k), piece_side, events)  # P3-2111
                           for k in coded_keys)
         video_end = _video_diag(db, match, "video_end_unfilmed") or _video_end_pending(db, match)
         if not video_end or video_end.get("clock") == 0:
