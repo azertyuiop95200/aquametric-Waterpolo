@@ -29,7 +29,8 @@ def test_missing_end_of_period_is_reported():
     d = analysis_diagnostics({"observations": _q1_then_q2()}, [])
     assert [x["label"] for x in d["unfilmed_gaps"]] == [
         "fin de Q1 : dernier chrono lu 6:30 à 30,0 s, puis Q2 dès 32,0 s de la vidéo, au moins 388 s de jeu absentes"]
-    assert "au moins 388 s de jeu au chrono" in d["message"]
+    assert "au moins 388 s de jeu absentes)" in d["message"] and "de jeu au chrono" not in d["message"]
+    assert "au moins 388 s de jeu absentes" in d["message"]
     html = Environment(loader=FileSystemLoader("templates")).get_template("analysis_scoreboard_evidence.html").render(
         snapshot={"diagnostics": d, "automatic": {"observations": _q1_then_q2(), "candidates": []}, "verified_events": []})
     assert 'id="unfilmedGaps"' in html and "fin de Q1 : dernier chrono lu 6:30" in html

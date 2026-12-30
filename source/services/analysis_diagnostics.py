@@ -234,7 +234,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                  "à l’intérieur des périodes filmées ou à leurs changements")
         message += (f" {len(gaps)} morceau{'x' if len(gaps) > 1 else ''} de jeu absent{'s' if len(gaps) > 1 else ''} "
                     f"de la vidéo {where} "
-                    f"({'au moins' if at_change else 'environ'} {total} s de jeu au chrono) : "
+                    # P3-1990 : en fin / début de période, la quantité est une borne (chrono − vidéo écoulée entre les deux
+                    # lectures), pas un temps au chrono (« 0:30 au chrono, au moins 27 s non filmées », P3-1980).
+                    f"({f'au moins {total} s de jeu absentes' if at_change else f'environ {total} s de jeu au chrono'}) : "
                     "aucune action de ces moments n’est vue.")
     middle = uncaptured_middle_parts(observations, (uncaptured_middle or {}).get("captured"),
                                      (uncaptured_middle or {}).get("missing"), period_s)

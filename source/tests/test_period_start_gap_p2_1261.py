@@ -29,7 +29,8 @@ def test_end_and_start_missing_make_one_gap():
     assert [x["label"] for x in d["unfilmed_gaps"]] == [
         "fin de Q1 et début de Q2 : dernier chrono lu 6:30 à 30,0 s, puis Q2 lu 5:00 dès 32,0 s de la vidéo "
         "(période réglée à 7:00), au moins 508 s de jeu absentes"]
-    assert "au moins 508 s de jeu au chrono" in d["message"]
+    assert "au moins 508 s de jeu absentes)" in d["message"] and "de jeu au chrono" not in d["message"]
+    assert "au moins 508 s de jeu absentes" in d["message"]
 
 
 def test_without_explicit_setting_only_end_is_reported():
