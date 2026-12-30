@@ -239,8 +239,14 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
     et confirmée par la lecture suivante de Qp (chrono qui décompte) ; plus de 20 s de jeu manquant ; scores lus juste
     avant et juste après. Renvoie des morceaux au format du diagnostic (``kind`` « period_start ») avec
     ``assumed_length`` ; un morceau déjà donné par le diagnostic (``known``) n'est pas répété."""
-    from analytics.scoreboard_clock import _possible, _score_readings, usable_readings
+    from analytics.scoreboard_clock import _possible, _refilmed_windows, _score_readings, usable_readings
     readings, scores = usable_readings(observations), _score_readings(observations)
+    refilmed = _refilmed_windows(observations)
+
+    def _filmed_between(a, b):
+        # P2-2081 (sonde 648) : passage filmé deux fois (même partie importée deux fois, P1-1534) entre les deux lectures :
+        # ses lectures sont écartées, sa durée n'est pas une vidéo « nouvelle » entre la fin de Qp-1 et Qp.
+        return b - a - sum(max(0.0, min(b, w1) - max(a, w0)) for w0, w1 in refilmed)
     coded = {e['periode'] for e in rows or []}
     done = {int(g['period']) for g in known or [] if isinstance(g, dict) and g.get('kind') in (
         'period_start', 'period_junction') and str(g.get('period', '')).isdigit()}
@@ -261,7 +267,7 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
         if not 2 <= p <= 4 or prev[1] != p - 1 or nxt[1] != p or (p not in coded and not any_period) or (p - 1) in done:
             continue
         length = ev.period_length(p, period_s, overtime_s)
-        if (prev[2] > tolerance_s and (p - 1) not in ends) or cur[0] - prev[0] > jump_s or cur[2] - nxt[2] < 1 or not _possible(cur, nxt):
+        if (prev[2] > tolerance_s and (p - 1) not in ends) or _filmed_between(prev[0], cur[0]) > jump_s or cur[2] - nxt[2] < 1 or not _possible(cur, nxt):
             continue
         if length - cur[2] <= tolerance_s:
             continue
