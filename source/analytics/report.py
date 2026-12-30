@@ -1196,6 +1196,17 @@ def insights(S, spatial=None):
            for v, w, why in ((S.get('debut_video'), 'à partir de', 'début de période non filmé'),
                              (S.get('fin_video'), "jusqu'à", 'vidéo arrêtée, suite non filmée')) if v]
     partial = {v['period'] for v in (S.get('debut_video'), S.get('fin_video')) if v}
+    sv = None if S.get('debut_video') else S.get('debut_video_suppose')
+    if sv and sv.get('sure'):
+        # P3-2083 (sonde 648) : début de période SÛREMENT non filmé (chrono lu à l'ouverture plus court que toute période,
+        # P3-1960), durée non réglée : la période n'est pas entière (avant : « comparent une période incomplète à des
+        # périodes entières », alors que P1 commence à 1:30) ; « peut-être » non filmé : rien n'est affirmé.
+        try:
+            cut.insert(0, f"{period_label(sv['period'])} codée seulement à partir de {_mmss(sv['clock'])} (début de période "
+                          "non filmé)")
+            partial.add(int(sv['period']))
+        except (TypeError, ValueError, KeyError):
+            pass
     holes = [(g, False) for g in S.get('trous_video_sans_but') or []] + [(g, True) for g in S.get('trous_video_avec_but') or []]
     for g, scored in holes:
         # P2-1523 : morceau absent de la vidéo, aucune action codée dedans (P2-1501 / P2-1522) : période(s) codée(s) en partie
