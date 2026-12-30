@@ -636,6 +636,7 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
     # P3-2100 (lacune 648 (1)) : curseur COURT (0:30) alors que le jeu manquant est plus long (6:30) : la vidéo d'avant le
     # curseur contient au plus sa durée de jeu (le chrono ne tourne pas plus vite que la vidéo) ; le reste du début de la
     # période n'est pas dans le lien du tout : non filmé, et une recapture depuis 0:00 ne le montrera pas.
+    # P3-2120 (sonde 652) : « (5:30 de jeu période réglée à 7:00) » : virgule devant une durée réglée ou bornée.
     beyond = float(start["missing_play_s"]) - origin
     outside = ""
     if beyond > UNFILMED_GAP_TOLERANCE_S:
@@ -650,7 +651,7 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
                    f"{amount} de ce début de Q{q} ne sont pas dans {where} (non filmées, aucune recapture ne les montrera)")
     return (f" Capture {of} commencée à {_mmss(origin)} (curseur du lien), en cours de Q{q} : première lecture du "
             f"tableau Q{q} {_mmss(start['clock'])} à {_sec_fr(start['second'])} de la chronologie du match — début de Q{q} "
-            f"{'absent de la capture' if outside else 'pas encore capturé'} ({_mmss(start['missing_play_s'])} de jeu {length}) : de 0:00 à {_mmss(origin)} {of}, "
+            f"{'absent de la capture' if outside else 'pas encore capturé'} ({_mmss(start['missing_play_s'])} de jeu{' ' if start.get('assumed') else ', '}{length}) : de 0:00 à {_mmss(origin)} {of}, "
             f"rien n’est mesuré ; recapturer {where} depuis 0:00 pour le mesurer{outside} ; aucune action de ces moments "
             "n’est vue.")
 

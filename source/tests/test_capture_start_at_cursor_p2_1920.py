@@ -36,7 +36,7 @@ def test_single_link_capture_from_cursor():
 def test_part_one_and_set_period_length():
     d = analysis_diagnostics({"observations": _capture()}, [], period_s=480, capture_start={"second": 465.0, "part": 1})
     assert "Capture de la partie 1 du lien commencée à 7:45 (curseur du lien), en cours de Q1" in d["message"]
-    assert "(6:30 de jeu période réglée à 8:00) : de 0:00 à 7:45 de la partie 1 du lien" in d["message"]
+    assert "(6:30 de jeu, période réglée à 8:00) : de 0:00 à 7:45 de la partie 1 du lien" in d["message"]
     assert "non filmé" not in d["message"].split("Vidéo arrêtée")[0]
     assert d["video_start_in_period"]["capture_start"]["part"] == 1
     # capture au curseur, mais début de période lu (Q1 7:58) : rien

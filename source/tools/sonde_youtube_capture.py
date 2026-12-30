@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--recapture-partie", type=int, choices=[1, 2], default=1,
                     help="partie recapturée courte (2 : dernière partie de --parties 2, capture arrêtée à 28 s avant le but de Lille)")
     ap.add_argument("--avant-capture", action="store_true", help="importer feuilles/tableaux AVANT la capture")
+    ap.add_argument("--duree", default="", help="durée de période réglée (minutes, ex. 7 ; passage 652, lacune 651 (2))")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -83,6 +84,16 @@ def main():
     loc = r.headers.get("location", "")
     print("create", r.status_code, loc)
     mid = int(re.search(r"/matches/(\d+)", loc).group(1))
+    if args.duree:  # passage 652 : durée réglée comme par la page de codage (MatchStatSettings), sans créer de codage
+        from analytics.events import parse_period_length
+        from db import SessionLocal
+        from match_stats_models import MatchStatSettings
+        from models import Match
+        with SessionLocal() as db:
+            m = db.get(Match, mid)
+            db.add(MatchStatSettings(match_id=mid, owner_id=m.owner_id, period_s=parse_period_length(args.duree), overtime_s=0))
+            db.commit()
+        print("durée de période réglée", args.duree)
     if args.parties == 2:
         r = client.post(f"/matches/{mid}/youtube/parts", data={"links": url + "\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ"},
                         follow_redirects=False)
