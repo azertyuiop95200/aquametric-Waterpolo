@@ -1056,11 +1056,24 @@ def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0, per
     end_missing = before > (PERIOD_END_GAP_TOLERANCE_S if corroborated else UNFILMED_GAP_TOLERANCE_S) + elapsed
     start_floor = after + elapsed  # au-delà, le début de Qp+1 manque forcément
     start_maybe = start_floor + UNFILMED_GAP_TOLERANCE_S < (period_s or 480)
-    if not (end_missing or start_maybe):
+    # P3-2150 (lacune 653 (2)) : fin de Qp entamée (lue au-delà de la tolérance) mais couvrable par la vidéo du saut : si
+    # elle occupe cette vidéo, c'est le début de Qp+1 qui manque d'autant ; un morceau manque dès que les périodes durent
+    # plus que ``any_floor`` (comme ``analytics.scoreboard_clock.video_jump_between``, P3-2132).
+    end_started = not end_missing and before > UNFILMED_GAP_TOLERANCE_S
+    any_floor = max(after, start_floor - before) if end_started else start_floor
+    any_maybe = any_floor + UNFILMED_GAP_TOLERANCE_S < (period_s or 480)
+    if not (end_missing or start_maybe or any_maybe):
         return None
     p, q = int(prev["period"]), int(row["period"])
     head = (f" Mais Q{p} est lue pour la dernière fois à {_mmss(before)} et Q{q} dès {_mmss(after)}, "
             f"{_sec(elapsed)} de vidéo plus tard (saut de la vidéo) : ")
+    if period_s and end_started:
+        missing = before + period_s - start_floor
+        if missing <= UNFILMED_GAP_TOLERANCE_S:
+            return None
+        return head + (f"fin de Q{p} et début de Q{q} absents de la vidéo (au moins {int(round(missing))} s de jeu, "
+                       f"périodes de {_mmss(period_s)}) ; le but a pu y être marqué, hors de la vidéo (pas forcément à la "
+                       "sirène) : instant non affiné, à vérifier.")
     if period_s:  # P2-1528 : durée réglée : plus de « si les périodes durent … »
         if end_missing:
             body = (f"fin de Q{p}{f' et début de Q{q}' if start_maybe else ''} absents de la vidéo (périodes de "
@@ -1080,6 +1093,13 @@ def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0, per
     elif start_sure:
         body = (f"le début de Q{q} n'est pas filmé (une période dure au moins {_mmss(SHORTEST_PERIOD_S)}) et le but a pu y "
                 "être marqué, hors de la vidéo (pas forcément à la sirène)")
+    elif end_started:
+        cond = (f"une période dure au moins {_mmss(SHORTEST_PERIOD_S)}"
+                if any_floor + UNFILMED_GAP_TOLERANCE_S <= SHORTEST_PERIOD_S else
+                f"si les périodes durent plus de {_mmss(round(any_floor))}"
+                + (f" ; début de Q{q} s'ils durent plus de {_mmss(round(start_floor))}" if start_maybe else ""))
+        body = (f"la fin de Q{p} ou le début de Q{q} n'est pas filmé ({cond}) et le but a pu y être marqué, hors de la "
+                "vidéo (pas forcément à la sirène)")
     else:
         body = (f"si les périodes durent plus de {_mmss(round(start_floor))}, le début de Q{q} n'est pas filmé et le but a "
                 "pu y être marqué, hors de la vidéo (pas forcément à la sirène)")

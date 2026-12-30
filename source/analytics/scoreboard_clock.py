@@ -1042,6 +1042,20 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
     if start_sure:
         return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé (une période dure au moins "
                 f"{clock_label(SHORTEST_PERIOD_S)})")
+    if c0 > tolerance_s:
+        # P3-2150 (lacune 653 (2) : fin de Pp lue à 0:40, couvrable par la vidéo du saut, durée non réglée) : « début de
+        # Pp+1 non filmé si les périodes durent plus de 2:10 » comptait toute la vidéo du saut comme du jeu de Pp+1 et
+        # taisait le cas où la fin de Pp occupe cette vidéo : un morceau (fin de Pp ou début de Pp+1) manque dès que les
+        # périodes durent plus que le chrono lu après le saut + la vidéo du saut − la fin de Pp.
+        floor_any = max(c1, floor - c0)
+        if floor_any + tolerance_s <= SHORTEST_PERIOD_S:
+            return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} ou début de P{p1} non filmés (une période "
+                    f"dure au moins {clock_label(SHORTEST_PERIOD_S)})")
+        if floor_any + tolerance_s < assumed_period_s:
+            return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} ou début de P{p1} non filmés si les périodes "
+                    f"durent plus de {clock_label(floor_any)}"
+                    + (f" (début de P{p1} s'ils durent plus de {clock_label(floor)})" if start_maybe else ""))
+        return None
     if start_maybe:
         return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé si les périodes durent plus de "
                 f"{clock_label(floor)}")
