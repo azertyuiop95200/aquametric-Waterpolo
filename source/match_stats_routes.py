@@ -1028,8 +1028,9 @@ def build_stats_report(db: Session, match: Match) -> str:
                                                                   _box_rows(db, match), board_notes,
                                                                   _refilmed_merges(match, coding),
                                                                   # P3-1690 : période du tableau non codée car non filmée / pas encore capturée
-                                                                  (_video_diag(db, match, "video_end_unfilmed")
-                                                                   or _video_end_pending(db, match)) if (per and has_shots) else None,
+                                                                  _end_with_side(db, match, _video_diag(db, match, "video_end_unfilmed")
+                                                                                 or _video_end_pending(db, match),
+                                                                                 {"A": a, "B": b}) if (per and has_shots) else None,  # P3-2000
                                                                   _unfilmed_pieces(db, match) if (per and has_shots) else None,  # P3-1840
                                                                   _box_partial_scope(db, match),  # P3-1891
                                                                   _box_period_goals_other(db, match, halves) if (per and has_shots) else None)  # P3-1950
@@ -1109,6 +1110,21 @@ def _video_diag(db: Session, match: Match, key: str) -> dict | None:
         return diag.get(key)
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return None
+
+
+def _end_with_side(db: Session, match: Match, end: dict | None, label: dict) -> dict | None:
+    """P3-2000 : ``video_end_unfilmed`` complété par ``a_side`` (côté du bandeau de l'équipe A, seulement quand les noms lus le
+    prouvent, ``coded_team_side``) pour comparer le dernier score lu équipe par équipe. Inchangé sinon."""
+    if not end or not end.get("score"):
+        return end
+    try:
+        from services import analysis_product
+        from services.analysis_diagnostics import coded_team_side
+        ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        side = coded_team_side(label, ocr)
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        side = None
+    return {**end, "a_side": side} if side else end
 
 
 def _video_end_pending(db: Session, match: Match) -> dict | None:
@@ -3080,8 +3096,18 @@ def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: b
         if p not in coded_keys:
             return out  # arrêt dans une période non codée : déjà couverte par la comparaison ci-dessus
         from analytics.box_score import _sheet_upto
+        lacking = None  # P3-2000 : équipes dont le fichier de cette période compte plus de buts que son codage
+        if per is not None and events is not None and all(isinstance((per.get(p) or {}).get(T), int) for T in ("A", "B")):
+            quarters = {2 * p - 1, 2 * p} if halves else {p}
+            lacking = {T for T in ("A", "B") if per[p][T] > sum(
+                1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T
+                and _int_or_none(e.get("periode")) in quarters)}
+            try:
+                video_end = _end_with_side(db, match, video_end, dict(zip(("A", "B"), _names(match, _coding(db, match.id)))))
+            except Exception:  # noqa: BLE001 — côtés inconnus : règle du total seule
+                pass
         return out + _coded_period_end_unfilmed(video_end, p, halves, f"MT{p}" if halves else f"P{p}",
-                                                _sheet_upto(per, p) if per is not None else None)  # P2-1940
+                                                _sheet_upto(per, p) if per is not None else None, lacking)  # P2-1940
     except Exception:
         return ""
 
@@ -3279,7 +3305,8 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     # P2-1562 / P3-1563 : feuilles de période (ou de mi-temps) additionnées : buts comparés période par période
     video_end = _video_diag(db, match, "video_end_unfilmed") if (sheet_goals or missing) else None
     period_goals = box_score.period_goal_checks(sheet_goals, events, label, halves=sheet_halves,  # P3-1661 : captures en attente
-                                                video_end=(video_end or _video_end_pending(db, match)) if sheet_goals else None,
+                                                video_end=_end_with_side(db, match, video_end or _video_end_pending(db, match),
+                                                                         label) if sheet_goals else None,  # P3-2000
                                                 unfilmed_pieces=_unfilmed_pieces(db, match) if sheet_goals else None,  # P3-1840
                                                 other=_other_period_goals(_team_period_goals_arg(_team_sheet(db, match)),
                                                                           sheet_halves) if sheet_goals else None)  # P3-1950
