@@ -2224,7 +2224,19 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         f'{period_label(dv["period"])} non filmé{_start_missing_txt(dv)} ; aucune action de ces moments n\'est codée, temps en '
                         f'tête et périodes sans marquer mesurés à partir du début de la vidéo.</p>')
     sv = None if dv else S.get('debut_video_suppose')
-    if sv and not sv.get('hors_lien'):
+    if sv and sv.get('hors_lien'):
+        # P3-2161 (lacune 654) : lien YouTube capturé depuis un curseur court, durée de période non réglée : seul le déroulé
+        # disait le début de période (peut-être) hors du lien ; l'en-tête le dit aussi. Rien n'est borné (comme P2-1880).
+        try:
+            banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Capture commencée au curseur '
+                            f'{_link_where(sv)} ({_mmss(sv["origin"])}) : {_link_start_assumed_txt(sv)} ; aucune action de ces '
+                            f'moments n\'est codée, mais le temps en tête et les périodes sans marquer les comptent depuis le '
+                            f'début de {period_label(sv["period"])} (régler la durée de période dans « Coder le match » pour '
+                            f'les borner ; les {_mmss(sv["origin"])} du lien avant le curseur restent codables sur son '
+                            f'lecteur).</p>')
+        except (TypeError, ValueError, KeyError):
+            pass
+    elif sv:
         # P2-2143 (sonde 654, `sonde_deux_fichiers.py --chevauchement --chevauchement-variante joueur`) : durée de période non réglée,
         # vidéo commencée à P1 3:00 : seul le déroulé disait « début de P1 peut-être non filmé » ; l'en-tête, qui dit déjà
         # « Vidéo arrêtée à P1 0:20 », taisait le début. Rien n'est affirmé ni borné (P2-1880) : le temps en tête compte ce début.

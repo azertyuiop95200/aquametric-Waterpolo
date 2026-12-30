@@ -37,4 +37,7 @@ def test_proved_start_or_link_unchanged():
     assert _header({"debut_video": dv}) is None
     sup = {"period": 1, "clock": 180, "second": 30.0, "missing_play_s": 300, "period_length_s": 480, "assumed": True,
            "hors_lien": True, "origin": 30.0, "first_clock": 180}
-    assert _header({"debut_video_suppose": sup}) is None
+    # P3-2161 : lien YouTube : bandeau propre au lien (« Capture commencée au curseur … hors du lien »), pas « non filmé »
+    txt = _header({"debut_video_suppose": sup})
+    assert txt.startswith("Capture commencée au curseur du lien (0:30) : début de P1 peut-être hors du lien") and \
+        "non filmé (" not in txt, txt
