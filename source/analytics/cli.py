@@ -180,6 +180,8 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
             gap['periode_apres'] = p_end
         if g.get('uncaptured'):  # P2-2091 : passage du lien pas encore capturé (dans le lien, pas « non filmé »)
             gap['non_capture'] = int(g['uncaptured'])
+        elif g.get('uncaptured_end'):  # P3-2160 : seule la fin de la partie du lien est pas encore capturée
+            gap['non_capture_fin'] = int(g['uncaptured_end'])
         out.append(gap)
     return out
 
@@ -250,6 +252,15 @@ def short_part_gaps(short, period_s, overtime_s=None, known=None, length_set=Fal
         except (TypeError, ValueError, KeyError):
             continue
         if any(abs(sec - float(b.get('second') or 0)) <= 1 for sec in seconds):
+            # P3-2160 (sonde 656) : morceau déjà donné par le diagnostic (jonction « au moins 5:30 absentes ») qui commence
+            # à la dernière lecture de la partie courte : sa fin de partie est dans le lien, pas encore capturée — le dire.
+            for i, g in enumerate(known or []):
+                try:
+                    same = isinstance(g, dict) and abs(float(g['second_before']) - float(b.get('second') or 0)) <= 1
+                except (TypeError, ValueError, KeyError):
+                    same = False
+                if same and not g.get('uncaptured') and item.get('part'):
+                    known[i] = dict(g, uncaptured_end=int(item['part']))
             continue
         piece = {'period': bp, 'score_before': before, 'score_after': after, 'uncaptured': int(item.get('part') or 0),
                  'clock_before': bc, 'second_before': b.get('second'), 'second_after': a.get('second')}
