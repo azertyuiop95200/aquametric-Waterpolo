@@ -978,6 +978,30 @@ def _goal_whose_chrono_is_here(events, observations, start, end):
     return hits[0] if len(hits) == 1 else None
 
 
+def _stray_goal_after_jump(events, observations, jump_end):
+    """P2-2041 : (but codé, instant vidéo codé) du SEUL but codé (instant vidéo codé) loin de tout changement de score
+    lu, codé APRÈS ``jump_end`` (fin du saut de la vidéo où le tableau a changé), quand le nombre de buts codés est
+    exactement le total du dernier score lu ; None sinon (aucun, plusieurs, codé avant, total différent)."""
+    readings = _score_readings(observations)
+    if not readings:
+        return None
+    changes = _board_goal_changes(readings)
+    goals, strays = 0, []
+    for g in events or []:
+        if g.get('type') != 'tir' or g.get('issue') != 'but' or g.get('situation') == 'tirs_au_but':
+            continue
+        goals += 1
+        try:
+            video = float(g.get('video_s'))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(video) and not any(ch[0] - GOAL_MARGIN_S <= video <= ch[1] + GOAL_MARGIN_S for ch in changes):
+            strays.append((g, video))
+    if goals != sum(readings[-1][1]) or len(strays) != 1 or strays[0][1] <= jump_end + GOAL_MARGIN_S:
+        return None
+    return strays[0]
+
+
 def board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None):
     """Messages du contrôle P2-1386 (5 au plus, reste compté). ``period_s`` : durée de période réglée (P2-1528)."""
     found = board_goals_without_coded_goal(events, observations, placed_goals)
@@ -1000,6 +1024,19 @@ def board_goals_messages(events, observations, names=None, placed_goals=False, p
                        "tableau à ce moment — instant vidéo de ce but codé à vérifier, sinon but oublié au codage.")
             continue
         jump = video_jump_between(observations, s, e, period_s=period_s)
+        late = _stray_goal_after_jump(events, observations, e) if jump else None
+        if late is not None:
+            # P2-2041 (sonde 644 : timeline importée, but de Lille codé P2 0:50 alors que Q2 est lue à 1–1 dès 1:30) : le
+            # seul but codé hors de tout changement lu l'est APRÈS ce saut et le total codé est celui du tableau : ce n'est
+            # pas un « but oublié au codage », c'est sans doute ce but-ci codé trop tard. Rien n'est déplacé.
+            g, at = late
+            out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de "
+                       f"vidéo, à un saut de la vidéo ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
+                       f"vidéo, où il ne se voit pas ; le but de {names.get(g.get('equipe'), g.get('equipe'))} codé "
+                       f"P{g.get('periode')} {clock_label(g.get('chrono'))} ({_fr(round(at, 1))} s de vidéo), où le tableau "
+                       "ne change pas, est le seul but codé hors d'un changement lu et le total codé est celui du "
+                       "tableau : sans doute ce but, codé après le saut — chrono et instant vidéo codés à vérifier.")
+            continue
         if jump:  # P1-1526 : but marqué sans doute hors de la vidéo (2ᵉ fichier commencé en cours de période)
             out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de "
                        f"vidéo, à un saut de la vidéo ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
