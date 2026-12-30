@@ -698,7 +698,17 @@ def board_goal_cut(events, observations, period_s=None, overtime_s=None, placed_
             clocks = cache['readings'] = usable_readings(observations)
         p0, c0, _r0 = clock_at(start, clocks)
         p1, c1, _r1 = clock_at(end, clocks)
-        if p0 is None or p1 is None or p0 != p1 or c1 > c0:
+        if p0 is None or p1 is None:
+            return None
+        if p0 != p1:
+            # P2-2084 (sonde 648) : but lu entre la fin de Qp et le début de Qp+1, tout le jeu entre les deux lectures
+            # (reste de Qp + début de Qp+1, durée de la page) tenant dans la vidéo écoulée (Q1 0:00 puis Q2 7:56 3 s plus
+            # tard, ou Q2 au chrono plein arrêté) : rien de non filmé, but filmé et absent du codage : score codé faux dès
+            # là. Jeu entre les lectures plus long que la vidéo (saut, morceau absent) : rien de sûr (inchangé).
+            full = ev.period_length(p1, period_s or ev.PERIOD_S, overtime_s)
+            if not (p1 == p0 + 1 and 0 <= c0 + (full - c1) <= (end - start) + TOLERANCE_S):
+                return None
+        elif c1 > c0:
             return None
         t0 = ev.elapsed(p0, c0, period_s or ev.PERIOD_S, overtime_s)
         t1 = max(ev.elapsed(p1, c1, period_s or ev.PERIOD_S, overtime_s), t0 + 0.5)
