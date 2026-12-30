@@ -1215,7 +1215,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                 later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
                                 end_score=end_score, start_coded=start_coded, reading_coded=reading_coded,
                                 video_end_bounded=bounded,
-                                unfilmed_pieces=unfilmed_goal_pieces(diag))  # P1-1526
+                                unfilmed_pieces=unfilmed_goal_pieces(diag),  # P1-1526
+                                capture_short=(diag.get("video_end_unfilmed") or {}).get("capture_short"))  # P3-2191
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []

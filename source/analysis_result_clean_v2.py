@@ -204,7 +204,8 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
                                              later_uncertain=diag.get("later_uncertain_scores"),  # P2-1478
                                              end_score=end_score, start_coded=start_coded,
                                              reading_coded=reading_coded, video_end_bounded=bounded,
-                                             unfilmed_pieces=unfilmed_goal_pieces(diag))  # P1-1526
+                                             unfilmed_pieces=unfilmed_goal_pieces(diag),  # P1-1526
+                                             capture_short=(diag.get("video_end_unfilmed") or {}).get("capture_short"))  # P3-2191
         if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
             from analytics.events import load_events
             from analytics.scoreboard_clock import coded_goal_team_mismatch

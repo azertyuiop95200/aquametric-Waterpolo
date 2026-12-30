@@ -7512,7 +7512,7 @@ def _fr_num(value):
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
                 later_uncertain=None, end_score=None, start_coded=None, reading_coded=None, video_end_bounded=None,
-                unfilmed_pieces=None, video_end=None, sheet_period_goals=None):
+                unfilmed_pieces=None, video_end=None, sheet_period_goals=None, capture_short=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7559,6 +7559,9 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     au tableau a changé. Quand le tableau est au-dessus du codage d'EXACTEMENT les buts de ces morceaux (par équipe si
     les côtés sont prouvés), l'écart n'est plus « des buts des moments filmés manquent au codage » : statut « partiel »,
     codage juste pour les moments filmés (sonde du passage 570 : but marqué pendant le début de Q2 non filmé).
+    P3-2191 : ``capture_short`` (``video_end_unfilmed.capture_short`` du diagnostic, P3-1733) = dernière capture du lien
+    plus courte qu'une capture précédente : la cause des buts codés non relus est dite (« dernière capture du lien
+    arrêtée avant … recapturer le lien en entier ») au lieu de « vidéo ou lecture du tableau arrêtée avant ».
     """
     check = _score_check(coded_score, ocr_score, shootout, missing_periods, source, a_side, start_score)
     if check and source == "feuille" and video_end and not shootout:
@@ -7569,7 +7572,7 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
             and not shootout and source != "feuille"):
         # P2-1492 : vidéo commencée en cours de match mais codage du match entier (``start_coded``) : le score codé à la
         # dernière lecture se compare directement au tableau (la phrase P2-1487 / P2-1489 est ajoutée ensuite).
-        check = _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side)
+        check = _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side, capture_short)
     seen_reading = None
     if (check and check.get("status") == "ecart" and start_score and reading_coded and not end_score and not start_coded
             and not shootout and source != "feuille"):
@@ -7675,7 +7678,7 @@ def _reading_at(reading_coded):
     return f"{at}, même score relu sans interruption jusqu'à {last:.0f} s" if math.isfinite(last) else at
 
 
-def _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side):
+def _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side, capture_short=None):
     """P2-1490 : contrôle « partiel » précisé (ou changé en écart) par le score codé au moment de la dernière lecture."""
     try:
         a, b = int(reading_coded["A"]), int(reading_coded["B"])
@@ -7698,11 +7701,15 @@ def _reading_coded_check(check, coded_score, ocr_score, reading_coded, a_side):
         order = "ordre des équipes à confirmer"
     goals = ("le but codé après ce moment n'est pas relu au tableau" if after == 1 else
              f"les {after} buts codés après ce moment ne sont pas relus au tableau")
+    cause = "vidéo ou lecture du tableau arrêtée avant"
+    if isinstance(capture_short, dict) and capture_short.get("txt"):  # P3-2191
+        cause = (f"dernière capture du lien arrêtée avant ({capture_short['txt']}) : la suite n'est pas encore "
+                 "mesurée plutôt que non filmée, recapturer le lien en entier")
     if same:
         return dict(check, reading_coded_match=True,
                     message=f"{check['message']} D'après les instants vidéo des buts codés, le codage donnait {a}–{b} à "
-                            f"cette dernière lecture ({at}), comme le tableau ({order}) : {goals} (vidéo ou lecture du "
-                            f"tableau arrêtée avant), le score final codé n'est donc pas vérifié par le tableau.")
+                            f"cette dernière lecture ({at}), comme le tableau ({order}) : {goals} ({cause}), le score "
+                            f"final codé n'est donc pas vérifié par le tableau.")
     if above:
         return dict(check, status="ecart", reading_coded_match=False,
                     message=f"Écart à vérifier : dernier score relu au tableau à {at} : {l}–{r} ; d'après les instants "
