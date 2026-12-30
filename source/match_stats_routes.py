@@ -1156,12 +1156,14 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
     if not ocr:
         return ""
     check = None
+    dup_goals = []  # P3-2064 : « 2 buts codés au même instant — doublon probable » (contrôles de cohérence)
     if coding and coding.event_count:
         period_s, overtime_s = _period_settings(db, match.id)
         summary = coding_summary(coding.csv_text, names={"A": names[0], "B": names[1]},
                                  period_s=period_s, overtime_s=overtime_s, pool=match_pool(db, match),
                                  rules=rules_for(match.match_date))
         if summary:
+            dup_goals = [str(c) for c in (summary.get("coherence") or []) if "buts codés au même instant" in str(c)]
             diag = (snapshot or {}).get("diagnostics") or {}
             end_score = None
             if diag.get("video_end_unfilmed"):  # P2-1484 : score codé à la fin de la vidéo arrêtée avant la fin du match
@@ -1220,9 +1222,14 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
             return ""  # codage ou feuille importée sans contrôle possible : rien de plus ici (inchangé)
         return _scoreboard_only_html(ocr, names, (snapshot or {}).get("diagnostics") or {})
     status = escape(str(check.get("status", "")))
+    # P3-2064 (sonde 646, deux fichiers qui se recouvrent, même but codé dans les deux avec une joueuse différente) :
+    # « le codage donnait déjà 2–1 … but en trop … à vérifier » en haut de la page, le doublon probable seulement dans
+    # « Qualité des données » en bas (la page résultat les dit l'un après l'autre). Dit ici aussi quand il y a écart.
+    dup_html = (f' <span id="scoreBoardCheckDuplicates">Contrôle de cohérence : {escape(" ".join(dup_goals))}</span>'
+                if dup_goals and status == "ecart" else '')
     return (f'<p class="sub{" warn" if status != "concordant" else ""}" id="scoreBoardCheck" data-status="{status}" '
             f'style="margin:8px 0 0">Contrôle avec le tableau de score relu par la vidéo : '
-            f'{escape(str(check.get("message", "")))}</p>')
+            f'{escape(str(check.get("message", "")))}{dup_html}</p>')
 
 
 def _scoreboard_only_html(ocr: dict, names: tuple[str, str], diag: dict) -> str:
