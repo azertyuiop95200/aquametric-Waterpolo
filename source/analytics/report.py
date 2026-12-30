@@ -296,10 +296,12 @@ def _gap_at(prep, g):
 def _gap_span(g):
     """Morceau non filmé : « P2 5:00 → 3:20 », « P1 3:00 → fin de P1 », « début de P2 → P2 6:30 », « P1 3:00 → P2 6:30 »."""
     p, q = g['periode'], g.get('periode_apres') or g['periode']
+    # P2-2091 : passage d'une partie du lien YouTube que la dernière capture n'a pas atteint (il est dans le lien)
+    tail = f" (fin de la partie {g['non_capture']} du lien, pas encore capturée)" if g.get('non_capture') else ''
     if p == q:
-        return f"{period_label(p)} {_mmss(g['chrono_avant'])} → {_mmss(g['chrono_apres'])}"
+        return f"{period_label(p)} {_mmss(g['chrono_avant'])} → {_mmss(g['chrono_apres'])}{tail}"
     end = f"fin de {period_label(p)}" if g.get('chrono_apres') is None else f"{period_label(q)} {_mmss(g['chrono_apres'])}"
-    return f"{_gap_from(g)} → {end}"
+    return f"{_gap_from(g)} → {end}{tail}"
 
 
 def _secs_txt(x):
@@ -386,7 +388,8 @@ def score_flow_html(S):
             # P3-2032 : début de période sûrement absent mais durée supposée : la quantité reste sous l'hypothèse
             hyp = next((f" si les périodes durent {_mmss(h['duree_supposee'])}" for h in holes
                         if h.get('debut_sur_min') is not None and h.get('duree_supposee')), '')
-            bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} non filmées{hyp} où le score a changé ("
+            seen = 'non vues' if all(h.get('non_capture') for h in holes) else 'non filmées'  # P2-2091
+            bounds.append(f"hors {_mmss(t.get('non_filme') or 0)} {seen}{hyp} où le score a changé ("
                           + ', '.join(_gap_span(h) for h in holes) + ")")
         quiet = d.get('trous_score_inchange') or []
         if quiet:  # P2-1498 : temps mesuré qui inclut des morceaux non filmés (score inchangé au tableau)
@@ -405,7 +408,7 @@ def score_flow_html(S):
                 qhyp += f" (au moins {_mmss(int(round(sure)))})"
             else:
                 qhyp = ''
-            known = (f", dont {_mmss(q)} {'au chrono non vues' if lo else 'non filmées'}{qhyp}{lo} où le score lu au tableau n'a pas changé ("
+            known = (f", dont {_mmss(q)} {'au chrono non vues' if lo else 'non vues' if all(g.get('non_capture') for g in quiet) else 'non filmées'}{qhyp}{lo} où le score lu au tableau n'a pas changé ("
                      + ', '.join(_gap_span(g) for g in quiet) + ")")
             scope = (f"sur {_mmss(t['total'])} de jeu{known} : {', '.join(bounds)}" if bounds
                      else f"sur {_mmss(t['total'])} de périodes codées{known}")
@@ -1221,9 +1224,9 @@ def insights(S, spatial=None):
             n = int(g.get('buts') or 0)
             what = (f"{n} but{'s' if n > 1 else ''} marqué{'s' if n > 1 else ''} pendant ce morceau, selon le tableau"
                     if n else "score changé pendant ce morceau, selon le tableau")
-            cut.append(f"{_gap_span(g)} non filmé ({_gap_len(g)}, {what})")
+            cut.append(f"{_gap_span(g)} {'non vu' if g.get('non_capture') else 'non filmé'} ({_gap_len(g)}, {what})")
         else:
-            cut.append(f"{_gap_span(g)} non filmé ({_gap_len(g)}, non codé)")
+            cut.append(f"{_gap_span(g)} {'non vu' if g.get('non_capture') else 'non filmé'} ({_gap_len(g)}, non codé)")
     if cut and len(out) > n_before:
         # P2-1521 : deux fichiers vidéo (Q1 commencée à 1:30, Q2 arrêtée à 6:30) : AUCUNE période codée n'est entière.
         compared = {p for T in 'AB' for p in (S['equipes'][T].get('buts_periode') or {}) if _regular(p)}

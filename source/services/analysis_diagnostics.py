@@ -909,9 +909,12 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
                          f"allait jusqu’à {_mmss(float(item['earlier_longer_s']))} de la partie")
                       + " : le rapport "
                       "ne garde que la dernière capture de chaque partie.")
+        def edge(x):  # P2-2091 : lecture qui borne le passage non capturé (page Statistiques : morceau absent du déroulé)
+            return ({"period": _period_of(x[1]), "clock": _clock(x[1]), "second": round(x[0], 1)} if x else None)
         out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label,
                     "captured_s": round(captured, 1), "duration_s": duration, "start_s": start,  # P3-1733, P2-1910
-                    "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None})
+                    "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None,
+                    "read_before": edge(before[-1] if before else None), "read_after": edge(after[0] if after else None)})
     return out
 
 

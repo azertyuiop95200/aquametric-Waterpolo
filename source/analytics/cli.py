@@ -175,9 +175,11 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False):
             if g.get('sure') and ca is not None:
                 # P3-2032 : début de période forcément absent (P3-2031) : sa présence est affirmée, seule sa durée reste
                 # supposée ; borne basse sûre = plus courte période possible − chrono lu.
-                gap['debut_sur_min'] = max(0, SHORTEST_PERIOD_S - int(ca))
+                gap['debut_sur_min'] = max(0, SHORTEST_PERIOD_S - int(ca)) + (int(cb) if cb is not None else 0)  # P2-2091
         if p_end != period:
             gap['periode_apres'] = p_end
+        if g.get('uncaptured'):  # P2-2091 : passage du lien pas encore capturé (dans le lien, pas « non filmé »)
+            gap['non_capture'] = int(g['uncaptured'])
         out.append(gap)
     return out
 
@@ -225,6 +227,50 @@ def cut_goal_coded_later(cut, trous, rows, timeline, observations, a_side, perio
             return None
         out += [{'equipe': T, 'periode': g.get('periode'), 'chrono': g.get('chrono'), 't': g['t']} for g in later[:n]]
     return sorted(out, key=lambda g: g['t']) or None
+
+
+def short_part_gaps(short, period_s, overtime_s=None, known=None, length_set=False, tolerance_s=20):
+    """P2-2091 : partie d'un lien YouTube dont la dernière capture s'arrête avant sa fin (``short_captured_parts`` du
+    diagnostic, avec ``read_before`` / ``read_after`` : dernière lecture du tableau dans la partie, première après) : le
+    passage entre les deux n'est pas vu, mais la vidéo écoulée de la chronologie (durée de la partie) le faisait passer pour
+    filmé (aucun morceau absent détecté). Morceaux au format du diagnostic : même période → morceau intérieur ; période
+    suivante → fin de Qp + début de Qp+1 (``period_junction``, durée de période réglée ou supposée ``assumed_length``),
+    seulement la fin si Qp+1 est lue au chrono plein ou en prolongation. ``uncaptured`` : partie du lien. Un morceau déjà
+    donné (``known``, même lecture de départ) n'est pas répété ; périodes non consécutives ou scores inconnus : ignoré."""
+    out = []
+    seconds = [float(g['second_before']) for g in known or [] if isinstance(g, dict) and g.get('second_before') is not None]
+    for item in short or []:
+        try:
+            b, a = item['read_before'], item['read_after']
+            bp, ap, bc, ac = int(b['period']), int(a['period']), float(b['clock']), float(a['clock'])
+            before, after = [int(x) for x in item['score_before']], [int(x) for x in item['score_after']]
+        except (TypeError, ValueError, KeyError):
+            continue
+        if any(abs(sec - float(b.get('second') or 0)) <= 1 for sec in seconds):
+            continue
+        piece = {'period': bp, 'score_before': before, 'score_after': after, 'uncaptured': int(item.get('part') or 0),
+                 'clock_before': bc, 'second_before': b.get('second'), 'second_after': a.get('second')}
+        if ap == bp:
+            if ac >= bc - 1:
+                continue
+            piece.update(kind=None, clock_after=ac, missing_play_s=round(bc - ac, 1))
+        elif ap == bp + 1:
+            length = ev.period_length(ap, period_s, overtime_s)
+            if ap > 4 or length - ac <= tolerance_s:
+                piece.update(kind='period_end', clock_after=None, missing_play_s=round(bc, 1))
+            else:
+                piece.update(kind='period_junction', clock_after=ac, missing_play_s=round(bc + length - ac, 1),
+                             period_length_s=int(length))
+                if length_set:
+                    piece['length_set'] = True
+                else:
+                    piece['assumed_length'] = int(length)
+                    if ac + tolerance_s <= SHORTEST_PERIOD_S:
+                        piece['sure'] = True
+        else:
+            continue
+        out.append(piece)
+    return out
 
 
 SHORTEST_PERIOD_S = 180  # P3-1960 / P3-2031 : aucune période (même de jeunes) ne dure moins de 3:00
@@ -334,6 +380,8 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     if (meta or {}).get('fichiers_recouvrement'):  # P1-1534 : fichiers vidéo qui se recouvrent (passage filmé deux fois)
         S['fichiers_recouvrement'] = [dict(o) for o in meta['fichiers_recouvrement'] if isinstance(o, dict)]
     trous = list((meta or {}).get('trous_video') or [])
+    trous += short_part_gaps((meta or {}).get('parties_capture_courte'), period_s or ev.PERIOD_S, overtime_s, known=trous,
+                             length_set=bool((meta or {}).get('duree_periode_reglee')))
     if (meta or {}).get('observations_tableau'):  # P2-1522 : début de période non filmé, durée de la page supposée
         extra = assumed_period_starts(meta['observations_tableau'], rows, period_s or ev.PERIOD_S, overtime_s, known=trous)
         if meta.get('duree_periode_reglee'):
