@@ -299,7 +299,12 @@ def _last_import_rejected(match, coding) -> dict | None:
                 n_shots += max(0, int((d or {}).get("tirs") or 0)) if isinstance(d, dict) else 0
             except (TypeError, ValueError):
                 pass
-    return {"count": int(count), "shots": n_shots, "at": str(data.get("at") or ""),
+    try:  # P3-2130 : lignes reprises de l'import précédent
+        from match_stats_routes import _rejected_count_text
+        text = _rejected_count_text(data, int(count))
+    except Exception:
+        text = ""
+    return {"count": int(count), "shots": n_shots, "at": str(data.get("at") or ""), "text": text,
             "changed": data.get("revision") != int(getattr(coding, "revision", 0) or 0)}
 
 

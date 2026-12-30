@@ -1575,8 +1575,7 @@ def _last_import_text(match: Match) -> str:
         return ""
     data, count, _ = found
     return (f"Dernier import de stats ({data.get('at') or 'date inconnue'}) : "
-            f"{count} {pl(count, 'ligne ou fichier rejeté', 'lignes ou fichiers rejetés')}, "
-            f"{pl(count, 'non compté', 'non comptés')} dans ce rapport (raisons dans rapport_statistique.html)."
+            f"{_rejected_count_text(data, count)} dans ce rapport (raisons dans rapport_statistique.html)."
             + _rejected_shots_text(data.get("summary", {}).get("rejected_shots")))
 
 
@@ -1650,6 +1649,27 @@ def _rejected_shots_text(shots) -> str:
             f"{'lui' if total == 1 else 'eux'} (réussite surestimée si ce sont des tirs non marqués).")
 
 
+def _carried_rejections(data: dict, count: int) -> int:
+    """P3-2130 : lignes du rappel reprises d'un import PRÉCÉDENT (P2-734), 0..count ; 0 si inconnu."""
+    try:
+        carried = int(((data or {}).get("summary") or {}).get("carried_error_count") or 0)
+    except (AttributeError, TypeError, ValueError):
+        return 0
+    return carried if 0 < carried <= count else 0
+
+
+def _rejected_count_text(data: dict, count: int) -> str:
+    """P3-2130 : « 1 ligne ou fichier rejeté, non compté » disait le DERNIER import fautif alors que la ligne avait été
+    rejetée à l'import précédent (dernier import sans rejet, ex. « Dater les actions » ou feuille ajoutée) :
+    « 1 ligne ou fichier rejeté à l'import précédent, toujours non compté » ; mélange : « (dont 1 à l'import précédent) »."""
+    carried = _carried_rejections(data, count)
+    base = f'{count} {pl(count, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}'
+    if carried and carried == count:
+        return f'{base} à l\'import précédent, toujours {pl(count, "non compté", "non comptés")}'
+    tail = f' (dont {carried} à l\'import précédent)' if carried else ''
+    return f'{base}, {pl(count, "non compté", "non comptés")}{tail}'
+
+
 def _last_import_html(match: Match, coding) -> str:
     """Rappel persistant des lignes rejetées au dernier import (rien si aucune ligne rejetée).
     P2-688 : plus « noprint » : un rapport imprimé ou exporté doit aussi dire que des lignes manquent (replié, seul le
@@ -1667,8 +1687,7 @@ def _last_import_html(match: Match, coding) -> str:
     return (f'<details id="lastImportRejections" style="font:14px system-ui;margin:10px 28px;'
             f'padding:8px 14px;border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
             f'<summary style="cursor:pointer"><b>Dernier import ({escape(str(data.get("at") or ""))}) :</b> '
-            f'{count} {pl(count, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}, '
-            f'{pl(count, "non compté", "non comptés")} dans ce rapport.'
+            f'{escape(_rejected_count_text(data, count))} dans ce rapport.'
             f'{_rejected_shots_html(match, coding, data.get("summary", {}).get("rejected_shots"))}</summary>'
             f'<p style="margin:6px 0 0">Corriger ces lignes dans le fichier puis le réimporter, ou les coder à la '
             f'main.{changed}</p>'
