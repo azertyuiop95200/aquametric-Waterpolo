@@ -1963,11 +1963,14 @@ def _coded_period_end_unfilmed(video_end, p, halves, label, upto=None, lacking=N
     return f" ; fin de {label} non filmée (vidéo arrêtée en {at}) : des buts marqués ensuite peuvent manquer au codage"
 
 
-def _coded_period_unfilmed_pieces(pieces, p, halves):
+def _coded_period_unfilmed_pieces(pieces, p, halves, lacking=None, a_side=None):
     """P3-1840 : morceaux absents de la vidéo (``unfilmed_goal_pieces``) situés dans la période (ou mi-temps) ``p`` où le score
     lu au tableau monte : « ; morceau absent de la vidéo (début de P2 → P2 5:56) où le tableau de score lu passe de 1–0 à 1–1 : un but a pu y
     être marqué, sans pouvoir être codé ». '' sinon (lacune 623 : la phrase P3-1831 ne citait que la fin non filmée alors que le
-    tableau lisait déjà le but au début de P2)."""
+    tableau lisait déjà le but au début de P2).
+    P3-2081 (sonde 648) : côtés du bandeau connus (``a_side`` = côté de l'équipe A, prouvé par les noms lus) et équipes en écart
+    connues (``lacking`` : le fichier compte plus de buts que le codage de cette période) : un morceau où seul le score d'une
+    AUTRE équipe monte n'explique pas l'écart (but de Lille du morceau, alors que c'est un but de Granville qui manque) : non cité."""
     import re
     quarters = {2 * p - 1, 2 * p} if halves else {p}
     out = []
@@ -1982,6 +1985,10 @@ def _coded_period_unfilmed_pieces(pieces, p, halves):
         n = (after[0] - before[0]) + (after[1] - before[1])
         if n <= 0:
             continue
+        if lacking is not None and a_side in ('left', 'right'):
+            idx = {'A': 0 if a_side == 'left' else 1, 'B': 1 if a_side == 'left' else 0}
+            if not any(after[idx[T]] > before[idx[T]] for T in lacking):
+                continue
         out.append(f" ; morceau absent de la vidéo ({label}) où le tableau de score lu passe de {before[0]}–{before[1]} à {after[0]}–{after[1]} : "
                    + ("un but a pu y être marqué" if n == 1 else f"{n} buts ont pu y être marqués") + ", sans pouvoir être codé")
     return ''.join(out)
@@ -2091,7 +2098,9 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             gaps[p] = {T: sheet[T] - coded[T] for T in ('A', 'B') if isinstance(sheet.get(T), int)}
             if diffs:
                 more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
-                end_txt = ((_coded_period_unfilmed_pieces(unfilmed_pieces, p, halves)  # P3-1840
+                end_txt = ((_coded_period_unfilmed_pieces(unfilmed_pieces, p, halves,  # P3-1840 ; P3-2081
+                                                          {T for T in ('A', 'B') if isinstance(sheet.get(T), int)
+                                                           and sheet[T] > coded[T]}, (video_end or {}).get('a_side'))
                             + _coded_period_end_unfilmed(video_end, p, halves, label, _sheet_upto(period_goals, p),
                                                          {T for T in ('A', 'B') if isinstance(sheet.get(T), int)
                                                           and sheet[T] > coded[T]}))  # P3-2000

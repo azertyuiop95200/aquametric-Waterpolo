@@ -3109,7 +3109,28 @@ def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: b
         # P3-1890 : seules les périodes codées dont le fichier compte plus de buts que le codage (ou inconnu) peuvent l'expliquer
         coded_keys = [k for k in coded_keys if _period_file_may_lack_coded_goals(per, events, k, halves)]
         pieces = _unfilmed_pieces(db, match)  # P3-1840 : morceau absent d'une période codée où le score lu monte
-        out = "".join(_coded_period_unfilmed_pieces(pieces, k, halves) for k in coded_keys) if pieces else ""
+        out = ""
+        if pieces:
+            piece_side, piece_lacking = None, {}
+            if per is not None and events is not None:
+                # P3-2081 : morceau où seul le score d'une équipe sans écart monte : n'explique rien (côtés prouvés seulement)
+                try:
+                    from services import analysis_product
+                    from services.analysis_diagnostics import coded_team_side
+                    ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get(
+                        "latest_repeated_score")
+                    piece_side = coded_team_side(dict(zip(("A", "B"), _names(match, _coding(db, match.id)))), ocr)
+                except Exception:  # noqa: BLE001 — côtés inconnus : morceau cité comme avant
+                    piece_side = None
+                for k in coded_keys:
+                    v = per.get(k) or {}
+                    if all(isinstance(v.get(T), int) for T in ("A", "B")):
+                        qs = {2 * k - 1, 2 * k} if halves else {k}
+                        piece_lacking[k] = {T for T in ("A", "B") if v[T] > sum(
+                            1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T
+                            and _int_or_none(e.get("periode")) in qs)}
+            out = "".join(_coded_period_unfilmed_pieces(pieces, k, halves, piece_lacking.get(k), piece_side)
+                          for k in coded_keys)
         video_end = _video_diag(db, match, "video_end_unfilmed") or _video_end_pending(db, match)
         if not video_end or video_end.get("clock") == 0:
             return out
