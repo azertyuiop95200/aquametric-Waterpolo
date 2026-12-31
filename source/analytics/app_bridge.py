@@ -5484,6 +5484,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
     if scoreboard:
         from analytics.scoreboard_clock import usable_readings
         readings = usable_readings(scoreboard)
+        if not readings:
+            readings = _readings_without_clock(scoreboard)  # P2-2314
     if not files:
         raise ValueError('Aucun fichier CSV fourni.')
     if len(files) > MAX_IMPORT_FILES:
@@ -5548,7 +5550,7 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 name_team, name_period = team_and_period_in_name(label, aliases)
                 rows = _file_rows(text, aliases, default_period=period_from_name(label) or name_period,
                                   default_team=team_from_name(label, aliases) or name_team or team_for(file_team, label),
-                                  default_type=type_from_name(label), scoreboard=bool(readings) or (readings is not None and BOARD_READER.get() is not None), ignored=ignored,
+                                  default_type=type_from_name(label), scoreboard=bool(readings) or bool(getattr(readings, 'note', '')) or (readings is not None and BOARD_READER.get() is not None), ignored=ignored,
                                   refs=refs, time_kind=time_kind, swapped=swapped, label=label, period_s=period_s, said=said)
                 if said and conflicts is not None:
                     conflicts.extend(f'{label} : {s}' for s in said)
@@ -6429,6 +6431,24 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
     return None
 
 
+class _NoClockReadings(list):
+    """P2-2314 : aucune lecture du chrono, mais le tableau est lu (score, période) : la raison du refus le dit."""
+    note = ''
+
+
+def _readings_without_clock(scoreboard):
+    """P2-2314 : liste vide portant la raison quand le tableau est lu sans chrono (bandeau sans chrono, chrono coupé ou
+    illisible) : « aucune lecture du tableau (période/chrono) » laissait croire qu'aucune lecture n'existait."""
+    out = _NoClockReadings()
+    rows = [o for o in scoreboard or [] if isinstance(o, dict) and not o.get('is_replay') and not o.get('is_break')]
+    scored = [o for o in rows if o.get('home_score') is not None]
+    if scored:
+        with_period = sum(1 for o in scored if o.get('period') not in (None, ''))
+        out.note = (f"le tableau est lu {len(scored)} fois ({'score et période' if with_period else 'score'}) mais aucun "
+                    "chrono n'y est lu (chrono absent du bandeau, coupé ou illisible) : rien ne peut être daté au tableau")
+    return out
+
+
 def _board_clock(row, readings, part_offsets=None, period_s=None, overtime_s=None):
     """Période/chrono lus au tableau à l'instant video_s de la ligne (P2-66) ; message d'erreur ou None."""
     from analytics.scoreboard_clock import clock_at, clock_label
@@ -6458,6 +6478,8 @@ def _board_clock(row, readings, part_offsets=None, period_s=None, overtime_s=Non
             at_edge = _edge_window(float(video), readings, bisect_right([r[0] for r in readings], float(video)),
                                    part_offsets) is not None  # P2-2295
             period, clock, reason = window[0], window[1], None
+    if reason and not readings and getattr(readings, 'note', ''):
+        return f'période/chrono non lus au tableau — {readings.note}'  # P2-2314
     if reason:
         return f'période/chrono non lus au tableau — {_part_start_reason(video, readings, part_offsets) or reason}'
     given = (row.get('periode') or '').strip()
