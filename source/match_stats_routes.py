@@ -3519,7 +3519,7 @@ def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, la
                     "txt": (f"partie {m['part']} du lien capturée seulement "
                             f"{short_part_span(m['captured_s'], m.get('start_s'))}")}
                    for m in diag.get("short_captured_parts") or [] if isinstance(m, dict) and m.get("part")
-                   and m.get("captured_s") is not None]
+                   and m.get("captured_s") is not None and not m.get("refilmed_in_next")]  # P1-2260
     except Exception:
         ocr, pending = None, []
     return period_sheets_vs_board(sheet_goals, observations, a_side=coded_team_side(label, ocr), names=label, halves=halves,

@@ -534,6 +534,9 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
         if start1 > 0.5:
             aggregate["capture_start"] = {"second": round(float(per_part[1][1]) + start1, 1), "part": 1}
     if short and isinstance(aggregate, dict):
+        # P1-2260 : suite d'une partie courte remontrée au début de la vidéo suivante (recouvrement mesuré)
+        from services.youtube_parts import mark_short_parts_refilmed
+        short = mark_short_parts_refilmed(short, (aggregate.get("automatic") or {}).get("overlap_windows"))
         aggregate["short_parts"] = short
         _mark_junctions_after_short_parts(aggregate, short)  # P2-1900
     return aggregate
@@ -548,6 +551,7 @@ def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> Non
     le passage pas encore mesuré."""
     from services.analysis_diagnostics import _mmss, short_part_span
     by_part = {}
+    refilmed = {int(i["part"]) for i in short or [] if isinstance(i, dict) and i.get("refilmed_in_next")}  # P1-2260
     for item in short or []:
         try:
             by_part[int(item["part"])] = (float(item["offset_s"]), float(item["captured_s"]), float(item["duration_s"]),
@@ -565,7 +569,7 @@ def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> Non
             first = int(across[0]) if across else None
         except (TypeError, ValueError, IndexError):
             first = None
-        if first not in by_part:
+        if first not in by_part or first in refilmed:
             out.append(cand)
             continue
         offset, captured, duration, start = by_part[first]

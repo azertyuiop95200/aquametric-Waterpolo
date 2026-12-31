@@ -521,6 +521,48 @@ def measured_overlap(before: list[dict], after: list[dict]) -> float | None:
     return round(sum(close) / len(close), 1)
 
 
+def mark_short_parts_refilmed(short: list[dict] | None, windows: list[dict] | None) -> list[dict]:
+    """P1-2260 (lacune 665, `--lien-doublon --recapture courte-apres --recapture-partie 1`) : partie p du lien capturée
+    seulement en partie (0:28 sur 1:30) alors que la vidéo p+1 reprend avant la fin de la vidéo p (recouvrement mesuré,
+    fenêtre ``previous_captured_s`` de P1-2250) : la suite non capturée de la partie p est (au moins en partie) remontrée
+    au début de la vidéo p+1, où ses lectures sont nouvelles et gardées. Avant : « de 0:28 à 1:30 … pas encore mesuré …
+    aucune action de ce passage n'est vue ; recapturer la partie 1 », faux pour le jeu. Ajoute à l'élément :
+    ``refilmed_in_next`` (passage entièrement remontré : partie suivante, instants de la chronologie où il est lu) ou
+    ``next_resumes_s`` (la vidéo p+1 ne reprend qu'après : seul le passage jusqu'à cet instant reste non capturé).
+    Rien n'est déplacé ni compté ; sans fenêtre mesurée, l'élément est inchangé."""
+    items = [dict(x) for x in short or [] if isinstance(x, dict)]
+    ends = {}
+    for x in items:
+        try:
+            ends[int(x["part"])] = float(x["offset_s"]) + float(x["captured_s"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    for x in items:
+        try:
+            part, stop = int(x["part"]), float(x["offset_s"]) + float(x["captured_s"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        win = next((w for w in windows or [] if isinstance(w, dict) and w.get("kind") == "youtube"
+                    and list(w.get("parts") or []) == [part, part + 1] and w.get("previous_captured_s") is not None), None)
+        if win is None:
+            continue
+        try:
+            lap, junction = float(win["seconds"]), float(win["junction_second"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        resumes = junction - lap  # instant de la vidéo p (chronologie du match) où reprend la vidéo p+1
+        seen_from, seen_to = junction + max(0.0, stop - resumes), junction + lap
+        nxt = ends.get(part + 1)
+        if nxt is not None and nxt < seen_to - 3:
+            continue  # vidéo p+1 elle-même capturée trop court pour remontrer ce passage : inchangé
+        if resumes <= stop + 3:
+            x["refilmed_in_next"] = {"part": part + 1, "from_s": round(seen_from, 1), "to_s": round(seen_to, 1),
+                                     "from_start": bool(win.get("from_start"))}
+        else:
+            x["next_resumes_s"] = round(resumes, 1)
+    return items
+
+
 def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 

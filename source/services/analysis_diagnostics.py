@@ -863,8 +863,11 @@ def _short_last_part(end: dict, short: list) -> dict | None:
     except (KeyError, TypeError, ValueError):
         return None
     for item in sorted(short or [], key=lambda x: -int(x.get("part") or 0)):
+        if item.get("refilmed_in_next"):
+            continue  # P1-2260 : suite de la partie remontrée par la vidéo suivante
         try:
-            offset = float(item["to_s"]) - float(item["duration_s"])
+            offset = (float(item["offset_s"]) if item.get("offset_s") is not None  # P1-2260 : ``to_s`` borné
+                      else float(item["to_s"]) - float(item["duration_s"]))
         except (KeyError, TypeError, ValueError):
             continue
         if offset - 0.5 <= second <= float(item["from_s"]) + 0.5:
@@ -964,8 +967,32 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
         before = [x for x in rows if offset - 0.5 <= x[0] <= stop + 0.5]
         after = [x for x in rows if x[0] >= end - 0.5]
         start = float(item.get("start_s") or 0)  # P2-1910
-        label = (f"Partie {part} du lien capturée seulement {short_part_span(captured, start)} (durée de la partie : {_mmss(duration)}, "
-                 f"dernière capture de cette partie) : de {_mmss(stop)} à {_mmss(end)} de la chronologie du match, pas encore mesuré")
+        head = (f"Partie {part} du lien capturée seulement {short_part_span(captured, start)} (durée de la partie : "
+                f"{_mmss(duration)}, dernière capture de cette partie)")
+        seen = item.get("refilmed_in_next") if isinstance(item.get("refilmed_in_next"), dict) else None
+        if seen:
+            # P1-2260 : la suite de la partie est remontrée au début de la vidéo suivante (recouvrement mesuré) : vue
+            nxt = int(seen.get("part") or part + 1)
+            label = (f"{head} : la suite de cette partie (de {_mmss(stop)} à {_mmss(end)} de la chronologie du match) est "
+                     f"remontrée au début de la vidéo {nxt}"
+                     + (f", qui reprend dès le début de la vidéo {part}" if seen.get("from_start") else "")
+                     + f" (recouvrement mesuré), où elle est lue de {_mmss(float(seen['from_s']))} à "
+                     f"{_mmss(float(seen['to_s']))} : ce passage du jeu est vu, rien n’y manque.")
+            if item.get("earlier_longer_s"):
+                label += (f" Une capture précédente de cette partie couvrait {_mmss(float(item['earlier_longer_s']))} : le "
+                          "rapport ne garde que la dernière capture de chaque partie.")
+            out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label,
+                        "offset_s": offset, "captured_s": round(captured, 1), "duration_s": duration, "start_s": start,
+                        "refilmed_in_next": dict(seen), "score_before": None, "score_after": None,
+                        "read_before": None, "read_after": None})
+            continue
+        resumes = item.get("next_resumes_s")  # P1-2260 : la vidéo suivante ne reprend qu'après la fin de la capture
+        if resumes is not None and stop < float(resumes) < end:
+            end = float(resumes)
+            after = [x for x in rows if x[0] >= offset + duration - 0.5]
+        label = (f"{head} : de {_mmss(stop)} à {_mmss(end)} de la chronologie du match, pas encore mesuré"
+                 + (f" (la vidéo {part + 1} reprend le jeu de la partie {part} à {_mmss(end)} : la suite y est remontrée)"
+                    if resumes is not None and end == float(resumes) else ""))
         reads = []
         if before:
             reads.append(f"dernière lecture du tableau dans cette partie : {read(*before[-1])}")
@@ -990,7 +1017,7 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
                       "ne garde que la dernière capture de chaque partie.")
         def edge(x):  # P2-2091 : lecture qui borne le passage non capturé (page Statistiques : morceau absent du déroulé)
             return ({"period": _period_of(x[1]), "clock": _clock(x[1]), "second": round(x[0], 1)} if x else None)
-        out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label,
+        out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label, "offset_s": offset,
                     "captured_s": round(captured, 1), "duration_s": duration, "start_s": start,  # P3-1733, P2-1910
                     "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None,
                     "read_before": edge(before[-1] if before else None), "read_after": edge(after[0] if after else None)})
