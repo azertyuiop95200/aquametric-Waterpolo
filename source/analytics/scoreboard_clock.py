@@ -1055,6 +1055,19 @@ def coded_goal_team_mismatch(events, observations, a_side, names=None):
     return out
 
 
+def _refilmed_inside(observations, s0, s1):
+    """P3-2294 : secondes de vidéo de passage revu (fenêtres ``refilmed_window`` des lectures marquées
+    ``refilmed_overlap``, P1-1534) comprises entre ``s0`` et ``s1``."""
+    wins = set()
+    for o in observations or []:
+        if isinstance(o, dict) and o.get('replay_reason') == 'refilmed_overlap' and isinstance(o.get('refilmed_window'), list):
+            try:
+                wins.add((float(o['refilmed_window'][0]), float(o['refilmed_window'][1])))
+            except (TypeError, ValueError, IndexError):
+                continue
+    return sum(max(0.0, min(b, s1) - max(a, s0)) for a, b in wins)
+
+
 def video_jump_between(observations, start, end, assumed_period_s=480, tolerance_s=20, period_s=None):
     """P1-1526 : la fenêtre [start, end] (deux lectures successives du tableau) enjambe-t-elle un saut de la vidéo ?
     Texte « P1 0:00 puis P2 5:56 : début de P2 non filmé si les périodes durent plus de 5:59 » ou None. Même période :
@@ -1069,11 +1082,18 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
     if not before or not after:
         return None
     (s0, p0, c0), (s1, p1, c1) = before[-1], after[0]
-    span = max(0.0, s1 - s0)
+    # P3-2294 (sonde 669, ``sonde_deux_fichiers.py --doublon video-reenc-avant``) : la vidéo du passage revu (fichier qui
+    # remontre un passage déjà filmé, lectures ``refilmed_overlap``) ne contient aucun jeu nouveau : elle ne compte pas
+    # comme vidéo où le jeu manquant aurait pu passer (avant : « P1 0:00 puis P2 5:57 en 93,1 s de vidéo : début de P2 non
+    # filmé si les périodes durent plus de 7:30 », 90 s de Q1 revue comptées comme du jeu de P2).
+    replay = _refilmed_inside(observations, s0, s1)
+    span = max(0.0, s1 - s0 - replay)
     at = f"P{p0} {clock_label(c0)} puis P{p1} {clock_label(c1)}"
+    vid = f"{_fr(round(span, 1))} s de vidéo" + (f" nouvelle (hors {_fr(round(replay, 1))} s de passage revu, filmé deux "
+                                                 "fois)" if replay else "")
     if p1 == p0:
         missing = c0 - c1 - span
-        return (f"{at} en {_fr(round(span, 1))} s de vidéo : environ {int(round(missing))} s de jeu non filmées"
+        return (f"{at} en {vid} : environ {int(round(missing))} s de jeu non filmées"
                 if missing > tolerance_s else None)
     if p1 != p0 + 1:
         return None
@@ -1085,18 +1105,18 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
         # les deux bouts manquent, ensemble au moins 0:40 + 5:30 − 40,2 s (comme le déroulé : « dont au moins 5:30 »).
         missing = c0 + period_s - floor
         if missing > tolerance_s:
-            return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} et début de P{p1} non filmés (au moins "
+            return (f"{at} en {vid} : fin de P{p0} et début de P{p1} non filmés (au moins "
                     f"{int(round(missing))} s de jeu, périodes de {clock_label(period_s)})")
         return None
     if period_s and not end_missing:  # P2-1528 : durée réglée : le début manquant de Pp+1 est sûr (ou absent)
         missing = period_s - floor
         if missing <= tolerance_s:
             return None
-        return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé (environ {int(round(missing))} s "
+        return (f"{at} en {vid} : début de P{p1} non filmé (environ {int(round(missing))} s "
                 f"de jeu, périodes de {clock_label(period_s)})")
     if period_s and end_missing:
         missing = period_s - floor
-        return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} non filmée"
+        return (f"{at} en {vid} : fin de P{p0} non filmée"
                 + (f" (et début de P{p1}, périodes de {clock_label(period_s)})" if missing > tolerance_s else ""))
     start_maybe = floor + tolerance_s < assumed_period_s
     from analytics.cli import SHORTEST_PERIOD_S
@@ -1104,11 +1124,11 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
     # (comme ``autonomous_engine._across_period_jump_note``, P3-2031) ; plus de « si les périodes durent plus de 1:30 ».
     start_sure = floor + tolerance_s <= SHORTEST_PERIOD_S
     if end_missing:
-        return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} non filmée"
+        return (f"{at} en {vid} : fin de P{p0} non filmée"
                 + (f" (et début de P{p1} : une période dure au moins {clock_label(SHORTEST_PERIOD_S)})" if start_sure else
                    f" (et début de P{p1} si les périodes durent plus de {clock_label(floor)})" if start_maybe else ""))
     if start_sure:
-        return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé (une période dure au moins "
+        return (f"{at} en {vid} : début de P{p1} non filmé (une période dure au moins "
                 f"{clock_label(SHORTEST_PERIOD_S)})")
     if c0 > tolerance_s:
         # P3-2150 (lacune 653 (2) : fin de Pp lue à 0:40, couvrable par la vidéo du saut, durée non réglée) : « début de
@@ -1117,15 +1137,15 @@ def video_jump_between(observations, start, end, assumed_period_s=480, tolerance
         # périodes durent plus que le chrono lu après le saut + la vidéo du saut − la fin de Pp.
         floor_any = max(c1, floor - c0)
         if floor_any + tolerance_s <= SHORTEST_PERIOD_S:
-            return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} ou début de P{p1} non filmés (une période "
+            return (f"{at} en {vid} : fin de P{p0} ou début de P{p1} non filmés (une période "
                     f"dure au moins {clock_label(SHORTEST_PERIOD_S)})")
         if floor_any + tolerance_s < assumed_period_s:
-            return (f"{at} en {_fr(round(span, 1))} s de vidéo : fin de P{p0} ou début de P{p1} non filmés si les périodes "
+            return (f"{at} en {vid} : fin de P{p0} ou début de P{p1} non filmés si les périodes "
                     f"durent plus de {clock_label(floor_any)}"
                     + (f" (début de P{p1} s'ils durent plus de {clock_label(floor)})" if start_maybe else ""))
         return None
     if start_maybe:
-        return (f"{at} en {_fr(round(span, 1))} s de vidéo : début de P{p1} non filmé si les périodes durent plus de "
+        return (f"{at} en {vid} : début de P{p1} non filmé si les périodes durent plus de "
                 f"{clock_label(floor)}")
     return None
 
