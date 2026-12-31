@@ -62,3 +62,13 @@ def test_liste_des_matchs_dit_le_score_a_verifier_p2_2423():
         return r[:r.find("</tr>")]
     assert "data-score-doubt" in row(bad), row(bad)
     assert "data-score-doubt" not in row(good)
+
+
+def test_comparatif_dit_les_arrets_a_verifier_p2_2424():
+    """P2-2424 : le comparatif d'équipes de la page Statistiques donnait « Arrêts % 63 % » sans réserve (contrôle en fin de rapport)."""
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    bad = client.get(f"/matches/{_match(client, BAD)}/statistiques").text
+    assert 'id="cmpFeuilleControles"' in bad and "non fiable" in bad.split('id="cmpFeuilleControles"')[1][:900]
+    good = client.get(f"/matches/{_match(client, GOOD)}/statistiques").text
+    assert 'id="cmpFeuilleControles"' not in good

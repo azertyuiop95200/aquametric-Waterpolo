@@ -3733,6 +3733,11 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
         html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub warn" id="cmpFeuillePartielle">'
                             + escape(f"Attention : {partial_scope} — chiffres ci-dessous de cette partie seulement, "
                                      "pas ceux du match entier.") + '</p>', 1)
+    checks = box_score.conceded_checks(rows, {"A": names[0], "B": names[1]}) if html else []
+    if checks:  # P2-2424 (sonde 682) : « Arrêts % 63 % » du comparatif sans réserve, le contrôle n'était dit qu'en fin de rapport
+        html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub warn" id="cmpFeuilleControles">'
+                            + escape("« Arrêts % » et « Buts encaissés » ci-dessous à vérifier (feuille incohérente, rien n'est "
+                                     "corrigé) : " + " ".join(checks)) + '</p>', 1)
     sheet = _team_sheet(db, match)
     if html and sheet:  # P2-1210 : comparatif de la feuille par joueuse (6 – 3) sous un en-tête 7 – 3 venu du tableau d'équipes
         tot = box_score.team_totals(rows)
