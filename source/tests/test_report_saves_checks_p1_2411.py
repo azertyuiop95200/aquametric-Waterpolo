@@ -41,3 +41,17 @@ def test_tableur_feuille_equipes_signale_arrets_incoherents_p1_2413():
     assert any(line.startswith("à vérifier") and "non fiable" in line for line in bad.splitlines()), bad
     good = client.get(f"/matches/{_match(client, GOOD)}/feuille_equipes.csv").text
     assert "à vérifier" not in good, good
+
+
+def test_controles_croises_equipe_dans_rapport_et_tableur_p2_2415():
+    """P2-2415 : passes décisives > buts de l'équipe, exclusions provoquées > commises adverses : dits sur la page Statistiques
+    (P1-1418) mais pas dans le rapport exporté ni le tableur, qui donnaient ces totaux sans réserve."""
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    text = ("Equipe;Bonnet;Buts;Tirs;Passes decisives;Exclusions provoquees;Exclusions\n"
+            "Granville;4;2;4;5;3;0\nLille;9;1;6;0;0;1\n")
+    mid = _match(client, text)
+    report = client.get(f"/matches/{mid}/analysis/report.html").text
+    assert 'id="boxSheetChecks"' in report and "passes décisives" in report and "exclusions provoquées" in report
+    csv = client.get(f"/matches/{mid}/feuille_equipes.csv").text
+    assert sum(line.startswith("à vérifier") for line in csv.splitlines()) >= 2, csv

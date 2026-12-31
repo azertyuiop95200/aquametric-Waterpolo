@@ -3758,14 +3758,25 @@ def _box_teams_csv(db: Session, match: Match, names: dict) -> str:
         text = text + _csv([["portée", partial + " — pas les totaux du match entier", ""]])
     # P1-2413 (sonde 681) : arrêts + buts subis > tirs adverses, buts encaissés ≠ buts adverses : « Arrêts % » donné sans réserve
     # dans le tableur (la page Statistiques dit « % d'arrêts non fiable »). Lignes « à vérifier » ajoutées, rien n'est corrigé.
-    try:
-        checks = box_score.conceded_checks(_box_rows(db, match), names)
-    except Exception:
-        checks = []
+    checks = _box_team_checks(db, match, names)
     if checks:
         from analytics.stats_export import _csv
         text = text + _csv([["à vérifier", c, ""] for c in checks])
     return text
+
+
+def _box_team_checks(db: Session, match: Match, names: dict) -> list[str]:
+    """P1-2411 / P1-2413 / P2-2415 : contrôles des TOTAUX D'ÉQUIPE de la feuille par joueuse (arrêts + buts subis > tirs adverses,
+    buts encaissés ≠ buts adverses, passes décisives > buts, exclusions provoquées > commises adverses, penalties, sprints) pour
+    le rapport exporté et le tableur ; la page Statistiques les donne déjà (« Feuille de match importée »). Rien n'est corrigé."""
+    try:
+        rows = _box_rows(db, match)
+        if not rows:
+            return []
+        return (box_score.conceded_checks(rows, names)
+                + box_score.team_cross_checks(rows, names, goals=_box_own_goals(db, match)))
+    except Exception:
+        return []
 
 
 def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, label: dict, halves: bool,

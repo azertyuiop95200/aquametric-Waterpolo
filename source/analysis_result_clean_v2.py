@@ -538,7 +538,8 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     # P1-2411 (sonde 681) : arrêts + buts encaissés > tirs adverses, buts encaissés ≠ buts adverses : le rapport statistique le dit
     # (« % d'arrêts non fiable »), mais la page résultat et le rapport exporté affichaient « Arrêts % 63 % » sans réserve.
     try:
-        sheet_checks = box_score.conceded_checks(rows, names)
+        from match_stats_routes import _box_team_checks
+        sheet_checks = _box_team_checks(db, match, names)
     except Exception:
         sheet_checks = []
     player_rows = [{"team": names[r["equipe"]], "cap": box_score.cap_ref(r["joueur"]),
