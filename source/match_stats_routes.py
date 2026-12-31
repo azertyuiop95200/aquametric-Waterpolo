@@ -1217,6 +1217,9 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                 video_end_bounded=bounded,
                                 unfilmed_pieces=unfilmed_goal_pieces(diag),  # P1-1526
                                 capture_short=(diag.get("video_end_unfilmed") or {}).get("capture_short"))  # P3-2191
+            from analytics.app_bridge import rejected_goals_note  # P2-2290 : buts rejetés au dernier import, cause dite
+            check = rejected_goals_note(check, summary["score"], ocr, coded_team_side({"A": names[0], "B": names[1]}, ocr),
+                                        _rejected_goals(match, coding), {"A": names[0], "B": names[1]})
     else:
         box = _box_score(db, match.id)
         rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []

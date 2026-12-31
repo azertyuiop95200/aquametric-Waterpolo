@@ -7618,6 +7618,39 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     return check
 
 
+def rejected_goals_note(check, coded_score, ocr_score, a_side, rejected, names):
+    """P2-2290 (sonde 669, ``sonde_deux_fichiers.py --sans-chrono --dater --sup-trou --lille-goal-unfilmed``) : écart du
+    contrôle avec le tableau de score (tableau AU-DESSUS du score codé) alors que des buts de ces équipes ont été rejetés au
+    dernier import (instant non daté, chrono invalide…) et ne sont pas comptés : le contrôle disait seulement « des buts
+    des moments filmés manquent au codage ou y sont attribués à la mauvaise équipe », sans la cause connue (dite dans
+    l'en-tête et le rappel du dernier import). La phrase ajoutée nomme ces buts rejetés ; le statut reste « écart » (le
+    score codé reste faux tant qu'ils ne sont pas recodés). Côtés non prouvés par les noms lus, ou aucun but rejeté d'une
+    équipe en dessous du tableau : check inchangé."""
+    if not check or check.get("status") != "ecart" or not rejected or a_side not in ("left", "right"):
+        return check
+    try:
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        coded = {"A": int(coded_score["A"]), "B": int(coded_score["B"])}
+        rej = {T: int(rejected.get(T) or 0) for T in ("A", "B")}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return check
+    read = dict(zip(("A", "B"), (l, r) if a_side == "left" else (r, l)))
+    lack = {T: read[T] - coded[T] for T in ("A", "B")}
+    hit = [T for T in ("A", "B") if lack[T] > 0 and rej[T] > 0]
+    if not hit:
+        return check
+    total = sum(rej[T] for T in hit)
+    who = " et ".join(f"{rej[T]} {'but' if rej[T] == 1 else 'buts'} de {names.get(T, T)}" for T in hit)
+    exact = all(lack[T] == rej[T] for T in hit) and all(lack[T] == 0 for T in ("A", "B") if T not in hit)
+    reach = ("exactement l'écart avec le tableau" if exact else "tout ou partie de l'écart avec le tableau")
+    note = (f"{who} {'rejeté' if total == 1 else 'rejetés'} au dernier import, {'non compté' if total == 1 else 'non comptés'} "
+            f"dans le score codé : {'il' if total == 1 else 'ils'} peuvent expliquer {reach} — "
+            f"{'le' if total == 1 else 'les'} recoder (période, chrono) avant de conclure à un but oublié.")
+    if total == 1:
+        note = note.replace("il peuvent", "il peut")
+    return dict(check, message=f"{check['message']} {note}", rejected_goals=True)
+
+
 def coded_score_at_reading(rows, second, margin_s=20, same_seconds=None):
     """P2-1490 : score codé au moment du dernier score relu au tableau (``second`` : instant vidéo de cette lecture),
     d'après l'instant vidéo (``video_s``) de chaque but codé (séance de tirs au but exclue).

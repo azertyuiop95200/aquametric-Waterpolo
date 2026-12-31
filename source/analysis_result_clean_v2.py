@@ -206,6 +206,13 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
                                              reading_coded=reading_coded, video_end_bounded=bounded,
                                              unfilmed_pieces=unfilmed_goal_pieces(diag),  # P1-1526
                                              capture_short=(diag.get("video_end_unfilmed") or {}).get("capture_short"))  # P3-2191
+        try:  # P2-2290 : buts rejetés au dernier import qui peuvent expliquer l'écart avec le tableau
+            from analytics.app_bridge import rejected_goals_note
+            from match_stats_routes import _rejected_goals
+            summary["score_check"] = rejected_goals_note(summary["score_check"], summary["score"], ocr, a_side,
+                                                         _rejected_goals(match, coding), names)
+        except Exception:  # noqa: BLE001 — une précision facultative ne casse jamais la page
+            pass
         if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
             from analytics.events import load_events
             from analytics.scoreboard_clock import coded_goal_team_mismatch
