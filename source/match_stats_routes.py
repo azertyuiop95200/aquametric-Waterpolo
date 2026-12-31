@@ -1046,7 +1046,9 @@ def build_stats_report(db: Session, match: Match) -> str:
                                                                                  {"A": a, "B": b}) if (per and has_shots) else None,  # P3-2000
                                                                   _unfilmed_pieces(db, match) if (per and has_shots) else None,  # P3-1840
                                                                   _box_partial_scope(db, match),  # P3-1891
-                                                                  _box_period_goals_other(db, match, halves) if (per and has_shots) else None)  # P3-1950
+                                                                  _box_period_goals_other(db, match, halves) if (per and has_shots) else None,  # P3-1950
+                                                                  (_score_observations(db, match), _board_side(db, match, {"A": a, "B": b}))
+                                                                  if (per and has_shots) else None)  # P3-2301
                    + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
@@ -1146,6 +1148,17 @@ def _end_with_side(db: Session, match: Match, end: dict | None, label: dict) -> 
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         side = None
     return {**end, "a_side": side} if side else end
+
+
+def _board_side(db: Session, match: Match, label: dict) -> str | None:
+    """P3-2301 : côté du bandeau de l'équipe A (« left » / « right »), seulement quand les noms lus le prouvent ; None sinon."""
+    try:
+        from services import analysis_product
+        from services.analysis_diagnostics import coded_team_side
+        ocr = ((analysis_product.cached_snapshot(db, match) or {}).get("diagnostics") or {}).get("latest_repeated_score")
+        return coded_team_side(label, ocr)
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return None
 
 
 def _video_end_pending(db: Session, match: Match) -> dict | None:
@@ -2837,7 +2850,7 @@ def _join_notes(notes) -> str:
 
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
                         box_rows=None, board_notes=None, refilmed=None, video_end=None, unfilmed_pieces=None,
-                        box_partial: str = "", other_goals=None) -> str:
+                        box_partial: str = "", other_goals=None, board=None) -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
@@ -2855,7 +2868,9 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
             per_goals, halves = sheet["mi_temps"], True
         notes += box_score.period_goal_checks(per_goals, events or [], label, halves=halves, doc="tableau",
                                               video_end=video_end, unfilmed_pieces=unfilmed_pieces,  # P3-1690, P3-1840 : comme les feuilles de période (P3-1642 / P3-1661)
-                                              other=other_goals)  # P3-1950
+                                              other=other_goals,  # P3-1950
+                                              observations=board[0] if board else None,  # P3-2301
+                                              board_side=board[1] if board else None)
     notes += list(board_notes or [])  # P2-1566 : score par période du tableau comparé au tableau de score lu en fin de période
     gaps = team_sheet_mod.coding_gaps(sheet, events or [], label, refilmed=refilmed)  # P2-795, P3-1631
     per = team_sheet_mod.periods_text(sheet, label)
@@ -3574,7 +3589,9 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                                                          label) if sheet_goals else None,  # P3-2000
                                                 unfilmed_pieces=_unfilmed_pieces(db, match) if sheet_goals else None,  # P3-1840
                                                 other=_other_period_goals(_team_period_goals_arg(_team_sheet(db, match)),
-                                                                          sheet_halves) if sheet_goals else None)  # P3-1950
+                                                                          sheet_halves) if sheet_goals else None,  # P3-1950
+                                                observations=_score_observations(db, match) if sheet_goals else None,  # P3-2301
+                                                board_side=_board_side(db, match, label) if sheet_goals else None)
     period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves)  # P2-1565
     goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
     return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],

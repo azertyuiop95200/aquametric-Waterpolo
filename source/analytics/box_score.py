@@ -2041,7 +2041,52 @@ def _other_file_agrees(other, p, T, coded, label, team):
     return f" ({what} en compte {value}, comme le codage)"
 
 
-def _compensating_period_gaps(gaps, play, period_of, names, halves, team):
+def _board_shows_goal(e, observations, a_side, unit_label):
+    """P3-2301 : but codé ``e`` que le tableau de score lu par la vidéo montre à son instant vidéo codé, dans sa période
+    codée (changement +1 filmé, ``board_change_at_video`` ; période lue de part et d'autre = période codée ; côté du bandeau
+    de l'équipe codée quand les noms lus le prouvent, ``a_side``) → « le tableau de score lu par la vidéo montre ce but en P3
+    (2–1 → 3–1 entre 233,2 s et 236,4 s de la vidéo) », sinon ''. Rien n'est corrigé."""
+    if not observations or e.get('video_s') in (None, ''):
+        return ''
+    try:
+        from analytics.scoreboard_clock import board_change_at_video, usable_readings
+        seen = board_change_at_video(e.get('video_s'), observations)
+        if not seen:
+            return ''
+        start, end, before, after = seen
+        prev = [r for r in usable_readings(observations) if r[0] <= start + 0.05]
+        if not prev or prev[-1][1] != int(e.get('periode')):
+            return ''
+        up = [i for i in (0, 1) if after[i] > before[i]]
+        if a_side not in ('left', 'right') or len(up) != 1:  # côté du bandeau non prouvé : rien n'est affirmé
+            return ''
+        if (up[0] == (0 if a_side == 'left' else 1)) != (e.get('equipe') == 'A'):
+            return ''
+    except (TypeError, ValueError, ImportError, IndexError):
+        return ''
+    sec = lambda x: f"{x:.1f}".replace('.', ',')  # noqa: E731
+    return (f"le tableau de score lu par la vidéo montre ce but en {unit_label} ({before[0]}–{before[1]} → "
+            f"{after[0]}–{after[1]} entre {sec(start)} s et {sec(end)} s de la vidéo)")
+
+
+def _coded_goals_on_board(play, period_of, p, T, observations, a_side):
+    """P3-2301 : « (le tableau de score lu par la vidéo montre ce but codé en P3 (…)) » pour le premier but codé de l'équipe
+    ``T`` dans la période ``p`` (découpage de ``period_of``) que le tableau lu montre à son instant vidéo ; '' sinon."""
+    if not observations:
+        return ''
+    for e in play:
+        if (period_of(e) == p and e.get('type') == 'tir' and e.get('issue') == 'but' and e.get('equipe') == T):
+            try:
+                gp = _PERIOD_NAMES.get(int(e.get('periode')), f"P{e.get('periode')}")
+            except (TypeError, ValueError):
+                continue
+            shown = _board_shows_goal(e, observations, a_side, gp)
+            if shown:
+                return f" ({shown.replace('montre ce but', 'montre un de ces buts codés', 1)})"
+    return ''
+
+
+def _compensating_period_gaps(gaps, play, period_of, names, halves, team, observations=None, a_side=None):
     """P3-1961 (sonde 636, `sonde_deux_fichiers.py --doublon xml2 --feuilles ecart --sup-trou`) : feuille de P1 « Granville 2 buts,
     1 codé » et feuille de P2 « Granville 1 but, 2 codés » étaient dites comme deux écarts sans lien, alors qu'ils se compensent
     (même total) : un but compté dans la période voisine par l'un des deux. Dit, avec le but codé de la période en trop le plus
@@ -2069,8 +2114,13 @@ def _compensating_period_gaps(gaps, play, period_of, names, halves, team):
                 key = lambda e: (int(e.get('periode') or 0), -e['chrono'])  # noqa: E731 : ordre du match
                 g = min(goals, key=key) if extra_p == q else max(goals, key=key)
                 c = int(g['chrono'])
-                near = (f" ; but de {names[T]} codé {_PERIOD_NAMES.get(int(g['periode']), 'P' + str(g['periode']))} "
-                        f"{c // 60}:{c % 60:02d}, le plus proche du changement de {unit}, à vérifier")
+                gp = _PERIOD_NAMES.get(int(g['periode']), 'P' + str(g['periode']))
+                shown = _board_shows_goal(g, observations, a_side, gp)  # P3-2301
+                who = "le tableau d'équipes" if team else 'la feuille'
+                near = (f" ; but de {names[T]} codé {gp} {c // 60}:{c % 60:02d}, le plus proche du changement de {unit}, "
+                        + ("à vérifier" if not shown else
+                           f"et {shown} : c'est plutôt {who} "
+                           f"qui le compte dans l'autre {unit}"))
             plural = 's' if k > 1 else ''
             out.append(f"{lp} et {lq} : écarts de {names[T]} qui se compensent ({k} but{plural} de plus {where} en {more}, "
                        f"{k} de moins en {less}, même total) : but{plural} compté{plural} dans l'autre {unit} {where} ou au "
@@ -2079,7 +2129,7 @@ def _compensating_period_gaps(gaps, play, period_of, names, halves, team):
 
 
 def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None, unfilmed_pieces=None,
-                       other=None):
+                       other=None, observations=None, board_side=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
     (hors tirs au but). Messages : écart d'une période codée (« P1 : Granville 2 buts sur la feuille de P1, 1 codé ») ; périodes
     réglementaires sans aucune action codée : buts de leurs feuilles (« aucun but sur leurs feuilles : les écarts de buts ne viennent
@@ -2096,6 +2146,10 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
 
     P3-1840 : ``unfilmed_pieces`` (``unfilmed_goal_pieces`` du diagnostic) : une période codée dont la feuille compte plus de buts
     que le codage nomme le morceau absent de la vidéo de cette période où le tableau lu a changé.
+
+    P3-2301 : ``observations`` (lectures du tableau de score) et ``board_side`` (côté du bandeau de l'équipe A, prouvé par les
+    noms lus) : un but codé en trop par rapport au fichier que le tableau lu montre à son instant vidéo, dans sa période, le
+    dit (le fichier est alors plutôt celui à vérifier).
 
     P3-1950 : ``other`` = buts par période (ou mi-temps, même découpage) de L'AUTRE fichier importé (tableau d'équipes pour
     les feuilles par joueuse, feuilles par joueuse pour le tableau d'équipes) : une équipe en écart dont l'autre fichier
@@ -2128,6 +2182,8 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                             and e.get('equipe') == T) for T in ('A', 'B')}
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
                      + _other_file_agrees(other, p, T, coded[T], label, team)
+                     + (_coded_goals_on_board(play, _p, p, T, observations, board_side or (video_end or {}).get('a_side'))
+                        if isinstance(sheet.get(T), int) and sheet[T] < coded[T] else '')  # P3-2301
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
             gaps[p] = {T: sheet[T] - coded[T] for T in ('A', 'B') if isinstance(sheet.get(T), int)}
             if diffs:
@@ -2160,7 +2216,8 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                     pass
                 uncoded.append(f"{label} : " + ' ; '.join(f"{names[T]} {nb(sheet[T])} {on} {label}"
                                                           for T in ('A', 'B') if sheet.get(T)) + f', non codé(s) ({why}).')
-    out += _compensating_period_gaps(gaps, play, _p, names, halves, team)  # P3-1961
+    out += _compensating_period_gaps(gaps, play, _p, names, halves, team, observations,  # P3-1961
+                                     board_side or (video_end or {}).get('a_side'))  # P3-2301
     if silent and out:  # seulement pour situer un écart (sinon rien à expliquer)
         out.append(f"{', '.join(silent)} sans action codée : aucun but "
                    + (('à son tableau' if len(silent) < 2 else 'à leurs tableaux') if team else ('sur sa feuille' if len(silent) < 2 else 'sur leurs feuilles'))
