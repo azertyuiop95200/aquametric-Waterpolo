@@ -883,6 +883,7 @@ def turbo_create_session(
     analysis_scope_end_second = _finite_form(analysis_scope_end_second, 0.0)
     youtube_part_duration = _finite_form(youtube_part_duration, 0.0)
     choice = _youtube_part_choice(db, match, youtube_part)
+    previous_status = str(match.status or "")  # P1-2270 : rendu au match si cette capture est refusée à la fin
     if choice and _enrichment_running(_capture_session_dir(user, match, "0" * 32).parent, user, match):
         # Les analyses d'une partie sont reliées par ordre de création : deux enrichissements simultanés
         # pourraient s'attribuer l'analyse de l'autre partie.
@@ -901,6 +902,7 @@ def turbo_create_session(
         analysis_scope_end_second=analysis_scope_end_second,
         db=db,
     )
+    _note_previous_status(user, match, response, previous_status)
     if not choice:
         if youtube_part_duration and youtube_part_duration > 0 and getattr(response, "status_code", 200) < 400:
             _note_single_link_duration(db, match, user.id, youtube_part_duration)
@@ -927,6 +929,57 @@ def turbo_create_session(
     elif str(scope_mode or "auto").lower() != "manual" and not (analysis_scope_end_second or 0) > 0:
         _note_part_duration(db, match, choice["part"], source_duration_seconds)
     return JSONResponse({**payload, "youtube_part": choice["part"], "youtube_part_offset_s": choice["offset_s"]})
+
+
+_CAPTURE_BUSY_STATUSES = {"browser_capture_running", "browser_capture_finalizing"}
+
+
+def _note_previous_status(user, match: Match, response, previous_status: str) -> None:
+    """P1-2270 : statut du match AVANT cette session de capture, noté dans l'état de session.
+
+    La création d'une session met le match en « browser_capture_running ». Une fin de capture refusée (capture trop
+    courte : mauvais onglet partagé, lecture non démarrée, arrêt immédiat ; vidéo de capture absente) laissait ce
+    statut : la page résultat annonçait « Rapport en cours de publication … se réactualise automatiquement » sans
+    fin, alors que le rapport d'une capture précédente était là. Le statut noté est rendu au match (voir
+    ``_restore_status_after_refused_finish``)."""
+    try:
+        if getattr(response, "status_code", 200) >= 400:
+            return
+        session_id = str(_body(response).get("session_id") or "")
+        if not session_id:
+            return
+        root = _capture_session_dir(user, match, session_id)
+        state = _read_state(root)
+        state["previous_match_status"] = previous_status
+        _write_state(root, state)
+    except Exception:
+        log.debug("statut précédent non noté", exc_info=True)
+
+
+def _restore_status_after_refused_finish(db: Session, match_id: int, request: Request, session_id: str) -> None:
+    """P1-2270 : fin de capture refusée (rien n'est publié) : le match reprend le statut qu'il avait avant cette
+    session (rapport d'une capture précédente, lien seul…) ; sans statut noté (ancienne session), « échec de
+    capture » plutôt qu'une publication annoncée qui n'arrivera jamais. Une autre capture en cours (statut
+    précédent déjà « en cours ») n'est pas touchée."""
+    try:
+        db.rollback()
+        user, match = _owned_match(match_id, request, db)
+        if match.status != "browser_capture_running":
+            return
+        root = _capture_session_dir(user, match, session_id)
+        state = _read_state(root) if root.is_dir() else {}
+        if str(state.get("previous_match_status") or "") in _CAPTURE_BUSY_STATUSES:
+            return   # une autre capture tournait déjà quand cette session a été ouverte
+        if "previous_match_status" in state:
+            match.status = str(state.get("previous_match_status") or "") or None
+        elif state:
+            match.status = "browser_capture_failed"
+        else:
+            return
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.debug("statut du match non rétabli après une fin de capture refusée", exc_info=True)
 
 
 def _note_part_duration(db: Session, match: Match, part: int, duration) -> None:
@@ -999,6 +1052,10 @@ def turbo_finish_capture(
             playback_rate, parallel_segments, scope_mode, analysis_scope_start_second, analysis_scope_end_second,
             client_read_percent, client_finish_reason, db,
         )
+    except HTTPException as exc:
+        if exc.status_code in (404, 422):  # P1-2270 : capture trop courte ou absente, rien n'est publié
+            _restore_status_after_refused_finish(db, match_id, request, session_id)
+        raise
     finally:
         match_activity.release(match_id, token)
 
