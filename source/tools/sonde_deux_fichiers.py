@@ -61,6 +61,41 @@ def goal(start, period, clock, team, player):
                                      ("Result", "Goal")])
 
 
+def _xlsx_bytes(sheets):
+    """passage 673 : [(nom_feuille, texte CSV « ; »)] → octets d'un classeur .xlsx (openpyxl)."""
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, txt in sheets:
+        ws = wb.create_sheet(name)
+        for line in txt.strip().splitlines():
+            ws.append([int(c) if c.isdigit() else c for c in line.split(";")])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _sheet_files(args, named):
+    """named : [(nom_fichier_csv, nom_periode, texte)] → liste de fichiers à envoyer selon --xlsx."""
+    xl = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    if args.xlsx == "classeur":
+        return [("files", ("stats.xlsx", _xlsx_bytes([(p, t) for _, p, t in named]), xl))]
+    if args.xlsx == "fichiers":
+        return [("files", (f.rsplit(".", 1)[0] + ".xlsx", _xlsx_bytes([(p, t)]), xl)) for f, p, t in named]
+    return [("files", (f, t.encode(), "text/csv")) for f, _, t in named]
+
+
+def _autres(txt):
+    """--entetes-autres : « Equipe;Bonnet;Buts;Tirs » → « Club;N°;Nom;G;T »."""
+    lines = txt.strip().splitlines()
+    out = ["Club;N°;Nom;G;T"]
+    for ln in lines[1:]:
+        e, b, g, t = ln.split(";")
+        out.append(f"{e};{b};Joueuse {b};{g};{t}")
+    return "\n".join(out) + "\n"
+
+
 def text_of(page):
     page = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>", " ", page)
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
@@ -106,6 +141,11 @@ def main():
     ap.add_argument("--chrono-droite", action="store_true", help="passage 672 : chrono tout à droite (x=720)")
     ap.add_argument("--q1-sans-bandeau", action="store_true",
                     help="passage 671 : le 1er fichier vidéo n'a aucun bandeau (filmé des tribunes), le 2e en a un")
+    ap.add_argument("--xlsx", choices=["", "classeur", "fichiers"], default="",
+                    help="passage 673 : feuilles / tableaux en Excel — classeur = UN .xlsx avec une feuille par période "
+                         "(noms Q1…Q4 / MT1, MT2), fichiers = un .xlsx par période")
+    ap.add_argument("--entetes-autres", action="store_true",
+                    help="passage 673 : feuilles par joueuse d'une autre source (colonnes « Club;N°;Nom;G;T »)")
     args = ap.parse_args()
     global BANNER_Y, CLOCK_X
     BANNER_Y = 432 if args.bandeau_bas else 0
@@ -202,8 +242,10 @@ def main():
         g4 = 2 if args.feuilles == "mt-ecart" else 1
         sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nGranville;7;1;2\nLille;9;1;1\n",
                   2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n"}
+        if args.entetes_autres:
+            sheets = {k: _autres(v) for k, v in sheets.items()}
         r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
-                        files=[("files", (f"MT{h}.csv", sheets[h].encode(), "text/csv")) for h in (1, 2)])
+                        files=_sheet_files(args, [(f"MT{h}.csv", f"MT{h}", sheets[h]) for h in (1, 2)]))
         print("feuilles", r.status_code, r.url)
         (out / "feuilles.html").write_text(r.text)
         (out / "feuilles.txt").write_text(text_of(r.text))
@@ -214,8 +256,10 @@ def main():
                   3: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n",
                   4: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nGranville;7;0;0\nLille;9;0;0\n"}
         keep = (1, 2) if args.feuilles == "q12" else (1, 2, 3, 4)
+        if args.entetes_autres:
+            sheets = {k: _autres(v) for k, v in sheets.items()}
         r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
-                        files=[("files", (f"Q{q}.csv", sheets[q].encode(), "text/csv")) for q in keep])
+                        files=_sheet_files(args, [(f"Q{q}.csv", f"Q{q}", sheets[q]) for q in keep]))
         print("feuilles", r.status_code, r.url)
         (out / "feuilles.html").write_text(r.text)
         (out / "feuilles.txt").write_text(text_of(r.text))
