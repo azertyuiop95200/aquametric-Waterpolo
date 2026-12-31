@@ -73,7 +73,7 @@ def _box_values(rows, side):
     return out
 
 
-def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None):
+def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None, partial_out=None):
     from models import Match
     from match_stats_models import MatchBoxScore, MatchStatCoding
     from analytics import box_score
@@ -97,6 +97,11 @@ def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None)
         if side is None:  # P1-461 : équipe non reconnue (jamais « A » supposé)
             if unidentified is not None:
                 unidentified.append(m.id)
+            continue
+        from services.player_coded_stats import _partial_sheet
+        if _partial_sheet(db, m):  # P1-2392 : feuille d'une partie du match seulement (totaux de « Q1.csv ») : hors cumul, dit
+            if partial_out is not None:
+                partial_out.append(m.id)
             continue
         vals = _box_values(rows, side)
         sheet = _sheet_with_more_goals(db, m, rows, side)
@@ -202,10 +207,12 @@ def team_season_stats(db, team, owner_id, scores=None):
             continue
         i = 0 if side == "A" else 1
         per_match.append({k: (v[i], v[1 - i]) for k, v in vals.items()})
-    box = _box_only_matches(db, team, owner_id, {m.id for m in matches}, MAX_MATCHES - len(matches), unidentified)
-    sheets = _team_sheet_matches(db, team, owner_id, {m.id for m in matches},
+    box_partial = []
+    box = _box_only_matches(db, team, owner_id, {m.id for m in matches}, MAX_MATCHES - len(matches), unidentified,
+                            box_partial)
+    sheets = _team_sheet_matches(db, team, owner_id, {m.id for m in matches} | set(box_partial),
                                  MAX_MATCHES - len(matches) - len(box), unidentified)
-    if not matches and not box and not sheets and not unidentified:
+    if not matches and not box and not sheets and not unidentified and not box_partial:
         return None
     per_match += box + sheets
     n = len(per_match)
@@ -243,4 +250,5 @@ def team_season_stats(db, team, owner_id, scores=None):
         out.append({"key": key, "label": label, "total": total,
                     "per_match": _half_up_dec(total / len(vals), 1) if vals else None, "measured": len(vals),
                     "ratio": False, "percent": False})
-    return {"rows": out, "matches": n, "partial": partial, "box": len(box), "sheet": len(sheets), "unidentified": len(unidentified)}
+    return {"rows": out, "matches": n, "partial": partial, "box": len(box), "sheet": len(sheets), "unidentified": len(unidentified),
+            "box_partial": len(box_partial)}

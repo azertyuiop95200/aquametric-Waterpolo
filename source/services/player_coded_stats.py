@@ -127,12 +127,12 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=No
             except Exception:
                 rows = None
             coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
-            value = (rows, _side(m, coding, team_name))
+            value = (rows, _side(m, coding, team_name), _partial_sheet(db, m))
             if cache is not None:
                 cache[key] = value
         else:
             value = cache[key]
-        rows, side = value
+        rows, side, partial_sheet = value
         if rows is None:
             continue
         if side is None:  # P1-461 : équipe non reconnue dans ce match
@@ -152,8 +152,24 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=No
             "name_differs": bool(read_name and how == "bonnet" and _norm(read_name) != _norm(player.name)),
             "source": "feuille",
             "foul_periods": _foul_periods(row),
+            # P1-2392 : feuille d'une partie du match seulement (totaux de « Q1.csv ») : hors total, dit sur la ligne
+            "partial_sheet": partial_sheet,
         })
     return out
+
+
+def _partial_sheet(db, match) -> str:
+    """P1-2392 : « la feuille par joueuse ne couvre qu'une partie du match (…) », ou '' (feuille du match entier)."""
+    try:
+        from match_stats_routes import _box_partial_scope
+        return _box_partial_scope(db, match)
+    except Exception:
+        return ""
+
+
+def _counted(r) -> bool:
+    """Ligne comptée dans les totaux : ni « à vérifier » (autre bonnet), ni codage partiel, ni feuille partielle."""
+    return r["matched_by"] != "nom_autre_bonnet" and not r.get("partial_periods") and not r.get("partial_sheet")
 
 
 def player_coded_history(db, player, owner_id, cache=None):
@@ -216,13 +232,15 @@ def player_coded_history(db, player, owner_id, cache=None):
                           unidentified)
     out.sort(key=lambda r: r["match"].id, reverse=True)
     totals = {}
-    sure = [r for r in out if r["matched_by"] != "nom_autre_bonnet" and not r.get("partial_periods")]
+    sure = [r for r in out if _counted(r)]
     for k, _ in COLUMNS:
         vals = [r["values"][k] for r in sure if r["values"][k] is not None]
         totals[k] = {"value": round(sum(vals), 1) if vals else None, "measured": len(vals), "of": len(sure)}
     to_check = sum(1 for r in out if r["matched_by"] == "nom_autre_bonnet")
     partial = sum(1 for r in out if r["matched_by"] != "nom_autre_bonnet" and r.get("partial_periods"))
+    partial_sheet = sum(1 for r in out if r["matched_by"] != "nom_autre_bonnet" and r.get("partial_sheet"))
     return {"rows": out, "columns": COLUMNS, "totals": totals, "to_check": to_check, "partial": partial,
+            "partial_sheet": partial_sheet,
             "unidentified": len(unidentified)}
 
 
@@ -316,8 +334,9 @@ def team_roster_totals(db, team, owner_id):
             continue
         if not h["rows"]:
             continue
-        sure = sum(1 for r in h["rows"] if r["matched_by"] != "nom_autre_bonnet" and not r.get("partial_periods"))
+        sure = sum(1 for r in h["rows"] if _counted(r))
         out.append({"player": p, "matches": sure, "to_check": h["to_check"], "partial": h.get("partial", 0),
+                    "partial_sheet": h.get("partial_sheet", 0),
                     "totals": {k: h["totals"][k] for k in ROSTER_KEYS}})
     labels = dict(COLUMNS)
     return {"rows": out, "columns": [(k, labels[k]) for k in ROSTER_KEYS]}
