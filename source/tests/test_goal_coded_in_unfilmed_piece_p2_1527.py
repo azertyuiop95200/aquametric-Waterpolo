@@ -47,3 +47,32 @@ def test_chronologie_codee_de_la_page_resultat(monkeypatch):
     _mark_off_video(None, SimpleNamespace(id=1), SimpleNamespace(csv_text=CSV), summary, {}, None, None)
     assert summary["timeline"][0]["hors_video"] == "début de P2 (si les périodes durent 8:00) → P2 6:00"
     assert "hors_video" not in summary["timeline"][1]
+
+
+# P2-2272 (sonde 667 `sonde_un_fichier_pause.py --q1-coupe 20 --q3-codage`) : chrono codé dans le morceau absent, mais le
+# tableau change (+1 but) à l'instant vidéo codé, dans un passage filmé : le but se voit là, c'est le chrono qui ment.
+def _cut_q1():
+    q1 = [_obs(s, 1, 100 - s, 1 if s >= 30 else 0, 0) for s in range(0, 44, 3)]          # Q1 1:40 → 0:58 filmé
+    q2 = [_obs(s, 2, 477 - (s - 47), 1, 0) for s in range(47, 180, 4)]                    # Q2 dès 7:57 : fin de Q1 coupée
+    return q1 + q2
+
+
+def test_but_vu_a_son_instant_video_chrono_dans_le_morceau():
+    from analytics.scoreboard_clock import board_change_at_video
+    obs = _cut_q1()
+    seen = board_change_at_video(29.0, obs)
+    assert seen and seen[2] == (0, 0) and seen[3] == (1, 0)
+    assert board_change_at_video(91.0, _two_files()) is None        # changement au saut de la vidéo : pas « vu »
+    csv = "video_s,periode,chrono,equipe,joueur,type,issue\n29,1,0:20,A,4,tir,but\n"
+    meta = {"debut_video": {"period": 1, "clock": 100, "second": 0.0},
+            "fin_video": {"period": 2, "clock": 345, "second": 179.0, "later_periods": [3, 4]},
+            "observations_tableau": obs,
+            "trous_video": [{"kind": "period_junction", "period": 1, "clock_before": 58, "clock_after": 477,
+                             "period_length_s": 480, "second_before": 42.0, "second_after": 47.0,
+                             "score_before": [1, 0], "score_after": [1, 0]}]}
+    html, errors = generate_report(csv, team_names=("Granville", "Lille"), meta=meta)
+    assert not errors and html.count('class="sub horsVideo"') == 1
+    assert ("chrono codé dans un morceau absent de la vidéo (P1 0:58 → P2 7:57), alors qu'à l'instant vidéo codé le "
+            "tableau montre ce but (0-0 → 1-0 entre 27,0 s et 30,0 s) : le but se voit à cet instant, c'est le chrono "
+            "codé qui est à vérifier") in html
+    assert "ce but ne se voit pas à cet instant" not in html

@@ -802,6 +802,12 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
                      f'{period_label(a[1])} {_mmss(a[2])} à {_fr1(a[0])} s puis {period_label(b[1])} {_mmss(b[2])} à '
                      f'{_fr1(b[0])} s) : chrono codé dans le passage absent, ce but ne se voit pas à cet instant, '
                      'à vérifier</span>')
+        elif off and off.get('vu'):  # P2-2272 : le tableau montre ce but à l'instant vidéo codé
+            vu = off['vu']
+            play += (f' <span class="sub horsVideo">chrono codé dans un morceau absent de la vidéo '
+                     f'({E(_gap_span(off["morceau"]))}), alors qu\'à l\'instant vidéo codé le tableau montre ce but '
+                     f'({vu["avant"][0]}-{vu["avant"][1]} → {vu["apres"][0]}-{vu["apres"][1]} entre {_fr1(vu["debut"])} s '
+                     f'et {_fr1(vu["fin"])} s) : le but se voit à cet instant, c\'est le chrono codé qui est à vérifier</span>')
         elif off:  # P2-1527 : chrono codé dans un morceau absent de la vidéo : le lien ne montre pas ce but
             play += (f' <span class="sub horsVideo">chrono codé dans un morceau absent de la vidéo '
                      f'({E(_gap_span(off["morceau"]))}) : ce but ne se voit pas à cet instant, à vérifier</span>')

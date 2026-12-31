@@ -429,6 +429,14 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     off_video = [{'equipe': e.get('equipe'), 'periode': e.get('periode'), 'chrono': e.get('chrono'),
                   'video_s': e.get('video_s'), 'morceau': hole}
                  for e, hole in events_in_unfilmed(S.get('timeline') or [], trous, rows, period_s, overtime_s)]
+    if off_video and (meta or {}).get('observations_tableau'):
+        # P2-2272 : le tableau change (+1 but) à l'instant vidéo codé : le but se voit là, c'est le chrono codé qui ment
+        from analytics.scoreboard_clock import board_change_at_video
+        for o in off_video:  # S['timeline'] : les buts codés
+            seen = board_change_at_video(o.get('video_s'), meta['observations_tableau'])
+            if seen:
+                o['vu'] = {'debut': round(seen[0], 1), 'fin': round(seen[1], 1), 'avant': list(seen[2]),
+                           'apres': list(seen[3])}
     if (meta or {}).get('observations_tableau'):
         # P3-1680 : but codé avec un instant vidéo au SAUT de la vidéo (fin / début de période non filmé) et un chrono
         # dans le passage absent (P3-1670), sans morceau connu : le lien « ▶ » ne le montre pas non plus.

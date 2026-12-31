@@ -266,8 +266,12 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
         key_of = lambda e: (e["periode"], f"{int(e['chrono']) // 60:02d}:{int(e['chrono']) % 60:02d}",  # noqa: E731
                             e["equipe"], e["video_s"])
         spans, jumps = {}, {}
+        from analytics.scoreboard_clock import board_change_at_video
         for e, hole in (events_in_unfilmed(rows, trous, rows, period_s, overtime_s) if trous else []):
             spans[key_of(e)] = _gap_span(hole)
+            seen = board_change_at_video(e.get("video_s"), observations) if e.get("issue") == "but" else None
+            if seen:  # P2-2272 : le but se voit à son instant vidéo codé, c'est le chrono codé qui est à vérifier
+                spans[key_of(e)] = {"span": _gap_span(hole), "seen": seen}
         if observations:  # P3-1680 : instant vidéo au saut de la vidéo, chrono codé dans le passage absent (P3-1670)
             from analytics.events import period_label
             from analytics.scoreboard_clock import _fr, _mmss, unfilmed_jump_span, usable_readings
@@ -281,7 +285,13 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
                                 f"{period_label(b[1])} {_mmss(b[2])} à {_fr(round(b[0], 1))} s")
         for t in summary.get("timeline") or []:
             key = (t.get("periode"), t.get("chrono"), t.get("equipe"), t.get("video_s"))
-            if spans.get(key):
+            if isinstance(spans.get(key), dict):
+                from analytics.scoreboard_clock import _fr
+                seen = spans[key]["seen"]
+                t["hors_video_vu"] = {"span": spans[key]["span"], "before": f"{seen[2][0]}-{seen[2][1]}",
+                                      "after": f"{seen[3][0]}-{seen[3][1]}", "from": _fr(round(seen[0], 1)),
+                                      "to": _fr(round(seen[1], 1))}
+            elif spans.get(key):
                 t["hors_video"] = spans[key]
             elif jumps.get(key):
                 t["hors_video_saut"] = jumps[key]

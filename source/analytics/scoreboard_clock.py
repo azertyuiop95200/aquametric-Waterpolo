@@ -919,6 +919,30 @@ def _board_goal_changes(readings):
     return out
 
 
+def board_change_at_video(video_s, observations, margin_s=6.0):
+    """P2-2272 : changement de score (+1 but) lu au tableau AUTOUR de l'instant vidéo ``video_s`` (fenêtre
+    [dernière lecture avant, première lecture après] élargie de ``margin_s``) → ``(début s, fin s, avant, après)``, sinon
+    None. Sert à dire qu'un but codé dont le chrono tombe dans un morceau absent de la vidéo se voit pourtant à son instant
+    vidéo codé (c'est alors le chrono codé qui est à vérifier). Rien n'est corrigé."""
+    try:
+        v = float(video_s)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(v):
+        return None
+    clocks = usable_readings(observations)
+    for start, end, before, after in _board_goal_changes(_score_readings(observations)):
+        if not start - margin_s <= v <= end + margin_s:
+            continue
+        # changement filmé seulement : même période lue de part et d'autre, chrono qui ne descend pas plus vite que la
+        # vidéo (sinon le but est tombé dans un saut de la vidéo, où il ne se voit pas : P2-1527 reste dit)
+        prev = [r for r in clocks if r[0] <= start + 0.05]
+        nxt = [r for r in clocks if r[0] >= end - 0.05]
+        if prev and nxt and prev[-1][1] == nxt[0][1] and _possible(prev[-1], nxt[0]):
+            return (start, end, before, after)
+    return None
+
+
 def _chrono_on_own_team_change(e, near_change, changes, a_side, observations, cache):
     """P2-1930 : vrai quand la période / le chrono codés de ``e`` sont lus au tableau (``video_second_at``) à moins de
     ``WHICH_MARGIN_S`` d'UN SEUL changement de score, autre que ``near_change``, qui est un but de l'équipe codée."""
