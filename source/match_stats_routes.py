@@ -3356,6 +3356,17 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
                 per, halves = sheet["mi_temps"], True
             notes = _period_sheets_board_checks(db, match, per, label, halves, source="tableau")
             what = "tableau d'équipes"
+            if not _new_gap_periods(notes):
+                # P3-2292 (sonde 669, ``sonde_deux_fichiers.py --chevauchement --chevauchement-variante chrono --feuilles juste
+                # --tableaux mt-ecart``) : score pris au tableau d'équipes de mi-temps (non contredit), mais feuille par joueuse
+                # de P1 (Lille 0) contredite par le tableau de score lu en P1 0:20 (1–1) : seul le détail en fin de rapport le
+                # disait, l'en-tête « (… ; feuille par joueuse : 2 – 1) » non (cas inverse de P3-1910).
+                box = _box_score(db, match.id)
+                if box is not None and box.csv_text:
+                    bper, bhalves = _box_period_goals(db, match, box.csv_text)
+                    bnotes = _period_sheets_board_checks(db, match, bper, label, bhalves)
+                    if _new_gap_periods(bnotes):
+                        notes, halves, what = bnotes, bhalves, "feuilles"
         else:
             box = _box_score(db, match.id)
             per, halves = _box_period_goals(db, match, box.csv_text if box else "")
