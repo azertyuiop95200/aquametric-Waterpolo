@@ -981,6 +981,13 @@ def build_stats_report(db: Session, match: Match) -> str:
                                        goals=_box_goals(db, match))
                   if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
         sheet_only = None if _box_rows(db, match) else _team_sheet(db, match)
+        partial_pts = _box_partial_scope(db, match) if points and not sheet_only else ""
+        if partial_pts:  # P2-2370 : meilleure buteuse / réussite d'une feuille de période données comme celles du match
+            points = list(points)
+            points[-1] = points[-1].replace(
+                " (Feuille de totaux importée, sans chronologie.)",
+                escape(f" (Feuille de totaux importée, sans chronologie ; {partial_pts} : ces points ne valent que pour "
+                       "cette partie, pas pour le match entier.)"))
         if points and not sheet_only:  # P1-1214 : points clés (feuille) contredits en silence par le tableau d'équipes
             gaps = ([] if _box_partial_scope(db, match)  # P3-1891 : feuille d'une partie du match, pas comparable
                     else team_sheet_mod.box_gaps(_team_sheet(db, match), _box_rows(db, match), {"A": a, "B": b}))
@@ -3625,6 +3632,11 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
                 'id="cmpTableauEquipes"', 'id="cmpComparatifTableau"', 1)
         return ""
     html = box_score.comparison_html(rows, {"A": names[0], "B": names[1]}, goals=_box_goals(db, match))
+    partial_scope = _box_partial_scope(db, match)
+    if html and partial_scope:  # P2-2370 : totaux d'une période (« Q1 ») présentés comme ceux du match dans le comparatif
+        html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub warn" id="cmpFeuillePartielle">'
+                            + escape(f"Attention : {partial_scope} — chiffres ci-dessous de cette partie seulement, "
+                                     "pas ceux du match entier.") + '</p>', 1)
     sheet = _team_sheet(db, match)
     if html and sheet:  # P2-1210 : comparatif de la feuille par joueuse (6 – 3) sous un en-tête 7 – 3 venu du tableau d'équipes
         tot = box_score.team_totals(rows)
