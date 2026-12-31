@@ -83,6 +83,8 @@ def coded_stats_json(db, match) -> dict | None:
         "shots_by_team": [{"team": t["name"], "goals": t["goals"], "shots": t["shots"], "pct": t["pct"]}
                           for t in notice["teams"]],
         "situations": [{"label": s["label"], "A": s["teams"][0], "B": s["teams"][1]} for s in notice["situations"]],
+        # P2-2442 : codage arrêté avant la fin (période sans aucune action) : score de ce qui est codé seulement
+        **({"periodes_non_codees": list(notice["missing_periods"])} if notice.get("missing_periods") else {}),
         "report_url": f"/matches/{match.id}/statistiques",
     }
 
