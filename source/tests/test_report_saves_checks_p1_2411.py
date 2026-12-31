@@ -31,3 +31,13 @@ def test_feuille_coherente_sans_reserve():
     client = _client()
     mid = _match(client, GOOD)
     assert 'id="boxSheetChecks"' not in client.get(f"/matches/{mid}/analysis/report.html").text
+
+
+def test_tableur_feuille_equipes_signale_arrets_incoherents_p1_2413():
+    """P1-2413 : le tableur feuille_equipes.csv (et feuille_totaux_equipes.csv de l'export) donnait « Arrêts %,63,50 » sans réserve."""
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    bad = client.get(f"/matches/{_match(client, BAD)}/feuille_equipes.csv").text
+    assert any(line.startswith("à vérifier") and "non fiable" in line for line in bad.splitlines()), bad
+    good = client.get(f"/matches/{_match(client, GOOD)}/feuille_equipes.csv").text
+    assert "à vérifier" not in good, good

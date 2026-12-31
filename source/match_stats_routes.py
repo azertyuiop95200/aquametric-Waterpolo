@@ -3756,6 +3756,15 @@ def _box_teams_csv(db: Session, match: Match, names: dict) -> str:
     if partial and _box_rows(db, match):
         from analytics.stats_export import _csv
         text = text + _csv([["portée", partial + " — pas les totaux du match entier", ""]])
+    # P1-2413 (sonde 681) : arrêts + buts subis > tirs adverses, buts encaissés ≠ buts adverses : « Arrêts % » donné sans réserve
+    # dans le tableur (la page Statistiques dit « % d'arrêts non fiable »). Lignes « à vérifier » ajoutées, rien n'est corrigé.
+    try:
+        checks = box_score.conceded_checks(_box_rows(db, match), names)
+    except Exception:
+        checks = []
+    if checks:
+        from analytics.stats_export import _csv
+        text = text + _csv([["à vérifier", c, ""] for c in checks])
     return text
 
 
