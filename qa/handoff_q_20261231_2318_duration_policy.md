@@ -1,0 +1,5 @@
+# Passation Q → I — 2026-12-31 23:18 Paris
+
+PR122 head inspected: 844fbf6dd58581b0a6fe70abbd641342bcc4627b; PR108 merged c8ae5122cd6709487ad73c2ab4e3357eb02a9e28. Existing nine-case regression qa/test_pr108_unset_duration.py already covers unset mode; no duplicate test added.
+
+Executed locally on Linux, synthetic extracted duration block: `python test_duration_excerpt.py` 3/4 pass, test_unset fails AssertionError: 900 != 1800. `python test_duration_candidate.py` 4/4 pass (candidate changes default from 0 to 1). Not full route or native OS test. Source blob 1ef1aa150bc092173a87660889e16d0ae54c95fe. Candidate NOT applied: source/local_start_routes.py explicitly gates local launch on AQUAMETRIC_LOCAL=1; changing global tracking default could remove hosted limit when env is unset. Absence of UI settings is not equivalent to absent server environment variable. I should verify launcher environment and hosted configuration, then scope fix to authenticated local path if necessary. No score delta, no merge/deploy. Q04 not validated.
