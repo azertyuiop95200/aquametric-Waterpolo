@@ -33,7 +33,7 @@ def rejected_row_for(error: str, sink: dict | None):
     head, sep, _ = error.partition(' : ')
     return sink.get(head + ' :') if sep else None
 
-from analytics.events import NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, TYPES, load_events, missing_regular_periods, period_label, shootout_summary, split_shootout, drop_outside_positions
+from analytics.events import period_length, NOT_CODED, cap_ref, ISSUE_LABEL, PERIOD_S, SITUATION_LABEL, TYPE_LABEL, coded_label, SHOT_ISSUES, POSSESSION_ISSUES, SHOOTOUT, SITUATIONS, OPPONENT_LOGGED_TYPES, TYPES, load_events, missing_regular_periods, period_label, shootout_summary, split_shootout, drop_outside_positions
 from analytics.xlsx_import import is_workbook, is_xlsx, xlsx_sheets, xlsx_to_csv
 from analytics.timeline_xml import UNUSED_MARKERS, is_empty_timeline_xml, is_timeline_xml, timeline_to_csv
 from analytics.json_events import is_json_events, json_timeline_xml, json_to_csv
@@ -6429,7 +6429,7 @@ def _elapsed_to_clock(row, period_s=None, overtime_s=None):
     return None
 
 
-def _board_clock(row, readings, part_offsets=None):
+def _board_clock(row, readings, part_offsets=None, period_s=None, overtime_s=None):
     """Période/chrono lus au tableau à l'instant video_s de la ligne (P2-66) ; message d'erreur ou None."""
     from analytics.scoreboard_clock import clock_at, clock_label
     video = (row.get('video_s') or '').strip()
@@ -6442,11 +6442,21 @@ def _board_clock(row, readings, part_offsets=None):
         if added:  # P1-1462 : lectures relues sur la vidéo autour de l'instant, jugées par les mêmes règles
             readings[:] = sorted(set(readings) | {tuple(r) for r in added})
             period, clock, reason = clock_at(video, readings)
-    window = None
-    if reason and ('aucune lecture du tableau à moins' in reason or 'incohérentes' in reason):
+    window, at_edge = None, False
+    if reason and ('aucune lecture du tableau à moins' in reason or 'incohérentes' in reason or 'changement de période' in reason):
         from analytics.scoreboard_clock import clock_window_at
         window = clock_window_at(video, readings, part_offsets)  # P2-2293 : chrono borné à ± 1,5 s entre deux lectures
         if window:
+            length = period_length(int(window[0]), period_s or PERIOD_S, overtime_s)
+            if window[2] >= length - 1.5:
+                window = None  # chrono lu au plein de la période : elle a pu ne pas encore commencer à l'instant
+            elif window[3] > length:
+                window = (window[0], round((window[2] + length) / 2, 1), window[2], float(length))
+        if window:
+            from bisect import bisect_right
+            from analytics.scoreboard_clock import _edge_window
+            at_edge = _edge_window(float(video), readings, bisect_right([r[0] for r in readings], float(video)),
+                                   part_offsets) is not None  # P2-2295
             period, clock, reason = window[0], window[1], None
     if reason:
         return f'période/chrono non lus au tableau — {_part_start_reason(video, readings, part_offsets) or reason}'
@@ -6456,8 +6466,10 @@ def _board_clock(row, readings, part_offsets=None):
     row['periode'], row['chrono'] = str(period), clock_label(clock)
     note = (row.get('note') or '').strip()
     row['note'] = ((note + ' · ') if note else '') + 'période/chrono lus au tableau (vidéo)' + (
-        f" — chrono situé entre {clock_label(window[2])} et {clock_label(window[3])} (bandeau masqué ou lectures espacées, "
-        "chrono arrêté une partie du temps : ± 1,5 s)" if window else '')
+        f" — chrono situé entre {clock_label(window[2])} et {clock_label(window[3])} ("
+        + ("au bord d'une partie vidéo, lecture du tableau la plus proche à moins de 3 s" if at_edge else
+           "bandeau masqué ou lectures espacées, chrono arrêté une partie du temps")
+        + " : ± 1,5 s)" if window else '')
     return None
 
 
@@ -6811,7 +6823,7 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
             errors.append(f'{label}, ligne {n} : {part_error}')
             continue
         if board and row.get('situation') != SHOOTOUT:
-            board_error = _board_clock(row, readings, part_offsets)
+            board_error = _board_clock(row, readings, part_offsets, period_s, overtime_s)
             if board_error:
                 errors.append(f'{label}, ligne {n} : {board_error}')
                 continue

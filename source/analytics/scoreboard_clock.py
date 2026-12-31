@@ -102,6 +102,43 @@ def clock_at(second, readings):
                         "— instant à vérifier")
 
 
+def _edge_window(s, readings, i, part_offsets=None):
+    """P2-2295 (sonde 669, ``sonde_deux_fichiers.py --sans-chrono --dater`` : but du journal à 91 s, au début du fichier 2
+    qui commence à 90 s, première lecture de ce fichier Q2 4:56 à 93,1 s) : ligne rejetée « instant au début de la partie 2
+    … non daté (le chrono a pu être arrêté entre le début de la partie et la première lecture) ». Arrêté ou non, le chrono
+    y est entre 4:56 et 4:58 (il ne remonte pas, ne court pas plus vite que la vidéo) et la période est la même (une
+    période ne change pas en 2 s). Instant dans une partie vidéo, AVANT sa première lecture (ou après sa dernière), à moins
+    de 2 × ``TOLERANCE_S`` d'elle, aucune jonction de fichiers entre les deux, lecture confirmée par sa voisine de la même
+    partie : fenêtre (période, milieu, lo, hi) ; fin de période possible dans la fenêtre (chrono trop bas) : None."""
+    bounds = sorted(float(o) for o in part_offsets or [] if _num(o))
+
+    def same_part(a, b):
+        return not any(min(a, b) < off <= max(a, b) for off in bounds)
+    nxt = readings[i] if i < len(readings) else None
+    prev = readings[i - 1] if i > 0 else None
+    if nxt and 0 < nxt[0] - s <= 2 * TOLERANCE_S and same_part(s, nxt[0]) and (prev is None or not same_part(prev[0], s)):
+        after = readings[i + 1] if i + 1 < len(readings) else None
+        if after and after[1] == nxt[1] and after[0] - nxt[0] <= WIDE_GAP_S and same_part(nxt[0], after[0]) \
+                and _possible(nxt, after):
+            lo, hi = float(nxt[2]), float(nxt[2]) + (nxt[0] - s)
+            return nxt[1], round((lo + hi) / 2, 1), lo, hi
+    if prev and 0 < s - prev[0] <= 2 * TOLERANCE_S and same_part(prev[0], s) and (nxt is None or not same_part(s, nxt[0])):
+        before = readings[i - 2] if i > 1 else None
+        lo, hi = float(prev[2]) - (s - prev[0]), float(prev[2])
+        if before and before[1] == prev[1] and prev[0] - before[0] <= WIDE_GAP_S and same_part(before[0], prev[0]) \
+                and _possible(before, prev) and lo >= 0:
+            return prev[1], round((lo + hi) / 2, 1), lo, hi
+    return None
+
+
+def _num(x):
+    try:
+        float(x)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 def clock_window_at(second, readings, part_offsets=None):
     """P2-2293 (sonde 669, ``sonde_un_fichier_pause.py --tm-vide 12 --tm-exclusion --tm-decalage 3 --sans-chrono --dater``) :
     temps mort de Lille codé (journal sans chrono, daté par le tableau) pendant le bandeau masqué : lectures Q2 7:41 à
@@ -119,6 +156,9 @@ def clock_window_at(second, readings, part_offsets=None):
         return None
     times = [r[0] for r in readings or []]
     i = bisect_right(times, s)
+    edge = _edge_window(s, readings, i, part_offsets)  # P2-2295 : instant au bord d'une partie vidéo
+    if edge:
+        return edge
     if i < 2 or i + 1 >= len(readings):
         return None
     before, prev, nxt, after = readings[i - 2], readings[i - 1], readings[i], readings[i + 1]
