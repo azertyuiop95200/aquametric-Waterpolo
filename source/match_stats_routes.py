@@ -3683,6 +3683,21 @@ def _youtube_spans(parts: list[dict]) -> list[tuple[str, float, float | None]]:
 _NO_ASSEMBLY = "(aucune vidéo assemblée en plusieurs parties) — pour des liens YouTube, ouvrir chaque partie précédente dans la page de codage relève sa durée"
 
 
+def _no_valid_event_detail(bundle_notes, conflicts, errors) -> str:
+    """Message du refus « aucun événement valide » : la vraie raison d'abord.
+
+    P0-969 : quarts non lus. P2-2270 (sonde 667 `sonde_deux_fichiers.py --sans-chrono --reimport Q2bis.xml`) : journal
+    à temps vidéo codé sur le fichier de la partie 2, réimporté seul : toutes ses lignes étaient refusées (« période 2
+    du fichier ≠ période 1 lue au tableau ») et l'avertissement P2-2162 qui en donne la cause (instants comptés depuis
+    le début de la partie 2 ; colonne « partie » à ajouter) n'était dit qu'avec un import en partie réussi : il est
+    repris ici, avant les lignes refusées."""
+    said = [n for n in bundle_notes if "non lus" in n and "quart" in n]
+    said += [str(c) for c in conflicts or [] if "semblent comptés depuis le début de la partie" in str(c)
+             and c not in bundle_notes][:2]
+    detail = "Aucun événement valide dans le(s) fichier(s). " + " · ".join(said + list(errors[:5]))
+    return detail[:2500]
+
+
 def _assembling_parts_hint(db: Session, match: Match, errors: list[str]) -> list[str]:
     """P2-1392 : lignes « partie 2 » importées pendant que les parties vidéo du match sont ENCORE en cours d'assemblage
     (fichiers importés, vidéo assemblée pas encore enregistrée) : le refus parlait de liens YouTube. Il dit désormais
@@ -4517,9 +4532,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             recode.append({"error": err[:260], **fields})
     errors = box_errors + errors
     if not parsed:
-        said = [n for n in bundle_notes if "non lus" in n and "quart" in n]  # P0-969 : la vraie raison avant « colonnes absentes »
-        detail = "Aucun événement valide dans le(s) fichier(s). " + " · ".join(said + errors[:5])
-        raise HTTPException(400, detail=detail[:1500])
+        raise HTTPException(400, detail=_no_valid_event_detail(bundle_notes, conflicts, errors))
     if box_rows:
         _save_box_score(db, match, user, box_rows)
         _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows), box_summed_goals,
