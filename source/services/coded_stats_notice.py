@@ -121,6 +121,7 @@ def _box_only_notice(db, match) -> dict | None:
             "score_a": "?" if goals.get("A") is None else str(goals["A"]),
             "score_b": "?" if goals.get("B") is None else str(goals["B"]),
             "goals_from_team_sheet": from_team, "partial_scope": partial, "scope_note": scope,
+            "score_doubt": "à vérifier" in scope,  # P2-2423 : listes de matchs (score de la feuille pas sûr)
             "teams": [], "situations": []}
 
 

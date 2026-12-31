@@ -48,3 +48,17 @@ def test_page_resultat_et_rapport_exporte_disent_le_score_a_verifier():
     assert 'id="boxConcededDoubt"' in client.get(f"/matches/{mid}/analysis/report.html").text
     good = _match(client, GOOD)
     assert "ConcededDoubt" not in client.get(f"/matches/{good}/analysis/result").text
+
+
+def test_liste_des_matchs_dit_le_score_a_verifier_p2_2423():
+    """P2-2423 : « Vos matchs » donnait « 2 – 1 » (buts de la feuille) sans réserve pour la feuille incohérente."""
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    bad, good = _match(client, BAD), _match(client, GOOD)
+    listing = client.get("/matches").text
+
+    def row(mid):
+        r = listing[listing.find(f"/matches/{mid}/analysis/result"):]
+        return r[:r.find("</tr>")]
+    assert "data-score-doubt" in row(bad), row(bad)
+    assert "data-score-doubt" not in row(good)
