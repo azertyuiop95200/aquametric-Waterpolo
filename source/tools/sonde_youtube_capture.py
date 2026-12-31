@@ -57,6 +57,9 @@ def main():
     ap.add_argument("--recapture-partie", type=int, choices=[1, 2], default=1,
                     help="partie recapturée courte (2 : dernière partie de --parties 2, capture arrêtée à 28 s avant le but de Lille)")
     ap.add_argument("--avant-capture", action="store_true", help="importer feuilles/tableaux AVANT la capture")
+    ap.add_argument("--lien-doublon", action="store_true",
+                    help="avec --parties 2 : le lien 2 remontre toute la vidéo du lien 1 (même partie Q1 capturée deux fois, "
+                         "passage 662) ; la timeline --xml n'a alors que le but de Granville")
     ap.add_argument("--duree", default="", help="durée de période réglée (minutes, ex. 7 ; passage 652, lacune 651 (2))")
     args = ap.parse_args()
     out = Path(args.out)
@@ -67,8 +70,11 @@ def main():
     if args.parties == 2:
         make_capture(cap, 90, [(0, 30, "0 - 0"), (30, 90, "1 - 0")], duration=dur, vitesse=args.vitesse)
         cap2 = out / "capture2.webm"
-        make_capture(cap2, 90, [(0, 90, "1 - 1")] if args.lille_saut else [(0, 40, "1 - 0"), (40, 90, "1 - 1")],
-                     duration=90, vitesse=args.vitesse, period=2)
+        if args.lien_doublon:  # passage 662 : même vidéo Q1 capturée deux fois (lien 2 = lien 1)
+            make_capture(cap2, 90, [(0, 30, "0 - 0"), (30, 90, "1 - 0")], duration=90, vitesse=args.vitesse)
+        else:
+            make_capture(cap2, 90, [(0, 90, "1 - 1")] if args.lille_saut else [(0, 40, "1 - 0"), (40, 90, "1 - 1")],
+                         duration=90, vitesse=args.vitesse, period=2)
         caps.append(cap2)
     else:
         make_capture(cap, 90, [(0, 30, "0 - 0"), (30, 60, "1 - 0"), (60, 90, "1 - 1")], duration=dur, vitesse=args.vitesse)
@@ -108,7 +114,7 @@ def main():
         if args.xml:
             o = int(args.debut) - args.xml_decalage  # instants de la timeline = instants de la vidéo YouTube (capture commencée à --debut)
             x = timeline([goal(o + 30, 1, "1:00", "Granville", "4"), goal(o + 60, 1, "0:30", "Lille", "9")]
-                         if args.parties == 1 else
+                         if args.parties == 1 else [goal(o + 30, 1, "1:00", "Granville", "4")] if args.lien_doublon else
                          [goal(o + 30, 1, "1:00", "Granville", "4"), goal(o + 90 + 40, 2, "0:50", "Lille", "9")])
             last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
                                files=[("files", ("Q1.xml", x, "application/xml"))])

@@ -1003,6 +1003,9 @@ def analysis_snapshot(db, match):
             and isinstance(snapshot.get("diagnostics"), dict)):
         # P1-1544 : liens YouTube qui se recouvrent (mesuré à l'agrégat des captures) : repris par la page Statistiques.
         snapshot["diagnostics"]["youtube_overlaps"] = list(snapshot["automatic"]["overlap_windows"])
+        from services.analysis_diagnostics import youtube_overlaps_note  # P2-2221 : dit aussi sur la page résultat
+        snapshot["diagnostics"]["message"] = (str(snapshot["diagnostics"].get("message") or "")
+                                              + youtube_overlaps_note(snapshot["diagnostics"]["youtube_overlaps"]))
     from services.analysis_diagnostics import label_candidate_sides
     sides = (snapshot["diagnostics"] or {}).get("scoreboard_sides")
     if sides and snapshot["automatic"].get("candidates"):

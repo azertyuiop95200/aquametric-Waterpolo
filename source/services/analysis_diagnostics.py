@@ -1352,6 +1352,33 @@ def overlaps_note(overlaps: list) -> str:
             "passage deux fois.")
 
 
+def youtube_overlaps_note(windows: list) -> str:
+    """P2-2221 (sonde 662) : phrase du diagnostic (page résultat) pour les liens YouTube d'un même match qui se recouvrent
+    (``automatic.overlap_windows`` de ``youtube_parts.aggregate_captures``, P1-1544). Avant, seule la page Statistiques le
+    disait (et seulement avec un codage) : la page résultat ne nommait que le changement de score revu. Vide sinon."""
+    notes = []
+    for o in windows or []:
+        if not isinstance(o, dict) or o.get("kind") != "youtube":
+            continue
+        try:
+            lap = float(o["seconds"])
+            a, b = (int(x) for x in o["parts"][:2])
+        except (KeyError, TypeError, ValueError):
+            continue
+        mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
+        how = ("chrono du tableau qui recule à la jonction, dans la même période" if o.get("method") == "reversal"
+               else "même chrono du tableau lu aux deux bouts")
+        notes.append(f"la vidéo {b} reprend environ {mins} avant la fin de la vidéo {a} ({how}"
+                     + (f" ; elle reprend dès le début de la vidéo {a} : même vidéo capturée deux fois ?"
+                        if o.get("from_start") else "") + ")")
+    if not notes:
+        return ""
+    return (" Vidéos YouTube qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : un "
+            "changement de score revu n’est compté qu’une fois ; les lectures du tableau du passage revu ne servent pas aux "
+            "contrôles du codage ; ses instants sont placés après la fin de la vidéo précédente (retirer la durée du "
+            "recouvrement pour l’heure de jeu réelle) ; les durées analysées comptent ce passage deux fois.")
+
+
 def _read_periods(observations: list, min_readings: int = 3) -> dict[int, list]:
     """Lectures stables du tableau par période (au moins ``min_readings``), dans l'ordre de la vidéo."""
     from services.autonomous_engine import without_period_spikes
