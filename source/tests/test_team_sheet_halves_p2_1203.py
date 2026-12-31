@@ -61,3 +61,18 @@ def test_half_rows_in_bilan_layout_p2_1206():
     halves = team_sheet.read_team_sheet(SHEET.format(t="Caen"), al)
     again = team_sheet.read_team_sheet(team_sheet.teams_csv(halves, {"A": "Caen", "B": "Sète"}), al)
     assert again["mi_temps"] == halves["mi_temps"] and again["A"] == halves["A"] and again["B"] == halves["B"]
+
+
+def test_note_non_lu_mi_temps_p3_2412():
+    """P3-2412 : « Non lu : totaux du match = somme des deux mi-temps ; … » mêlait la méthode (somme) à ce qui n'est pas lu."""
+    import uuid
+    from tests.test_agent_import_pipeline import _client
+    from tests.test_partial_sheet_exports_p1_2400 import MT
+    client = _client()
+    r = client.post("/stats/import/new", files=[("files", ("equipes_mt.csv", MT.encode(), "text/csv"))],
+                    data={"team_name": "Granville", "opponent": f"Lille {uuid.uuid4().hex[:5]}", "category": "Women"},
+                    follow_redirects=False)
+    mid = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    text = client.get(f"/matches/{mid}/statistiques").text
+    assert "Non lu : score par quart (tableau par mi-temps ; totaux du match = somme des deux mi-temps)" in text
+    assert "Non lu : totaux du match" not in text
