@@ -2078,6 +2078,40 @@ def _padded_small_zone(second: float, frame: np.ndarray, primary: list[dict]) ->
     return None
 
 
+_CUT_CLOCK_RE = re.compile(r"(\d{1,2})\s*[:.]\s*(\d?)\s*$")
+
+
+def _widened_cut_band(second: float, frame: np.ndarray, reads: list[tuple[dict, str, float, dict]],
+                      best: ScoreboardObservation) -> ScoreboardObservation | None:
+    """P1-2311 : bandeau d'une ligne coupé au bord droit de la zone (« GRANVILLE 1 - 0 LILLE Q2 5:4 », zone « top_wide »
+    à 72 % de la largeur, chrono tout à droite) : score et période lus, chrono perdu → les actions d'un journal ne pouvaient
+    pas être datées au tableau, ni les contrôles fondés sur le chrono faits. La même zone est relue élargie jusqu'au bord
+    droit de l'image, à la même hauteur ; gardé seulement si cette lecture réelle redonne le même score, la même période
+    et un chrono qui prolonge le début lu (« 5:4 » → « 5:47 »). Jamais deviné."""
+    for roi_info, text, _confidence, parsed in reads:
+        if text != best.raw_text or parsed["home_score"] is None or parsed["clock_seconds"] is not None:
+            continue
+        m = _CUT_CLOCK_RE.search(str(text or ""))
+        if not m and parsed["period"] is None:
+            return None
+        x, y, rw, rh = (float(roi_info[k]) for k in ("x", "y", "w", "h"))
+        if x + rw >= 0.98:
+            return None
+        wide_text, confidence = ocr_image(_roi(frame, (x, y, 1.0 - x, rh)))
+        wide = parse_scoreboard_text(wide_text)
+        if (wide["home_score"], wide["away_score"]) != (parsed["home_score"], parsed["away_score"]):
+            return None
+        if wide["clock_seconds"] is None or (parsed["period"] is not None and wide["period"] != parsed["period"]):
+            return None
+        if m:
+            minutes, tens = int(m.group(1)), m.group(2)
+            clock = int(wide["clock_seconds"])
+            if clock // 60 != minutes or (tens and (clock % 60) // 10 != int(tens)):
+                return None
+        return _observation(second, f"{roi_info.get('name', 'candidate')}+droite", wide_text, confidence, wide)
+    return None
+
+
 def read_frame_observation(cap, second: float, candidates: list[dict]) -> ScoreboardObservation | None:
     """Lit le bandeau sur l'image à ``second`` (zones candidates de la première passe) ; ``None`` sans lecture utile.
 
@@ -2104,6 +2138,10 @@ def read_frame_observation(cap, second: float, candidates: list[dict]) -> Scoreb
             best = obs
         if roi_idx == 0 and confidence >= 0.45 and parsed["clock_seconds"] is not None and parsed["home_score"] is not None:
             break
+    if best is not None and best.home_score is not None and best.clock_seconds is None:
+        widened = _widened_cut_band(second, frame, reads, best)  # P1-2311
+        if widened is not None:
+            return widened
     if best is None or best.home_score is None:
         split = _split_scoreboard(second, reads, frame, list(candidates[2:]))
         if split is not None:
