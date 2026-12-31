@@ -2315,10 +2315,27 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
             why = ("durée de période de 8:00 non confirmée (réglage par défaut de « Coder le match », aucun chrono lu "
                    "au tableau au-delà de 7:00)" if sv.get('defaut_non_confirme') else
                    "durée de période non réglée (la régler dans « Coder le match » pour le mesurer)")  # P2-2180
-            banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Vidéo commencée à {p_lab} '
-                            f'{_mmss(sv["clock"])} (première lecture du tableau) : début de {p_lab} '
-                            f'{"" if sv.get("sure") else "peut-être "}non filmé{amount}, {why} ; aucune action de ces moments n\'est codée, mais le temps en '
-                            f'tête et les périodes sans marquer les comptent depuis le début de {p_lab}.</p>')
+            uf = sv.get('unread_files') or {}
+            if uf.get('files') and uf.get('missing_if_earlier_s') and not sv.get('sure') and amount:
+                # P1-2312 : premiers fichiers importés sans aucune lecture du tableau (P1-2310) : la vidéo ne commence pas
+                # « à P2 5:47 » ; elle peut montrer une période d'avant, le début de P2 manquant est alors plus long.
+                files_txt = ', '.join(str(i) for i in uf['files'])
+                many = len(uf['files']) > 1
+                has_none = "n'ont" if many else "n'a"
+                earlier = "une période d'avant"
+                banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Tableau lu à partir de '
+                                f'{p_lab} {_mmss(sv["clock"])} (première lecture ; {"les fichiers" if many else "le fichier"} '
+                                f'{files_txt} de la vidéo, avant, {has_none} aucune lecture du tableau et '
+                                f'{"peuvent" if many else "peut"} montrer une période d\'avant) : début de {p_lab} peut-être non '
+                                f'filmé (au moins {_mmss(sv["missing_play_s"])} de jeu si les périodes durent '
+                                f'{_mmss(sv["period_length_s"])}, {_mmss(uf["missing_if_earlier_s"])} si {"ces fichiers montrent" if many else "ce fichier montre"} '
+                                f'une période d\'avant), {why} ; aucune action de ces moments n\'est codée, mais le temps en tête et '
+                                f'les périodes sans marquer les comptent depuis le début de {p_lab}.</p>')
+            else:
+                banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Vidéo commencée à {p_lab} '
+                                f'{_mmss(sv["clock"])} (première lecture du tableau) : début de {p_lab} '
+                                f'{"" if sv.get("sure") else "peut-être "}non filmé{amount}, {why} ; aucune action de ces moments n\'est codée, mais le temps en '
+                                f'tête et les périodes sans marquer les comptent depuis le début de {p_lab}.</p>')
         except (TypeError, ValueError, KeyError):
             pass
     fv = S.get('fin_video')

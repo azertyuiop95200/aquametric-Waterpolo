@@ -42,3 +42,17 @@ def test_first_file_read_or_too_short_keeps_absent():
     assert video_start_unread_files(_q2_rows(), short) is None
     # Première lecture dans le fichier 1 lui-même : rien.
     assert video_start_unread_files([_obs(5 + k * 3, 0, 0, 2, 470 - k * 3) for k in range(5)], PARTS) is None
+
+
+def test_assumed_q2_start_gives_the_larger_gap_p1_2312():
+    # P1-2312 : durée non réglée : le début de Q2 « peut-être absent » comptait le fichier 1 comme du jeu de Q2 (0:30) ;
+    # s'il montre Q1, 2:00 de Q2 manquent.
+    msg = analysis_diagnostics({"observations": _q2_rows(), "candidates": []}, [], period_s=None,
+                               file_parts=PARTS)["message"]
+    assert "Début de Q2 peut-être absent de la vidéo : première lecture du tableau Q2 5:47 à 102,7 s de la vidéo : au moins 0:30" in msg
+    assert ("compté depuis le début de la vidéo ; si le fichier 1, sans lecture du tableau, montre une période d'avant, "
+            "2:00 de Q2 non filmées") in msg
+    plain = analysis_diagnostics({"observations": _q2_rows(), "candidates": []}, [], period_s=None)["message"]
+    assert "au moins 0:30" not in plain and "si le fichier 1" not in plain
+    diag = analysis_diagnostics({"observations": _q2_rows(), "candidates": []}, [], period_s=None, file_parts=PARTS)
+    assert diag["assumed_video_start"]["unread_files"] == {"files": [1], "missing_if_earlier_s": 120.3}

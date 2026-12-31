@@ -322,6 +322,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     assumed_start = assumed_video_start(observations, period_s, origin_s=origin) if not start else None
     if assumed_start and period_default_unconfirmed:
         assumed_start["defaut_non_confirme"] = True  # P2-2180
+    if assumed_start and _unread_files_alt(assumed_start, files_lead):  # P1-2312 : pour l'en-tête de la page Statistiques
+        assumed_start["unread_files"] = {"files": [int(f["index"]) for f in files_lead["files"]],
+                                         "missing_if_earlier_s": _unread_files_alt_s(assumed_start, files_lead)}
     if assumed_start and origin:
         assumed_start["capture_start"] = dict(capture_start)
         message += capture_start_sentence(assumed_start, capture_start)
@@ -339,9 +342,10 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         q = assumed_start["period"]
         message += (f" Début de Q{q} peut-être absent de la vidéo : première lecture du tableau Q{q} "
                     f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo : "
+                    f"{'au moins ' if _unread_files_alt(assumed_start, files_lead) else ''}"
                     f"{_mmss(assumed_start['missing_play_s'])} de jeu non filmées si les périodes durent "
-                    f"{_mmss(assumed_start['period_length_s'])} ({unset_length_txt(period_default_unconfirmed)}) ; "
-                    "aucune action de ces moments n’est vue.")
+                    f"{_mmss(assumed_start['period_length_s'])} ({unset_length_txt(period_default_unconfirmed)})"
+                    f"{_unread_files_alt(assumed_start, files_lead)} ; aucune action de ces moments n’est vue.")
     # P2-1524 : 2ᵉ fichier commencé en cours de Q2 (Q2 5:56 juste après Q1 0:00), durée de période non réglée : le
     # rapport d'analyse n'en disait rien (P2-1261 : durée réglée seulement) alors que la page Statistiques le dit sous
     # l'hypothèse de 8:00 (P2-1522). Dit ici avec la même hypothèse, jamais affirmé.
@@ -733,6 +737,34 @@ def video_start_unread_files(observations: list, file_parts: list | None) -> dic
 
 
 UNREAD_FILE_MIN_S = 20.0
+
+
+def _unread_files_alt_s(start: dict, files_lead: dict | None) -> float | None:
+    """P1-2312 : jeu de Qp non filmé si les premiers fichiers sans lecture (P1-2310) montrent une période d'avant (le début
+    de Qp n'est alors compté qu'à partir du premier fichier lu) ; None sans écart avec le manque déjà dit."""
+    if not files_lead or int(files_lead.get("period") or 0) != int(start.get("period") or 0):
+        return None
+    try:
+        unread_s = sum(float(f["duration"]) for f in files_lead["files"])
+        alt = float(start["period_length_s"]) - float(start["clock"]) - (float(start["second"]) - unread_s)
+        if alt - float(start.get("missing_play_s") or 0) < 1:
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    return round(alt, 1)
+
+
+def _unread_files_alt(start: dict, files_lead: dict | None) -> str:
+    """P1-2312 : début de Qp supposé compté depuis le début de la vidéo, alors que les premiers fichiers, sans aucune
+    lecture du tableau (P1-2310), peuvent montrer les périodes d'avant : le manque est alors plus grand. Rien de
+    nouveau sans ces fichiers."""
+    alt = _unread_files_alt_s(start, files_lead)
+    if alt is None:
+        return ""
+    n = len(files_lead["files"])
+    return (f", compté depuis le début de la vidéo ; si {'le fichier' if n < 2 else 'les fichiers'} "
+            f"{', '.join(str(f['index']) for f in files_lead['files'])}, sans lecture du tableau, "
+            f"{'montre' if n < 2 else 'montrent'} une période d'avant, {_mmss(alt)} de Q{start['period']} non filmées")
 
 
 def _clock_lower_bound(row: dict) -> float | None:
