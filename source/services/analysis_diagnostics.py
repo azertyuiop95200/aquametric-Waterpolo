@@ -365,6 +365,10 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         # P3-1733 : la dernière lecture tombe dans une partie du lien capturée seulement en partie (P2-1731) : la suite
         # de la partie n'est pas « non filmée », elle n'est pas encore mesurée (recapture interrompue).
         cut = _short_last_part(end, short)
+        if cut.get("last_part") and _later_beyond_links(end, cut):
+            # P3-2274 (lacune 667) : chrono restant de la période en cours ≥ temps de lien non capturé : la période ne peut
+            # pas finir avant la fin du dernier lien, les périodes suivantes ne sont dans aucun lien (non filmées).
+            cut["later_beyond_links"] = True
         end["capture_short"] = cut
         if cut.get("last_part") and _end_rest(end):
             # P3-2271 (sonde 667) : partie courte = DERNIÈRE vidéo du match : seul le passage jusqu'à la fin de cette
@@ -874,6 +878,23 @@ def video_end_sentence(end: dict) -> str:
     return (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
             f"{_sec_fr(end['second'])} de la vidéo) : {_end_rest(end)} non filmée{'s' if _end_plural(end) else ''}"
             " ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+
+
+LATER_BEYOND_LINKS_TOLERANCE_S = 2.0
+
+
+def _later_beyond_links(end: dict, cut: dict) -> bool:
+    """P3-2274 : dernière vidéo du match capturée courte : vrai si le chrono restant de la période en cours à la dernière
+    lecture couvre (à ``LATER_BEYOND_LINKS_TOLERANCE_S`` près) tout le temps de lien qui suit cette lecture jusqu'à la
+    fin de la partie : le chrono ne s'écoule jamais plus vite que la vidéo, la période ne peut donc pas finir dans le
+    lien et les périodes suivantes (``later_periods``) n'y sont pas. Chrono ou instants inconnus → faux."""
+    try:
+        if not end.get("later_periods") or end.get("clock") is None:
+            return False
+        remaining_link = float(cut["to_s"]) - float(end["second"])
+        return float(end["clock"]) + LATER_BEYOND_LINKS_TOLERANCE_S >= remaining_link > 0
+    except (KeyError, TypeError, ValueError):
+        return False
 
 
 def _short_last_part(end: dict, short: list) -> dict | None:

@@ -2150,7 +2150,10 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                 try:
                     if not halves and video_end and p in {int(q) for q in video_end.get('later_periods') or []}:
                         waiting = _waiting_parts_txt(video_end)
-                        why += (f" : {label} pas encore mesurée, captures arrêtées en P{int(video_end['period'])}, {waiting}"
+                        why += (f" : {label} non filmée (dans aucun lien du match), captures arrêtées en "
+                                f"P{int(video_end['period'])}, {waiting}"
+                                if waiting and _later_beyond_links(video_end) else  # P3-2274
+                                f" : {label} pas encore mesurée, captures arrêtées en P{int(video_end['period'])}, {waiting}"
                                 if waiting else  # P3-1661 : captures du lien YouTube en attente
                                 f" : {label} non filmée, vidéo arrêtée en P{int(video_end['period'])}")  # P3-1642
                 except (TypeError, ValueError, KeyError, AttributeError):
@@ -2830,6 +2833,16 @@ def _unfilmed_missing(missing_periods, video_end):
         return []
 
 
+def _later_beyond_links(video_end):
+    """P3-2274 : dernière vidéo du match capturée courte dont la suite ne peut pas contenir la fin de la période en cours
+    (``capture_short.later_beyond_links`` du diagnostic) : les périodes suivantes ne sont dans aucun lien (non filmées) ;
+    seule la fin de la période en cours reste « pas encore mesurée »."""
+    try:
+        return bool(((video_end or {}).get('capture_short') or {}).get('later_beyond_links'))
+    except AttributeError:
+        return False
+
+
 def _waiting_parts_txt(video_end):
     """P3-1660 : « partie 3 du lien pas encore capturée » si la fin de la vidéo vient de captures YouTube arrêtées avant
     les dernières parties (``uncaptured_parts``, P2-1612), sinon « »."""
@@ -2904,7 +2917,26 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             periods = ', '.join(str(p) for p in missing_periods)
             unfilmed = _unfilmed_missing(missing_periods, video_end)
             waiting = _waiting_parts_txt(video_end) if unfilmed else ''
-            if waiting:  # P3-1660 : captures du lien YouTube en attente : périodes pas encore mesurées, pas « non filmées »
+            if waiting and _later_beyond_links(video_end):
+                # P3-2274 (lacune 667) : dernière vidéo du match arrêtée avant la fin de la période en cours, sans assez de
+                # lien restant pour la finir : les périodes suivantes ne sont dans aucun lien (avant : « pas encore
+                # mesurées … à coder une fois capturées »). La fin de la période en cours reste « pas encore mesurée ».
+                many = len(unfilmed) > 1
+                which = ', '.join(f'P{p}' for p in unfilmed)
+                stop = int(video_end['period'])
+                rest = (f', fin de P{stop} pas encore mesurée' if video_end.get('clock') not in (None, 0) else '')
+                state = f'non {"filmées" if many else "filmée"} (dans aucun lien du match'
+                where = f'captures arrêtées en P{stop}, {E(waiting)}{rest}'
+                if len(unfilmed) == len(missing_periods):
+                    disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if not many else "Périodes"} {E(periods)} sans événement codé, '
+                             f'{state} : {where}) : la feuille couvre le match entier, la vidéo et le codage non — une partie '
+                             f'de ces écarts peut venir de {"ces périodes, impossibles" if many else "cette période, impossible"} '
+                             'à coder depuis les liens du match.</p>')
+                else:
+                    disc += (f'<p class="warn" id="boxPartialCoding">Périodes {E(periods)} sans événement codé ({E(which)} '
+                             f'{state} : {where})) : la feuille couvre le match entier, le codage non — une partie de ces '
+                             'écarts peut venir du codage incomplet ou des moments non filmés.</p>')
+            elif waiting:  # P3-1660 : captures du lien YouTube en attente : périodes pas encore mesurées, pas « non filmées »
                 many = len(unfilmed) > 1
                 which = ', '.join(f'P{p}' for p in unfilmed)
                 head = ('' if len(unfilmed) == len(missing_periods)
