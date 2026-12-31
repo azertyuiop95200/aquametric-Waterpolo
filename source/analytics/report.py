@@ -1790,7 +1790,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     elif meta.get('score_feuille'):  # P2-972 : le score est dans l'en-tête : ne pas écrire ici qu'il est « non mesuré »
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">Score final {E(S["noms"]["A"])} {E(meta["score_feuille"])} '
                     f'{E(S["noms"]["B"])}, d\'après ' + {"tableau d'équipes": "le tableau d'équipes importé", "feuille de totaux et tableau d'équipes": "la feuille de totaux et le tableau d'équipes importés (pour chaque équipe, le fichier qui compte le plus de buts)"}.get(meta.get("score_feuille_source") or "", "la feuille importée") + '. Déroulé du score (temps en tête, séries, égalisations) non mesuré : la feuille ne donne '
-                    'pas l\'instant de chaque but. Importer un journal des buts avec le quart et le chrono, ou coder les buts, pour l\'obtenir.</p></section>')
+                    'pas l\'instant de chaque but. Importer un journal des buts avec le quart et le chrono, ou coder les buts, pour l\'obtenir.</p>'
+                    + (f'<p class="sub warn" id="scoreFeuilleDoute">{E(meta["score_feuille_doute"])}</p>' if meta.get('score_feuille_doute') else '')
+                    + '</section>')  # P1-2421
     elif meta.get('buts_feuille'):  # P2-972 : feuille de totaux d'une seule équipe : ses buts SONT importés, seul le score manque
         secs.append(f'<section id="score"><h2>Évolution du score</h2><p class="sub" id="scoreNonCode">{E(meta["buts_feuille"])}</p></section>')
     else:
@@ -2451,7 +2453,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     if not goals_known and not events and meta.get('score_feuille'):
         # P2-275 : aucune action codée, feuille de totaux importée : buts = somme des lignes de joueuses de la feuille
         score_txt = (f'{E(meta["score_feuille"])} <span class="sub" id="scoreFeuille" style="font-size:13px;'
-                     f'font-weight:400">{E(meta.get("score_feuille_source") or "feuille de totaux")}</span>')
+                     f'font-weight:400">{E(meta.get("score_feuille_source") or "feuille de totaux")}'
+                     f'{" · à vérifier" if meta.get("score_feuille_doute") else ""}</span>')  # P1-2421
     if uncoded:
         banner_html = (f'<p class="sub warn" id="equipeNonCodee" style="margin:8px 0 0">'
                        + E(' et '.join(S['noms'][T] for T in uncoded)) + ' : aucune action codée (codage d\'une seule équipe) '

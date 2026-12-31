@@ -2719,8 +2719,12 @@ def conceded_checks(rows, names):
         if 'buts_encaisses' not in tot[T]:
             continue
         if theirs and all('buts' in r for r in theirs) and tot[T]['buts_encaisses'] != tot[O]['buts']:
+            # P3-2422 : piste selon le sens de l'écart — plus de buts encaissés que de buts adverses est impossible (chaque but
+            # encaissé est un but de l'adversaire) ; « but dans le but vide ? » n'explique que l'écart inverse.
+            hint = ("but dans le but vide ? gardienne non notée ?" if tot[T]['buts_encaisses'] < tot[O]['buts']
+                    else f"impossible : chaque but encaissé est un but de {names[O]} — buteuse non notée ? buts encaissés mal reportés ?")
             out.append(f"{names[T]} : buts encaissés par les gardiennes {tot[T]['buts_encaisses']}, buts de {names[O]} "
-                       f"{tot[O]['buts']} sur la feuille — à vérifier (but dans le but vide ? gardienne non notée ?).")
+                       f"{tot[O]['buts']} sur la feuille — à vérifier ({hint}).")
         if 'arrets' in tot[T] and theirs and all('tirs_cadres' in r for r in theirs) \
                 and tot[T]['arrets'] + tot[T]['buts_encaisses'] > tot[O]['tirs_cadres']:
             out.append(f"{names[T]} : {tot[T]['arrets']} arrêts + {tot[T]['buts_encaisses']} buts encaissés pour "

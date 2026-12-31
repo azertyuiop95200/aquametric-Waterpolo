@@ -19,3 +19,19 @@ def test_controle_tableau_equipes_avec_les_noms():
     assert "équipe A :" not in report and "l'équipe B" not in report and "l&#39;équipe B" not in report
     banner = client.get(r.headers["location"]).text
     assert 'id="teamSheetChecks"' in banner and "Granville : 9 arrêts" in banner
+
+
+def test_reponse_json_import_avec_les_noms_p3_2420():
+    """P3-2420 : la réponse JSON de l'import (``points_a_verifier_tableau``) restait écrite « équipe A : … de l'équipe B »."""
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    opp = f"Lille {uuid.uuid4().hex[:5]}"
+    r = client.post("/stats/import/new", files=[("files", ("vide.csv", b"Statistique;Granville;Lille\nButs;0;0\n", "text/csv"))],
+                    data={"team_name": "Granville", "opponent": opp, "category": "Women"}, follow_redirects=False)
+    mid = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    r = client.post(f"/matches/{mid}/codage/import", data={"equipe_a": "Granville", "equipe_b": opp},
+                    files=[("files", ("equipes.csv", TABLE.encode(), "text/csv"))], headers={"accept": "application/json"})
+    assert r.status_code == 200, r.text
+    notes = r.json()["points_a_verifier_tableau"]
+    assert notes and any("Granville : 9 arrêts" in n for n in notes), notes
+    assert not any("équipe A" in n or "équipe B" in n for n in notes), notes

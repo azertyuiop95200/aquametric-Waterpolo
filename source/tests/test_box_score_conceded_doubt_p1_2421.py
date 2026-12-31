@@ -1,0 +1,40 @@
+"""P1-2421 / P3-2422 (sonde du passage 682) : feuille par joueuse où les gardiennes de Granville encaissent 3 buts alors que Lille
+n'en marque que 1 : l'en-tête de la page Statistiques (et du rapport statistique de l'export) donnait « 2 – 1 feuille de totaux »
+et « Score final 2 – 1, d'après la feuille importée » sans réserve, et le contrôle de la feuille proposait « but dans le but
+vide ? », qui n'explique que l'écart inverse."""
+from tests.test_report_saves_checks_p1_2411 import BAD, GOOD, _match
+
+
+def test_score_feuille_a_verifier_si_plus_de_buts_encaisses():
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    text = client.get(f"/matches/{_match(client, BAD)}/statistiques").text
+    assert 'id="scoreFeuilleDoute"' in text, text[:3000]
+    assert "les gardiennes de Granville encaissent 3 buts sur la feuille" in text
+    assert "n&#x27;en marque que 1" in text or "n'en marque que 1" in text
+    assert "feuille de totaux · à vérifier" in text
+    assert "chaque but encaissé est un but de" in text  # P3-2422 : piste du contrôle selon le sens de l'écart
+
+
+def test_feuille_coherente_score_sans_reserve():
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    text = client.get(f"/matches/{_match(client, GOOD)}/statistiques").text
+    assert 'id="scoreFeuilleDoute"' not in text and "· à vérifier" not in text
+
+
+def test_moins_de_buts_encaisses_garde_la_piste_but_vide():
+    from analytics import box_score
+    rows = [{"equipe": "A", "bonnet": "4", "buts": 2}, {"equipe": "A", "bonnet": "1", "buts_encaisses": 0},
+            {"equipe": "B", "bonnet": "9", "buts": 1}]
+    notes = box_score.conceded_checks(rows, {"A": "Granville", "B": "Lille"})
+    assert any("but dans le but vide" in n for n in notes), notes
+
+
+def test_bandeau_page_du_match_dit_le_score_a_verifier():
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    bad = client.get(f"/matches/{_match(client, BAD)}").text
+    assert "data-box-scope" in bad and "à vérifier : les gardiennes de Granville encaissent 3 buts" in bad
+    good = client.get(f"/matches/{_match(client, GOOD)}").text
+    assert "encaissent" not in good

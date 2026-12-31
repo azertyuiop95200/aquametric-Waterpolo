@@ -936,6 +936,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "buts_feuille": (_one_sided_sheet_goals(_box_rows(db, match), (a, b))
                                                           or _partial_box_goals_note(db, match, (a, b))),  # P3-2142
                                          "score_feuille_source": _box_only_score_source(db, match),
+                                         "score_feuille_doute": _box_score_conceded_doubt(db, match, (a, b)),  # P1-2421
                                          "score_final_importe": _imported_final_score(db, match),
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
@@ -3091,6 +3092,36 @@ def _box_only_score(db: Session, match: Match, text: str, period_s: int, overtim
     return f"{full['A']} – {full['B']}"
 
 
+def _box_score_conceded_doubt(db: Session, match: Match, names: tuple[str, str]) -> str:
+    """P1-2421 (sonde 682) : score de l'en-tête lu dans la feuille par joueuse (« 2 – 1 feuille de totaux ») donné sans réserve alors
+    que les gardiennes d'une équipe y encaissent PLUS de buts que l'adversaire n'en marque (3 pour 1) : chaque but encaissé est un but
+    de l'adversaire, donc la feuille est fausse quelque part et le score n'est pas sûr. Phrase « à vérifier », '' sinon. Moins de buts
+    encaissés que de buts adverses (but dans le but vide, gardienne non notée) ne touche pas le score : rien. Rien n'est corrigé."""
+    try:
+        rows = _box_rows(db, match)
+        if not rows or _box_partial_scope(db, match):
+            return ""
+        totals = box_score.team_totals(rows)
+        sums = {T: totals[T].get("buts") for T in ("A", "B")}
+        if None in sums.values():
+            return ""
+        full = team_sheet_mod.complete_goals(sums, _team_sheet(db, match))
+    except Exception:
+        return ""
+    label = dict(zip("AB", names))
+    out = []
+    for T, O in (("A", "B"), ("B", "A")):
+        conceded = totals[T].get("buts_encaisses")
+        theirs = [r for r in rows if r.get("equipe") == O]
+        if conceded is None or not theirs or not all("buts" in r for r in theirs) or conceded <= full[O]:
+            continue
+        out.append(f"les gardiennes de {label[T]} encaissent {conceded} buts sur la feuille, {label[O]} n'en marque que {full[O]}")
+    if not out:
+        return ""
+    return ("À vérifier : " + " ; ".join(out) + " (chaque but encaissé est un but de l'adversaire : buteuse non notée ou buts "
+            "encaissés mal reportés) — score de la feuille pas sûr.")
+
+
 def _partial_box_goals_note(db: Session, match: Match, names: tuple[str, str]) -> str:
     """P3-2142 (sonde 654, `sonde_deux_fichiers.py --sans-xml --feuilles q12`) : feuilles par joueuse « Q1.csv » + « Q2.csv » seulement,
     sans codage ni tableau d'équipes qui complète les buts : l'en-tête de la page Statistiques affichait « Granville 1 – 0 feuille de
@@ -4721,7 +4752,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             return {"ok": True, "evenements": 0, "feuille_joueuses": 0,
                     "tableau_equipes": {"A": team_sheet["A"], "B": team_sheet["B"],
                                         "periodes": team_sheet.get("periodes") or {}},
-                    "points_a_verifier_tableau": team_sheet.get("verifier") or [],
+                    # P3-2420 : écrits avec les noms d'équipe, comme l'avis d'import (P3-2414), plus « équipe A / B »
+                    "points_a_verifier_tableau": team_sheet_mod.named_notes(team_sheet.get("verifier") or [], box_names),
                     "non_lus": team_sheet.get("non_lus") or [], **archive_info}
         return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     # P2-794 : tableau de totaux PAR ÉQUIPE importé AVEC un fichier d'actions (ou ajouté à un codage) : avant, il ne

@@ -107,6 +107,15 @@ def _box_only_notice(db, match) -> dict | None:
     scope = ("buts mêlant la feuille et le tableau d'équipes importé, à vérifier" if box.get("goals_mixed")
              else "buts du tableau d'équipes importé" if from_team
              else f"buts de cette partie seulement, pas le score du match : {partial}" if partial else "")
+    if not scope and not from_team:
+        # P1-2421 : gardiennes qui encaissent plus de buts que l'adversaire n'en marque sur la feuille : score pas sûr
+        try:
+            from match_stats_routes import _box_score_conceded_doubt
+            doubt = _box_score_conceded_doubt(db, match, (name_a or "Équipe A", name_b or "Équipe B"))
+        except Exception:
+            doubt = ""
+        if doubt:
+            scope = doubt[0].lower() + doubt[1:].rstrip(".")
     return {"box_only": True, "count": 0, "players": int(box.get("players") or 0),
             "name_a": name_a or "Équipe A", "name_b": name_b or "Équipe B",
             "score_a": "?" if goals.get("A") is None else str(goals["A"]),
