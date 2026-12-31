@@ -2086,6 +2086,39 @@ def _coded_goals_on_board(play, period_of, p, T, observations, a_side):
     return ''
 
 
+def _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side):
+    """P3-2320 (sonde 672, `sonde_deux_fichiers.py --sup-trou --q2-start 300 --sans-chrono --dater --feuilles ecart`) : écarts
+    de période qui se compensent (feuille de P1 « 2 buts, 1 codé », de P2 « 1 but, 2 codés ») dont le but codé le plus proche
+    du changement de période n'est pas vu changer au tableau (marqué pendant le début de P2 non filmé, codé au début du
+    fichier 2) : « à vérifier » taisait que le tableau de score lu EN FIN DE P1 compte, pour cette équipe, autant de buts que
+    le codage jusqu'à P1 (et moins que la feuille) — preuve que le codage de P1 est juste. → « le tableau de score lu en fin
+    de P1 (1–0 à 89,9 s de la vidéo) compte 1 but de Granville, comme le codage jusqu'à P1 ». Seulement avec le côté du
+    bandeau prouvé par les noms (``a_side``), un score de fin de période retenu (``_period_end_scores``) et toutes les
+    périodes 1…p codées ; '' sinon. Rien n'est corrigé."""
+    if not observations or a_side not in ('left', 'right') or any(r not in gaps or T not in gaps[r] for r in range(1, p + 1)):
+        return ''
+    try:
+        from analytics.scoreboard_clock import _period_end_scores
+        end = _period_end_scores(observations).get(p)
+        if not end:
+            return ''
+        score, second = end[0], float(end[1])
+        board = score[0] if (T == 'A') == (a_side == 'left') else score[1]
+        coded = sum(1 for e in play if (period_of(e) or 0) <= p and period_of(e) is not None and e.get('type') == 'tir'
+                    and e.get('issue') == 'but' and e.get('equipe') == T)
+        sheet = coded + sum(gaps[r][T] for r in range(1, p + 1))
+    except (TypeError, ValueError, ImportError, IndexError):
+        return ''
+    if board != coded or board == sheet:
+        return ''
+    label = _PERIOD_NAMES.get(p, f'P{p}')
+    where = (f"au début de {_PERIOD_NAMES.get(end[3], 'P' + str(end[3]))}, avant la reprise du jeu" if len(end) > 3
+             else f"en fin de {label}")
+    sec = f"{second:.1f}".replace('.', ',')
+    return (f"le tableau de score lu par la vidéo {where} ({score[0]}–{score[1]} à {sec} s de la vidéo) compte "
+            f"{board} but{'s' if board > 1 else ''} de cette équipe jusqu'à {label}, comme le codage")
+
+
 def _compensating_period_gaps(gaps, play, period_of, names, halves, team, observations=None, a_side=None):
     """P3-1961 (sonde 636, `sonde_deux_fichiers.py --doublon xml2 --feuilles ecart --sup-trou`) : feuille de P1 « Granville 2 buts,
     1 codé » et feuille de P2 « Granville 1 but, 2 codés » étaient dites comme deux écarts sans lien, alors qu'ils se compensent
@@ -2116,6 +2149,8 @@ def _compensating_period_gaps(gaps, play, period_of, names, halves, team, observ
                 c = int(g['chrono'])
                 gp = _PERIOD_NAMES.get(int(g['periode']), 'P' + str(g['periode']))
                 shown = _board_shows_goal(g, observations, a_side, gp)  # P3-2301
+                if not shown and not halves:
+                    shown = _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side)  # P3-2320
                 who = "le tableau d'équipes" if team else 'la feuille'
                 near = (f" ; but de {names[T]} codé {gp} {c // 60}:{c % 60:02d}, le plus proche du changement de {unit}, "
                         + ("à vérifier" if not shown else

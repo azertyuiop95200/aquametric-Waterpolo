@@ -19,6 +19,8 @@ import uuid
 from pathlib import Path
 
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+BANNER_Y = 0  # passage 672 : --bandeau-bas → 432 (bandeau en bas de l'image)
+CLOCK_X = 520  # passage 672 : --chrono-droite → 720 (chrono tout à droite)
 
 
 def _clock_expr(period, start, frozen=0):
@@ -34,11 +36,11 @@ def make_video(path, period, start, layers, duration=90, frozen=0, banner=True):
                         f"color=c=0x1e6fa8:s=854x480:r=10:d={duration}", "-c:v", "libx264", "-preset", "veryfast",
                         "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
         return
-    vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
+    vf = [f"drawbox=x=0:y={BANNER_Y}:w=854:h=48:color=black@1:t=fill"]
     for t0, t1, score in layers:
-        vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='GRANVILLE {score} LILLE'"
+        vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y={BANNER_Y + 10}:text='GRANVILLE {score} LILLE'"
                   f":enable='between(t,{t0},{t1})'")
-    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=520:y=10:text='{_clock_expr(period, start, frozen)}'")
+    vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x={CLOCK_X}:y={BANNER_Y + 10}:text='{_clock_expr(period, start, frozen)}'")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
                     f"color=c=0x1e6fa8:s=854x480:r=10:d={duration}", "-vf", ",".join(vf), "-c:v", "libx264",
                     "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
@@ -100,9 +102,14 @@ def main():
                     help="passage 639 : Q2.mp4 s'ouvre sur un chrono arrêté (Q2 <q2-start> affiché N s, puis décompte)")
     ap.add_argument("--sans-xml", action="store_true",
                     help="passage 649 : importer seulement les deux vidéos (aucune timeline : pas de codage)")
+    ap.add_argument("--bandeau-bas", action="store_true", help="passage 672 : bandeau en bas de l'image")
+    ap.add_argument("--chrono-droite", action="store_true", help="passage 672 : chrono tout à droite (x=720)")
     ap.add_argument("--q1-sans-bandeau", action="store_true",
                     help="passage 671 : le 1er fichier vidéo n'a aucun bandeau (filmé des tribunes), le 2e en a un")
     args = ap.parse_args()
+    global BANNER_Y, CLOCK_X
+    BANNER_Y = 432 if args.bandeau_bas else 0
+    CLOCK_X = 720 if args.chrono_droite else 520
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     q1, q2 = out / "Q1.mp4", out / "Q2.mp4"
