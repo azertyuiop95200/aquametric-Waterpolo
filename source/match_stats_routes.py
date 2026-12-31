@@ -2219,6 +2219,7 @@ def _video_journal_notice(db: Session, match: Match) -> str:
         names = ", ".join(n for n, _ in pending["files"])[:200]
         ready = bool(_scoreboard_readings(db, match))
         last_run = "" if ready else _last_video_workflow_status(db, match)
+        replaced = _video_journal_box_replaced(db, match, pending)
     except Exception:  # noqa: BLE001 — un avis facultatif ne doit jamais casser le rapport
         return ""
     style = ('class="noprint" role="status" style="font:14px system-ui;margin:10px 28px;padding:10px 14px;'
@@ -2228,23 +2229,44 @@ def _video_journal_notice(db: Session, match: Match) -> str:
         # le bouton n'apparaîtra jamais, ne pas dire « revenez quand elle est terminée ».
         return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : l\'analyse '
                 'de la vidéo est terminée sans lire le tableau de score (aucune période ni chrono lisible : vidéo sans '
-                'incrustation du tableau ?). Ses actions restent comptées sans date : elles ne peuvent pas être datées '
-                'automatiquement. Pour la chronologie, les supériorités et les séquences, ajouter au fichier le chrono '
+                'incrustation du tableau ?). ' + (_JOURNAL_REPLACED + ' ; elles' if replaced else 'Ses actions restent comptées sans date :'
+                                                     ' elles') + ' ne peuvent pas être datées automatiquement. Pour la chronologie, '
+                'les supériorités et les séquences, ajouter au fichier le chrono '
                 '(temps restant au tableau) et la période de chaque action puis le réimporter, ou coder le match.</div>')
     if not ready and last_run == "failed":
-        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : ses actions '
-                'sont comptées sans date. L\'analyse de la vidéo s\'est arrêtée sans lire le tableau : la relancer ; une '
+        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : '
+                + (_JOURNAL_REPLACED[0].lower() + _JOURNAL_REPLACED[1:] if replaced else 'ses actions sont comptées sans date')
+                + '. L\'analyse de la vidéo s\'est arrêtée sans lire le tableau : la relancer ; une '
                 'fois le tableau lu, un bouton ici datera chaque action (période et chrono lus au tableau), sans réimporter '
                 'le fichier.</div>')
     if not ready:
-        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : ses actions '
-                'sont comptées sans date tant que l\'analyse de la vidéo n\'a pas lu le tableau. Revenez ici quand elle est '
-                'terminée : un bouton datera chaque action (période et chrono lus au tableau), sans réimporter le fichier.</div>')
+        return (f'<div id="videoJournalPending" {style}><b>Journal à temps vidéo gardé</b> ({escape(names)}) : '
+                + (_JOURNAL_REPLACED[0].lower() + _JOURNAL_REPLACED[1:] + '. Elles ne peuvent être datées qu\'une fois le '
+                   'tableau lu par l\'analyse de la vidéo' if replaced
+                   else 'ses actions sont comptées sans date tant que l\'analyse de la vidéo n\'a pas lu le tableau')
+                + '. Revenez ici quand elle est terminée : un bouton datera chaque action (période et chrono lus au tableau), sans réimporter le fichier.</div>')
     return (f'<div id="videoJournalPending" {style}><b>L\'analyse de la vidéo a lu le tableau</b> : le journal à temps '
             f'vidéo importé avant elle ({escape(names)}) peut maintenant être daté (période et chrono lus au tableau à '
             f'chaque action ; une action sans lecture du tableau proche reste refusée, avec sa raison).'
             f'<form method="post" action="/matches/{match.id}/codage/journal-video" style="margin:8px 0 0">'
             f'<button type="submit">Dater les actions du journal au tableau</button></form></div>')
+
+
+_JOURNAL_REPLACED = ("Ses actions ne sont plus comptées : la feuille par joueuse tirée du journal a été remplacée par la "
+                     "feuille importée ensuite, seule comptée")
+
+
+def _video_journal_box_replaced(db: Session, match: Match, pending: dict) -> bool:
+    """P2-2390 : le journal gardé avait donné une feuille par joueuse, remplacée depuis par une feuille importée (autre
+    empreinte) : ses actions ne sont plus comptées nulle part — l'avis ne doit plus dire « comptées sans date »."""
+    box = _box_score(db, match.id)
+    return bool(pending.get("box_hash") and box is not None and box.csv_text
+                and _journal_digest(box.csv_text) != pending["box_hash"])
+
+
+def _journal_digest(text: str) -> str:
+    from services import pending_video_journal as pvj
+    return pvj.digest(text)
 
 
 def _is_video_journal_box(db: Session, match: Match) -> bool:

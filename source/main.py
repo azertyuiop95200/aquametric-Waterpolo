@@ -799,8 +799,8 @@ def _coded_scores(db, matches, coded, boxes):
             notice = coded_stats_notice(db, m)
         except Exception:
             notice = None
-        if not notice or (notice["score_a"] == "?" and notice["score_b"] == "?"):
-            continue
+        if not notice or (notice["score_a"] == "?" and notice["score_b"] == "?") or notice.get("partial_scope"):
+            continue  # P2-2391 : feuille d'une partie du match seulement : pas de score du match dans les listes
         team_name = (getattr(m.team, "name", "") or "").strip().casefold()
         same = (notice["name_a"].strip().casefold() == team_name
                 and notice["name_b"].strip().casefold() == (m.opponent or "").strip().casefold())

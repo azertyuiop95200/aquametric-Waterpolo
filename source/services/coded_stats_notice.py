@@ -61,9 +61,15 @@ def coded_stats_json(db, match) -> dict | None:
                 "score": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])},
                 "shots_by_team": [], "situations": [], "report_url": f"/matches/{match.id}/statistiques"}
     if notice.get("box_only"):
-        return {"source": "feuille de totaux par joueuse importée (sans chronologie)", "actions": 0,
-                "players": notice["players"], "teams": {"A": notice["name_a"], "B": notice["name_b"]},
-                "score": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])},
+        partial = notice.get("partial_scope") or ""
+        return {"source": "feuille de totaux par joueuse importée (sans chronologie)"
+                          + (", buts complétés par le tableau d'équipes importé" if notice.get("goals_from_team_sheet") else ""),
+                "actions": 0, "players": notice["players"], "teams": {"A": notice["name_a"], "B": notice["name_b"]},
+                # P2-2391 : feuille d'une partie du match seulement : score du match inconnu (null), buts de la feuille à part
+                "score": ({"A": None, "B": None} if partial
+                          else {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])}),
+                **({"partial_scope": partial,
+                    "sheet_goals": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])}} if partial else {}),
                 "shots_by_team": [], "situations": [], "report_url": f"/matches/{match.id}/statistiques"}
     return {
         "source": "codage statistique (saisi sur /codage ou importé depuis des fichiers de stats)",
@@ -92,10 +98,20 @@ def _box_only_notice(db, match) -> dict | None:
     except Exception:
         return None
     goals = box.get("goals") or {}
+    # P2-2391 (sonde 679) : buts complétés par le tableau d'équipes, ou feuille d'une partie du match seulement (totaux de
+    # « Q1.csv ») : le bandeau disait « Feuille de totaux importée · buts 3 – 1 » puis « buts = somme des lignes de
+    # joueuses » (faux : 3 – 1 vient du tableau d'équipes, la feuille dit 1 – 0) ; feuille partielle seule : ses buts
+    # étaient donnés comme le score du match (listes de matchs comprises).
+    from_team = bool(box.get("goals_from_team_sheet"))
+    partial = "" if from_team else str(box.get("partial_scope") or "")
+    scope = ("buts mêlant la feuille et le tableau d'équipes importé, à vérifier" if box.get("goals_mixed")
+             else "buts du tableau d'équipes importé" if from_team
+             else f"buts de cette partie seulement, pas le score du match : {partial}" if partial else "")
     return {"box_only": True, "count": 0, "players": int(box.get("players") or 0),
             "name_a": name_a or "Équipe A", "name_b": name_b or "Équipe B",
             "score_a": "?" if goals.get("A") is None else str(goals["A"]),
             "score_b": "?" if goals.get("B") is None else str(goals["B"]),
+            "goals_from_team_sheet": from_team, "partial_scope": partial, "scope_note": scope,
             "teams": [], "situations": []}
 
 
