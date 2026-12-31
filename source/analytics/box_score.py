@@ -2830,6 +2830,21 @@ def _unfilmed_missing(missing_periods, video_end):
         return []
 
 
+def _beyond_last_link(video_end):
+    """P3-2274 : dernière vidéo du match (ou lien unique) capturée seulement en partie (``capture_short`` avec
+    ``last_part``, P3-2271 / P1-2273) et chrono restant de la période en cours au moins égal au temps de lien non capturé :
+    la vidéo n'avance jamais moins vite que le chrono, la période en cours ne peut donc pas finir avant la fin du lien —
+    les périodes suivantes ne sont dans aucun lien du match (non filmées), seule la fin de la période en cours est « pas
+    encore mesurée »."""
+    try:
+        cs = (video_end or {}).get('capture_short') or {}
+        if not cs.get('last_part') or video_end.get('clock') is None:
+            return False
+        return float(video_end['clock']) >= float(cs['to_s']) - float(video_end['second']) - 5
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return False
+
+
 def _waiting_parts_txt(video_end):
     """P3-1660 : « partie 3 du lien pas encore capturée » si la fin de la vidéo vient de captures YouTube arrêtées avant
     les dernières parties (``uncaptured_parts``, P2-1612), sinon « »."""
@@ -2904,7 +2919,16 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             periods = ', '.join(str(p) for p in missing_periods)
             unfilmed = _unfilmed_missing(missing_periods, video_end)
             waiting = _waiting_parts_txt(video_end) if unfilmed else ''
-            if waiting:  # P3-1660 : captures du lien YouTube en attente : périodes pas encore mesurées, pas « non filmées »
+            if waiting and _beyond_last_link(video_end) and len(unfilmed) == len(missing_periods):
+                # P3-2274 : périodes au-delà de la fin de la dernière vidéo du match : non filmées, pas « à capturer »
+                many = len(unfilmed) > 1
+                disc += (f'<p class="warn" id="boxPartialCoding">{"Période" if not many else "Périodes"} {E(periods)} sans événement codé, '
+                         f'non {"filmées" if many else "filmée"} (dans aucun lien du match : la dernière vidéo s’arrête avant '
+                         f'{"leur" if many else "son"} début ; {E(waiting)} : seule la fin de P{int(video_end["period"])} reste '
+                         f'à capturer) : la '
+                         f'feuille couvre le match entier, la vidéo et le codage non — une partie de ces écarts peut venir de '
+                         f'{"ces périodes, impossibles" if many else "cette période, impossible"} à coder depuis la vidéo.</p>')
+            elif waiting:  # P3-1660 : captures du lien YouTube en attente : périodes pas encore mesurées, pas « non filmées »
                 many = len(unfilmed) > 1
                 which = ', '.join(f'P{p}' for p in unfilmed)
                 head = ('' if len(unfilmed) == len(missing_periods)
