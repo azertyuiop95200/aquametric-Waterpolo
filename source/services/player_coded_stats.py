@@ -261,8 +261,10 @@ def player_coded_history(db, player, owner_id, cache=None):
     to_check = sum(1 for r in out if r["matched_by"] == "nom_autre_bonnet")
     partial = sum(1 for r in out if r["matched_by"] != "nom_autre_bonnet" and r.get("partial_periods"))
     partial_sheet = sum(1 for r in out if r["matched_by"] != "nom_autre_bonnet" and r.get("partial_sheet"))
+    # P2-2434 : lignes comptées issues d'une feuille incohérente (P2-2432), dénombrées pour le cumul par joueuse de l'effectif
+    sheet_doubt = sum(1 for r in out if _counted(r) and r.get("sheet_doubt"))
     return {"rows": out, "columns": COLUMNS, "totals": totals, "to_check": to_check, "partial": partial,
-            "partial_sheet": partial_sheet,
+            "partial_sheet": partial_sheet, "sheet_doubt": sheet_doubt,
             "unidentified": len(unidentified)}
 
 
@@ -358,7 +360,7 @@ def team_roster_totals(db, team, owner_id):
             continue
         sure = sum(1 for r in h["rows"] if _counted(r))
         out.append({"player": p, "matches": sure, "to_check": h["to_check"], "partial": h.get("partial", 0),
-                    "partial_sheet": h.get("partial_sheet", 0),
+                    "partial_sheet": h.get("partial_sheet", 0), "sheet_doubt": h.get("sheet_doubt", 0),
                     "totals": {k: h["totals"][k] for k in ROSTER_KEYS}})
     labels = dict(COLUMNS)
     return {"rows": out, "columns": [(k, labels[k]) for k in ROSTER_KEYS]}

@@ -75,6 +75,9 @@ def test_fiche_joueuse_dit_la_feuille_incoherente_p2_2432():
     page = _text(client.get(f"/players/{pid}").text)
     assert "Feuille de totaux incohérente, valeurs telles qu’importées, à vérifier" in page, page[-3000:]
     assert "les gardiennes de" in page and "encaissent 3 buts sur la feuille" in page, page[-3000:]
+    roster = client.get(f"/teams/{team_id}").text
+    roster = _text(roster[roster.index('id="rosterTotals"'):].split("</section>")[0])
+    assert "(dont 1 à feuille incohérente, à vérifier)" in roster, roster  # P2-2434
     team2 = f"Granville {uuid.uuid4().hex[:6]}"
     good = _import(client, team2, GOOD.replace("Granville", team2))
     with SessionLocal() as db:
@@ -83,3 +86,4 @@ def test_fiche_joueuse_dit_la_feuille_incoherente_p2_2432():
     with SessionLocal() as db:
         pid2 = db.query(Player).filter(Player.team_id == team_id2, Player.cap_number == 1).one().id
     assert "data-sheet-doubt" not in client.get(f"/players/{pid2}").text
+    assert "data-roster-sheet-doubt" not in client.get(f"/teams/{team_id2}").text
