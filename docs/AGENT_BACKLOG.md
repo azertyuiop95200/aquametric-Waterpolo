@@ -502,6 +502,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-31 ~23:40 UTC (passage 684) — EN COURS 2026-12-31 23:42 UTC (numéros 2440–2449)
+
 ### 2026-12-31 ~22:40–23:20 UTC (passage 683)
 - Audit : CI de main verte (b722359) ; aucun item EN COURS ; passage 683 marqué et poussé avant le code (numéros 2430–2439). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Items : **P2-2430** [x] (cumul d'équipe : buts / arrêts d'une feuille incohérente hors total, dit) ; **P2-2431** [x] (bilan V / N / D : score à vérifier hors bilan) ; **P2-2432** [x] (fiche joueuse : ligne « à vérifier ») ; **P3-2433** [x] (API performance : `measured`) ; **P2-2434** [x] (cumul par joueuse de l'effectif : « (dont 1 à feuille incohérente, à vérifier) »).
