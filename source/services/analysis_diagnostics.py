@@ -370,13 +370,21 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
             # P3-2271 (sonde 667) : partie courte = DERNIÈRE vidéo du match : seul le passage jusqu'à la fin de cette
             # partie est « pas encore mesuré » ; après, aucun lien du match ne le montre (avant : « fin de Q2 et Q3, Q4
             # pas encore mesurées jusqu’à 3:30 au moins », comme si Q3, Q4 pouvaient encore être capturées).
-            message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
-                        f"{_sec_fr(end['second'])} de la chronologie du match) : de {_mmss(cut['from_s'])} à "
-                        f"{_mmss(cut['to_s'])} (fin de la partie {cut['part']} du lien, la dernière du match, capturée "
-                        f"seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}), pas encore mesuré — "
-                        f"recapturer la partie {cut['part']} en entier pour mesurer ce passage ; {_end_rest(end)} : ce qui "
-                        f"s’en joue après {_mmss(cut['to_s'])} n’est dans aucun lien du match (non filmé) ; aucune action "
-                        "de ces moments n’est vue, le score final n’est pas lu.")
+            if cut.get("single_link"):  # P1-2273 : lien unique arrêté avant sa fin
+                message += (f" Capture arrêtée avant la fin du lien (dernière lecture du tableau : {_end_at(end)}, à "
+                            f"{_sec_fr(end['second'])} du lien) : de {_mmss(cut['from_s'])} à {_mmss(cut['to_s'])} (fin du "
+                            f"lien, capturé seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}), pas encore "
+                            "mesuré — recapturer le lien en entier pour mesurer ce passage ; "
+                            f"{_end_rest(end)} : ce qui s’en joue après {_mmss(cut['to_s'])} n’est pas dans le lien (non "
+                            "filmé) ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+            else:
+                message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
+                            f"{_sec_fr(end['second'])} de la chronologie du match) : de {_mmss(cut['from_s'])} à "
+                            f"{_mmss(cut['to_s'])} (fin de la partie {cut['part']} du lien, la dernière du match, capturée "
+                            f"seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}), pas encore mesuré — "
+                            f"recapturer la partie {cut['part']} en entier pour mesurer ce passage ; {_end_rest(end)} : ce "
+                            f"qui s’en joue après {_mmss(cut['to_s'])} n’est dans aucun lien du match (non filmé) ; aucune "
+                            "action de ces moments n’est vue, le score final n’est pas lu.")
         else:
             message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
                         f"{_sec_fr(end['second'])} de la chronologie du match) : {_end_rest(end)} pas encore "
@@ -888,7 +896,10 @@ def _short_last_part(end: dict, short: list) -> dict | None:
             return {"part": int(item["part"]), "captured_s": captured, "duration_s": float(item["duration_s"]),
                     "to_s": float(item["to_s"]), "start_s": start, "from_s": float(item["from_s"]),
                     "last_part": bool(item.get("last_part")),  # P3-2271
-                    "txt": (f"partie {int(item['part'])} du lien capturée seulement {short_part_span(captured, start)} "
+                    "single_link": bool(item.get("single_link")),  # P1-2273
+                    "txt": (f"lien capturé seulement {short_part_span(captured, start)} (durée du lien : "
+                            f"{_mmss(float(item['duration_s']))})" if item.get("single_link") else
+                            f"partie {int(item['part'])} du lien capturée seulement {short_part_span(captured, start)} "
                             f"(durée de la partie : {_mmss(float(item['duration_s']))})")}
     return None
 
@@ -980,7 +991,10 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
         before = [x for x in rows if offset - 0.5 <= x[0] <= stop + 0.5]
         after = [x for x in rows if x[0] >= end - 0.5]
         start = float(item.get("start_s") or 0)  # P2-1910
-        head = (f"Partie {part} du lien capturée seulement {short_part_span(captured, start)} (durée de la partie : "
+        single = bool(item.get("single_link"))  # P1-2273 : lien unique (une seule vidéo)
+        head = (f"Lien capturé seulement {short_part_span(captured, start)} (durée du lien : {_mmss(duration)}, dernière "
+                "capture)" if single else
+                f"Partie {part} du lien capturée seulement {short_part_span(captured, start)} (durée de la partie : "
                 f"{_mmss(duration)}, dernière capture de cette partie)")
         seen = item.get("refilmed_in_next") if isinstance(item.get("refilmed_in_next"), dict) else None
         if seen:
@@ -1003,17 +1017,19 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
         if resumes is not None and stop < float(resumes) < end:
             end = float(resumes)
             after = [x for x in rows if x[0] >= offset + duration - 0.5]
-        label = (f"{head} : de {_mmss(stop)} à {_mmss(end)} de la chronologie du match, pas encore mesuré"
+        label = (f"{head} : de {_mmss(stop)} à {_mmss(end)} {'du lien' if single else 'de la chronologie du match'}, "
+                 "pas encore mesuré"
                  + (f" (la vidéo {part + 1} reprend le jeu de la partie {part} à {_mmss(end)} : la suite y est remontrée)"
                     if resumes is not None and end == float(resumes) else ""))
         reads = []
         if before:
-            reads.append(f"dernière lecture du tableau dans cette partie : {read(*before[-1])}")
+            reads.append(f"dernière lecture du tableau{'' if single else ' dans cette partie'} : {read(*before[-1])}")
         if after:
             reads.append(f"lecture suivante : {read(*after[0])}")
         if reads:
             label += " (" + " ; ".join(reads) + ")"
-        label += f" — recapturer la partie {part} en entier ; aucune action de ce passage n’est vue."
+        label += (" — recapturer le lien en entier (ou coder ce passage sur son lecteur)" if single else
+                  f" — recapturer la partie {part} en entier") + " ; aucune action de ce passage n’est vue."
         bs = as_ = None
         if before and after:
             b, a = before[-1][1], after[0][1]
@@ -1032,7 +1048,7 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
             return ({"period": _period_of(x[1]), "clock": _clock(x[1]), "second": round(x[0], 1)} if x else None)
         out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label, "offset_s": offset,
                     "captured_s": round(captured, 1), "duration_s": duration, "start_s": start,  # P3-1733, P2-1910
-                    "last_part": bool(item.get("last_part")),  # P3-2271
+                    "last_part": bool(item.get("last_part")), "single_link": single,  # P3-2271, P1-2273
                     "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None,
                     "read_before": edge(before[-1] if before else None), "read_after": edge(after[0] if after else None)})
     return out

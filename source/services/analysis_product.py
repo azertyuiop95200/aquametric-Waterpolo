@@ -641,6 +641,45 @@ def _short_captured_parts(db, rows, per_part: dict, parts: list) -> list[dict]:
     return out
 
 
+def _single_link_short_capture(db, match, vision, auto) -> list[dict] | None:
+    """P1-2273 (sonde 667 `sonde_youtube_capture.py --duree-lien --sans-but-lille --xml`) : lien YouTube UNIQUE dont la
+    durée est relevée par le lecteur (1:30) et dont la capture s'arrête bien avant (0:50 : « Terminer » cliqué tôt,
+    onglet fermé…). Le diagnostic disait « Vidéo arrêtée avant la fin du match … fin de Q1 et Q2, Q3, Q4 non filmées » et
+    le contrôle du codage « le but codé après ce moment n'a pas été filmé », alors que la suite du lien existe (le but
+    est même codé sur son lecteur, à 0:57) : elle n'est pas encore mesurée. Même description que la partie courte d'un
+    match en plusieurs liens (P2-1731, une seule partie : ``single_link``). Durée du lien ou fin de capture inconnue → None."""
+    try:
+        from match_stats_routes import _youtube_parts
+        from services.youtube_parts import valid_duration
+        if getattr(match, "video_path", None) or (vision is None and auto is None):
+            return None
+        parts = _youtube_parts(db, match.id)
+        if len(parts) != 1:
+            return None
+        duration = valid_duration((parts[0] or {}).get("duration_s"))
+        if duration is None:
+            return None
+        start, end = 0.0, None
+        if auto is not None:
+            summary = json.loads(auto.summary_json or "{}")
+            off = float(summary.get("source_time_offset_seconds") or 0) if isinstance(summary, dict) else 0.0
+            start = off if off > 0.5 else 0.0
+        if vision is not None and float(vision.duration_seconds or 0) > 0:
+            end = start + float(vision.duration_seconds)
+        if auto is not None:
+            obs = json.loads(auto.observations_json or "[]")
+            last = max((float(o.get("second") or 0) for o in obs if isinstance(o, dict)), default=0.0)
+            if last > 0:
+                end = max(end or 0.0, last)
+        if end is None or end >= duration - max(10.0, 0.1 * duration):
+            return None
+        return [{"part": 1, "offset_s": 0.0, "captured_s": round(end, 1), "duration_s": duration,
+                 "earlier_longer_s": None, "start_s": round(start, 1) if start else 0.0, "last_part": True,
+                 "single_link": True}]
+    except Exception:
+        return None
+
+
 def _link_capture_start(auto) -> dict | None:
     """P2-1920 : lien YouTube seul (sans parties) capturé depuis son curseur (&t=465s, ``source_time_offset_seconds`` de
     l'analyse automatique) : de 0:00 au curseur, rien n'est capturé. None si la capture part du début ou si c'est inconnu."""
@@ -983,7 +1022,9 @@ def analysis_snapshot(db, match):
                                                    uncaptured_middle=({"captured": aggregate.get("parts"),  # P3-1613
                                                                        "missing": aggregate.get("missing_parts")}
                                                                       if aggregate else None),
-                                                   short_parts=(aggregate or {}).get("short_parts"),  # P2-1731
+                                                   short_parts=((aggregate or {}).get("short_parts")  # P2-1731
+                                                                if aggregate or superseded else
+                                                                _single_link_short_capture(db, match, vision, auto)),
                                                    capture_start=(aggregate.get("capture_start") if aggregate
                                                                   else None if superseded or match.video_path
                                                                   else _link_capture_start(auto)))  # P2-1920

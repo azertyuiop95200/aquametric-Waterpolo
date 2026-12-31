@@ -60,6 +60,9 @@ def main():
     ap.add_argument("--lien-doublon", action="store_true",
                     help="avec --parties 2 : le lien 2 remontre toute la vidéo du lien 1 (même partie Q1 capturée deux fois, "
                          "passage 662) ; la timeline --xml n'a alors que le but de Granville")
+    ap.add_argument("--duree-lien", action="store_true",
+                    help="lien unique : la page de capture envoie la durée du lien lue par le lecteur (youtube_part_duration), "
+                         "comme le vrai navigateur (passage 667)")
     ap.add_argument("--duree", default="", help="durée de période réglée (minutes, ex. 7 ; passage 652, lacune 651 (2))")
     args = ap.parse_args()
     out = Path(args.out)
@@ -171,6 +174,8 @@ def main():
                 "playback_rate": str(args.vitesse), "parallel_segments": "1"}
         if args.parties == 2:
             form.update(youtube_part=str(part), youtube_part_duration=str(90 + args.debut * (part == 1)))
+        elif args.duree_lien:
+            form.update(youtube_part_duration=str(90 + args.debut))
         r = client.post(f"/matches/{mid}/analysis/browser-capture/session", data=form)
         if r.status_code != 200:
             print("session", part, r.status_code, r.text[:300])
