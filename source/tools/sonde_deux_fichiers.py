@@ -81,6 +81,18 @@ def _sheet_files(args, named):
     xl = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     if args.xlsx == "classeur":
         return [("files", ("equipes.xlsx" if named[0][0].startswith("equipes") else "stats.xlsx", _xlsx_bytes([(p, t) for _, p, t in named]), xl))]
+    if args.xlsx == "classeur-equipes":  # passage 675 : un onglet par équipe ET par période (« Granville Q1 », « Lille Q1 »…)
+        tabs = []
+        for _, p, t in named:
+            head, *rows = t.strip().splitlines()
+            for team in dict.fromkeys(r.split(";")[0] for r in rows):
+                mine = [r for r in rows if r.split(";")[0] == team]
+                if args.sans_colonne_equipe:
+                    head2, mine = ";".join(head.split(";")[1:]), [";".join(r.split(";")[1:]) for r in mine]
+                else:
+                    head2 = head
+                tabs.append((f"{team} {p}", "\n".join([head2] + mine)))
+        return [("files", ("stats.xlsx", _xlsx_bytes(tabs), xl))]
     if args.xlsx == "fichiers":
         return [("files", (f.rsplit(".", 1)[0] + ".xlsx", _xlsx_bytes([(p, t)]), xl)) for f, p, t in named]
     return [("files", (f, t.encode(), "text/csv")) for f, _, t in named]
@@ -141,7 +153,9 @@ def main():
     ap.add_argument("--chrono-droite", action="store_true", help="passage 672 : chrono tout à droite (x=720)")
     ap.add_argument("--q1-sans-bandeau", action="store_true",
                     help="passage 671 : le 1er fichier vidéo n'a aucun bandeau (filmé des tribunes), le 2e en a un")
-    ap.add_argument("--xlsx", choices=["", "classeur", "fichiers"], default="",
+    ap.add_argument("--sans-colonne-equipe", action="store_true",
+                    help="passage 675 : avec --xlsx classeur-equipes, onglets sans colonne Equipe (équipe lue dans le nom de l'onglet)")
+    ap.add_argument("--xlsx", choices=["", "classeur", "fichiers", "classeur-equipes"], default="",
                     help="passage 673 : feuilles / tableaux en Excel — classeur = UN .xlsx avec une feuille par période "
                          "(noms Q1…Q4 / MT1, MT2), fichiers = un .xlsx par période")
     ap.add_argument("--entetes-autres", action="store_true",
