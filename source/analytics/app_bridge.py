@@ -6745,6 +6745,62 @@ def _refilmed_near_goal(label, e, video_index, part_offsets):
             f"filmé deux fois (parties qui se recouvrent), {counted} une seule fois, au chrono de {first} — à vérifier")
 
 
+BOARD_DATED_MARK = 'période/chrono lus au tableau (vidéo)'  # note des lignes datées au tableau (_board_clock)
+
+
+def _redated_twin(label, row, e, video_index):
+    """P1-2321 (sonde 672, `sonde_un_fichier_pause.py --sans-chrono --dater --reimport-after-parts --q3-codage`) : journal à
+    temps vidéo importé SANS chrono, puis la même timeline réimportée AVEC ses chronos (« Ajouter »), puis « Dater les
+    actions du journal au tableau » : chaque but était compté deux fois (4–2 au lieu de 2–1) — même instant vidéo, même
+    joueuse, chrono lu au tableau 0:59 contre 1:00 saisi —, seulement « doublon probable » dans les contrôles. Compté une
+    fois quand TOUT concorde sauf le chrono (même période, équipe, joueuse, issue, situation…), l'une des deux lignes datée
+    au tableau (chrono à ± 1,5 s), chronos à ≤ 2 s, instants vidéo à ≤ 1 s, une seule candidate, pour les actions qu'une
+    joueuse ne refait pas en 2 s (``_near_twin_kind``). La ligne déjà gardée (fichier précédent, codage existant) reste,
+    avec son chrono. Sinon None (inchangé)."""
+    kind = _near_twin_kind(e)
+    if kind is None:
+        return None
+    try:
+        chrono, video = float(e['chrono']), float(e['video_s'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    dated_here = BOARD_DATED_MARK in str(row.get('note') or '')
+    keys = {k for k in e if k not in _TWIN_IGNORED and k != 'chrono' and not str(k).startswith('_')}
+    twins = []
+    for entries in (video_index or {}).values():
+        for entry in entries:
+            other = entry[2]
+            if entry[0] == label or _near_twin_kind(other) != kind:
+                continue
+            if not (dated_here or BOARD_DATED_MARK in str(entry[1].get('note') or '')):
+                continue
+            okeys = {k for k in other if k not in _TWIN_IGNORED and k != 'chrono' and not str(k).startswith('_')}
+            if okeys != keys or any(other.get(k) != e.get(k) for k in keys):
+                continue
+            try:
+                gap = abs(float(other['chrono']) - chrono)
+                shift = abs(float(other['video_s']) - video)
+            except (TypeError, ValueError, KeyError):
+                continue
+            if 0 < gap <= REFILMED_NEAR_CLOCK_S and shift <= 1.0:
+                twins.append((entry[0], other))
+    if len(twins) != 1:
+        return None
+    first, other = twins[0]
+
+    def clock(r):
+        return f"{int(r['chrono']) // 60:02d}:{int(r['chrono']) % 60:02d}"
+
+    who = f" #{e.get('joueur')}" if str(e.get('joueur') or '').strip() else ''
+    counted = {'but': 'but compté', 'exclusion': 'exclusion comptée', 'penalty concédé': 'penalty compté',
+               'temps mort': 'temps mort compté'}[kind]
+    dated = clock(e) if dated_here else clock(other)
+    return (f"{label}{REFILMED_MARK}{first} (P{other['periode']} {clock(other)}, {kind} {e['equipe']}{who}), au même instant "
+            f"vidéo ({_fmt_video(video)}) avec un chrono un peu différent ({clock(other)} dans {first}, {clock(e)} ici ; "
+            f"{dated} lu au tableau, à ± 1,5 s) : même action importée deux fois (journal daté au tableau et fichier avec "
+            f"ses chronos), {counted} une seule fois, au chrono de {first} — à vérifier")
+
+
 def _near_twin_kind(e):
     """P1-1552 : actions qu'une même équipe (et joueuse) ne peut pas refaire à ≤ 2 s de jeu d'écart : but (P1-1543, hors
     tirs au but), exclusion et penalty concédé d'une joueuse NOMMÉE (sortie 20 s / jeu arrêté pour le penalty), temps mort
@@ -6901,7 +6957,8 @@ def _merge_rows(label, rows, errors, conflicts, part_offsets, period_s, overtime
                 dup[0] += 1  # compté comme doublon entre fichiers (une seule action gardée)
                 continue
             refilmed = (_refilmed_twin(label, e, video_index.get(bare, ()), part_offsets)
-                        or _refilmed_near_goal(label, e, video_index, part_offsets))
+                        or _refilmed_near_goal(label, e, video_index, part_offsets)
+                        or _redated_twin(label, row, e, video_index))  # P1-2321
             if refilmed is not None and raw_slots[index] not in crowded:
                 row['_refilme'] = refilmed  # retirée après le fichier (P1-1533 passe d'abord : fichier entier en double)
             video_index.setdefault(bare, []).append((label, row, dict(e, _sit_open=shot and sit_open)))
