@@ -62,4 +62,4 @@ def test_team_record_skips_unknown_scores_and_unrecognised_side():
     scores[5] = {"a": "3", "b": "0", "name_a": "Lyon", "name_b": "Brest", "missing_periods": [3, 4]}
     rec = _team_record(team, ms, scores)
     assert rec == {"played": 2, "won": 0, "drawn": 1, "lost": 1, "gf": 11, "ga": 13, "skipped": 2, "partial": 1,
-                   "one_team": 0}
+                   "one_team": 0, "doubt": 0}  # P2-2431 : compteur des scores « à vérifier » (feuille incohérente)

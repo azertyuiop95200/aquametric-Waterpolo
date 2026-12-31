@@ -484,7 +484,7 @@ def _team_record(team, matches, scores):
     Seuls les matchs dont les deux scores sont connus (entiers) et dont l'équipe est reconnue d'un côté du codage
     comptent ; les autres sont dénombrés à part (« non comptés »), jamais supposés."""
     from services.club_names import team_side
-    rec = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "skipped": 0, "partial": 0, "one_team": 0}
+    rec = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "skipped": 0, "partial": 0, "one_team": 0, "doubt": 0}
     for m in matches:
         sc = scores.get(m.id)
         if not sc:
@@ -494,6 +494,9 @@ def _team_record(team, matches, scores):
             continue
         if sc.get("silent_teams"):  # P1-318 : une équipe sans aucune action codée -> son « 0 » n'est pas mesuré
             rec["one_team"] += 1
+            continue
+        if sc.get("doubt"):  # P2-2431 : score de la feuille « à vérifier » (feuille incohérente, P2-2423) -> hors bilan, dit
+            rec["doubt"] += 1
             continue
         a, b = str(sc.get("a") or ""), str(sc.get("b") or "")
         if not (a.isdigit() and b.isdigit()):  # « ? » = score d'une équipe inconnu (codage partiel)

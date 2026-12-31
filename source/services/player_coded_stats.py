@@ -127,12 +127,13 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=No
             except Exception:
                 rows = None
             coding = db.scalar(select(MatchStatCoding).where(MatchStatCoding.match_id == m.id))
-            value = (rows, _side(m, coding, team_name), _partial_sheet(db, m))
+            side0 = _side(m, coding, team_name)
+            value = (rows, side0, _partial_sheet(db, m), _sheet_doubt(db, m, coding, rows, side0))
             if cache is not None:
                 cache[key] = value
         else:
             value = cache[key]
-        rows, side, partial_sheet = value
+        rows, side, partial_sheet, sheet_doubt = value
         if rows is None:
             continue
         if side is None:  # P1-461 : équipe non reconnue dans ce match
@@ -154,8 +155,29 @@ def _box_only_rows(db, player, owner_id, team_name, exclude_ids, limit, cache=No
             "foul_periods": _foul_periods(row),
             # P1-2392 : feuille d'une partie du match seulement (totaux de « Q1.csv ») : hors total, dit sur la ligne
             "partial_sheet": partial_sheet,
+            # P2-2432 : feuille incohérente (score ou arrêts de l'équipe « à vérifier ») : dit sur la ligne, valeurs telles qu'importées
+            "sheet_doubt": sheet_doubt,
         })
     return out
+
+
+def _sheet_doubt(db, match, coding, rows, side) -> str:
+    """P2-2432 (lacune 682) : contrôles de la feuille qui touchent l'équipe de la joueuse (score de la feuille pas sûr, P1-2421 ;
+    arrêts / buts encaissés de ses gardiennes impossibles, P2-494 / P1-1414), joints en une phrase ; '' si aucun. Rien n'est corrigé."""
+    if not rows or side is None:
+        return ""
+    try:
+        from analytics import box_score
+        from match_stats_routes import _box_score_conceded_doubt, _names
+        names = _names(match, coding)
+        label = dict(zip("AB", names))
+        notes = [n for n in box_score.conceded_checks(rows, label) if n.startswith(f"{label[side]} :")]
+        doubt = _box_score_conceded_doubt(db, match, names)
+        if doubt:
+            notes.insert(0, doubt)
+        return " ".join(n if n.endswith(".") else n + "." for n in notes)
+    except Exception:
+        return ""
 
 
 def _partial_sheet(db, match) -> str:

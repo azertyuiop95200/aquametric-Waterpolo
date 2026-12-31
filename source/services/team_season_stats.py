@@ -73,7 +73,7 @@ def _box_values(rows, side):
     return out
 
 
-def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None, partial_out=None):
+def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None, partial_out=None, doubt_out=None):
     from models import Match
     from match_stats_models import MatchBoxScore, MatchStatCoding
     from analytics import box_score
@@ -110,8 +110,39 @@ def _box_only_matches(db, team, owner_id, exclude_ids, limit, unidentified=None,
                 vals.pop(key, None)
             vals.update(sheet)
         if vals:
-            out.append(vals)
+            dropped = _box_doubtful_keys(db, m, coding, rows, side)
+            if dropped:  # P2-2430 : feuille incohérente (gardiennes, arrêts) : ses valeurs douteuses hors cumul, dit
+                for key in dropped:
+                    vals.pop(key, None)
+                if doubt_out is not None:
+                    doubt_out.append(m.id)
+            if vals:
+                out.append(vals)
     return out
+
+
+# P2-2430 (lacune 682) : un match à feuille par joueuse incohérente était cumulé sans réserve (score 2 – 1 « à vérifier » partout
+# ailleurs depuis P1-2421, arrêts « non fiables » depuis P1-2411). Ses buts (le score n'est pas sûr : les gardiennes adverses
+# encaissent plus de buts que l'équipe n'en marque, ou l'inverse) et / ou ses arrêts (contrôle des gardiennes de l'équipe) ne sont
+# plus sommés ; ses autres colonnes restent comptées. Rien n'est corrigé.
+_GOAL_KEYS = ("buts", "pct_tir")
+_SAVE_KEYS = ("arrets", "pct_arrets")
+
+
+def _box_doubtful_keys(db, match, coding, rows, side):
+    from analytics import box_score
+    from match_stats_routes import _box_score_conceded_doubt, _names
+    names = _names(match, coding)
+    keys = []
+    try:
+        if _box_score_conceded_doubt(db, match, names):
+            keys += _GOAL_KEYS
+        label = dict(zip("AB", names))
+        if any(n.startswith(f"{label[side]} :") for n in box_score.conceded_checks(rows, label)):
+            keys += _SAVE_KEYS
+    except Exception:
+        return []
+    return keys
 
 
 def _sheet_with_more_goals(db, match, rows, side):
@@ -207,9 +238,9 @@ def team_season_stats(db, team, owner_id, scores=None):
             continue
         i = 0 if side == "A" else 1
         per_match.append({k: (v[i], v[1 - i]) for k, v in vals.items()})
-    box_partial = []
+    box_partial, box_doubt = [], []
     box = _box_only_matches(db, team, owner_id, {m.id for m in matches}, MAX_MATCHES - len(matches), unidentified,
-                            box_partial)
+                            box_partial, box_doubt)
     sheets = _team_sheet_matches(db, team, owner_id, {m.id for m in matches} | set(box_partial),
                                  MAX_MATCHES - len(matches) - len(box), unidentified)
     if not matches and not box and not sheets and not unidentified and not box_partial:
@@ -251,4 +282,4 @@ def team_season_stats(db, team, owner_id, scores=None):
                     "per_match": _half_up_dec(total / len(vals), 1) if vals else None, "measured": len(vals),
                     "ratio": False, "percent": False})
     return {"rows": out, "matches": n, "partial": partial, "box": len(box), "sheet": len(sheets), "unidentified": len(unidentified),
-            "box_partial": len(box_partial)}
+            "box_partial": len(box_partial), "box_doubt": len(box_doubt)}
