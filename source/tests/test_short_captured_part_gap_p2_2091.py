@@ -30,8 +30,9 @@ def test_uncaptured_passage_is_left_out_of_time_in_lead():
     assert not errors
     # 0:28 à 0–0, puis P2 1:30 → 0:50 Granville en tête (0:40), 0:50 → 0:00 à égalité : 8:10 en tête était faux
     assert "Granville 0:40, Lille 0:00" in html
-    assert "hors 7:32 non vues si les périodes durent 8:00 où le score a changé" in html
-    assert "P1 1:02 → P2 1:30 (fin de la partie 1 du lien, pas encore capturée)" in html
+    # P2-2291 : seule la fin de la partie 1 est dans le lien (pas encore capturée) ; le début de P2 n'est dans aucun lien
+    assert "hors 7:32 non filmées si les périodes durent 8:00 où le score a changé" in html
+    assert "P1 1:02 → P2 1:30 (dont la fin de la partie 1 du lien, pas encore capturée)" in html
     assert "au moins 2:32 de jeu, 7:32 si les périodes durent 8:00" in html  # 1:02 de P1 + au moins 1:30 de P2
     assert "Granville 8:10" not in html
 
@@ -63,5 +64,5 @@ def test_partial_capture_same_score_says_not_seen():
     short = short_captured_parts(obs, [{"part": 1, "offset_s": 0, "captured_s": 50, "duration_s": 90}])
     html, _ = generate_report(CSV, team_names=("Granville", "Lille"),
                               meta={"observations_tableau": obs, "cote_equipe_a": "left", "parties_capture_courte": short})
-    assert ("dont 7:10 non vues si les périodes durent 8:00 (au moins 2:10) où le score lu au tableau n'a pas changé "
-            "(P1 0:40 → P2 1:30 (fin de la partie 1 du lien, pas encore capturée))") in html
+    assert ("dont 7:10 non filmées si les périodes durent 8:00 (au moins 2:10) où le score lu au tableau n'a pas changé "
+            "(P1 0:40 → P2 1:30 (dont la fin de la partie 1 du lien, pas encore capturée))") in html  # P2-2291

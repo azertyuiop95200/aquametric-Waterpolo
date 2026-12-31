@@ -254,7 +254,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                                      (uncaptured_middle or {}).get("missing"), period_s)
     for m in middle:  # P3-1613
         message += " " + m["label"]
-    short = short_captured_parts(observations, short_parts)
+    short = short_captured_parts(observations, short_parts, period_s)
     for m in short:  # P2-1731
         message += " " + m["label"]
     if impossible:
@@ -982,7 +982,36 @@ def shorter_than_earlier_capture(latest: list, earlier_runs: list) -> dict | Non
     return {"latest_s": round(stop, 1), "earlier_s": round(far, 1), "note": note}
 
 
-def short_captured_parts(observations: list, short_parts) -> list[dict]:
+def _play_outside_links(before, after, period_s=None):
+    """P2-2291 (sonde 669, ``sonde_youtube_capture.py --parties 2 --lille-saut --recapture courte-apres --recapture-partie 1``) :
+    partie 1 du lien capturée courte (dernière lecture Q1 1:02 à 27,8 s), lecture suivante au début de la vidéo 2 (Q2 1:30
+    à 90 s) : tout le jeu entre les deux passait pour « pas encore mesuré — recapturer la partie 1 », but(s) « pas encore
+    vu(s) », alors que de Q1 1:02 à Q2 1:30 il y a au moins 2:32 de jeu (périodes d'au moins 3:00) pour 1:02 de vidéo : le
+    début de Q2 n'est dans aucun lien, aucune recapture ne le montrera. Jeu au chrono entre les deux lectures (borne basse :
+    durée de période réglée, sinon la plus courte possible) comparé à la vidéo écoulée (le chrono ne court pas plus vite
+    que la vidéo) ; au-delà de la tolérance → {'play_s', 'video_s', 'outside_s', 'basis'}. Sinon None."""
+    if not before or not after:
+        return None
+    (sb, b), (sa, a) = before, after
+    pb, pa, cb, ca = _period_of(b), _period_of(a), _clock(b), _clock(a)
+    if None in (pb, pa, cb, ca) or pa < pb or not 1 <= pa <= 4:
+        return None
+    length = int(period_s) if period_s else SHORTEST_PERIOD_S
+    if pa == pb:
+        play = float(cb) - float(ca)
+    else:
+        play = float(cb) + (pa - pb - 1) * length + max(0.0, length - float(ca))
+    video = max(0.0, float(sa) - float(sb))
+    extra = play - video
+    if extra <= UNFILMED_GAP_TOLERANCE_S:
+        return None
+    basis = f"période réglée à {_mmss(length)}" if period_s else f"périodes d'au moins {_mmss(SHORTEST_PERIOD_S)}"
+    if pa == pb:
+        basis = "même période"
+    return {"play_s": round(play, 1), "video_s": round(video, 1), "outside_s": round(extra, 1), "basis": basis}
+
+
+def short_captured_parts(observations: list, short_parts, period_s: int | None = None) -> list[dict]:
     """P2-1731 : partie du lien dont la dernière capture (seule agrégée) s'arrête bien avant la fin de la partie
     (``short_parts`` de l'agrégat : partie, décalage, durée lue, durée de la partie, capture précédente plus longue).
     Dernière lecture du tableau dans la partie, première lecture après (partie suivante), score avant / après. Rien
@@ -1052,13 +1081,21 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
         label += (" — recapturer le lien en entier (ou coder ce passage sur son lecteur)" if single else
                   f" — recapturer la partie {part} en entier") + " ; aucune action de ce passage n’est vue."
         bs = as_ = None
+        outside = _play_outside_links(before[-1] if before else None, after[0] if after else None, period_s)  # P2-2291
+        if outside:
+            label += (f" Entre ces deux lectures, au moins {_mmss(outside['play_s'])} de jeu au chrono ({outside['basis']}) "
+                      f"pour {_mmss(outside['video_s'])} de vidéo : au moins {_mmss(outside['outside_s'])} de ce jeu ne "
+                      "sont dans aucun lien du match (non filmées, aucune recapture ne les montrera).")
         if before and after:
             b, a = before[-1][1], after[0][1]
             bs, as_ = (b.get("home_score"), b.get("away_score")), (a.get("home_score"), a.get("away_score"))
             if None not in bs and None not in as_:
                 label += (f" Score lu inchangé ({bs[0]}–{bs[1]}) avant et après." if bs == as_ else
                           f" Score lu {bs[0]}–{bs[1]} avant, {as_[0]}–{as_[1]} après : but(s) marqué(s) pendant ce passage, "
-                          "pas encore vu(s).")
+                          "pas encore vu(s)." if not outside else
+                          f" Score lu {bs[0]}–{bs[1]} avant, {as_[0]}–{as_[1]} après : but(s) marqué(s) pendant ce passage "
+                          "(pas encore vu(s), visible(s) en recapturant la partie) ou pendant le jeu hors des liens (non "
+                          "filmé(s)).")
         if item.get("earlier_longer_s"):
             label += (f" Une capture précédente de cette partie "
                       + (f"couvrait {_mmss(float(item['earlier_longer_s']))}" if start <= 0.5 else
@@ -1070,6 +1107,7 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
         out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label, "offset_s": offset,
                     "captured_s": round(captured, 1), "duration_s": duration, "start_s": start,  # P3-1733, P2-1910
                     "last_part": bool(item.get("last_part")), "single_link": single,  # P3-2271, P1-2273
+                    "outside_links_s": outside["outside_s"] if outside else None,  # P2-2291
                     "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None,
                     "read_before": edge(before[-1] if before else None), "read_after": edge(after[0] if after else None)})
     return out

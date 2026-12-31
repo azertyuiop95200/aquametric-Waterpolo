@@ -267,6 +267,10 @@ def short_part_gaps(short, period_s, overtime_s=None, known=None, length_set=Fal
             continue
         piece = {'period': bp, 'score_before': before, 'score_after': after, 'uncaptured': int(item.get('part') or 0),
                  'clock_before': bc, 'second_before': b.get('second'), 'second_after': a.get('second')}
+        if item.get('outside_links_s'):
+            # P2-2291 : plus de jeu au chrono que de vidéo entre les deux lectures : seule la fin de la partie est dans le lien
+            # (pas encore capturée), le reste n'est dans aucun lien (non filmé)
+            piece['uncaptured_end'] = piece.pop('uncaptured')
         if ap == bp:
             if ac >= bc - 1:
                 continue
