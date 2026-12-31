@@ -55,4 +55,16 @@ def test_assumed_q2_start_gives_the_larger_gap_p1_2312():
     plain = analysis_diagnostics({"observations": _q2_rows(), "candidates": []}, [], period_s=None)["message"]
     assert "au moins 0:30" not in plain and "si le fichier 1" not in plain
     diag = analysis_diagnostics({"observations": _q2_rows(), "candidates": []}, [], period_s=None, file_parts=PARTS)
-    assert diag["assumed_video_start"]["unread_files"] == {"files": [1], "missing_if_earlier_s": 120.3}
+    assert diag["assumed_video_start"]["unread_files"] == {"files": [1], "q1": False, "missing_if_earlier_s": 120.3}
+
+
+def test_first_reading_in_q1_after_unread_file_p1_2313():
+    # P1-2313 : fichier 1 sans lecture, première lecture Q1 1:37 à 102,7 s : le fichier 1 était compté comme du jeu de Q1
+    # (4:40 non filmées si 8:00) ; s'il ne montre pas de jeu de Q1 (échauffement), 6:10.
+    rows = [_obs(102.7 + k * 3, 1, 0, 1, 97 - k * 3) for k in range(10)]
+    diag = analysis_diagnostics({"observations": rows, "candidates": []}, [], period_s=None, file_parts=PARTS)
+    assert "jamais lue" not in diag["message"]
+    assert ("au moins 4:40 de jeu non filmées si les périodes durent 8:00 (durée de période non réglée" in diag["message"])
+    assert ("si le fichier 1, sans lecture du tableau, ne montre pas de jeu de Q1 (échauffement, présentation), 6:10 de Q1 "
+            "non filmées") in diag["message"]
+    assert diag["assumed_video_start"]["unread_files"]["q1"] is True

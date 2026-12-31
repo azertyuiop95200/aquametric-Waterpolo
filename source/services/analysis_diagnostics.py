@@ -324,6 +324,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         assumed_start["defaut_non_confirme"] = True  # P2-2180
     if assumed_start and _unread_files_alt(assumed_start, files_lead):  # P1-2312 : pour l'en-tête de la page Statistiques
         assumed_start["unread_files"] = {"files": [int(f["index"]) for f in files_lead["files"]],
+                                         "q1": int(assumed_start["period"]) == 1,
                                          "missing_if_earlier_s": _unread_files_alt_s(assumed_start, files_lead)}
     if assumed_start and origin:
         assumed_start["capture_start"] = dict(capture_start)
@@ -702,7 +703,7 @@ def video_start_unread_files(observations: list, file_parts: list | None) -> dic
     lui aussi). Ces fichiers peuvent montrer les périodes d'avant : « jamais lues au tableau », pas « absentes ». Seuls
     les fichiers entiers d'au moins ``UNREAD_FILE_MIN_S`` avant celui de la première lecture retenue, sans aucune lecture
     (même illisible au score) dans leur durée, comptent. Rien n'est compté."""
-    if not file_parts or len(file_parts) < 2 or not video_start_unfilmed(observations):
+    if not file_parts or len(file_parts) < 2:  # P1-2313 : aussi pour une première lecture en Q1 (début de Q1 supposé)
         return None
     rows = [r for r in [dict(o) for o in observations or []] if "period_rejected" not in r]
     stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
@@ -762,9 +763,11 @@ def _unread_files_alt(start: dict, files_lead: dict | None) -> str:
     if alt is None:
         return ""
     n = len(files_lead["files"])
+    what = ((f"ne montre{'nt' if n > 1 else ''} pas de jeu de Q1 (échauffement, présentation)") if int(start["period"]) == 1
+            else f"{'montre' if n < 2 else 'montrent'} une période d'avant")
     return (f", compté depuis le début de la vidéo ; si {'le fichier' if n < 2 else 'les fichiers'} "
             f"{', '.join(str(f['index']) for f in files_lead['files'])}, sans lecture du tableau, "
-            f"{'montre' if n < 2 else 'montrent'} une période d'avant, {_mmss(alt)} de Q{start['period']} non filmées")
+            f"{what}, {_mmss(alt)} de Q{start['period']} non filmées")
 
 
 def _clock_lower_bound(row: dict) -> float | None:

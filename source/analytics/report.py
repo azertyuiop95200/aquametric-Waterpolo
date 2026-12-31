@@ -2322,15 +2322,18 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 files_txt = ', '.join(str(i) for i in uf['files'])
                 many = len(uf['files']) > 1
                 has_none = "n'ont" if many else "n'a"
-                earlier = "une période d'avant"
+                q1 = bool(uf.get('q1'))
+                maybe = ("peuvent ne pas montrer de jeu de " + p_lab if many else "peut ne pas montrer de jeu de " + p_lab) if q1 \
+                    else ("peuvent montrer une période d'avant" if many else "peut montrer une période d'avant")
+                if_txt = ((f"{'ces fichiers ne montrent' if many else 'ce fichier ne montre'} pas de jeu de {p_lab}") if q1
+                          else (f"{'ces fichiers montrent' if many else 'ce fichier montre'} une période d'avant"))
                 banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Tableau lu à partir de '
                                 f'{p_lab} {_mmss(sv["clock"])} (première lecture ; {"les fichiers" if many else "le fichier"} '
-                                f'{files_txt} de la vidéo, avant, {has_none} aucune lecture du tableau et '
-                                f'{"peuvent" if many else "peut"} montrer une période d\'avant) : début de {p_lab} peut-être non '
+                                f'{files_txt} de la vidéo, avant, {has_none} aucune lecture du tableau et {maybe}) : début de {p_lab} peut-être non '
                                 f'filmé (au moins {_mmss(sv["missing_play_s"])} de jeu si les périodes durent '
-                                f'{_mmss(sv["period_length_s"])}, {_mmss(uf["missing_if_earlier_s"])} si {"ces fichiers montrent" if many else "ce fichier montre"} '
-                                f'une période d\'avant), {why} ; aucune action de ces moments n\'est codée, mais le temps en tête et '
-                                f'les périodes sans marquer les comptent depuis le début de {p_lab}.</p>')
+                                f'{_mmss(sv["period_length_s"])}, {_mmss(uf["missing_if_earlier_s"])} si {if_txt}), {why} ; les actions codées dans {"ces fichiers" if many else "ce fichier"} ne '
+                                f'sont pas contrôlées par le tableau, le temps en tête et les périodes sans marquer comptent ce début depuis '
+                                f'le début de {p_lab}.</p>')
             else:
                 banner_html += (f'<p class="sub warn" id="debutVideoSuppose" style="margin:8px 0 0">Vidéo commencée à {p_lab} '
                                 f'{_mmss(sv["clock"])} (première lecture du tableau) : début de {p_lab} '
