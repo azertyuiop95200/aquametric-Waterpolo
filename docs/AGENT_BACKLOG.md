@@ -480,6 +480,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-31 ~19:40–20:30 UTC (passage 680)
+- Audit : CI de main verte (8b464ef, en cours au départ puis verte) ; aucun item EN COURS ; passage 680 marqué et poussé avant le code (numéros 2400–2409). Remote remis sur `aquametric-Waterpolo` ; pip OK (réinstallé).
+- Items : **sonde 680** (consommateurs de la feuille par joueuse partielle : tableur, export ZIP, comparatif) ; **P1-2400** [x] (% d'arrêts « arrêts / (arrêts + buts adverses) » plus mêlé aux buts du match entier ; portée dite dans `feuille_equipes.csv`, `feuille_totaux_equipes.csv` et le README de l'export) ; **P3-2393** [~] implémenté puis annulé : contredit `test_box_score_periods_p2_516.py::test_declared_period_player_sheets_imported` (refus 400 voulu par P2-516) → décision humaine. Sondes sans défaut : `sonde_youtube_capture.py --feuilles q12 --tableaux mt-ecart --duree 8` ; `sonde_un_fichier_pause.py --feuilles q12 --tableaux ecart --q3-codage --tm-vide 12 --tm-exclusion --duree 8`.
+- Tests : `tests/test_partial_sheet_exports_p1_2400.py` (2, échouent sans le correctif) ; ciblés verts (1 790 feuilles / exports / box_score / partiels + 378 périodes / attente ; seuls les 3 échecs environnementaux rapidocr attendus) ; CI GitHub `agent/p680` avant la poussée sur main.
+- Lacunes : libellé « Non lu : totaux du match = somme des deux mi-temps ; score par quart inconnu » (tableau d'équipes de mi-temps, page Statistiques / README / rapport portable) mêle une note de méthode à ce qui n'est pas lu (P3, non noté comme item : ergonomie).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 / P3-2393 (humain) ; autres scénarios de sonde (classeurs avec colonnes arrêts / buts encaissés partiels, rapport portable d'un match à feuille partielle) ; reste P1-1411 / P1-644.
+
 ### 2026-12-31 ~18:40–19:25 UTC (passage 679)
 - Audit : CI de main verte (0c7a498) ; passage 678 marqué EN COURS à 17:45, sans commit à 18:42 (> 50 min) : pris ; le 678 a en fait poussé P2-2380 à ~18:46 (items distincts, rebase sans conflit de code) ; passage 679 marqué et poussé avant le code (numéros 2390–2399). Remote remis sur `aquametric-Waterpolo` ; pip OK (réinstallé).
 - Items : **sonde 679** (page résultat / pages d'un match à feuille partielle sans codage) ; **P2-2390** [x] (journal gardé dont la feuille a été remplacée : plus « comptées ») ; **P2-2391** [x] (bandeau feuille de totaux : source des buts, feuille partielle, listes / JSON) ; **P1-2392** [x] (feuille partielle hors cumuls équipe / joueuse / effectif) ; P3-2393 noté.
