@@ -2632,9 +2632,43 @@ def _box_period_note(db: Session, match: Match) -> str:
     if not missing:
         return ""
     first = pending["sheets"][_shown_period(pending)][0]
+    # P2-2380 (sonde 678) : « lus comme ceux du match » contredisait le reste du rapport (score final non mesuré, points clés « une
+    # partie du match », P2-2370) ; et les buts des autres feuilles reçues (Q2.csv) n'apparaissaient nulle part.
     return (f" Attention : feuille par joueuse d'une partie du match seulement — reçue(s) : {_period_list(kind, got)} ; "
-            f"manque(nt) : {_period_list(kind, missing)}. Les totaux affichés sont ceux de « {first[:40]} », lus comme ceux du match, "
-            "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») : elles seront alors additionnées.")
+            f"manque(nt) : {_period_list(kind, missing)}. Les totaux affichés sont ceux de « {first[:40]} » seulement (pas ceux du "
+            "match entier), jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») : elles seront alors additionnées."
+            + _pending_sheets_goals_text(db, match, pending))
+
+
+def _pending_sheets_goals_text(db: Session, match: Match, pending: dict) -> str:
+    """P2-2380 : buts de chaque feuille par joueuse de période reçue (en attente des périodes manquantes) et leur somme, lus avec les
+    mêmes noms d'équipe que la feuille enregistrée. '' si une feuille ne se lit pas, ou si la lecture de la feuille affichée ne redonne
+    pas exactement les buts enregistrés (équipes mal reconnues : rien n'est affiché plutôt qu'un chiffre douteux)."""
+    try:
+        kind, sheets = pending["kind"], pending["sheets"]
+        if len(sheets) < 2:
+            return ""
+        a, b = _names(match, _coding(db, match.id))
+        names = {"A": a, "B": b}
+        goals = box_score.period_goal_totals([(nm, p, t) for p, (nm, t) in sorted(sheets.items())], team_aliases(a, b) or None,
+                                             names=names)
+        if not goals or set(goals) != set(sheets):
+            return ""
+        box = _box_score(db, match.id)
+        stored = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+        shown = goals.get(_shown_period(pending)) or {}
+        for T in ("A", "B"):
+            mine = [r for r in stored if r.get("equipe") == T]
+            if not mine or any("buts" not in r for r in mine) or shown.get(T) != sum(r["buts"] for r in mine):
+                return ""
+        def score(g):
+            return " – ".join("?" if g.get(T) is None else str(g[T]) for T in ("A", "B"))
+        parts = " ; ".join(f"{_period_list(kind, [p])} (« {sheets[p][0][:30]} ») {a} {score(goals[p])} {b}" for p in sorted(goals))
+        total = {T: (None if any(goals[p][T] is None for p in goals) else sum(goals[p][T] for p in goals)) for T in ("A", "B")}
+        return (f" Buts par feuille reçue : {parts} — total des périodes reçues ({_period_list(kind, goals)}) : {a} {score(total)} {b}"
+                " (« ? » : case « buts » vide, jamais comptée zéro ; pas le score du match entier).")
+    except Exception:
+        return ""
 
 
 def _box_partial_scope(db: Session, match: Match) -> str:
@@ -3718,8 +3752,9 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
         quarters = {shown} if pending["kind"] == "Q" else ({1, 2} if shown == 1 else {3, 4})
         compared = [e for e in events if _int_or_none(e.get("periode")) in quarters]
         missing = []
-        period_note += (" Écarts ci-dessus : feuille comparée aux seules actions codées en "
-                        + ", ".join(f"P{q}" for q in sorted(quarters)) + ".")
+        if events:  # P2-2380 : sans aucune action codée, il n'y a pas d'écart « ci-dessus »
+            period_note += (" Écarts ci-dessus : feuille comparée aux seules actions codées en "
+                            + ", ".join(f"P{q}" for q in sorted(quarters)) + ".")
     sheet_goals, sheet_halves = _box_period_goals(db, match, box.csv_text) if not period_note else ({}, False)
     # P2-1562 / P3-1563 : feuilles de période (ou de mi-temps) additionnées : buts comparés période par période
     video_end = _video_diag(db, match, "video_end_unfilmed") if (sheet_goals or missing) else None
@@ -4266,7 +4301,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                 box_period_hints.append(
                     f"Feuille(s) par joueuse " + ", ".join(f"« {nm[:30]} »" for nm, _ in current.values()) + " gardée(s) pour "
                     + _period_list(kind, current) + f" ; reçue(s) : {_period_list(kind, combined)}, manque(nt) : {_period_list(kind, missing)}. "
-                    f"Rien n'est additionné tant qu'une période manque : la feuille enregistrée reste « {first[:30]} », lue comme les totaux du MATCH, "
+                    f"Rien n'est additionné tant qu'une période manque : la feuille enregistrée reste « {first[:30]} », affichée seule (ses totaux ne sont pas ceux du match entier), "
                     "jusqu'à ce que les feuilles manquantes soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
         elif not existing and 1 < len(current) < len(need):
             # P2-1105 : plusieurs périodes importées ensemble, mais pas toutes (« Q1.csv » + « Q2.csv ») : avant, réunies ligne à ligne (valeurs
@@ -4280,7 +4315,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             box_period_hints.append(
                 "Feuilles par joueuse " + ", ".join(f"« {nm[:30]} »" for _, (nm, _) in sorted(current.items())) + f" gardées pour "
                 f"{_period_list(kind, current)} ; manque(nt) : {_period_list(kind, missing)}. Rien n'est additionné tant qu'une période manque : "
-                f"la feuille enregistrée est « {current[shown][0][:30]} », lue comme les totaux du MATCH, jusqu'à ce que les feuilles manquantes "
+                f"la feuille enregistrée est « {current[shown][0][:30]} », affichée seule (ses totaux ne sont pas ceux du match entier), jusqu'à ce que les feuilles manquantes "
                 "soient ajoutées (« Ajouter ») ou que toutes soient importées ensemble en « Remplacer ».")
         elif existing and not pending and len(current) < len(need):
             # P2-1111 : feuille(s) d'une période (« Q2.csv », ou « Q1.csv » + « Q2.csv » + « Q3.csv ») AJOUTÉE(S) à une feuille du match ENTIER déjà
@@ -4319,8 +4354,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             # refusés « valeurs différentes » sans dire quoi faire. Rien n'est deviné ni additionné : le point à vérifier dit comment faire.
             n, p = items[0]
             what = f"la période P{p}" if p else "une seule mi-temps"
+            # P2-2380 : feuille gardée comme feuille de période (en attente des autres) : le rapport ne la lit plus comme le match entier
+            kept = bool(box_pending_new and any(nm == Path(n).name for nm, _ in box_pending_new["sheets"].values()))
+            read_as = ("gardée comme feuille de cette période, affichée seule (ses totaux ne sont pas ceux du match entier)" if kept
+                       else "lue comme les totaux du MATCH")
             box_period_hints.append(
-                f"Feuille par joueuse « {n.split(' › ')[-1][:40]} » : nom de {what}, lue comme les totaux du MATCH (rien n'est deviné) — "
+                f"Feuille par joueuse « {n.split(' › ')[-1][:40]} » : nom de {what}, {read_as} (rien n'est deviné) — "
                 "s'il s'agit de la feuille d'une période, importer ensemble toutes les feuilles du match (Q1 à Q4, ou MT1 et MT2) en « Remplacer », "
                 "ou ajouter les autres une par une (« Ajouter ») : elles seront additionnées quand toutes les périodes seront là (P1-1090).")
             continue

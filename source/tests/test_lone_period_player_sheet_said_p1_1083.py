@@ -8,7 +8,7 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
 Q = {1: 'Equipe;Bonnet;Buts;Tirs\nGranville;5;1;2\nLille;4;0;1\n', 2: 'Equipe;Bonnet;Buts;Tirs\nGranville;5;2;3\nLille;4;1;1\n',
      3: 'Equipe;Bonnet;Buts;Tirs\nGranville;5;0;1\nLille;4;1;2\n', 4: 'Equipe;Bonnet;Buts;Tirs\nGranville;5;1;1\nLille;4;0;0\n'}
-SAID = "lue comme les totaux du MATCH"
+SAID = "affichée seule (ses totaux ne sont pas ceux du match entier)"  # P2-2380 : avant « lue comme les totaux du MATCH », contraire au rapport
 
 
 def _client():
