@@ -72,3 +72,12 @@ def test_comparatif_dit_les_arrets_a_verifier_p2_2424():
     assert 'id="cmpFeuilleControles"' in bad and "non fiable" in bad.split('id="cmpFeuilleControles"')[1][:900]
     good = client.get(f"/matches/{_match(client, GOOD)}/statistiques").text
     assert 'id="cmpFeuilleControles"' not in good
+
+
+def test_report_json_dit_le_score_a_verifier_p2_2425():
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    bad = client.get(f"/matches/{_match(client, BAD)}/report.json").json()["coded_stats"]
+    assert "encaissent 3 buts" in bad.get("score_a_verifier", ""), bad
+    good = client.get(f"/matches/{_match(client, GOOD)}/report.json").json()["coded_stats"]
+    assert "score_a_verifier" not in good

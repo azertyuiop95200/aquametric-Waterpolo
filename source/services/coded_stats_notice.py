@@ -70,6 +70,8 @@ def coded_stats_json(db, match) -> dict | None:
                           else {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])}),
                 **({"partial_scope": partial,
                     "sheet_goals": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])}} if partial else {}),
+                # P2-2425 : score de la feuille pas sûr (gardiennes qui encaissent plus que les buts adverses, P1-2421)
+                **({"score_a_verifier": notice.get("scope_note") or "à vérifier"} if notice.get("score_doubt") else {}),
                 "shots_by_team": [], "situations": [], "report_url": f"/matches/{match.id}/statistiques"}
     return {
         "source": "codage statistique (saisi sur /codage ou importé depuis des fichiers de stats)",
