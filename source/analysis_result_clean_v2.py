@@ -570,7 +570,17 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
     # P3-1891 : feuille par joueuse d'une partie du match seulement : le tableau ne compte pas « des buts sans joueuse » ;
     # P3-2140 : dit aussi sans tableau d'équipes (« buts 1 – 0 (la feuille par joueuse ne couvre qu'une partie du match …) »).
     partial = box_partial
-    return {"players": len(rows), "goals": goals, "score_check": check, "goals_complete": complete,
+    # P2-2410 (sonde 681) : buts de chaque feuille de période reçue (« Q2.csv » en attente des périodes manquantes) : dits dans le
+    # rapport statistique (P2-2380) mais absents de la page résultat et du rapport exporté, où la feuille Q2 n'apparaissait nulle part.
+    partial_goals = ""
+    if partial:
+        try:
+            from match_stats_routes import _box_period_sheets, _pending_sheets_goals_text
+            pending = _box_period_sheets(db, match)
+            partial_goals = _pending_sheets_goals_text(db, match, pending).strip() if pending else ""
+        except Exception:
+            partial_goals = ""
+    return {"players": len(rows), "partial_goals": partial_goals, "goals": goals, "score_check": check, "goals_complete": complete,
             "goals_from_team_sheet": from_team_sheet, "partial_scope": partial, "goals_mixed": mixed, "player_goals": sums, "board_doubt": doubt,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
