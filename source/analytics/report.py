@@ -2358,7 +2358,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                     return (f'la vidéo {int(b)} reprend environ {_mmss(float(o["seconds"]))} avant la fin de la vidéo '
                             f'{int(a)}')
                 return (f'le fichier {int(b)}{f" ({E(nb)})" if nb else ""} reprend environ {_mmss(float(o["seconds"]))} '
-                        f'avant la fin du fichier {int(a)}{f" ({E(na)})" if na else ""}')
+                        f'avant la fin du fichier {int(a)}{f" ({E(na)})" if na else ""}'
+                        + (f' (il reprend dès le début du fichier {int(a)} : même partie importée deux fois ?)'
+                           if o.get('from_start') else ''))  # P3-2212
             except (KeyError, TypeError, ValueError, IndexError):
                 return ''
         laps_txt = ' ; '.join(t for t in map(_lap, laps) if t)

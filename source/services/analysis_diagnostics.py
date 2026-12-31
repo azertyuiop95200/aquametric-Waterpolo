@@ -1159,8 +1159,13 @@ def uploaded_parts_overlaps(observations: list, parts: list) -> list[dict]:
                         "seconds": lap, "junction_second": bounds[k][0], "method": "earlier", "shift": shift,
                         "previous": [bounds[k - 1][1], bounds[k - 1][2]]})
             continue
-        out.append({"parts": [bounds[k - 1][1], bounds[k][1]], "names": [bounds[k - 1][2], bounds[k][2]],
-                    "seconds": lap, "junction_second": bounds[k][0], "method": method})
+        row = {"parts": [bounds[k - 1][1], bounds[k][1]], "names": [bounds[k - 1][2], bounds[k][2]],
+               "seconds": lap, "junction_second": bounds[k][0], "method": method}
+        if lap >= bounds[k][0] - bounds[k - 1][0] - 3:
+            # P3-2212 (sonde 661 `--doublon video-reenc-avant`) : le fichier reprend dès le DÉBUT du précédent (tout le fichier
+            # précédent est revu) : même partie importée deux fois ? — avant, seul « reprend environ 1:30 avant la fin » était dit.
+            row["from_start"] = True
+        out.append(row)
     return out
 
 
@@ -1335,7 +1340,9 @@ def overlaps_note(overlaps: list) -> str:
                          f"environ {mins} de ce fichier ; même partie importée deux fois ?)")
             continue
         notes.append(f"le fichier {b}{f' ({nb})' if nb else ''} reprend environ {mins} avant la fin du fichier "
-                     f"{a}{f' ({na})' if na else ''} ({how})")
+                     f"{a}{f' ({na})' if na else ''} ({how}"
+                     + (f" ; il reprend dès le début du fichier {a} : même partie importée deux fois ?" if o.get("from_start")
+                        else "") + ")")
     if not notes:
         return ""
     return (" Fichiers vidéo qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : "
