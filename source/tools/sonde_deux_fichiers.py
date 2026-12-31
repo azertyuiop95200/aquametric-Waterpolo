@@ -80,7 +80,7 @@ def _sheet_files(args, named):
     """named : [(nom_fichier_csv, nom_periode, texte)] → liste de fichiers à envoyer selon --xlsx."""
     xl = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     if args.xlsx == "classeur":
-        return [("files", ("stats.xlsx", _xlsx_bytes([(p, t) for _, p, t in named]), xl))]
+        return [("files", ("equipes.xlsx" if named[0][0].startswith("equipes") else "stats.xlsx", _xlsx_bytes([(p, t) for _, p, t in named]), xl))]
     if args.xlsx == "fichiers":
         return [("files", (f.rsplit(".", 1)[0] + ".xlsx", _xlsx_bytes([(p, t)]), xl)) for f, p, t in named]
     return [("files", (f, t.encode(), "text/csv")) for f, _, t in named]
@@ -265,17 +265,19 @@ def main():
         (out / "feuilles.txt").write_text(text_of(r.text))
     if args.tableaux == "mt-ecart":  # passage 592 : un tableau d'équipes par MI-TEMPS (Granville 3 buts en MT1, 2 codés)
         r = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
-                        files=[("files", ("equipes_mt.csv", "Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\n"
-                                          "Buts;3;0;1;0\n".encode(), "text/csv"))])
+                        files=_sheet_files(args, [("equipes_mt.csv", "Equipes", "Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\n"
+                                                   "Buts;3;0;1;0\n")]))
         print("tableaux", r.status_code, r.url)
         (out / "tableaux.html").write_text(r.text)
         (out / "tableaux.txt").write_text(text_of(r.text))
     elif args.tableaux:
         goals = {1: ("2" if args.tableaux == "ecart" else "1", "0"), 2: ("1", "1"), 3: ("0", "0"), 4: ("0", "0")}
+        ext = "xlsx" if args.xlsx == "fichiers" else "csv"
+        decl = [] if args.xlsx == "classeur" else [f"equipes_q{q}.{ext}={q}" for q in goals]
         r = client.post(f"/matches/{mid}/codage/import",
-                        data={"mode": "ajouter", "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in goals]},
-                        files=[("files", (f"equipes_q{q}.csv", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n".encode(),
-                                          "text/csv")) for q, g in goals.items()])
+                        data={"mode": "ajouter", "periodes_fichiers": decl},
+                        files=_sheet_files(args, [(f"equipes_q{q}.csv", f"Q{q}", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n")
+                                                  for q, g in goals.items()]))
         print("tableaux", r.status_code, r.url)
         (out / "tableaux.html").write_text(r.text)
         (out / "tableaux.txt").write_text(text_of(r.text))
