@@ -2397,13 +2397,17 @@ def _box_hash(text) -> str:
     return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
 
 
-def _lone_period_key(name: str, aliases=None):
+def _lone_period_key(name: str, aliases=None, sheet_ok: bool = False):
     """P1-1090 : ('Q', 1…4) ou ('MT', 1…2) pour un FICHIER par joueuse nommé par sa seule période (« Q2.csv », « 3e quart.xlsx », « MT1.csv »),
-    sans équipe dans le nom ; None sinon (onglet de classeur, « Granville Q1 », nom ambigu)."""
+    sans équipe dans le nom ; None sinon (onglet de classeur, « Granville Q1 », nom ambigu).
+    P1-2330 : ``sheet_ok`` — onglet « classeur.xlsx › Q2 » lu par le nom de l'onglet seul (appelant : tous les fichiers par joueuse sont des
+    onglets d'UN même classeur)."""
     from analytics import bundle
     from analytics.app_bridge import period_from_name, team_and_period_in_name
     if " › " in str(name or ""):
-        return None
+        if not sheet_ok:
+            return None
+        name = str(name).split(" › ")[-1]
     try:
         if team_and_period_in_name(name, aliases)[0]:
             return None
@@ -4045,7 +4049,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     box_pending_skip: set[str] = set()
     # P1-1100 : aussi quand des actions sont importées en même temps (« actions.csv » + « Q1.csv », puis Q2… ajoutés) : avant, le 1er quart
     # n'était pas gardé et les suivants étaient refusés « valeurs différentes », alors que le point à vérifier promettait la somme.
-    lone_keys = {n: _lone_period_key(n, aliases) for n, _ in box_files} if box_files and not untimed \
+    # P1-2330 : onglets d'UN classeur nommés par leur seule période, mais pas toutes (« stats.xlsx » avec « Q1 » et « Q2 ») : avant, réunis comme
+    # une feuille du match (lignes de Q2 rejetées « valeurs différentes », score final de Q1 seul, « nommer chaque feuille Q1…Q4 » alors qu'elles
+    # l'étaient). Traités comme des fichiers séparés « Q1.csv » + « Q2.csv » (P2-1105) : gardés, rien n'additionné tant qu'une période manque.
+    one_book = bool(box_files) and all(" › " in n for n, _ in box_files) \
+        and len({n.split(" › ")[0] for n, _ in box_files}) == 1
+    lone_keys = {n: _lone_period_key(n, aliases, sheet_ok=one_book) for n, _ in box_files} if box_files and not untimed \
         and not declared_periods and not box_sheet_periods else {}
     if lone_keys and all(lone_keys.values()) and len({k[0] for k in lone_keys.values()}) == 1 \
             and len(set(lone_keys.values())) == len(lone_keys):

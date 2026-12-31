@@ -45,7 +45,11 @@ def test_period_box_sheets_named_q1_q4_summed():
 
 
 def test_incomplete_period_names_unchanged():
-    """Q1–Q3 seulement : la période n'est pas lue (une période manquante n'est jamais comptée zéro) ; comportement
-    d'avant (feuilles réunies, écarts avec le codage dits)."""
+    """Q1–Q3 seulement : rien n'est additionné (une période manquante n'est jamais comptée zéro).
+    P1-2330 : avant, feuilles réunies comme LA feuille du match et comparées au codage des 4 périodes (« Rouen #4 : 1 but sur
+    la feuille, 4 dans le codage » : écart faux, la feuille ne couvre que P1). Maintenant, comme des fichiers séparés
+    « Q1.csv » … « Q3.csv » (P2-1105) : périodes gardées, P4 manquante dite, la feuille de P1 comparée au seul codage de P1."""
     html = _import([("Actions", ACTIONS)] + [(f"Q{q}", _box(1)) for q in range(1, 4)])
-    assert "Rouen #4 : 1 but sur la feuille, 4 dans le codage" in html
+    assert "Rouen #4 : 1 but sur la feuille, 4 dans le codage" not in html
+    assert "manque(nt) : P4" in html
+    assert "feuille comparée aux seules actions codées en P1" in html

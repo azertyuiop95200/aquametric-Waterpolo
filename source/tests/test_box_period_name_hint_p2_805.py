@@ -20,9 +20,12 @@ def test_ambiguous_period_sheet_names_explained():
 
 
 def test_incomplete_strict_period_sheets_name_missing_period():
+    # P1-2330 : « Q1 », « Q2 », « Q3 » sont lues (ce n'était pas « période(s) non lue(s) ») : gardées comme des fichiers séparés
+    # (P2-1105), le point à vérifier nomme les feuilles et la période manquante.
     html = _text(["Q1", "Q2", "Q3"])
-    assert "Feuilles par joueuse « Q1 », « Q2 », « Q3 » : période(s) non lue(s)" in html
-    assert "(P4 absente(s))" in html
+    assert "Feuilles par joueuse « match.xlsx › Q1 », « match.xlsx › Q2 », « match.xlsx › Q3 » gardées pour P1, P2, P3" in html
+    assert "manque(nt) : P4" in html
+    assert "période(s) non lue(s)" not in html
 
 
 def test_complete_period_sheets_and_plain_sheet_not_flagged():
