@@ -67,7 +67,7 @@ def main():
     ap.add_argument("--lille-goal-unfilmed", action="store_true")
     ap.add_argument("--code-lille", default="", help="chrono codé du but de Lille (ex. 6:30), vide = non codé")
     ap.add_argument("--lille-video-s", type=float, default=1.0)
-    ap.add_argument("--doublon", choices=["", "video", "video-reenc", "xml", "xml2", "both", "video-reenc-apres"], default="",
+    ap.add_argument("--doublon", choices=["", "video", "video-reenc", "xml", "xml2", "both", "video-reenc-apres", "video-reenc-avant"], default="",
                     help="importer Q1 une deuxième fois (« Q1 copie.mp4 » / « Q1 copie.xml ») : 3 fichiers dont un en double")
     ap.add_argument("--reimport", default="", help="après création : réimporter Q2.xml sous ce nom (mode ajouter)")
     ap.add_argument("--chevauchement", action="store_true",
@@ -146,10 +146,12 @@ def main():
              ("files", (names[2], x1, "application/xml")), ("files", (names[3], x2, "application/xml"))]
     if args.sans_xml:
         files = files[:2]
-    if args.doublon in ("video-reenc", "video-reenc-apres"):  # même partie réencodée : contenu différent octet pour octet
+    if args.doublon in ("video-reenc", "video-reenc-apres", "video-reenc-avant"):  # même partie réencodée : contenu différent octet pour octet
         # passage 661 : « video-reenc-apres » nomme la copie « Reprise Q1.mp4 » (triée APRÈS Q2.mp4 : copie d'une
         # partie séparée de l'original par un fichier d'une autre période)
-        nom_copie = "Reprise Q1.mp4" if args.doublon == "video-reenc-apres" else "Q1 copie.mp4"
+        # « video-reenc-avant » : « 0 Q1 copie.mp4 », triée AVANT Q1.mp4 (la copie devient la partie 1)
+        nom_copie = {"video-reenc-apres": "Reprise Q1.mp4", "video-reenc-avant": "0 Q1 copie.mp4"}.get(args.doublon,
+                                                                                                    "Q1 copie.mp4")
         q1b = out / nom_copie
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(q1), "-c:v", "libx264", "-crf", "34",
                         "-pix_fmt", "yuv420p", str(q1b)], check=True, timeout=300)

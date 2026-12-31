@@ -3386,7 +3386,9 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
     # faisait croire à une lecture en fin de période ; le contrôle détaillé dit « P1 (fin de période non lue au tableau) ».
     early = {}
     for n in notes or []:
-        m = re.match(r"P(\d) \((fin de [^)]*?non lue) au tableau[^)]*\) : tableau lu en (P\d \d+:\d\d)", n)
+        # P3-2211 (sonde 661) : aussi « tableau lu ensuite en P2 1:30 » (fin de P1 non lue, partie du lien capturée trop court,
+        # 1re lecture de la période suivante : P2-1721) — l'en-tête disait « lu par la vidéo en fin de P1 ».
+        m = re.match(r"P(\d) \((fin de [^)]*?non lue) au tableau[^)]*\) : tableau lu (?:ensuite )?en (P\d \d+:\d\d)", n)
         if m and "même écart" not in n:
             early.setdefault(int(m.group(1)), (m.group(3), m.group(2).replace("fin de période", f"fin de P{m.group(1)}")))
     where = " du tableau de score lu par la vidéo "
