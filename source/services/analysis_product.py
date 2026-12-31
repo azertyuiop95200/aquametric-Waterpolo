@@ -881,6 +881,18 @@ def _note_shorter_than_earlier_capture(db, match, auto, snapshot) -> None:
         diag["message"] = str(diag.get("message") or "") + " " + found["note"]
 
 
+def _uploaded_file_parts(match) -> list:
+    """P1-2310 : parties de la vidéo assemblée (manifeste), [] hors vidéo importée en plusieurs fichiers."""
+    if getattr(match, "video_source", None) != "upload" or not getattr(match, "video_path", None):
+        return []
+    try:
+        from analysis_product_routes import UPLOAD_DIR
+        from services.video_parts import read_manifest
+        return list((read_manifest(Path(UPLOAD_DIR) / Path(match.video_path).name) or {}).get("parts") or [])
+    except Exception:  # noqa: BLE001 - jamais bloquant pour la page résultat
+        return []
+
+
 def _note_uploaded_overlaps(match, snapshot) -> None:
     """P2-1470 : fichiers vidéo importés ensemble qui se recouvrent (mesuré par le chrono du tableau) : dit au diagnostic."""
     diag = snapshot.get("diagnostics")
@@ -1027,7 +1039,8 @@ def analysis_snapshot(db, match):
                                                                 _single_link_short_capture(db, match, vision, auto)),
                                                    capture_start=(aggregate.get("capture_start") if aggregate
                                                                   else None if superseded or match.video_path
-                                                                  else _link_capture_start(auto)))  # P2-1920
+                                                                  else _link_capture_start(auto)),  # P2-1920
+                                                   file_parts=_uploaded_file_parts(match))  # P1-2310
     snapshot["diagnostics"] = _diagnostics()
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
     laps = (snapshot.get("diagnostics") or {}).get("uploaded_overlaps") or []

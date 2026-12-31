@@ -97,7 +97,7 @@ def unset_length_txt(default_setting: bool, goal: str = "l’affirmer") -> str:
 def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None, period_s: int | None = None,
                          uncaptured_after: dict | None = None, uncaptured_middle: dict | None = None,
                          short_parts: list | None = None, capture_start: dict | None = None,
-                         period_default_unconfirmed: bool = False) -> dict:
+                         period_default_unconfirmed: bool = False, file_parts: list | None = None) -> dict:
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
@@ -197,9 +197,22 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     missing = [q for q in missing if q not in seen]
     message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
     lead = video_start_unread_lead(observations, period_s)
-    lead_unread = [q for q in missing if lead and q < lead["period"]]
+    files_lead = None if lead else video_start_unread_files(observations, file_parts)  # P1-2310
+    lead_unread = [q for q in missing if (lead or files_lead) and q < (lead or files_lead)["period"]]
     unread = [q for q in missing if q in unread_periods(candidates) and q not in lead_unread]
-    if lead_unread:
+    if lead_unread and files_lead:
+        # P1-2310 : fichiers importés avant celui de la première lecture, sans aucune lecture du tableau.
+        n, fl = len(lead_unread), files_lead
+        names = ", ".join(f"{f['index']} ({f['name']}, {_mmss(f['duration'])})" if f.get("name")
+                          else f"{f['index']} ({_mmss(f['duration'])})" for f in fl["files"])
+        clock = f" {_mmss(fl['clock'])}" if fl.get("clock") is not None else ""
+        message += (f" {'Période' if n < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in lead_unread)} jamais "
+                    f"lue{'s' if n > 1 else ''} au tableau de score : {'le fichier' if len(fl['files']) < 2 else 'les fichiers'} "
+                    f"{names}, avant celui de la première lecture (Q{fl['period']}{clock} à {_sec_fr(fl['second'])}), "
+                    f"{'n’a' if len(fl['files']) < 2 else 'n’ont'} aucune lecture du tableau — "
+                    f"{'cette période peut y être filmée' if n < 2 else 'ces périodes peuvent y être filmées'} (tableau "
+                    "absent, masqué ou illisible) : aucune action n’en est comptée d’après le tableau, passage à vérifier.")
+    elif lead_unread:
         # P1-2300 : vidéo avant la première lecture du tableau, plus longue que le jeu écoulé dans la période lue.
         n = len(lead_unread)
         clock = f" {_mmss(lead['clock'])}" if lead.get("clock") is not None else ""
@@ -676,6 +689,50 @@ def video_start_unread_lead(observations: list, period_s: int | None = None) -> 
     if lead <= LEAD_TOLERANCE_S:
         return None
     return {"second": second, "period": p, "clock": first.get("clock_seconds"), "lead_s": lead}
+
+
+def video_start_unread_files(observations: list, file_parts: list | None) -> dict | None:
+    """P1-2310 : vidéo assemblée de plusieurs fichiers dont le(s) premier(s) n'ont AUCUNE lecture du tableau (filmés des
+    tribunes, bandeau absent), puis un fichier ouvert en Qp (p ≥ 2) : ``video_start_unfilmed`` disait « Q1 absente de la
+    vidéo » et P1-2300 ne voyait rien quand le jeu déjà écoulé dans Qp dépasse la vidéo d'avant (début de Qp non filmé
+    lui aussi). Ces fichiers peuvent montrer les périodes d'avant : « jamais lues au tableau », pas « absentes ». Seuls
+    les fichiers entiers d'au moins ``UNREAD_FILE_MIN_S`` avant celui de la première lecture retenue, sans aucune lecture
+    (même illisible au score) dans leur durée, comptent. Rien n'est compté."""
+    if not file_parts or len(file_parts) < 2 or not video_start_unfilmed(observations):
+        return None
+    rows = [r for r in [dict(o) for o in observations or []] if "period_rejected" not in r]
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if not stable:
+        return None
+    first = stable[0]
+    try:
+        second, p = float(first.get("second") or 0), int(first.get("period"))
+        spans = [(int(fp.get("index") or i + 1), str(fp.get("name") or ""), float(fp.get("offset") or 0),
+                  float(fp.get("duration"))) for i, fp in enumerate(file_parts) if isinstance(fp, dict)]
+        seconds = [float(o.get("second") or 0) for o in observations or [] if isinstance(o, dict)]
+    except (TypeError, ValueError):
+        return None
+    before = [sp for sp in spans if sp[2] + sp[3] <= second + 0.5]
+    if not before or before[0][2] > 0.5:
+        return None
+    files = []
+    for index, name, offset, duration in before:
+        if any(offset - 0.5 <= t < offset + duration - 0.5 for t in seconds):
+            files = []  # un fichier lu au tableau : seuls les fichiers APRÈS lui compteraient, mais pas au début
+            break
+        files.append({"index": index, "name": name, "duration": duration})
+    files = [f for f in files if f["duration"] >= UNREAD_FILE_MIN_S]
+    if not files:
+        return None
+    clock = None
+    for r in stable:
+        if str(r.get("period")) == str(p) and r.get("clock_seconds") is not None:
+            clock = r.get("clock_seconds")
+            break
+    return {"files": files, "second": second, "period": p, "clock": clock}
+
+
+UNREAD_FILE_MIN_S = 20.0
 
 
 def _clock_lower_bound(row: dict) -> float | None:

@@ -27,8 +27,13 @@ def _clock_expr(period, start, frozen=0):
     return (rf"Q{period} %{{eif\:floor(({start}-{el})/60)\:d}}\:%{{eif\:mod(floor({start}-{el})\,60)\:d\:2}}")
 
 
-def make_video(path, period, start, layers, duration=90, frozen=0):
-    """layers : [(t0, t1, 'a - b')] : score affiché entre t0 et t1."""
+def make_video(path, period, start, layers, duration=90, frozen=0, banner=True):
+    """layers : [(t0, t1, 'a - b')] : score affiché entre t0 et t1. banner=False (passage 671) : aucun bandeau."""
+    if not banner:
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                        f"color=c=0x1e6fa8:s=854x480:r=10:d={duration}", "-c:v", "libx264", "-preset", "veryfast",
+                        "-crf", "30", "-pix_fmt", "yuv420p", str(path)], check=True, timeout=300)
+        return
     vf = ["drawbox=x=0:y=0:w=854:h=48:color=black@1:t=fill"]
     for t0, t1, score in layers:
         vf.append(f"drawtext=fontfile={FONT}:fontsize=26:fontcolor=white:x=20:y=10:text='GRANVILLE {score} LILLE'"
@@ -95,6 +100,8 @@ def main():
                     help="passage 639 : Q2.mp4 s'ouvre sur un chrono arrêté (Q2 <q2-start> affiché N s, puis décompte)")
     ap.add_argument("--sans-xml", action="store_true",
                     help="passage 649 : importer seulement les deux vidéos (aucune timeline : pas de codage)")
+    ap.add_argument("--q1-sans-bandeau", action="store_true",
+                    help="passage 671 : le 1er fichier vidéo n'a aucun bandeau (filmé des tribunes), le 2e en a un")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -130,6 +137,8 @@ def main():
         if var == "seul2":
             x1 = timeline([])
         names = ("Partie1.mp4", "Partie2.mp4", "Partie1.xml", "Partie2.xml")
+    if args.q1_sans_bandeau:
+        make_video(q1, 1, 90, [], banner=False)
 
     if args.sans_chrono:
         x1, x2 = (re.sub(rb"<label><group>Clock</group><text>[^<]*</text></label>", b"", x) for x in (x1, x2))
