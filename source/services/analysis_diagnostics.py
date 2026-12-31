@@ -254,7 +254,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                                      (uncaptured_middle or {}).get("missing"), period_s)
     for m in middle:  # P3-1613
         message += " " + m["label"]
-    short = short_captured_parts(observations, short_parts, period_s)
+    short = short_captured_parts(observations, short_parts, period_s,
+                                 known_from=[g.get("second_before") for g in gaps or [] if isinstance(g, dict)])
     for m in short:  # P2-1731
         message += " " + m["label"]
     if impossible:
@@ -1011,7 +1012,7 @@ def _play_outside_links(before, after, period_s=None):
     return {"play_s": round(play, 1), "video_s": round(video, 1), "outside_s": round(extra, 1), "basis": basis}
 
 
-def short_captured_parts(observations: list, short_parts, period_s: int | None = None) -> list[dict]:
+def short_captured_parts(observations: list, short_parts, period_s: int | None = None, known_from=None) -> list[dict]:
     """P2-1731 : partie du lien dont la dernière capture (seule agrégée) s'arrête bien avant la fin de la partie
     (``short_parts`` de l'agrégat : partie, décalage, durée lue, durée de la partie, capture précédente plus longue).
     Dernière lecture du tableau dans la partie, première lecture après (partie suivante), score avant / après. Rien
@@ -1082,7 +1083,8 @@ def short_captured_parts(observations: list, short_parts, period_s: int | None =
                   f" — recapturer la partie {part} en entier") + " ; aucune action de ce passage n’est vue."
         bs = as_ = None
         outside = _play_outside_links(before[-1] if before else None, after[0] if after else None, period_s)  # P2-2291
-        if outside:
+        known = before and any(x is not None and abs(float(x) - before[-1][0]) <= 1 for x in known_from or [])
+        if outside and not known:  # morceau déjà listé (« Morceaux du match absents ») : pas répété
             label += (f" Entre ces deux lectures, au moins {_mmss(outside['play_s'])} de jeu au chrono ({outside['basis']}) "
                       f"pour {_mmss(outside['video_s'])} de vidéo : au moins {_mmss(outside['outside_s'])} de ce jeu ne "
                       "sont dans aucun lien du match (non filmées, aucune recapture ne les montrera).")

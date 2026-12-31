@@ -46,3 +46,10 @@ def test_passage_that_fits_in_the_uncaptured_video_unchanged():
     assert "aucun lien" not in short[0]["label"] and short[0]["outside_links_s"] is None
     assert "but(s) marqué(s) pendant ce passage, pas encore vu(s)." in short[0]["label"]
     assert short_part_gaps(short, 480, length_set=True)[0]["uncaptured"] == 1
+
+
+def test_not_repeated_when_the_junction_gap_is_already_listed():
+    # durée réglée : le diagnostic liste déjà « fin de Q1 et début de Q2 … » depuis la même lecture (sonde 669, --duree 7)
+    short = short_captured_parts(OBS, [ITEM], 480, known_from=[28.0])
+    assert "aucun lien" not in short[0]["label"] and short[0]["outside_links_s"]
+    assert "ou pendant le jeu hors des liens (non filmé(s))" in short[0]["label"]
