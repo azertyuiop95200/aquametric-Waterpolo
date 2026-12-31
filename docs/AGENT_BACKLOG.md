@@ -474,6 +474,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-31 ~17:40–18:45 UTC (passage 678)
+- Audit : CI de main verte (0c7a498) ; aucun item EN COURS ; passage 678 marqué et poussé avant le code (numéros 2380–2389). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Items : **sonde 678** (`sonde_deux_fichiers.py --sans-xml --feuilles q12`, pages résultat / statistiques relues) ; **P2-2380** [x] (feuille par joueuse partielle : plus « lus comme ceux du match », buts de chaque feuille reçue et leur total, plus d'« écarts ci-dessus » sans codage).
+- Tests : `tests/test_pending_sheets_goals_p2_2380.py` (2) + P1-1083 / P2-804 / P2-2370 verts ; suite locale tuée par `timeout 1500` à 90 % (seuls les 4 échecs environnementaux attendus jusque-là) — **la suite complète dépasse désormais 25 min en local (2 cœurs) : utiliser `timeout 3000` ou la CI** ; CI GitHub sur `agent/p678` verte (ed6f097, ~26 min).
+- Lacunes : aucune autre fausse sur ce scénario.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; P1-1092 / P2-1106 (humain) ; même relecture avec `--xlsx classeur --feuilles q12` et dans la sonde YouTube (`--feuilles q12` sans XML) ; reste P1-1411 / P1-644.
+
 ### 2026-12-31 ~16:40–17:25 UTC (passage 677)
 - Audit : CI de main verte (0c7a498) ; aucun item EN COURS ; passage 677 marqué et poussé avant le code (numéros 2370–2379). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Items : **sonde 677** (11 scénarios Excel × trous / datations / recouvrements, dans les 3 sondes) ; **P2-2370** [x] (points clés et comparatif d'une feuille par joueuse partielle dits « une partie du match »).
