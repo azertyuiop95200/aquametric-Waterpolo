@@ -753,7 +753,7 @@ def _automatic_limits(automatic: dict, vision: dict) -> list:
     """P3-2230 : limites de la lecture automatique (``automatic.limitations``), jamais rendues sur cette page (seules
     celles de la Vision l'étaient) — dont, pour un lien YouTube en plusieurs parties, les limites de chaque capture
     (lecture accélérée recalée, images non conservées…). Les limites identiques de plusieurs parties sont regroupées
-    (« Parties 1, 2 : … ») ; celles déjà affichées (Vision, recouvrement mesuré dit par le diagnostic, P2-2221) sont omises."""
+    (sans préfixe quand toutes les parties l'ont, sinon « Parties 1, 3 : … ») ; celles déjà affichées (Vision, recouvrement mesuré dit par le diagnostic, P2-2221) sont omises."""
     import re
     from services.limitation_labels import limitation_fr
     shown = {str(x).strip() for x in ((vision or {}).get("limitations") or []) if isinstance(x, str)}
@@ -773,10 +773,10 @@ def _automatic_limits(automatic: dict, vision: dict) -> list:
             parts_of[text] = []
         if part is not None and part not in parts_of[text]:
             parts_of[text].append(part)
-    out = []
+    out, every = [], {n for parts in parts_of.values() for n in parts}
     for text in order:
         parts = sorted(parts_of[text])
-        if not parts:
+        if not parts or (len(parts) > 1 and set(parts) == every):  # commune à toutes les parties capturées
             out.append(text)
         elif len(parts) == 1:
             out.append(f"Partie {parts[0]} : {text}")

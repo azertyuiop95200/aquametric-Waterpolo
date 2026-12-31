@@ -15,12 +15,13 @@ def test_grouped_translated_and_deduplicated():
     automatic = {"limitations": [head, f"Partie 1 : {SPEED}", f"Partie 2 : {SPEED}", "Partie 2 : Propre à la 2.",
                                  "Recouvrement mesuré : la vidéo 2 reprend environ 40 s avant la fin de la vidéo 1."]}
     out = _automatic_limits(automatic, {"limitations": [head]})
-    assert out[0].startswith("Parties 1, 2 : La lecture") or out[0].startswith("Parties 1, 2 : ")
     assert len(out) == 2 and out[1] == "Partie 2 : Propre à la 2."
     assert not any("Recouvrement mesuré" in x or x == head for x in out)
-    assert out[0] == "Parties 1, 2 : Capture lue en vitesse ×2 dans le navigateur : les instants et durées affichés sont recalés sur la durée réelle de la vidéo."
+    assert out[0] == "Capture lue en vitesse ×2 dans le navigateur : les instants et durées affichés sont recalés sur la durée réelle de la vidéo."
     assert _automatic_limits({"limitations": [SPEED, None, ""]}, {}) == [_automatic_limits({"limitations": [SPEED]}, {})[0]]
     assert _automatic_limits({}, {}) == []
+    three = {"limitations": [f"Partie {n} : {SPEED}" for n in (1, 3)] + ["Partie 2 : Autre."]}
+    assert _automatic_limits(three, {})[0].startswith("Parties 1, 3 : Capture lue")
 
 
 def test_result_page_shows_capture_limits():
@@ -50,7 +51,7 @@ def test_result_page_shows_capture_limits():
     page = client.get(f"/matches/{mid}/analysis/result").text
     assert 'id="automaticLimits"' in page
     block = page.split('id="automaticLimits"')[1].split("</div>")[0]
-    assert "Parties 1, 2 : " in block and "Recouvrement mesuré" not in block
+    assert "Capture lue en vitesse ×2" in block and "Partie 1 :" not in block and "Recouvrement mesuré" not in block
 
 
 def test_remaining_english_limits_translated():
