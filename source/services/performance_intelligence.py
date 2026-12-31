@@ -241,6 +241,10 @@ def _statboard(events) -> dict:
     pass_attempts = passes_ok + passes_failed
     losses = c["turnover"] + c["bad_pass"]
     return {
+        # P3-2433 (lacune 682) : sans aucun événement vérifié, les 0 ci-dessous ne sont pas mesurés (l'interface le dit déjà) ;
+        # l'API le dit aussi, pour qu'un consommateur ne lise pas « 0 but » comme une mesure.
+        "measured": bool(events),
+        "events_counted": len(events),
         "shots": shots,
         "goals": c["goal"],
         "shots_on_target": on_frame,
