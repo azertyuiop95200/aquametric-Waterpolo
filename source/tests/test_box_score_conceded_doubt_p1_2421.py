@@ -38,3 +38,13 @@ def test_bandeau_page_du_match_dit_le_score_a_verifier():
     assert "data-box-scope" in bad and "à vérifier : les gardiennes de Granville encaissent 3 buts" in bad
     good = client.get(f"/matches/{_match(client, GOOD)}").text
     assert "encaissent" not in good
+
+
+def test_page_resultat_et_rapport_exporte_disent_le_score_a_verifier():
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+    mid = _match(client, BAD)
+    assert 'id="heroScoreConcededDoubt"' in client.get(f"/matches/{mid}/analysis/result").text
+    assert 'id="boxConcededDoubt"' in client.get(f"/matches/{mid}/analysis/report.html").text
+    good = _match(client, GOOD)
+    assert "ConcededDoubt" not in client.get(f"/matches/{good}/analysis/result").text

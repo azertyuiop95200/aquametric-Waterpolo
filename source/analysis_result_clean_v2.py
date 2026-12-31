@@ -554,6 +554,12 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
                  else _final_score_board_doubt(db, match, None, rows))
     except Exception:
         doubt = ""
+    # P1-2421 (sonde 682) : gardiennes qui encaissent plus de buts que l'adversaire n'en marque sur la feuille : score pas sûr
+    try:
+        from match_stats_routes import _box_score_conceded_doubt
+        conceded_doubt = "" if from_team_sheet else _box_score_conceded_doubt(db, match, (names["A"], names["B"]))
+    except Exception:
+        conceded_doubt = ""
     team_now = _team_sheet(db, match) if from_team_sheet else None
     # P3-1822 (sonde 622) : tableau d'équipes plus grand pour une équipe, plus petit pour l'autre : le score mêle les deux fichiers
     # (« 2 – 2 tableau d'équipes importé » alors que ce tableau dit 2 – 1) — dit, avec le score du tableau seul à vérifier.
@@ -588,7 +594,7 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
         except Exception:
             partial_goals = ""
     return {"players": len(rows), "partial_goals": partial_goals, "sheet_checks": sheet_checks, "goals": goals, "score_check": check, "goals_complete": complete,
-            "goals_from_team_sheet": from_team_sheet, "partial_scope": partial, "goals_mixed": mixed, "player_goals": sums, "board_doubt": doubt,
+            "goals_from_team_sheet": from_team_sheet, "partial_scope": partial, "goals_mixed": mixed, "player_goals": sums, "board_doubt": doubt, "conceded_doubt": conceded_doubt,
             "names": names, "team_rows": team_rows, "columns": [label(s_) for s_ in stats], "player_rows": player_rows}
 
 
