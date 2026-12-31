@@ -3101,7 +3101,11 @@ def _imported_final_score(db: Session, match: Match) -> str:
                     + _one_check_word(_final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
                                       + team_doubt
                                       + (_final_score_below_coded_doubt(db, match, goals)
-                                         or _final_score_uncoded_gap_doubt(db, match, goals, sheet if from_sheet else None)))
+                                         or _final_score_uncoded_gap_doubt(
+                                             db, match, goals, sheet if from_sheet else None,
+                                             # P1-2360 : score pris dans les deux fichiers → chaque équipe lue dans le sien
+                                             team_src=({T: ("feuille" if goals[T] == player[T] and goals[T] != (sheet.get(T) or {}).get("buts")
+                                                            else "tableau") for T in ("A", "B")} if both else None))))
                     + ")")  # P3-1790
         if sheet and not rows:
             team_goals = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
@@ -3172,12 +3176,20 @@ def _one_check_word(text: str) -> str:
     return head + sep + tail.replace(" ; à vérifier : ", " ; ") if sep else text
 
 
-def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet: dict | None) -> str:
+def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet: dict | None,
+                                    team_src: dict | None = None) -> str:
     """P3-1790 (sonde 619) : en-tête d'un codage partiel « score codé 2 – 1, partiel : périodes 3, 4 non codées · score final 3 – 1
     (tableau d'équipes importé) » alors que le fichier importé donne lui-même 0 but aux périodes non codées (tableau de MT2 0 – 0) :
     l'en-tête laissait croire que l'écart venait des périodes non codées. Buts du fichier dans les périodes non codées (période par
     période, ou mi-temps entièrement non codées ; une valeur absente n'est jamais prise pour zéro) comparés à l'écart entre le score
-    final importé et le score codé. Renvoie « ; à vérifier : … » ou '' (rien n'est corrigé)."""
+    final importé et le score codé. Renvoie « ; à vérifier : … » ou '' (rien n'est corrigé).
+
+    P1-2360 (sonde 676) : ``team_src`` ({'A': 'tableau' | 'feuille', …}) quand le score est pris dans les deux fichiers (P3-1822,
+    « tableau d'équipes importé et feuille par joueuse ») : les buts non codés de chaque équipe sont lus dans le fichier d'où vient
+    SON score (avant : toujours dans le tableau d'équipes — « non expliqué … (tableau d'équipes de MT2 : 0 – 0) » alors que la
+    feuille par joueuse, source du score de Lille, lui donne justement 1 but en P3 non codée)."""
+    if team_src and sheet is not None and set(team_src.values()) - {"tableau"}:
+        return _mixed_uncoded_gap_doubt(db, match, goals, sheet, team_src)
     try:
         from analytics.events import load_events, missing_regular_periods, split_shootout
         coding = _coding(db, match.id)
@@ -3233,6 +3245,92 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
                                             any(goals[T] - unc[T] > coded[T] for T in ("A", "B")),
                                             per=per, events=events)
                 + _rejected_goals_cause(match, coding, {T for T in ("A", "B") if goals[T] - unc[T] > coded[T]}))
+    except Exception:
+        return ""
+
+
+def _uncoded_goals(per: dict, halves: bool, miss: set):
+    """P1-2360 : (étiquettes, {'A', 'B'}) des buts d'un fichier dans les périodes non codées ; None si inséparables ou inconnus
+    (mi-temps codée en partie, valeur absente : jamais prise pour zéro), () si aucune période non codée n'est concernée."""
+    per = {int(k): v for k, v in (per or {}).items()}
+    if halves:
+        keys = []
+        for h in (1, 2):
+            quarters = {2 * h - 1, 2 * h}
+            if quarters <= miss:
+                keys.append(h)
+            elif quarters & miss:
+                return None
+    else:
+        keys = sorted(miss)
+    if not keys:
+        return ()
+    unc = {T: 0 for T in ("A", "B")}
+    for k in keys:
+        v = per.get(k) or {}
+        if not all(isinstance(v.get(T), int) for T in ("A", "B")):
+            return None
+        for T in ("A", "B"):
+            unc[T] += v[T]
+    return [f"MT{k}" if halves else f"P{k}" for k in keys], unc, per
+
+
+def _mixed_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet: dict, team_src: dict) -> str:
+    """P1-2360 : ``_final_score_uncoded_gap_doubt`` d'un score pris dans les deux fichiers : chaque équipe comparée au fichier
+    d'où vient son score (tableau d'équipes ou feuilles par joueuse de période). Seules les équipes dont l'écart reste
+    inexpliqué sont nommées : « non expliqué par les périodes non codées pour Granville (tableau d'équipes de MT2 : 0 but) »."""
+    try:
+        from analytics.events import load_events, missing_regular_periods, split_shootout
+        coding = _coding(db, match.id)
+        period_s, overtime_s = _period_settings(db, match.id)
+        events = split_shootout(load_events(coding.csv_text if coding else "", period_s=period_s, overtime_s=overtime_s)[0])[0]
+        missing = missing_regular_periods(events)
+        if not events or not missing or any((_int_or_none(e.get("periode")) or 0) > 4 for e in events):
+            return ""
+        if not any(e.get("type") == "tir" for e in events):
+            return ""
+        if not all(isinstance(goals.get(T), int) for T in ("A", "B")):
+            return ""
+        coded = {T: sum(1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T)
+                 for T in ("A", "B")}
+        miss = {int(p) for p in missing}
+        per_s, halves_s = sheet.get("periodes") or {}, False
+        if not per_s and sheet.get("mi_temps"):
+            per_s, halves_s = sheet["mi_temps"], True
+        box = _box_score(db, match.id)
+        per_b, halves_b = _box_period_goals(db, match, box.csv_text if box else "")
+        found = {}
+        for src, per, halves in (("tableau", per_s, halves_s), ("feuille", per_b, halves_b)):
+            if src in team_src.values():
+                found[src] = (_uncoded_goals(per, halves, miss), halves)
+        if any(r is None for r, _ in found.values()):
+            return ""
+        unc_of = {}
+        for T in ("A", "B"):
+            r, _ = found[team_src.get(T, "tableau")]
+            unc_of[T] = r[1][T] if r else 0
+        bad = [T for T in ("A", "B") if goals[T] - unc_of[T] != coded[T]]
+        if not bad:
+            return ""
+        a, b = _names(match, coding)
+        names = {"A": a, "B": b}
+        parts = []
+        for T in bad:
+            src = team_src.get(T, "tableau")
+            r, _ = found[src]
+            if r:
+                labels = r[0]
+                doc = "tableau d'équipes" if src == "tableau" else ("feuille" if len(labels) == 1 else "feuilles")
+                parts.append(f"{names[T]} ({doc} de {', '.join(labels)} : {unc_of[T]} but{'s' if unc_of[T] > 1 else ''})")
+            else:
+                parts.append(f"{names[T]} ({'tableau d' + chr(39) + 'équipes' if src == 'tableau' else 'feuille par joueuse'} : "
+                             "aucun but possible hors des périodes codées)")
+        r0, halves0 = found[team_src.get(bad[0], "tableau")]
+        lacking = {T for T in bad if goals[T] - unc_of[T] > coded[T]}
+        return (f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) non expliqué par les périodes non codées "
+                f"pour {' et '.join(parts)}"
+                + _uncoded_gap_unfilmed_end(db, match, miss, halves0, bool(lacking), per=(r0[2] if r0 else None), events=events)
+                + _rejected_goals_cause(match, coding, lacking))
     except Exception:
         return ""
 
@@ -3294,9 +3392,11 @@ def _rejected_goals_cause(match: Match, coding, lacking: set) -> str:
     possible dite dans l'en-tête (avant : seulement dans le rappel du dernier import). '' sinon."""
     try:
         rej = _rejected_goals(match, coding)
+        if not any(rej.get(T) for T in ("A", "B") if T in lacking):
+            return ""  # P1-2360 : rien de rejeté → noms jamais lus (codage incomplet ne fait plus taire toute la réserve)
+        names = dict(zip(("A", "B"), _names(match, coding)))
     except Exception:  # noqa: BLE001
         return ""
-    names = dict(zip(("A", "B"), _names(match, coding)))
     parts = [f"{nb(int(rej[T]), 'but', 'buts')} de {names[T]}" for T in ("A", "B") if T in lacking and rej.get(T)]
     if not parts:
         return ""

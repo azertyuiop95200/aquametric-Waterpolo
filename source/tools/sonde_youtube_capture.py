@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sonde_deux_fichiers import FONT, _clock_expr, goal, text_of, timeline  # noqa: E402
+from sonde_deux_fichiers import FONT, _clock_expr, _sheet_files, goal, text_of, timeline  # noqa: E402
 
 
 def make_capture(path, start, layers, duration=90, period=1, vitesse=1.0):
@@ -46,7 +46,11 @@ def main():
     ap.add_argument("--xml", action="store_true", help="importer une timeline Sportscode Q1.xml (2 buts) après la capture")
     ap.add_argument("--xml-decalage", type=int, default=0,
                     help="timeline codée sur un autre fichier : ses instants sont décalés de N s (avant) par rapport au lien")
-    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "mt-juste", "mt-ecart"], default="",
+    ap.add_argument("--xlsx", choices=["", "classeur", "fichiers", "classeur-equipes"], default="",
+                    help="passage 676 : feuilles / tableaux en Excel (comme sonde_deux_fichiers.py)")
+    ap.add_argument("--sans-colonne-equipe", action="store_true",
+                    help="passage 676 : avec --xlsx classeur-equipes, onglets sans colonne Equipe")
+    ap.add_argument("--feuilles", choices=["", "juste", "ecart", "mt-juste", "mt-ecart", "q12"], default="",
                     help="feuilles par joueuse par période Q1…Q4.csv ; mt-* (passage 622) : feuilles de MI-TEMPS MT1.csv / MT2.csv "
                          "(MT2 sans but ; mt-ecart : Granville 2 buts en MT1, 1 capturé)")
     ap.add_argument("--tableaux", choices=["", "juste", "ecart", "mt-juste", "mt-ecart"], default="",
@@ -128,33 +132,36 @@ def main():
             sheets = {1: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4};{g4 + 1}\nLille;9;1;1\n",
                       2: "Equipe;Bonnet;Buts;Tirs\nGranville;4;0;0\nLille;9;0;0\n"}
             last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
-                               files=[("files", (f"MT{h}.csv", sheets[h].encode(), "text/csv")) for h in (1, 2)])
+                               files=_sheet_files(args, [(f"MT{h}.csv", f"MT{h}", sheets[h]) for h in (1, 2)]))
             print("feuilles", last.status_code, last.url)
             (out / "feuilles.txt").write_text(text_of(last.text))
         elif args.feuilles:
-            g4 = 2 if args.feuilles == "ecart" else 1
+            g4 = 2 if args.feuilles == "ecart" else 1  # q12 (passage 676) : feuilles justes de Q1 et Q2 seulement
             lq = 1 if args.parties == 1 else 2  # période du but de Lille
             sheets = {q: f"Equipe;Bonnet;Buts;Tirs\nGranville;4;{g4 if q == 1 else 0};{g4 + 1 if q == 1 else 0}\n"
                          f"Lille;9;{int(q == lq)};{int(q == lq)}\n" for q in (1, 2, 3, 4)}
             last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
-                               files=[("files", (f"Q{q}.csv", s.encode(), "text/csv")) for q, s in sheets.items()])
+                               files=_sheet_files(args, [(f"Q{q}.csv", f"Q{q}", s) for q, s in sheets.items()
+                                                         if args.feuilles != "q12" or q <= 2]))
             print("feuilles", last.status_code, last.url)
             (out / "feuilles.txt").write_text(text_of(last.text))
         if args.tableaux.startswith("mt-"):  # passage 620 : tableau d'équipes par MI-TEMPS (les buts capturés sont tous en MT1)
             g1 = 2 if args.tableaux == "mt-ecart" else 1
             last = client.post(f"/matches/{mid}/codage/import", data={"mode": "ajouter"},
-                               files=[("files", ("equipes_mt.csv", ("Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\n"
-                                                                    f"Buts;{g1};0;1;0\n").encode(), "text/csv"))])
+                               files=_sheet_files(args, [("equipes_mt.csv", "Equipes", "Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\n"
+                                                          f"Buts;{g1};0;1;0\n")]))
             print("tableaux", last.status_code, last.url)
             (out / "tableaux.txt").write_text(text_of(last.text))
         elif args.tableaux:
             goals = {1: ("2" if args.tableaux == "ecart" else "1", "1"), 2: ("0", "0"), 3: ("0", "0"), 4: ("0", "0")}
             if args.parties == 2:
                 goals[1], goals[2] = (goals[1][0], "0"), ("0", "1")
+            ext = "xlsx" if args.xlsx == "fichiers" else "csv"
+            decl = [] if args.xlsx == "classeur" else [f"equipes_q{q}.{ext}={q}" for q in goals]
             last = client.post(f"/matches/{mid}/codage/import",
-                               data={"mode": "ajouter", "periodes_fichiers": [f"equipes_q{q}.csv={q}" for q in goals]},
-                               files=[("files", (f"equipes_q{q}.csv", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n"
-                                                 .encode(), "text/csv")) for q, g in goals.items()])
+                               data={"mode": "ajouter", "periodes_fichiers": decl},
+                               files=_sheet_files(args, [(f"equipes_q{q}.csv", f"Q{q}", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n")
+                                                         for q, g in goals.items()]))
             print("tableaux", last.status_code, last.url)
             (out / "tableaux.txt").write_text(text_of(last.text))
 
