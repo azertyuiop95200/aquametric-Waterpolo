@@ -442,6 +442,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-31 09:45 UTC (passage 670) — EN COURS 2026-12-31 09:45 UTC (sonde 670, numéros 2300–2309 ; passage 669 actif sur `agent/p669` : pas touché)
+
 ### 2026-12-31 08:45 UTC (passage 669) — EN COURS 2026-12-31 08:45 UTC (sonde 669, numéros 2290–2299)
 
 ### 2026-12-31 ~07:45–08:45 UTC (passage 668)
