@@ -366,11 +366,23 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         # de la partie n'est pas « non filmée », elle n'est pas encore mesurée (recapture interrompue).
         cut = _short_last_part(end, short)
         end["capture_short"] = cut
-        message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
-                    f"{_sec_fr(end['second'])} de la chronologie du match) : {_end_rest(end)} pas encore "
-                    f"{_end_measured(end)} jusqu’à {_mmss(cut['to_s'])} au moins (fin de la partie {cut['part']} du lien, "
-                    f"capturée seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}) — recapturer la partie {cut['part']} en entier "
-                    "pour mesurer la suite ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+        if cut.get("last_part") and _end_rest(end):
+            # P3-2271 (sonde 667) : partie courte = DERNIÈRE vidéo du match : seul le passage jusqu'à la fin de cette
+            # partie est « pas encore mesuré » ; après, aucun lien du match ne le montre (avant : « fin de Q2 et Q3, Q4
+            # pas encore mesurées jusqu’à 3:30 au moins », comme si Q3, Q4 pouvaient encore être capturées).
+            message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
+                        f"{_sec_fr(end['second'])} de la chronologie du match) : de {_mmss(cut['from_s'])} à "
+                        f"{_mmss(cut['to_s'])} (fin de la partie {cut['part']} du lien, la dernière du match, capturée "
+                        f"seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}), pas encore mesuré — "
+                        f"recapturer la partie {cut['part']} en entier pour mesurer ce passage ; {_end_rest(end)} : ce qui "
+                        f"s’en joue après {_mmss(cut['to_s'])} n’est dans aucun lien du match (non filmé) ; aucune action "
+                        "de ces moments n’est vue, le score final n’est pas lu.")
+        else:
+            message += (f" Captures arrêtées avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
+                        f"{_sec_fr(end['second'])} de la chronologie du match) : {_end_rest(end)} pas encore "
+                        f"{_end_measured(end)} jusqu’à {_mmss(cut['to_s'])} au moins (fin de la partie {cut['part']} du lien, "
+                        f"capturée seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}) — recapturer la partie {cut['part']} en entier "
+                        "pour mesurer la suite ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     elif end:
         message += video_end_sentence(end)
     return {
@@ -874,7 +886,8 @@ def _short_last_part(end: dict, short: list) -> dict | None:
             captured = float(item["captured_s"])
             start = float(item.get("start_s") or 0)
             return {"part": int(item["part"]), "captured_s": captured, "duration_s": float(item["duration_s"]),
-                    "to_s": float(item["to_s"]), "start_s": start,
+                    "to_s": float(item["to_s"]), "start_s": start, "from_s": float(item["from_s"]),
+                    "last_part": bool(item.get("last_part")),  # P3-2271
                     "txt": (f"partie {int(item['part'])} du lien capturée seulement {short_part_span(captured, start)} "
                             f"(durée de la partie : {_mmss(float(item['duration_s']))})")}
     return None
@@ -1019,6 +1032,7 @@ def short_captured_parts(observations: list, short_parts) -> list[dict]:
             return ({"period": _period_of(x[1]), "clock": _clock(x[1]), "second": round(x[0], 1)} if x else None)
         out.append({"part": part, "from_s": round(stop, 1), "to_s": round(end, 1), "label": label, "offset_s": offset,
                     "captured_s": round(captured, 1), "duration_s": duration, "start_s": start,  # P3-1733, P2-1910
+                    "last_part": bool(item.get("last_part")),  # P3-2271
                     "score_before": list(bs) if bs else None, "score_after": list(as_) if as_ else None,
                     "read_before": edge(before[-1] if before else None), "read_after": edge(after[0] if after else None)})
     return out

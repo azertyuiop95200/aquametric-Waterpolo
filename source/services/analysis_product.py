@@ -636,7 +636,8 @@ def _short_captured_parts(db, rows, per_part: dict, parts: list) -> list[dict]:
         longest = max(earlier, default=None)
         out.append({"part": part, "offset_s": float(offset), "captured_s": round(length, 1), "duration_s": duration,
                     "earlier_longer_s": round(longest, 1) if longest is not None and longest > length + 5 else None,
-                    "start_s": round(start, 1) if start else 0.0})  # P2-1910 : curseur du lien
+                    "start_s": round(start, 1) if start else 0.0,  # P2-1910 : curseur du lien
+                    "last_part": part == len(parts)})  # P3-2271 : dernière vidéo de la liste du match
     return out
 
 

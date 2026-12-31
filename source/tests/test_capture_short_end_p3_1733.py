@@ -70,7 +70,10 @@ def test_derniere_partie_courte_pas_encore_mesuree():
     assert "Partie 2 du lien capturée seulement sur" in page, page[:6000]
     assert "Vidéo arrêtée avant la fin du match" not in page
     assert "Captures arrêtées avant la fin du match (dernière lecture du tableau : Q3" in page
-    assert "pas encore mesurées jusqu’à 32:00 au moins (fin de la partie 2 du lien, capturée seulement sur" in page
+    # P3-2271 : partie 2 = dernière vidéo du match : passage jusqu'à 32:00 pas encore mesuré, rien au-delà dans les liens
+    assert "à 32:00 (fin de la partie 2 du lien, la dernière du match, capturée seulement sur" in page
+    assert "pas encore mesuré — recapturer la partie 2 en entier pour mesurer ce passage" in page
+    assert "ce qui s’en joue après 32:00 n’est dans aucun lien du match (non filmé)" in page
     assert "La vidéo s’arrête avant la fin du match." not in stats
     assert "Les captures s’arrêtent avant la fin du match (partie 2 du lien capturée seulement sur" in stats
     with SessionLocal() as db:
