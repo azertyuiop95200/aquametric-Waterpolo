@@ -618,15 +618,21 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
         if lap is None:
             continue
         mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
+        # P3-2220 (comme P3-2212 pour les fichiers) : la vidéo reprend dès le DÉBUT de la précédente (toute la vidéo
+        # précédente est revue) : même lien capturé deux fois ? — avant, seul « reprend environ 1 min 30 s avant la fin ».
+        from_start = lap >= offset - readings[part - 1][0] - 3
+        whole = (f" ; elle reprend dès le début de la vidéo {part - 1} : même vidéo capturée deux fois ?" if from_start
+                 else "")
         automatic["limitations"].append(
-            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} ({how}). "
+            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} ({how}{whole}). "
             f"Ses instants sont comptés après la fin de la vidéo {part - 1} : retirer environ {mins} "
             f"pour l'heure de jeu réelle ; durées analysées additionnées en double sur ce passage. Les lectures du tableau "
             f"du passage revu (début de la vidéo {part}) ne servent pas aux contrôles du codage.")
         automatic.setdefault("overlaps", []).append({"parts": [part - 1, part], "seconds": lap})
         automatic.setdefault("overlap_windows", []).append({  # P1-1544 : fenêtre du passage revu (chronologie du match)
             "parts": [part - 1, part], "seconds": lap, "junction_second": offset,
-            "method": "same_clock" if how.startswith("même") else "reversal", "kind": "youtube"})
+            "method": "same_clock" if how.startswith("même") else "reversal", "kind": "youtube",
+            **({"from_start": True} if from_start else {})})
     if automatic.get("overlap_windows"):
         # P1-1544 (comme P1-1534) : le score revu au début de la vidéo suivante (redescendu puis remonté) n'est plus pris
         # pour un nouveau but au tableau (« but oublié au codage », déroulé coupé) : lectures marquées comme une relecture.

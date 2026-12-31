@@ -2356,7 +2356,8 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                             f'fichier ; même partie importée deux fois ?)')
                 if o.get('kind') == 'youtube':  # P1-1544 : liens YouTube d'un même match qui se recouvrent
                     return (f'la vidéo {int(b)} reprend environ {_mmss(float(o["seconds"]))} avant la fin de la vidéo '
-                            f'{int(a)}')
+                            f'{int(a)}' + (f' (elle reprend dès le début de la vidéo {int(a)} : même vidéo capturée deux '
+                                           f'fois ?)' if o.get('from_start') else ''))  # P3-2220
                 return (f'le fichier {int(b)}{f" ({E(nb)})" if nb else ""} reprend environ {_mmss(float(o["seconds"]))} '
                         f'avant la fin du fichier {int(a)}{f" ({E(na)})" if na else ""}'
                         + (f' (il reprend dès le début du fichier {int(a)} : même partie importée deux fois ?)'
