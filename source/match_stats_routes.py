@@ -978,7 +978,7 @@ def build_stats_report(db: Session, match: Match) -> str:
         if start >= 0 and end > start:  # après la légende des couleurs d'équipe
             html = html[:end] + cmp_box + html[end:]
         points = (box_score.key_points(_box_rows(db, match), {"A": a, "B": b}, masculine=category == "hommes",
-                                       goals=_box_goals(db, match))
+                                       goals=_box_own_goals(db, match))
                   if _box_rows(db, match) else team_sheet_mod.key_points(_team_sheet(db, match), {"A": a, "B": b}))
         sheet_only = None if _box_rows(db, match) else _team_sheet(db, match)
         partial_pts = _box_partial_scope(db, match) if points and not sheet_only else ""
@@ -1943,7 +1943,7 @@ def box_teams_csv(match_id: int, request: Request, db: Session = Depends(get_db)
     """P2-325 : comparatif des équipes d'après la feuille de totaux importée (tableur) ; vide = colonne absente."""
     _, match = _owned_match(match_id, request, db)
     a, b = _names(match, _coding(db, match.id))
-    return _csv_download(box_score.teams_csv(_box_rows(db, match), {"A": a, "B": b}, goals=_box_goals(db, match)),
+    return _csv_download(_box_teams_csv(db, match, {"A": a, "B": b}),
                          f"match_{match.id}_feuille_equipes.csv", excel)
 
 
@@ -2010,7 +2010,10 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             box_rows = _box_score(db, match.id)
             # P3-721 : sans aucune donnée, « le rapport repose sur aucune donnée » était fautif (négation absente).
             basis = ("repose sur les événements vérifiés" if verified_events(match.events) else
-                     "repose sur la feuille de totaux importée seule (sections chronologiques non mesurées)"
+                     ("repose sur la feuille de totaux importée seule (sections chronologiques non mesurées)"
+                      if not _box_partial_scope(db, match) else  # P1-2400
+                      "repose sur les fichiers de totaux importés (sections chronologiques non mesurées ; "
+                      + _box_partial_scope(db, match) + ")")
                      if box_rows and box_rows.csv_text else
                      # P3-1632 : tableau d'équipes importé seul : « ne repose sur aucune donnée » contredisait la section
                      # « Tableau de totaux par équipe importé » du rapport et la ligne tableau_equipes_importe.csv.
@@ -2078,13 +2081,17 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
         if box and box.csv_text:
             # P1-618 : noms importés « =… » jamais exécutés (relecture box_score : apostrophe retirée)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + safe_csv_text(box.csv_text))
-            notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')}).")
+            _partial = _box_partial_scope(db, match)  # P1-2400 : feuille d'une partie du match seulement, dite dans le dossier
+            notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')})"
+                         + (f" — {_partial} : pas les totaux du match entier" if _partial else "") + ".")
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
-                             "\ufeff" + box_score.teams_csv(_box_rows(db, match), {"A": a_, "B": b_}, goals=_box_goals(db, match)))
+                             "\ufeff" + _box_teams_csv(db, match, {"A": a_, "B": b_}))
             notes.append("feuille_totaux_equipes.csv : comparatif des équipes d'après la feuille de totaux (somme des "
                          "lignes de joueuses, telle qu'importée ; cellule vide = colonne absente, jamais zéro)"
-                         + ("" if coding and coding.event_count else
+                         + (" — même partie du match seulement (dernière ligne « portée »), à ne pas lire comme les "
+                            "totaux du match" if _partial else
+                            "" if coding and coding.event_count else
                             " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier") + ".")
         if (coding and coding.event_count) or (box and box.csv_text):
             # P2-324 : la colonne « equipe » des CSV réimportables vaut A / B (codes internes, réimport inchangé si
@@ -3687,7 +3694,7 @@ def _box_only_comparison(db: Session, match: Match, text: str, names: tuple[str,
             return team_sheet_mod.comparison_html(sheet, {"A": names[0], "B": names[1]}).replace(
                 'id="cmpTableauEquipes"', 'id="cmpComparatifTableau"', 1)
         return ""
-    html = box_score.comparison_html(rows, {"A": names[0], "B": names[1]}, goals=_box_goals(db, match))
+    html = box_score.comparison_html(rows, {"A": names[0], "B": names[1]}, goals=_box_own_goals(db, match))
     partial_scope = _box_partial_scope(db, match)
     if html and partial_scope:  # P2-2370 : totaux d'une période (« Q1 ») présentés comme ceux du match dans le comparatif
         html = html.replace('<div id="cmpFeuille">', '<div id="cmpFeuille"><p class="sub warn" id="cmpFeuillePartielle">'
@@ -3726,6 +3733,30 @@ def _box_goals(db: Session, match: Match) -> dict:
              if any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T) else None
              for T in ("A", "B")}
     return team_sheet_mod.complete_goals(goals, _team_sheet(db, match))
+
+
+def _box_own_goals(db: Session, match: Match) -> dict:
+    """P1-2400 (sonde 680) : buts à mettre en regard des AUTRES colonnes de la feuille par joueuse (% d'arrêts « arrêts / (arrêts +
+    buts de l'adversaire) », passes décisives > buts…). Feuille d'une partie du match seulement (totaux de « Q1.csv ») : les buts
+    du tableau d'équipes du match ENTIER ne la complètent pas — avant, « Arrêts % 67 / 25 » mêlait les arrêts de Q1 aux buts
+    du match (3 – 1) dans le comparatif, le tableur feuille_equipes.csv et l'export. Sinon : ``_box_goals``."""
+    if _box_partial_scope(db, match):
+        rows = _box_rows(db, match)
+        return {T: sum(r["buts"] for r in rows if r["equipe"] == T)
+                if any(r["equipe"] == T for r in rows) and all("buts" in r for r in rows if r["equipe"] == T) else None
+                for T in ("A", "B")}
+    return _box_goals(db, match)
+
+
+def _box_teams_csv(db: Session, match: Match, names: dict) -> str:
+    """Tableur « comparatif des équipes » de la feuille par joueuse ; P1-2400 : feuille d'une partie du match seulement, dite
+    par une dernière ligne « portée » (avant : rien ne la distinguait des totaux du match)."""
+    text = box_score.teams_csv(_box_rows(db, match), names, goals=_box_own_goals(db, match))
+    partial = _box_partial_scope(db, match)
+    if partial and _box_rows(db, match):
+        from analytics.stats_export import _csv
+        text = text + _csv([["portée", partial + " — pas les totaux du match entier", ""]])
+    return text
 
 
 def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, label: dict, halves: bool,
@@ -3801,7 +3832,7 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                  + box_score.keeper_checks(rows, label)  # P2-1430
                                  + box_score.situation_sum_checks(rows, label)  # P2-1421
                                  # P1-1418 : passes décisives > buts, exclusions / penalties obtenus > commis adverses, sprints > périodes
-                                 + box_score.team_cross_checks(rows, label, goals=_box_goals(db, match),
+                                 + box_score.team_cross_checks(rows, label, goals=_box_own_goals(db, match),
                                                                periods=max([4] + [p for p in (_int_or_none(e.get("periode")) for e in events)
                                                                                   if p is not None])),
                                  video_end=video_end or (_video_end_pending(db, match) if missing else None),  # P3-1650 / P3-1660
