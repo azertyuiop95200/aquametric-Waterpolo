@@ -749,11 +749,12 @@ def _imported_final_score_safe(db, match, stats_summary) -> str:
         return ""
 
 
-def _automatic_limits(automatic: dict, vision: dict) -> list:
+def _automatic_limits(automatic: dict, vision: dict, keep_overlap: bool = False) -> list:
     """P3-2230 : limites de la lecture automatique (``automatic.limitations``), jamais rendues sur cette page (seules
     celles de la Vision l'étaient) — dont, pour un lien YouTube en plusieurs parties, les limites de chaque capture
     (lecture accélérée recalée, images non conservées…). Les limites identiques de plusieurs parties sont regroupées
-    (sans préfixe quand toutes les parties l'ont, sinon « Parties 1, 3 : … ») ; celles déjà affichées (Vision, recouvrement mesuré dit par le diagnostic, P2-2221) sont omises."""
+    (sans préfixe quand toutes les parties l'ont, sinon « Parties 1, 3 : … ») ; celles déjà affichées (Vision, recouvrement mesuré dit par le diagnostic, P2-2221) sont omises.
+    P3-2240 : ``keep_overlap`` (rapport exporté, qui ne reprend pas le message du diagnostic) garde le recouvrement mesuré."""
     import re
     from services.limitation_labels import limitation_fr
     shown = {str(x).strip() for x in ((vision or {}).get("limitations") or []) if isinstance(x, str)}
@@ -766,7 +767,7 @@ def _automatic_limits(automatic: dict, vision: dict) -> list:
         if m:
             part, text = int(m.group(1)), m.group(2).strip()
         text = limitation_fr(text)
-        if text.startswith("Recouvrement mesuré") or text in shown:
+        if (text.startswith("Recouvrement mesuré") and not keep_overlap) or text in shown:
             continue
         if text not in parts_of:
             order.append(text)
@@ -863,6 +864,10 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'team_sheet_report': _team_sheet_report(db, match, snapshot),
         # P2-1219 : codage partiel + feuille / tableau du match entier : score final importé rappelé dans l'avertissement.
         'imported_final_score': _imported_final_score_safe(db, match, stats_summary),
+        # P3-2240 : limites de la lecture automatique (dont celles de chaque capture YouTube) : avant, seules celles
+        # de la Vision étaient reprises dans le rapport exporté.
+        'automatic_limits': _automatic_limits(snapshot.get('automatic') or {}, snapshot.get('vision') or {},
+                                              keep_overlap=True),
     }
 
 
