@@ -43,7 +43,7 @@ function renderMatchEngineer(d,root){
  const box=document.createElement('section');box.className='engineer-lab';box.id='engineer-performance-lab';
  // P1-323 : aucun événement tagué = comptages NON MESURÉS (jamais « 0 tir ») ; le codage statistique est renvoyé à part.
  const untagged=!(Number(t.event_count)>0),cs=d.coded_stats||null;
- const notTagged=`<p class="muted ea-untagged">Aucun événement tagué dans l'appli : tirs, passes et pertes ne sont pas mesurés ici (pas « 0 »).${cs&&cs.report_url?` Les statistiques codées ou importées (${esc(cs.actions||0)} action(s)) sont dans le <a href="${esc(cs.report_url)}">rapport statistique complet</a>.`:''}</p>`;
+ const notTagged=`<p class="muted ea-untagged">Aucun événement tagué dans l'appli : tirs, passes et pertes ne sont pas mesurés ici (pas « 0 »).${cs&&cs.report_url?` Les statistiques codées ou importées (${!(Number(cs.actions)>0)&&Number(cs.players)>0?`feuille de totaux importée, ${esc(cs.players)} joueuse(s), sans action codée`:`${esc(cs.actions||0)} action(s)`}) sont dans le <a href="${esc(cs.report_url)}">rapport statistique complet</a>.`:''}</p>`;
  const rows=untagged?notTagged:statCells(s).map(([l,v])=>metric(l,v,'événements validés')).join('');
  const losses=(loss.rows||[]).length?(loss.rows.map(x=>`<div class="ea-loss"><b><span>${esc(x.label)}</span><span>${esc(x.share)}%</span></b><small>${esc(x.count)} perte(s) · part des pertes classées</small><div class="ea-bar ea-bad"><i style="width:${Math.min(100,x.share||0)}%"></i></div></div>`).join('')):'<p class="muted">Aucune cause de perte suffisamment taguée.</p>';
  const samples=tt.samples||{};
