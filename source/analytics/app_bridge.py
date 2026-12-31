@@ -8170,8 +8170,11 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
         unseen = "n'ont pas encore été vus" if waiting else "n'ont pas été filmés"
         none_after = _sheet_periods_none_after(period, ocr_score, a_side, sheet_period_goals)  # P3-1780
         if none_after:
-            later = "pas encore capturée" if waiting else "non filmée"
+            later = ("non filmée" if not waiting or _later_beyond_links(video_end)  # P3-2274
+                     else "pas encore capturée")
             later += "s" if "," in none_after[1] else ""
+            if waiting and _later_beyond_links(video_end):
+                later += " : dans aucun lien du match"
             msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) ; d'après {none_after[0]}, aucun but n'est "
                    f"marqué après P{period} : l'écart ne vient pas de {none_after[1]} ({later}), le total de la feuille "
                    "n'est pas vérifié par le tableau.")
@@ -8233,6 +8236,15 @@ def _sheet_ecart_video_end_note(sheet_goals, ocr_score, a_side, where, waiting):
             f"{ahead[0]} (un score ne redescend pas).")
 
 
+def _later_beyond_links(end):
+    """P3-2274 : ``capture_short.later_beyond_links`` (dernière vidéo du match capturée courte sans assez de lien restant
+    pour finir la période en cours) : les périodes suivantes ne sont dans aucun lien du match (non filmées)."""
+    try:
+        return bool(((end or {}).get("capture_short") or {}).get("later_beyond_links"))
+    except AttributeError:
+        return False
+
+
 def _uncaptured_txt(end):
     """P3-1614 : « partie 3 du lien pas encore capturée » (captures YouTube arrêtées avant les dernières parties, P2-1612),
     sinon « » (la vidéo s'arrête vraiment là)."""
@@ -8261,6 +8273,11 @@ def _missing_after_video_end_note(missing_periods, video_end):
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
     at = f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else ""
     waiting = _uncaptured_txt(video_end)
+    if waiting and _later_beyond_links(video_end):  # P3-2274 : périodes suivantes dans aucun lien du match
+        return (f", non {'filmée' if len(missing) < 2 else 'filmées'} (dans aucun lien du match : captures arrêtées à "
+                f"Q{period} {clock_txt}{at}, dernier chrono lu au tableau ; {waiting}) : "
+                f"{'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} pas cet écart. Le codage s'arrête avec "
+                "les captures : des buts des moments capturés manquent au codage ou y sont attribués à la mauvaise équipe.")
     if waiting:  # P3-1614 : captures du lien arrêtées avant les dernières parties : pas « non filmée »
         return (f", pas encore {'mesurée' if len(missing) < 2 else 'mesurées'} (captures arrêtées à Q{period} {clock_txt}{at}, "
                 f"dernier chrono lu au tableau ; {waiting}) : {'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} "
