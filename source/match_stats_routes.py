@@ -2397,6 +2397,29 @@ def _box_hash(text) -> str:
     return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()
 
 
+BOX_TEAM_MISSING_MARKER = "colonne equipe absente"
+
+
+def _team_period_tabs(book: str, items, aliases) -> dict | None:
+    """P3-2331 : {'A'|'B': {périodes}} quand TOUS les onglets d'un classeur (``items`` : [(« classeur › onglet », période)]) sont nommés par
+    une équipe du match ET une période (« Granville Q1 », « Lille Q2 ») ; None sinon (fichiers séparés, onglet sans équipe, période hors 1–4)."""
+    from analytics.app_bridge import team_and_period_in_name
+    if not book or not aliases:
+        return None
+    out: dict[str, set] = {}
+    for n, p in items:
+        if " › " not in n:
+            return None
+        try:
+            team, period = team_and_period_in_name(n.split(" › ")[-1], aliases)
+        except Exception:
+            return None
+        if team not in ("A", "B") or not period or not str(period).isdecimal() or int(period) != int(p) or not 1 <= int(p) <= 4:
+            return None
+        out.setdefault(team, set()).add(int(p))
+    return out or None
+
+
 def _lone_period_key(name: str, aliases=None, sheet_ok: bool = False):
     """P1-1090 : ('Q', 1…4) ou ('MT', 1…2) pour un FICHIER par joueuse nommé par sa seule période (« Q2.csv », « 3e quart.xlsx », « MT1.csv »),
     sans équipe dans le nom ; None sinon (onglet de classeur, « Granville Q1 », nom ambigu).
@@ -4129,6 +4152,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             box_pending_new = {"kind": kind, "sheets": current, "shown": next(iter(current)) if len(current) == 1 else None}  # 1re feuille d'une période (« Remplacer », ou aucune feuille enregistrée)
     from analytics.app_bridge import period_hint_in_name
     hinted: dict[str, list] = {}
+    team_tab_books: set[str] = set()
+    team_tab_refusals: list[str] = []
     for n, _ in box_files:
         book = n.split(" › ")[0]
         if n in box_sheet_periods or book in declared_periods or n in box_pending_skip:
@@ -4152,6 +4177,26 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             continue
         shown = ", ".join(f"« {n.split(' › ')[-1][:40]} »" for n, _ in items[:6])
         found = sorted({p for _, p in items})
+        tab_teams = _team_period_tabs(book, items, aliases)
+        if tab_teams:
+            # P3-2331 : onglets d'un classeur nommés par équipe ET période, mais pas toutes (« Granville Q1 », « Lille Q1 », « Granville Q2 »,
+            # « Lille Q2 ») : avant, « période(s) non lue(s) … nommer chaque feuille du classeur Q1…Q4 » et, par onglet, « colonne equipe absente …
+            # nommer le fichier comme l'équipe », alors que chaque onglet porte l'équipe et la période. Rien n'est deviné ni additionné : c'est dit.
+            names_ab = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
+            got = " ; ".join(f"{names_ab[t]} " + ", ".join(f"P{q}" for q in sorted(ps)) for t, ps in sorted(tab_teams.items()))
+            miss = {t: [q for q in range(1, 5) if q not in tab_teams.get(t, set())] for t in ("A", "B")}
+            if len({tuple(v) for v in miss.values()}) == 1:
+                miss_txt = ", ".join(f"P{q}" for q in miss["A"])
+            else:
+                miss_txt = " ; ".join(f"{names_ab[t]} " + ", ".join(f"P{q}" for q in v) for t, v in miss.items() if v)
+            team_tab_hint = (f"Onglets par équipe et par période du classeur « {Path(book).name[:40]} » lus : {got} ; manque(nt) : {miss_txt}. "
+                             "Les quatre périodes de chaque équipe sont nécessaires pour additionner les totaux du match (rien n'est deviné) "
+                             "— importer le classeur avec un onglet par équipe et par période, de Q1 à Q4.")
+            team_tab_books.add(book)
+            box_period_hints.append(team_tab_hint + " En attendant, onglets réunis comme une seule feuille du match (une même joueuse "
+                                    "sur plusieurs onglets n'est pas additionnée).")
+            team_tab_refusals.append(team_tab_hint + " Rien n'a été importé.")
+            continue
         missing = [f"P{q}" for q in range(1, 5) if q not in found]
         how = ("nommer chaque feuille du classeur Q1, Q2, Q3, Q4" if book else
                "déclarer la période de chaque fichier au formulaire d'import")
@@ -4342,6 +4387,12 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             raise HTTPException(400, detail=str(exc))
         if not sources:
             if not box_rows:
+                if team_tab_books:  # P3-2331 : pas « colonne equipe absente … nommer le fichier comme l'équipe » pour ces onglets
+                    other = [h for h in box_period_hints if not h.startswith("Onglets par équipe et par période")]
+                    errs = [e for e in box_errors if not (BOX_TEAM_MISSING_MARKER in e
+                                                          and e.split(" › ")[0] in team_tab_books)]
+                    raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(
+                        team_tab_refusals + other + errs[:5]))[:1500])
                 raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(
                     (box_period_hints if hinted else []) + box_errors[:5]))[:1500])  # P0-953 : une feuille par équipe et par quart : dire quoi faire
             _save_box_score(db, match, user, box_rows)
