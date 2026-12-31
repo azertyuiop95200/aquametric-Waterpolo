@@ -102,6 +102,46 @@ def clock_at(second, readings):
                         "— instant à vérifier")
 
 
+def clock_window_at(second, readings, part_offsets=None):
+    """P2-2293 (sonde 669, ``sonde_un_fichier_pause.py --tm-vide 12 --tm-exclusion --tm-decalage 3 --sans-chrono --dater``) :
+    temps mort de Lille codé (journal sans chrono, daté par le tableau) pendant le bandeau masqué : lectures Q2 7:41 à
+    128,9 s puis Q2 7:38 à 143,9 s (15 s de vidéo, 3 s de chrono : chrono arrêté une partie du temps, ni « arrêté » ni
+    « qui tourne » pour ``clock_at``, ni le même chrono pour P2-1576) → ligne rejetée « aucune lecture du tableau à moins
+    de 8 s », alors que le chrono à 133 s est forcément entre 7:38 et 7:41 (il ne remonte pas et ne court pas plus vite
+    que la vidéo). Fenêtre [lo, hi] du chrono possible à l'instant entre les deux lectures qui l'encadrent ; acceptée
+    seulement si elle tient dans 2 × ``TOLERANCE_S`` (chrono au milieu, à la tolérance des lectures près, comme un chrono
+    arrêté interpolé), même période, trou ≤ ``STOPPED_GAP_S``, aucune limite de partie vidéo entre les deux, et chacune
+    des deux lectures confirmée par sa voisine extérieure (une lecture fausse ne suffit pas). Renvoie
+    (période, chrono au milieu, lo, hi) ou None."""
+    try:
+        s = float(second)
+    except (TypeError, ValueError):
+        return None
+    times = [r[0] for r in readings or []]
+    i = bisect_right(times, s)
+    if i < 2 or i + 1 >= len(readings):
+        return None
+    before, prev, nxt, after = readings[i - 2], readings[i - 1], readings[i], readings[i + 1]
+    if prev[1] != nxt[1] or nxt[0] - prev[0] > STOPPED_GAP_S or not _possible(prev, nxt):
+        return None
+    for off in part_offsets or []:
+        try:
+            if prev[0] < float(off) <= nxt[0]:
+                return None
+        except (TypeError, ValueError):
+            return None
+    if not (before[1] == prev[1] and prev[0] - before[0] <= WIDE_GAP_S and _possible(before, prev)
+            and after[1] == nxt[1] and after[0] - nxt[0] <= WIDE_GAP_S and _possible(nxt, after)):
+        return None
+    lo = max(float(nxt[2]), float(prev[2]) - (s - prev[0]))
+    hi = min(float(prev[2]), float(nxt[2]) + (nxt[0] - s))
+    if hi < lo:  # lectures entières : bornes croisées à la tolérance près
+        lo, hi = hi, lo
+    if hi - lo > 2 * TOLERANCE_S:
+        return None
+    return prev[1], round((lo + hi) / 2, 1), lo, hi
+
+
 def _stopped_through(readings, i, j):
     """P2-1576 : bandeau masqué (ou illisible) pendant un arrêt de jeu — temps mort, blessure — entre les lectures ``i``
     et ``j`` : le chrono est forcément resté arrêté pendant tout le trou s'il affiche la même valeur (à la seconde entière

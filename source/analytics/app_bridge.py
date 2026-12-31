@@ -6442,6 +6442,12 @@ def _board_clock(row, readings, part_offsets=None):
         if added:  # P1-1462 : lectures relues sur la vidéo autour de l'instant, jugées par les mêmes règles
             readings[:] = sorted(set(readings) | {tuple(r) for r in added})
             period, clock, reason = clock_at(video, readings)
+    window = None
+    if reason and ('aucune lecture du tableau à moins' in reason or 'incohérentes' in reason):
+        from analytics.scoreboard_clock import clock_window_at
+        window = clock_window_at(video, readings, part_offsets)  # P2-2293 : chrono borné à ± 1,5 s entre deux lectures
+        if window:
+            period, clock, reason = window[0], window[1], None
     if reason:
         return f'période/chrono non lus au tableau — {_part_start_reason(video, readings, part_offsets) or reason}'
     given = (row.get('periode') or '').strip()
@@ -6449,7 +6455,9 @@ def _board_clock(row, readings, part_offsets=None):
         return f'période {given} du fichier ≠ période {period} lue au tableau à {video} s — à vérifier'
     row['periode'], row['chrono'] = str(period), clock_label(clock)
     note = (row.get('note') or '').strip()
-    row['note'] = ((note + ' · ') if note else '') + 'période/chrono lus au tableau (vidéo)'
+    row['note'] = ((note + ' · ') if note else '') + 'période/chrono lus au tableau (vidéo)' + (
+        f" — chrono situé entre {clock_label(window[2])} et {clock_label(window[3])} (bandeau masqué ou lectures espacées, "
+        "chrono arrêté une partie du temps : ± 1,5 s)" if window else '')
     return None
 
 
