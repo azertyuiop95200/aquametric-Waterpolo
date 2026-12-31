@@ -1194,8 +1194,19 @@ def _earlier_clock_replay(earlier_buckets: list, after: list, junction: float, f
     if len(b) < 3 or not prev:
         return None
     head = b[:3]
-    if len({x[1] for x in head}) != 1 or prev[-1][1] != head[0][1] or head[0][2] - prev[-1][2] < 3:
+    if len({x[1] for x in head}) != 1:
         return None
+    if prev[-1][1] == head[0][1]:
+        if head[0][2] - prev[-1][2] < 3:
+            return None
+    else:
+        # P1-2210 (sonde 661) : copie d'une partie placée après un fichier d'une AUTRE période (Q1, Q2, puis la copie de
+        # Q1) : la période RECULE à la jonction ; même mesure ensuite (3 chronos et scores retrouvés au même décalage).
+        try:
+            if int(head[0][1]) >= int(prev[-1][1]):
+                return None
+        except ValueError:
+            return None
     for (t1, _, c1, _s1), (t2, _, c2, _s2) in zip(head, head[1:]):
         if t2 <= t1 or abs((c1 - c2) - (t2 - t1)) > 2:
             return None  # chrono arrêté ou lecture incohérente : rien n'est affirmé
