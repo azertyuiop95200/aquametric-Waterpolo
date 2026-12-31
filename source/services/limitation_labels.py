@@ -6,6 +6,8 @@ enregistrées — sans changer leur sens : ce sont des limites, jamais des résu
 """
 from __future__ import annotations
 
+import re
+
 LIMITATIONS_FR = {
     "A cap number is not a player identity: opposing teams and even players on the same friendly-match roster may share a number; individual attribution requires side + visual track/player resolution.":
         "Un numéro de bonnet n'est pas une identité : deux équipes, voire deux joueuses d'une même feuille de match amical, peuvent porter le même numéro ; l'attribution individuelle exige le côté et un suivi visuel de la joueuse.",
@@ -13,6 +15,8 @@ LIMITATIONS_FR = {
         "Les statistiques indisponibles restent affichées comme non mesurées, jamais remplacées par des valeurs inventées.",
     "Automatic output is candidate evidence until cross-validated; it never replaces official truth.":
         "Les résultats automatiques restent des candidats à vérifier tant qu'ils ne sont pas recoupés ; ils ne remplacent jamais les données officielles.",
+    "Browser ingest used 2× playback; timestamps and durations shown by AquaMetric are remapped to the original replay timeline.":
+        "Capture lue en vitesse ×2 dans le navigateur : les instants et durées affichés sont recalés sur la durée réelle de la vidéo.",
     "Automatic output remains candidate evidence until cross-validated.":
         "Les résultats automatiques restent des candidats à vérifier tant qu'ils ne sont pas recoupés.",
     "Fast finalization reuses actual retained browser pixels and does not synthesize missing events.":
@@ -46,10 +50,17 @@ LIMITATIONS_FR = {
 }
 
 
+_BASELINE = re.compile(r"Visual baseline completed on (\d+) sampled frames\. This is pre-analysis, not event recognition\.$")
+
+
 def limitation_fr(text):
     """Traduction française d'une limite connue ; tout autre texte est rendu tel quel."""
     if not isinstance(text, str):
         return text
+    m = _BASELINE.match(text.strip())  # P3-2230 : limite du moteur Vision de base, avec le nombre d'images
+    if m:
+        return (f"Analyse visuelle de base faite sur {m.group(1)} images échantillonnées : c'est une pré-analyse, "
+                f"pas une reconnaissance d'événements.")
     return LIMITATIONS_FR.get(text.strip(), text)
 
 

@@ -749,6 +749,42 @@ def _imported_final_score_safe(db, match, stats_summary) -> str:
         return ""
 
 
+def _automatic_limits(automatic: dict, vision: dict) -> list:
+    """P3-2230 : limites de la lecture automatique (``automatic.limitations``), jamais rendues sur cette page (seules
+    celles de la Vision l'étaient) — dont, pour un lien YouTube en plusieurs parties, les limites de chaque capture
+    (lecture accélérée recalée, images non conservées…). Les limites identiques de plusieurs parties sont regroupées
+    (« Parties 1, 2 : … ») ; celles déjà affichées (Vision, recouvrement mesuré dit par le diagnostic, P2-2221) sont omises."""
+    import re
+    from services.limitation_labels import limitation_fr
+    shown = {str(x).strip() for x in ((vision or {}).get("limitations") or []) if isinstance(x, str)}
+    order, parts_of = [], {}
+    for item in (automatic or {}).get("limitations") or []:
+        if not isinstance(item, str) or not item.strip() or item.strip() in shown:
+            continue
+        text, part = item.strip(), None
+        m = re.match(r"Partie (\d+) : (.+)$", text, re.S)
+        if m:
+            part, text = int(m.group(1)), m.group(2).strip()
+        text = limitation_fr(text)
+        if text.startswith("Recouvrement mesuré") or text in shown:
+            continue
+        if text not in parts_of:
+            order.append(text)
+            parts_of[text] = []
+        if part is not None and part not in parts_of[text]:
+            parts_of[text].append(part)
+    out = []
+    for text in order:
+        parts = sorted(parts_of[text])
+        if not parts:
+            out.append(text)
+        elif len(parts) == 1:
+            out.append(f"Partie {parts[0]} : {text}")
+        else:
+            out.append(f"Parties {', '.join(str(n) for n in parts)} : {text}")
+    return out
+
+
 def clean_analysis_result(match_id: int, request: Request, db: Session = Depends(get_db)):
     user, match = _owned_match(match_id, request, db)
     snapshot = analysis_snapshot(db, match)
@@ -775,6 +811,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "imported_final_score": _imported_final_score_safe(db, match, stats_summary),
             "vision": snapshot.get("vision") or {},
             "automatic": automatic,
+            "automatic_limits": _automatic_limits(automatic, snapshot.get("vision") or {}),  # P3-2230
             "for_verified": _verified_side(events, "for"),
             "against_verified": _verified_side(events, "against"),
             "period_rows": _period_rows(snapshot),
