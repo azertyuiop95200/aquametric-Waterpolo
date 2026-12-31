@@ -4077,7 +4077,44 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     # l'étaient). Traités comme des fichiers séparés « Q1.csv » + « Q2.csv » (P2-1105) : gardés, rien n'additionné tant qu'une période manque.
     one_book = bool(box_files) and all(" › " in n for n, _ in box_files) \
         and len({n.split(" › ")[0] for n, _ in box_files}) == 1
-    lone_keys = {n: _lone_period_key(n, aliases, sheet_ok=one_book) for n, _ in box_files} if box_files and not untimed \
+    # P1-2340 : onglets d'UN classeur nommés par équipe ET période, mais pas les quatre périodes (« Granville Q1 », « Lille Q1 »,
+    # « Granville Q2 », « Lille Q2 ») : avant, réunis comme une feuille du match (totaux de Q1 seuls lus comme ceux du match, lignes de Q2
+    # « déjà présente … valeurs différentes — ligne ignorée »), ou refusés sans colonne Equipe. Les deux onglets d'équipe d'une même période
+    # sont réunis en UNE feuille de cette période (« stats.xlsx › Q1 »), puis traités comme les onglets « Q1 », « Q2 » (P1-2330) : gardés,
+    # rien n'additionné tant qu'une période manque, additionnés quand Q3, Q4 sont ajoutés. Chaque période doit avoir ses deux équipes.
+    if one_book and not untimed and not declared_periods and not box_sheet_periods:
+        tab_book = box_files[0][0].split(" › ")[0]
+        tab_items, tab_by_period = [], {}
+        for n, t in box_files:
+            try:
+                side, quarter = team_and_period_in_name(n.split(" › ")[-1], aliases)
+            except Exception:
+                side, quarter = None, None
+            if side not in ("A", "B") or not quarter or not str(quarter).isdecimal():
+                tab_items = []
+                break
+            tab_items.append((n, int(quarter)))
+            tab_by_period.setdefault(int(quarter), []).append((side, n, t))
+        tab_teams = _team_period_tabs(tab_book, tab_items, aliases) if tab_items else None
+        if tab_teams and set(tab_teams) == {"A", "B"} and tab_teams["A"] == tab_teams["B"] \
+                and len(tab_teams["A"]) < 4 and all(len(v) == 2 for v in tab_by_period.values()):
+            tab_names = {"A": equipe_a.strip() or default_a or "Équipe A", "B": equipe_b.strip() or default_b or "Équipe B"}
+            merged, merge_ok = [], True
+            for p, tabs in sorted(tab_by_period.items()):
+                rows, errs = box_score.parse_files([(n, t) for _, n, t in tabs], aliases, names=tab_names, file_team=file_team,
+                                                 timed=True)
+                if errs or not rows or len({r.get("equipe") for r in rows}) != 2:
+                    merge_ok = False
+                    break
+                merged.append((f"{tab_book} › Q{p}", box_score.to_csv(rows), [n.split(" › ")[-1] for _, n, _ in tabs]))
+            if merge_ok:
+                box_period_hints.append(
+                    f"Onglets par équipe et par période du classeur « {Path(tab_book).name[:40]} » : les deux onglets d'équipe de chaque "
+                    "période réunis en une feuille de cette période ("
+                    + " ; ".join(f"{_period_list('Q', [int(nm.rsplit('Q', 1)[1])])} = " + " + ".join(f"« {s[:30]} »" for s in src)
+                                 for nm, _, src in merged) + ").")
+                box_files = [(nm, txt) for nm, txt, _ in merged]
+    lone_keys ={n: _lone_period_key(n, aliases, sheet_ok=one_book) for n, _ in box_files} if box_files and not untimed \
         and not declared_periods and not box_sheet_periods else {}
     if lone_keys and all(lone_keys.values()) and len({k[0] for k in lone_keys.values()}) == 1 \
             and len(set(lone_keys.values())) == len(lone_keys):

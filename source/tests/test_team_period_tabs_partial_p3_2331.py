@@ -27,18 +27,20 @@ def _post(client, mid, tabs, with_team=False):
 
 
 def test_partial_team_period_tabs_refusal_says_what_was_read():
+    # P1-2340 : chaque période ayant ses deux onglets d'équipe, le classeur n'est plus refusé : onglets réunis par période et gardés
+    # (comme « Q1 », « Q2 », P1-2330) ; le message ne dit toujours ni « colonne equipe absente » ni « nommer chaque feuille Q1… ».
     client = base._client()
     mid = base._new(client)
-    before = base._box(mid)
     r = _post(client, mid, [(t, q) for q in (1, 2) for t in ("Granville", "Lille")])
-    assert r.status_code == 400, r.text[:400]
-    detail = r.json()["detail"]
-    assert "lus : Granville P1, P2 ; Lille P1, P2 ; manque(nt) : P3, P4" in detail, detail
-    assert "Rien n'a été importé" in detail
-    assert "colonne equipe absente" not in detail, detail  # avant : 4 fois « nommer le fichier comme l'équipe »
-    assert "nommer chaque feuille du classeur Q1" not in detail, detail
-    assert "période(s) non lue(s)" not in detail, detail
-    assert base._box(mid) == before  # rien n'est changé
+    assert r.status_code == 200, r.text[:400]
+    out = r.json()
+    text = " ".join(out["points_a_verifier_feuille"] + out["erreurs"])
+    assert "P1 = « Granville Q1 » + « Lille Q1 » ; P2 = « Granville Q2 » + « Lille Q2 »" in text, text
+    assert "manque(nt) : P3, P4" in text and "Rien n'est additionné" in text, text
+    assert "colonne equipe absente" not in text, text  # avant : 4 fois « nommer le fichier comme l'équipe »
+    assert "nommer chaque feuille du classeur Q1" not in text, text
+    assert "période(s) non lue(s)" not in text, text
+    assert [row[2:] for row in base._box(mid)] == [(1, 2), (0, 1)]  # feuille de Q1, dite d'une partie du match
 
 
 def test_uneven_teams_missing_listed_per_team():
@@ -63,7 +65,8 @@ def test_partial_tabs_with_team_column_not_called_imported_as_nothing():
     client = base._client()
     mid = base._new(client)
     r = _post(client, mid, [(t, q) for q in (1, 2) for t in ("Granville", "Lille")], with_team=True)
-    assert r.status_code == 200, r.text[:400]  # onglets avec colonne Equipe : réunis (comportement inchangé), et c'est dit
+    assert r.status_code == 200, r.text[:400]  # P1-2340 : onglets avec colonne Equipe gardés par période (plus réunis comme le match)
     notes = r.json()["points_a_verifier_feuille"]
-    assert any("manque(nt) : P3, P4" in w and "réunis comme une seule feuille" in w for w in notes), notes
+    assert any("manque(nt) : P3, P4" in w and "Rien n'est additionné" in w for w in notes), notes
+    assert not any("réunis comme une seule feuille" in w for w in notes), notes
     assert not any("Rien n'a été importé" in w for w in notes), notes
