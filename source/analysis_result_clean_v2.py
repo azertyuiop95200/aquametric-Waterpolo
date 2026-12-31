@@ -942,7 +942,7 @@ def _team_sheet_report(db, match, snapshot: dict | None = None) -> dict | None:
     """Tableau d'équipes importé pour le rapport exporté : score, score par période et indicateurs, tels qu'importés."""
     try:
         from analytics import box_score
-        from analytics.team_sheet import TEAM_STATS, box_gaps, periods_text
+        from analytics.team_sheet import TEAM_STATS, box_gaps, named_notes, periods_text
         from match_stats_routes import _box_partial_scope, _box_rows, _names, _team_sheet
         sheet = _team_sheet(db, match)
         if not sheet:
@@ -953,7 +953,8 @@ def _team_sheet_report(db, match, snapshot: dict | None = None) -> dict | None:
                 for s_ in TEAM_STATS if s_ in sheet["A"] or s_ in sheet["B"]]
         return {"names": names, "goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]},
                 "periods": periods_text(sheet, names), "rows": rows,
-                "checks": list(sheet.get("verifier") or []) + (  # P1-1214 ; P3-1891 : feuille d'une partie du match
+                # P3-2414 (sonde 681) : « équipe A : 9 arrêts … de l'équipe B » — noms des équipes, comme la page Statistiques (P3-1561).
+                "checks": named_notes(sheet.get("verifier"), names) + (  # P1-1214 ; P3-1891 : feuille d'une partie du match
                     [f"feuille par joueuse non comparée à ce tableau : {_box_partial_scope(db, match)}"]
                     if _box_partial_scope(db, match) and _box_rows(db, match) else box_gaps(sheet, _box_rows(db, match), names)),
                 "unread": list(sheet.get("non_lus") or []),

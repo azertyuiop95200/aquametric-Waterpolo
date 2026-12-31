@@ -4701,7 +4701,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                          f"(score {team_sheet_mod.score(team_sheet)})"[:300],
                                            "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
                                            "ignored_columns": [],
-                                           "team_sheet_checks": [c[:400] for c in (team_sheet.get("verifier") or [])[:6]]
+                                           "team_sheet_checks": [c[:400] for c in team_sheet_mod.named_notes((team_sheet.get("verifier") or [])[:6], box_names)]  # P3-2414
                                            + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]},
                                            carry_from_revision=int(getattr(coding, "revision", 0) or 0) if coding else 0)
         if "application/json" in (request.headers.get("accept") or ""):
