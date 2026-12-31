@@ -27,7 +27,9 @@ def test_history_shows_coding_sheet_and_stats_link():
     coded = coded[:coded.index("</article>")]
     box = html[html.index(f'data-match-id="{ids[1]}"'):]
     box = box[:box.index("</article>")]
-    assert "3 actions codées · score codé Lyon 2 – 1 Nice · 0 <span" in coded
+    # P2-2441 : ce codage n'a aucune action en périodes 3 et 4 : le score est dit partiel dans l'historique aussi
+    assert ("3 actions codées · score codé Lyon 2 – 1 Nice <small class=\"muted\" data-partial>partiel : périodes 3, 4 non codées"
+            "</small> · 0 <span") in coded, coded
     assert "événement codé" not in coded and ">événement tagué</span>" in coded
     assert f'href="/matches/{ids[0]}/statistiques"' in coded
     assert "feuille de totaux (2 joueuses) · buts de la feuille Lyon 3 – 4 Nice" in box
