@@ -196,13 +196,26 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     seen = periods_read(observations)
     missing = [q for q in missing if q not in seen]
     message = messages.get(reason, "Résultats partiels : la couverture exhaustive du match n’est pas établie.")
-    unread = [q for q in missing if q in unread_periods(candidates)]
+    lead = video_start_unread_lead(observations, period_s)
+    lead_unread = [q for q in missing if lead and q < lead["period"]]
+    unread = [q for q in missing if q in unread_periods(candidates) and q not in lead_unread]
+    if lead_unread:
+        # P1-2300 : vidéo avant la première lecture du tableau, plus longue que le jeu écoulé dans la période lue.
+        n = len(lead_unread)
+        clock = f" {_mmss(lead['clock'])}" if lead.get("clock") is not None else ""
+        message += (f" {'Période' if n < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in lead_unread)} jamais "
+                    f"lue{'s' if n > 1 else ''} au tableau de score : {_mmss(lead['second'])} de vidéo avant la première "
+                    f"lecture (Q{lead['period']}{clock} à {_sec_fr(lead['second'])}), plus que le jeu déjà écoulé dans "
+                    f"Q{lead['period']} — {'cette période peut y être filmée' if n < 2 else 'ces périodes peuvent y être filmées'} "
+                    "(tableau absent, masqué ou illisible, ou pause filmée) : aucune action n’en est comptée d’après le "
+                    "tableau, passage à vérifier.")
     if unread:
         # P1-834 : la vidéo continue pendant ce passage : « absente de la vidéo » serait affirmé sans preuve.
         message += (f" {'Période' if len(unread) < 2 else 'Périodes'} {', '.join(f'Q{q}' for q in unread)} jamais "
                     f"lue{'s' if len(unread) > 1 else ''} au tableau de score, alors que la vidéo continue (tableau illisible ou "
                     f"masqué, ou période non filmée) : aucune action de {'cette période' if len(unread) < 2 else 'ces périodes'} "
                     "n’est comptée, passage à vérifier.")
+    unread = sorted(unread + lead_unread)
     absent, all_missing = [q for q in missing if q not in unread], missing
     missing = absent
     if missing:
@@ -631,6 +644,52 @@ def video_start_unfilmed(observations: list) -> list[int]:
     except (TypeError, ValueError):
         return []
     return list(range(1, first)) if first == second and 2 <= first <= 4 else []
+
+
+def video_start_unread_lead(observations: list, period_s: int | None = None) -> dict | None:
+    """P1-2300 : vidéo dont la première lecture retenue du tableau (Qp, p ≥ 2) arrive tard (fichier 1 filmé des tribunes,
+    sans tableau lisible, puis une partie avec bandeau) : ``video_start_unfilmed`` disait « Q1 … Qp−1 absentes de la
+    vidéo » alors que la vidéo d'avant peut les montrer. Vidéo avant la première lecture moins le jeu déjà écoulé dans Qp
+    au chrono (période réglée, sinon la plus longue usuelle, 8 min : borne qui ne fait jamais dire « illisible » à tort
+    pour une vidéo commencée au début de Qp) : au-delà de ``LEAD_TOLERANCE_S``, ces périodes sont « jamais lues au
+    tableau », pas « absentes ». Rien n'est compté."""
+    rows = [r for r in [dict(o) for o in observations or []] if "period_rejected" not in r]
+    stable = [r for r in _stable_score(rows) if not _status_blocked(r)]
+    if not stable or not video_start_unfilmed(observations):
+        return None
+    first = stable[0]
+    try:
+        second = float(first.get("second") or 0)
+        p = int(first.get("period"))
+    except (TypeError, ValueError):
+        return None
+    # Jeu écoulé dans Qp à la première lecture : au plus celui de la première lecture de Qp dont le chrono est connu (le
+    # chrono décompte) ; chrono tronqué « 7:5 » → au moins 7:50. Aucun chrono : toute la période (rien n'est affirmé).
+    clock = None
+    for r in stable:
+        if str(r.get("period")) == str(p):
+            clock = _clock_lower_bound(r)
+            if clock is not None:
+                break
+    played = max(0.0, float(period_s or 480) - clock) if clock is not None else float(period_s or 480)
+    lead = second - played
+    if lead <= LEAD_TOLERANCE_S:
+        return None
+    return {"second": second, "period": p, "clock": first.get("clock_seconds"), "lead_s": lead}
+
+
+def _clock_lower_bound(row: dict) -> float | None:
+    """Chrono lu (``clock_seconds``), sinon borne basse d'un chrono tronqué en fin de bandeau (« Q3 7:5 » → 7:50)."""
+    if row.get("clock_seconds") is not None:
+        try:
+            return float(row["clock_seconds"])
+        except (TypeError, ValueError):
+            return None
+    m = re.search(r"\b(\d{1,2}):(\d)\s*$", str(row.get("raw_text") or ""))
+    return float(int(m.group(1)) * 60 + int(m.group(2)) * 10) if m else None
+
+
+LEAD_TOLERANCE_S = 60.0
 
 
 def video_start_in_period(observations: list, period_s: int | None, origin_s: float = 0.0) -> dict | None:
