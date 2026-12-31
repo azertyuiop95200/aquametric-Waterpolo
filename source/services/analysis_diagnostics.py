@@ -1301,7 +1301,9 @@ def mark_refilmed_observations(observations: list, overlaps: list) -> list:
     for o in overlaps or []:
         try:
             start = float(o["junction_second"])
-            windows.append((start, start + float(o["seconds"]), o.get("shift")))
+            # P1-2250 : passage revu borné à ce que la capture précédente a capturé (``refilmed_seconds``, décalage ``shift``)
+            length = float(o["refilmed_seconds"]) if o.get("refilmed_seconds") is not None else float(o["seconds"])
+            windows.append((start, start + length, o.get("shift")))
         except (KeyError, TypeError, ValueError):
             continue
     if not windows:
@@ -1368,9 +1370,12 @@ def youtube_overlaps_note(windows: list) -> str:
         mins = f"{int(lap) // 60} min {int(lap) % 60:02d} s" if lap >= 60 else f"{lap:.0f} s"
         how = ("chrono du tableau qui recule à la jonction, dans la même période" if o.get("method") == "reversal"
                else "même chrono du tableau lu aux deux bouts")
+        seen = o.get("previous_captured_s")
         notes.append(f"la vidéo {b} reprend environ {mins} avant la fin de la vidéo {a} ({how}"
                      + (f" ; elle reprend dès le début de la vidéo {a} : même vidéo capturée deux fois ?"
-                        if o.get("from_start") else "") + ")")
+                        if o.get("from_start") else "")
+                     + (f" ; seules les {int(seen) // 60}:{int(seen) % 60:02d} capturées de la vidéo {a} sont revues, la suite "
+                        f"de la vidéo {b} est nouvelle" if isinstance(seen, (int, float)) else "") + ")")  # P1-2250
     if not notes:
         return ""
     return (" Vidéos YouTube qui se recouvrent : " + " ; ".join(notes) + ". Ce passage du match est filmé deux fois : un "

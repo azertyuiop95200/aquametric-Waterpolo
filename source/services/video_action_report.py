@@ -317,7 +317,9 @@ def mark_overlap_repeats(report, overlaps):
     for o in overlaps:
         try:
             lap, junction = float(o["seconds"]), float(o["junction_second"])
-            shift = float(o.get("shift") or lap)  # P1-2201 : passage d'un fichier plus ancien : décalage mesuré
+            shift = float(o.get("shift") or lap)
+            if o.get("refilmed_seconds") is not None:  # P1-2250 : passage revu borné à la capture précédente
+                lap = float(o["refilmed_seconds"])  # P1-2201 : passage d'un fichier plus ancien : décalage mesuré
             a, b = (o.get("parts") or [None, None])[:2]
         except (KeyError, TypeError, ValueError):
             continue

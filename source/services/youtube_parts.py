@@ -578,6 +578,12 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     }
     reasons = []
     readings: dict[int, tuple[float, list[dict]]] = {}
+    durations = {}  # P1-2250 : durée capturée de chaque partie (vision), pour borner le passage revu
+    for c in vision_parts:
+        try:
+            durations[int(c["part"])] = float(c["vision"].get("duration_seconds") or 0) or None
+        except (TypeError, ValueError):
+            pass
     for c in auto_parts:
         a, part, offset = c["automatic"], int(c["part"]), float(c.get("offset_s") or 0)
         periods = _shift(a.get("periods") or [], offset, part)
@@ -623,8 +629,25 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
         from_start = lap >= offset - readings[part - 1][0] - 3
         whole = (f" ; elle reprend dès le début de la vidéo {part - 1} : même vidéo capturée deux fois ?" if from_start
                  else "")
+        # P1-2250 (sonde 665 `--lien-doublon --recapture courte-apres`) : capture précédente arrêtée avant la fin de son lien
+        # (0:28 sur 1:30) : seul ce qu'elle a capturé est revu ; avant, toute la vidéo suivante (90 s) passait pour revue,
+        # ses lectures nouvelles (1–0 lu ensuite) étaient ignorées : « dernier score relu 0–0 », but codé « pas relu ».
+        prev_offset, prev_rows = readings[part - 1]
+        times = sorted(float(r.get("second") or 0) for r in prev_rows if isinstance(r, dict))
+        steps = sorted(b - a for a, b in zip(times, times[1:]) if b > a)
+        step = steps[len(steps) // 2] if steps else 0.0
+        prev_dur = durations.get(part - 1)
+        # fin de la capture précédente : sa durée (vision) si connue, sinon sa dernière lecture + l'écart entre lectures
+        prev_end = prev_offset + prev_dur if prev_dur else (times[-1] + step if times else prev_offset)
+        margin = 3.0 if prev_dur else max(10.0, 3 * step)
+        refilmed = min(lap, max(0.0, prev_end + lap - offset)) if prev_end < offset - margin else None
+        part_txt = ""
+        if refilmed is not None:
+            seen = prev_end - prev_offset
+            part_txt = (f" ; seules les {int(seen) // 60}:{int(seen) % 60:02d} capturées de la vidéo {part - 1} sont revues, "
+                        f"la suite de la vidéo {part} est nouvelle")
         automatic["limitations"].append(
-            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} ({how}{whole}). "
+            f"Recouvrement mesuré : la vidéo {part} reprend environ {mins} avant la fin de la vidéo {part - 1} ({how}{whole}{part_txt}). "
             f"Ses instants sont comptés après la fin de la vidéo {part - 1} : retirer environ {mins} "
             f"pour l'heure de jeu réelle ; durées analysées additionnées en double sur ce passage. Les lectures du tableau "
             f"du passage revu (début de la vidéo {part}) ne servent pas aux contrôles du codage.")
@@ -632,7 +655,9 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
         automatic.setdefault("overlap_windows", []).append({  # P1-1544 : fenêtre du passage revu (chronologie du match)
             "parts": [part - 1, part], "seconds": lap, "junction_second": offset,
             "method": "same_clock" if how.startswith("même") else "reversal", "kind": "youtube",
-            **({"from_start": True} if from_start else {})})
+            **({"from_start": True} if from_start else {}),
+            **({"refilmed_seconds": round(refilmed, 3), "shift": lap, "previous_captured_s": round(prev_end - prev_offset, 3)}
+               if refilmed is not None else {})})
     if automatic.get("overlap_windows"):
         # P1-1544 (comme P1-1534) : le score revu au début de la vidéo suivante (redescendu puis remonté) n'est plus pris
         # pour un nouveau but au tableau (« but oublié au codage », déroulé coupé) : lectures marquées comme une relecture.
