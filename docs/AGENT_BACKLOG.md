@@ -442,6 +442,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2026-12-31 08:45 UTC (passage 669) — EN COURS 2026-12-31 08:45 UTC (sonde 669, numéros 2290–2299)
+
 ### 2026-12-31 ~07:45–08:45 UTC (passage 668)
 - Audit : CI de main verte (a45bf52) ; aucun item EN COURS ; passage 668 marqué et poussé avant le code (numéros 2280–2289). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Items : **P3-2274** [x] (dernière vidéo / lien unique arrêté en cours de période sans assez de lien restant pour la finir : périodes suivantes « non filmées (dans aucun lien du match) », fin de la période en cours « pas encore mesurée ») ; sonde 668 (4 scénarios : P3-2271 et P1-2273 rejoués ; `sonde_youtube_capture.py --duree 8 --debut 30 --vitesse 1 --duree-lien --xml --feuilles mt-ecart --tableaux juste` et `--duree 8 --parties 2 --recapture courte-apres --recapture-partie 2 --sans-but-lille --xml --feuilles juste --tableaux ecart --vitesse 2` : rien de faux).
