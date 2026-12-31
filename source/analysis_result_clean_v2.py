@@ -391,7 +391,8 @@ def _part_captures(db, match) -> dict:
         candidates = []
         if row.autonomous_id:
             candidates = [{"second": float(c.second or 0), "event_type": c.event_type,
-                           "confidence_label": c.confidence_label, "summary": fr_summary(c.summary)}
+                           "confidence_label": c.confidence_label, "summary": fr_summary(c.summary),
+                           "score_change": _candidate_score_change(c.evidence_json)}
                           for c in db.scalars(select(AutonomousEventCandidate)
                                               .where(AutonomousEventCandidate.analysis_id == row.autonomous_id)
                                               .order_by(AutonomousEventCandidate.second)).all()]
@@ -411,7 +412,40 @@ def _part_captures(db, match) -> dict:
             "candidates": shift_candidates(candidates, offset),
             "analysed": bool(vision or row.autonomous_id),
         }
+    _mark_parts_repeated_changes(out)
     return out
+
+
+def _candidate_score_change(evidence_json) -> tuple | None:
+    """P3-2250 : changement de score lu (avant → après) d'un candidat de but ou de fenêtre de score, sinon None."""
+    try:
+        import json
+        ev = json.loads(evidence_json or "{}")
+        before, after = ev.get("before") or (), ev.get("after") or ()
+        if len(before) != 2 or len(after) != 2 or ev.get("side") not in ("home", "away"):
+            return None
+        key = (int(before[0]), int(before[1]), int(after[0]), int(after[1]))
+    except Exception:
+        return None
+    return key if key[:2] != key[2:] else None
+
+
+def _mark_parts_repeated_changes(parts: dict) -> None:
+    """P3-2250 (lacune 664) : lien YouTube dont une partie remontre une partie précédente (vidéos qui se recouvrent, même vidéo
+    capturée deux fois) : la liste des parties donnait le candidat de la partie 2 comme un nouveau but, alors que la chronologie
+    unifiée dit « revu dans la vidéo 2 … compté une seule fois ». Un score ne redescend jamais : le même changement lu
+    (1-0 → 1-1) dans une partie plus tardive est le même but revu. Marqué ``repeat_of_part`` (rien n'est retiré)."""
+    seen: dict[tuple, int] = {}
+    for number in sorted(parts):
+        for cand in parts[number].get("candidates") or []:
+            key = cand.get("score_change")
+            if not key or not str(cand.get("event_type") or "").startswith(("goal_candidate_", "score_change_window_")):
+                continue
+            if key in seen and seen[key] != number:
+                cand["repeat_of_part"] = seen[key]
+                cand["repeat_change"] = f"{key[0]}-{key[1]} → {key[2]}-{key[3]}"
+            else:
+                seen.setdefault(key, number)
 
 
 def _video_prefix(db, match) -> str:
