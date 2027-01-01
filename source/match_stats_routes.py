@@ -1435,6 +1435,13 @@ def _carry_previous_rejections(match: Match, summary: dict, revision) -> dict:
 def _remember_import(match: Match, coding, summary: dict, carry_from_revision=None) -> dict:
     import json
     summary = _carry_previous_rejections(match, summary, carry_from_revision)
+    try:  # P1-2503 : empreinte de la feuille de totaux enregistrée, pour ne rappeler ses écarts « ligne Total » que tant qu'elle reste celle-ci
+        from sqlalchemy.orm import object_session
+        _box = _box_score(object_session(match), match.id) if summary.get("box_checks") and object_session(match) else None
+        if _box is not None and _box.csv_text:
+            summary = {**summary, "box_sha": _text_sha(_box.csv_text)}
+    except Exception:  # noqa: BLE001 — sans empreinte, le rappel ultérieur manque seulement
+        pass
     try:
         path = _import_log_path(match)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -1794,6 +1801,53 @@ def _last_import_score_checks(match: Match, coding) -> tuple[str, list[str]]:
     return str(data.get("at") or ""), checks
 
 
+def _text_sha(text: str) -> str:
+    import hashlib
+    return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()[:20]
+
+
+def _last_import_box_checks(db: Session, match: Match) -> tuple[str, list[str]]:
+    """P1-2503 (sonde 690) : écarts entre la ligne « Total » d'une feuille de totaux importée et la somme de ses lignes de joueuses
+    (« Rouen : buts 5 sur la ligne Total, 3 dans les lignes lues … à vérifier ») : dits une fois sur la page d'import, puis perdus
+    (page Statistiques rouverte, rapport exporté, README : « 3 buts » sans réserve). Rappelés tant que la feuille enregistrée
+    est celle de cet import (empreinte ``box_sha``) : (date, écarts) ; ('', []) sinon."""
+    import json
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "", []
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0):
+        return "", []
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    box = _box_score(db, match.id)
+    if not summary.get("box_sha") or not box or not box.csv_text or _text_sha(box.csv_text) != summary.get("box_sha"):
+        return "", []
+    return str(data.get("at") or ""), [str(c).strip() for c in (summary.get("box_checks") or []) if str(c).strip()][:6]
+
+
+def _box_total_recall_html(db: Session, match: Match) -> str:
+    """P1-2503 : rappel persistant (page Statistiques, rapport exporté) des écarts avec la ligne Total de la feuille importée."""
+    at, checks = _last_import_box_checks(db, match)
+    if not checks:
+        return ""
+    return (f'<div id="boxTotalRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
+            f'border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
+            f'<b>Écart avec la ligne Total de la feuille de totaux importée</b> (dernier import{", " + escape(at) if at else ""} ; '
+            f'les totaux du rapport sont recalculés depuis les lignes de joueuses lues — à vérifier, rien n\'est corrigé) :'
+            f'<ul>{"".join(f"<li>{escape(c)}</li>" for c in checks)}</ul></div>')
+
+
+def _box_total_readme_note(db: Session, match: Match) -> str:
+    """P1-2503 : même rappel en une ligne (README de 07_statistiques)."""
+    _at, checks = _last_import_box_checks(db, match)
+    if not checks:
+        return ""
+    return ("feuille_totaux.csv — ligne Total du fichier importé différente de la somme des lignes lues, à vérifier (dit dans "
+            "rapport_statistique.html ; les totaux viennent des lignes de joueuses, rien n'est corrigé) : "
+            + _clip(" ; ".join(c.rstrip(".") for c in checks), 900) + ".")
+
+
 def _score_column_recall_html(match: Match, coding) -> str:
     """P1-2502 : rappel persistant (page Statistiques, rapport exporté) des écarts avec la colonne score du fichier importé."""
     at, checks = _last_import_score_checks(match, coding)
@@ -1913,6 +1967,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     else:
         import_html = _last_import_html(match, _coding(db, match.id))
         import_html += _score_column_recall_html(match, _coding(db, match.id))  # P1-2502
+        import_html += _box_total_recall_html(db, match)  # P1-2503
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
             "border-radius:10px;background:var(--surface,Canvas);min-width:220px;max-width:calc(100vw - 32px);right:0")
     nav = (f'<div class="noprint" style="position:relative;font:14px system-ui;padding:10px 28px;display:flex;gap:18px;'
@@ -2020,6 +2075,7 @@ def build_stats_report_export(db: Session, match: Match, coding=None) -> str:
     coding = coding if coding is not None else _coding(db, match.id)
     rejected = _last_import_html(match, coding)  # P2-688
     rejected += _score_column_recall_html(match, coding)  # P1-2502
+    rejected += _box_total_recall_html(db, match)  # P1-2503
     if rejected:
         report = report.replace("<body>", "<body>" + rejected, 1)
     return report
@@ -2295,6 +2351,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                 _checks = ""
             if _checks:
                 notes.append(_checks)
+            if _box_total_readme_note(db, match):  # P1-2503
+                notes.append(_box_total_readme_note(db, match))
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
                              "\ufeff" + _box_teams_csv(db, match, {"A": a_, "B": b_}))
