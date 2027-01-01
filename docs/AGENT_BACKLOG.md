@@ -392,7 +392,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-01 ~04:40 UTC (passage 689) — EN COURS 2027-01-01 05:36 UTC (numéros 2490–2499 ; attente de la CI avant poussée)
+### 2027-01-01 ~04:40–06:00 UTC (passage 689)
+- Audit : CI de main verte (dc759ca) ; passage 688 marqué EN COURS à 03:40 (dernier commit 03:47, > 50 min au départ) : numéros distincts pris (2490–2499), passage 689 marqué et poussé avant le code. **Le 688 tournait encore** (poussées à ~05:30) et a fait P2-2482 = même correctif que mon P2-2490 → ma version retirée au rebase (doublon noté), sa version gardée. Leçon : un passage « EN COURS » sans journal peut tourner jusqu'à ~1 h 50 ; ne pas reprendre un thème qu'il vient d'ouvrir (ici : README du ZIP). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sonde 689 : README de 07_statistiques du dossier ZIP relu pour un codage + tableau de score lu par la vidéo (2 captures), un codage + feuille par joueuse discordante, une feuille par joueuse + tableau d'équipes discordants.
+- Items : **P2-2490** [x] (doublon de P2-2482, annulé) ; **P2-2491** [x] (écarts feuille / codage dits dans le README) ; **P2-2492** [x] (contrôles du chrono et des buts codés avec le tableau lu dits dans le README) ; **P2-2493** [x] (feuille par joueuse / tableau d'équipes discordants dits dans le README).
+- Tests : 2 nouveaux fichiers (3 + 1 tests) ; ciblés verts (1 267 feuilles / README ; 334 exports / tableaux d'équipes) ; lot élargi local (box_score, exports, README, tableaux, dates) : 3 133 passés, 3 échecs environnementaux attendus (rapidocr) ; CI GitHub `agent/p689` (verte), `agent/p689c` (tête rebasée) avant la poussée.
+- Lacunes (non traitées) : README du ZIP — contrôle des feuilles de période avec le tableau lu (P2-1565) et contrôles de la feuille (minutes, fautes, gardiennes) non repris ; à vérifier s'ils manquent.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; README du ZIP : autres contrôles de la feuille importée.
 
 ### 2027-01-01 ~03:40–04:50 UTC (passage 688)
 - Audit : CI de main verte (0e8ac2a) ; aucun item EN COURS ; passage 688 marqué et poussé avant le code (numéros 2480–2489). Remote remis sur `aquametric-Waterpolo` ; pip OK. **Backlog archivé** (273 Ko → ~80 Ko) : items P0 faits au-delà des 25 plus récents et journaux avant le passage 680 → `AGENT_BACKLOG_ARCHIVE.md` (« Archivé au passage 688 »).
