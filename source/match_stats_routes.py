@@ -974,7 +974,8 @@ def build_stats_report(db: Session, match: Match) -> str:
         if tactics["actions"]:
             html = html.replace("</main>", actions_html(tactics["actions"], job_url=tactics["job_url"], teams=tactics.get("teams")) + "</main>", 1).replace(
                 '<a href="#qualite">', '<a href="#actionsAuto">Actions auto</a><a href="#qualite">', 1)
-    check_html = (_coding_rows_not_counted_html(text, errors, (a, b), period_s)  # P1-2163
+    check_html = (_coding_rows_not_counted_html(text, errors, (a, b), period_s,  # P1-2163
+                                                board_longer=_video_diag(db, match, "period_length_contradicted"))  # P1-2573
                   + _scoreboard_check_html(db, match, coding, (a, b)) + _clock_check_html(db, match, coding, (a, b)))
     if check_html:
         html = html.replace("</header>", check_html + "</header>", 1)
@@ -1802,7 +1803,23 @@ def _rejected_count_text(data: dict, count: int) -> str:
     return f'{base}, {pl(count, "non compté", "non comptés")}{tail}'
 
 
-def _last_import_html(match: Match, coding) -> str:
+def _board_longer_rejection_html(db, match: Match, errors) -> str:
+    """P1-2573 (sonde 697) : ligne rejetée « chrono invalide (période de 7:00) » alors que le tableau lu par la vidéo
+    affiche « Q2 7:48 » : la ligne n'est sans doute pas fausse, c'est la durée réglée du match qui l'est (« Coder à la
+    main : P2 7:20 » serait refusé de même). Dit, rien n'est changé."""
+    if not any("chrono invalide (période de" in str(e) for e in errors or []):
+        return ""
+    found = _video_diag(db, match, "period_length_contradicted")
+    if not found or found.get("clock") is None:
+        return ""
+    from analytics.events import period_label as ev_period_label
+    clock = int(found["clock"])
+    return (f'<li id="boardLongerHint">Le tableau lu par la vidéo affiche {escape(ev_period_label(found.get("period") or 1))} '
+            f'{clock // 60}:{clock % 60:02d} : les périodes de ce match durent sans doute plus que la durée réglée — vérifier '
+            f'la durée du match (Modifier) avant de corriger ou recoder ces chronos.</li>')
+
+
+def _last_import_html(match: Match, coding, db=None) -> str:
     """Rappel persistant des lignes rejetées au dernier import (rien si aucune ligne rejetée).
     P2-688 : plus « noprint » : un rapport imprimé ou exporté doit aussi dire que des lignes manquent (replié, seul le
     résumé s'imprime)."""
@@ -1812,6 +1829,8 @@ def _last_import_html(match: Match, coding) -> str:
     data, count, errors = found
     recode_html = _recode_links_html(match, data.get("summary", {}).get("recode"), _names(match, coding))
     lines = "".join(f"<li>{escape(e)}</li>" for e in errors)
+    if db is not None:
+        lines += _board_longer_rejection_html(db, match, errors)  # P1-2573
     more = count - len(errors)
     revision = int(getattr(coding, "revision", 0) or 0) if coding else 0
     changed = (' Le codage a été modifié depuis : vérifier si ces lignes ont été recodées.'
@@ -2048,6 +2067,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
     summary = request.session.pop("stats_import", None) if "import" in request.query_params else None
     if isinstance(summary, dict):
         lines = "".join(f"<li>{escape(str(e))}</li>" for e in (summary.get("errors") or [])[:20])
+        lines += _board_longer_rejection_html(db, match, summary.get("errors"))  # P1-2573
         more = summary.get("error_count", 0) - min(20, len(summary.get("errors") or []))
         # P2-257 : seuls les messages « même instant que … » sont des recouvrements entre fichiers ; les autres
         # (instant vidéo = début de clip, nom de bonnet contradictoire, passe rattachée…) étaient comptés et titrés
@@ -2110,7 +2130,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{"<ul>" + lines + "</ul>" if lines else ""}{f"<p>… et {more_txt}.</p>" if more > 0 else ""}'
                        f'{conflict_html}{_recode_links_html(match, summary.get("recode"), _names(match, _coding(db, match.id)))}</div>')
     else:
-        import_html = _last_import_html(match, _coding(db, match.id))
+        import_html = _last_import_html(match, _coding(db, match.id), db)
         import_html += _score_column_recall_html(match, _coding(db, match.id))  # P1-2502
         import_html += _box_total_recall_html(db, match)  # P1-2503
         import_html += _ignored_columns_recall_html(db, match, _coding(db, match.id))  # P2-2506
@@ -2219,7 +2239,7 @@ def build_stats_report_export(db: Session, match: Match, coding=None) -> str:
     """Rapport statistique complet tel qu'exporté (ZIP et téléchargement seul) : page Statistiques + lignes rejetées."""
     report = build_stats_report(db, match)
     coding = coding if coding is not None else _coding(db, match.id)
-    rejected = _last_import_html(match, coding)  # P2-688
+    rejected = _last_import_html(match, coding, db)  # P2-688
     rejected += _score_column_recall_html(match, coding)  # P1-2502
     rejected += _box_total_recall_html(db, match)  # P1-2503
     rejected += _ignored_columns_recall_html(db, match, coding)  # P2-2506
@@ -3927,7 +3947,7 @@ def coding_rows_not_counted(text: str, errors, names) -> list[str]:
     return out
 
 
-def _coding_rows_not_counted_html(text: str, errors, names, period_s) -> str:
+def _coding_rows_not_counted_html(text: str, errors, names, period_s, board_longer: dict | None = None) -> str:
     """P1-2163 : bandeau de la page Statistiques pour ``coding_rows_not_counted``."""
     items = coding_rows_not_counted(text, errors, names)
     if not items:
@@ -3939,6 +3959,11 @@ def _coding_rows_not_counted_html(text: str, errors, names, period_s) -> str:
     if any("chrono invalide" in i for i in items):
         hint = (f" Chrono plus long que la durée de période réglée ({_duree_min(period_s)}) : régler la durée ou corriger "
                 "la ligne dans « Coder le match ».")
+        if board_longer and board_longer.get("clock") is not None:  # P1-2573 : le tableau lu par la vidéo le montre aussi
+            from analytics.events import period_label as ev_period_label
+            clock = int(board_longer["clock"])
+            hint += (f" Le tableau lu par la vidéo affiche {ev_period_label(board_longer.get('period') or 1)} "
+                     f"{clock // 60}:{clock % 60:02d} : les périodes de ce match durent sans doute plus que la durée réglée.")
     return (f'<p class="warn" id="codageLignesNonComptees" style="margin:8px 0 0"><b>'
             f'{n} {pl(n, "ligne du codage enregistré non comptée", "lignes du codage enregistré non comptées")}</b> '
             f'(score, buts et statistiques calculés sans {pl(n, "elle", "elles")}, rien n\'est corrigé) : '

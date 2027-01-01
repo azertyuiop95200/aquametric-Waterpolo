@@ -440,7 +440,17 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                         "pour mesurer la suite ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     elif end:
         message += video_end_sentence(end, link_parts)
+    # P1-2573 (sonde 697) : durée réglée à 7:00 alors que le tableau lit Q2 7:48 : les quantités non filmées (« au moins
+    # 330 s ») et le refus des chronos codés au-delà de 7:00 en dépendent. Dit, jamais corrigé seul.
+    from services.autonomous_engine import period_length_contradicted
+    contradicted = period_length_contradicted(observations, period_s) if period_s else None
+    if contradicted:
+        message += (f" Durée de période réglée à {_mmss(period_s)} contredite par le tableau : Q{contradicted['period']} "
+                    f"{_mmss(contradicted['clock'])} lu à {place_fr(contradicted['second'], link_parts)} (chrono plus haut que "
+                    f"{_mmss(period_s)}, relu de suite) — périodes plus longues ? Vérifier la durée du match (Modifier) : les "
+                    f"morceaux non filmés comptés ici et les chronos codés au-delà de {_mmss(period_s)} (refusés) en dépendent.")
     return {
+        "period_length_contradicted": contradicted,  # P1-2573
         "outcome": "partial" if observations or verified_events else "no_measurements",
         # P2-2532 : « place » = instant de la fin dans la chronologie du match (match en plusieurs liens), pour les contrôles
         "video_end_unfilmed": (dict(end, place=place_fr(end["second"], link_parts))

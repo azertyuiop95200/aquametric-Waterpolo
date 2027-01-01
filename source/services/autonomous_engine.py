@@ -1026,6 +1026,28 @@ def period_length_evidenced(observations: list[dict], length: int, rate: float =
     return False
 
 
+def period_length_contradicted(observations: list[dict], length: int | None, rate: float = 1.0) -> dict | None:
+    """P1-2573 : durée de période RÉGLÉE (7:00) contredite par le tableau : deux lectures en jeu consécutives d'une même
+    période réglementaire (1–4), aux chronos cohérents, toutes deux au-dessus de ``length`` + 5 s (Q2 7:48 puis 7:35 pour
+    des périodes réglées à 7:00). Renvoie la plus haute lecture ainsi corroborée ({period, clock, second}), sinon None.
+    Rien n'est changé : la durée du match reste celle réglée, la contradiction est dite."""
+    if not length:
+        return None
+    stable = [r for r in _stable_score([dict(o) for o in observations or []]) if not _status_blocked(r)]
+    rate = max(1.0, float(rate or 1.0))
+    best = None
+    for a, b in zip(stable, stable[1:]):
+        ca, cb = _clock(a), _clock(b)
+        if (ca is None or cb is None or a.get("period") is None or b.get("period") is None
+                or int(a["period"]) != int(b["period"]) or not 1 <= int(a["period"]) <= 4):
+            continue
+        if ca > length + 5 and cb > length + 5 and _clocks_agree(a, b, rate):
+            top = a if ca >= cb else b
+            if best is None or _clock(top) > best["clock"]:
+                best = {"period": int(top["period"]), "clock": int(_clock(top)), "second": float(top.get("second", 0) or 0)}
+    return best
+
+
 def _mmss(seconds: int) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
