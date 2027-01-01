@@ -519,6 +519,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~02:40 UTC (passage 687) — EN COURS 2027-01-01 02:40 UTC (numéros 2470–2479)
+
 ### 2027-01-01 ~01:40–02:30 UTC (passage 686)
 - Audit : CI de main verte (a172147) ; passage 685 marqué EN COURS depuis 00:45 mais encore actif (commits à 01:11, puis P2-2456 + journal pendant ce passage) : numéros distincts pris (2460–2469), passage 686 marqué et poussé avant le code ; rebase sur son travail sans conflit de code. Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Sonde 686 (parcours « un / plusieurs fichiers de stats » hors sondes existantes) : CSV d'événements anglais (« Shot - Goal »…), deux CSV par mi-temps avec noms et accents différents, classeur à onglets par équipe (noms, « Nous / Adversaire », « Domicile / Visiteurs »), JSON imbriqué, doublons « 7:40 » / « 07:40 » entre fichiers, lignes de titre + ligne « Total », feuille de totaux seule, fichier de 320 actions (pages < 0,4 s). Statistiques relues à la main : justes.
