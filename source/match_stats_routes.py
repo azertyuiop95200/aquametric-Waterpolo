@@ -4106,6 +4106,19 @@ def _video_duration(match: Match, db: Session | None = None) -> float | None:
     return None
 
 
+def _clip(text, limit: int) -> str:
+    """P3-2472 : point d'import trop long coupé à la fin d'un mot, avec « … » (avant : coupé au caractère, en plein mot —
+    « … feuille Granville 2 – 1 Li »)."""
+    text = str(text or "")
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 2]
+    space = cut.rfind(" ")
+    if space > limit * 0.6:
+        cut = cut[:space]
+    return cut.rstrip(" ,;:—–-(") + " …"
+
+
 def _file_date_notes(match: Match, originals) -> list[str]:
     """P3-2471 : date écrite dans un fichier importé (ligne de titre « Date : 12/10/2024 », clé « date » d'un JSON) alors
     que le match n'a pas de date : les règles actuelles étaient supposées sans un mot. La date n'est jamais appliquée seule
@@ -4763,9 +4776,9 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": 0, "duplicates": 0,
                                                "box_players": len(box_rows), "error_count": len(box_errors),
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
-                                               "ignored_columns": [c[:400] for c in box_ignored[:10]],
-                                               "box_checks": [c[:400] for c in box_checks[:6]],
-                                       "box_warnings": [c[:500] for c in box_warnings[:4]]},
+                                               "ignored_columns": [_clip(c, 400) for c in box_ignored[:10]],
+                                               "box_checks": [_clip(c, 400) for c in box_checks[:6]],
+                                       "box_warnings": [_clip(c, 500) for c in box_warnings[:4]]},
                                                carry_from_revision=int(getattr(coding, "revision", 0) or 0) if coding else 0)
             if "application/json" in (request.headers.get("accept") or ""):
                 return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50],
@@ -5033,14 +5046,14 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     conflicts = _overlap_team_names(conflicts, _names(match, coding))  # P3-1170
     request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
                                        "box_players": len(box_rows),
-                                       "error_count": len(errors), "errors": [e[:260] for e in group_rejections(errors)[:20]],
-                                       "conflict_count": len(conflicts), "conflicts": [c[:900] for c in conflicts[:20]],
+                                       "error_count": len(errors), "errors": [_clip(e, 260) for e in group_rejections(errors)[:20]],
+                                       "conflict_count": len(conflicts), "conflicts": [_clip(c, 900) for c in conflicts[:20]],
                                        "overlap_count": sum(OVERLAP_MARK in c for c in conflicts),
-                                       "score_checks": [c[:220] for c in score_checks[:6]],
-                                       "video_checks": [c[:260] for c in video_checks[:6]],
-                                       "ignored_columns": [c[:400] for c in ignored_columns[:10]],
-                                       "box_checks": [c[:400] for c in box_checks[:6]],
-                                       "box_warnings": [c[:500] for c in box_warnings[:4]],
+                                       "score_checks": [_clip(c, 220) for c in score_checks[:6]],
+                                       "video_checks": [_clip(c, 260) for c in video_checks[:6]],
+                                       "ignored_columns": [_clip(c, 400) for c in ignored_columns[:10]],
+                                       "box_checks": [_clip(c, 400) for c in box_checks[:6]],
+                                       "box_warnings": [_clip(c, 500) for c in box_warnings[:4]],
                                        "recode": recode, "rejected_shots": shots_rejected, "existing": existing,
                                        **({"refilmed": refilmed} if refilmed else {}),
                                        **({"team_sheet": side_sheet_note} if side_sheet_note else {})},
