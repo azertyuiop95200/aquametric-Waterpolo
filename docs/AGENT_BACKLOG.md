@@ -516,7 +516,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### 2027-01-01 ~01:40 UTC (passage 686) — EN COURS 2027-01-01 01:40 UTC (numéros 2460–2469)
 
-### 2027-01-01 ~00:45 UTC (passage 685) — EN COURS 2027-01-01 00:45 UTC (numéros 2450–2459)
+### 2027-01-01 ~00:45–01:45 UTC (passage 685)
+- Audit : CI de main verte (b223562) ; aucun item EN COURS ; passage 685 marqué et poussé avant le code (numéros 2450–2459). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sonde 685 : tableaux d'équipes (par période, par mi-temps, en classeur Excel) avec codage partiel, sur les 3 entrées (`sonde_deux_fichiers.py --chevauchement --chevauchement-variante joueur --xlsx classeur-equipes …`, `sonde_youtube_capture.py --parties 2 --lille-saut --xml --xlsx classeur-equipes …` et `--duree-lien --recapture courte-avant --xlsx fichiers --tableaux mt-ecart`, `sonde_un_fichier_pause.py --q3-codage --q1-coupe 40 …` et `--sans-bandeau --xlsx classeur --tableaux mt-ecart`, `sonde_deux_fichiers.py --doublon xml2 --chrono-droite --xlsx fichiers …`, `--sup-trou --feuilles q12 --tableaux mt-ecart`). Sondes corrigées : `--xlsx classeur-equipes --tableaux` envoyait des déclarations de fichiers `.csv` absents (400) et découpait le tableau d'équipes en onglets « Buts Q1 ».
+- Items : **P2-2450** [x] (tableau d'une période non codée : plus « écart ») ; **P3-2451** [x] (score pris dans les deux fichiers : feuille par joueuse seule dite) ; **P2-2452** [x] (tableau au-dessus d'un codage partiel : l'écart peut venir des périodes non codées) ; **P2-2453** [x] (tableau par mi-temps : chaque mi-temps contrôlée) ; **P2-2454** [x] (mi-temps déclarée à moitié codée) ; **P2-2455** [x] (forme « 1re mi-temps ; … » contrôlée) ; **P2-2456** [x] (points à vérifier plus coupés à 400 caractères).
+- Tests : `tests/test_team_sheet_uncoded_period_p2_2450.py` (12 tests, chacun des correctifs vérifié en échec sans lui) ; 4 fichiers existants avec chaînes attendues complétées (plus strictes) ; ciblés verts (1 829 tableaux / feuilles / mi-temps / box_score ; 1 015 avis d'import ; 1 436 en-têtes de score) ; CI GitHub par branche `agent/p685`, `agent/p685b`, `agent/p685c`, `agent/p685d` avant chaque poussée sur main ; le passage 686 a démarré (marque poussée à 01:40) avant la poussée de P2-2456 et de ce journal : rebase sans conflit de code.
+- Lacunes : aucune nouvelle hors de ces items ; la coupe à 900 caractères reste une coupe au caractère (P2-2456, piste notée).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; relire les mêmes tableaux d'équipes dans le rapport exporté / `feuille_equipes.csv` (contrôles par mi-temps) ; P1-1411 / P1-644.
 
 ### 2026-12-31 ~23:40 – 2027-01-01 ~00:40 UTC (passage 684)
 - Audit : CI de main verte (361c830 ; a53709f en cours au départ) ; aucun item EN COURS ; passage 684 marqué et poussé avant le code (numéros 2440–2449). Remote remis sur `aquametric-Waterpolo` ; pip OK.
