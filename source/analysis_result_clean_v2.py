@@ -91,9 +91,17 @@ def _with_video_part(rows, parts: list[dict]) -> list:
             end_part = part_at(manifest, max(second, float(end) - 0.05)) if end is not None else None
         except (TypeError, ValueError):
             end_part = None
+        extra = {}
         if end_part and end_part.get("index") != part.get("index"):
             info["spans_to"] = end_part.get("index")
-        out.append({**row, "video_part": info})
+            from services.youtube_parts import JUMP_TXT
+            for key in ("summary", "clip_note", "note"):  # P2-2553 : « (saut de la vidéo) » = passage d'un fichier au suivant
+                text = row.get(key)
+                if isinstance(text, str) and JUMP_TXT in text:
+                    name = f" « {end_part.get('name')} »" if end_part.get("name") else ""
+                    extra[key] = text.replace(JUMP_TXT, f" de vidéo plus tard (passage du fichier {part.get('index')} au "
+                                                        f"fichier {end_part.get('index')}{name}) :")
+        out.append({**row, **extra, "video_part": info})
     return out
 
 
@@ -166,6 +174,12 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
     names = dict(zip(("A", "B"), _names(match, coding)))
     period_s, overtime_s = _period_settings(db, match.id)
     readings = ((snapshot or {}).get("automatic") or {}).get("observations") or []
+    try:  # P2-2552 : vidéo assemblée de fichiers importés : lectures étiquetées par fichier (copies)
+        from match_stats_routes import _tag_file_parts
+        from services.analysis_product import _uploaded_file_parts
+        readings = _tag_file_parts(list(readings), _uploaded_file_parts(match))
+    except Exception:  # noqa: BLE001 — jamais bloquant
+        pass
     summary = coding_summary(coding.csv_text, names=names, period_s=period_s, overtime_s=overtime_s, readings=readings,
                              pool=match_pool(db, match), rules=rules_for(match.match_date),  # P1-333, P1-888
                              set_period_s=_explicit_period_s(db, match, readings))  # P2-1528
@@ -939,7 +953,7 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'generated_at': datetime.now(timezone.utc).strftime('%d/%m/%Y %H:%M UTC'),
         'for_verified': _verified_side(snapshot['verified_events'], 'for'),
         'against_verified': _verified_side(snapshot['verified_events'], 'against'),
-        'export_media': export_media,
+        'export_media': _with_video_part(export_media, _video_parts(match)),  # P2-2553
         'stats_summary': stats_summary,
         'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
         'video_parts': _video_parts(match),

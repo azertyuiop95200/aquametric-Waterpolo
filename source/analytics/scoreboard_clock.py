@@ -86,7 +86,37 @@ def _jump_name(observations, start, end):
     sw = link_switch_parts(observations, start, end)
     if sw:
         return f"au passage de la vidéo {sw[0]} à la vidéo {sw[1]} (lien suivant du match)", "ce passage"
+    fs = file_switch_parts(observations, start, end)
+    if fs:
+        name = f" « {fs[2]} »" if fs[2] else ""
+        return f"au passage du fichier {fs[0]} au fichier {fs[1]}{name} (vidéo assemblée)", "ce passage"
     return "à un saut de la vidéo", "le saut"
+
+
+def file_switch_parts(observations, start, end):
+    """P2-2552 : vidéo assemblée de plusieurs fichiers importés (lectures étiquetées ``fichier`` / ``fichier_nom`` par
+    l'application) : (fichier d'avant, fichier d'après, nom du fichier d'après) quand la fenêtre [start, end] va d'une
+    lecture d'un fichier à une lecture du suivant ; None sinon (un seul fichier, lien, fenêtre dans un fichier)."""
+    rows = []
+    for o in observations or []:
+        if not isinstance(o, dict) or o.get('fichier') in (None, ''):
+            continue
+        try:
+            rows.append((float(o.get('second')), int(o.get('fichier')), str(o.get('fichier_nom') or '')))
+        except (TypeError, ValueError):
+            continue
+    if len({f for _s, f, _n in rows}) < 2:
+        return None
+    rows.sort()
+    try:
+        start, end = float(start), float(end)
+    except (TypeError, ValueError):
+        return None
+    before = [r for r in rows if r[0] <= start + 0.05]
+    after = [r for r in rows if r[0] >= end - 0.05]
+    if before and after and before[-1][1] != after[0][1]:
+        return before[-1][1], after[0][1], after[0][2]
+    return None
 
 
 def usable_readings(observations):

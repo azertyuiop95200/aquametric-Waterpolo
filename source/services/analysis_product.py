@@ -898,6 +898,31 @@ def _uploaded_file_parts(match) -> list:
         return []
 
 
+def _name_file_switch_jumps(match, snapshot) -> None:
+    """P2-2553 : vidéo assemblée de plusieurs fichiers importés : candidat dont la fenêtre enjambe le début d'un fichier
+    (« Q1 est lue pour la dernière fois à 0:00 et Q2 dès 5:56, 3,2 s de vidéo plus tard (saut de la vidéo) ») : ce n'est
+    pas un saut dans une vidéo mais le passage du fichier 1 au fichier 2 — dit tel quel. Rien n'est déplacé ni compté."""
+    parts = _uploaded_file_parts(match)
+    cands = (snapshot.get("automatic") or {}).get("candidates")
+    if len(parts) < 2 or not isinstance(cands, list):
+        return
+    from services.analysis_diagnostics import file_switch_between
+    from services.youtube_parts import JUMP_TXT
+    out = []
+    for cand in cands:
+        text = str(cand.get("summary") or "") if isinstance(cand, dict) else ""
+        ev = (cand.get("evidence") or {}) if isinstance(cand, dict) else {}
+        sw = (file_switch_between(ev.get("bracket_start_second"), ev.get("bracket_end_second"), parts)
+              if JUMP_TXT in text and isinstance(ev, dict) else None)
+        if not sw:
+            out.append(cand)
+            continue
+        name = f" « {sw['name']} »" if sw.get("name") else ""
+        text = text.replace(JUMP_TXT, f" de vidéo plus tard (passage du fichier {sw['from']} au fichier {sw['to']}{name}) :")
+        out.append(dict(cand, summary=text))
+    snapshot["automatic"]["candidates"] = out
+
+
 def _note_uploaded_overlaps(match, snapshot) -> None:
     """P2-1470 : fichiers vidéo importés ensemble qui se recouvrent (mesuré par le chrono du tableau) : dit au diagnostic."""
     diag = snapshot.get("diagnostics")
@@ -1048,6 +1073,7 @@ def analysis_snapshot(db, match):
                                                    file_parts=_uploaded_file_parts(match))  # P1-2310
     snapshot["diagnostics"] = _diagnostics()
     _note_uploaded_overlaps(match, snapshot)  # P2-1470
+    _name_file_switch_jumps(match, snapshot)  # P2-2553
     laps = (snapshot.get("diagnostics") or {}).get("uploaded_overlaps") or []
     if any(isinstance(o, dict) and o.get("method") == "earlier" for o in laps):
         # P1-2201 : fichier qui remontre un passage d'un fichier plus ancien (même partie importée deux fois, placée plus

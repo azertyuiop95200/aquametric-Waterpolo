@@ -2569,10 +2569,42 @@ def _scoreboard_readings(db: Session, match: Match) -> list[dict]:
         from video_action_routes import workflow_active
         if workflow_active(db, match.id):
             return []  # analyse en cours (ex. parties ajoutées) : les lectures connues sont celles de l'ancienne vidéo
-        from services.analysis_product import cached_snapshot
-        return list(cached_snapshot(db, match).get("automatic", {}).get("observations") or [])
+        from services.analysis_product import _uploaded_file_parts, cached_snapshot
+        rows = list(cached_snapshot(db, match).get("automatic", {}).get("observations") or [])
+        return _tag_file_parts(rows, _uploaded_file_parts(match))
     except Exception:
         return []
+
+
+def _tag_file_parts(rows: list, parts: list) -> list:
+    """P2-2552 : vidéo assemblée de plusieurs fichiers importés : chaque lecture porte ``fichier`` (numéro) et
+    ``fichier_nom`` d'après le manifeste, pour que les contrôles disent « au passage du fichier 1 au fichier 2 » au lieu
+    de « un saut de la vidéo ». Copies : le snapshot n'est pas modifié. Un seul fichier : inchangé."""
+    spans = []
+    for i, fp in enumerate(parts or []):
+        try:
+            spans.append((float(fp.get("offset") or 0), int(fp.get("index") or i + 1), str(fp.get("name") or "")))
+        except (AttributeError, TypeError, ValueError):
+            continue
+    if len(spans) < 2:
+        return rows
+    spans.sort()
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            out.append(r)
+            continue
+        try:
+            sec = float(r.get("second"))
+        except (TypeError, ValueError):
+            out.append(r)
+            continue
+        hit = [sp for sp in spans if sp[0] <= sec + 0.05]
+        if not hit:
+            out.append(r)
+            continue
+        out.append({**r, "fichier": hit[-1][1], "fichier_nom": hit[-1][2]})
+    return out
 
 
 def _board_readings(db: Session, match: Match) -> list[tuple[float, int, int]]:
