@@ -2157,10 +2157,16 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                 _doubt = _box_score_conceded_doubt(db, match, _names(match, coding))
             except Exception:
                 _doubt = ""
+            try:  # P2-2491 : écarts feuille / codage dits dans le dossier, comme sur la page et dans le rapport
+                _gaps = (box_coding_gaps_text(db, match, _names(match, coding), coding.csv_text or "")
+                         if coding and coding.event_count else "")
+            except Exception:
+                _gaps = ""
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')})"
                          + (f" — {_partial} : pas les totaux du match entier" if _partial else "")
                          + (" — à vérifier : " + re.sub(r"^à vérifier\s*:\s*", "", _doubt.strip().rstrip("."), flags=re.I)
-                            + " (rien n'est corrigé)" if _doubt.strip() else "") + ".")
+                            + " (rien n'est corrigé)" if _doubt.strip() else "")
+                         + (f" — {_gaps} (rien n'est corrigé)" if _gaps else "") + ".")
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
                              "\ufeff" + _box_teams_csv(db, match, {"A": a_, "B": b_}))
@@ -3921,17 +3927,15 @@ def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, la
                                   source=source, pending=pending)
 
 
-def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
-    box = _box_score(db, match.id)
-    rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
-    if not rows:
-        return ""
+def _box_coding_comparison(db: Session, match: Match, box, coded_text: str):
+    """Actions codées comparées à la feuille de totaux (P1-1103 : seulement celles de SA période pour une feuille d'une
+    partie du match) : (événements, comparés, périodes manquantes, note de période, note « écarts ci-dessus »)."""
     from analytics.events import load_events, missing_regular_periods, split_shootout
     period_s, overtime_s = _period_settings(db, match.id)
     events, _ = split_shootout(load_events(coded_text or "", period_s=period_s, overtime_s=overtime_s)[0])
-    label = {"A": names[0], "B": names[1]}
     period_note = _box_period_note(db, match).strip()
     compared, missing = events, missing_regular_periods(events)
+    scope = ""
     pending = _box_period_sheets(db, match, box.csv_text) if period_note else None
     if pending and isinstance(pending.get("shown"), int) and pending["shown"] in pending["sheets"]:
         # P1-1103 : feuille d'une partie du match seulement (périodes ajoutées une par une, incomplètes) : comparée aux seules actions
@@ -3942,8 +3946,36 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
         compared = [e for e in events if _int_or_none(e.get("periode")) in quarters]
         missing = []
         if events:  # P2-2380 : sans aucune action codée, il n'y a pas d'écart « ci-dessus »
-            period_note += (" Écarts ci-dessus : feuille comparée aux seules actions codées en "
-                            + ", ".join(f"P{q}" for q in sorted(quarters)) + ".")
+            scope = ", ".join(f"P{q}" for q in sorted(quarters))
+            period_note += f" Écarts ci-dessus : feuille comparée aux seules actions codées en {scope}."
+    return events, compared, missing, period_note, scope
+
+
+def box_coding_gaps_text(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
+    """P2-2491 (sonde 689) : écarts feuille de totaux / codage (« Rouen : 4 buts sur la feuille importée, 2 dans le
+    codage »), dits sur la page et dans le rapport, repris dans le README du dossier (muet avant). Vide sans écart."""
+    box = _box_score(db, match.id)
+    rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    if not rows or not coded_text:
+        return ""
+    _events, compared, _missing, _note, scope = _box_coding_comparison(db, match, box, coded_text)
+    gaps = box_score.compare_with_coding(rows, compared, {"A": names[0], "B": names[1]}) if compared else []
+    if not gaps:
+        return ""
+    shown = [str(g).strip().rstrip(".") for g in gaps[:6]]
+    return ("écarts avec le codage, à vérifier (dits dans rapport_statistique.html"
+            + (f" ; feuille comparée aux seules actions codées en {scope}" if scope else "") + ") : "
+            + " ; ".join(shown) + (f" ; et {len(gaps) - 6} autre(s)" if len(gaps) > 6 else ""))
+
+
+def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
+    box = _box_score(db, match.id)
+    rows = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    if not rows:
+        return ""
+    period_s, overtime_s = _period_settings(db, match.id)
+    label = {"A": names[0], "B": names[1]}
+    events, compared, missing, period_note, _scope = _box_coding_comparison(db, match, box, coded_text)
     sheet_goals, sheet_halves = _box_period_goals(db, match, box.csv_text) if not period_note else ({}, False)
     # P2-1562 / P3-1563 : feuilles de période (ou de mi-temps) additionnées : buts comparés période par période
     video_end = _video_diag(db, match, "video_end_unfilmed") if (sheet_goals or missing) else None
