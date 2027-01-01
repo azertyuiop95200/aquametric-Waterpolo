@@ -71,6 +71,7 @@ def test_de_bout_en_bout_page_statistiques():
     html = client.get(f"/matches/{mid}/statistiques").text
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<script.*?</script>|<style.*?</style>", " ", html, flags=re.S)))
     text = text.replace("&#x27;", "'")
-    assert ("les captures du lien s'arrêtent avant la fin du match (dernier chrono lu au tableau : Q3 0:10, à 1430,3 s ; "
-            "partie 3 du lien pas encore capturée)") in text, text[:3000]
+    # P2-2532 : match en plusieurs liens : instant dans la chronologie du match et dans la vidéo du lien (plus « 1430,3 s »)
+    assert ("les captures du lien s'arrêtent avant la fin du match (dernier chrono lu au tableau : Q3 0:10, à 1430,3 s de la "
+            "chronologie du match (470,3 s de la vidéo 2) ; partie 3 du lien pas encore capturée)") in text, text[:3000]
     assert "la lecture du tableau peut s'arrêter avant la fin du match" not in text

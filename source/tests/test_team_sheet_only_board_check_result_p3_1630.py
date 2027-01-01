@@ -45,14 +45,17 @@ def test_page_resultat_et_rapport_exporte():
 
     result, report = pages("Statistique;Granville;Lille\nButs;2;1\nTirs;14;9\n")
     for text in (result, report):
-        assert ("Contrôle avec le tableau de score relu par la vidéo : Dernier score relu au tableau à 1430 s : 1–1 ; d'après "
+        # P2-2532 : match en plusieurs liens : « à 1430,3 s de la chronologie du match (470,3 s de la vidéo 2) » (plus « à 1430 s »)
+        assert ("Contrôle avec le tableau de score relu par la vidéo : Dernier score relu au tableau à 1430,3 s de la chronologie "
+                "du match (470,3 s de la vidéo 2) : 1–1 ; d'après "
                 "les noms lus sur le bandeau, cela fait 1–1 dans l'ordre du total du tableau d'équipes importé (2–1)") in text, \
             text[:5000]
         assert "feuille importée" not in text.split("Contrôle avec le tableau de score relu par la vidéo")[1][:600]
     # buts du tableau d'équipes au-dessous du score lu : écart dit (page résultat, rapport exporté et base du score final)
     result, report = pages("Statistique;Granville;Lille\nButs;0;1\nTirs;14;9\n")
     for text in (result, report):
-        assert "Écart à vérifier : le tableau affiche 1–1 à 1430 s" in text and "dans le tableau d'équipes." in text, text[:5000]
+        assert ("Écart à vérifier : le tableau affiche 1–1 à 1430,3 s de la chronologie du match (470,3 s de la vidéo 2)"
+                in text) and "dans le tableau d'équipes." in text, text[:5000]
     assert "celui du tableau de totaux par équipe importé (tel qu’importé, sans chronologie)" in report
     assert "Écart avec le tableau de score à vérifier (voir plus haut)" in report
 

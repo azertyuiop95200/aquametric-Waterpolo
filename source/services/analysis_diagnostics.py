@@ -433,7 +433,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         message += video_end_sentence(end, link_parts)
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
-        "video_end_unfilmed": end,
+        # P2-2532 : « place » = instant de la fin dans la chronologie du match (match en plusieurs liens), pour les contrôles
+        "video_end_unfilmed": (dict(end, place=place_fr(end["second"], link_parts))
+                               if end and link_parts and end.get("second") is not None else end),
         "video_start_in_period": start,
         "assumed_video_start": assumed_start,  # P2-1880
         "message": message,
@@ -452,7 +454,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         # candidats eux aussi (avant : « 0 changement de score candidat à vérifier » au-dessus de deux fenêtres listées).
         "score_change_windows": sum(str(c.get("event_type", "")).startswith("score_change_window") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
-        "latest_repeated_score": latest,
+        # P2-2532 : match en plusieurs liens : « place » = instant dit dans les contrôles du score (chronologie du match)
+        "latest_repeated_score": (dict(latest, place=place_fr(latest["second"], link_parts))
+                                  if latest and link_parts and latest.get("second") is not None else latest),
         # P2-2520 : « 179,9 s de la chronologie du match (89,9 s de la vidéo 2) » pour un match en plusieurs liens
         "latest_score_place": place_fr(latest["second"], link_parts) if latest and link_parts else None,
         "latest_same_seconds": latest_same[:200],  # P2-1493

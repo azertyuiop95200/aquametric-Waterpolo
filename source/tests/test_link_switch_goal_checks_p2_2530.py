@@ -77,3 +77,20 @@ def test_start_of_first_link_named():
     assert "première lecture du tableau Q1 1:30 à 0,0 s de la chronologie du match (0,0 s de la vidéo 1)" in msg, msg
     plain = analysis_diagnostics(_auto(False), [], team_names=("Granville", "Lille"))["message"]
     assert "première lecture du tableau Q1 1:30 à 0,0 s de la vidéo" in plain, plain
+
+
+def test_score_check_reading_place_p2_2532():
+    """P2-2532 : « dernier score relu au tableau à 180 s » dans un match en plusieurs liens → instant de la chronologie du
+    match et de la vidéo du lien ; vidéo unique : « à 180 s » (inchangé)."""
+    from tests.test_link_parts_chronology_wording_p2_2520 import _auto
+    from services.analysis_diagnostics import analysis_diagnostics
+    from analytics.app_bridge import score_check
+    d = analysis_diagnostics(_auto(), [], team_names=("Granville", "Lille"))
+    ocr = d["latest_repeated_score"]
+    assert ocr["place"] == "179,9 s de la chronologie du match (89,9 s de la vidéo 2)"
+    assert d["video_end_unfilmed"]["place"] == ocr["place"]
+    check = score_check({"A": 1, "B": 1}, ocr)
+    assert "relu au tableau à 179,9 s de la chronologie du match (89,9 s de la vidéo 2)" in check["message"], check
+    plain = analysis_diagnostics(_auto(False), [], team_names=("Granville", "Lille"))
+    assert "place" not in plain["latest_repeated_score"] and "place" not in plain["video_end_unfilmed"]
+    assert "relu au tableau à 180 s" in score_check({"A": 1, "B": 1}, plain["latest_repeated_score"])["message"]

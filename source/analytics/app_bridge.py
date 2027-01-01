@@ -7670,7 +7670,7 @@ def _unfilmed_goals_check(coded_score, ocr_score, pieces, a_side):
             return None
         order = "ordre des équipes à confirmer"
     second = ocr_score.get("second")
-    at = f" à {float(second):.0f} s" if second is not None else ""
+    at = _ocr_place_at(ocr_score)
     n = dl + dr
     assumed = next((p["assumed"] for p in pieces if p.get("assumed")), None)
     where = "; ".join(f"{p['label']}, score lu {p['before'][0]}–{p['before'][1]} avant, {p['after'][0]}–{p['after'][1]} après"
@@ -8009,7 +8009,7 @@ def _filmed_only_until_end(coded_score, ocr_score, start_score, end_score, a_sid
     before = sl + sr
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
     second = ocr_score.get("second")
-    at = f" à {float(second):.0f} s" if second is not None else ""
+    at = _ocr_place_at(ocr_score)
     waiting = _uncaptured_txt(end_score)  # P3-1614
     unseen = ("pas encore été vu" if waiting else "pas été filmé") if after == 1 else ("pas encore été vus" if waiting else "pas été filmés")
     goals = (f"le but codé après ce moment n'a {unseen}" if after == 1 else
@@ -8127,7 +8127,8 @@ def coded_score_at_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None
     return {"A": sum(e.get("equipe") == "A" for e in before), "B": sum(e.get("equipe") == "B" for e in before),
             "after": after, "period": period, "clock": clock, "second": fin_video.get("second"),
             **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {}),  # P3-1614
-            **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {})}  # P3-1733
+            **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {}),  # P3-1733
+            **({"place": fin_video["place"]} if fin_video.get("place") else {})}  # P2-2532
 
 
 def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=None, margin_s=2):
@@ -8147,7 +8148,8 @@ def coding_bounded_by_video_end(rows, fin_video, period_s=PERIOD_S, overtime_s=N
         return None
     return {"period": period, "clock": clock, "second": fin_video.get("second"),
             **({"uncaptured_parts": list(fin_video["uncaptured_parts"])} if fin_video.get("uncaptured_parts") else {}),  # P3-1614
-            **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {})}  # P3-1733
+            **({"capture_short": dict(fin_video["capture_short"])} if fin_video.get("capture_short") else {}),  # P3-1733
+            **({"place": fin_video["place"]} if fin_video.get("place") else {})}  # P2-2532
 
 
 def _start_behind_previous(sheets, period, start, a_side, halves, team, prev_end=None):
@@ -8372,7 +8374,8 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
     except (KeyError, TypeError, ValueError):
         return check
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
-    at = f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else ""
+    at = (f", à {video_end['place']}" if video_end.get("place") else  # P2-2532 : match en plusieurs liens
+          f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else "")
     waiting = _uncaptured_txt(video_end)
     where = f"dernier chrono lu au tableau : Q{period} {clock_txt}{at}" + (f" ; {waiting}" if waiting else "")
     msg = str(check.get("message", ""))
@@ -8483,7 +8486,8 @@ def _missing_after_video_end_note(missing_periods, video_end):
     if not missing or min(missing) <= period:
         return None
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
-    at = f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else ""
+    at = (f", à {video_end['place']}" if video_end.get("place") else  # P2-2532 : match en plusieurs liens
+          f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else "")
     waiting = _uncaptured_txt(video_end)
     if waiting and _later_beyond_links(video_end):  # P3-2274 : périodes suivantes dans aucun lien du match
         return (f", non {'filmée' if len(missing) < 2 else 'filmées'} (dans aucun lien du match : captures arrêtées à "
@@ -8510,7 +8514,8 @@ def _video_end_note(end_score, ocr_score, a_side):
     except (KeyError, TypeError, ValueError):
         return None
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
-    at = f", à {_fr_num(end_score['second'])} s" if end_score.get("second") is not None else ""
+    at = (f", à {end_score['place']}" if end_score.get("place") else  # P2-2532
+          f", à {_fr_num(end_score['second'])} s" if end_score.get("second") is not None else "")
     waiting = _uncaptured_txt(end_score)  # P3-1614
     moment = (f"À la fin des captures du lien (dernier chrono lu au tableau : Q{period} {clock_txt}{at} ; {waiting})"
               if waiting else f"À la fin de la vidéo (dernier chrono lu au tableau : Q{period} {clock_txt}{at})")
@@ -8558,6 +8563,16 @@ def _uncertain_match_note(coded_score, later_uncertain, a_side, source):
     return None
 
 
+def _ocr_place_at(ocr_score):
+    """« à 180 s » (instant de la dernière lecture du tableau) ; P2-2532 : match YouTube en plusieurs liens (``place`` du
+    diagnostic) : « à 179,9 s de la chronologie du match (89,9 s de la vidéo 2) » — il n'y a pas une vidéo de 180 s."""
+    place = (ocr_score or {}).get("place")
+    if place:
+        return f" à {place}"
+    second = (ocr_score or {}).get("second")
+    return f" à {float(second):.0f} s" if second is not None else ""
+
+
 def _score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None):
     lab = "total de la feuille importée" if source == "feuille" else "score codé"
     where = "dans la feuille de totaux" if source == "feuille" else "dans le codage"
@@ -8569,7 +8584,7 @@ def _score_check(coded_score, ocr_score, shootout=None, missing_periods=None, so
     except (KeyError, TypeError, ValueError):
         return None
     second = ocr_score.get('second')
-    at = f" à {float(second):.0f} s" if second is not None else ""
+    at = _ocr_place_at(ocr_score)
     if shootout and coded != read:
         try:
             with_so = sorted((int(coded_score['A']) + int(shootout['A']['buts']),
