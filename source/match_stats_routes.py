@@ -2133,8 +2133,14 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             # P1-618 : noms importés « =… » jamais exécutés (relecture box_score : apostrophe retirée)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux.csv", "\ufeff" + safe_csv_text(box.csv_text))
             _partial = _box_partial_scope(db, match)  # P1-2400 : feuille d'une partie du match seulement, dite dans le dossier
+            try:  # P1-2475 : feuille incohérente (buts encaissés > buts adverses) : score « à vérifier » dit aussi dans le dossier
+                _doubt = _box_score_conceded_doubt(db, match, _names(match, coding))
+            except Exception:
+                _doubt = ""
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')})"
-                         + (f" — {_partial} : pas les totaux du match entier" if _partial else "") + ".")
+                         + (f" — {_partial} : pas les totaux du match entier" if _partial else "")
+                         + (" — à vérifier : " + re.sub(r"^à vérifier\s*:\s*", "", _doubt.strip().rstrip("."), flags=re.I)
+                            + " (rien n'est corrigé)" if _doubt.strip() else "") + ".")
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
                              "\ufeff" + _box_teams_csv(db, match, {"A": a_, "B": b_}))

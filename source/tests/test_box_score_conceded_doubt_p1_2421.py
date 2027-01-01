@@ -81,3 +81,20 @@ def test_report_json_dit_le_score_a_verifier_p2_2425():
     assert "encaissent 3 buts" in bad.get("score_a_verifier", ""), bad
     good = client.get(f"/matches/{_match(client, GOOD)}/report.json").json()["coded_stats"]
     assert "score_a_verifier" not in good
+
+
+def test_export_readme_dit_le_score_a_verifier_p1_2475():
+    """P1-2475 : le README de 07_statistiques présentait la feuille incohérente sans réserve."""
+    import io
+    import zipfile
+    from tests.test_agent_import_pipeline import _client
+    client = _client()
+
+    def readme(text):
+        z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{_match(client, text)}/analysis/export.zip").content))
+        return z.read([n for n in z.namelist() if n.endswith("07_statistiques/README.txt")][0]).decode()
+    bad = readme(BAD)
+    line = [x for x in bad.splitlines() if x.startswith("feuille_totaux.csv :")][0]
+    assert "— à vérifier : les gardiennes de Granville encaissent 3 buts sur la feuille" in line
+    assert "(rien n'est corrigé)" in line
+    assert "encaissent" not in readme(GOOD)
