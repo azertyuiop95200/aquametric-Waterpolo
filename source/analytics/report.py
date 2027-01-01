@@ -1411,6 +1411,15 @@ def insights(S, spatial=None):
         except (TypeError, ValueError, KeyError):
             pass
     holes = [(g, False) for g in S.get('trous_video_sans_but') or []] + [(g, True) for g in S.get('trous_video_avec_but') or []]
+
+    def _hole_key(item):
+        # P3-2684 (sonde 708) : morceaux dans l'ordre du match (avant : sans but puis avec but, « P2 4:30 → fin de P2 ;
+        # début de P3 → … ; début de P2 → P2 5:58 ») : temps de jeu du début du morceau ; sans lui, ordre d'origine.
+        try:
+            return float(item[0].get('debut'))
+        except (TypeError, ValueError, AttributeError):
+            return float('inf')
+    holes.sort(key=_hole_key)
     for g, scored in holes:
         # P2-1523 : morceau absent de la vidéo, aucune action codée dedans (P2-1501 / P2-1522) : période(s) codée(s) en partie
         # P2-1529 : idem pour un morceau où le score a changé (but(s) marqué(s) hors de la vidéo)
