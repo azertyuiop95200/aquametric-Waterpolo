@@ -465,6 +465,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~19:40 UTC (passage 704) — EN COURS 2027-01-01T19:41Z (numéros 2640–2649)
+
 ### 2027-01-01 ~18:40–19:35 UTC (passage 703)
 - Audit : CI de main verte (c9b7e10) ; aucun item EN COURS ; passage 703 marqué et poussé avant le code (numéros 2630–2639). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Sondes 703 : `sonde_un_fichier_pause.py --pause-board blank --tm-exclusion --feuilles mt-ecart --tableaux ecart --xlsx classeur --sans-colonne-equipe` (→ P3-2630, P2-2631) ; `sonde_youtube_capture.py --avant-capture --feuilles juste --tableaux mt-juste --xml --vitesse 1 --duree 8` (rien de faux) ; `sonde_deux_fichiers.py --sans-xml --doublon video-reenc --feuilles mt-juste --tableaux mt-ecart --q1-sans-bandeau --duree 8:00` (→ P1-2632), `--chevauchement --chevauchement-variante seul2 --feuilles q12 --tableaux juste --dater-fin --duree 8:00` (rien de faux).
