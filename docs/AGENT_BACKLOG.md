@@ -507,6 +507,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~00:45 UTC (passage 685) — EN COURS 2027-01-01 00:45 UTC (numéros 2450–2459)
+
 ### 2026-12-31 ~23:40 – 2027-01-01 ~00:40 UTC (passage 684)
 - Audit : CI de main verte (361c830 ; a53709f en cours au départ) ; aucun item EN COURS ; passage 684 marqué et poussé avant le code (numéros 2440–2449). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Sonde 684 : mêmes matchs (feuille incohérente, codage partiel, codage d'une seule équipe) lus sur toutes les listes et toutes les pages GET d'un match → réserves présentes sur certaines surfaces seulement.
