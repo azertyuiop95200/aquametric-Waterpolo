@@ -3856,6 +3856,9 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
         labels = [f"MT{k}" if halves else f"P{k}" for k in keys]
         if doc is None:
             doc = "feuille" if len(keys) == 1 else "feuilles"
+        full = _rejected_goals_whole_gap(match, coding, {T: goals[T] - unc[T] - coded[T] for T in ("A", "B")})
+        if full:  # P2-2603 : le but rejeté à l'import fait tout l'écart : « non expliqué » était faux
+            return f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) : {full}"
         return (f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) non expliqué par les périodes non codées "
                 f"({doc} de {', '.join(labels)} : {unc['A']} – {unc['B']})"
                 + _uncoded_gap_unfilmed_end(db, match, miss, halves,
@@ -3944,6 +3947,9 @@ def _mixed_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet: dict
                              "aucun but possible hors des périodes codées)")
         r0, halves0 = found[team_src.get(bad[0], "tableau")]
         lacking = {T for T in bad if goals[T] - unc_of[T] > coded[T]}
+        full = _rejected_goals_whole_gap(match, coding, {T: goals[T] - unc_of[T] - coded[T] for T in ("A", "B")})
+        if full:  # P2-2603
+            return f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) : {full}"
         return (f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) non expliqué par les périodes non codées "
                 f"pour {' et '.join(parts)}"
                 + _uncoded_gap_unfilmed_end(db, match, miss, halves0, bool(lacking), per=(r0[2] if r0 else None), events=events)
@@ -4006,6 +4012,27 @@ def _coding_rows_not_counted_html(text: str, errors, names, period_s, board_long
             f'{n} {pl(n, "ligne du codage enregistré non comptée", "lignes du codage enregistré non comptées")}</b> '
             f'(score, buts et statistiques calculés sans {pl(n, "elle", "elles")}, rien n\'est corrigé) : '
             f'{escape(shown)}.{escape(hint)}</p>')
+
+
+def _rejected_goals_whole_gap(match: Match, coding, gap: dict) -> str:
+    """P2-2603 (sonde 700 : but de Lille « P2 7:08 » rejeté, chrono invalide sur des périodes réglées à 7:00) : l'en-tête
+    disait « écart avec le score codé (2 – 0) non expliqué par les périodes non codées (…) ; 1 but de Lille rejeté à
+    l'import, non compté » — le but rejeté fait TOUT l'écart. ``gap`` : buts du fichier hors périodes non codées moins buts
+    codés, par équipe. Texte quand les buts rejetés égalent exactement l'écart de chaque équipe (aucune en trop) ; '' sinon."""
+    try:
+        if any(int(gap.get(T) or 0) < 0 for T in ("A", "B")) or not any(gap.get(T) for T in ("A", "B")):
+            return ""
+        rej = _rejected_goals(match, coding) or {}
+        if any(int(rej.get(T) or 0) != int(gap.get(T) or 0) for T in ("A", "B")):
+            return ""
+        names = dict(zip(("A", "B"), _names(match, coding)))
+    except Exception:  # noqa: BLE001
+        return ""
+    parts = [f"{nb(int(gap[T]), 'but', 'buts')} de {names[T]}" for T in ("A", "B") if gap.get(T)]
+    total = sum(int(gap[T]) for T in ("A", "B") if gap.get(T))
+    return (f"{' et '.join(parts)} {'rejeté' if total == 1 else 'rejetés'} à l'import, "
+            f"{'non compté' if total == 1 else 'non comptés'} (à recoder) — {'il explique' if total == 1 else 'ils expliquent'} "
+            "tout l'écart")
 
 
 def _rejected_goals_cause(match: Match, coding, lacking: set) -> str:

@@ -24,3 +24,17 @@ def test_no_cause_for_other_team_or_without_rejection(monkeypatch):
     assert msr._rejected_goals_cause(MATCH, CODING, {"A"}) == ""  # but rejeté de l'équipe sans écart : n'explique rien
     monkeypatch.setattr(msr, "_rejected_goals", lambda match, coding: {})
     assert msr._rejected_goals_cause(MATCH, CODING, {"A"}) == ""
+
+
+def test_rejected_goals_make_the_whole_gap_p2_2603(monkeypatch):
+    """P2-2603 (sonde 700) : « écart … non expliqué par les périodes non codées … ; 1 but de Lille rejeté » : le but rejeté
+    fait tout l'écart — dit comme tel ; écart plus grand, ou but rejeté d'une autre équipe : rien (réserve inchangée)."""
+    monkeypatch.setattr(msr, "_rejected_goals", lambda match, coding: {"B": 1})
+    assert msr._rejected_goals_whole_gap(MATCH, CODING, {"A": 0, "B": 1}) == (
+        "1 but de Lille rejeté à l'import, non compté (à recoder) — il explique tout l'écart")
+    assert msr._rejected_goals_whole_gap(MATCH, CODING, {"A": 0, "B": 2}) == ""
+    assert msr._rejected_goals_whole_gap(MATCH, CODING, {"A": 1, "B": 1}) == ""
+    assert msr._rejected_goals_whole_gap(MATCH, CODING, {"A": -1, "B": 1}) == ""
+    monkeypatch.setattr(msr, "_rejected_goals", lambda match, coding: {"A": 2, "B": 1})
+    assert msr._rejected_goals_whole_gap(MATCH, CODING, {"A": 2, "B": 1}) == (
+        "2 buts de Granville et 1 but de Lille rejetés à l'import, non comptés (à recoder) — ils expliquent tout l'écart")
