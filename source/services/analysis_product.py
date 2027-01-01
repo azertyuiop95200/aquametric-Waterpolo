@@ -1219,8 +1219,16 @@ def _video_analysis_readme(snapshot, has_auto, match=None) -> str:
                                                or automatic.get("observations")):
         # P2-2511 : fichier vidéo importé mais aucune lecture ni candidat : analyse en échec, en cours ou jamais lancée —
         # les fichiers 02–05 vides se lisaient comme « aucune action » (le rapport dit « pas encore faite » / « a échoué »).
-        if has_auto or match is None or not getattr(match, "video_path", None) or snapshot.get("verified_events"):
+        if has_auto or match is None or snapshot.get("verified_events"):
             return ""
+        if not getattr(match, "video_path", None):
+            # P2-2512 : lien YouTube jamais capturé (partage d'onglet) : mêmes fichiers vides, rien ne le disait.
+            if not getattr(match, "video_url", None):
+                return ""
+            return ("\nLIEN VIDÉO NON ANALYSÉ : aucune capture d'onglet n'a été analysée pour ce lien (AquaMetric ne "
+                    "télécharge pas les vidéos en ligne) — les fichiers issus de la vidéo (02_kpis, 03_events, "
+                    "04_sequences, 05_evidence) ne contiennent que leurs en-têtes = non mesuré, pas « aucune action ». "
+                    "Pour une analyse automatique : capturer le lien sur ordinateur, ou importer le fichier vidéo.\n")
         job = snapshot.get("job") or {}
         status = str(job.get("status") or "")
         detail = str(job.get("message") or "").strip()
