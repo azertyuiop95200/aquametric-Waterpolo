@@ -63,6 +63,19 @@ def _video_parts(match) -> list[dict]:
     return list((manifest or {}).get("parts") or [])
 
 
+def _single_video_name(match, parts: list[dict]) -> str:
+    """P2-2570 : nom d'origine d'une vidéo importée seule (« Q3.mp4 »), gardé par P1-2562 — la page disait seulement
+    « Fichier vidéo importé. ». Vide pour une vidéo assemblée (ses fichiers sont dans le tableau des parties), un lien,
+    ou une vidéo importée avant P1-2562 (nom technique d'enregistrement : jamais affiché)."""
+    if parts or match.video_source != "upload" or not match.video_path:
+        return ""
+    from pathlib import Path
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import display_name
+    name = display_name(UPLOAD_DIR / Path(match.video_path).name)
+    return "" if name == "vidéo importée au départ" else name
+
+
 def _with_video_part(rows, parts: list[dict]) -> list:
     """P2-224 : vidéo assemblée depuis plusieurs fichiers — chaque extrait / candidat indique le fichier d'origine et
     l'instant dans ce fichier (sinon « 00:21 » ne se retrouve que dans la vidéo assemblée, pas dans les fichiers du
@@ -923,6 +936,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "media_preparing": _media_preparing(match.id),  # P2-298
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
+            "video_file_name": _single_video_name(match, video_parts),  # P2-2570
             "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
             "parts_append": _parts_append_state(match, snapshot),  # P2-1250
             "stats_summary": stats_summary,

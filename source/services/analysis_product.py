@@ -1372,6 +1372,17 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
                 "(partie_youtube / instant_partie_s de sequence_manifest.csv) donne le lien, et les fenêtres « entre … s et "
                 "… s » des résumés sont des instants de la vidéo de cette partie.\n"  # P3-2522
             )
+        # P2-2570 : vidéo importée seule : le dossier ne nommait jamais le fichier (source.txt : « video_source=upload »).
+        try:
+            from analysis_result_clean_v2 import _single_video_name
+            single_name = _single_video_name(match, file_parts)
+        except Exception:  # noqa: BLE001 - jamais bloquant pour l'export
+            single_name = ""
+        if single_name:
+            readme += (
+                f"\nVIDÉO IMPORTÉE : un seul fichier, « {single_name} » ; les instants (second, start_second…) sont ceux "
+                "de ce fichier.\n"
+            )
         if file_parts:
             readme += (
                 f"\nVIDÉO ASSEMBLÉE À PARTIR DE {len(file_parts)} FICHIERS : les instants (second, start_second…) sont "
@@ -1502,7 +1513,8 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
         )
         archive.writestr(
             f"{root}/06_sources/source.txt",
-            f"video_source={match.video_source}\nvideo_url={match.video_url or ''}\ncompetition={match.competition or ''}\ndate={match.match_date or ''}\n",
+            f"video_source={match.video_source}\n" + (f"video_file={single_name}\n" if single_name else "")
+            + f"video_url={match.video_url or ''}\ncompetition={match.competition or ''}\ndate={match.match_date or ''}\n",
         )
         if link_parts:
             archive.writestr(f"{root}/06_sources/youtube_parts.csv", _csv_text(
