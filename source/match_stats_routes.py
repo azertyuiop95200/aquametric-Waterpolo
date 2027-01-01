@@ -1817,7 +1817,9 @@ def _last_import_file_checks(match: Match, coding) -> tuple[list[str], list[str]
         return [], []
     summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
     conflicts = [str(c).strip() for c in (summary.get("conflicts") or []) if str(c).strip()]
-    return ([c for c in conflicts if OVERLAP_MARK not in c][:8], [c for c in conflicts if OVERLAP_MARK in c][:8])
+    # P2-2507 : « Instants vidéo retirés » (lien vidéo retiré, événement gardé et compté) rappelés avec les points à vérifier
+    video = [str(c).strip() for c in (summary.get("video_checks") or []) if str(c).strip()][:6]
+    return ([c for c in conflicts if OVERLAP_MARK not in c][:8] + video, [c for c in conflicts if OVERLAP_MARK in c][:8])
 
 
 def _text_sha(text: str) -> str:
