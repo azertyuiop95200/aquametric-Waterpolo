@@ -52,3 +52,20 @@ def test_rien_si_la_colonne_concorde_ou_si_le_codage_a_change():
                follow_redirects=False)
     assert r.status_code == 303, r.text
     assert 'id="scoreColumnRecall"' not in c.get(f"/matches/{mid}/statistiques").text
+
+
+def test_points_a_verifier_des_fichiers_rappeles_p1_2504():
+    """P1-2504 : « bonnet 4 (équipe A) nommé « Alice » puis « Zoe » — premier nom gardé, à vérifier » : même perte, même rappel."""
+    act = ("periode,chrono,equipe,joueur,nom,type,issue\n1,07:00,A,4,Alice,tir,but\n2,06:30,A,4,Zoe,tir,but\n"
+           "3,05:00,B,5,Carla,tir,but\n")
+    c, mid = _client_match(act)
+    page = c.get(f"/matches/{mid}/statistiques").text
+    assert 'id="importChecksRecall"' in page and "nommé « Alice » puis « Zoe » — premier nom gardé" in page
+    assert c.get(f"/matches/{mid}/statistiques/rapport.html").text.count('id="importChecksRecall"') == 1
+    line = next(l for l in _readme(c, mid).splitlines() if "points à vérifier dans les fichiers importés" in l)
+    assert line.startswith("evenements_codes.csv — points à vérifier dans les fichiers importés (dit dans "
+                           "rapport_statistique.html") and "« Zoe »" in line and line.endswith(".")
+    assert 'id="scoreColumnRecall"' not in page  # pas de colonne score : pas d'écart inventé
+    # page d'import elle-même : la liste reste dans le bandeau, pas répétée par le rappel
+    c2, mid2 = _client_match(act)
+    assert 'id="importChecksRecall"' not in c2.get(f"/matches/{mid2}/statistiques?import=1").text

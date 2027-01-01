@@ -1801,6 +1801,24 @@ def _last_import_score_checks(match: Match, coding) -> tuple[str, list[str]]:
     return str(data.get("at") or ""), checks
 
 
+def _last_import_file_checks(match: Match, coding) -> tuple[list[str], list[str]]:
+    """P1-2504 (sonde 690) : « Points à vérifier dans les fichiers » (bonnet nommé « Alice » puis « Zoe », instant vidéo = début
+    de clip…) et recouvrements entre fichiers (deux lignes gardées, même instant) du dernier import : perdus après la page
+    d'import, comme P1-2502. Mêmes conditions (codage de cet import) : (points, recouvrements)."""
+    import json
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [], []
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0) or not coding \
+            or data.get("revision") != int(getattr(coding, "revision", 0) or 0):
+        return [], []
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    conflicts = [str(c).strip() for c in (summary.get("conflicts") or []) if str(c).strip()]
+    return ([c for c in conflicts if OVERLAP_MARK not in c][:8], [c for c in conflicts if OVERLAP_MARK in c][:8])
+
+
 def _text_sha(text: str) -> str:
     import hashlib
     return hashlib.sha256(str(text or "").encode("utf-8")).hexdigest()[:20]
@@ -1851,9 +1869,19 @@ def _box_total_readme_note(db: Session, match: Match) -> str:
 def _score_column_recall_html(match: Match, coding) -> str:
     """P1-2502 : rappel persistant (page Statistiques, rapport exporté) des écarts avec la colonne score du fichier importé."""
     at, checks = _last_import_score_checks(match, coding)
+    points, overlaps = _last_import_file_checks(match, coding)  # P1-2504
+    extra = ((f'<div id="importChecksRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
+              f'border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
+              + (f'<b>Points à vérifier dans les fichiers importés</b> (dernier import{", " + escape(at) if at else ""} ; lignes '
+                 f'conservées telles quelles, rien n\'est corrigé) :<ul>{"".join(f"<li>{escape(c)}</li>" for c in points)}</ul>'
+                 if points else '')
+              + (f'<b>{nb(len(overlaps), "recouvrement", "recouvrements")} entre fichiers à vérifier</b> (même instant et même '
+                 f'action, détails différents ; les deux lignes sont conservées et comptées) :'
+                 f'<ul>{"".join(f"<li>{escape(c)}</li>" for c in overlaps)}</ul>' if overlaps else '')
+              + '</div>') if points or overlaps else '')
     if not checks:
-        return ""
-    return (f'<div id="scoreColumnRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
+        return extra
+    return extra + (f'<div id="scoreColumnRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
             f'border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
             f'<b>Écart avec la colonne score du fichier importé</b> (dernier import{", " + escape(at) if at else ""} ; le score '
             f'du rapport vient uniquement des buts codés, la colonne score sert de contrôle — à vérifier, rien n\'est corrigé) :'
@@ -1863,11 +1891,17 @@ def _score_column_recall_html(match: Match, coding) -> str:
 def _score_column_readme_note(match: Match, coding) -> str:
     """P1-2502 : même rappel en une ligne (README de 07_statistiques)."""
     _at, checks = _last_import_score_checks(match, coding)
-    if not checks:
-        return ""
-    return ("evenements_codes.csv : colonne score du fichier importé différente des buts codés, à vérifier (dit dans "
-            "rapport_statistique.html ; le score vient des buts codés, rien n'est corrigé) : "
-            + _clip(" ; ".join(c.rstrip(".") for c in checks), 900) + ".")
+    points, overlaps = _last_import_file_checks(match, coding)  # P1-2504
+    lines = [f"evenements_codes.csv — {label} (dit dans rapport_statistique.html ; lignes conservées telles quelles, rien "
+             f"n'est corrigé) : " + _clip(" ; ".join(c.rstrip(".") for c in items), 900) + "."
+             for label, items in (("points à vérifier dans les fichiers importés", points),
+                                  (f"{nb(len(overlaps), 'recouvrement', 'recouvrements')} entre fichiers (les deux lignes "
+                                   "comptées)", overlaps)) if items]
+    if checks:
+        lines.insert(0, "evenements_codes.csv : colonne score du fichier importé différente des buts codés, à vérifier (dit "
+                        "dans rapport_statistique.html ; le score vient des buts codés, rien n'est corrigé) : "
+                        + _clip(" ; ".join(c.rstrip(".") for c in checks), 900) + ".")
+    return "\n".join(lines)
 
 
 def _import_counts(summary):
