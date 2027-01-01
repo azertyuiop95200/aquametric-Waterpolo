@@ -1081,9 +1081,16 @@ def video_end_sentence(end: dict, link_parts: list | None = None) -> str:
     plusieurs liens YouTube, dernière partie capturée en entier : instant de la chronologie du match (et de la vidéo de
     la partie), et ce qui suit n'est dans aucun lien du match."""
     if link_parts:
+        # la dernière lecture peut tomber dans une vidéo qui n'est pas la dernière (vidéo suivante = passage revu, lien
+        # en double) : « la dernière du match » / « dans aucun lien du match » seulement si c'est la dernière vidéo.
+        sec = float(end["second"])
+        last = max(link_parts, key=lambda x: x[1])
+        in_last = sec + 0.05 >= last[1]
         return (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
-                f"{place_fr(end['second'], link_parts, inline=True)}, la dernière du match) : {_end_rest(end)} non filmée{'s' if _end_plural(end) else ''}"
-                " (dans aucun lien du match) ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
+                f"{place_fr(sec, link_parts, inline=True)}{', la dernière du match' if in_last else ''}) : "
+                f"{_end_rest(end)} non filmée{'s' if _end_plural(end) else ''}"
+                f"{' (dans aucun lien du match)' if in_last else ''} ; aucune action de ces moments n’est vue, le score "
+                "final n’est pas lu.")
     return (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
             f"{_sec_fr(end['second'])} de la vidéo) : {_end_rest(end)} non filmée{'s' if _end_plural(end) else ''}"
             " ; aucune action de ces moments n’est vue, le score final n’est pas lu.")

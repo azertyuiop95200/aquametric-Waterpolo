@@ -58,3 +58,14 @@ def test_readme_zip_dit_la_chronologie():
     assert ("Dernier score relu au tableau : 1–1 à 179,9 s de la chronologie du match (89,9 s de la vidéo 2)") in text
     plain = _video_analysis_readme({"diagnostics": analysis_diagnostics(_auto(False), []), "automatic": _auto(False)}, True)
     assert "1–1 à 179,9 s de la vidéo" in plain
+
+
+def test_derniere_lecture_hors_de_la_derniere_video():
+    """Lien 2 = même vidéo que le lien 1 (passage revu) : la dernière lecture retenue est dans la vidéo 1, qui n'est pas
+    « la dernière du match »."""
+    auto = {"observations": [o for o in _two_links() if o["second"] < 90],
+            "summary": {"capture_parts": [{"part": 1, "offset_s": 0.0}, {"part": 2, "offset_s": 90.0}]}}
+    msg = analysis_diagnostics(auto, [])["message"]
+    assert ("Vidéo arrêtée avant la fin du match (dernière lecture du tableau : Q1 0:00, à 89,9 s de la chronologie du "
+            "match, soit 89,9 s de la vidéo 1) : Q2, Q3, Q4 non filmées ; aucune action") in msg
+    assert "la dernière du match" not in msg and "dans aucun lien du match" not in msg
