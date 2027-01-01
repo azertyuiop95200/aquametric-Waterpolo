@@ -87,6 +87,41 @@ def _score_readings(auto_analysis) -> int:
         return 0
 
 
+def _aggregate_summary_counts(summary: dict, automatic: dict, n_candidates: int) -> None:
+    """P2-2650 (sonde 705 `sonde_youtube_capture.py --parties 2 --recapture courte-avant --recapture-partie 2`) : les
+    autres compteurs du résumé restaient ceux de la DERNIÈRE capture — interpréteur « Périodes observées 1 » au-dessus de
+    « Q1 00:00 → 01:29 · Q2 01:30 → 02:59 », « Actions candidates 1 » pour 3 candidats listés, ``report.json``
+    « duration_minutes 1.5 » pour 3:00 de vidéos. Désormais : périodes distinctes et candidats de l'agrégat ; durées,
+    échantillons et lectures écartées additionnés sur les parties capturées ; décalage de la source (propre à une
+    capture) retiré ; vitesse de lecture gardée seulement si toutes les parties la partagent."""
+    periods = set()
+    for p in automatic.get("periods") or []:
+        if isinstance(p, dict) and p.get("period") not in (None, ""):
+            periods.add(str(p.get("period")))
+    summary["periods_observed"] = len(periods)
+    summary["action_candidates"] = int(n_candidates)
+    parts = [(c.get("summary") or {}) for c in (automatic.get("summary") or {}).get("capture_parts") or []
+             if isinstance(c, dict)]
+    parts = [s for s in parts if isinstance(s, dict)]
+    if not parts:
+        return
+    for key in ("duration_minutes", "capture_duration_minutes", "visual_samples", "whistle_candidates",
+                "replay_observations_ignored_for_goals", "break_observations_ignored_for_goals",
+                "final_observations_ignored_for_goals", "scoreboard_refined_observations"):
+        values = [s.get(key) for s in parts if isinstance(s.get(key), (int, float)) and not isinstance(s.get(key), bool)]
+        if not values:
+            summary.pop(key, None)
+        elif len(values) < len(parts):
+            summary.pop(key, None)  # une partie sans la mesure : somme incomplète, rien n'est affiché
+        else:
+            total = sum(values)
+            summary[key] = round(total, 1) if isinstance(total, float) else total
+    summary.pop("source_time_offset_seconds", None)
+    scales = {s.get("source_time_scale") for s in parts}
+    if len(scales) != 1:
+        summary.pop("source_time_scale", None)
+
+
 def report_auto_inputs(db, match, auto, candidates):
     """P1-2525 (sonde 692) : rapport coach (``/matches/{id}/report``, ``report.json``) d'un match en plusieurs liens YouTube
     capturés partie par partie : il ne lisait que la DERNIÈRE capture (« 1 but candidat » sur 2, instant 0:41 de la vidéo
@@ -134,6 +169,7 @@ def report_auto_inputs(db, match, auto, candidates):
     observations = [r for r in automatic.get("observations") or [] if isinstance(r, dict)]
     summary["scoreboard_observations"] = len(observations)
     summary["youtube_parts"] = list((snapshot.get("youtube_capture_parts") or {}).get("parts") or [])
+    _aggregate_summary_counts(summary, automatic, len(merged))
     proxy = SimpleNamespace(summary_json=json.dumps(summary, ensure_ascii=False, default=str),
                             observations_json=json.dumps(observations, ensure_ascii=False, default=str),
                             ocr_available=bool(getattr(auto, "ocr_available", False)))

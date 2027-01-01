@@ -1411,7 +1411,11 @@ def autonomy_page(match_id: int, request: Request, db: Session = Depends(get_db)
                 pass
             if isinstance(summary, dict) and summary.get("autonomy_level"):
                 summary["autonomy_level"] = _autonomy_level_fr(summary["autonomy_level"])
-            limitations = [str(x) for x in agg.get("limitations") or []] or limitations
+            # P3-2651 (sonde 705) : limites identiques de chaque capture répétées « Partie 1 : … », « Partie 2 : … » (7 fois
+            # deux) : regroupées comme sur la page résultat (P3-2230), recouvrement mesuré gardé (pas d'autre diagnostic ici).
+            from analysis_result_clean_v2 import _automatic_limits
+            limitations = (_automatic_limits(agg, {}, keep_overlap=True)
+                           or [str(x) for x in agg.get("limitations") or []] or limitations)
     return render(request, "autonomy.html", user=user, match=match, analysis=analysis, observations=observations,
                   periods=periods, summary=summary, limitations=_limitations_fr(limitations) if isinstance(limitations, list) else [], candidates=candidates, ocr_ready=ocr_available())
 
