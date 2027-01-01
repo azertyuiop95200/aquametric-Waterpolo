@@ -392,6 +392,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~05:40 UTC (passage 690) — EN COURS 2027-01-01 05:42 UTC (numéros 2500–2509)
+
 ### 2027-01-01 ~04:40–06:00 UTC (passage 689)
 - Audit : CI de main verte (dc759ca) ; passage 688 marqué EN COURS à 03:40 (dernier commit 03:47, > 50 min au départ) : numéros distincts pris (2490–2499), passage 689 marqué et poussé avant le code. **Le 688 tournait encore** (poussées à ~05:30) et a fait P2-2482 = même correctif que mon P2-2490 → ma version retirée au rebase (doublon noté), sa version gardée. Leçon : un passage « EN COURS » sans journal peut tourner jusqu'à ~1 h 50 ; ne pas reprendre un thème qu'il vient d'ouvrir (ici : README du ZIP). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Sonde 689 : README de 07_statistiques du dossier ZIP relu pour un codage + tableau de score lu par la vidéo (2 captures), un codage + feuille par joueuse discordante, une feuille par joueuse + tableau d'équipes discordants.
