@@ -245,7 +245,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         if g.get("kind") == "period_end":  # P2-1260
             g["label"] = (f"fin de Q{g['period']} : dernier chrono lu {_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, "
                           f"puis Q{g['period'] + 1} dès {_sec_fr(g['second_after'])} de la vidéo, au moins "
-                          f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+                          f"{int(round(float(g['missing_play_s'])))} s de jeu absentes"
+                          + _next_start_maybe_missing(g, period_s))
             continue
         if g.get("kind") == "period_start":  # P2-1261
             g["label"] = (f"début de Q{g['period'] + 1} : premier chrono lu {_mmss(g['clock_after'])} à "
@@ -767,6 +768,25 @@ def video_start_unfilmed(observations: list) -> list[int]:
     except (TypeError, ValueError):
         return []
     return list(range(1, first)) if first == second and 2 <= first <= 4 else []
+
+
+def _next_start_maybe_missing(g: dict, period_s: int | None) -> str:
+    """P2-2570 : fin de Qp non filmée où le score change, Qp+1 lue dès un chrono plus court qu'une période (durée non
+    réglée) : le but a pu être marqué au début de Qp+1, lui aussi absent peut-être. Même règle et même texte que le rapport
+    statistique (P2-2561, ``analytics/cli.filmed_gaps``) ; rien n'est compté en plus."""
+    try:
+        before, after = [int(x) for x in g["score_before"]], [int(x) for x in g["score_after"]]
+        floor = float(g["clock_next_read"]) + float(g.get("video_elapsed_s") or 0)
+    except (KeyError, TypeError, ValueError):
+        return ""
+    if len(before) != 2 or len(after) != 2 or sum(after) <= sum(before) or min(a - b for a, b in zip(after, before)) < 0:
+        return ""
+    if floor + 20 >= float(period_s or 480):
+        return ""
+    nxt = int(g["period"]) + 1
+    if floor + 20 <= SHORTEST_PERIOD_S:
+        return f" (et début de Q{nxt} : une période dure au moins {_mmss(SHORTEST_PERIOD_S)})"
+    return f" (et début de Q{nxt} si les périodes durent plus de {_mmss(int(round(floor)))})"
 
 
 def video_start_unread_lead(observations: list, period_s: int | None = None) -> dict | None:
