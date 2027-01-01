@@ -1020,6 +1020,9 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'unified_timeline': _unified_timeline(snapshot, stats_summary, db, match),
         'video_parts': _video_parts(match),
         'video_file_name': _single_video_name(match, _video_parts(match)),  # P2-2572
+        # P3-2641 : mêmes avis que la page résultat sur les parties en double (P1-2632, P1-2640)
+        'video_near_duplicates': _video_near_duplicates(match) if _video_parts(match) else [],
+        'video_overlapping_parts': _video_overlapping_parts(match) if _video_parts(match) else [],
         # P2-1192 : match YouTube en plusieurs liens : le rapport n'en citait que le premier (parties suivantes perdues).
         'youtube_parts': _youtube_parts(db, match),
         'box_score': _box_score_summary(db, match, snapshot),
