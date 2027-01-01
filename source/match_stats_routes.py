@@ -1987,6 +1987,23 @@ def stats_report_download(match_id: int, request: Request, db: Session = Depends
         "Cache-Control": "private, no-store"})
 
 
+def _report_scoreboard_gap_note(report: str) -> str:
+    """P2-2490 : codage comparé au tableau de score relu par la vidéo, avec écart (ou contrôle incomplet) : la page et
+    rapport_statistique.html le disent en tête (« Contrôle avec le tableau de score relu par la vidéo : … à vérifier »),
+    le README du dossier ne disait rien — « Buts 3,0 » de statistiques_equipes.csv sans réserve. Concordant : rien."""
+    import html as _html
+    m = re.search(r'id="scoreBoardCheck" data-status="([^"]*)"[^>]*>Contrôle avec le tableau de score relu par la vidéo : '
+                  r'(.*?)</p>', report or "", flags=re.S)
+    if not m or m.group(1) == "concordant":
+        return ""
+    msg = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", m.group(2)))).strip()
+    if not msg:
+        return ""
+    return ("Score codé comparé au tableau de score lu par l’analyse vidéo (dit en tête de rapport_statistique.html) : "
+            + _clip(msg, 600).rstrip(".") + " — statistiques_*.csv comptent les actions codées telles quelles (rien "
+            "n’est corrigé).")
+
+
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
 
@@ -2028,6 +2045,9 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                                                                                  overtime_s=_os)[1], _names(match, coding))
             except Exception:  # noqa: BLE001
                 _nc = []
+            _sbc = _report_scoreboard_gap_note(_report)
+            if _sbc:
+                notes.append(_sbc)
             if _nc:
                 notes.append(f"evenements_codes.csv : {nb(len(_nc), 'ligne non comptée', 'lignes non comptées')} par le "
                              f"rapport (score, buts et statistiques calculés sans {pl(len(_nc), 'elle', 'elles')}, rien n'est corrigé) : "
