@@ -10,7 +10,9 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 
 import test_period_player_sheets_added_one_by_one_p1_1090 as base
 
-SCOPE = "la feuille par joueuse ne couvre qu'une partie du match (totaux de « Q1.csv » ; manque(nt) : P3, P4)"
+# P2-2683 : P2 reçue mais pas encore additionnée, dite comme telle
+SCOPE = ("la feuille par joueuse ne couvre qu'une partie du match (totaux de « Q1.csv » (P1) seulement ; P2 reçue, "
+         "pas encore additionnée ; manque(nt) : P3, P4)")
 
 
 def _partial_match(client):
@@ -64,6 +66,5 @@ def test_stats_page_partial_sheet_no_final_score_p3_2142():
     page = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html.unescape(raw)))
     assert 'id="scoreFeuille"' not in raw
     assert "Score final 1 – 0" not in page
-    assert ("Score final non mesuré : la feuille par joueuse ne couvre qu'une partie du match (totaux de « Q1.csv » ; manque(nt) : "
-            "P3, P4) — buts") in page, page[:5000]
+    assert f"Score final non mesuré : {SCOPE} — buts" in page, page[:5000]
     assert f"somme des lignes de joueuses de la feuille, telle qu'importée ; {SCOPE}" in page

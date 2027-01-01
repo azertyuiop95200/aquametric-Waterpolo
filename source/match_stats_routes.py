@@ -3303,8 +3303,15 @@ def _box_partial_scope(db: Session, match: Match) -> str:
         missing = [p for p in ((1, 2) if kind == "MT" else (1, 2, 3, 4)) if p not in got]
         if not missing:
             return ""
-        first = pending["sheets"][_shown_period(pending)][0]
-        return (f"la feuille par joueuse ne couvre qu'une partie du match (totaux de « {first[:40]} » ; "
+        shown = _shown_period(pending)
+        first = pending["sheets"][shown][0]
+        # P2-2683 (sonde 708 : feuilles « Q1 » et « Q2 » d'un classeur, P3 / P4 absentes) : « totaux de « stats.xlsx › Q1 » ;
+        # manque(nt) : P3, P4 » laissait croire P2 comptée ; seule la feuille affichée l'est, les autres reçues attendent.
+        waiting = sorted(p for p in got if p != shown)
+        held = (f" ({_period_list(kind, [shown])}) seulement ; {_period_list(kind, waiting)} "
+                f"{'reçue' if len(waiting) == 1 else 'reçues'}, pas encore {'additionnée' if len(waiting) == 1 else 'additionnées'}"
+                if waiting else "")
+        return (f"la feuille par joueuse ne couvre qu'une partie du match (totaux de « {first[:40]} »{held} ; "
                 f"manque(nt) : {_period_list(kind, missing)})")
     except Exception:
         return ""
