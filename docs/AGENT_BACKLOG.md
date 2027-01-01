@@ -507,7 +507,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2026-12-31 ~23:40 UTC (passage 684) — EN COURS 2026-12-31 23:42 UTC (numéros 2440–2449)
+### 2026-12-31 ~23:40 – 2027-01-01 ~00:40 UTC (passage 684)
+- Audit : CI de main verte (361c830 ; a53709f en cours au départ) ; aucun item EN COURS ; passage 684 marqué et poussé avant le code (numéros 2440–2449). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sonde 684 : mêmes matchs (feuille incohérente, codage partiel, codage d'une seule équipe) lus sur toutes les listes et toutes les pages GET d'un match → réserves présentes sur certaines surfaces seulement.
+- Items : **P2-2440** [x] (score « à vérifier » : fiche équipe, Mon équipe, tableau de bord) ; **P2-2441** [x] (« partiel : périodes … non codées » : Vos matchs, historique, tableau de bord, Mon équipe) ; **P2-2442** [x] (codage partiel : bandeau des statistiques codées, `report.json`, bibliothèque) ; **P2-2443** [x] (équipe sans action : bandeau, `report.json` sans 0 supposé) ; **P2-2444** [x] (équipe sans action d'un extrait court : rapport statistique, page résultat, rapport exporté).
+- Tests : 4 nouveaux fichiers (2 + 2 + 3 + 3 tests), chacun échoue sans son correctif (vérifié) ; `test_history_coded_matches_p2_262` : chaîne attendue complétée de la mention partielle (plus stricte) ; ciblés verts (158 équipe / tableau de bord ; 116 listes ; 199 + 303 bandeau / JSON / bibliothèque ; 1 180 analytics ; 680 rapports — seuls les 3 échecs environnementaux rapidocr) ; CI GitHub `agent/p684` (b223562 verte, poussé sur main en cours de passage).
+- Lacunes : `/api/premium/matches/{id}/brief` non relu pour ces cas ; le rapport statistique garde les 0 d'une équipe sans action dans ses tableaux (extrait court, P1-245 voulu) — seule la réserve sous le score est ajoutée.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; relire les API JSON (brief, performance) pour les mêmes réserves ; P1-1411 / P1-644.
 
 ### 2026-12-31 ~22:40–23:20 UTC (passage 683)
 - Audit : CI de main verte (b722359) ; aucun item EN COURS ; passage 683 marqué et poussé avant le code (numéros 2430–2439). Remote remis sur `aquametric-Waterpolo` ; pip OK.
