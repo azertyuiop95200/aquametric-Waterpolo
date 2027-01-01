@@ -300,6 +300,11 @@ def _gap_span(g):
     tail = f" (fin de la partie {g['non_capture']} du lien, pas encore capturée)" if g.get('non_capture') else ''
     if not tail and g.get('non_capture_fin'):  # P3-2160 : morceau dont seule une partie est dans le lien (pas capturée)
         tail = f" (dont la fin de la partie {g['non_capture_fin']} du lien, pas encore capturée)"
+    sw = g.get('passage_fichiers')
+    if not tail and isinstance(sw, dict) and sw.get('from') and sw.get('to'):
+        # P2-2550 : morceau au passage d'un fichier vidéo importé au suivant (vidéo assemblée : fichiers qui ne se suivent pas)
+        name = f" « {sw['name']} »" if sw.get('name') else ''
+        tail = f", au passage du fichier {sw['from']} au fichier {sw['to']}{name}"
     if p == q:
         return f"{period_label(p)} {_mmss(g['chrono_avant'])} → {_mmss(g['chrono_apres'])}{tail}"
     end = f"fin de {period_label(p)}" if g.get('chrono_apres') is None else f"{period_label(q)} {_mmss(g['chrono_apres'])}"

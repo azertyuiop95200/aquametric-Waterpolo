@@ -264,6 +264,11 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         g["label"] = (f"Q{g['period']} : chrono {_mmss(g['clock_before'])} → {_mmss(g['clock_after'])} entre "
                       f"{_sec_fr(g['second_before'])} et {_sec_fr(g['second_after'])} de la vidéo, environ "
                       f"{int(round(float(g['missing_play_s'])))} s de jeu absentes")
+    for g in gaps:  # P2-2550 : morceau absent situé au passage d'un fichier importé au suivant (vidéo assemblée)
+        switch = file_switch_between(g.get("second_before"), g.get("second_after"), file_parts)
+        if switch and g.get("label"):
+            g["file_switch"] = switch
+            g["label"] = _with_file_switch(g["label"], switch)
     if gaps:
         total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
         # P2-1264 : un morceau en fin / début de période (P2-1260 / P2-1261) n'est pas « à l'intérieur des périodes ».
@@ -810,6 +815,44 @@ def video_start_unread_files(observations: list, file_parts: list | None) -> dic
 
 
 UNREAD_FILE_MIN_S = 20.0
+
+
+def file_switch_between(second_before, second_after, file_parts: list | None) -> dict | None:
+    """P2-2550 : vidéo assemblée de plusieurs fichiers importés (manifeste ``services.video_parts``) : le début d'un
+    fichier (hors le premier) tombe entre les deux lectures du tableau qui bordent un morceau absent → ce morceau est au
+    passage d'un fichier au suivant (fichiers qui ne se suivent pas), pas une coupure au milieu d'un fichier. None sinon
+    (un seul fichier, lien YouTube, frontière hors de l'intervalle)."""
+    if not file_parts or len(file_parts) < 2:
+        return None
+    try:
+        t0, t1 = float(second_before), float(second_after)
+    except (TypeError, ValueError):
+        return None
+    spans = []
+    for i, fp in enumerate(file_parts):
+        if not isinstance(fp, dict):
+            continue
+        try:
+            spans.append((int(fp.get("index") or i + 1), str(fp.get("name") or ""), float(fp.get("offset") or 0)))
+        except (TypeError, ValueError):
+            continue
+    spans.sort(key=lambda x: x[2])
+    for (i0, n0, _o0), (i1, n1, o1) in zip(spans, spans[1:]):
+        if t0 - 0.05 <= o1 <= t1 + 0.05:
+            return {"from": i0, "to": i1, "name": n1, "offset": o1}
+    return None
+
+
+def _with_file_switch(label: str, switch: dict) -> str:
+    name = f" « {switch['name']} »" if switch.get("name") else ""
+    note = (f"au passage du fichier {switch['from']} au fichier {switch['to']}{name}, qui commence à "
+            f"{_sec_fr(switch['offset'])} de la vidéo assemblée")
+    head, sep, tail = label.rpartition(", ")
+    if not sep:
+        head, tail = label, ""
+    # « (période réglée à 8:00) (au passage …) » → une seule parenthèse
+    head = f"{head[:-1]} ; {note})" if head.endswith(")") else f"{head} ({note})"
+    return f"{head}{sep}{tail}"
 
 
 def _unread_files_alt_s(start: dict, files_lead: dict | None) -> float | None:
