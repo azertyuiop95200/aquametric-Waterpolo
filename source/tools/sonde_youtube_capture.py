@@ -205,7 +205,7 @@ def main():
         imports()
     for name, u in (("statistiques", f"/matches/{mid}/statistiques"), ("resultat", f"/matches/{mid}/analysis/result"),
                     ("report", f"/matches/{mid}/analysis/report.html"), ("suivi", f"/matches/{mid}/suivi"), ("coach", f"/matches/{mid}/report"),
-                    ("coach_json", f"/matches/{mid}/report.json")):
+                    ("coach_json", f"/matches/{mid}/report.json"), ("autonomie", f"/matches/{mid}/autonomy")):
         page = client.get(u)
         (out / f"{name}.html").write_text(page.text)
         (out / f"{name}.txt").write_text(text_of(page.text))

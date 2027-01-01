@@ -147,3 +147,15 @@ def test_doublon_retire_de_l_agregat_pas_dans_la_galerie(monkeypatch):
     with SessionLocal() as db:
         cards = [c for c in sequence_gallery(db, db.get(Match, mid)) if c["kind"] == "automatic"]
     assert [c["second"] for c in cards] == [32.1]
+
+
+def test_interpreteur_toutes_les_parties_p3_2526():
+    """P3-2526 : l'interpréteur (/autonomy) ne montrait que la dernière capture, aux instants de sa vidéo."""
+    client = _client()
+    mid = _match(client)
+    page = client.get(f"/matches/{mid}/autonomy")
+    assert page.status_code == 200
+    text = page.text
+    assert "00:32" in text and "02:11" in text and 'data-youtube-part="2"' in text
+    assert "partie 2 du lien, 00:41 dans sa vidéo" in text
+    assert "Rapport automatique agrégé de 2 parties YouTube" in text

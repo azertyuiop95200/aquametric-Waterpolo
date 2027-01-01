@@ -1388,6 +1388,30 @@ def autonomy_page(match_id: int, request: Request, db: Session = Depends(get_db)
         try: limitations = json.loads(analysis.limitations_json or "[]")
         except Exception: pass
         candidates = db.scalars(select(AutonomousEventCandidate).where(AutonomousEventCandidate.analysis_id == analysis.id).order_by(AutonomousEventCandidate.second)).all()
+        # P3-2526 : match en plusieurs liens YouTube capturés partie par partie : l'interpréteur ne montrait que la
+        # dernière capture (instants de la vidéo de sa partie) ; il montre le rapport agrégé (toutes les parties,
+        # chronologie du match), comme la page résultat et le rapport coach.
+        from services.reporting import report_auto_inputs
+        proxy, merged = report_auto_inputs(db, match, analysis, candidates)
+        if proxy is not analysis:
+            from services.analysis_product import cached_snapshot
+            agg = (cached_snapshot(db, match) or {}).get("automatic") or {}
+            candidates = list(merged)
+            for c in candidates:
+                try:
+                    c.confidence_score = float(c.confidence_score or 0)
+                except (TypeError, ValueError):
+                    c.confidence_score = 0.0
+            candidates.sort(key=lambda c: c.second)
+            observations = [o for o in agg.get("observations") or [] if isinstance(o, dict)]
+            periods = [p for p in agg.get("periods") or [] if isinstance(p, dict)] or periods
+            try:
+                summary = json.loads(proxy.summary_json or "{}")
+            except Exception:
+                pass
+            if isinstance(summary, dict) and summary.get("autonomy_level"):
+                summary["autonomy_level"] = _autonomy_level_fr(summary["autonomy_level"])
+            limitations = [str(x) for x in agg.get("limitations") or []] or limitations
     return render(request, "autonomy.html", user=user, match=match, analysis=analysis, observations=observations,
                   periods=periods, summary=summary, limitations=_limitations_fr(limitations) if isinstance(limitations, list) else [], candidates=candidates, ocr_ready=ocr_available())
 
