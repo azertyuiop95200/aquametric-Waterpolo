@@ -51,10 +51,10 @@ def test_tableau_equipes_different_du_codage_controle_avec_le_tableau_lu():
     assert "différent du score codé" in result
     head = "Contrôle du tableau d’équipes importé avec le tableau de score relu par la vidéo : "
     assert head in result, result[:6000]
-    assert "Écart à vérifier : le tableau affiche 1–1 à 1430 s" in result.split(head)[1][:400]
+    assert "Écart à vérifier : le tableau affiche 1–1 à 1430,3 s de la chronologie du match (470,3 s de la vidéo 2)" in result.split(head)[1][:400]
     assert "Score codé 1 – 1, différent de ce tableau" in report, report[:6000]
     tail = report.split("Contrôle du tableau d’équipes avec le tableau de score relu par la vidéo : ")[1][:400]
-    assert "Écart à vérifier : le tableau affiche 1–1 à 1430 s" in tail and "dans le tableau d'équipes." in tail
+    assert "Écart à vérifier : le tableau affiche 1–1 à 1430,3 s de la chronologie du match (470,3 s de la vidéo 2)" in tail and "dans le tableau d'équipes." in tail
 
 
 def test_tableau_equipes_egal_au_codage_pas_de_doublon():

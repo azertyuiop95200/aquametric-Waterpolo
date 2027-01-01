@@ -48,9 +48,11 @@ def test_de_bout_en_bout_page_statistiques():
                                                                   flags=re.S))).replace("&#x27;", "'")
 
     text = page("Statistique;Granville;Lille\nButs;2;1\nTirs;14;9\n")
-    assert ("Contrôle avec le tableau de score relu par la vidéo : Dernier score relu au tableau à 1430 s : 1–1 ; d'après les "
+    # P2-2532 : match en 3 liens : instant dans la chronologie du match et dans la vidéo du lien (plus « à 1430 s »)
+    assert ("Contrôle avec le tableau de score relu par la vidéo : Dernier score relu au tableau à 1430,3 s de la chronologie "
+            "du match (470,3 s de la vidéo 2) : 1–1 ; d'après les "
             "noms lus sur le bandeau, cela fait 1–1 dans l'ordre du total du tableau d'équipes importé (2–1)") in text, text[:4000]
     assert "le total du tableau d'équipes n'est donc pas vérifié par le tableau" in text
     # buts du tableau d'équipes au-dessous du score lu : écart dit
     text = page("Statistique;Granville;Lille\nButs;0;1\nTirs;14;9\n")
-    assert "Écart à vérifier : le tableau affiche 1–1 à 1430 s" in text and "dans le tableau d'équipes." in text, text[:4000]
+    assert "Écart à vérifier : le tableau affiche 1–1 à 1430,3 s de la chronologie du match (470,3 s de la vidéo 2)" in text and "dans le tableau d'équipes." in text, text[:4000]
