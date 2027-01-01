@@ -132,3 +132,21 @@ def test_import_half_rows_form_checked_per_half_p2_2455():
     assert "MT1 (P1–P2) : feuille Rouen 3 – 1 Nice, codé Rouen 2 – 1 Nice" in html
     assert "écart pour Rouen (but manquant, en trop ou mal attribué ?)" in html
     assert "l'écart peut en venir" not in html
+
+
+def test_long_team_sheet_note_not_cut_in_import_notice_p2_2456():
+    """Sonde 685 : le point à vérifier d'un tableau par mi-temps avec son détail dépassait 400 caractères et s'affichait
+    coupé en plein mot (« feuille Granville 2 – 1 Li »)."""
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2456-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    actions = "periode,chrono,equipe,joueur,type,issue\n1,07:00,A,4,tir,but\n1,06:00,B,5,tir,but\n"
+    files = [("actions.csv", actions),
+             ("equipes_mt.csv", "Statistique;Granville MT1;Granville MT2;Lille MT1;Lille MT2\nButs;2;0;1;0\n")]
+    r = client.post("/stats/import/new", files=[("files", (n, t.encode(), "text/csv")) for n, t in files],
+                    data={"team_name": "Granville", "category": "Women", "opponent": "Lille"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    html = client.get(r.headers["location"]).text
+    assert "MT1 (P1–P2) : feuille Granville 2 – 1 Lille, codé Granville 1 – 1 Lille (P2 sans action codée) — à vérifier" in html
