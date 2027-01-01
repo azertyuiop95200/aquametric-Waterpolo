@@ -39,3 +39,14 @@ def test_half_sheet_check_names_unfilmed_p2():
     msg = next(m for m in period_goal_checks(halves, ROWS, names, halves=True,
                                              video_end=dict(END, score=[2, 1], a_side="left")) if m.startswith("MT1"))
     assert "non filmée" not in msg
+
+
+def test_pending_captures_not_called_unfilmed():
+    from analytics.cli import generate_report
+    csv_text = ("periode,chrono,equipe,type,issue,joueur\n1,1:00,A,tir,but,4\n1,0:30,B,tir,but,9\n")
+    end = dict(END, uncaptured_parts=[2])
+    assert filmed_end_at_period_end(end, ROWS)["waiting"] == "partie 2 du lien pas encore capturée"
+    html, _ = generate_report(csv_text, team_names=("Granville", "Lille"), meta={"fin_video": end})
+    assert ("Captures arrêtées à la fin de P1 (dernière lecture du tableau : P1 0:00) : P2, P3, P4 pas encore mesurées "
+            "(partie 2 du lien pas encore capturée)") in html
+    assert "non filmées ; score" not in html.split('id="finVideoFinPeriode"')[1][:400]
