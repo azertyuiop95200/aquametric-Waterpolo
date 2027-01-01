@@ -1362,6 +1362,7 @@ def insights(S, spatial=None):
         except (TypeError, ValueError):
             return True
     n_before = len(out)
+    ranked = []  # P2-2680 : équipes dont la meilleure période / régularité est dite
     for T in 'AB':
         X = S['equipes'][T]
         # P2-1189 : une prolongation (3 à 5 min) n'est pas comparable à une période de 8 min : « Meilleure période : Prol. 1 »
@@ -1376,9 +1377,11 @@ def insights(S, spatial=None):
                 which = (f"{period_label(best[0])} ({g} but{'s' if g > 1 else ''})" if len(best) == 1 else
                          f"{', '.join(f'{period_label(p)}' for p in best[:-1])} et {period_label(best[-1])} à égalité ({g} but{'s' if g > 1 else ''} chacune)")
                 out.append(f"Meilleure période {de(X['nom'])}{reg_note} : {which} ; {serie(series[T])}.")
+                ranked.append(T)
             elif g and len(best) > 1:
                 out.append(f"{E(X['nom'])} marque autant dans {each.replace('période', 'période réglementaire') if has_ot else each} ({g} but{'s' if g > 1 else ''}) ; "
                            f"{serie(series[T])}.")
+                ranked.append(T)
     # P2-1218 : codage arrêté avant la fin (P3, P4 sans aucune action APRÈS la dernière codée) : « meilleure période » et
     # « marque autant dans chaque période » ne comparent que les périodes codées -> réserve dite juste après.
     tail = [p for p in ((S.get('qualite') or {}).get('periodes_non_codees') or [])
@@ -1458,6 +1461,17 @@ def insights(S, spatial=None):
                    f"codé{'s' if n_ov > 1 else ''} ensuite, non filmé{'s' if n_ov > 1 else ''} (non vérifiable{'s' if n_ov > 1 else ''} "
                    "par la vidéo ni par le tableau de score), compté" + ('s' if n_ov > 1 else '')
                    + " dans la meilleure période et la régularité ci-dessus.")
+    # P2-2680 (sonde 708) : but rejeté à l'import (chrono invalide…) : absent de buts_periode -> « Granville marque autant
+    # dans chaque période (1 but) » alors qu'un 2e but de Granville, rejeté, n'est pas compté : la limite est dite.
+    rej = S.get('buts_rejetes') or {}
+    hit = [T for T in ranked if int(rej.get(T) or 0) > 0]
+    unknown = int(rej.get('?') or 0) if ranked else 0
+    if hit or unknown:
+        parts = [f"{E(S['noms'][T])} {int(rej[T])}" for T in hit] + ([f"équipe non reconnue {unknown}"] if unknown else [])
+        total = sum(int(rej[T]) for T in hit) + unknown
+        out.append(f"{nb(total, 'but rejeté', 'buts rejetés')} au dernier import ({', '.join(parts)}, instant inconnu) "
+                   f"{'n’est' if total == 1 else 'ne sont'} pas compté{'' if total == 1 else 's'} dans la meilleure période et la "
+                   "régularité ci-dessus — à recoder pour les établir.")
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})
