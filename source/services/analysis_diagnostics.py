@@ -312,7 +312,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         message += capture_start_sentence(start, capture_start)
     elif start:  # P2-1469 : vidéo commencée à Q1 5:30 (0–0) : le début de Q1 non filmé n'était dit nulle part
         message += (f" Vidéo commencée en cours de Q{start['period']} (première lecture du tableau : Q{start['period']} "
-                    f"{_mmss(start['clock'])} à {_sec_fr(start['second'])} de la vidéo, "
+                    f"{_mmss(start['clock'])} à {place_fr(start['second'], link_parts)}, "
                     + (f"période d'au moins {_mmss(start['period_length_s'])} : chrono lu à Q{start['period_floor']['period']} "
                        f"{_mmss(start['period_floor']['clock'])} à {_sec_fr(start['period_floor']['second'])}"
                        if start.get("period_floor") else f"période réglée à {_mmss(start['period_length_s'])}")
@@ -334,7 +334,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         # P3-1960 (sonde 636) : capture commencée à Q1 1:30 : « peut-être absent » alors qu'aucune période ne dure 1:30.
         q = assumed_start["period"]
         message += (f" Début de Q{q} absent de la vidéo : première lecture du tableau Q{q} "
-                    f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo, alors qu'une "
+                    f"{_mmss(assumed_start['clock'])} à {place_fr(assumed_start['second'], link_parts)}, alors qu'une "
                     f"période dure au moins {_mmss(SHORTEST_PERIOD_S)} : au moins {_mmss(assumed_start['sure_missing_s'])} "
                     f"de jeu non filmées, {_mmss(assumed_start['missing_play_s'])} si les périodes durent "
                     f"{_mmss(assumed_start['period_length_s'])} "
@@ -343,7 +343,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     elif assumed_start:
         q = assumed_start["period"]
         message += (f" Début de Q{q} peut-être absent de la vidéo : première lecture du tableau Q{q} "
-                    f"{_mmss(assumed_start['clock'])} à {_sec_fr(assumed_start['second'])} de la vidéo : "
+                    f"{_mmss(assumed_start['clock'])} à {place_fr(assumed_start['second'], link_parts)} : "
                     f"{'au moins ' if _unread_files_alt(assumed_start, files_lead) else ''}"
                     f"{_mmss(assumed_start['missing_play_s'])} de jeu non filmées si les périodes durent "
                     f"{_mmss(assumed_start['period_length_s'])} ({unset_length_txt(period_default_unconfirmed)})"

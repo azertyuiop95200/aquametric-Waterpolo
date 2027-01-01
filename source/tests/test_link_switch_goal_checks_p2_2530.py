@@ -66,3 +66,14 @@ def test_period_end_check_says_match_chronology():
     assert with_parts and "89,8 s de la chronologie du match)" in with_parts[0], with_parts
     plain = period_sheets_vs_board(sheets, _observations(False), a_side="left", names=NAMES)
     assert plain and "89,8 s de vidéo)" in plain[0], plain
+
+
+def test_start_of_first_link_named():
+    """P2-2531 : « Début de Q1 absent de la vidéo : première lecture du tableau Q1 1:30 à 0,0 s de la vidéo » dans un match
+    en plusieurs liens → « à 0,0 s de la chronologie du match (0,0 s de la vidéo 1) » ; vidéo unique : inchangé."""
+    from tests.test_link_parts_chronology_wording_p2_2520 import _auto
+    from services.analysis_diagnostics import analysis_diagnostics
+    msg = analysis_diagnostics(_auto(), [], team_names=("Granville", "Lille"))["message"]
+    assert "première lecture du tableau Q1 1:30 à 0,0 s de la chronologie du match (0,0 s de la vidéo 1)" in msg, msg
+    plain = analysis_diagnostics(_auto(False), [], team_names=("Granville", "Lille"))["message"]
+    assert "première lecture du tableau Q1 1:30 à 0,0 s de la vidéo" in plain, plain
