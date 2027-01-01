@@ -2,10 +2,6 @@
 sans colonne équipe, importé sans le réglage « Notre équipe » : refus « choisir l'équipe de ces fichiers, ou le nommer comme
 l'équipe » — rien ne disait que ce nom suffit dès que l'on dit où jouait son équipe, et la question « Notre équipe » n'était
 pas posée. Avec le réglage, l'import lit déjà l'équipe dans le nom (inchangé, jamais deviné sans lui)."""
-import io
-
-import openpyxl
-
 from analytics.app_bridge import import_questions, merge_csv_files, team_aliases
 
 NAMES = team_aliases('Granville', 'Lille')
@@ -13,16 +9,8 @@ SHEET = [('Période', 'Chrono', 'N°', 'Action', 'Résultat'), (1, '7:40', 4, 'T
 
 
 def _book(*titles):
-    wb = openpyxl.Workbook()
-    wb.active.title = titles[0]
-    for t in titles[1:]:
-        wb.create_sheet(t)
-    for ws in wb.worksheets:
-        for r in SHEET:
-            ws.append(r)
-    buf = io.BytesIO()
-    wb.save(buf)
-    return buf.getvalue()
+    from tests.test_workbook_team_sheet_with_actions_p2_799 import _xlsx  # classeur minimal sans openpyxl (absent en CI)
+    return _xlsx([(t, [list(r) for r in SHEET]) for t in titles])
 
 
 def test_venue_sheets_refusal_points_to_our_team_setting():
