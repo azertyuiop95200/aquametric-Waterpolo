@@ -71,5 +71,9 @@ def test_result_page_says_it(monkeypatch):
     assert 'id="nearDuplicateParts"' in html
     assert "parties 1 (« Q1.mp4 ») et 2 (« Q1 copie.mp4 ») de même durée" in html
     assert "Rien n’est retiré automatiquement" in html
+    from tests.test_single_video_name_shown_p2_2570 import _zip_texts
+    readme = _zip_texts(client, match_id)[0]
+    assert "À VÉRIFIER : parties 1 (« Q1.mp4 ») et 2 (« Q1 copie.mp4 ») de même durée" in readme
     manifest_path(video).write_text(json.dumps({"file": video.name, "parts": parts}), encoding="utf-8")
     assert 'id="nearDuplicateParts"' not in client.get(f"/matches/{match_id}/analysis/result").text
+    assert "À VÉRIFIER : parties" not in _zip_texts(client, match_id)[0]

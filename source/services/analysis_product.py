@@ -1390,6 +1390,19 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
                 "fichier_partie / instant_fichier_s des CSV d'événements, de candidats, d'actions automatiques, de preuves et de séquences situent l'instant de chaque ligne (colonne second) dans "
                 "son fichier d'origine.\n"
             )
+            try:  # P1-2632 : même passage importé deux fois (copie réencodée), repéré à l'assemblage
+                from analysis_product_routes import UPLOAD_DIR
+                from services.video_parts import read_manifest
+                near = (read_manifest(Path(UPLOAD_DIR) / Path(match.video_path).name) or {}).get("near_duplicates") or []
+            except Exception:  # noqa: BLE001 - jamais bloquant pour l'export
+                near = []
+            for d in near:
+                readme += (
+                    f"À VÉRIFIER : parties {d['parts'][0]} (« {d['names'][0]} ») et {d['parts'][1]} (« {d['names'][1]} ») "
+                    "de même durée, aux images presque identiques aux mêmes instants — sans doute le même passage importé "
+                    "deux fois (copie réencodée) : la vidéo assemblée le montrerait deux fois (actions, temps de jeu et "
+                    "lectures du tableau vus en double). Rien n'est retiré automatiquement.\n"
+                )
         # P2-579 : buts candidats lus au tableau dont le côté du bandeau est prouvé par les noms lus (P2-578) — le rapport
         # affiche « côté de <équipe> », l'export CSV l'omettait : la colonne side_team le porte (vide = côté non prouvé).
         sided_candidates = any((c or {}).get("side_team") for c in snapshot["automatic"].get("candidates") or []
