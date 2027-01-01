@@ -32,7 +32,7 @@ ou fichiers de stats), (3) un lien YouTube.
   puis seulement si `success` : `git push origin agent/<item>:main` (fast-forward) et supprimer la branche.
 - Suite locale : utiliser des `UPLOAD_DIR` / `EVIDENCE_DIR` NEUFS à chaque exécution (un dossier réutilisé fait
   échouer `test_agent_import_pipeline` ×2 : fichiers `*_parts.json` attendus mais déjà présents, constaté passage 150).
-- **Passage 686 : `openpyxl` N'EST PAS installé en CI** (présent localement via une dépendance de pip) : un test qui l'importe casse la collecte de toute la suite. Classeurs de test : `tests.test_workbook_team_sheet_with_actions_p2_799._xlsx([(onglet, lignes)])` ; localement, `pip uninstall -y openpyxl` pour être comme la CI.
+- **Passage 686 : `openpyxl` N'EST PAS installé en CI** (présent localement via une dépendance de pip) : un test qui l'importe casse la collecte de toute la suite. Classeurs de test : `tests.test_workbook_team_sheet_with_actions_p2_799._xlsx([(onglet, lignes)])` ; ou `pytest.importorskip('openpyxl')` (les tests xlsx existants sont alors sautés en CI). Ne pas désinstaller openpyxl localement (`pip uninstall` laisse un module cassé : 45 échecs locaux `openpyxl has no attribute Workbook`, constaté passage 686).
 - D'autres agents/humains poussent des branches `r25-*` etc. : toujours `git fetch` + rebase avant push.
 - La suppression de branche distante (`git push --delete`) est refusée (HTTP 403) : laisser les branches `agent/*`, ne pas réessayer.
 
