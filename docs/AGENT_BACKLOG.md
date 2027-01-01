@@ -471,6 +471,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~21:40 UTC (passage 706) — EN COURS 2027-01-01T21:42Z (numéros 2660–2669)
+
 ### 2027-01-01 ~20:40–21:35 UTC (passage 705)
 - Audit : CI de main verte (0933c9d ; têtes suivantes `[skip ci]` ou en cours) ; aucun item EN COURS ; passage 705 marqué et poussé avant le code (numéros 2650–2659). Remote remis sur `aquametric-Waterpolo` ; pip OK. CI GitHub plus lente ce soir (~30 min par exécution, 3 en parallèle).
 - Sondes 705 : `sonde_un_fichier_pause.py --sans-bandeau --feuilles q12 --tableaux mt-ecart --xlsx fichiers --dater --duree 8` (rien de faux ; temps en tête / disettes recalculés à la main : exacts), `--reimport-after-parts --position 1 --tm-exclusion --feuilles mt-juste --tableaux ecart --duree 8` (idem), `--tm-texte --tm-vide 20 --q1-coupe 40 --feuilles ecart --tableaux mt-juste --xlsx classeur-equipes --duree 7` (rien de faux) ; `sonde_youtube_capture.py --parties 2 --recapture courte-avant --recapture-partie 2 --feuilles q12 --tableaux mt-ecart --sans-colonne-equipe --xlsx classeur --xml --duree 8` (→ P2-2650, P3-2651), `--parties 2 --lille-saut --sans-colonne-equipe --xlsx fichiers --feuilles mt-juste --tableaux juste --xml --duree 7` (→ P3-2653) ; `sonde_deux_fichiers.py --trois --lille-goal-unfilmed --feuilles mt-ecart --tableaux juste --sans-colonne-equipe --xlsx classeur --duree 8:00` (→ P3-2652).
