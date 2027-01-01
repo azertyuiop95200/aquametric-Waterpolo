@@ -60,7 +60,11 @@ def filmed_end_at_period_end(fin_video, rows):
     if clock > 0 or not coded or not 1 <= period <= 3 or period != max(coded):
         return None
     later = [int(q) for q in (fin_video.get('later_periods') or range(period + 1, 5)) if int(q) > period]
-    return {'period': period, 'later_periods': later} if later else None
+    if not later:
+        return None
+    from analytics.box_score import _waiting_parts_txt
+    waiting = _waiting_parts_txt(fin_video)  # captures du lien arrêtées avant ses dernières parties : pas « non filmées »
+    return {'period': period, 'later_periods': later, **({'waiting': waiting} if waiting else {})}
 
 
 def coded_after_video_end(fin_video, rows, goals, period_s, overtime_s=None, tolerance_s=10):
