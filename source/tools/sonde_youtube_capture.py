@@ -209,6 +209,15 @@ def main():
         (out / f"{name}.html").write_text(page.text)
         (out / f"{name}.txt").write_text(text_of(page.text))
         print(name, page.status_code, len(page.text))
+    z = client.get(f"/matches/{mid}/analysis/export.zip")  # passage 692 : dossier ZIP (00_README.txt, youtube_parts.csv…)
+    if z.status_code == 200:
+        import io
+        import zipfile
+        with zipfile.ZipFile(io.BytesIO(z.content)) as zf:
+            zf.extractall(out / "zip")
+            print("zip", sorted(zf.namelist()))
+    else:
+        print("zip", z.status_code)
     return 0
 
 

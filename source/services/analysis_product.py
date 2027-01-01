@@ -1271,8 +1271,9 @@ def _video_analysis_readme(snapshot, has_auto, match=None) -> str:
             who = f" (gauche du bandeau : {sides['left']}, droite : {sides['right']} — noms lus sur le bandeau)"
         else:
             who = " (ordre gauche/droite du bandeau, équipes à confirmer)"
-        lines.append(f"Dernier score relu au tableau : {score['left']}–{score['right']} à {fr(score.get('second'))} s de la "
-                     f"vidéo{who} — pas nécessairement le score final ; ce n'est pas un codage.")
+        place = diagnostics.get("latest_score_place") or f"{fr(score.get('second'))} s de la vidéo"  # P2-2520
+        lines.append(f"Dernier score relu au tableau : {score['left']}–{score['right']} à {place}{who} — pas "
+                     "nécessairement le score final ; ce n'est pas un codage.")
     if not ve:
         lines.append("Aucun événement confirmé : les KPI de 02_kpis (team_kpis.csv, opponent_kpis.csv, differentials.csv) "
                      "sont vides = non mesurés, pas zéro.")

@@ -101,6 +101,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
     observations = automatic.get("observations") or []
     candidates = automatic.get("candidates") or []
     summary = automatic.get("summary") or {}
+    link_parts = link_part_offsets(automatic)  # P2-2520 : instants de la chronologie d'un match en plusieurs liens
     # Do not equate a DB row, playback completion or a visual peak with a
     # measured sporting event. Historical 'complete' reports need this too.
     scores = _valid_score_rows(observations)
@@ -361,17 +362,18 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                 g["defaut_non_confirme"] = True  # P2-2180
             # P3-2031 (sonde 643) : Q2 lue dès 1:30 juste après la fin de Q1 : aucune période ne dure 1:30 (P3-1960) ; le
             # début de Q2 manque forcément, seule la quantité reste supposée (comme le début de Q1 dans le même rapport).
+            jump = _jump_txt(q, observations, link_parts)
             if g["clock_after"] + UNFILMED_GAP_TOLERANCE_S <= SHORTEST_PERIOD_S:
                 g["sure"] = True
                 g["sure_missing_s"] = int(SHORTEST_PERIOD_S - g["clock_after"])
                 head = (f" Début de Q{q} absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue dès "
-                        f"{_mmss(g['clock_after'])} (saut de la vidéo), alors qu'une période dure au moins "
+                        f"{_mmss(g['clock_after'])} ({jump}), alors qu'une période dure au moins "
                         f"{_mmss(SHORTEST_PERIOD_S)} : au moins {_mmss(g['sure_missing_s'])} de jeu non filmées, "
                         f"{_mmss(g['missing_play_s'])} si les périodes durent {_mmss(g['assumed_length'])} "
                         f"({unset_length_txt(period_default_unconfirmed, 'mesurer ce manque')}) ; ")
             else:
                 head = (f" Début de Q{q} peut-être absent de la vidéo : Q{q - 1} lue jusqu'à sa fin, puis Q{q} lue "
-                        f"dès {_mmss(g['clock_after'])} (saut de la vidéo) : {_mmss(g['missing_play_s'])} de jeu non "
+                        f"dès {_mmss(g['clock_after'])} ({jump}) : {_mmss(g['missing_play_s'])} de jeu non "
                         f"filmées si les périodes durent {_mmss(g['assumed_length'])} "
                         f"({unset_length_txt(period_default_unconfirmed)}) ; ")
             message += (head
@@ -428,7 +430,7 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                         f"capturée seulement {short_part_span(cut['captured_s'], cut.get('start_s'))}) — recapturer la partie {cut['part']} en entier "
                         "pour mesurer la suite ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     elif end:
-        message += video_end_sentence(end)
+        message += video_end_sentence(end, link_parts)
     return {
         "outcome": "partial" if observations or verified_events else "no_measurements",
         "video_end_unfilmed": end,
@@ -451,6 +453,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "score_change_windows": sum(str(c.get("event_type", "")).startswith("score_change_window") for c in candidates),
         "unclassified_candidates": sum(c.get("event_type") == "unclassified_action_candidate" for c in candidates),
         "latest_repeated_score": latest,
+        # P2-2520 : « 179,9 s de la chronologie du match (89,9 s de la vidéo 2) » pour un match en plusieurs liens
+        "latest_score_place": place_fr(latest["second"], link_parts) if latest and link_parts else None,
         "latest_same_seconds": latest_same[:200],  # P2-1493
         "later_uncertain_score": ({k: v for k, v in later_uncertain.items() if k != "first"} if later_uncertain else None),
         "later_uncertain_scores": later_uncertain_all,
@@ -462,6 +466,25 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         "video_start_clock": video_start_clock(observations, latest),  # P2-1487
         "impossible_early_readings": len(impossible),
     }
+
+
+def _jump_txt(q: int, observations: list, link_parts: list | None) -> str:
+    """P2-2520 : « saut de la vidéo » ; Q(q-1) lue jusqu'à la fin d'un lien YouTube du match et Qq dès le début du lien
+    suivant : « passage de la vidéo 1 à la vidéo 2 » (il n'y a pas une vidéo, mais un lien par partie)."""
+    rows = []
+    for r in observations or []:
+        p = _period_of(r)
+        try:
+            rows.append((float(r.get("second")), p))
+        except (TypeError, ValueError):
+            continue
+    rows = sorted(x for x in rows if x[1] is not None)
+    for (n0, _o0), (n1, o1) in zip(link_parts or [], (link_parts or [])[1:]):
+        before = [p for sec, p in rows if sec < o1 - 0.05]
+        after = [p for sec, p in sorted(rows) if sec >= o1 - 0.05]
+        if before and after and before[-1] == q - 1 and after[0] == q:
+            return f"passage de la vidéo {n0} à la vidéo {n1}"
+    return "saut de la vidéo"
 
 
 def _periods_fr(periods) -> str:
@@ -611,6 +634,34 @@ def short_part_span(captured, start=0.0) -> str:
 
 def _sec_fr(second) -> str:
     return f"{float(second):.1f}".replace(".", ",") + " s"
+
+
+def link_part_offsets(automatic: dict | None) -> list[tuple[int, float]]:
+    """P2-2520 : match YouTube en plusieurs liens capturés partie par partie (agrégat) : ``[(partie, début dans la
+    chronologie du match)]`` triés ; [] hors agrégat (vidéo importée, lien unique) — les instants sont alors ceux de
+    la vidéo."""
+    rows = ((automatic or {}).get("summary") or {}).get("capture_parts") or []
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            out.append((int(row["part"]), float(row.get("offset_s") or 0)))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(out, key=lambda x: x[1])
+
+
+def place_fr(second, link_parts: list | None = None, inline: bool = False) -> str:
+    """P2-2520 : « 179,9 s de la vidéo » ; match en plusieurs liens YouTube (instants recalés sur la chronologie du
+    match, pas ceux d'une vidéo) : « 179,9 s de la chronologie du match (89,9 s de la vidéo 2) »."""
+    if not link_parts:
+        return f"{_sec_fr(second)} de la vidéo"
+    sec = float(second)
+    part, offset = link_parts[0]
+    for n, off in link_parts:
+        if sec + 0.05 >= off:
+            part, offset = n, off
+    local = f"{_sec_fr(max(0.0, sec - offset))} de la vidéo {part}"
+    return f"{_sec_fr(sec)} de la chronologie du match" + (f", soit {local}" if inline else f" ({local})")
 
 
 def _shootout_read(candidates: list) -> dict | None:
@@ -1025,8 +1076,14 @@ def _end_measured(end: dict) -> str:
     return "mesurées" if _end_plural(end) else "mesurée"
 
 
-def video_end_sentence(end: dict) -> str:
-    """Phrase « Vidéo arrêtée avant la fin du match … non filmée(s) » du diagnostic (P2-1455)."""
+def video_end_sentence(end: dict, link_parts: list | None = None) -> str:
+    """Phrase « Vidéo arrêtée avant la fin du match … non filmée(s) » du diagnostic (P2-1455). P2-2520 : match en
+    plusieurs liens YouTube, dernière partie capturée en entier : instant de la chronologie du match (et de la vidéo de
+    la partie), et ce qui suit n'est dans aucun lien du match."""
+    if link_parts:
+        return (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
+                f"{place_fr(end['second'], link_parts, inline=True)}, la dernière du match) : {_end_rest(end)} non filmée{'s' if _end_plural(end) else ''}"
+                " (dans aucun lien du match) ; aucune action de ces moments n’est vue, le score final n’est pas lu.")
     return (f" Vidéo arrêtée avant la fin du match (dernière lecture du tableau : {_end_at(end)}, à "
             f"{_sec_fr(end['second'])} de la vidéo) : {_end_rest(end)} non filmée{'s' if _end_plural(end) else ''}"
             " ; aucune action de ces moments n’est vue, le score final n’est pas lu.")

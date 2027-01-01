@@ -1321,7 +1321,7 @@ def _scoreboard_only_html(ocr: dict, names: tuple[str, str], diag: dict) -> str:
     if diag.get("later_uncertain_scores"):
         tail += " D’autres scores, lus plus tard avec moins de confiance, sont à vérifier sur la page du match."
     return (f'<p class="sub" id="scoreBoardOnly" style="margin:8px 0 0">Score lu au tableau par l’analyse vidéo '
-            f'(à vérifier) : dernier score relu {escape(score)} à {when} s de la vidéo — pas nécessairement le score '
+            f'(à vérifier) : dernier score relu {escape(score)} à {escape(diag.get("latest_score_place") or when + " s de la vidéo")} — pas nécessairement le score '
             f'final.{escape(tail)} Ce n’est pas un codage : buts, tireuses et déroulé du score restent non mesurés '
             f'ci-dessous tant que le match n’est pas codé ou qu’une feuille de stats n’est pas importée.</p>')
 
