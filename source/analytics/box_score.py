@@ -2077,16 +2077,27 @@ def _coded_goals_on_board(play, period_of, p, T, observations, a_side):
     ``T`` dans la période ``p`` (découpage de ``period_of``) que le tableau lu montre à son instant vidéo ; '' sinon."""
     if not observations:
         return ''
+    seen, total = [], 0
     for e in play:
         if (period_of(e) == p and e.get('type') == 'tir' and e.get('issue') == 'but' and e.get('equipe') == T):
+            total += 1
             try:
                 gp = _PERIOD_NAMES.get(int(e.get('periode')), f"P{e.get('periode')}")
             except (TypeError, ValueError):
                 continue
             shown = _board_shows_goal(e, observations, a_side, gp)
             if shown:
-                return f" ({shown.replace('montre ce but', 'montre un de ces buts codés', 1)})"
-    return ''
+                seen.append(shown)
+    if not seen:
+        return ''
+    if len(seen) == 1:
+        return f" ({seen[0].replace('montre ce but', 'montre un de ces buts codés', 1)})"
+    # P3-2620 (sonde 702) : plusieurs buts codés de la période vus au tableau — les dire tous (« montre 2 de ces buts
+    # codés : en P1 (…), en P2 (…) »), pas « un de ces buts » quand le tableau en montre davantage.
+    head = "le tableau de score lu par la vidéo montre ce but "
+    parts = [s[len(head):] if s.startswith(head) else s for s in seen]
+    what = f"ces {len(seen)} buts codés" if len(seen) == total else f"{len(seen)} de ces {total} buts codés"
+    return f" (le tableau de score lu par la vidéo montre {what} : {', '.join(parts)})"
 
 
 def _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side):
