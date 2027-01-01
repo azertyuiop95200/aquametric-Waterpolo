@@ -434,7 +434,13 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     sup = (meta or {}).get('debut_video_suppose')
     if begin is None and isinstance(sup, dict) and rows:  # P2-1880 : début peut-être non filmé (durée non réglée)
         try:
-            if int(sup['period']) == min(e['periode'] for e in rows) and sup.get('clock') is not None:
+            first_coded = min(e['periode'] for e in rows)
+            # P2-2661 (sonde 706 `sonde_deux_fichiers.py --q1-sans-bandeau --duree 8:00`) : fichier 1 sans aucune lecture du
+            # tableau, où P1 est codée, puis première lecture en P2 : rien n'était dit (« sur 11:30 de jeu filmé » alors que
+            # P1 n'est pas contrôlée par le tableau et que le début de P2 peut manquer) — même avis que P1-2312.
+            unread_before = (int(sup['period']) > first_coded
+                             and bool(((sup.get('unread_files') or {}).get('files'))))
+            if (int(sup['period']) == first_coded or unread_before) and sup.get('clock') is not None:
                 S['debut_video_suppose'] = dict(sup)
         except (TypeError, ValueError, KeyError):
             pass
