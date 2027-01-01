@@ -355,6 +355,76 @@ def duplicate_message(found: list[tuple[str, str]]) -> str:
             "retire le doublon puis relance l'import.")
 
 
+# P1-2632 (sonde 703 `sonde_deux_fichiers.py --doublon video-reenc`) : la même partie importée deux fois mais RÉENCODÉE
+# (« Q1.mp4 » et « Q1 copie.mp4 » exportée à nouveau) échappe à l'empreinte exacte (P1-295) ; sans tableau de score lisible
+# (P1-1534), rien ne le disait et la vidéo assemblée doublait ce passage. Repère prudent, jamais un refus : deux parties de
+# même durée (± 0,5 s) dont les images, aux mêmes instants de chaque partie, se ressemblent bien plus qu'elles ne changent
+# au fil de la partie. Une partie sans changement visible (plan figé) n'est jamais signalée : ressemblance non probante.
+NEAR_DUP_SAMPLES = 12
+
+
+def _part_thumbs(cap, start: float, duration: float, samples: int = NEAR_DUP_SAMPLES):
+    import cv2
+    import numpy as np
+    out = []
+    for k in range(samples):
+        cap.set(cv2.CAP_PROP_POS_MSEC, (start + duration * (k + 0.5) / samples) * 1000.0)
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            return None
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        out.append(cv2.resize(gray, (32, 18), interpolation=cv2.INTER_AREA).astype(np.float32))
+    return out
+
+
+def near_duplicate_parts(video: Path, rows: list[dict]) -> list[dict]:
+    """Paires de parties probablement identiques (même passage réencodé) dans la vidéo assemblée ``video`` :
+    [{"parts": [i, j], "names": [a, b]}] (index 1…n). Vide si rien, ou si la vidéo est illisible."""
+    candidates = []
+    for a in range(len(rows)):
+        for b in range(a + 1, len(rows)):
+            da, db = float(rows[a].get("duration") or 0), float(rows[b].get("duration") or 0)
+            if min(da, db) >= 5 and abs(da - db) <= 0.5:
+                candidates.append((a, b, min(da, db)))
+    if not candidates:
+        return []
+    try:
+        import cv2
+        import numpy as np
+        cap = cv2.VideoCapture(str(video))
+        if not cap.isOpened():
+            return []
+        found, cache = [], {}
+        try:
+            for a, b, dur in candidates:
+                for i in (a, b):
+                    if (i, dur) not in cache:
+                        cache[(i, dur)] = _part_thumbs(cap, float(rows[i].get("offset") or 0), dur)
+                ta, tb = cache[(a, dur)], cache[(b, dur)]
+                if not ta or not tb:
+                    continue
+                cross = float(np.mean([np.mean(np.abs(x - y)) for x, y in zip(ta, tb)]))
+                change = float(np.mean([np.mean(np.abs(ta[k] - ta[k + 1])) for k in range(len(ta) - 1)]
+                                       + [np.mean(np.abs(tb[k] - tb[k + 1])) for k in range(len(tb) - 1)]))
+                if change >= 1.0 and cross <= 3.0 and cross <= 0.2 * change:
+                    found.append({"parts": [a + 1, b + 1],
+                                  "names": [str(rows[a].get("name") or ""), str(rows[b].get("name") or "")]})
+        finally:
+            cap.release()
+        return found
+    except Exception:
+        return []
+
+
+def _with_near_duplicates(video: Path, manifest: dict) -> dict:
+    found = near_duplicate_parts(Path(video), list(manifest.get("parts") or []))
+    if found:
+        manifest["near_duplicates"] = found
+    else:
+        manifest.pop("near_duplicates", None)
+    return manifest
+
+
 def manifest_path(video: Path) -> Path:
     return Path(video).with_name(Path(video).name + ".parts.json")
 
@@ -478,6 +548,7 @@ def concat_parts(parts: list[Path], target: Path, *, names: list[str] | None = N
                     "Aucune analyse n'est lancée sur une vidéo tronquée.")
     manifest = {"file": target.name, "method": method, "duration": round(got, 3), "expected_duration": round(expected, 3),
                 "parts": rows}
+    _with_near_duplicates(target, manifest)
     manifest_path(target).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return manifest
 
@@ -533,6 +604,7 @@ def append_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
         written.unlink(missing_ok=True)
         manifest_path(written).unlink(missing_ok=True)
         raise VideoPartsError(f"Trop de parties vidéo (max {MAX_PARTS}).")
+    _with_near_duplicates(target.with_name(manifest["file"]), manifest)
     manifest_path(target.with_name(manifest["file"])).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return manifest
 
@@ -628,6 +700,7 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
     manifest = {"file": target.name, "method": "reencode", "duration": round(got, 3),
                 "expected_duration": round(expected, 3), "parts": rows,
                 "inserted_at": at, "inserted_duration": inserted}
+    _with_near_duplicates(target, manifest)
     manifest_path(target).write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return manifest
 

@@ -63,6 +63,17 @@ def _video_parts(match) -> list[dict]:
     return list((manifest or {}).get("parts") or [])
 
 
+def _video_near_duplicates(match) -> list[dict]:
+    """P1-2632 : parties d'une vidéo assemblée probablement identiques (même passage importé deux fois, réencodé)."""
+    if match.video_source != "upload" or not match.video_path:
+        return []
+    from pathlib import Path
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import read_manifest
+    manifest = read_manifest(UPLOAD_DIR / Path(match.video_path).name)
+    return list((manifest or {}).get("near_duplicates") or [])
+
+
 def _single_video_name(match, parts: list[dict]) -> str:
     """P2-2570 : nom d'origine d'une vidéo importée seule (« Q3.mp4 »), gardé par P1-2562 — la page disait seulement
     « Fichier vidéo importé. ». Vide pour une vidéo assemblée (ses fichiers sont dans le tableau des parties), un lien,
@@ -954,6 +965,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "media_preparing": _media_preparing(match.id),  # P2-298
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
+            "video_near_duplicates": _video_near_duplicates(match) if video_parts else [],  # P1-2632
             "video_file_name": _single_video_name(match, video_parts),  # P2-2570
             "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
             "parts_append": _parts_append_state(match, snapshot),  # P2-1250
