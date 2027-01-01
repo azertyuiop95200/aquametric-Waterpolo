@@ -79,7 +79,8 @@ HALVES = {'A': {'buts': 9, 'tirs': 25}, 'B': {'buts': 5, 'tirs': 19}}
 def test_team_totals_by_half(text):
     found = team_periods.read(text, ALIASES)
     assert {T: found[T] for T in 'AB'} == HALVES and 'periodes' not in found and 'deux mi-temps' in found['non_lus'][0]
-    assert team_goal_sheet(text, ALIASES) == {'A': 9, 'B': 5}
+    # P2-2452 : le score de chaque mi-temps est gardé (contrôle de chaque mi-temps contre le codage)
+    assert team_goal_sheet(text, ALIASES) == {'A': 9, 'B': 5, 'mi_temps': {1: {'A': 5, 'B': 3}, 2: {'A': 4, 'B': 2}}}
 
 
 def test_team_halves_that_prove_nothing():

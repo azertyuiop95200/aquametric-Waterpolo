@@ -77,3 +77,26 @@ def test_undeclared_sheet_fully_coded_unchanged_p2_2452():
     kept = [{"periode": str(p), "_equipe": "B", "_tir": True} for p in range(1, 5)] + _kept()
     out = team_sheet_conflicts([("equipes.csv", {"A": 2, "B": 0})], kept, None)
     assert len(out) == 1 and "(but manquant, en trop ou mal attribué ?)" in out[0]
+
+
+def test_half_sheet_gap_in_coded_half_not_blamed_on_uncoded_periods_p2_2452():
+    """Sonde 685 (`sonde_un_fichier_pause.py --sans-bandeau --xlsx classeur --feuilles ecart --tableaux mt-ecart`) : tableau
+    par mi-temps (Granville 3 en MT1, 0 en MT2), P1–P2 codées (2 – 1), P3–P4 non codées : l'écart est dans la 1re
+    mi-temps, entièrement codée — il n'est PAS expliqué par les périodes non codées."""
+    kept = [{"periode": "1", "_equipe": "A", "_tir": True, "_but": True},
+            {"periode": "2", "_equipe": "A", "_tir": True, "_but": True},
+            {"periode": "2", "_equipe": "B", "_tir": True, "_but": True}]
+    sheet = {"A": 3, "B": 1, "mi_temps": {1: {"A": 3, "B": 1}, 2: {"A": 0, "B": 0}}}
+    out = team_sheet_conflicts([("equipes.xlsx", sheet)], kept, None)
+    assert len(out) == 1
+    assert "écart pour l'équipe A (but manquant, en trop ou mal attribué ?)" in out[0]
+    assert "par période — MT1 (P1–P2) : feuille A 3 – 1 B, codé A 2 – 1 B" in out[0]
+    assert "l'écart peut en venir" not in out[0]
+
+
+def test_half_sheet_gap_in_uncoded_half_p2_2452():
+    sheet = {"A": 2, "B": 0, "mi_temps": {1: {"A": 1, "B": 0}, 2: {"A": 1, "B": 0}}}
+    out = team_sheet_conflicts([("equipes.xlsx", sheet)], _kept(), None)
+    assert len(out) == 1
+    assert "l'écart peut en venir" in out[0]
+    assert "MT2 (P3–P4) : feuille A 1 – 0 B, aucune action codée (mi-temps non codée, pas un écart)" in out[0]

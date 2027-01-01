@@ -3670,7 +3670,9 @@ def team_goal_sheet(text, aliases=None):
     from analytics import team_layout, team_periods
     by_period = team_periods.read(text, aliases)  # P0-922 : une colonne, une ligne ou un bloc par quart
     if by_period:
-        return {'A': by_period['A']['buts'], 'B': by_period['B']['buts'], **({'periodes': by_period['periodes']} if 'periodes' in by_period else {})}
+        return {'A': by_period['A']['buts'], 'B': by_period['B']['buts'], **({'periodes': by_period['periodes']} if 'periodes' in by_period else {}),
+                # P2-2452 : score par mi-temps (tableau par mi-temps) gardé pour le contrôle de chaque mi-temps
+                **({'mi_temps': by_period['mi_temps']} if by_period.get('mi_temps') and 'periodes' not in by_period else {})}
     text = team_layout.normalize(text, aliases)  # P1-917
     lines = [l for l in str(text or '').lstrip('\ufeff').splitlines() if l.strip()]
     try:
@@ -3846,21 +3848,37 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
             continue
         gaps = [T for T in sorted(active) if sheet[T] != coded[T]]
         details = []
+        coded_gap = False  # P2-2452 : écart dans une période (ou mi-temps) entièrement codée
         for p, score in sorted((sheet.get('periodes') or {}).items()):
             got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) == p)
                    for T in ('A', 'B')}
             if any(score[T] != got[T] for T in active):
                 name = f'P{p}' if p <= 4 else f'Prol. {p - 4}'
+                coded_gap = coded_gap or p in coded_periods
                 details.append(f"{name} : feuille A {score['A']} – {score['B']} B, "
                                + (f"codé A {got['A']} – {got['B']} B" if p in coded_periods
                                   else "aucune action codée (période non codée, pas un écart)"))
+        if not sheet.get('periodes'):
+            # P2-2452 (sonde 685) : tableau par MI-TEMPS (score par quart inconnu) : chaque mi-temps comparée aux buts codés
+            # de ses deux quarts — un écart dans une mi-temps entièrement codée n'est pas expliqué par les périodes non codées.
+            for h, score in sorted((sheet.get('mi_temps') or {}).items()):
+                qs = (1, 2) if int(h) == 1 else (3, 4)
+                got = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T and period(r) in qs)
+                       for T in ('A', 'B')}
+                if not any(score.get(T) != got[T] for T in active):
+                    continue
+                unc = [q for q in qs if q not in coded_periods]
+                coded_gap = coded_gap or not unc
+                details.append(f"MT{int(h)} (P{qs[0]}–P{qs[1]}) : feuille A {score.get('A')} – {score.get('B')} B, "
+                               + ("aucune action codée (mi-temps non codée, pas un écart)" if len(unc) == 2 else
+                                  f"codé A {got['A']} – {got['B']} B"
+                                  + (f" (P{unc[0]} sans action codée)" if unc else "")))
         if gaps or details:
             where = f" ; par période — {' ; '.join(details)}" if details else ''
             # P2-2452 (sonde 685) : codage partiel (périodes réglementaires sans aucune action codée) et feuille au-dessus du
             # codage pour chaque équipe en écart, sans écart dans une période codée : l'écart peut venir des périodes non codées
             # — plus « but manquant, en trop ou mal attribué ? » comme une erreur du codage.
             uncoded = [p for p in range(1, 5) if p not in coded_periods]
-            coded_gap = any('codé A' in d for d in details)
             why = (f" (périodes {', '.join(f'P{p}' for p in uncoded)} sans aucune action codée : leurs buts ne sont pas "
                    "dans le codage, l'écart peut en venir)"
                    if uncoded and not coded_gap and all(sheet[T] > coded[T] for T in gaps)
