@@ -4195,8 +4195,7 @@ def _file_date_notes(match: Match, originals) -> list[str]:
     que le match n'a pas de date : les règles actuelles étaient supposées sans un mot. La date n'est jamais appliquée seule
     (ce peut être celle de l'export) ; elle est dite quand elle change les règles (avant juillet 2025)."""
     from analytics.rules import CHANGE_DATE, RULES_BEFORE_2025, file_match_date, parse_match_date
-    if parse_match_date(getattr(match, "match_date", "") or ""):
-        return []
+    dated = parse_match_date(getattr(match, "match_date", "") or "")
     found = {}
     for name, raw in originals or []:
         text = raw
@@ -4207,8 +4206,13 @@ def _file_date_notes(match: Match, originals) -> list[str]:
         except Exception:
             text = None
         day = text if hasattr(text, "year") else (file_match_date(text) if text is not None else None)
-        if day and day < CHANGE_DATE:
+        if day and (dated and abs((day - dated).days) > 1 or not dated and day < CHANGE_DATE):
             found.setdefault(day, name)
+    if dated:
+        # P1-2485 : match daté, fichier d'une autre date (un mauvais fichier parmi plusieurs ?) : dit, rien n'est changé.
+        return [f"date écrite dans « {name} » : {day.strftime('%d/%m/%Y')}, différente de la date du match "
+                f"({dated.strftime('%d/%m/%Y')}) — fichier d'un autre match, ou date de l'export ? Lignes gardées telles "
+                f"quelles : à vérifier" for day, name in sorted(found.items())][:2]
     return [f"date écrite dans « {name} » : {day.strftime('%d/%m/%Y')}, antérieure à juillet 2025 — non appliquée (peut être "
             f"celle de l'export) : si c'est la date du match, la renseigner sur le match (règles d'avant juillet 2025 : "
             f"exclusion {RULES_BEFORE_2025.exclusion_s} s, possession {RULES_BEFORE_2025.possession_s} s ; règles actuelles "
