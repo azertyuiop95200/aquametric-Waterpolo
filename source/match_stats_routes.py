@@ -1834,14 +1834,14 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
             conflict_html += (f'<p id="boxTotalChecks"><b>Écart avec la ligne Total de la feuille de totaux</b> (les '
                               f'totaux du rapport sont recalculés depuis les lignes de joueuses lues) :</p>'
                               f'<ul>{box_check_lines}</ul>')
-        box_warn_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("box_warnings") or [])[:4])
+        box_warn_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("box_warnings") or [])[:6])
         if box_warn_lines:
             # P2-465 : noms sans bonnet dans un fichier, bonnets sans nom dans un autre (double compte possible)
             # P3-2416 (sonde 681) : la liste reçoit aussi des notes de lecture (« totaux du match = somme des feuilles des deux
             # mi-temps », P2-805) qui ne sont pas des points à vérifier : en-tête neutre.
             conflict_html += (f'<p id="boxNameCapChecks"><b>Feuille de totaux : notes de lecture et points à vérifier</b> (lignes '
                               f'conservées telles quelles) :</p><ul>{box_warn_lines}</ul>')
-        team_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("team_sheet_checks") or [])[:10])
+        team_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("team_sheet_checks") or [])[:12])
         if team_lines:  # P2-507 : incohérences internes du tableau d'équipes importé, rien n'est corrigé
             conflict_html += (f'<p id="teamSheetChecks"><b>Tableau de totaux par équipe : à vérifier</b> (valeurs '
                               f'conservées telles quelles) :</p><ul>{team_lines}</ul>')
@@ -4158,12 +4158,12 @@ def _file_date_notes(match: Match, originals) -> list[str]:
     for name, raw in originals or []:
         text = raw
         try:  # classeur Excel : ligne de titre de la 1re feuille (cellule texte « Date : 12/10/2024 »)
-            from analytics.xlsx_import import is_xlsx, xlsx_to_csv
+            from analytics.xlsx_import import is_xlsx, xlsx_title_date, xlsx_to_csv
             if raw is not None and is_xlsx(raw):
-                text = xlsx_to_csv(raw)
+                text = xlsx_title_date(raw) or xlsx_to_csv(raw)  # P3-2480 : case date stockée en nombre Excel
         except Exception:
             text = None
-        day = file_match_date(text) if text is not None else None
+        day = text if hasattr(text, "year") else (file_match_date(text) if text is not None else None)
         if day and day < CHANGE_DATE:
             found.setdefault(day, name)
     return [f"date écrite dans « {name} » : {day.strftime('%d/%m/%Y')}, antérieure à juillet 2025 — non appliquée (peut être "
@@ -4790,6 +4790,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                         team_tab_refusals + other + errs[:5]))[:1500])
                 raise HTTPException(400, detail=("Aucune ligne valide dans la feuille de totaux. " + " · ".join(
                     (box_period_hints if hinted else []) + box_errors[:5]))[:1500])  # P0-953 : une feuille par équipe et par quart : dire quoi faire
+            date_notes = _file_date_notes(match, originals)  # P3-2481 : feuille de totaux importée seule
             _save_box_score(db, match, user, box_rows)
             _save_box_period_sheets(db, match, user, box_pending_new, box_score.to_csv(box_rows), box_summed_goals,
                                     box_summed_kind)  # P1-1090
@@ -4813,18 +4814,19 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                                "errors": [e[:160] for e in box_errors[:20]], "conflict_count": 0, "conflicts": [],
                                                "ignored_columns": [_clip(c, 400) for c in box_ignored[:10]],
                                                "box_checks": [_clip(c, 400) for c in box_checks[:6]],
-                                       "box_warnings": [_clip(c, 500) for c in box_warnings[:4]]},
+                                       "box_warnings": [_clip(c, 500) for c in box_warnings[:4] + date_notes]},
                                                carry_from_revision=int(getattr(coding, "revision", 0) or 0) if coding else 0)
             if "application/json" in (request.headers.get("accept") or ""):
                 return {"ok": True, "evenements": 0, "feuille_joueuses": len(box_rows), "erreurs": box_errors[:50],
                         "colonnes_non_lues": box_ignored[:10], "ecarts_ligne_total": box_checks[:6],
-                        "points_a_verifier_feuille": box_warnings[:4], **archive_info}
+                        "points_a_verifier_feuille": box_warnings[:4] + date_notes, **archive_info}
             return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     if team_sheet is not None and not box_files:
         team_sheet["non_lus"] = bundle_notes + list(team_sheet.get("non_lus") or [])
         if mode == "ajouter" and _is_video_journal_team_sheet(db, match):  # P1-1579
             team_sheet["non_lus"].insert(0, "tableau d'équipes tiré du journal à temps vidéo non daté remplacé par le tableau importé (le "
                                             "journal reste gardé : une fois daté au tableau, ses actions seront comparées à ce tableau)")
+        date_notes = _file_date_notes(match, originals)  # P3-2481 : tableau d'équipes importé seul
         _save_team_sheet(db, match, user, team_sheet, team_sheet_label)
         db.flush()
         _save_team_period_sheets(db, match, user, team_pending_new)  # P1-1091
@@ -4847,7 +4849,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                            "error_count": 0, "errors": [], "conflict_count": 0, "conflicts": [],
                                            "ignored_columns": [],
                                            "team_sheet_checks": [c[:400] for c in team_sheet_mod.named_notes((team_sheet.get("verifier") or [])[:6], box_names)]  # P3-2414
-                                           + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]},
+                                           + [c[:400] for c in (team_sheet.get("non_lus") or [])[:4]]
+                                           + [c[:400] for c in date_notes]},
                                            carry_from_revision=int(getattr(coding, "revision", 0) or 0) if coding else 0)
         if "application/json" in (request.headers.get("accept") or ""):
             return {"ok": True, "evenements": 0, "feuille_joueuses": 0,
@@ -4855,7 +4858,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                         "periodes": team_sheet.get("periodes") or {}},
                     # P3-2420 : écrits avec les noms d'équipe, comme l'avis d'import (P3-2414), plus « équipe A / B »
                     "points_a_verifier_tableau": team_sheet_mod.named_notes(team_sheet.get("verifier") or [], box_names),
-                    "non_lus": team_sheet.get("non_lus") or [], **archive_info}
+                    "non_lus": (team_sheet.get("non_lus") or []) + date_notes, **archive_info}
         return RedirectResponse(f"/matches/{match.id}/statistiques?import=1", status_code=303)
     # P2-794 : tableau de totaux PAR ÉQUIPE importé AVEC un fichier d'actions (ou ajouté à un codage) : avant, il ne
     # servait qu'au contrôle du score puis disparaissait sans un mot (score égal : rien dit), alors qu'importé AVANT les

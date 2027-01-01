@@ -54,7 +54,7 @@ def parse_match_date(value):
 # P3-2471 : date ÉCRITE dans un fichier importé — ligne de titre étiquetée (« Date : 12/10/2024 », « Date du match;…»,
 # « Match date, … ») dans les 10 premières lignes, ou clé « date » / « match_date » d'un JSON (racine ou objet « match »).
 # Jamais appliquée seule (ce peut être la date de l'export) : seulement dite quand le match n'a pas de date.
-_LABELLED_DATE = re.compile(r'^\W*(?:date(?:\s+du\s+match)?|match\s+date|date\s+of\s+(?:the\s+)?match)\s*[:;,\t=]\s*"?\s*([0-9][0-9./-]{5,9})',
+_LABELLED_DATE = re.compile(r'^\W*(?:date(?:\s+du\s+match)?|match\s+date|date\s+of\s+(?:the\s+)?match)(?:\s*[:;,\t=]){1,2}\s*"?\s*([0-9][0-9./-]{5,9})',
                             re.I)
 
 

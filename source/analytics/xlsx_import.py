@@ -955,3 +955,72 @@ def spreadsheetml_sheets(raw: bytes, time_kind=None, hidden=None) -> list[tuple[
     if not out:
         raise ValueError("feuille Excel vide")
     return out
+
+
+# P3-2480 : date du match écrite dans une ligne de titre d'un classeur (« Date du match » | 12/10/2024), la case date étant
+# stockée en NOMBRE (jours depuis 1900, format date) : ``xlsx_to_csv`` la rendait « 45577 », illisible comme date.
+BUILTIN_DATE_FORMATS = {14, 15, 16, 17, 22}
+_DATE_LABEL = re.compile(r"^\W*(?:date(?:\s+du\s+match)?|match\s+date|date\s+of\s+(?:the\s+)?match)\W*$", re.I)
+
+
+def _date_styles(z: zipfile.ZipFile) -> set[int]:
+    """Indices de style (attribut s) d'un format de DATE (jour / année), intégré ou personnalisé."""
+    try:
+        root = ET.fromstring(_read(z, "xl/styles.xml"))
+    except (KeyError, ET.ParseError, ValueError):
+        return set()
+    custom = set()
+    for fmt in root.iterfind("m:numFmts/m:numFmt", NS):
+        code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', "", fmt.get("formatCode", "").lower())
+        if re.search(r"[dy]", code):
+            custom.add(_int_attr(fmt.get("numFmtId"), -1))
+    return {i for i, xf in enumerate(root.iterfind("m:cellXfs/m:xf", NS))
+            if _int_attr(xf.get("numFmtId")) in custom | BUILTIN_DATE_FORMATS}
+
+
+def _serial_date(value: float, date1904: bool):
+    import datetime
+    if not (1 <= value < 2958466) or math.isnan(value):
+        return None
+    base = datetime.date(1904, 1, 1) if date1904 else datetime.date(1899, 12, 30)
+    return base + datetime.timedelta(days=int(value))
+
+
+def xlsx_title_date(raw):
+    """Date d'une case « Date » / « Date du match » des 10 premières lignes de la 1re feuille, la valeur étant dans la case
+    suivante de la même ligne (nombre au format date, ou texte « 12/10/2024 ») ; None sinon. Jamais d'exception."""
+    from analytics.rules import parse_match_date
+    try:
+        z, shared, _styles = _open(bytes(raw))
+    except (ValueError, TypeError):
+        return None
+    with z:
+        try:
+            sheet = ET.fromstring(_read(z, _first_sheet_path(z)))
+            wb = ET.fromstring(_read(z, "xl/workbook.xml"))
+        except (KeyError, ET.ParseError, ValueError):
+            return None
+        pr = wb.find("m:workbookPr", NS)
+        date1904 = pr is not None and (pr.get("date1904") or "").lower() in ("1", "true")
+        dates = _date_styles(z)
+    for row in list(sheet.iterfind("m:sheetData/m:row", NS))[:10]:
+        labelled = False
+        for c in row.iterfind("m:c", NS):
+            kind, v = c.get("t", "n"), c.find("m:v", NS)
+            text = v.text if v is not None and v.text is not None else ""
+            if kind == "s":
+                text = shared[int(text)] if text.isdecimal() and int(text) < len(shared) else ""
+            elif kind == "inlineStr":
+                text = "".join(t.text or "" for t in c.iterfind(".//m:t", NS))
+            text = text.strip()
+            if not text:
+                continue
+            if labelled:
+                if kind in ("n", "") and _int_attr(c.get("s")) in dates:
+                    try:
+                        return _serial_date(float(text), date1904)
+                    except ValueError:
+                        return None
+                return parse_match_date(text) if kind in ("s", "inlineStr", "str") else None
+            labelled = kind in ("s", "inlineStr", "str") and bool(_DATE_LABEL.match(text))
+    return None
