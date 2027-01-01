@@ -33,11 +33,38 @@ RULES_BEFORE_2025 = Rules(20, 30, 20, 30.0, label="règles d'avant juillet 2025"
 CHANGE_DATE = date(2025, 7, 1)
 
 
+# P3-2483 : mois écrit en lettres (« 12 octobre 2024 », « samedi 12 oct. 2024 », « 1er mars 2025 », « October 12, 2024 »,
+# « 12 October 2024 ») : fréquent dans les lignes de titre des feuilles exportées ; avant, jamais lu.
+_MONTHS = {'janv': 1, 'jan': 1, 'janvier': 1, 'january': 1, 'fevr': 2, 'fev': 2, 'fevrier': 2, 'feb': 2, 'february': 2,
+           'mars': 3, 'mar': 3, 'march': 3, 'avr': 4, 'avril': 4, 'apr': 4, 'april': 4, 'mai': 5, 'may': 5, 'juin': 6,
+           'jun': 6, 'june': 6, 'juil': 7, 'juillet': 7, 'jul': 7, 'july': 7, 'aout': 8, 'aug': 8, 'august': 8,
+           'sept': 9, 'sep': 9, 'septembre': 9, 'september': 9, 'oct': 10, 'octobre': 10, 'october': 10, 'nov': 11,
+           'novembre': 11, 'november': 11, 'dec': 12, 'decembre': 12, 'december': 12}
+_DAYS = r'(?:(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\.?,?\s+)?'
+_NAMED_DMY = re.compile(_DAYS + r'(\d{1,2})(?:er|st|nd|rd|th)?\s+([a-zéû]+)\.?\s+(\d{4})(?!\d)', re.I)
+_NAMED_MDY = re.compile(_DAYS + r'([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?!\d)', re.I)
+
+
+def _named_month_date(text):
+    import unicodedata
+    plain = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode().lower()
+    m = _NAMED_DMY.match(plain)
+    if m and m.group(2) in _MONTHS:
+        return int(m.group(3)), _MONTHS[m.group(2)], int(m.group(1))
+    m = _NAMED_MDY.match(plain)
+    if m and m.group(1) in _MONTHS:
+        return int(m.group(3)), _MONTHS[m.group(1)], int(m.group(2))
+    return None
+
+
 def parse_match_date(value):
     """Date d'un match (« 2025-10-04 », « 04/10/2025 », « 4.10.25 ») ou None si absente, incomplète ou impossible."""
     text = str(value or '').strip()
     m = re.match(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)', text)
-    if m:
+    named = _named_month_date(text)
+    if named:
+        y, mo, d = named
+    elif m:
         y, mo, d = map(int, m.groups())
     else:
         m = re.match(r'(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)', text)
@@ -54,7 +81,7 @@ def parse_match_date(value):
 # P3-2471 : date ÉCRITE dans un fichier importé — ligne de titre étiquetée (« Date : 12/10/2024 », « Date du match;…»,
 # « Match date, … ») dans les 10 premières lignes, ou clé « date » / « match_date » d'un JSON (racine ou objet « match »).
 # Jamais appliquée seule (ce peut être la date de l'export) : seulement dite quand le match n'a pas de date.
-_LABELLED_DATE = re.compile(r'^\W*(?:date(?:\s+du\s+match)?|match\s+date|date\s+of\s+(?:the\s+)?match)(?:\s*[:;,\t=]){1,2}\s*"?\s*([0-9][0-9./-]{5,9})',
+_LABELLED_DATE = re.compile(r'^\W*(?:date(?:\s+du\s+match)?|match\s+date|date\s+of\s+(?:the\s+)?match)(?:\s*[:;,\t=]){1,2}\s*"?\s*([0-9][0-9./-]{5,9}|[^\s",;\t][^",;\t]{5,40})',
                             re.I)
 
 
@@ -83,8 +110,9 @@ def file_match_date(raw):
         return None
     for line in text.splitlines()[:10]:
         m = _LABELLED_DATE.match(line)
-        if m:
-            return parse_match_date(m.group(1))
+        day = parse_match_date(m.group(1)) if m else None
+        if day:  # P3-2483 : une ligne d'en-tête « date,periode,… » ne clôt plus la recherche
+            return day
     return None
 
 
