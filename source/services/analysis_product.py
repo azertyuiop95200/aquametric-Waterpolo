@@ -1215,8 +1215,11 @@ def _video_analysis_readme(snapshot, has_auto, match=None) -> str:
     rapport. Rien si aucune analyse vidéo n'a produit de lecture ni de candidat."""
     diagnostics = snapshot.get("diagnostics") or {}
     automatic = snapshot.get("automatic") or {}
+    # P3-2513 : analyse faite sans aucune lecture du tableau (vidéo sans bandeau) : le message « sans mesures sportives »
+    # est dit aussi.
     if not has_auto or not diagnostics or not (diagnostics.get("observations") or automatic.get("candidates")
-                                               or automatic.get("observations")):
+                                               or automatic.get("observations")
+                                               or str(diagnostics.get("message") or "").strip()):
         # P2-2511 : fichier vidéo importé mais aucune lecture ni candidat : analyse en échec, en cours ou jamais lancée —
         # les fichiers 02–05 vides se lisaient comme « aucune action » (le rapport dit « pas encore faite » / « a échoué »).
         if has_auto or match is None or snapshot.get("verified_events"):

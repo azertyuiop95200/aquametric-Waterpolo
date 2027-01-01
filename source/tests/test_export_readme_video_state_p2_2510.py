@@ -114,7 +114,7 @@ def test_running_analysis_said(monkeypatch):
 
 
 def test_helper_silent_without_readings():
-    assert product._video_analysis_readme({"diagnostics": {"message": "x"}, "automatic": {}}, True) == ""
+    assert product._video_analysis_readme({"diagnostics": {}, "automatic": {}}, True) == ""
     assert product._video_analysis_readme({"diagnostics": {"message": "x", "observations": 3}, "automatic": {}}, False) == ""
 
     class NoVideo:
@@ -137,3 +137,14 @@ def test_link_never_captured_said(monkeypatch):
     assert "LIEN VIDÉO NON ANALYSÉ" in readme
     assert "non mesuré, pas « aucune action »" in readme
     assert "ANALYSE VIDÉO AUTOMATIQUE" not in readme
+
+
+def test_analysis_without_any_reading_said():
+    """P3-2513 : vidéo analysée sans bandeau lisible : « sans mesures sportives » et son message."""
+    text = product._video_analysis_readme({"diagnostics": {
+        "outcome": "no_measurements", "message": "Aucun tableau de score lisible dans la vidéo.", "observations": 0},
+        "automatic": {}}, True)
+    assert "ANALYSE VIDÉO SANS MESURES SPORTIVES" in text
+    assert "Aucun tableau de score lisible dans la vidéo." in text
+    assert "0 lecture du score · 0 changement de score candidat à vérifier" in text
+    assert "vides = non mesurés, pas zéro" in text
