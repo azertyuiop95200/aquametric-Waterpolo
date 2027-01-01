@@ -429,6 +429,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~11:42 UTC (passage 696) — EN COURS 2027-01-01T11:42Z (numéros 2560–2569)
+
 ### 2027-01-01 ~10:42–11:45 UTC (passage 695)
 - Audit : CI de main verte ; passage 694 terminé (journal poussé à 10:16) ; passage 695 marqué et poussé avant le code (numéros 2550–2559). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Sondes 695 (vidéo assemblée de plusieurs FICHIERS importés, combinaison suggérée par 694) : `sonde_un_fichier_pause.py --reimport-after-parts --feuilles juste --tableaux juste` (Match.mp4 + Q3.mp4 ajouté) et `sonde_deux_fichiers.py --lille-goal-unfilmed` (Q1.mp4 + Q2.mp4, durée non réglée) : le diagnostic, les contrôles du tableau et les candidats disaient « saut de la vidéo » / un morceau absent sans dire que c'est le passage d'un fichier au suivant (ce que les matchs YouTube en plusieurs liens disent depuis P2-2520/2540). `--duree 8:00 --q2-start 480` : rien à signaler.
