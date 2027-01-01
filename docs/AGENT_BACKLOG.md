@@ -73,6 +73,7 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### P0 — bloque l'objectif
 
+- [ ] **PASSAGE 693 EN COURS 2027-01-01T08:45Z** (numéros 2530–2539) : lacunes du passage 692 (`video_action_routes` dernière analyse seule ; chronologie des liens dans les contrôles du score).
 - [x] **P3-2529 MOTIFS DE BUT (`team_scoring_patterns`, `scoring_patterns.json` du ZIP) D'UN MATCH YOUTUBE EN 2 LIENS : PÉRIODES LUES DANS LA DERNIÈRE CAPTURE (INSTANTS DE SA VIDÉO)** **FAIT (passage 692)** : `_periods` → périodes de l'agrégat quand le rapport est agrégé. Test `test_periodes_des_motifs_de_but_p3_2529`. Dernier lecteur « dernière analyse seule » restant : `video_action_routes` (~l. 230, à sonder).
 - [x] **P3-2528 `/api/matches/{id}/performance` (JSON) D'UN MATCH YOUTUBE EN 2 LIENS : DERNIÈRE CAPTURE SEULE** **FAIT (passage 692)** : `performance_routes._automatic_video_report` → candidats, résumé, lectures et périodes de l'agrégat. Test `test_api_performance_toutes_les_parties_p3_2528`.
 - [x] **P3-2527 ESPACE D'ANALYSE (`/match-analysis/{id}`) D'UN MATCH YOUTUBE EN 2 LIENS : DERNIÈRE CAPTURE SEULE** (suite de P3-2526) **FAIT (passage 692)** : `rapid_analysis_routes.match_analysis_workspace` → candidats, résumé, périodes et limites de l'agrégat (`report_auto_inputs`), « partie 2 du lien, 00:41 dans sa vidéo ». Test `test_espace_d_analyse_toutes_les_parties_p3_2527`. Reste : voir P3-2529.
