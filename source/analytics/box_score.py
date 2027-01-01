@@ -2896,8 +2896,9 @@ def key_points(rows, names, masculine=False, goals=None):
         total = sum(r['buts'] for r in mine)
         label = (('Meilleur buteur', 'Meilleurs buteurs', ' chacun') if masculine else
                  ('Meilleure buteuse', 'Meilleures buteuses', ' chacune'))
-        out.append(f'{label[0] if len(top) < 2 else label[1]} {E(names[T])} : {who} '
-                   f'({_nb(best, "buts")}{"" if len(top) < 2 else label[2]} sur les {total} de l\'équipe).')  # P3-2463
+        share = (f'{_nb(best, "buts")}{"" if len(top) < 2 else label[2]} sur les {total} de l\'équipe' if total > 1
+                 else "le seul but de l'équipe")  # P3-2463 ; P3-2621 : pas « 1 but sur les 1 de l'équipe »
+        out.append(f'{label[0] if len(top) < 2 else label[1]} {E(names[T])} : {who} ({share}).')
     rates = []
     for T in ('A', 'B'):
         mine = [r for r in rows if r['equipe'] == T]
