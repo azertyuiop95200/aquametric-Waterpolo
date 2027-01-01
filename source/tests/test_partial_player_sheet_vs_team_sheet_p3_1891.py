@@ -10,7 +10,9 @@ os.environ.setdefault("DATABASE_URL", "sqlite:///./test_aquametric.db")
 import test_period_player_sheets_added_one_by_one_p1_1090 as base
 
 TEAM = "Statistique;Granville;Lille\nButs;4;2\nTirs;7;4\n"
-SCOPE = "la feuille par joueuse ne couvre qu'une partie du match (totaux de « Q1.csv » ; manque(nt) : P3, P4)"
+# P2-2683 : P2 reçue mais pas encore additionnée, dite comme telle
+SCOPE = ("la feuille par joueuse ne couvre qu'une partie du match (totaux de « Q1.csv » (P1) seulement ; P2 reçue, "
+         "pas encore additionnée ; manque(nt) : P3, P4)")
 
 
 def _match_with_partial_sheet_and_team_sheet(client):
