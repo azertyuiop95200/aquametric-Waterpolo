@@ -429,7 +429,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-01 ~10:42 UTC (passage 695) — EN COURS 2027-01-01T10:42Z (numéros 2550–2559)
+### 2027-01-01 ~10:42–11:45 UTC (passage 695)
+- Audit : CI de main verte ; passage 694 terminé (journal poussé à 10:16) ; passage 695 marqué et poussé avant le code (numéros 2550–2559). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sondes 695 (vidéo assemblée de plusieurs FICHIERS importés, combinaison suggérée par 694) : `sonde_un_fichier_pause.py --reimport-after-parts --feuilles juste --tableaux juste` (Match.mp4 + Q3.mp4 ajouté) et `sonde_deux_fichiers.py --lille-goal-unfilmed` (Q1.mp4 + Q2.mp4, durée non réglée) : le diagnostic, les contrôles du tableau et les candidats disaient « saut de la vidéo » / un morceau absent sans dire que c'est le passage d'un fichier au suivant (ce que les matchs YouTube en plusieurs liens disent depuis P2-2520/2540). `--duree 8:00 --q2-start 480` : rien à signaler.
+- Items : **P2-2550** [x] (morceau absent au passage d'un fichier : diagnostic + rapport statistique) ; **P2-2551** [x] (« Début de Q2 peut-être absent … (passage du fichier 1 au fichier 2 « Q2.mp4 ») ») ; **P2-2552** [x] (contrôles des buts codés : lectures étiquetées `fichier`) ; **P2-2553** [x] (candidats, galerie, extraits du rapport portable) ; **P2-2554** [x] (contrôle du score codé : morceau supposé). Après : plus aucun « saut de la vidéo » dans les pages de la sonde deux fichiers.
+- Tests : 3 nouveaux fichiers (`test_gap_at_file_switch_p2_2550.py` 3, `test_jump_at_file_switch_p2_2551.py` 3, `test_file_switch_checks_p2_2552.py` 2) ; ciblés verts (604 diagnostics / parties, 515 rapports, 757 tableau / fichiers / page résultat, 222 morceaux supposés) ; CI GitHub `agent/p695`, `agent/p695b`, `agent/p695c` vertes, poussées sur main une fois vertes.
+- Lacunes (non traitées) : le texte « (P1 0:00 puis P2 5:56 en 3,2 s de vidéo …) » des contrôles reste (juste) ; `analytics/cli.assumed_period_starts` (page Statistiques, durée supposée) ne porte pas le passage de fichier dans « temps en tête … début de P2 (si les périodes durent 8:00) → P2 5:56 » ; vidéo assemblée de 3 fichiers non sondée.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98,3 % · YouTube ~98,5 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; sonde 3 fichiers importés, lien unique + fichier importé.
 
 ### 2027-01-01 ~09:40–10:40 UTC (passage 694)
 - Audit : CI de main verte ; passage 693 terminé (journal poussé à 09:24) ; passage 694 marqué et poussé avant le code (numéros 2540–2549). Remote remis sur `aquametric-Waterpolo` ; pip OK.
