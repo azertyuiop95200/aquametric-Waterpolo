@@ -1381,6 +1381,36 @@ def _import_log_path(match: Match) -> Path:
 _PREVIOUS_IMPORT = "import précédent"
 
 
+def _carry_previous_checks(summary: dict, prev: dict, at) -> dict:
+    """P2-2523 (lacune 690) : « Ajouter » un fichier (ou une feuille de totaux seule) écrasait le journal du dernier import :
+    les points à vérifier des fichiers précédents (bonnet nommé « Alice » puis « Zoe », recouvrements entre fichiers),
+    leurs instants vidéo retirés et leurs colonnes non lues — lignes toujours dans le codage — n'étaient plus rappelés
+    (page Statistiques, rapport exporté, README). Repris, préfixés « import précédent (date) : ». Les écarts de la colonne
+    score ne sont repris que si cet import n'ajoute aucune action (sinon les buts codés ont changé : écart périmé)."""
+    label = f"{_PREVIOUS_IMPORT} ({at or 'date inconnue'}) : "
+
+    def tag(items):
+        return [str(c) if str(c).startswith(_PREVIOUS_IMPORT) else _clip(label + str(c), 900)
+                for c in items or [] if str(c).strip()]
+    out = dict(summary)
+    old_conflicts = tag(prev.get("conflicts"))
+    if old_conflicts:
+        out["conflicts"] = (list(summary.get("conflicts") or []) + old_conflicts)[:20]
+        out["conflict_count"] = int(summary.get("conflict_count") or 0) + len(old_conflicts)
+        out["overlap_count"] = int(summary.get("overlap_count") or 0) + sum(OVERLAP_MARK in c for c in old_conflicts)
+    for key, limit in (("video_checks", 6), ("ignored_columns", 10)):
+        old = tag(prev.get(key))
+        if old:
+            out[key] = (list(summary.get(key) or []) + old)[:limit]
+    try:
+        kept = int(summary.get("kept") or 0)
+    except (TypeError, ValueError):
+        kept = 1
+    if not kept and prev.get("score_checks"):
+        out["score_checks"] = (list(summary.get("score_checks") or []) + tag(prev.get("score_checks")))[:6]
+    return out
+
+
 def _carry_previous_rejections(match: Match, summary: dict, revision) -> dict:
     """P2-734 : un import qui ne remplace pas le codage (« Ajouter au codage », feuille de totaux seule) écrasait le
     résumé du dernier import : les lignes rejetées de l'import PRÉCÉDENT (jamais comptées) disparaissaient du rappel du
@@ -1397,6 +1427,7 @@ def _carry_previous_rejections(match: Match, summary: dict, revision) -> dict:
             or data.get("team_id") != int(match.team_id or 0) or data.get("revision") != int(revision or 0):
         return summary
     prev = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    summary = _carry_previous_checks(summary, prev, data.get("at"))  # P2-2523
     try:
         prev_count = int(prev.get("error_count") or 0)
     except (TypeError, ValueError):
