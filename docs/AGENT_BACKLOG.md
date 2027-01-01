@@ -424,6 +424,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~10:42 UTC (passage 695) — EN COURS 2027-01-01T10:42Z (numéros 2550–2559)
+
 ### 2027-01-01 ~09:40–10:40 UTC (passage 694)
 - Audit : CI de main verte ; passage 693 terminé (journal poussé à 09:24) ; passage 694 marqué et poussé avant le code (numéros 2540–2549). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Lacunes 693 puis sonde 694 (`sonde_youtube_capture.py --parties 2 --lille-saut --xml --xml-decalage 5 --feuilles ecart`, puis `--lien-doublon --xml`) : dans un match YouTube en 2 liens, le rapport statistique, les contrôles du codage avec le tableau, le diagnostic, les buts lus sans candidat et la chronologie de la page résultat disaient encore « s de vidéo », « saut de la vidéo », « morceau absent de la vidéo ».
