@@ -74,21 +74,16 @@ def _video_near_duplicates(match) -> list[dict]:
     return list((manifest or {}).get("near_duplicates") or [])
 
 
-def _video_overlapping_parts(match) -> list[str]:
-    """P1-2640 : passages communs à deux parties de durées différentes (copie recoupée, fichiers qui se chevauchent)."""
+def _video_overlapping_parts(match, snapshot: dict | None = None) -> list[str]:
+    """P1-2640 : passages communs à deux parties de durées différentes (copie recoupée, fichiers qui se chevauchent) ;
+    paire déjà dite par le recouvrement mesuré au tableau (diagnostic, P2-1470) non répétée."""
     if match.video_source != "upload" or not match.video_path:
         return []
     from pathlib import Path
     from analysis_product_routes import UPLOAD_DIR
-    from services.video_parts import overlap_sentence, read_manifest
-    manifest = read_manifest(UPLOAD_DIR / Path(match.video_path).name)
-    out = []
-    for d in (manifest or {}).get("overlapping_parts") or []:
-        try:
-            out.append(overlap_sentence(d))
-        except (KeyError, TypeError, ValueError):
-            continue
-    return out
+    from services.video_parts import overlap_sentences, read_manifest
+    board = ((snapshot or {}).get("diagnostics") or {}).get("uploaded_overlaps") if isinstance(snapshot, dict) else None
+    return overlap_sentences(read_manifest(UPLOAD_DIR / Path(match.video_path).name), board)
 
 
 def _single_video_name(match, parts: list[dict]) -> str:
@@ -983,7 +978,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
             "video_near_duplicates": _video_near_duplicates(match) if video_parts else [],  # P1-2632
-            "video_overlapping_parts": _video_overlapping_parts(match) if video_parts else [],  # P1-2640
+            "video_overlapping_parts": _video_overlapping_parts(match, snapshot) if video_parts else [],  # P1-2640
             "video_file_name": _single_video_name(match, video_parts),  # P2-2570
             "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
             "parts_append": _parts_append_state(match, snapshot),  # P2-1250
@@ -1022,7 +1017,7 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'video_file_name': _single_video_name(match, _video_parts(match)),  # P2-2572
         # P3-2641 : mêmes avis que la page résultat sur les parties en double (P1-2632, P1-2640)
         'video_near_duplicates': _video_near_duplicates(match) if _video_parts(match) else [],
-        'video_overlapping_parts': _video_overlapping_parts(match) if _video_parts(match) else [],
+        'video_overlapping_parts': _video_overlapping_parts(match, snapshot) if _video_parts(match) else [],
         # P2-1192 : match YouTube en plusieurs liens : le rapport n'en citait que le premier (parties suivantes perdues).
         'youtube_parts': _youtube_parts(db, match),
         'box_score': _box_score_summary(db, match, snapshot),

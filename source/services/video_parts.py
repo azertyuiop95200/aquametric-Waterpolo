@@ -523,6 +523,26 @@ def overlap_sentence(d: dict) -> str:
             "le cas, réimporter la vidéo sans ce doublon.")
 
 
+def overlap_sentences(manifest: dict | None, board_overlaps: list | None = None) -> list[str]:
+    """P1-2640 : phrases des passages communs du manifeste, sauf pour une paire de parties dont le recouvrement est déjà
+    mesuré par le chrono du tableau (``diagnostics.uploaded_overlaps``, P2-1470, dit plus précisément au diagnostic)."""
+    told = set()
+    for row in board_overlaps or []:
+        try:
+            told.add(tuple(sorted(int(x) for x in row.get("parts") or [])))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    out = []
+    for d in (manifest or {}).get("overlapping_parts") or []:
+        try:
+            if tuple(sorted(int(x) for x in d["parts"])) in told:
+                continue
+            out.append(overlap_sentence(d))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
 def _with_near_duplicates(video: Path, manifest: dict) -> dict:
     rows = list(manifest.get("parts") or [])
     found = near_duplicate_parts(Path(video), rows)

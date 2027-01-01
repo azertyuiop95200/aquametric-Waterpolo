@@ -126,3 +126,15 @@ def test_portable_report_says_near_duplicate_p3_2641(monkeypatch):
     assert "parties 1 (« Q1.mp4 ») et 2 (« Q1 copie.mp4 ») de même durée" in portable
     manifest_path(video).write_text(json.dumps({"file": video.name, "parts": parts}), encoding="utf-8")
     assert 'id="nearDuplicateParts"' not in client.get(f"/matches/{match_id}/analysis/report.html").text
+
+
+def test_pair_already_measured_by_board_not_repeated():
+    """Recouvrement déjà mesuré par le chrono du tableau (diagnostic P2-1470, plus précis) : pas d'avis en double."""
+    from services.video_parts import overlap_sentences
+    manifest = {"overlapping_parts": [
+        {"parts": [1, 2], "names": ["P1.mp4", "P2.mp4"], "start": [70.0, 0.0], "seconds": 20.0},
+        {"parts": [1, 3], "names": ["P1.mp4", "P3.mp4"], "start": [10.0, 0.0], "seconds": 30.0}]}
+    told = overlap_sentences(manifest, [{"parts": [1, 2], "names": ["P1.mp4", "P2.mp4"]}])
+    assert len(told) == 1 and "parties 1 (« P1.mp4 ») et 3 (« P3.mp4 »)" in told[0]
+    assert len(overlap_sentences(manifest, None)) == 2
+    assert overlap_sentences(None) == [] and overlap_sentences({"overlapping_parts": [{"parts": [1]}]}) == []
