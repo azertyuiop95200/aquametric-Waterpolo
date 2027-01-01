@@ -1,4 +1,4 @@
-"""P2-2510 / P2-2511 (sonde 691) : vidéo importée seule, analysée (lecture du tableau, buts candidats) : le sommaire 00_README.txt
+"""P2-2510 / P2-2511 / P2-2512 (sonde 691) : vidéo importée seule, analysée (lecture du tableau, buts candidats) : le sommaire 00_README.txt
 du dossier ZIP ne disait rien de la couverture (début de Q1 non filmé, vidéo arrêtée en Q2, score final non lu) ni du score
 relu au tableau ; les KPI vides de 02_kpis se lisaient comme un match sans action. Même texte que le rapport."""
 import io
@@ -117,7 +117,23 @@ def test_helper_silent_without_readings():
     assert product._video_analysis_readme({"diagnostics": {"message": "x"}, "automatic": {}}, True) == ""
     assert product._video_analysis_readme({"diagnostics": {"message": "x", "observations": 3}, "automatic": {}}, False) == ""
 
-    class Linked:  # lien seul (aucun fichier) : rien à dire de plus que le sommaire
+    class NoVideo:
         video_path = ""
+        video_url = ""
     assert product._video_analysis_readme({"diagnostics": {}, "automatic": {}, "job": {"status": "not_run"}}, False,
-                                          Linked()) == ""
+                                          NoVideo()) == ""
+
+
+def test_link_never_captured_said(monkeypatch):
+    """P2-2512 : lien YouTube jamais capturé : les fichiers vidéo vides ne sont pas « aucune action »."""
+    import services.complete_analysis_runner as complete
+    monkeypatch.setattr(complete, "run_complete_analysis", lambda *a, **kw: None)
+    client = TestClient(app)
+    client.post("/register", data={"name": "Z", "email": f"z-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    r = client.post("/matches", data={"team_name": f"Equipe {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                      "video_url": "https://www.youtube.com/watch?v=abcdefghijk"}, follow_redirects=False)
+    readme = _readme(client, int(r.headers["location"].rstrip("/").rsplit("/", 1)[-1]))
+    assert "LIEN VIDÉO NON ANALYSÉ" in readme
+    assert "non mesuré, pas « aucune action »" in readme
+    assert "ANALYSE VIDÉO AUTOMATIQUE" not in readme
