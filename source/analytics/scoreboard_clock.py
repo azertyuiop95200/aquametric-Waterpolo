@@ -7,6 +7,7 @@ encadrent l'instant, et seulement si ces lectures sont proches et cohérentes. S
 la raison, rien n'est deviné.
 """
 import math
+import re
 from bisect import bisect_left, bisect_right
 
 MIN_CONFIDENCE = 0.45
@@ -36,6 +37,19 @@ def _link_parts_of(observations):
         except (TypeError, ValueError):
             continue
     return sorted(rows) if len({p for _s, p in rows}) > 1 else []
+
+
+_VIDEO_SECONDS = re.compile(r"(\d) s de vidéo(?! nouvelle)")
+
+
+def _in_match_chronology(messages, observations):
+    """P2-2541 : match YouTube capturé lien par lien (lectures ``partie``) : « 131,7 s de vidéo » → « 131,7 s de la
+    chronologie du match » (il n'y a pas une vidéo de cette durée). Vidéo importée / lien unique : inchangé."""
+    if not messages or not _link_parts_of(observations):
+        return messages
+    if isinstance(messages, str):
+        return _VIDEO_SECONDS.sub(r"\1 s de la chronologie du match", messages)
+    return [_VIDEO_SECONDS.sub(r"\1 s de la chronologie du match", m) if isinstance(m, str) else m for m in messages]
 
 
 def _span_unit(observations):
@@ -309,6 +323,11 @@ def _shift_span(bad, ok, unit="s de vidéo"):
 
 
 def coding_vs_board(events, readings, names=None, observations=None):
+    """P2-2541 : voir ``_coding_vs_board`` ; match YouTube en plusieurs liens : instants dits dans la chronologie du match."""
+    return _in_match_chronology(_coding_vs_board(events, readings, names, observations), observations)
+
+
+def _coding_vs_board(events, readings, names=None, observations=None):
     """P1-64 : période/chrono CODÉS comparés au tableau lu à l'instant vidéo de chaque événement codé.
 
     Signale (jamais ne corrige) : période différente, ou chrono à plus de 10 s ; un écart quasi constant sur la
@@ -618,6 +637,11 @@ def _event_instant(e, observations, cache):
 
 
 def coded_goals_vs_board(events, observations, names=None, placed_goals=False, period_s=None):
+    """P2-2541 : voir ``_coded_goals_vs_board`` ; match YouTube en plusieurs liens : instants dits dans la chronologie du match."""
+    return _in_match_chronology(_coded_goals_vs_board(events, observations, names, placed_goals, period_s), observations)
+
+
+def _coded_goals_vs_board(events, observations, names=None, placed_goals=False, period_s=None):
     """P2-1385 : chaque but CODÉ (instant vidéo connu) comparé au score lu au tableau autour de cet instant.
 
     Le contrôle P1-64 ne regardait que la période / le chrono codés : un but codé à un instant où le tableau n'a pas
@@ -1097,6 +1121,11 @@ def _chrono_on_own_team_change(e, near_change, changes, a_side, observations, ca
 
 
 def coded_goal_team_mismatch(events, observations, a_side, names=None):
+    """P2-2541 : voir ``_coded_goal_team_mismatch`` ; match YouTube en plusieurs liens : instants dits dans la chronologie du match."""
+    return _in_match_chronology(_coded_goal_team_mismatch(events, observations, a_side, names), observations)
+
+
+def _coded_goal_team_mismatch(events, observations, a_side, names=None):
     """P2-1387 : but codé pour une équipe pendant que le tableau montre, au même moment, un but de L'AUTRE équipe.
 
     Seulement quand le côté du bandeau de l'équipe A est PROUVÉ par les noms lus (``a_side`` « left » / « right »,
@@ -1293,6 +1322,11 @@ def _stray_goal_after_jump(events, observations, jump_end):
 
 
 def board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None):
+    """P2-2541 : voir ``_board_goals_messages`` ; match YouTube en plusieurs liens : instants dits dans la chronologie du match."""
+    return _in_match_chronology(_board_goals_messages(events, observations, names, placed_goals, period_s), observations)
+
+
+def _board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None):
     """Messages du contrôle P2-1386 (5 au plus, reste compté). ``period_s`` : durée de période réglée (P2-1528)."""
     found = board_goals_without_coded_goal(events, observations, placed_goals)
     # P2-1508 : codage sans aucun instant vidéo (buts situés au chrono lu, P2-1506) : c'est la période / le chrono du but

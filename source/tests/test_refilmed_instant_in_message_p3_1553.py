@@ -16,7 +16,7 @@ def test_message_dit_l_instant_code_et_celui_de_la_1re_fois():
             "video_s": 220.0}  # pendant la 2ᵉ fois filmée (jeu 180 s), but inexistant : tableau sans changement
     msgs = coded_goals_vs_board([goal], auto["observations"], NAMES)
     assert len(msgs) == 1, msgs
-    assert "à 220 s de vidéo (passage filmé deux fois : même moment que " in msgs[0]
+    assert "à 220 s de la chronologie du match (passage filmé deux fois : même moment que " in msgs[0]  # P2-2541 : 2 liens
     assert "1re fois filmée)" in msgs[0]
     plain = dict(goal, video_s=100.0, chrono=300)  # hors passage revu : message inchangé
-    assert "à 100 s de vidéo ; le tableau lu" in coded_goals_vs_board([plain], auto["observations"], NAMES)[0]
+    assert "à 100 s de la chronologie du match ; le tableau lu" in coded_goals_vs_board([plain], auto["observations"], NAMES)[0]
