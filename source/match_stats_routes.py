@@ -546,13 +546,17 @@ def match_edit_page(match_id: int, request: Request, db: Session = Depends(get_d
     from main import render
     old = (match.match_date or "").strip()
     iso = _iso_or_empty(old)
-    return render(request, "match_edit.html", user=user, match=match, iso_date=iso,
-                  legacy_date="" if iso or not old else old)
+    # P2-2484 : date lue dans un fichier importé, proposée depuis l'avis d'import (« ?date=2024-10-12 ») : pré-remplie
+    # seulement si le match n'a pas de date ; rien n'est enregistré tant que la coach ne valide pas.
+    proposed = "" if old else _iso_or_empty(request.query_params.get("date", ""))
+    back = "statistiques" if request.query_params.get("retour") == "statistiques" else ""
+    return render(request, "match_edit.html", user=user, match=match, iso_date=iso or proposed,
+                  legacy_date="" if iso or not old else old, proposed_date=proposed, back=back)
 
 
 @router.post("/matches/{match_id}/modifier")
 def match_edit_save(match_id: int, request: Request, opponent: str = Form(""), competition: str = Form(""),
-                    match_date: str = Form(""), db: Session = Depends(get_db)):
+                    match_date: str = Form(""), retour: str = Form(""), db: Session = Depends(get_db)):
     _user, match = _owned_match(match_id, request, db)
     name = (opponent or "").strip()[:160]
     if not name:
@@ -564,6 +568,8 @@ def match_edit_save(match_id: int, request: Request, opponent: str = Form(""), c
     legacy = bool(old) and not _iso_or_empty(old)  # date d'un autre format (import) : gardée si le champ reste vide
     match.match_date = new_date or (old if legacy else "")
     db.commit()
+    if retour == "statistiques":  # P2-2484 : venu de l'avis d'import : retour au rapport (règles recalculées)
+        return RedirectResponse(f"/matches/{match.id}/statistiques", status_code=303)
     return RedirectResponse("/matches?modifie=1", status_code=303)
 
 
@@ -1845,6 +1851,8 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         if team_lines:  # P2-507 : incohérences internes du tableau d'équipes importé, rien n'est corrigé
             conflict_html += (f'<p id="teamSheetChecks"><b>Tableau de totaux par équipe : à vérifier</b> (valeurs '
                               f'conservées telles quelles) :</p><ul>{team_lines}</ul>')
+        conflict_html += _file_date_link_html(match, all_conf + [str(c) for c in (summary.get("box_warnings") or [])]
+                                              + [str(c) for c in (summary.get("team_sheet_checks") or [])])
         archive_lines = "".join(f"<li>{escape(str(c))}</li>" for c in (summary.get("archive_notes") or [])[:6])
         if archive_lines:  # P2-807
             conflict_html += f'<p id="archiveNotes"><b>Archive .zip</b> :</p><ul>{archive_lines}</ul>'
@@ -4164,6 +4172,22 @@ def _clip(text, limit: int) -> str:
     if space > limit * 0.6:
         cut = cut[:space]
     return cut.rstrip(" ,;:—–-(") + " …"
+
+
+def _file_date_link_html(match: Match, notes) -> str:
+    """P2-2484 : date lue dans un fichier importé (P3-2471) : l'avis disait « la renseigner sur le match » sans chemin pour le
+    faire. Lien vers la page « Modifier le match », date pré-remplie, à valider par la coach (jamais appliquée seule)."""
+    if (getattr(match, "match_date", "") or "").strip():
+        return ""
+    for note in notes or []:
+        m = re.match(r"date écrite dans « (.*?) » : (\d{2})/(\d{2})/(\d{4}), antérieure", str(note))
+        if m:
+            iso = f"{m.group(4)}-{m.group(3)}-{m.group(2)}"
+            return (f'<p id="fileDateApply"><a href="/matches/{match.id}/modifier?date={iso}&amp;retour=statistiques">'
+                    f'Renseigner le {m.group(2)}/{m.group(3)}/{m.group(4)} comme date du match</a> (lue dans '
+                    f'« {escape(m.group(1))} » ; à valider sur la page suivante, seulement si c\'est bien la date du match : '
+                    f'les durées d\'exclusion et de possession du rapport en dépendent)</p>')
+    return ""
 
 
 def _file_date_notes(match: Match, originals) -> list[str]:
