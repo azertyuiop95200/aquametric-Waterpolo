@@ -1065,7 +1065,10 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
         outside = (f" ; ces {_mmss(origin)} de vidéo avant le curseur contiennent au plus {_mmss(origin)} de jeu : "
                    f"{amount} de ce début de Q{q} ne sont pas dans {where} (non filmées, aucune recapture ne les montrera)")
     return (f" Capture {of} commencée à {_mmss(origin)} (curseur du lien), en cours de Q{q} : première lecture du "
-            f"tableau Q{q} {_mmss(start['clock'])} à {_sec_fr(start['second'])} de la chronologie du match — début de Q{q} "
+            # P3-2585 (sonde 698, lien unique `--debut 20`) : lien seul → « de la vidéo », comme « Vidéo arrêtée … à
+            # 109,9 s de la vidéo » dans le même message ; la chronologie du match n'existe qu'avec plusieurs liens.
+            f"tableau Q{q} {_mmss(start['clock'])} à {_sec_fr(start['second'])} "
+            f"{'de la chronologie du match' if part else 'de la vidéo'} — début de Q{q} "
             f"{'absent de la capture' if outside else 'pas encore capturé'} ({_mmss(start['missing_play_s'])} de jeu{' ' if start.get('assumed') else ', '}{length}) : de 0:00 à {_mmss(origin)} {of}, "
             f"rien n’est mesuré ; recapturer {where} depuis 0:00 pour le mesurer{outside} ; aucune action de ces moments "
             "n’est vue.")
