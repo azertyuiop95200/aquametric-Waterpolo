@@ -1872,6 +1872,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
            f'.stats-export-menu{{left:28px!important;right:auto!important;max-width:calc(100vw - 56px)!important}}}}</style>'
            f'<details class="stats-export-details" style="position:relative"><summary style="cursor:pointer">Exporter ▾</summary>'
            f'<div class="stats-export-menu" style="{menu}">'
+           f'<a href="/matches/{match.id}/statistiques/rapport.html">Rapport statistique (HTML)</a>'  # P2-2460
            f'<a href="/matches/{match.id}/statistiques.csv">Exporter le CSV</a>'
            f'<a href="/matches/{match.id}/statistiques_equipes.csv">Tableur équipes</a>'
            f'<a href="/matches/{match.id}/statistiques_joueuses.csv">Tableur joueuses</a>'
@@ -1958,6 +1959,29 @@ def stats_periods_csv(match_id: int, request: Request, db: Session = Depends(get
     return _csv_download(periods_csv(computed_stats(db, match)), f"match_{match.id}_periodes.csv", excel)
 
 
+def build_stats_report_export(db: Session, match: Match, coding=None) -> str:
+    """Rapport statistique complet tel qu'exporté (ZIP et téléchargement seul) : page Statistiques + lignes rejetées."""
+    report = build_stats_report(db, match)
+    rejected = _last_import_html(match, coding if coding is not None else _coding(db, match.id))  # P2-688
+    if rejected:
+        report = report.replace("<body>", "<body>" + rejected, 1)
+    return report
+
+
+@router.get("/matches/{match_id}/statistiques/rapport.html", response_class=HTMLResponse)
+def stats_report_download(match_id: int, request: Request, db: Session = Depends(get_db)):
+    """P2-2460 : le rapport statistique complet (score par période, buts, joueuses, fautes…) en un fichier HTML.
+
+    « Télécharger le rapport (HTML) » de la page résultat est un rapport de preuves qui ne reprend que le résumé du
+    codage : un match analysé depuis un fichier de stats n'avait aucun tableau par joueuse ni par période à
+    télécharger hors du ZIP complet.
+    """
+    _, match = _owned_match(match_id, request, db)
+    return HTMLResponse(build_stats_report_export(db, match), headers={
+        "Content-Disposition": f'attachment; filename="rapport-statistique-match-{match.id}.html"',
+        "Cache-Control": "private, no-store"})
+
+
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
 
@@ -1976,10 +2000,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     _report = ""
     with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         try:
-            _report = build_stats_report(db, match)
-            _rejected = _last_import_html(match, coding)  # P2-688 : lignes rejetées au dernier import, non comptées
-            if _rejected:
-                _report = _report.replace("<body>", "<body>" + _rejected, 1)
+            _report = build_stats_report_export(db, match, coding)
             archive.writestr(f"{root}/07_statistiques/rapport_statistique.html", _report)
             notes.append("rapport_statistique.html : rapport complet (identique à la page Statistiques).")
             if _last_import_text(match):

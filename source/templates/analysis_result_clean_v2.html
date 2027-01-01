@@ -24,6 +24,7 @@
         <details class="menu" id="exportMenu"><summary class="btn secondary">Exporter ▾</summary>
           <div class="menu-list">
             <a href="/matches/{{match.id}}/analysis/report.html">Télécharger le rapport (HTML)</a>
+            {% if stats_summary or box_score %}<a id="statsReportDownload" href="/matches/{{match.id}}/statistiques/rapport.html">Rapport statistique complet (HTML)</a>{% endif %}
             <a href="/matches/{{match.id}}/analysis/export.zip">ZIP complet (rapport, données, extraits)</a>
             <a href="/matches/{{match.id}}/statistiques.csv">Exporter le CSV des événements</a>
             <a id="statsSpreadsheets" href="/matches/{{match.id}}/statistiques_joueuses.csv">Tableur joueuses</a>
