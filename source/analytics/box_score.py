@@ -2099,7 +2099,8 @@ def _coded_goals_on_board(play, period_of, p, T, observations, a_side):
     if not seen:
         return ''
     if len(seen) == 1:
-        return f" ({seen[0].replace('montre ce but', 'montre un de ces buts codés', 1)})"
+        # P3-2675 (sonde 707) : un seul but codé de l'équipe dans la période : « montre ce but codé », pas « un de ces buts »
+        return f" ({seen[0].replace('montre ce but', 'montre ce but codé' if total == 1 else 'montre un de ces buts codés', 1)})"
     # P3-2620 (sonde 702) : plusieurs buts codés de la période vus au tableau — les dire tous (« montre 2 de ces buts
     # codés : en P1 (…), en P2 (…) »), pas « un de ces buts » quand le tableau en montre davantage.
     head = "le tableau de score lu par la vidéo montre ce but "
