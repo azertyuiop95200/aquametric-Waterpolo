@@ -2052,6 +2052,18 @@ def _report_box_checks_note(report: str, skip: tuple[str, ...] = ()) -> str:
     return out if out.endswith("…") else out + "."
 
 
+def _report_team_sheet_checks(report: str) -> str:
+    """P2-2501 (sonde 690) : « À vérifier » de la section « Tableau de totaux par équipe importé » de rapport_statistique.html
+    (score du tableau ≠ buts codés, score par période ≠ buts codés de la période P2-1567, tableau de score lu P2-1566, écarts
+    avec la feuille par joueuse…), texte décodé ; '' si absent. Le README n'en reprenait que les incohérences internes du
+    tableau (P3-1561) : « score du tableau 3 – 1, buts codés 2 – 1 » manquait au dossier."""
+    import html as _html
+    m = re.search(r'<section id="tableauEquipes">.*?<p class="sub">À vérifier : (.*?)</p>', report or "", flags=re.S)
+    if not m:
+        return ""
+    return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", m.group(1)))).strip().rstrip(".")
+
+
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
 
@@ -2192,7 +2204,9 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          "joueuses ni chronologie ; cellule vide = indicateur absent, jamais zéro)"
                          + ("" if coding and coding.event_count else
                             " — sans codage, statistiques_equipes.csv reste vide : utiliser ce fichier")
-                         + (" ; à vérifier : " + " ; ".join(team_sheet_mod.named_notes(sheet.get("verifier"),
+                         + (" ; à vérifier (dit dans rapport_statistique.html, rien n'est corrigé) : "  # P2-2501
+                            + _clip(_report_team_sheet_checks(_report), 1200) if _report_team_sheet_checks(_report) else
+                            " ; à vérifier : " + " ; ".join(team_sheet_mod.named_notes(sheet.get("verifier"),
                                                                                     {"A": a_, "B": b_}))
                             if sheet.get("verifier") else "")  # P3-1561
                          # P2-1198 : lignes / colonnes non lues (non reconnues…) dites aussi dans le dossier, absentes du tableur
