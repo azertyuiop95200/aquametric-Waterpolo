@@ -169,3 +169,23 @@ def test_espace_d_analyse_toutes_les_parties_p3_2527():
     assert page.status_code == 200
     assert 'data-youtube-part="1"' in page.text and 'data-youtube-part="2"' in page.text
     assert "partie 2 du lien, 00:41 dans sa vidéo" in page.text
+
+
+def test_api_performance_toutes_les_parties_p3_2528():
+    client = _client()
+    mid = _match(client)
+    """P3-2528 : /api/matches/{id}/performance ne lisait que la dernière capture (41,7 s de la vidéo de la partie 2)."""
+    data = client.get(f"/api/matches/{mid}/performance").json()
+    found = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if "score_change_candidates" in x:
+                found.extend(c["second"] for c in x["score_change_candidates"])
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(data)
+    assert found == [32.1, 131.7]

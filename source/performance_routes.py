@@ -63,6 +63,21 @@ def _automatic_video_report(db: Session, match: Match, vision: VisionAnalysis | 
             .where(AutonomousEventCandidate.analysis_id == autonomy.id)
             .order_by(AutonomousEventCandidate.second)
         ).all()
+    if autonomy:
+        # P3-2528 : match en plusieurs liens YouTube capturés partie par partie : rapport agrégé (toutes les parties,
+        # chronologie du match), pas la dernière capture seule.
+        from services.reporting import report_auto_inputs
+        proxy, merged = report_auto_inputs(db, match, autonomy, candidates)
+        if proxy is not autonomy:
+            candidates = merged
+            summary = _json(proxy.summary_json, summary)
+            observations = _json(proxy.observations_json, observations)
+            try:
+                from services.analysis_product import cached_snapshot
+                agg = (cached_snapshot(db, match) or {}).get("automatic") or {}
+                periods = [p for p in agg.get("periods") or [] if isinstance(p, dict)] or periods
+            except Exception:
+                pass
     candidate_counts = Counter(c.event_type for c in candidates)
     score_change_candidates = [
         c for c in candidates
