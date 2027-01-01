@@ -1381,6 +1381,19 @@ def _import_log_path(match: Match) -> Path:
 _PREVIOUS_IMPORT = "import précédent"
 
 
+def _score_order_named(text: str, names: tuple[str, str]) -> str:
+    """P3-2524 (lacune 690) : « buts codés 2-0 (équipe A en premier) » : l'ordre des équipes du contrôle de la colonne score
+    dit avec leurs noms (« Rouen en premier », « équipe B non codée » → « Nice non codée »)."""
+    try:
+        a, b = (str(n).strip() for n in names)
+    except (TypeError, ValueError):
+        return text
+    if not a or not b or a == b:
+        return text
+    return (str(text).replace("(équipe A en premier", f"({a} en premier").replace("(équipe B en premier", f"({b} en premier")
+            .replace(", équipe A non codée)", f", {a} non codée)").replace(", équipe B non codée)", f", {b} non codée)"))
+
+
 def _carry_previous_checks(summary: dict, prev: dict, at) -> dict:
     """P2-2523 (lacune 690) : « Ajouter » un fichier (ou une feuille de totaux seule) écrasait le journal du dernier import :
     les points à vérifier des fichiers précédents (bonnet nommé « Alice » puis « Zoe », recouvrements entre fichiers),
@@ -5472,7 +5485,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     _keep_video_journal(match, None, [], [], "", {}, replace=mode != "ajouter")
     db.commit()
     # P1-53 : écarts entre la colonne « score » du fichier et les buts codés, affichés à part des recouvrements.
-    score_checks = [c for c in conflicts if c.startswith("colonne score")]
+    score_checks = [_score_order_named(c, _names(match, coding)) for c in conflicts if c.startswith("colonne score")]
     # P2-103 : colonnes du fichier dont aucune statistique n'est tirée, listées à part (ni erreur ni recouvrement).
     ignored_columns = box_ignored + [c for c in conflicts if c.startswith(IGNORED_PREFIX)]
     # P1-225 : instants vidéo au-delà de la fin de la vidéo, retirés : listés à part (ce ne sont pas des recouvrements).

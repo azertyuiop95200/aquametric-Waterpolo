@@ -29,3 +29,11 @@ def test_remplacer_efface_les_points_precedents():
                files=[("files", ("autre.csv", SECOND.encode(), "text/csv"))], follow_redirects=False)
     assert r.status_code in (200, 303), r.text
     assert "« Zoe »" not in c.get(f"/matches/{mid}/statistiques").text
+
+
+def test_ordre_des_equipes_de_la_colonne_score_nomme_p3_2524():
+    """P3-2524 : « buts codés 2-0 (équipe A en premier) » → « (Rouen en premier) »."""
+    from tests.test_score_column_recall_p1_2502 import ACT
+    c, mid = _client_match(ACT)
+    page = c.get(f"/matches/{mid}/statistiques").text
+    assert "(Rouen en premier)" in page and "équipe A en premier" not in page
