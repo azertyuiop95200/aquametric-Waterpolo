@@ -40,3 +40,13 @@ def test_partial_coding_without_sheet_and_full_coding():
     assert "Codage partiel : périodes 3, 4" in text and "score final d'après" not in text
     full = ACTIONS + "3,05:00,A,4,tir,arret\n4,05:00,B,5,tir,arret\n"
     assert "Codage partiel" not in _readme([("actions.csv", full)])
+
+
+def test_silent_team_said_in_export_readme_p2_2474():
+    """P2-2474 : codage court d'une seule équipe : « Buts 4,0 » / « Tirs 12,0 » du tableur sans réserve dans le dossier."""
+    one = "periode,chrono,equipe,joueur,type,issue\n" + "".join(
+        f"{p},0{7 - i}:00,A,4,tir,{'but' if i % 2 else 'arret'}\n" for p in (1, 2, 3, 4) for i in range(3))
+    text = _readme([("actions.csv", one)])
+    assert ("Nice : aucune action codée dans ce codage (extrait d'une seule équipe ?) — ses 0 (buts, tirs…) dans "
+            "statistiques_equipes.csv / statistiques_periodes.csv ne sont pas des valeurs mesurées") in text
+    assert "aucune action codée dans ce codage" not in _readme([("actions.csv", ACTIONS)])

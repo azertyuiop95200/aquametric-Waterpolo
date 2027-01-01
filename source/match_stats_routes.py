@@ -2088,6 +2088,14 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                              f"statistiques_joueuses.csv / statistiques_periodes.csv ne comptent que les périodes codées{_coded}, "
                              "pas le match entier (rien n'est complété)"
                              + (f" ; score final d'après les fichiers de totaux importés : {_final}" if _final else "") + ".")
+            _silent = [T for T in (stats.get("equipes_sans_action") or []) if T in ("A", "B")]
+            if _silent and coding and coding.event_count and stats.get("noms"):
+                # P2-2474 : codage d'une seule équipe (extrait court, P1-245) : ses 0 restent dans les tableurs, comme dans le
+                # rapport, mais le dossier ne disait pas qu'ils ne sont pas mesurés (la page et le rapport le disent, P2-2444).
+                notes.append(f"{' et '.join(stats['noms'][T] for T in _silent)} : aucune action codée dans ce codage (extrait "
+                             f"d'une seule équipe ?) — {'ses' if len(_silent) < 2 else 'leurs'} 0 (buts, tirs…) dans "
+                             "statistiques_equipes.csv / statistiques_periodes.csv ne sont pas des valeurs mesurées ; le score "
+                             "ne vaut que pour les actions saisies (les arrêts face aux tirs adverses codés restent mesurés).")
             if stats.get("situations_tirs_codees") is False and any(stats.get("tirs_joueuse_situation") or {}):
                 # P2-475 : convention P1-315 (situation vide = jeu placé) dite dans le dossier, comme dans le rapport.
                 notes.append("statistiques_joueuses.csv : aucune situation de jeu n'est codée dans ce match — les colonnes "
