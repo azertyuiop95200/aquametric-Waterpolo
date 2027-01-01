@@ -1999,7 +1999,10 @@ def _coded_period_unfilmed_pieces(pieces, p, halves, lacking=None, a_side=None, 
             if not quarters & {int(q) for q in piece.get('periods') or []}:
                 continue
             before, after = [int(x) for x in piece['before']], [int(x) for x in piece['after']]
-            label = re.sub(r'\bQ(\d)', r'P\1', str(piece['label']))
+            # P2-2583 (sonde 698 `--trois --lille-goal-unfilmed`) : « fichier 2 « Q2.mp4 » » devenait « « P2.mp4 » » :
+            # le nom d'un fichier importé (entre « ») n'est jamais réécrit.
+            label = ''.join(part if part.startswith('«') else re.sub(r'\bQ(\d)', r'P\1', part)
+                            for part in re.split(r'(«[^»]*»)', str(piece['label'])))
         except (TypeError, ValueError, KeyError, AttributeError):
             continue
         n = (after[0] - before[0]) + (after[1] - before[1])
