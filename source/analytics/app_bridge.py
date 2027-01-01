@@ -7630,6 +7630,10 @@ def unfilmed_goal_pieces(diag):
             label = f"Q{p} {mmss(cb)} → {mmss(ca)}"
         else:
             continue
+        sw = g.get("file_switch")
+        if isinstance(sw, dict) and sw.get("from") and sw.get("to"):  # P2-2554 : au passage d'un fichier importé au suivant
+            label += (f", au passage du fichier {sw['from']} au fichier {sw['to']}"
+                      + (f" « {sw['name']} »" if sw.get("name") else ""))
         if kind == "period_start":  # P3-1840 : période(s) où se trouve le morceau
             periods = [p + 1]
         elif kind == "period_junction":

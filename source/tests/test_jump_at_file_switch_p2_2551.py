@@ -35,3 +35,16 @@ def test_single_file_keeps_jump():
              {"index": 2, "name": "b.mp4", "offset": 40.0, "duration": 140.0}]
     assert "(saut de la vidéo)" in analysis_diagnostics({"observations": _rows(), "candidates": [], "summary": {}}, [],
                                                         period_s=None, file_parts=other)["message"]
+
+
+def test_score_check_piece_names_file_switch_p2_2554():
+    """P2-2554 : contrôle du score (page Statistiques) « morceau absent de la vidéo (début de Q2 (si les périodes durent
+    8:00) → Q2 5:56, score lu 1–0 avant, 1–1 après) » : le passage du fichier 1 au fichier 2 est dit."""
+    from analytics.app_bridge import unfilmed_goal_pieces
+    diag = analysis_diagnostics({"observations": _rows(), "candidates": [], "summary": {}}, [], period_s=None,
+                                file_parts=PARTS)
+    assert diag["assumed_period_starts"][0]["file_switch"]["to"] == 2
+    label = unfilmed_goal_pieces(diag)[0]["label"]
+    assert label == "début de Q2 (si les périodes durent 8:00) → Q2 5:56, au passage du fichier 1 au fichier 2 « Q2.mp4 »"
+    plain = analysis_diagnostics({"observations": _rows(), "candidates": [], "summary": {}}, [], period_s=None)
+    assert unfilmed_goal_pieces(plain)[0]["label"] == "début de Q2 (si les périodes durent 8:00) → Q2 5:56"

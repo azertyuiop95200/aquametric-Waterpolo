@@ -368,6 +368,9 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
             # P3-2031 (sonde 643) : Q2 lue dès 1:30 juste après la fin de Q1 : aucune période ne dure 1:30 (P3-1960) ; le
             # début de Q2 manque forcément, seule la quantité reste supposée (comme le début de Q1 dans le même rapport).
             jump = _jump_txt(q, observations, link_parts, file_parts)
+            switch = _period_file_switch(q, _period_rows(observations), file_parts)
+            if switch:
+                g["file_switch"] = switch  # P2-2554 : repris par les contrôles du score (page Statistiques)
             if g["clock_after"] + UNFILMED_GAP_TOLERANCE_S <= SHORTEST_PERIOD_S:
                 g["sure"] = True
                 g["sure_missing_s"] = int(SHORTEST_PERIOD_S - g["clock_after"])
@@ -494,15 +497,32 @@ def _jump_txt(q: int, observations: list, link_parts: list | None, file_parts: l
         after = [p for sec, p in sorted(rows) if sec >= o1 - 0.05]
         if before and after and before[-1] == q - 1 and after[0] == q:
             return f"passage de la vidéo {n0} à la vidéo {n1}"
-    if file_parts and rows:  # P2-2551 : vidéo assemblée de fichiers importés : Q(q-1) finit dans un fichier, Qq au suivant
-        last = [sec for sec, p in rows if p == q - 1]
-        first = [sec for sec, p in rows if p == q]
-        if last and first:
-            sw = file_switch_between(max(last), min(first), file_parts)
-            if sw:
-                name = f" « {sw['name']} »" if sw.get("name") else ""
-                return f"passage du fichier {sw['from']} au fichier {sw['to']}{name}"
+    sw = _period_file_switch(q, rows, file_parts)
+    if sw:
+        name = f" « {sw['name']} »" if sw.get("name") else ""
+        return f"passage du fichier {sw['from']} au fichier {sw['to']}{name}"
     return "saut de la vidéo"
+
+
+def _period_file_switch(q: int, rows: list, file_parts: list | None) -> dict | None:
+    """P2-2551 : vidéo assemblée de fichiers importés : Q(q-1) lue pour la dernière fois dans un fichier, Qq lue pour la
+    première fois dans le suivant → le passage de fichier (``file_switch_between``) ; None sinon. ``rows`` : [(s, période)]."""
+    if not file_parts or not rows:
+        return None
+    last = [sec for sec, p in rows if p == q - 1]
+    first = [sec for sec, p in rows if p == q]
+    return file_switch_between(max(last), min(first), file_parts) if last and first else None
+
+
+def _period_rows(observations: list) -> list:
+    rows = []
+    for r in observations or []:
+        p = _period_of(r)
+        try:
+            rows.append((float(r.get("second")), p))
+        except (TypeError, ValueError):
+            continue
+    return sorted(x for x in rows if x[1] is not None)
 
 
 def _periods_fr(periods) -> str:
