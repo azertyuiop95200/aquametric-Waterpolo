@@ -447,7 +447,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-01 ~14:40 UTC (passage 699) — EN COURS 2027-01-01T14:40Z (numéros 2590–2599 ; le passage 698 tourne peut-être encore : numéros 2580–2589 à lui)
+### 2027-01-01 ~14:40–15:30 UTC (passage 699)
+- Audit : CI de main en cours (verte ensuite) ; passage 698 encore en cours au départ (marque de 13:45, commits à 14:01) → numéros 2590–2599 pris, marque poussée avant le code. Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sondes 699 (durée réglée fausse sur une vidéo assemblée, priorité du 697) : `sonde_deux_fichiers.py --duree 7:00 --q2-start 468 --tableaux juste` et `sonde_un_fichier_pause.py --duree 7 --pause-board blank --feuilles juste` : diagnostic et bandeau disaient bien la contradiction (P1-2573/2575), mais le déroulé du score comptait **des temps négatifs** (« Granville 0:51 en tête … sur 1:21 de jeu filmé ») ; et « Lille : aucune action codée (extrait d'une seule équipe ?) » quand son seul but était rejeté (chrono > 7:00).
+- Items : **P1-2590** [x] (temps en tête / plus longue période sans marquer non mesurés quand la durée réglée est contredite par le tableau ; bandeaux début/fin de vidéo alignés) ; **P2-2591** [x] (équipe sans action dont le but est rejeté à l'import : raison sûre, page + rapport + README du ZIP).
+- Tests : 1 nouveau fichier (`test_lead_time_length_contradicted_p1_2590.py` 4) + 1 test ajouté (`test_export_partial_coding_readme_p2_2473.py`) ; ciblés verts (104 déroulé / durée, 777 rejets / équipe sans action) ; suite complète LOCALE verte (8 462 passés, 33 sautés, OCR natif désélectionné) ; CI GitHub `agent/p699` verte, rebasé sur le passage 698 (P3-2586, fichiers disjoints, tests ciblés verts) puis poussé sur main.
+- Lacunes (non traitées) : « début de Q1 non filmé, au moins 330 s » reste calculé sur la durée réglée contredite (borne basse toujours vraie, la contradiction est dite à côté) ; le README du ZIP (07_statistiques) ne reprend pas encore la phrase « temps en tête non mesuré (durée contredite) » — à sonder.
+- Avancement estimé (dépôt) : fichier unique ~97,5 % · multi-fichiers ~98,6 % · YouTube ~98,6 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; durée réglée fausse sur un match YouTube en plusieurs liens (points clés, exports).
 
 ### 2027-01-01 ~13:45–14:45 UTC (passage 698)
 - Audit : CI de main verte (d196a9f) ; passage 697 marqué EN COURS depuis 12:42 (dernier commit 13:01, encore actif : journal poussé pendant ce passage) → numéros distincts (2580–2589), passage 698 marqué et poussé avant le code ; rebase sur son travail (conflits du backlog seulement). Remote remis sur `aquametric-Waterpolo` ; pip OK. **CI GitHub : ~27 min par exécution désormais** (suite de ~8 450 tests) ; suite locale séquentielle ~25 min.
