@@ -7651,6 +7651,16 @@ def unfilmed_goal_pieces(diag):
                     "assumed": _mmss_or_none(g.get("assumed_length")) if assumed else None, "periods": periods,
                     # P3-2111 : bornes du morceau (période, chronos lus avant / après) pour y chercher les buts codés
                     "span": {"kind": kind, "period": p, "clock_before": cb, "clock_after": ca}})
+
+    def chrono(piece):  # P3-2652 : morceaux dans l'ordre du match (avant : prouvés d'abord, supposés ensuite)
+        span = piece["span"]
+        try:
+            cb = float(span.get("clock_before"))
+        except (TypeError, ValueError):
+            cb = None
+        at_start = span["kind"] == "period_start" or (span["kind"] == "period_junction" and cb is not None and cb <= 1)
+        return (piece["periods"][0], float("-inf") if at_start or cb is None else -cb)
+    out.sort(key=chrono)
     return out
 
 
@@ -7684,7 +7694,7 @@ def _unfilmed_goals_check(coded_score, ocr_score, pieces, a_side):
     at = _ocr_place_at(ocr_score)
     n = dl + dr
     assumed = next((p["assumed"] for p in pieces if p.get("assumed")), None)
-    where = "; ".join(f"{p['label']}, score lu {p['before'][0]}–{p['before'][1]} avant, {p['after'][0]}–{p['after'][1]} après"
+    where = " ; ".join(f"{p['label']}, score lu {p['before'][0]}–{p['before'][1]} avant, {p['after'][0]}–{p['after'][1]} après"
                       for p in pieces)
     return dict(status="partiel", unfilmed_goals=n, message=(
         f"Le score codé ({a}–{b}) correspond aux buts marqués pendant la vidéo"
