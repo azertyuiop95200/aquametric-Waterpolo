@@ -1080,7 +1080,12 @@ def build_stats_report(db: Session, match: Match) -> str:
                                                                   (_score_observations(db, match), _board_side(db, match, {"A": a, "B": b}))
                                                                   if (per and has_shots) else None,  # P3-2301
                                                                   _rejected_goal_rows(match, coding) if (per and has_shots)
-                                                                  else None)  # P2-2670
+                                                                  else None,  # P2-2670
+                                                                  # P2-2681 : but rejeté à l'import qui fait tout l'écart du score
+                                                                  _rejected_goals_whole_gap(match, coding, {
+                                                                      T: int(sheet[T]["buts"]) - coded[T] for T in ("A", "B")})
+                                                                  if coded and all(isinstance(sheet.get(T, {}).get("buts"), int)
+                                                                                   for T in ("A", "B")) else "")
                    + "</main>", 1).replace(
             '<a href="#qualite">', '<a href="#tableauEquipes">Tableau d\'équipes</a><a href="#qualite">', 1)
     box_html = _box_score_html(db, match, (a, b), coding.csv_text if coding and coding.event_count else "")
@@ -3531,7 +3536,8 @@ def _join_notes(notes) -> str:
 
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
                         box_rows=None, board_notes=None, refilmed=None, video_end=None, unfilmed_pieces=None,
-                        box_partial: str = "", other_goals=None, board=None, rejected=None) -> str:
+                        box_partial: str = "", other_goals=None, board=None, rejected=None,
+                        rejected_gap: str = "") -> str:
     """P2-507 : section « Tableau d'équipes importé » du rapport : comparatif tel qu'importé, score par période,
     incohérences internes et, s'il y a un codage, écart de score avec les buts codés — tous « à vérifier »."""
     label = {"A": names[0], "B": names[1]}
@@ -3542,7 +3548,7 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
         notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label, more_goals=True)  # P1-1214, P3-1691 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
-                     f"{coded_goals['B']} : but manquant, en trop ou mal attribué ?")
+                     f"{coded_goals['B']} : " + (rejected_gap or "but manquant, en trop ou mal attribué ?"))  # P2-2681
     if coded_goals is not None:  # P2-1567 : score par période (ou mi-temps) du tableau comparé aux buts codés de chaque période
         per_goals, halves = sheet.get("periodes") or {}, False
         if not per_goals and sheet.get("mi_temps"):

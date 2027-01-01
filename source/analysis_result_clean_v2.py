@@ -702,7 +702,22 @@ def _team_sheet_summary(db, match, snapshot: dict | None = None) -> dict | None:
         gaps = []
     return {"goals": {"A": sheet["A"]["buts"], "B": sheet["B"]["buts"]}, "checks": len(sheet.get("verifier") or []),
             "box_gaps": gaps, "score_check": _team_sheet_score_check(db, match, sheet, snapshot),  # P3-1630
-            "board_doubt": _sheet_board_doubt(db, match, sheet)}  # P3-1772
+            "board_doubt": _sheet_board_doubt(db, match, sheet),  # P3-1772
+            "rejected_goals": _team_sheet_rejected_goals(db, match)}  # P2-2681
+
+
+def _team_sheet_rejected_goals(db, match) -> dict | None:
+    """P2-2681 : buts rejetés au dernier import, par équipe ({'A': n, 'B': n}), pour dire « 1 but de Granville rejeté à
+    l'import, non compté — il explique tout l'écart » à côté de « différent du score codé » ; None si aucun ou équipe
+    inconnue (rien n'est deviné)."""
+    try:
+        from match_stats_routes import _coding, _rejected_goals
+        rej = _rejected_goals(match, _coding(db, match.id)) or {}
+    except Exception:
+        return None
+    if not rej or rej.get("?") or not any(rej.get(T) for T in ("A", "B")):
+        return None
+    return {T: int(rej.get(T) or 0) for T in ("A", "B")}
 
 
 def _sheet_board_doubt(db, match, sheet) -> str:
@@ -1057,7 +1072,8 @@ def _team_sheet_report(db, match, snapshot: dict | None = None) -> dict | None:
                     if _box_partial_scope(db, match) and _box_rows(db, match) else box_gaps(sheet, _box_rows(db, match), names)),
                 "unread": list(sheet.get("non_lus") or []),
                 "score_check": _team_sheet_score_check(db, match, sheet, snapshot),  # P3-1630
-                "board_doubt": _sheet_board_doubt(db, match, sheet)}  # P3-1772
+                "board_doubt": _sheet_board_doubt(db, match, sheet),  # P3-1772
+                "rejected_goals": _team_sheet_rejected_goals(db, match)}  # P2-2681
     except Exception:
         return None
 
