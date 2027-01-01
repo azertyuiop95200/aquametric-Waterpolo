@@ -69,3 +69,12 @@ def test_points_a_verifier_des_fichiers_rappeles_p1_2504():
     # page d'import elle-même : la liste reste dans le bandeau, pas répétée par le rappel
     c2, mid2 = _client_match(act)
     assert 'id="importChecksRecall"' not in c2.get(f"/matches/{mid2}/statistiques?import=1").text
+
+
+def test_instants_video_retires_rappeles_p2_2507():
+    """P2-2507 : « instant vidéo … au-delà de 24 h — lien vidéo retiré, événement gardé » : perdu après la page d'import."""
+    act = ("periode,chrono,equipe,joueur,type,issue,video_s\n1,07:00,A,4,tir,but,999999\n2,06:30,B,5,tir,arret,120\n")
+    c, mid = _client_match(act)
+    page = c.get(f"/matches/{mid}/statistiques").text
+    assert 'id="importChecksRecall"' in page and "lien vidéo retiré, événement gardé" in page
+    assert "lien vidéo retiré" in _readme(c, mid)
