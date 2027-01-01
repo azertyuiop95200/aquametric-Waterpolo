@@ -2368,10 +2368,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         f'{_mmss(dv["clock"])} (les {_mmss(dv["origin"])} du lien avant le curseur restent codables sur son '
                         f'lecteur).</p>')
     elif dv:  # P2-1469 : codage d'une vidéo commencée en cours de période
-        banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Vidéo commencée à '
+        # P3-2601 (lacune 698) : match YouTube en plusieurs liens : c'est la vidéo du 1er lien qui commence en cours de période
+        first = ' 1 (premier lien du match)' if S.get('chronologie_liens') else ''
+        banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Vidéo{first} commencée à '
                         f'{period_label(dv["period"])} {_mmss(dv["clock"])} (première lecture du tableau) : début de '
                         f'{period_label(dv["period"])} non filmé{_start_missing_txt(dv)} ; aucune action de ces moments n\'est codée'
-                        + ('' if no_time else ', temps en tête et périodes sans marquer mesurés à partir du début de la vidéo')
+                        + ('' if no_time else ', temps en tête et périodes sans marquer mesurés à partir du début de la vidéo'
+                           + (' 1' if first else ''))
                         + '.</p>')
     sv = None if dv else S.get('debut_video_suppose')
     if sv and sv.get('hors_lien'):
@@ -2430,11 +2433,13 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     fv = S.get('fin_video')
     if fv:  # P2-1468 : codage d'une vidéo arrêtée en cours de période : la suite du match n'est pas filmée
         later = [period_label(q) for q in fv.get('later_periods') or []]
-        banner_html += (f'<p class="sub warn" id="finVideo" style="margin:8px 0 0">Vidéo arrêtée à '
+        last = ' du dernier lien du match' if S.get('chronologie_liens') else ''  # P3-2601
+        banner_html += (f'<p class="sub warn" id="finVideo" style="margin:8px 0 0">Vidéo{last} arrêtée à '
                         f'{period_label(fv["period"])} {_mmss(fv["clock"])} (dernière lecture du tableau) : fin de '
                         f'{period_label(fv["period"])}{" et " + ", ".join(later) if later else ""} non '
                         f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés'
-                        + ('' if no_time else ', temps en tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo')
+                        + ('' if no_time else ', temps en tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo'
+                           + (' du dernier lien' if last else ''))
                         + '.</p>')
     fu = S.get('fin_video_non_codee')
     if fu:  # P2-1535 : vidéo arrêtée dans une période filmée après la dernière période codée (partie ajoutée non codée)
