@@ -282,6 +282,17 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
         if switch and g.get("label"):
             g["file_switch"] = switch
             g["label"] = _with_file_switch(g["label"], switch)
+    if len(link_parts or []) > 1:
+        # P2-2582 (sonde 698 : lien YouTube en 2 parties, durée réglée) : « dès 90,0 s de la vidéo » = instant de la
+        # chronologie du match (il n'y a pas une vidéo), et le morceau est au passage d'un lien au suivant.
+        for g in gaps:
+            if not g.get("label"):
+                continue
+            g["label"] = g["label"].replace(" de la vidéo", " de la chronologie du match")
+            sw = link_switch_between(g.get("second_before"), g.get("second_after"), link_parts)
+            if sw:
+                g["link_switch"] = sw
+                g["label"] = _with_file_switch(g["label"], sw)
     if gaps:
         total = int(round(sum(float(g["missing_play_s"]) for g in gaps)))
         # P2-1264 : un morceau en fin / début de période (P2-1260 / P2-1261) n'est pas « à l'intérieur des périodes ».
@@ -913,9 +924,26 @@ def file_switch_between(second_before, second_after, file_parts: list | None) ->
     return None
 
 
+def link_switch_between(second_before, second_after, link_parts: list | None) -> dict | None:
+    """P2-2582 : match YouTube en plusieurs liens (``link_part_offsets``) : début d'un lien (hors le premier) entre les
+    deux lectures qui bordent un morceau absent → ``{"from", "to", "offset", "link": True}`` ; None sinon."""
+    if not link_parts or len(link_parts) < 2:
+        return None
+    try:
+        t0, t1 = float(second_before), float(second_after)
+    except (TypeError, ValueError):
+        return None
+    for (n0, _o0), (n1, o1) in zip(link_parts, link_parts[1:]):
+        if t0 - 0.05 <= o1 <= t1 + 0.05:
+            return {"from": n0, "to": n1, "offset": o1, "link": True}
+    return None
+
+
 def _with_file_switch(label: str, switch: dict) -> str:
     name = f" « {switch['name']} »" if switch.get("name") else ""
-    note = (f"au passage du fichier {switch['from']} au fichier {switch['to']}{name}, qui commence à "
+    note = (f"au passage de la vidéo {switch['from']} à la vidéo {switch['to']} (lien suivant du match), qui commence à "
+            f"{_sec_fr(switch['offset'])} de la chronologie du match" if switch.get("link") else
+            f"au passage du fichier {switch['from']} au fichier {switch['to']}{name}, qui commence à "
             f"{_sec_fr(switch['offset'])} de la vidéo assemblée")
     head, sep, tail = label.rpartition(", ")
     if not sep:
