@@ -51,10 +51,10 @@ MIXED = [("feuille.csv", "Equipe;Numero;Nom;Buts;Tirs\n{t};3;Ana;1;4\nSète;7;Cy
 def test_mixed_score_names_both_files_and_doubts_team_sheet():
     res, rep = _pages(MIXED)
     assert ("2 – 2 tableau d’équipes importé et feuille par joueuse (pour chaque équipe, le fichier qui compte le plus de buts ; "
-            "feuille par joueuse : 1 – 2) ; à vérifier : le tableau d'équipes importé seul dit 2 – 1") in res, res[:3000]
+            "feuille par joueuse : 1 – 2) ; à vérifier : le tableau d'équipes importé seul dit 2 – 1, la feuille par joueuse seule 1 – 2") in res, res[:3000]
     assert ("Score final 2 – 2 : celui du tableau de totaux par équipe importé et de la feuille par joueuse (pour chaque équipe, "
             "le fichier qui compte le plus de buts ; feuille par joueuse : 1 – 2), sans chronologie") in rep, rep[-4000:]
-    assert "À vérifier : le tableau d'équipes importé seul dit 2 – 1." in rep
+    assert "À vérifier : le tableau d'équipes importé seul dit 2 – 1, la feuille par joueuse seule 1 – 2." in rep
 
 
 def test_stats_banner_mixed_score():
@@ -67,7 +67,7 @@ def test_stats_banner_mixed_score():
     mid = int(r.headers["location"].split("/")[2])
     page = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", client.get(f"/matches/{mid}/statistiques").text)).replace("&#39;", "'").replace("&#x27;", "'")
     assert (f"buts {team} 2 – 2 Sète (tableau d'équipes importé et feuille par joueuse : pour chaque équipe, le fichier qui compte "
-            "le plus de buts ; à vérifier : le tableau d'équipes importé seul dit 2 – 1)") in page, page[:4000]
+            "le plus de buts ; à vérifier : le tableau d'équipes importé seul dit 2 – 1, la feuille par joueuse seule 1 – 2)") in page, page[:4000]
     assert f"{team} 2 – 2 feuille de totaux et tableau d'équipes Sète" in page
     assert ("Score final " + team + " 2 – 2 Sète, d'après la feuille de totaux et le tableau d'équipes importés (pour chaque équipe, "
             "le fichier qui compte le plus de buts)") in page

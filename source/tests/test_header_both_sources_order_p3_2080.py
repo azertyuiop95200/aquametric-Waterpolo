@@ -32,10 +32,10 @@ def test_both_sources_named_before_the_doubts(monkeypatch):
     _patch(monkeypatch, " ; à vérifier : tableau d'équipes différent du tableau de score lu par la vidéo en fin de P2")
     assert msr._imported_final_score(None, MATCH) == (
         "3 – 2 (tableau d'équipes importé et feuille par joueuse ; à vérifier : tableau d'équipes différent du tableau de "
-        "score lu par la vidéo en fin de P2 ; le tableau d'équipes importé seul dit 3 – 1)")
+        "score lu par la vidéo en fin de P2 ; le tableau d'équipes importé seul dit 3 – 1, la feuille par joueuse seule 2 – 2)")
 
 
 def test_both_sources_without_board_doubt_unchanged(monkeypatch):
     _patch(monkeypatch, "")
     assert msr._imported_final_score(None, MATCH) == (
-        "3 – 2 (tableau d'équipes importé et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit 3 – 1)")
+        "3 – 2 (tableau d'équipes importé et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit 3 – 1, la feuille par joueuse seule 2 – 2)")

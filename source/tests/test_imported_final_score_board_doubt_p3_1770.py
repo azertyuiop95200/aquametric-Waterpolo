@@ -78,7 +78,7 @@ def test_player_sheet_final_score_contradicted_by_smaller_team_sheet():
     assert msr._final_score_team_sheet_doubt({"A": {"buts": 3}, "B": {"buts": 2}}, {"A": 3, "B": 2}, totals, True) == ""
     # mixte : plus grand pour A (source dite), plus petit pour B (buts de la feuille gardés)
     assert msr._final_score_team_sheet_doubt({"A": {"buts": 3}, "B": {"buts": 1}}, {"A": 3, "B": 2}, totals, True) == (
-        " et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit 3 – 1")
+        " et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit 3 – 1, la feuille par joueuse seule 2 – 2")
     # pas de tableau, buts illisibles : rien
     assert msr._final_score_team_sheet_doubt(None, {"A": 2, "B": 2}, totals) == ""
     assert msr._final_score_team_sheet_doubt({"A": {}, "B": {"buts": 1}}, {"A": 2, "B": 2}, totals) == ""

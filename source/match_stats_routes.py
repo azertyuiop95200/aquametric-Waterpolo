@@ -3239,7 +3239,11 @@ def _final_score_team_sheet_doubt(sheet: dict | None, goals: dict, totals: dict,
     if not any(team[T] < goals[T] and goals[T] == (totals.get(T) or {}).get("buts") for T in ("A", "B")):
         return ""
     if from_sheet:  # tableau plus grand pour une équipe (source dite), plus petit pour l'autre : buts de celle-ci pris sur la feuille
-        return f" et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit {team['A']} – {team['B']}"
+        # P3-2451 (sonde 685) : score pris dans les deux fichiers (3 – 2 : aucun des deux ne le dit) — ce que dit la feuille
+        # par joueuse seule est dit aussi (avant : seulement le tableau d'équipes seul).
+        pl = {T: "?" if (totals.get(T) or {}).get("buts") is None else totals[T]["buts"] for T in ("A", "B")}
+        return (f" et feuille par joueuse ; à vérifier : le tableau d'équipes importé seul dit {team['A']} – {team['B']}, "
+                f"la feuille par joueuse seule {pl['A']} – {pl['B']}")
     return f" ; à vérifier : le tableau d'équipes importé dit {team['A']} – {team['B']}"
 
 

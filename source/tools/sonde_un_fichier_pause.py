@@ -210,7 +210,7 @@ def main():
     elif args.tableaux:
         goals = {1: ("2" if args.tableaux == "ecart" else "1", "0"), 2: ("1", "1"), 3: ("0", "0"), 4: ("0", "0")}
         ext = "xlsx" if args.xlsx == "fichiers" else "csv"
-        decl = [] if args.xlsx == "classeur" else [f"equipes_q{q}.{ext}={q}" for q in goals]
+        decl = [] if args.xlsx in ("classeur", "classeur-equipes") else [f"equipes_q{q}.{ext}={q}" for q in goals]
         r = client.post(f"/matches/{mid}/codage/import",
                         data={"mode": "ajouter", "periodes_fichiers": decl},
                         files=_sheet_files(args, [(f"equipes_q{q}.csv", f"Q{q}", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n")
