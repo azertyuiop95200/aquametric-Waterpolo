@@ -42,15 +42,20 @@ def _zip_texts(client, match_id):
         names = archive.namelist()
         readme = archive.read(next(n for n in names if n.endswith("00_README.txt"))).decode("utf-8")
         source = archive.read(next(n for n in names if n.endswith("06_sources/source.txt"))).decode("utf-8")
-    return readme, source
+        report = archive.read(next(n for n in names if n.endswith("01_report/report.html"))).decode("utf-8")
+    return readme, source, report
 
 
 def test_single_video_named_on_result_page_and_zip(monkeypatch):
     client, match_id = _match_with_video(monkeypatch, "Granville Q3.mp4")
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'Fichier vidéo importé : <span id="videoFileName">« Granville Q3.mp4 »</span>.' in html
-    readme, source = _zip_texts(client, match_id)
+    readme, source, report = _zip_texts(client, match_id)
     assert "VIDÉO IMPORTÉE : un seul fichier, « Granville Q3.mp4 »" in readme
+    # P2-2572 : rapport portable (01_report/report.html du ZIP et « Télécharger le rapport (HTML) »)
+    assert 'id="videoFileName">Vidéo importée : un seul fichier, « Granville Q3.mp4 »' in report
+    download = client.get(f"/matches/{match_id}/analysis/report.html").text
+    assert "« Granville Q3.mp4 »" in download
     assert "video_file=Granville Q3.mp4\n" in source
 
 
@@ -64,5 +69,6 @@ def test_technical_name_never_shown(monkeypatch):
     html = client.get(f"/matches/{match_id}/analysis/result").text
     assert 'id="videoFileName"' not in html and "Fichier vidéo importé." in html
     assert stored.name not in html
-    readme, source = _zip_texts(client, match_id)
+    readme, source, report = _zip_texts(client, match_id)
     assert "VIDÉO IMPORTÉE : un seul fichier" not in readme and "video_file=" not in source
+    assert 'id="videoFileName"' not in report and stored.name not in report
