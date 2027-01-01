@@ -47,6 +47,22 @@ def filmed_end_uncoded(fin_video, rows):
             'later_periods': [q for q in (fin_video.get('later_periods') or range(period + 1, 5)) if int(q) > period]}
 
 
+def filmed_end_at_period_end(fin_video, rows):
+    """P2-2671 (sonde 707 `sonde_youtube_capture.py --debut 30 --xml --duree 7`) : vidéo arrêtée à la FIN de la dernière
+    période codée (dernier chrono lu 0:00) alors que des périodes réglementaires suivent : ``filmed_end`` ne borne rien
+    (période entière), et la page Statistiques ne disait pas que P2, P3, P4 n'étaient pas filmées (la page résultat le
+    disait). Renvoie ``{'period', 'later_periods'}`` ou None. Rien n'est compté."""
+    try:
+        period, clock = int(fin_video['period']), float(fin_video['clock'])
+    except (TypeError, ValueError, KeyError):
+        return None
+    coded = [e['periode'] for e in rows or [] if isinstance(e.get('periode'), int)]
+    if clock > 0 or not coded or not 1 <= period <= 3 or period != max(coded):
+        return None
+    later = [int(q) for q in (fin_video.get('later_periods') or range(period + 1, 5)) if int(q) > period]
+    return {'period': period, 'later_periods': later} if later else None
+
+
 def coded_after_video_end(fin_video, rows, goals, period_s, overtime_s=None, tolerance_s=10):
     """P2-1536 : vidéo arrêtée (``video_end_unfilmed`` : période et dernier chrono lus) PENDANT le temps codé, mais codage
     poursuivi au-delà (partie Q3 ajoutée puis codage importé jusqu'à Q3 6:30 alors que la vidéo s'arrête à Q3 7:00) :
@@ -422,7 +438,10 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         bound_windows_to_video(S, rows, end, (rules.exclusion_s if rules else None))
     elif (meta or {}).get('fin_video'):  # P2-1535 : vidéo arrêtée dans une période filmée mais non codée
         uncoded_end = filmed_end_uncoded(meta['fin_video'], rows)
-        if uncoded_end:
+        period_end = filmed_end_at_period_end(meta['fin_video'], rows)  # P2-2671
+        if period_end:
+            S['fin_video_fin_periode'] = period_end
+        elif uncoded_end:
             S['fin_video_non_codee'] = uncoded_end
         else:  # P2-1536 : vidéo arrêtée pendant le temps codé, codage poursuivi au-delà (actions non filmées)
             overrun = coded_after_video_end(meta['fin_video'], rows, S.get('timeline'), period_s or ev.PERIOD_S,

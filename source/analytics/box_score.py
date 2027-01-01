@@ -1944,9 +1944,17 @@ def _coded_period_end_unfilmed(video_end, p, halves, label, upto=None, lacking=N
     au codage » (captures du lien en attente : « pas encore mesurée … pas encore vus »). '' sinon (sonde 623 : feuille de MT1
     3–1, codage 2–1, vidéo arrêtée en P2 4:30 — avant, rien ne disait que la fin de MT1 n'était pas filmée)."""
     try:
-        if not video_end or video_end.get('clock') == 0:
+        if not video_end:
             return ''
         stop = int(video_end['period'])
+        if video_end.get('clock') == 0:
+            # P2-2671 (sonde 707) : vidéo arrêtée à la fin de P1, feuille de MT1 (P1–P2) : P2 entière non filmée
+            later = {int(q) for q in video_end.get('later_periods') or []}
+            if not (halves and stop == 2 * p - 1 and 2 * p in later) or _end_already_reached(video_end, upto, lacking) \
+                    or _waiting_parts_txt(video_end):
+                return ''
+            return (f" ; P{2 * p} non filmée (vidéo arrêtée à la fin de P{stop}) : des buts de P{2 * p} peuvent manquer au "
+                    "codage")
         if stop not in ((2 * p - 1, 2 * p) if halves else (p,)):
             return ''
         clock = video_end.get('clock')

@@ -2478,6 +2478,15 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                         + ('' if no_time else ', temps en tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo'
                            + (' du dernier lien' if last else ''))
                         + '.</p>')
+    fp = S.get('fin_video_fin_periode')
+    if fp:  # P2-2671 : vidéo arrêtée à la fin de la dernière période codée : les périodes suivantes ne sont pas filmées
+        later = [period_label(q) for q in fp.get('later_periods') or []]
+        last = ' du dernier lien du match' if S.get('chronologie_liens') else ''
+        banner_html += (f'<p class="sub warn" id="finVideoFinPeriode" style="margin:8px 0 0">Vidéo{last} arrêtée à la fin de '
+                        f'{period_label(fp["period"])} (dernière lecture du tableau : {period_label(fp["period"])} 0:00) : '
+                        f'{", ".join(later)} non {"filmées" if len(later) > 1 else "filmée"} ; score et statistiques des '
+                        f'seuls moments filmés (les actions de {"ces périodes" if len(later) > 1 else "cette période"} ne '
+                        'peuvent pas être codées depuis la vidéo).</p>')
     fu = S.get('fin_video_non_codee')
     if fu:  # P2-1535 : vidéo arrêtée dans une période filmée après la dernière période codée (partie ajoutée non codée)
         p_lab = period_label(fu['period'])
