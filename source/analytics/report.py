@@ -2277,6 +2277,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        # P2-1217 : score final des fichiers de totaux importés, jusque-là seulement en fin de rapport
                        + (f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
                           'détaillées.' if meta.get('score_final_importe') else '') + '</p>') + banner_html
+    silent = S.get('equipes_sans_action') or []
+    if silent:  # P2-2444
+        who = ' et '.join(E(S['noms'][T]) for T in silent)
+        banner_html += (f'<p class="sub warn" id="equipeSansAction" style="margin:8px 0 0">{who} : aucune action codée dans ce '
+                        f'codage (extrait d\'une seule équipe ?) — {"son" if len(silent) < 2 else "leur"} 0 n\'est pas un score mesuré ; '
+                        f'le score ne vaut que pour les actions saisies.</p>')
     dv = S.get('debut_video')
     if dv and dv.get('hors_lien'):  # lacune 650 (2) : capture depuis un curseur court, début sûrement hors du lien
         banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Capture commencée au curseur '

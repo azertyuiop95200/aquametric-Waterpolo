@@ -1023,6 +1023,11 @@ def compute(events, pool=None, team_names=None, rules=None):
                                if not any(e['equipe'] == T and e['type'] not in OPPONENT_LOGGED_TYPES for e in events)
                                and sum(e['equipe'] == other(T) for e in events) >= ONE_TEAM_MIN_EVENTS]
     S['equipes_non_codees_fautes'] = [T for T in S['equipes_non_codees'] if any(e['equipe'] == T for e in events)]
+    # P2-2444 : équipe sans aucune action propre codée dans un extrait court (< ONE_TEAM_MIN_EVENTS, ses chiffres restent 0) :
+    # dite sous le score (listes, bandeau : « score non mesuré », P1-318) — ses 0 ne sont pas mesurés.
+    S['equipes_sans_action'] = [T for T in ('A', 'B') if T not in S['equipes_non_codees']
+                                and not any(e['equipe'] == T and e['type'] not in OPPONENT_LOGGED_TYPES for e in events)
+                                and any(e['equipe'] == other(T) for e in events)]
     # P1-280 : fautes ordinaires codées pour une seule équipe -> celles de l'autre sont inconnues (« – »), pas « 0 » : au
     # water-polo une faute ordinaire est sifflée sur presque chaque possession, aucune équipe n'en commet zéro sur un
     # match ; leur absence d'un côté dit seulement qu'elles n'y ont pas été codées (ex. un fichier par équipe).

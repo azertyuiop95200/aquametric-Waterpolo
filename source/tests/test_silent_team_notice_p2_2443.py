@@ -38,3 +38,18 @@ def test_codage_des_deux_equipes_sans_mention():
     assert "data-silent-team" not in client.get(f"/matches/{mid}/report").text
     data = json.loads(client.get(f"/matches/{mid}/report.json").text)["coded_stats"]
     assert data["score"] == {"A": 2, "B": 1} and "equipes_sans_action" not in data, data
+
+
+def test_rapports_disent_l_equipe_sans_action_p2_2444():
+    """P2-2444 : rapport statistique, page résultat et rapport exporté donnaient « Lyon 1 – 0 Brest » sans dire que Brest n'a
+    aucune action codée (extrait court : les chiffres restent 0, P1-245 ; ils ne sont pas mesurés pour autant)."""
+    client, mid = _match(ONE_SIDE)
+    stats = client.get(f"/matches/{mid}/statistiques").text
+    assert 'id="equipeSansAction"' in stats and "Brest : aucune action codée dans ce codage" in _text(stats)
+    for path in ("/analysis/result", "/analysis/report.html"):
+        t = client.get(f"/matches/{mid}{path}").text
+        assert 'id="silentTeams"' in t, path
+        assert "Brest : aucune action codée dans ce codage (extrait d’une seule équipe ?) — son 0 n’est pas un score mesuré ; le score 1 – 0" in _text(t), path
+    client, mid = _match(WIN)
+    assert 'id="equipeSansAction"' not in client.get(f"/matches/{mid}/statistiques").text
+    assert 'id="silentTeams"' not in client.get(f"/matches/{mid}/analysis/result").text
