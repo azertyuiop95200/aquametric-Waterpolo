@@ -1367,7 +1367,8 @@ def _clock_check_html(db: Session, match: Match, coding: MatchStatCoding | None,
     goals = (coded_goals_vs_board(rows, readings, {"A": names[0], "B": names[1]}, placed_goals=True,  # P2-1506
                                   period_s=explicit_period_s)  # P3-2131
              + board_goals_messages(rows, readings, {"A": names[0], "B": names[1]}, placed_goals=True,  # P2-1386
-                                    period_s=explicit_period_s)  # P2-1528
+                                    period_s=explicit_period_s,  # P2-1528
+                                    rejected=_rejected_goal_rows(match, coding))  # P2-2604
              + coded_goals_off_capture(rows, readings, {"A": names[0], "B": names[1]},  # P2-1712
                                        period_s=period_s, overtime_s=overtime_s))
     try:  # P2-1387 : côté du bandeau de l'équipe A prouvé par les noms lus → équipe du but codé contrôlée
@@ -1774,6 +1775,20 @@ def _rejected_goals(match: Match, coding) -> dict:
         team = r.get("equipe") if r.get("equipe") in ("A", "B") else "?"
         out[team] = out.get(team, 0) + 1
     return out
+
+
+def _rejected_goal_rows(match: Match, coding) -> list:
+    """P2-2604 : champs bruts (période, chrono, équipe) des buts (hors penalty / tirs au but) rejetés au dernier import,
+    tant que le codage n'a pas changé depuis ; [] sinon. Mêmes règles que ``_rejected_goals``."""
+    try:
+        found = _last_import_rejections(match)
+        if not found or not coding or found[0].get("revision") != int(getattr(coding, "revision", 0) or 0):
+            return []
+        return [r for r in (found[0].get("summary") or {}).get("recode") or []
+                if isinstance(r, dict) and r.get("type") == "tir" and r.get("issue") == "but"
+                and str(r.get("situation") or "") not in ("penalty", "tir_au_but", "tirs_au_but")]
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _rejected_shots_text(shots) -> str:

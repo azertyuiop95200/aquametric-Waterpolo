@@ -1359,12 +1359,33 @@ def _stray_goal_after_jump(events, observations, jump_end):
     return strays[0]
 
 
-def board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None):
+def board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None, rejected=None):
     """P2-2541 : voir ``_board_goals_messages`` ; match YouTube en plusieurs liens : instants dits dans la chronologie du match."""
-    return _in_match_chronology(_board_goals_messages(events, observations, names, placed_goals, period_s), observations)
+    return _in_match_chronology(_board_goals_messages(events, observations, names, placed_goals, period_s, rejected),
+                                observations)
 
 
-def _board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None):
+def _rejected_goal_here(rejected, observations, start, end):
+    """P2-2604 (sonde 700 : but de Lille « P2 7:08 » rejeté à l'import, chrono invalide sur des périodes réglées à 7:00) :
+    SEUL but rejeté au dernier import (``rejected`` : champs bruts période / chrono / équipe) dont la période et le chrono
+    sont lus au tableau (à 5 s près) à moins de 20 s de la fenêtre [start, end] du changement de score ; None sinon."""
+    from analytics.events import parse_clock
+    readings = usable_readings(observations)
+    hits = []
+    for r in rejected or []:
+        try:
+            period, clock = int(str(r.get('periode')).strip().lstrip('PpQq')), parse_clock(r.get('chrono'))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if clock is None:
+            continue
+        if any(p == period and abs(c - clock) <= 5 and start - GOAL_MARGIN_S <= sec <= end + GOAL_MARGIN_S
+               for sec, p, c in readings):
+            hits.append(r)
+    return hits[0] if len(hits) == 1 else None
+
+
+def _board_goals_messages(events, observations, names=None, placed_goals=False, period_s=None, rejected=None):
     """Messages du contrôle P2-1386 (5 au plus, reste compté). ``period_s`` : durée de période réglée (P2-1528)."""
     found = board_goals_without_coded_goal(events, observations, placed_goals)
     # P2-1508 : codage sans aucun instant vidéo (buts situés au chrono lu, P2-1506) : c'est la période / le chrono du but
@@ -1406,6 +1427,18 @@ def _board_goals_messages(events, observations, names=None, placed_goals=False, 
                        f"{_span_unit(observations)}, {name} ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
                        "vidéo, où il ne se voit pas (rien à coder depuis la vidéo) ; sinon but oublié au codage, ou "
                        f"{what} à vérifier.")
+            continue
+        gone = _rejected_goal_here(rejected, observations, s, e)
+        if gone is not None:
+            # P2-2604 : le but codé de ce moment a été rejeté à l'import (chrono au-delà de la durée réglée…) : pas un but
+            # « oublié au codage » ; c'est la ligne rejetée qui est à recoder. Rien n'est compté.
+            who = names.get(gone.get('equipe'), gone.get('equipe')) if gone.get('equipe') in ('A', 'B') else None
+            why = str(gone.get('error') or '').partition(' : ')[2].strip()[:120]
+            out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de vidéo, "
+                       f"sans but compté à moins de 20 s ; le but {'de ' + who + ' ' if who else ''}codé "
+                       f"P{str(gone.get('periode')).strip().lstrip('PpQq')} {gone.get('chrono')}, rejeté au dernier import "
+                       f"({why + ' ; ' if why else ''}non compté), est lu au tableau à ce moment : sans doute ce but — "
+                       "corriger la cause du rejet, ou le recoder.")
             continue
         out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de vidéo, "
                    f"sans but codé à moins de 20 s — but oublié au codage, ou {what} à vérifier.")

@@ -34,3 +34,18 @@ def test_nothing_added_when_the_rejected_goal_cannot_explain_the_gap():
     assert rejected_goals_note(ECART, {"A": 2, "B": 0}, {"left": 3, "right": 1}, None, {"A": 1, "B": 1}, NAMES) is ECART
     partiel = {"status": "partiel", "message": "x"}
     assert rejected_goals_note(partiel, {"A": 2, "B": 0}, {"left": 3, "right": 1}, "left", {"A": 1}, NAMES) is partiel
+
+
+def test_exact_rejection_softens_the_missing_goals_claim_p2_2605():
+    """P2-2605 (sonde 700) : « Le codage s'arrête avec la vidéo : des buts des moments filmés manquent au codage ou y sont
+    attribués à la mauvaise équipe. 1 but de Lille rejeté … peut expliquer exactement l'écart » : la 1re phrase affirmait
+    une autre cause ; elle dit seulement d'où vient l'écart quand le but rejeté l'explique exactement."""
+    msg = ("Écart à vérifier : le tableau affiche 2–1 à 180 s ; périodes 3, 4 non filmées : elles n’expliquent pas cet "
+           "écart. Le codage s'arrête avec la vidéo : des buts des moments filmés manquent au codage ou y sont attribués "
+           "à la mauvaise équipe.")
+    check = {"status": "ecart", "message": msg}
+    got = rejected_goals_note(check, {"A": 2, "B": 0}, {"left": 2, "right": 1}, "left", {"B": 1}, NAMES)
+    assert "Le codage s'arrête avec la vidéo : l'écart vient des moments filmés. 1 but de Lille rejeté" in got["message"]
+    assert "manquent au codage" not in got["message"]
+    part = rejected_goals_note(check, {"A": 1, "B": 0}, {"left": 2, "right": 1}, "left", {"B": 1}, NAMES)
+    assert "des buts des moments filmés manquent au codage" in part["message"]  # écart plus grand : phrase gardée

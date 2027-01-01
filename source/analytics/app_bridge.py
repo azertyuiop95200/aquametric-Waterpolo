@@ -7838,7 +7838,15 @@ def rejected_goals_note(check, coded_score, ocr_score, a_side, rejected, names):
             f"{'le' if total == 1 else 'les'} recoder (période, chrono) avant de conclure à un but oublié.")
     if total == 1:
         note = note.replace("il peuvent", "il peut")
-    return dict(check, message=f"{check['message']} {note}", rejected_goals=True)
+    message = check['message']
+    if exact:
+        # P2-2605 (sonde 700) : « des buts des moments filmés manquent au codage ou y sont attribués à la mauvaise équipe »
+        # affirmé juste avant « 1 but de Lille rejeté … peut expliquer exactement l'écart » : la cause connue suffit, la
+        # phrase dit seulement d'où vient l'écart.
+        for what in ("filmés", "capturés"):
+            message = message.replace(f"des buts des moments {what} manquent au codage ou y sont attribués à la mauvaise "
+                                      "équipe.", f"l'écart vient des moments {what}.")
+    return dict(check, message=f"{message} {note}", rejected_goals=True)
 
 
 def coded_score_at_reading(rows, second, margin_s=20, same_seconds=None):
