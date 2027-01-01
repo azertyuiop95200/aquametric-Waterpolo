@@ -188,7 +188,9 @@ def test_mkv_and_avi_uploads_are_converted_to_mp4_before_analysis_p2_119(tmp_pat
         match = db.get(Match, match_id)
         job = db.scalar(select(AnalysisJob).where(AnalysisJob.match_id == match_id))
         assert job.status == "complete" and match.video_path.endswith(".mp4") and seen == [match.video_path]
-    assert {p.name for p in set(UPLOAD_DIR.iterdir()) - before} == {match.video_path}
+    # P1-2562 : le nom d'origine (« match.mkv ») suit la vidéo convertie ; aucune copie .mkv laissée
+    assert {p.name for p in set(UPLOAD_DIR.iterdir()) - before} == {match.video_path, match.video_path + ".name.txt"}
+    assert (UPLOAD_DIR / (match.video_path + ".name.txt")).read_text(encoding="utf-8") == "match.mkv"
     assert client.get(f"/matches/{match_id}/video").status_code == 200
 
     seen.clear()
@@ -857,7 +859,9 @@ def test_parts_can_be_appended_to_an_imported_video(monkeypatch):
         # réécrites par l'analyse, P2-1253)
         assert assembled == [tiny_mp4(33) + tiny_mp4(3) + tiny_mp4(4)] and (UPLOAD_DIR / match.video_path).is_file()
         manifest = video_parts.read_manifest(UPLOAD_DIR / match.video_path)
-        assert [(p["name"], p["offset"]) for p in manifest["parts"]] == [(first, 0.0), ("Q3.mp4", 100.0), ("Q4.mp4", 200.0)]
+        # P1-2562 : la partie d'origine garde le nom du fichier importé, plus le nom technique d'enregistrement (first)
+        assert [(p["name"], p["offset"]) for p in manifest["parts"]] == [("Q1-Q2.mp4", 0.0), ("Q3.mp4", 100.0), ("Q4.mp4", 200.0)]
+        assert not (UPLOAD_DIR / (first + ".name.txt")).exists()
         assert calls[-1] == match.video_path and match.status == "analysis_ready"
         jobs = db.scalars(select(AnalysisJob).where(AnalysisJob.match_id == match_id)).all()
         assert len(jobs) == 2 and jobs[-1].status == "complete"

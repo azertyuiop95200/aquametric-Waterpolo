@@ -287,6 +287,12 @@ def _convert_stored_video(db, match, job, upload_dir) -> bool:
         db.commit()
         return False
     match.video_path = written.name
+    from services.video_parts import original_name_path
+    try:  # P1-2562 : le nom d'origine suit la vidéo convertie
+        if original_name_path(source).is_file() and Path(written).resolve() != Path(source).resolve():
+            original_name_path(source).replace(original_name_path(Path(written)))
+    except OSError:
+        pass
     job.message = "Lecture vidéo, score et reconnaissance des actions en cours."
     db.commit()
     return True
@@ -451,6 +457,8 @@ def _append_then_analyse(match_id, job_id, part_names, original_names, include_a
         if written.resolve() != existing.resolve():
             remove_quietly(existing)
             remove_quietly(manifest_path(existing))
+            from services.video_parts import original_name_path
+            remove_quietly(original_name_path(existing))  # P1-2562 : nom gardé dans le nouveau manifeste
     upload_analysis_background(match_id, job_id, include_audio)
 
 

@@ -209,6 +209,15 @@ def _store_uploads(uploads: list, user_id: int, team_id: int):
     return "", parts
 
 
+def _remember_single_name(video_path: str, uploads) -> None:
+    """P1-2562 : vidéo importée seule : son nom d'origine est gardé à côté du fichier enregistré (table des parties quand
+    d'autres parties lui sont ajoutées plus tard). Plusieurs parties : le manifeste d'assemblage les nomme déjà."""
+    if not video_path or len(uploads or []) != 1:
+        return
+    from services.video_parts import remember_original_name
+    remember_original_name(UPLOAD_DIR / Path(video_path).name, Path(uploads[0].filename or "").name)
+
+
 def _natural(filename) -> tuple:
     from services.natural_order import natural_key
     return natural_key(filename or "")
@@ -475,6 +484,7 @@ def premium_create_match(
         db.commit()
 
     if video_source == "upload":
+        _remember_single_name(video_path, uploads)
         _queue_upload_workflow(db, background_tasks, match, parts)
     elif video_url:
         from services.match_activity import tracked  # P2-346 : suppression du match refusée pendant la tâche
@@ -620,6 +630,7 @@ def replace_unreadable_match_video(
                 raise HTTPException(status_code=409, detail="La vidéo de ce match vient déjà d’être remplacée.")
             match.video_path, match.status = video_path, "analysis_queued"
             db.commit()
+            _remember_single_name(video_path, uploads)
             _queue_upload_workflow(db, background_tasks, match, parts)
     except HTTPException:
         _discard_stored(video_path, [stored for stored, _ in parts])
@@ -652,6 +663,8 @@ def _discard_unreadable(db: Session, match_id: int, old_name: str) -> None:
     old = UPLOAD_DIR / name
     old.unlink(missing_ok=True)
     manifest_path(old).unlink(missing_ok=True)
+    from services.video_parts import original_name_path
+    original_name_path(old).unlink(missing_ok=True)  # P1-2562
 
 
 @router.post("/matches/{match_id}/video/attach")
@@ -704,6 +717,7 @@ def attach_match_video(
             record_on_attach(db, match, user.id)
             match.video_source, match.video_path, match.status = "upload", video_path, "analysis_queued"
             db.commit()
+            _remember_single_name(video_path, uploads)
             _queue_upload_workflow(db, background_tasks, match, parts)
     except HTTPException:
         _discard_stored(video_path, [stored for stored, _ in parts])

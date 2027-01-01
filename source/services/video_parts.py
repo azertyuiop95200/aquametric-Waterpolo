@@ -359,6 +359,39 @@ def manifest_path(video: Path) -> Path:
     return Path(video).with_name(Path(video).name + ".parts.json")
 
 
+_STORED_NAME = re.compile(r"^u\d+_t\d+_[0-9a-f]{32}\.[A-Za-z0-9]+$")
+
+
+def original_name_path(video: Path) -> Path:
+    """P1-2562 : nom d'origine d'une vidéo importée seule (le fichier est enregistré sous un nom technique)."""
+    return Path(video).with_name(Path(video).name + ".name.txt")
+
+
+def remember_original_name(video: Path, name: str) -> None:
+    """P1-2562 : garde le nom du fichier choisi par l'utilisatrice à côté de la vidéo enregistrée seule, pour que la
+    table des parties d'une vidéo complétée plus tard dise « Match.mp4 » et non « u1_t1_<hex>.mp4 ». Jamais bloquant."""
+    clean = Path(str(name or "")).name.strip()[:160]
+    if not clean:
+        return
+    try:
+        original_name_path(video).write_text(clean, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def display_name(video: Path) -> str:
+    """Nom d'origine de la vidéo (``remember_original_name``) ; sans lui, son nom sur le disque, sauf un nom technique
+    d'enregistrement (« u1_t1_<hex>.mp4 », vidéo importée avant P1-2562) → « vidéo importée au départ »."""
+    try:
+        kept = original_name_path(video).read_text(encoding="utf-8").strip()
+    except OSError:
+        kept = ""
+    if kept:
+        return kept[:160]
+    name = Path(video).name
+    return "vidéo importée au départ" if _STORED_NAME.match(name) else name
+
+
 def read_manifest(video: Path) -> dict | None:
     try:
         data = json.loads(manifest_path(video).read_text(encoding="utf-8"))
@@ -491,9 +524,10 @@ def append_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
     if existing.resolve() == target.resolve():
         raise VideoPartsError("Le fichier assemblé doit être différent de la vidéo existante.")
     previous = read_manifest(existing)
+    label = display_name(existing)  # P1-2562 : nom d'origine, jamais le nom technique d'enregistrement
     manifest = concat_parts([existing, *[Path(p) for p in new_parts]], target,
-                            names=[existing.name, *names], timeout=timeout)
-    manifest["parts"] = merge_appended_rows(previous, existing.name, manifest)
+                            names=[label, *names], timeout=timeout)
+    manifest["parts"] = merge_appended_rows(previous, label, manifest)
     if len(manifest["parts"]) > MAX_PARTS:
         written = target.with_name(manifest["file"])
         written.unlink(missing_ok=True)
@@ -558,7 +592,7 @@ def insert_parts(existing: Path, new_parts: list[Path], target: Path, *, names: 
             raise VideoPartsError(f"Partie ajoutée {index + 1} ({names[index]}) illisible : aucune piste vidéo décodable.")
         new_rows.append({"name": str(names[index])[:160], "duration": round(float(meta["duration"]), 3),
                          "audio": _has_audio(part)})
-    rows, at, inserted = insert_rows(previous, existing.name, float(base["duration"]), new_rows, position)
+    rows, at, inserted = insert_rows(previous, display_name(existing), float(base["duration"]), new_rows, position)
     existing_sound = _has_audio(existing)
     for row in rows:
         if "audio" not in row and (previous is None or not existing_sound):
