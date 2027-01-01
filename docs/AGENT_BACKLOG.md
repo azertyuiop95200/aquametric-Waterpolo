@@ -467,7 +467,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-01 ~19:40 UTC (passage 704) — EN COURS 2027-01-01T19:41Z (numéros 2640–2649)
+### 2027-01-01 ~19:40–20:35 UTC (passage 704)
+- Audit : CI de main verte (0933c9d) ; aucun item EN COURS ; passage 704 marqué et poussé avant le code (numéros 2640–2649). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sondes 704 : `sonde_un_fichier_pause.py --q3-codage --q3-oubli --q1-coupe 30 --tm-decalage 4 --feuilles q3 --tableaux mt-juste --duree 8` ; `sonde_youtube_capture.py --parties 2 --sans-but-lille --xml --xml-decalage 3 --feuilles mt-ecart --tableaux ecart --duree 7` (temps en tête, disettes, morceaux absents recalculés à la main : exacts) ; `sonde_deux_fichiers.py --trois --reimport "Q2 bis.xml" --chrono-droite --bandeau-bas --feuilles juste --tableaux juste --duree 7:00 --xlsx fichiers`, `--chevauchement --feuilles juste --duree 8:00` : rien de faux trouvé.
+- Items : **P1-2640** [x] (copie recoupée / fichiers qui se chevauchent, durées différentes : signalés à vérifier ; plan large réaliste non écarté comme plan figé ; avis non répété si le tableau mesure déjà le recouvrement) ; **P3-2641** [x] (parties en double dites aussi dans le rapport téléchargé).
+- Tests : 1 nouveau fichier `test_overlapping_parts_p1_2640.py` (6 ; échoue sans le correctif) ; ciblés verts (474 parties / assemblage / exports ZIP / page résultat, 32 rapport portable) ; CI GitHub `agent/p704b` : poussé sur main seulement si verte (si ce journal est sur main, c'est fait).
+- Lacunes (non traitées) : P1-2632 (même durée) garde son seuil absolu « changement ≥ 1 » : un plan large réaliste copié à l'identique est désormais trouvé par P1-2640 (même paire, avis « images presque identiques sur … ») — unifier les deux repères un jour ; sondes à vidéos synthétiques quasi fixes : ces repères n'y sont pas exercés (tests unitaires seulement).
+- Avancement estimé (dépôt) : fichier unique ~97,7 % · multi-fichiers ~98,9 % · YouTube ~98,8 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; convention unique des durées.
 
 ### 2027-01-01 ~18:40–19:35 UTC (passage 703)
 - Audit : CI de main verte (c9b7e10) ; aucun item EN COURS ; passage 703 marqué et poussé avant le code (numéros 2630–2639). Remote remis sur `aquametric-Waterpolo` ; pip OK.
