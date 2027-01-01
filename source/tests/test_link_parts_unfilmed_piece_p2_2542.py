@@ -85,3 +85,33 @@ def test_goals_reconciliation_p2_2544():
     one = labels(False)
     assert one[0] == "Granville : but n° 1, entre 28,0 s et 32,0 s"
     assert "entre 89,9 s et 90,0 s (lu en Q1" in one[1] and "passage absent de la vidéo" in one[1]
+
+
+def test_result_page_timeline_p2_2545(monkeypatch):
+    """P2-2545 : chronologie codée de la page résultat d'un match en deux liens : « chrono codé dans un morceau absent de
+    la vidéo » → « absent des vidéos du match » (vidéo importée : inchangé)."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    import jinja2
+
+    import match_stats_routes
+    from analysis_result_clean_v2 import _mark_off_video
+    from tests.test_goal_coded_in_unfilmed_piece_p2_1527 import CSV as CSV_1527, _two_files
+
+    src = (Path(__file__).resolve().parents[1] / "templates" / "analysis_result_clean_v2.html").read_text()
+    start = src.index("{% if e.hors_video_vu and e.video_s is not none %}")
+    end = src.index("{% endif %}</td></tr>{% endfor %}", start) + len("{% endif %}")
+    cell = jinja2.Template(src[start:end])
+    monkeypatch.setattr(match_stats_routes, "_period_length_set", lambda db, match_id, observations=None: False)
+
+    def mark(obs):
+        monkeypatch.setattr(match_stats_routes, "_score_observations", lambda db, match: obs)
+        summary = {"timeline": [{"periode": 2, "chrono": "07:10", "equipe": "B", "video_s": 91.0}]}
+        _mark_off_video(None, SimpleNamespace(id=1), SimpleNamespace(csv_text=CSV_1527), summary, {}, None, None)
+        return summary["timeline"][0]
+    two = mark([dict(o, partie=1 if o["second"] < 90 else 2) for o in _two_files()])
+    one = mark(_two_files())
+    assert two.get("hors_video_liens") is True and "hors_video_liens" not in one
+    assert "morceau absent des vidéos du match (début de P2" in cell.render(e=two)
+    assert "morceau absent de la vidéo (début de P2" in cell.render(e=one)

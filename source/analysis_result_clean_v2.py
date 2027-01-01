@@ -296,8 +296,12 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
                         passages[k] = f"de la vidéo {sw[0]} à la vidéo {sw[1]}"
         else:
             passages = {}
+        from analytics.scoreboard_clock import _link_parts_of
+        multi_link = bool(observations) and bool(_link_parts_of(observations))  # P2-2545
         for t in summary.get("timeline") or []:
             key = (t.get("periode"), t.get("chrono"), t.get("equipe"), t.get("video_s"))
+            if multi_link and (spans.get(key) or jumps.get(key)):
+                t["hors_video_liens"] = True
             if isinstance(spans.get(key), dict):
                 from analytics.scoreboard_clock import _fr
                 seen = spans[key]["seen"]
