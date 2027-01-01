@@ -79,12 +79,19 @@ def coded_stats_json(db, match) -> dict | None:
         "shootout_shots": notice.get("shootout_events") or 0,  # P2-1187 : tirs au but, hors « actions » du match
         "shootout_goals": notice.get("shootout"),
         "teams": {"A": notice["name_a"], "B": notice["name_b"]},
-        "score": {"A": _score(notice["score_a"]), "B": _score(notice["score_b"])},
-        "shots_by_team": [{"team": t["name"], "goals": t["goals"], "shots": t["shots"], "pct": t["pct"]}
-                          for t in notice["teams"]],
+        "score": {T: (None if T in (notice.get("silent_teams") or []) else _score(notice[f"score_{T.lower()}"]))
+                  for T in ("A", "B")},
+        "shots_by_team": [({"team": t["name"], "goals": None, "shots": None, "pct": None}  # P2-2443 : non mesuré
+                           if T in (notice.get("silent_teams") or []) else
+                           {"team": t["name"], "goals": t["goals"], "shots": t["shots"], "pct": t["pct"]})
+                          for T, t in zip(("A", "B"), notice["teams"])],
         "situations": [{"label": s["label"], "A": s["teams"][0], "B": s["teams"][1]} for s in notice["situations"]],
         # P2-2442 : codage arrêté avant la fin (période sans aucune action) : score de ce qui est codé seulement
         **({"periodes_non_codees": list(notice["missing_periods"])} if notice.get("missing_periods") else {}),
+        # P2-2443 : équipe sans aucune action codée (codage d'une seule équipe) : son score n'est pas mesuré (listes : « score non
+        # mesuré ») — le JSON exportait « 0 », un 0 supposé ; nul + nom de l'équipe à part.
+        **({"equipes_sans_action": [notice["name_a"] if t == "A" else notice["name_b"] for t in notice["silent_teams"]]}
+           if notice.get("silent_teams") else {}),
         "report_url": f"/matches/{match.id}/statistiques",
     }
 
