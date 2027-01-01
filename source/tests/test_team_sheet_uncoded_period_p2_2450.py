@@ -56,3 +56,24 @@ def test_import_page_uncoded_period_table():
     assert ("equipes_q2.csv : tableau de totaux par équipe déclaré P2 — buts du tableau Rouen 1 – 1 Nice ; aucune action "
             "codée en P2 : période non codée") in html
     assert "buts codés en P2" not in html
+
+
+def test_undeclared_sheet_gap_explained_by_uncoded_periods_p2_2452():
+    """P2-2452 : tableau de mi-temps / du match (non déclaré) au-dessus du codage d'un match codé en P1 seulement."""
+    out = team_sheet_conflicts([("equipes_mt.xlsx", {"A": 2, "B": 0})], _kept(), None)
+    assert len(out) == 1
+    assert ("écart pour l'équipe A (périodes P2, P3, P4 sans aucune action codée : leurs buts ne sont pas dans le codage, "
+            "l'écart peut en venir)") in out[0]
+    assert "but manquant" not in out[0]
+
+
+def test_undeclared_sheet_below_coded_still_an_error_p2_2452():
+    # la feuille compte MOINS que le codage : les périodes non codées ne l'expliquent pas (un score ne redescend pas)
+    out = team_sheet_conflicts([("equipes.csv", {"A": 0, "B": 0})], _kept(), None)
+    assert len(out) == 1 and "(but manquant, en trop ou mal attribué ?)" in out[0]
+
+
+def test_undeclared_sheet_fully_coded_unchanged_p2_2452():
+    kept = [{"periode": str(p), "_equipe": "B", "_tir": True} for p in range(1, 5)] + _kept()
+    out = team_sheet_conflicts([("equipes.csv", {"A": 2, "B": 0})], kept, None)
+    assert len(out) == 1 and "(but manquant, en trop ou mal attribué ?)" in out[0]

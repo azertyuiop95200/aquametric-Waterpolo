@@ -3856,10 +3856,21 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                                   else "aucune action codée (période non codée, pas un écart)"))
         if gaps or details:
             where = f" ; par période — {' ; '.join(details)}" if details else ''
+            # P2-2452 (sonde 685) : codage partiel (périodes réglementaires sans aucune action codée) et feuille au-dessus du
+            # codage pour chaque équipe en écart, sans écart dans une période codée : l'écart peut venir des périodes non codées
+            # — plus « but manquant, en trop ou mal attribué ? » comme une erreur du codage.
+            uncoded = [p for p in range(1, 5) if p not in coded_periods]
+            coded_gap = any('codé A' in d for d in details)
+            why = (f" (périodes {', '.join(f'P{p}' for p in uncoded)} sans aucune action codée : leurs buts ne sont pas "
+                   "dans le codage, l'écart peut en venir)"
+                   if uncoded and not coded_gap and all(sheet[T] > coded[T] for T in gaps)
+                   else " (but manquant, en trop ou mal attribué ?)")
+            if len(uncoded) == 1 and why.startswith(" (périodes"):
+                why = why.replace(" (périodes ", " (période ", 1)
             out.append(f"{label} : feuille de totaux par équipe (pas ajoutée aux actions : les totaux du rapport sont recalculés à "
                        f"partir des actions) — buts de la feuille A {sheet['A']} – {sheet['B']} B, buts codés "
                        f"A {coded['A']} – {coded['B']} B"
-                       + (f" : écart pour l'équipe {' et '.join(gaps)} (but manquant, en trop ou mal attribué ?)"
+                       + (f" : écart pour l'équipe {' et '.join(gaps)}{why}"
                           if gaps else " : même score final mais répartition par période différente")
                        + f"{where} — à vérifier")
     return out
