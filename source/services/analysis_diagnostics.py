@@ -438,7 +438,8 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
                                if end and link_parts and end.get("second") is not None else end),
         "video_start_in_period": start,
         "assumed_video_start": assumed_start,  # P2-1880
-        "message": message,
+        # P2-2543 : match en plusieurs liens : « Début de Q2 absent des vidéos du match » (aucun lien ne le filme)
+        "message": _in_match_videos(message) if len(link_parts or []) > 1 else message,
         "missing_periods": all_missing,
         "unread_periods": unread,
         "unfilmed_gaps": gaps,
@@ -652,6 +653,12 @@ def link_part_offsets(automatic: dict | None) -> list[tuple[int, float]]:
         except (KeyError, TypeError, ValueError):
             continue
     return sorted(out, key=lambda x: x[1])
+
+
+def _in_match_videos(text: str) -> str:
+    """P2-2543 : « absent de la vidéo » → « absent des vidéos du match » (match YouTube en plusieurs liens)."""
+    from analytics.scoreboard_clock import in_match_videos
+    return in_match_videos(text)
 
 
 def place_fr(second, link_parts: list | None = None, inline: bool = False) -> str:

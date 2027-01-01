@@ -45,3 +45,16 @@ def test_stats_report_says_absent_from_the_match_videos():
 def test_helper_leaves_other_words():
     assert in_match_videos("la vidéo absente de la vidéothèque") == "la vidéo absente de la vidéothèque"
     assert in_match_videos("morceaux absents de la vidéo") == "morceaux absents des vidéos du match"
+
+
+def test_diagnostic_message_p2_2543():
+    """P2-2543 : diagnostic d'un match en deux liens : « Début de Q1 absent de la vidéo », « Début de Q2 absent de la
+    vidéo » → « absent des vidéos du match » ; vidéo unique : inchangé."""
+    from services.analysis_diagnostics import analysis_diagnostics
+    from tests.test_link_parts_chronology_wording_p2_2520 import _auto
+    msg = analysis_diagnostics(_auto(), [], team_names=("Granville", "Lille"))["message"]
+    assert "Début de Q1 absent des vidéos du match : première lecture du tableau Q1 1:30" in msg, msg
+    assert "Début de Q2 absent des vidéos du match : Q1 lue jusqu'à sa fin" in msg, msg
+    assert "absent de la vidéo" not in msg
+    plain = analysis_diagnostics(_auto(False), [], team_names=("Granville", "Lille"))["message"]
+    assert "Début de Q1 absent de la vidéo : " in plain and "Début de Q2 absent de la vidéo : " in plain
