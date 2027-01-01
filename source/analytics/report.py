@@ -1177,9 +1177,20 @@ def insights(S, spatial=None):
             pass  # P1-245 : surnombres inconnus (fautes / buts d'une équipe non codés)
         elif X['sup_occasions'] and X.get('sup_buts_inconnus'):
             # P1-242 : occasions connues (exclusions adverses), buts en supériorité non codés -> pas de « 0 % ».
+            shots_coded = 'tir' in (S.get('types_codes') or ['tir'])
+            follow = ''
+            r = (S.get('apres_exclusion') or {}).get(T) or {}
+            if shots_coded and r.get('exclusions'):
+                # P3-2611 (lacune 700) : « buts en supériorité non mesurés » à côté de « exclusions adverses suivies d'un but
+                # dans les 18 s : 1/1 » plus bas : les deux sont vrais (colonne situation non codée / fait chronologique) ;
+                # rapprochés ici pour ne pas se lire comme une contradiction.
+                follow = (f" D'après les chronos, {r['suivies_but']}/{r['exclusions']} exclusion"
+                          f"{'s' if r['exclusions'] > 1 else ''} adverse{'s' if r['exclusions'] > 1 else ''} "
+                          f"suivie{'s' if r['exclusions'] > 1 else ''} d'un but {de(n)} dans les {exclusion_s(S)} s — "
+                          "sans preuve que le surnombre durait encore.")
             out.append(f"<b>{E(n)}</b> obtient {nb(X['sup_occasions'], 'occasion')} de supériorité ; buts en supériorité "
-                       + ("non mesurés (aucun tir codé)." if 'tir' not in (S.get('types_codes') or ['tir'])  # P1-311
-                          else "non mesurés (aucun tir ni possession codé « superiorite »)."))
+                       + ("non mesurés (aucun tir codé)." if not shots_coded  # P1-311
+                          else "non mesurés (aucun tir ni possession codé « superiorite »)." + follow))
         elif X['sup_occasions']:
             # P1-259 : occasions relevées au nombre de buts (exclusions non codées) -> « au moins n », pas de %.
             def conv(Y):
