@@ -3508,6 +3508,25 @@ def team_from_name(label, aliases=None):
         re.sub(r'[_\-–—]+', ' ', key), aliases) or team_acronym(name, aliases)  # P2-1295 : « LILLE_UC.csv » ; P2-1315 : « LUC.csv »
 
 
+def _venue_name_hint(label, aliases=None):
+    """P2-2461 : feuille ou fichier nommé « Domicile » / « Visiteurs » (« Home », « Away », « Blancs », « Bleus »…) sans colonne
+    équipe, importé sans le réglage « Notre équipe » : le refus disait seulement « choisir l'équipe de ces fichiers, ou le nommer
+    comme l'équipe », alors que ce nom suffit dès que l'utilisateur dit où jouait / quel bonnet portait son équipe. Jamais deviné."""
+    stem = _file_stem(label)
+    key = _norm_name(stem)
+    if not key or len(key) < 2 or (aliases or {}).get(key):
+        return ''
+    if key in HOME_WORDS or key in AWAY_WORDS:
+        what = "si votre équipe jouait à domicile ou à l'extérieur"
+    elif key in WHITE_WORDS or key in DARK_WORDS:
+        what = "la couleur de bonnet de votre équipe"
+    else:
+        return ''
+    kind = 'feuille nommée' if ' › ' in str(label) else 'fichier nommé'
+    return (f" — {kind} « {stem} » : indiquer {what} (champ « Notre équipe ») pour lire l'équipe dans ce nom — "
+            "jamais deviné")
+
+
 class FileTeams(dict):
     """P2-1220 : équipes DÉCLARÉES fichier par fichier ({nom du fichier: 'A'/'B'}) pour les fichiers sans colonne equipe
     (« feuille1.csv » = notre équipe, « feuille2.csv » = l'adversaire), plus l'équipe commune éventuelle (``default``,
@@ -5621,6 +5640,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                     gone = set(gone.group(1).replace(' ', '').split(',')) if gone else set()
                     # P2-492 : feuille « Q1 Nice » sans colonne période : nom non lu, expliqué (rien de déduit).
                     tip = _period_name_hint(label, generic=False) if 'periode' in gone and gone <= {'periode', 'equipe'} else ''
+                    if re.search(r'colonnes obligatoires absentes : [a-z_, ]*\bequipe\b', str(exc)):
+                        tip += _venue_name_hint(label, aliases)  # P2-2461
                     errors.append(f'{label} : feuille ignorée — {exc}{tip}')
                 else:
                     hint = ''
@@ -5643,6 +5664,8 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                                 "jamais déduits du temps vidéo par calcul (le chrono s'arrête à chaque sifflet)")
                     elif 'periode' in missing and missing <= {'periode', 'equipe'} and not hint and '(' not in str(exc):
                         hint = _period_name_hint(label, generic=missing == {'periode'})
+                    if 'equipe' in missing:
+                        hint += _venue_name_hint(label, aliases)  # P2-2461
                     errors.append(f'{label} : {exc}{hint}')
                 continue
             rows = list(rows)
