@@ -1553,6 +1553,11 @@ def _recode_player(value) -> str:
     return f"#{text}" if text.isdecimal() else text
 
 
+# P2-2462 : lignes rejetées qui ne sont pas des actions (ligne « Total », bloc sous un en-tête répété) : jamais proposées
+# « Coder à la main » (avant : lien « Coder à la main : PTotal »).
+NOT_AN_ACTION_MARKERS = ("ligne de totaux : non lue", "en-tête répété ligne")
+
+
 def _recode_links_html(match: Match, recode, names: tuple[str, str] | None = None) -> str:
     """P3-1170 : le libellé montrait le code interne de l'équipe (« P1 2:19 A #10 tir rate ») au lieu de son nom ;
     le lien garde A/B (pré-remplissage de la page de codage)."""
@@ -4947,6 +4952,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     shots_rejected = rejected_shots(errors, raw_rows)  # P1-716
     recode = []
     for err in errors:
+        if any(m in err for m in NOT_AN_ACTION_MARKERS):
+            continue  # P2-2462 : ligne de totaux / bloc d'en-tête répété : pas une action à recoder (« Coder à la main : PTotal »)
         fields = rejected_row_for(err, raw_rows)
         if fields and len(recode) < 20:
             recode.append({"error": err[:260], **fields})
