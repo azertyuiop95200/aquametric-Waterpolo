@@ -1209,6 +1209,65 @@ def _html_report(match, snapshot, export_media=None) -> str:
 <p><small>Les candidats automatiques restent distincts des faits confirmés. Les extraits proviennent uniquement des pixels fournis par l'utilisateur.</small></p></html>"""
 
 
+def _video_analysis_readme(snapshot, has_auto, match=None) -> str:
+    """P2-2510 : état de l'analyse vidéo automatique pour 00_README.txt du dossier ZIP (couverture, lectures du score,
+    candidats, dernier score relu) — mêmes données et mêmes mots que le bloc « Résultats automatiques partiels » du
+    rapport. Rien si aucune analyse vidéo n'a produit de lecture ni de candidat."""
+    diagnostics = snapshot.get("diagnostics") or {}
+    automatic = snapshot.get("automatic") or {}
+    if not has_auto or not diagnostics or not (diagnostics.get("observations") or automatic.get("candidates")
+                                               or automatic.get("observations")):
+        # P2-2511 : fichier vidéo importé mais aucune lecture ni candidat : analyse en échec, en cours ou jamais lancée —
+        # les fichiers 02–05 vides se lisaient comme « aucune action » (le rapport dit « pas encore faite » / « a échoué »).
+        if has_auto or match is None or not getattr(match, "video_path", None) or snapshot.get("verified_events"):
+            return ""
+        job = snapshot.get("job") or {}
+        status = str(job.get("status") or "")
+        detail = str(job.get("message") or "").strip()
+        empty = ("aucune lecture du tableau de score ni aucun candidat automatique n'est enregistré : les fichiers issus "
+                 "de la vidéo (02_kpis, 03_events, 04_sequences, 05_evidence) ne contiennent que leurs en-têtes = non "
+                 "mesuré, pas « aucune action ».")
+        if status == "failed":
+            head = "\nANALYSE VIDÉO AUTOMATIQUE EN ÉCHEC" + (f" : {detail}" if detail else "") + " — "
+        elif status in ("queued", "running", "started"):
+            head = "\nANALYSE VIDÉO AUTOMATIQUE EN COURS au moment de l'export (réexporter le dossier une fois terminée) — "
+        else:
+            head = "\nANALYSE VIDÉO AUTOMATIQUE PAS ENCORE FAITE sur le fichier importé — "
+        return head + empty + "\n"
+    def fr(value):
+        try:
+            return f"{float(value):.1f}".replace(".", ",")
+        except (TypeError, ValueError):
+            return "?"
+    title = ("ANALYSE VIDÉO SANS MESURES SPORTIVES" if diagnostics.get("outcome") == "no_measurements"
+             else "ANALYSE VIDÉO AUTOMATIQUE — RÉSULTATS PARTIELS")
+    lines = [f"\n{title} (lecture du tableau de score et candidats, à vérifier) :"]
+    message = str(diagnostics.get("message") or "").strip()
+    if message:
+        lines.append(message)
+    reads = diagnostics.get("score_readings")
+    if reads is None:
+        reads = diagnostics.get("observations") or 0
+    gc = int(diagnostics.get("goal_candidates") or 0) + int(diagnostics.get("score_change_windows") or 0)
+    ve = int(diagnostics.get("verified_events") or 0)
+    lines.append(f"{reads} lecture{'s' if reads >= 2 else ''} du score · {gc} changement{'s' if gc >= 2 else ''} de score "
+                 f"candidat{'s' if gc >= 2 else ''} à vérifier (04_sequences/auto_candidates.csv) · {ve} événement"
+                 f"{'s' if ve >= 2 else ''} confirmé{'s' if ve >= 2 else ''} (03_events/events.csv).")
+    score = diagnostics.get("latest_repeated_score") or {}
+    if isinstance(score, dict) and score.get("left") is not None and score.get("right") is not None:
+        sides = diagnostics.get("scoreboard_sides") or {}
+        if isinstance(sides, dict) and sides.get("left") and sides.get("right"):
+            who = f" (gauche du bandeau : {sides['left']}, droite : {sides['right']} — noms lus sur le bandeau)"
+        else:
+            who = " (ordre gauche/droite du bandeau, équipes à confirmer)"
+        lines.append(f"Dernier score relu au tableau : {score['left']}–{score['right']} à {fr(score.get('second'))} s de la "
+                     f"vidéo{who} — pas nécessairement le score final ; ce n'est pas un codage.")
+    if not ve:
+        lines.append("Aucun événement confirmé : les KPI de 02_kpis (team_kpis.csv, opponent_kpis.csv, differentials.csv) "
+                     "sont vides = non mesurés, pas zéro.")
+    return "\n".join(lines) + "\n"
+
+
 def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
     snapshot = analysis_snapshot(db, match)
     root = f"AquaMetric_{_slug(match.team.name)}_vs_{_slug(match.opponent)}_{match.id}"
@@ -1284,6 +1343,10 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
                 "nom a été lu de ce côté du tableau d'affichage (au moins 3 lectures concordantes) ; vide = côté non relié à "
                 "une équipe. Le candidat reste à vérifier : seul le côté du bandeau est relié à une équipe.\n"
             )
+        # P2-2510 (sonde 691) : vidéo analysée seule (lecture du tableau, candidats) : le sommaire du dossier ne disait rien de
+        # la couverture (début de Q1 non filmé, vidéo arrêtée en Q2, score final non lu) ni du score relu au tableau ; les
+        # fichiers 02_kpis / 03_events vides se lisaient comme un match sans action. Même texte que le rapport.
+        readme += _video_analysis_readme(snapshot, has_auto, match)
         archive.writestr(f"{root}/00_README.txt", readme)
         export_media = [{**row, "file_url": "../05_evidence/clips/" + Path(row["file_path"]).name}
                         for row in snapshot["artifacts"] if row.get("artifact_type") == "clip"
