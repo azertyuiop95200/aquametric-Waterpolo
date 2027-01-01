@@ -815,6 +815,13 @@ def _stats_source(db: Session, match: Match):
         rule = (f"Périodes de {period_s // 60}:{period_s % 60:02d}"
                 + (f", prolongations de {overtime_s // 60}:{overtime_s % 60:02d}" if overtime_s else "")
                 + " (paramètre du codage) : chronologie et temps de jeu calculés sur cette durée.")
+        longer = _video_diag(db, match, "period_length_contradicted")
+        if longer and longer.get("clock") is not None:  # P2-2575 : durée réglée contredite par le tableau lu (P1-2573)
+            from analytics.events import period_label as ev_period_label
+            clock = int(longer["clock"])
+            rule += (f" À vérifier : le tableau lu par la vidéo affiche {ev_period_label(longer.get('period') or 1)} "
+                     f"{clock // 60}:{clock % 60:02d}, plus que cette durée — les périodes durent sans doute plus longtemps "
+                     "(durée modifiable dans « Coder le match »).")
         banner = f"{banner} {rule}" if banner else rule
     return text, category, banner, (a, b)
 

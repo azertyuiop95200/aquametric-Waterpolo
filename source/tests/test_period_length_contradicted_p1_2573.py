@@ -81,3 +81,29 @@ def test_coding_page_notice_p2_2574(monkeypatch):
                         if key == "period_length_contradicted" else None)
     html = client.get(f"/matches/{match_id}/codage").text
     assert 'id="boardLongerCoding"' in html and "affiche P2 7:48 : les périodes de ce match durent sans doute plus que" in html
+
+
+def test_stats_banner_p2_2575(monkeypatch):
+    """P2-2575 : en-tête de la page Statistiques « Périodes de 7:00 (paramètre du codage) » : contradiction du tableau dite."""
+    import uuid
+    from fastapi.testclient import TestClient
+    import match_stats_routes as msr
+    from db import SessionLocal
+    from main import app
+    from models import Match
+    client = TestClient(app)
+    assert client.post("/register", data={"name": "E", "email": f"p22575-{uuid.uuid4().hex[:10]}@example.com",
+                                          "password": "password123"}, follow_redirects=False).status_code == 303
+    r = client.post("/analysis/url/create", data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                                                  "input_device": "phone"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    monkeypatch.setattr(msr, "_period_settings", lambda db, mid: (420, None))
+    with SessionLocal() as db:
+        match = db.get(Match, match_id)
+        assert "tableau lu par la vidéo affiche" not in msr._stats_source(db, match)[2]
+        monkeypatch.setattr(msr, "_video_diag", lambda d, m, key: {"period": 2, "clock": 468, "second": 1.0}
+                            if key == "period_length_contradicted" else None)
+        banner = msr._stats_source(db, match)[2]
+    assert "Périodes de 7:00 (paramètre du codage)" in banner
+    assert "À vérifier : le tableau lu par la vidéo affiche P2 7:48, plus que cette durée" in banner
