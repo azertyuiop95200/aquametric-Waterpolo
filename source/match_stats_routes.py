@@ -2074,6 +2074,20 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          "cellule vide = non mesuré, jamais zéro. Copies pour Excel en français (point-virgule, "
                          "virgule décimale) dans excel_fr/. statistiques_periodes.csv : « periode » = numéro (5, 6 = "
                          "prolongations), « libelle_periode » = P1… Prol. 1 (P2-1181).")
+            # P2-2473 : codage partiel (périodes réglementaires sans aucune action) : les tableurs ne comptent que ce qui
+            # est codé — « Buts 2,1 » de statistiques_equipes.csv se lisait comme le score du match, sans un mot dans le
+            # dossier (la page et le rapport le disent) ; score final des fichiers de totaux importés rappelé.
+            _missing = (stats.get("qualite") or {}).get("periodes_non_codees") or []
+            if _missing and coding and coding.event_count:
+                _eq = stats.get("equipes") or {}
+                _coded = (f" (buts codés {stats['noms']['A']} {_eq['A'].get('buts')} – {_eq['B'].get('buts')} "
+                          f"{stats['noms']['B']})" if _eq.get("A") and _eq.get("B") and stats.get("noms") else "")
+                _final = _imported_final_score(db, match)
+                notes.append(f"Codage partiel : {pl(len(_missing), 'période', 'périodes')} "
+                             f"{', '.join(str(p) for p in _missing)} sans aucune action codée — statistiques_equipes.csv / "
+                             f"statistiques_joueuses.csv / statistiques_periodes.csv ne comptent que les périodes codées{_coded}, "
+                             "pas le match entier (rien n'est complété)"
+                             + (f" ; score final d'après les fichiers de totaux importés : {_final}" if _final else "") + ".")
             if stats.get("situations_tirs_codees") is False and any(stats.get("tirs_joueuse_situation") or {}):
                 # P2-475 : convention P1-315 (situation vide = jeu placé) dite dans le dossier, comme dans le rapport.
                 notes.append("statistiques_joueuses.csv : aucune situation de jeu n'est codée dans ce match — les colonnes "
