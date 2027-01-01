@@ -1775,6 +1775,47 @@ def _last_import_html(match: Match, coding) -> str:
             + (f'<p>… et {nb(more, "autre", "autres")}.</p>' if more > 0 else '') + recode_html + '</details>')
 
 
+def _last_import_score_checks(match: Match, coding) -> tuple[str, list[str]]:
+    """P1-2502 (sonde 690) : écarts entre la colonne « score » d'un fichier importé et les buts codés (P1-53 : « colonne score :
+    P2 06:30 « 3-0 » dans le fichier, buts codés 2-0 … à vérifier ») : dits UNE fois, sur la page d'import, puis perdus — la page
+    Statistiques rouverte, rapport_statistique.html et le README du dossier n'en disaient plus rien. Rappelés tant que le
+    codage est celui de cet import (révision inchangée) : (date de l'import, écarts) ; ('', []) sinon."""
+    import json
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "", []
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0) or not coding \
+            or data.get("revision") != int(getattr(coding, "revision", 0) or 0):
+        return "", []
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    checks = [str(c).strip() for c in (summary.get("score_checks") or []) if str(c).strip()][:6]
+    return str(data.get("at") or ""), checks
+
+
+def _score_column_recall_html(match: Match, coding) -> str:
+    """P1-2502 : rappel persistant (page Statistiques, rapport exporté) des écarts avec la colonne score du fichier importé."""
+    at, checks = _last_import_score_checks(match, coding)
+    if not checks:
+        return ""
+    return (f'<div id="scoreColumnRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
+            f'border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
+            f'<b>Écart avec la colonne score du fichier importé</b> (dernier import{", " + escape(at) if at else ""} ; le score '
+            f'du rapport vient uniquement des buts codés, la colonne score sert de contrôle — à vérifier, rien n\'est corrigé) :'
+            f'<ul>{"".join(f"<li>{escape(c)}</li>" for c in checks)}</ul></div>')
+
+
+def _score_column_readme_note(match: Match, coding) -> str:
+    """P1-2502 : même rappel en une ligne (README de 07_statistiques)."""
+    _at, checks = _last_import_score_checks(match, coding)
+    if not checks:
+        return ""
+    return ("evenements_codes.csv : colonne score du fichier importé différente des buts codés, à vérifier (dit dans "
+            "rapport_statistique.html ; le score vient des buts codés, rien n'est corrigé) : "
+            + _clip(" ; ".join(c.rstrip(".") for c in checks), 900) + ".")
+
+
 def _import_counts(summary):
     """Compteurs du bandeau d'import. P3-77 : « 0 événement retenu » (feuille de totaux seule, sans action datée) et
     « 0 doublon entre fichiers ignoré » (un seul fichier) n'apprenaient rien et se lisaient comme un import raté."""
@@ -1871,6 +1912,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{conflict_html}{_recode_links_html(match, summary.get("recode"), _names(match, _coding(db, match.id)))}</div>')
     else:
         import_html = _last_import_html(match, _coding(db, match.id))
+        import_html += _score_column_recall_html(match, _coding(db, match.id))  # P1-2502
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
             "border-radius:10px;background:var(--surface,Canvas);min-width:220px;max-width:calc(100vw - 32px);right:0")
     nav = (f'<div class="noprint" style="position:relative;font:14px system-ui;padding:10px 28px;display:flex;gap:18px;'
@@ -1975,7 +2017,9 @@ def stats_periods_csv(match_id: int, request: Request, db: Session = Depends(get
 def build_stats_report_export(db: Session, match: Match, coding=None) -> str:
     """Rapport statistique complet tel qu'exporté (ZIP et téléchargement seul) : page Statistiques + lignes rejetées."""
     report = build_stats_report(db, match)
-    rejected = _last_import_html(match, coding if coding is not None else _coding(db, match.id))  # P2-688
+    coding = coding if coding is not None else _coding(db, match.id)
+    rejected = _last_import_html(match, coding)  # P2-688
+    rejected += _score_column_recall_html(match, coding)  # P1-2502
     if rejected:
         report = report.replace("<body>", "<body>" + rejected, 1)
     return report
@@ -2109,6 +2153,8 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             if _board:
                 notes.append(_board)
             notes.extend(_report_board_checks_notes(_report))
+            if _score_column_readme_note(match, coding):  # P1-2502
+                notes.append(_score_column_readme_note(match, coding))
             if _nc:
                 notes.append(f"evenements_codes.csv : {nb(len(_nc), 'ligne non comptée', 'lignes non comptées')} par le "
                              f"rapport (score, buts et statistiques calculés sans {pl(len(_nc), 'elle', 'elles')}, rien n'est corrigé) : "
