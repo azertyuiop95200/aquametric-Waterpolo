@@ -2308,6 +2308,8 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                 except (TypeError, ValueError, KeyError, AttributeError):
                     pass
                 uncoded.append(f"{label} : " + ' ; '.join(f"{names[T]} {nb(sheet[T])} {on} {label}"
+                                                          + (_rejected_goals_in_period(rejected, p, halves, T, sheet[T], names)
+                                                             if isinstance(sheet.get(T), int) else '')  # P2-2670
                                                           for T in ('A', 'B') if sheet.get(T)) + f', non codé(s) ({why}).')
     out += _compensating_period_gaps(gaps, play, _p, names, halves, team, observations,  # P3-1961
                                      board_side or (video_end or {}).get('a_side'))  # P3-2301

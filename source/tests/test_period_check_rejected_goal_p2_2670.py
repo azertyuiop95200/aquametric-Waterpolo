@@ -38,3 +38,12 @@ def test_partial_and_halves():
     halves = {1: {"A": 2, "B": 1}, 2: {"A": 0, "B": 0}}
     msg = next(m for m in period_goal_checks(halves, EVENTS, NAMES, halves=True, rejected=REJ) if m.startswith("MT1"))
     assert "le but de Lille codé P2 7:20, rejeté au dernier import" in msg and "explique cet écart" in msg
+
+
+def test_period_without_coded_action():
+    per = {1: {"A": 1, "B": 0}, 2: {"A": 1, "B": 0}, 3: {"A": 0, "B": 1}}
+    rej = [dict(REJ[0], periode="3", chrono="8:10")]
+    msg = next(m for m in period_goal_checks(per, EVENTS, NAMES, rejected=rej) if m.startswith("P3"))
+    assert msg == ("P3 : Lille 1 but sur la feuille de P3 — le but de Lille codé P3 8:10, rejeté au dernier import (chrono "
+                   "invalide (période de 7:00) ; non compté), explique cet écart (corriger la cause du rejet, ou le recoder), "
+                   "non codé(s) (aucune action codée dans cette période).")
