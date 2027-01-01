@@ -678,6 +678,9 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
             when += ((f" : marqué{'s' if many else ''} avant le début de la vidéo, non filmé{'s' if many else ''}")
                      if r["end_second"] < VIDEO_START_S else
                      f" : marqué{'s' if many else ''} avant le début de la vidéo ou dans ses {_sec_fr(r['end_second'])} premières")
+        if multi_link and r["before_video"]:
+            # P3-2586 (lacune 694/697) : plusieurs liens : « avant le début de la vidéo » = avant le début du 1er lien
+            when = when.replace("avant le début de la vidéo", "avant le début de la vidéo 1 (premier lien du match)", 1)
         if multi_link:  # P2-2544 : match YouTube en plusieurs liens : chronologie du match, passage d'un lien au suivant
             sw = (link_switch_parts(observations, r["start_second"], r["end_second"])
                   if r["start_second"] is not None else None)
