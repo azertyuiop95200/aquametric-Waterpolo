@@ -1437,7 +1437,7 @@ def _remember_import(match: Match, coding, summary: dict, carry_from_revision=No
     summary = _carry_previous_rejections(match, summary, carry_from_revision)
     try:  # P1-2503 : empreinte de la feuille de totaux enregistrée, pour ne rappeler ses écarts « ligne Total » que tant qu'elle reste celle-ci
         from sqlalchemy.orm import object_session
-        _box = _box_score(object_session(match), match.id) if (summary.get("box_checks") or summary.get("box_warnings")) \
+        _box = _box_score(object_session(match), match.id) if (summary.get("box_checks") or summary.get("box_warnings") or summary.get("ignored_columns")) \
             and object_session(match) else None  # P1-2505 : aussi pour les notes de lecture / points à vérifier de la feuille
         if _box is not None and _box.csv_text:
             summary = {**summary, "box_sha": _text_sha(_box.csv_text)}
@@ -1866,6 +1866,39 @@ def _last_import_box_warnings(db: Session, match: Match) -> list[str]:
             if str(c).strip() and not str(c).strip().lower().startswith("date écrite dans")][:6]
 
 
+def _last_import_ignored_columns(db: Session, match: Match, coding) -> list[str]:
+    """P2-2506 (sonde 690) : « Colonnes non lues » du dernier import (« a.csv : « vitesse_max » » : aucune statistique n'en est
+    tirée) : dites seulement sur la page d'import. Rappelées tant que le codage OU la feuille de totaux est celui / celle de
+    cet import (révision du codage ou empreinte ``box_sha``)."""
+    import json
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0):
+        return []
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    cols = [str(c).strip() for c in (summary.get("ignored_columns") or []) if str(c).strip()][:10]
+    if not cols:
+        return []
+    same_coding = bool(coding) and int(coding.event_count or 0) > 0 \
+        and data.get("revision") == int(getattr(coding, "revision", 0) or 0)
+    box = _box_score(db, match.id)
+    same_box = bool(summary.get("box_sha")) and bool(box and box.csv_text) and _text_sha(box.csv_text) == summary.get("box_sha")
+    return cols if same_coding or same_box else []
+
+
+def _ignored_columns_recall_html(db: Session, match: Match, coding) -> str:
+    cols = _last_import_ignored_columns(db, match, coding)
+    if not cols:
+        return ""
+    return (f'<div id="ignoredColumnsRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
+            f'border-radius:10px;border:1px solid #8884">'
+            f'<b>Colonnes non lues au dernier import</b> (aucune statistique n\'en est tirée ; les renommer et réimporter si elles '
+            f'contiennent une information du codage) :<ul>{"".join(f"<li>{escape(c)}</li>" for c in cols)}</ul></div>')
+
+
 def _box_total_recall_html(db: Session, match: Match) -> str:
     """P1-2503 : rappel persistant (page Statistiques, rapport exporté) des écarts avec la ligne Total de la feuille importée."""
     at, checks = _last_import_box_checks(db, match)
@@ -2034,6 +2067,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         import_html = _last_import_html(match, _coding(db, match.id))
         import_html += _score_column_recall_html(match, _coding(db, match.id))  # P1-2502
         import_html += _box_total_recall_html(db, match)  # P1-2503
+        import_html += _ignored_columns_recall_html(db, match, _coding(db, match.id))  # P2-2506
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
             "border-radius:10px;background:var(--surface,Canvas);min-width:220px;max-width:calc(100vw - 32px);right:0")
     nav = (f'<div class="noprint" style="position:relative;font:14px system-ui;padding:10px 28px;display:flex;gap:18px;'
@@ -2142,6 +2176,7 @@ def build_stats_report_export(db: Session, match: Match, coding=None) -> str:
     rejected = _last_import_html(match, coding)  # P2-688
     rejected += _score_column_recall_html(match, coding)  # P1-2502
     rejected += _box_total_recall_html(db, match)  # P1-2503
+    rejected += _ignored_columns_recall_html(db, match, coding)  # P2-2506
     if rejected:
         report = report.replace("<body>", "<body>" + rejected, 1)
     return report
@@ -2363,6 +2398,13 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                              "importés (bonnet + nom, tels qu'écrits ; non vérifiés contre un effectif officiel).")
         except Exception as exc:  # écrit, pas masqué
             notes.append(f"statistiques_*.csv : non générés ({type(exc).__name__}: {str(exc)[:200]}).")
+        try:  # P2-2506 : colonnes des fichiers importés dont aucune statistique n'est tirée, dites aussi dans le dossier
+            _cols = _last_import_ignored_columns(db, match, coding)
+        except Exception:
+            _cols = []
+        if _cols:
+            notes.append("Colonnes non lues au dernier import (aucune statistique n'en est tirée, dit dans rapport_statistique.html) : "
+                         + _clip(" ; ".join(c.rstrip(".") for c in _cols), 700) + ".")
         sheet = _team_sheet(db, match)
         if sheet:  # P2-509 : tableau de totaux par équipe importé, tel qu'importé
             a_, b_ = _names(match, coding)
