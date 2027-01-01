@@ -4156,7 +4156,14 @@ def _file_date_notes(match: Match, originals) -> list[str]:
         return []
     found = {}
     for name, raw in originals or []:
-        day = file_match_date(raw) if raw is not None else None
+        text = raw
+        try:  # classeur Excel : ligne de titre de la 1re feuille (cellule texte « Date : 12/10/2024 »)
+            from analytics.xlsx_import import is_xlsx, xlsx_to_csv
+            if raw is not None and is_xlsx(raw):
+                text = xlsx_to_csv(raw)
+        except Exception:
+            text = None
+        day = file_match_date(text) if text is not None else None
         if day and day < CHANGE_DATE:
             found.setdefault(day, name)
     return [f"date écrite dans « {name} » : {day.strftime('%d/%m/%Y')}, antérieure à juillet 2025 — non appliquée (peut être "

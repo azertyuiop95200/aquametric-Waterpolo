@@ -44,3 +44,18 @@ def test_old_file_date_said_not_applied():
 def test_no_note_when_match_dated_or_recent_date():
     assert "date écrite dans" not in _import("Date : 12/10/2024\n" + GOOD, match_date="2024-10-12")
     assert "date écrite dans" not in _import("Date : 12/10/2026\n" + GOOD)
+
+
+def test_old_date_in_workbook_title_row():
+    from fastapi.testclient import TestClient
+    from main import app
+    from tests.test_workbook_team_sheet_with_actions_p2_799 import _xlsx
+    raw = _xlsx([("Feuil1", [["Date", "12/10/2024"], ["periode", "chrono", "equipe", "joueur", "type", "issue"],
+                             ["1", "07:00", "A", "4", "tir", "but"], ["1", "06:00", "B", "5", "tir", "arret"]])])
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2471x-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    r = client.post("/stats/import/new", files=[("files", ("m.xlsx", raw, "application/octet-stream"))],
+                    data={"team_name": "Rouen", "category": "Women", "opponent": "Nice"})
+    assert r.status_code == 200, r.text
+    assert "date écrite dans « m.xlsx » : 12/10/2024, antérieure à juillet 2025" in r.text.replace("&#x27;", "'")
