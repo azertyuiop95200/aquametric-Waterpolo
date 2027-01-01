@@ -1308,7 +1308,17 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 if dup_goals and status == "ecart" else '')
     return (f'<p class="sub{" warn" if status != "concordant" else ""}" id="scoreBoardCheck" data-status="{status}" '
             f'style="margin:8px 0 0">Contrôle avec le tableau de score relu par la vidéo : '
-            f'{escape(str(check.get("message", "")))}{dup_html}</p>')
+            f'{escape(_p_periods(str(check.get("message", ""))))}{dup_html}</p>')
+
+
+def _p_periods(text: str) -> str:
+    """P3-2613 (sonde 701 `sonde_deux_fichiers.py --trois --duree 8:00`) : le contrôle avec le tableau de la page
+    Statistiques disait « morceau absent de la vidéo (Q2 4:30 → fin de Q2 …) », « vidéo arrêtée à Q2 6:18 » (libellés du
+    diagnostic vidéo) au milieu d'une page qui dit partout « P2 » : mêmes mots que la page (le texte entre « », lecture
+    brute du bandeau ou nom de fichier, n'est pas touché)."""
+    import re
+    return ''.join(part if part.startswith('«') else re.sub(r'\bQ([1-9])\b', r'P\1', part)
+                   for part in re.split(r'(«[^»]*»)', text))
 
 
 def _scoreboard_only_html(ocr: dict, names: tuple[str, str], diag: dict) -> str:
