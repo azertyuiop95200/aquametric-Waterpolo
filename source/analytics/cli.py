@@ -308,7 +308,8 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
     et confirmée par la lecture suivante de Qp (chrono qui décompte) ; plus de 20 s de jeu manquant ; scores lus juste
     avant et juste après. Renvoie des morceaux au format du diagnostic (``kind`` « period_start ») avec
     ``assumed_length`` ; un morceau déjà donné par le diagnostic (``known``) n'est pas répété."""
-    from analytics.scoreboard_clock import _possible, _refilmed_windows, _score_readings, usable_readings
+    from analytics.scoreboard_clock import (_possible, _refilmed_windows, _score_readings, file_switch_parts,
+                                           usable_readings)
     readings, scores = usable_readings(observations), _score_readings(observations)
     refilmed = _refilmed_windows(observations)
 
@@ -350,6 +351,9 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
                  'score_after': list(after[0]), 'assumed_length': int(length)}
         if cur[2] + tolerance_s <= SHORTEST_PERIOD_S:
             piece['sure'] = True  # P3-2031 : aucune période ne dure ce chrono : début de Qp forcément absent
+        fs = file_switch_parts(observations, prev[0], cur[0])
+        if fs:  # P2-2560 : vidéo assemblée (lectures étiquetées ``fichier``) : morceau au passage d'un fichier au suivant
+            piece['file_switch'] = {'from': fs[0], 'to': fs[1], 'name': fs[2]}
         out.append(piece)
         done.add(p - 1)
     return out

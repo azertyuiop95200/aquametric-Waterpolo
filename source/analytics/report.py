@@ -311,6 +311,21 @@ def _gap_span(g):
     return f"{_gap_from(g)} → {end}{tail}"
 
 
+def _gap_state_txt(g, what):
+    """« P2 5:00 → 3:20 non filmé (1:40 de jeu, non codé) » ; P2-2560 : morceau au passage d'un fichier importé au suivant :
+    « début de P2 → P2 5:56 non filmé, au passage du fichier 1 au fichier 2 « Q2.mp4 » (2:04 de jeu, …) » (le passage
+    suit « non filmé », jamais « « Q2.mp4 » non filmé », qui se lirait comme le fichier non filmé)."""
+    state = 'non vu' if g.get('non_capture') or g.get('non_capture_fin') else 'non filmé'
+    span = _gap_span(g)
+    sw = g.get('passage_fichiers')
+    if isinstance(sw, dict) and sw.get('from') and sw.get('to'):
+        name = f" « {sw['name']} »" if sw.get('name') else ''
+        tail = f", au passage du fichier {sw['from']} au fichier {sw['to']}{name}"
+        if span.endswith(tail):
+            return f"{span[:-len(tail)]} {state}{tail} ({_gap_len(g)}, {what})"
+    return f"{span} {state} ({_gap_len(g)}, {what})"
+
+
 def _secs_txt(x):
     """« 27 s » sous la minute, « 1:05 » au-delà."""
     x = int(round(float(x)))
@@ -1354,9 +1369,9 @@ def insights(S, spatial=None):
             n = int(g.get('buts') or 0)
             what = (f"{n} but{'s' if n > 1 else ''} marqué{'s' if n > 1 else ''} pendant ce morceau, selon le tableau"
                     if n else "score changé pendant ce morceau, selon le tableau")
-            cut.append(f"{_gap_span(g)} {'non vu' if g.get('non_capture') or g.get('non_capture_fin') else 'non filmé'} ({_gap_len(g)}, {what})")
+            cut.append(_gap_state_txt(g, what))
         else:
-            cut.append(f"{_gap_span(g)} {'non vu' if g.get('non_capture') or g.get('non_capture_fin') else 'non filmé'} ({_gap_len(g)}, non codé)")
+            cut.append(_gap_state_txt(g, "non codé"))
     if cut and len(out) > n_before:
         # P2-1521 : deux fichiers vidéo (Q1 commencée à 1:30, Q2 arrêtée à 6:30) : AUCUNE période codée n'est entière.
         compared = {p for T in 'AB' for p in (S['equipes'][T].get('buts_periode') or {}) if _regular(p)}
