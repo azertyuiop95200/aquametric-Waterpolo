@@ -8262,6 +8262,44 @@ def _start_behind_previous(sheets, period, start, a_side, halves, team, prev_end
 
 def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None, start=None,
                                 prev_end=None):
+    """P2-2674 : enveloppe de ``_sheet_periods_core`` — ``sheet_period_goals['other']`` (buts par période de L'AUTRE fichier
+    importé, ``{'halves': bool, période: {'A','B'}}``) : quand la feuille contrôlée s'écarte du dernier score lu et que l'autre
+    fichier, cumulé jusqu'à la même fin de période, compte exactement ce score, c'est dit (« le tableau d'équipes de P1 à P2
+    compte 2–1, comme le tableau : la feuille est plutôt à vérifier »). Rien n'est corrigé."""
+    goals = dict(sheet_period_goals or {})
+    other = goals.pop("other", None)
+    msg = _sheet_periods_core(period, ocr_score, a_side, goals, waiting, clock, start, prev_end)
+    if not msg or not other or not msg.lstrip().startswith("Buts "):
+        return msg
+    try:
+        o_halves = bool(other.get("halves"))
+        o = sorted(((2 * int(k) if o_halves else int(k)), {T: int(v[T]) for T in ("A", "B")})
+                   for k, v in other.items() if k != "halves")
+        halves = bool(goals.get("halves"))
+        mine_end = max((2 * int(k) if halves else int(k)) for k in goals if k not in ("halves", "doc")
+                       and (2 * int(k) if halves else int(k)) <= period)
+        upto = [g for e, g in o if e <= period]
+        if not upto or max(e for e, _g in o if e <= period) != mine_end:
+            return msg
+        oa, ob = sum(g["A"] for g in upto), sum(g["B"] for g in upto)
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return msg
+    if a_side in ("left", "right"):
+        agree = ((l, r) if a_side == "left" else (r, l)) == (oa, ob)
+    else:
+        agree = oa == ob == l == r
+    if not agree:
+        return msg
+    team = goals.get("doc") == "tableau"
+    o_lab = ("la feuille par joueuse" if team else "le tableau d'équipes") + (
+        f" jusqu'à la fin de MT{mine_end // 2}" if o_halves else (" de P1" if mine_end == 1 else f" de P1 à P{mine_end}"))
+    return (msg + f" {o_lab[0].upper() + o_lab[1:]} compte {oa}–{ob}, comme le tableau de score lu : "
+            f"{'le tableau d’équipes' if team else 'la feuille'} est plutôt à vérifier.")
+
+
+def _sheet_periods_core(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None, start=None,
+                        prev_end=None):
     """P3-1617 : feuilles par joueuse de période (``{période: {'A','B'}}``, clés 1–4, ou ``{'halves': True, 1: …, 2: …}`` pour
     MT1 / MT2) cumulées jusqu'à la période où la vidéo / les captures s'arrêtent, comparées au dernier score lu ; buts des
     feuilles suivantes « pas encore vus ». None si aucune feuille ne finit avec cette période ou si un cumul manque."""

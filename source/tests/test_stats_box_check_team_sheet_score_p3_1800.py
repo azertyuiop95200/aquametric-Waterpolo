@@ -46,7 +46,9 @@ def test_player_sheet_kept_when_team_sheet_does_not_give_the_score(monkeypatch):
     # tableau d'équipes plus petit pour Lille (buts des joueuses gardés pour Lille) : feuilles par joueuse, mot inchangé
     team = {"A": {"buts": 2}, "B": {"buts": 0}, "mi_temps": {1: {"A": 2, "B": 0}, 2: {"A": 0, "B": 0}}}
     html, calls = _run(monkeypatch, team)
-    assert calls[-1][1] == {1: {"A": 1, "B": 1}} and "feuille importée" in html
+    # P2-2674 : buts par période du tableau d'équipes joints sous « other » (contrôle croisé), feuille toujours contrôlée
+    assert {k: v for k, v in calls[-1][1].items() if k != "other"} == {1: {"A": 1, "B": 1}} and "feuille importée" in html
+    assert calls[-1][1].get("other", {}).get(1) == {"A": 2, "B": 0}
     # tableau égal à la feuille : feuille par joueuse (rien de complété)
     html, calls = _run(monkeypatch, {"A": {"buts": 1}, "B": {"buts": 1}})
     assert calls[-1][1] == {1: {"A": 1, "B": 1}} and "feuille importée" in html

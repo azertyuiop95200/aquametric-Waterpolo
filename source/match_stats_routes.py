@@ -1292,9 +1292,11 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
-                                    sheet_period_goals=(_sheet_period_goals_arg(db, match, box.csv_text)
-                                                        if rows and not team_total
-                                                        else _team_period_goals_arg(team)),  # P3-1617, P3-1720, P3-1800
+                                    sheet_period_goals=_with_other_goals(
+                                        _sheet_period_goals_arg(db, match, box.csv_text) if rows and not team_total
+                                        else _team_period_goals_arg(team),  # P3-1617, P3-1720, P3-1800
+                                        _team_period_goals_arg(team) if rows and not team_total and not partial
+                                        else None),  # P2-2674
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
                 if check and (not rows or team_total):  # P2-1618 : tableau d'équipes seul (ou qui donne le score) : nommé comme tel
                     check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
@@ -3130,6 +3132,13 @@ def _box_period_goals_other(db: Session, match: Match, halves: bool) -> dict | N
     except Exception:
         return None
     return _other_period_goals({**goals, **({"halves": True} if box_halves else {})}, halves) if goals else None
+
+
+def _with_other_goals(goals_arg: dict | None, other: dict | None) -> dict | None:
+    """P2-2674 : buts par période de l'autre fichier importé joints à ``sheet_period_goals`` (clé « other »)."""
+    if not goals_arg or not other:
+        return goals_arg
+    return {**goals_arg, "other": {k: v for k, v in other.items() if k != "doc"}}
 
 
 def _team_period_goals_arg(sheet: dict | None) -> dict | None:
