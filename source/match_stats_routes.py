@@ -2191,6 +2191,17 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          if coding and coding.event_count else "")
             except Exception:
                 _gaps = ""
+            try:  # P2-2493 : feuille par joueuse et tableau d'équipes importés qui ne concordent pas (P1-1214), dit aussi ici
+                _sheet_gaps = ([] if _partial or not _team_sheet(db, match) else
+                               team_sheet_mod.box_gaps(_team_sheet(db, match), _box_rows(db, match),
+                                                       dict(zip(("A", "B"), _names(match, coding)))))
+            except Exception:
+                _sheet_gaps = []
+            if _sheet_gaps:
+                _gaps = ((_gaps + " ; ") if _gaps else "") + (
+                    "ne concorde pas avec tableau_equipes_importe.csv, à vérifier (dit dans rapport_statistique.html) : "
+                    + " ; ".join(str(g).strip().rstrip(".") for g in _sheet_gaps[:6])
+                    + (f" ; et {len(_sheet_gaps) - 6} autre(s)" if len(_sheet_gaps) > 6 else ""))
             notes.append(f"feuille_totaux.csv : feuille de totaux importée ({nb(int(box.player_count or 0), 'joueuse', 'joueuses')})"
                          + (f" — {_partial} : pas les totaux du match entier" if _partial else "")
                          + (" — à vérifier : " + re.sub(r"^à vérifier\s*:\s*", "", _doubt.strip().rstrip("."), flags=re.I)

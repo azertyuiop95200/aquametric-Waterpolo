@@ -21,3 +21,14 @@ def test_rien_si_la_feuille_concorde():
     text = _readme([("actions.csv", ACT), ("feuille.csv", box)])
     assert "écarts avec le codage" not in text
     assert "feuille_totaux.csv : feuille de totaux importée (3 joueuses)." in text
+
+
+def test_feuille_et_tableau_equipes_discordants_p2_2493():
+    """P2-2493 : feuille par joueuse et tableau d'équipes importés discordants (dit sur la page, P1-1214) : README muet."""
+    box = "equipe,bonnet,nom,buts,tirs\nA,4,Alice,1,3\nA,7,Bea,3,4\nB,5,Carla,1,2\n"
+    text = _readme([("feuille.csv", box), ("equipes.csv", "Statistique;Rouen;Nice\nButs;6;1\nTirs;20;9\n")])
+    line = next(l for l in text.splitlines() if l.startswith("feuille_totaux.csv"))
+    assert ("— ne concorde pas avec tableau_equipes_importe.csv, à vérifier (dit dans rapport_statistique.html) : Tirs : "
+            "Rouen 20 dans le tableau, 7 sur la feuille par joueuse") in line, line
+    ok = _readme([("feuille.csv", box), ("equipes.csv", "Statistique;Rouen;Nice\nButs;4;1\nTirs;7;2\n")])
+    assert "ne concorde pas" not in ok
