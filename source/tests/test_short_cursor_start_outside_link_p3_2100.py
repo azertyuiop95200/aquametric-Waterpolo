@@ -17,8 +17,15 @@ def test_short_cursor_says_most_of_the_start_is_not_in_the_link():
     d = analysis_diagnostics({"observations": OBS}, [], capture_start={"second": 30.0, "part": None})
     assert "début de Q1 absent de la capture (6:30 de jeu si les périodes durent 8:00" in d["message"]
     assert ("recapturer le lien depuis 0:00 pour le mesurer ; ces 0:30 de vidéo avant le curseur contiennent au plus 0:30 "
-            "de jeu : au moins 1:00, 6:00 si les périodes durent 8:00 de ce début de Q1 ne sont pas dans le lien (non "
+            "de jeu : au moins 1:00 (6:00 si les périodes durent 8:00) de ce début de Q1 ne sont pas dans le lien (non "
             "filmées, aucune recapture ne les montrera) ; aucune action") in d["message"]
+
+
+def test_assumed_length_in_brackets_p3_2622():
+    """P3-2622 : sans borne sûre (curseur plus long que le minimum sûr), la durée supposée est entre parenthèses aussi."""
+    obs = [_obs(100 + s, 1, 150 - s, 0, 0) for s in range(0, 80, 4)]
+    d = analysis_diagnostics({"observations": obs}, [], capture_start={"second": 100.0, "part": None})
+    assert "de jeu : 3:50 (si les périodes durent 8:00) de ce début de Q1 ne sont pas dans le lien" in d["message"]
 
 
 def test_set_length_and_part():

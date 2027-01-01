@@ -1060,9 +1060,11 @@ def capture_start_sentence(start: dict, capture_start: dict) -> str:
     if beyond > UNFILMED_GAP_TOLERANCE_S:
         if start.get("assumed"):
             sure = (SHORTEST_PERIOD_S - float(start["clock"]) - max(0.0, float(start["second"]) - origin) - origin)
-            amount = (f"au moins {_mmss(sure)}, {_mmss(beyond)} si les périodes durent {_mmss(start['period_length_s'])}"
-                      if sure > UNFILMED_GAP_TOLERANCE_S else f"{_mmss(beyond)} si les périodes durent "
-                      f"{_mmss(start['period_length_s'])}")
+            # P3-2622 (sonde 702) : « au moins 1:10, 6:10 si les périodes durent 8:00 de ce début de Q1 » se lisait mal :
+            # la durée supposée entre parenthèses.
+            amount = (f"au moins {_mmss(sure)} ({_mmss(beyond)} si les périodes durent {_mmss(start['period_length_s'])})"
+                      if sure > UNFILMED_GAP_TOLERANCE_S else f"{_mmss(beyond)} (si les périodes durent "
+                      f"{_mmss(start['period_length_s'])})")
         else:
             amount = f"au moins {_mmss(beyond)}"
         outside = (f" ; ces {_mmss(origin)} de vidéo avant le curseur contiennent au plus {_mmss(origin)} de jeu : "
