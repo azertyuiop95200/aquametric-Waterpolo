@@ -1,7 +1,7 @@
 """User-visible outcomes derived from saved evidence, including legacy reports."""
 import re
 
-from services.autonomous_engine import (UNFILMED_GAP_TOLERANCE_S, _clock, _clocks_agree, _stable_score, _status_blocked, _status_kind,
+from services.autonomous_engine import (PERIOD_END_GAP_TOLERANCE_S, UNFILMED_GAP_TOLERANCE_S, _clock, _clocks_agree, _stable_score, _status_blocked, _status_kind,
                                        _valid_score_rows, impossible_early_readings, period_end_gaps, unfilmed_gaps)
 
 
@@ -255,8 +255,20 @@ def analysis_diagnostics(automatic: dict, verified_events: list, team_names=None
             continue
         if g.get("kind") == "period_junction":  # P2-1261 : un seul morceau, vidéo écoulée comptée une fois
             # P2-1531 : dernière lecture de Qp à 0:00 : la fin de Qp est filmée, seul le début de Qp+1 manque
-            edge = (f"début de Q{g['period'] + 1}" if float(g['clock_before']) <= 1
-                    else f"fin de Q{g['period']} et début de Q{g['period'] + 1}")
+            # P2-2580 (sonde 698 : 3 fichiers, « Q3.mp4 » ouvert sur Q3 7:00, lu 6:57 3 s plus tard) : le reste de Qp+1 (ou de
+            # Qp) tient dans la vidéo écoulée entre les deux lectures (marge des jonctions) : seul l'autre bout est nommé.
+            elapsed = float(g.get("video_elapsed_s") or 0)
+            end_left = float(g['clock_before'])
+            start_left = (float(g['period_length_s']) - float(g['clock_after'])
+                          if g.get('period_length_s') is not None and g.get('clock_after') is not None else None)
+            end_named = end_left > 1 and end_left - elapsed > PERIOD_END_GAP_TOLERANCE_S
+            start_named = start_left is None or start_left - elapsed > PERIOD_END_GAP_TOLERANCE_S
+            if end_left <= 1 or (start_named and not end_named):
+                edge = f"début de Q{g['period'] + 1}"
+            elif end_named and not start_named:
+                edge = f"fin de Q{g['period']}"
+            else:
+                edge = f"fin de Q{g['period']} et début de Q{g['period'] + 1}"
             g["label"] = (f"{edge} : dernier chrono lu "
                           f"{_mmss(g['clock_before'])} à {_sec_fr(g['second_before'])}, puis Q{g['period'] + 1} lu "
                           f"{_mmss(g['clock_after'])} dès {_sec_fr(g['second_after'])} de la vidéo (période réglée à "
