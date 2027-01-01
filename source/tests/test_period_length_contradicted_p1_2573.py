@@ -61,3 +61,23 @@ def test_import_rejection_hint(monkeypatch):
     assert msr._board_longer_rejection_html(None, None, ["ligne 3 : instant non daté"]) == ""
     monkeypatch.setattr(msr, "_video_diag", lambda db, match, key: None)
     assert msr._board_longer_rejection_html(None, None, errors) == ""
+
+
+def test_coding_page_notice_p2_2574(monkeypatch):
+    """P2-2574 : la page « Coder le match » refuse « P2 7:20 » sur 7:00 ; elle dit désormais ce que montre le tableau."""
+    import uuid
+    from fastapi.testclient import TestClient
+    import match_stats_routes as msr
+    from main import app
+    client = TestClient(app)
+    assert client.post("/register", data={"name": "E", "email": f"p22574-{uuid.uuid4().hex[:10]}@example.com",
+                                          "password": "password123"}, follow_redirects=False).status_code == 303
+    r = client.post("/analysis/url/create", data={"team_name": f"Eq {uuid.uuid4().hex[:6]}", "opponent": "Adv",
+                                                  "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                                                  "input_device": "phone"}, follow_redirects=False)
+    match_id = int(r.headers["location"].split("/matches/")[1].split("/")[0])
+    assert 'id="boardLongerCoding"' not in client.get(f"/matches/{match_id}/codage").text
+    monkeypatch.setattr(msr, "_video_diag", lambda db, match, key: {"period": 2, "clock": 468, "second": 1.0}
+                        if key == "period_length_contradicted" else None)
+    html = client.get(f"/matches/{match_id}/codage").text
+    assert 'id="boardLongerCoding"' in html and "affiche P2 7:48 : les périodes de ce match durent sans doute plus que" in html

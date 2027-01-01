@@ -188,6 +188,7 @@ def coding_page(match_id: int, request: Request, db: Session = Depends(get_db)):
         "board": _board_for_coding(db, match),
         "timebase_notice": _timebase_notice(db, match, coding),
         "kept_acronyms": sorted((code.upper(), side) for code, side in _remembered_acronyms(db, match.id).items()),  # P2-1330
+        "board_longer": _video_diag(db, match, "period_length_contradicted"),  # P2-2574
     })
 
 
