@@ -1438,7 +1438,9 @@ def _board_goals_messages(events, observations, names=None, placed_goals=False, 
                        f"sans but compté à moins de 20 s ; le but {'de ' + who + ' ' if who else ''}codé "
                        f"P{str(gone.get('periode')).strip().lstrip('PpQq')} {gone.get('chrono')}, rejeté au dernier import "
                        f"({why + ' ; ' if why else ''}non compté), est lu au tableau à ce moment : sans doute ce but — "
-                       "corriger la cause du rejet, ou le recoder.")
+                       + ("le tableau affiche ce chrono : la durée de période réglée est sans doute trop courte (la corriger, "
+                          "puis réimporter le fichier ; recoder le même chrono serait refusé de même)."
+                          if 'chrono invalide (période de' in why else "corriger la cause du rejet, ou le recoder."))
             continue
         out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de vidéo, "
                    f"sans but codé à moins de 20 s — but oublié au codage, ou {what} à vérifier.")

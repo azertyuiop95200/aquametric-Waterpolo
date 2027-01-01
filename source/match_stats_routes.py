@@ -1264,7 +1264,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 from analytics.app_bridge import rejected_goals_note
                 check = rejected_goals_note(check, summary["score"], ocr,
                                             coded_team_side({"A": names[0], "B": names[1]}, ocr),
-                                            _rejected_goals(match, coding), {"A": names[0], "B": names[1]})
+                                            _rejected_goals(match, coding), {"A": names[0], "B": names[1]},
+                                            board_longer=_rejected_goals_board_longer(db, match, coding))  # P2-2610
             except Exception:  # noqa: BLE001
                 pass
     else:
@@ -1789,6 +1790,23 @@ def _rejected_goal_rows(match: Match, coding) -> list:
                 and str(r.get("situation") or "") not in ("penalty", "tir_au_but", "tirs_au_but")]
     except Exception:  # noqa: BLE001
         return []
+
+
+def _rejected_goals_board_longer(db, match: Match, coding) -> str:
+    """P2-2610 (lacune 700) : « P2 7:44 » quand TOUS les buts rejetés au dernier import le sont pour « chrono invalide
+    (période de …) » et que le tableau lu par la vidéo affiche un chrono plus long que la durée réglée (P1-2573) ; "" sinon."""
+    try:
+        rows = _rejected_goal_rows(match, coding)
+        if not rows or not all("chrono invalide (période de" in str(r.get("error") or "") for r in rows):
+            return ""
+        found = _video_diag(db, match, "period_length_contradicted")
+        if not found or found.get("clock") is None:
+            return ""
+        from analytics.events import period_label as ev_period_label
+        clock = int(found["clock"])
+        return f'{ev_period_label(found.get("period") or 1)} {clock // 60}:{clock % 60:02d}'
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _rejected_shots_text(shots) -> str:

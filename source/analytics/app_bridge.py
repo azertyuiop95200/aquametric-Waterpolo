@@ -7808,7 +7808,7 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     return check
 
 
-def rejected_goals_note(check, coded_score, ocr_score, a_side, rejected, names):
+def rejected_goals_note(check, coded_score, ocr_score, a_side, rejected, names, board_longer=""):
     """P2-2290 (sonde 669, ``sonde_deux_fichiers.py --sans-chrono --dater --sup-trou --lille-goal-unfilmed``) : écart du
     contrôle avec le tableau de score (tableau AU-DESSUS du score codé) alors que des buts de ces équipes ont été rejetés au
     dernier import (instant non daté, chrono invalide…) et ne sont pas comptés : le contrôle disait seulement « des buts
@@ -7835,7 +7835,10 @@ def rejected_goals_note(check, coded_score, ocr_score, a_side, rejected, names):
     reach = ("exactement l'écart avec le tableau" if exact else "tout ou partie de l'écart avec le tableau")
     note = (f"{who} {'rejeté' if total == 1 else 'rejetés'} au dernier import, {'non compté' if total == 1 else 'non comptés'} "
             f"dans le score codé : {'il' if total == 1 else 'ils'} peuvent expliquer {reach} — "
-            f"{'le' if total == 1 else 'les'} recoder (période, chrono) avant de conclure à un but oublié.")
+            + (f"le tableau lu affiche {board_longer}, plus que la durée de période réglée : corriger d'abord la durée de "
+               f"période du match, puis réimporter le fichier — {'son' if total == 1 else 'leur'} chrono codé est sans doute juste."
+               if board_longer else
+               f"{'le' if total == 1 else 'les'} recoder (période, chrono) avant de conclure à un but oublié."))
     if total == 1:
         note = note.replace("il peuvent", "il peut")
     message = check['message']
