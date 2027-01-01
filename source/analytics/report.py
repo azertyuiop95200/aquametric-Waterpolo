@@ -448,6 +448,22 @@ def _other_team_piece_txt(S, cut):
             f"(équipe du but codé à vérifier)")
 
 
+def _unread_alt(sv):
+    """P3-2662 : fichier(s) sans lecture du tableau avant la première lecture (P1-2312) : le déroulé disait « 0:30 de jeu si
+    les périodes durent 8:00 » (compté depuis le début de la vidéo) ; l'en-tête, « au moins 0:30 …, 2:00 si ce fichier
+    montre une période d'avant ». Même alternative ici ('' sans fichier non lu, ou début sûrement absent)."""
+    uf = (sv or {}).get('unread_files') or {}
+    if not uf.get('files') or not uf.get('missing_if_earlier_s') or sv.get('sure'):
+        return ''
+    files = ', '.join(str(i) for i in uf['files'])
+    many = len(uf['files']) > 1
+    if uf.get('q1'):
+        return (f"{_mmss(uf['missing_if_earlier_s'])} si {'les fichiers' if many else 'le fichier'} {files} "
+                f"{'ne montrent' if many else 'ne montre'} pas de jeu de {period_label(sv['period'])}")
+    return (f"{_mmss(uf['missing_if_earlier_s'])} si {'les fichiers' if many else 'le fichier'} {files} "
+            f"{'montrent' if many else 'montre'} une période d'avant")
+
+
 def score_flow_html(S):
     """Déroulé du score (P2-33) : en tête, égalisations, plus grand écart, temps passé en tête (buts codés)."""
     d = S.get('deroule_score')
@@ -468,7 +484,9 @@ def score_flow_html(S):
             [f"début de {period_label(sv['period'])} {'' if sv.get('sure') else 'peut-être '}non filmé (première "
              f"lecture du tableau à {period_label(sv['period'])} {_mmss(sv['clock'])}, {_unset_length_short(sv)}"
              + (f" : {_mmss(sv['missing_play_s'])} de jeu si les périodes durent {_mmss(sv['period_length_s'])}"  # P3-1970
-                if sv.get('missing_play_s') and sv.get('period_length_s') else '') + ")"]
+                if sv.get('missing_play_s') and sv.get('period_length_s') and not _unread_alt(sv) else
+                f" : au moins {_mmss(sv['missing_play_s'])} de jeu si les périodes durent {_mmss(sv['period_length_s'])}, "
+                f"{_unread_alt(sv)}" if sv.get('missing_play_s') and sv.get('period_length_s') else '') + ")"]
             if sv else []) + (  # P3-1960 : « sure » : chrono lu à l'ouverture plus court que toute période
             [f"vidéo arrêtée à {period_label(fv['period'])} {_mmss(fv['clock'])}, suite non filmée"] if fv else [])
         ov = S.get('codage_apres_video')

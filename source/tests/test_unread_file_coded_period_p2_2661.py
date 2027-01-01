@@ -33,3 +33,10 @@ def test_sans_fichier_non_lu_rien_de_plus():
     sup = {k: v for k, v in SUP.items() if k != "unread_files"}
     txt = _text({"fin_video": END, "debut_video_suppose": sup})
     assert "Tableau lu à partir de" not in txt and "peut-être non filmé" not in txt
+
+
+def test_deroule_donne_l_alternative_du_fichier_non_lu_p3_2662():
+    txt = _text({"fin_video": END, "debut_video_suppose": SUP})
+    flow = txt.split("Déroulé du score", 1)[1].split("plus longue série", 1)[0]
+    assert ("au moins 0:30 de jeu si les périodes durent 8:00, 2:00 si le fichier 1 montre une période d'avant)"
+            in flow)
