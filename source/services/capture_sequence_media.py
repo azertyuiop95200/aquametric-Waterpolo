@@ -59,6 +59,33 @@ def create_capture_clip(source: Path, destination: Path, window: dict) -> Path:
         raise
 
 
+def _capture_part_targets(db, match, root: Path, targets: list[dict]) -> list[dict]:
+    """P1-2521 : capture d'UNE partie d'un match en plusieurs liens YouTube : les cibles sont dans la chronologie du
+    match (``collect_sequence_targets``) ; seules celles de cette partie sont découpées dans sa capture, aux instants de
+    sa vidéo (``_capture_target``), et l'extrait est enregistré à l'instant du match (galerie, ZIP). Capture non
+    rattachée à une partie : cibles inchangées."""
+    try:
+        from sqlalchemy import select
+        from match_stats_models import MatchCapturePart
+        row = db.scalars(select(MatchCapturePart).where(MatchCapturePart.match_id == match.id,
+                                                        MatchCapturePart.session_id == Path(root).name)).first()
+    except Exception:
+        row = None
+    if row is None:
+        return targets
+    mine = [t for t in targets if t.get("youtube_part") == int(row.part or 0)]
+    if not any(t.get("youtube_part") for t in targets):
+        # agrégat pas encore rattaché (dernière analyse de la capture pas encore liée) : instants de la capture, recalés
+        offset = float(row.offset_s or 0)
+        mine = [dict(t, second=round(t["second"] + offset, 2), start_second=round(t["start_second"] + offset, 2),
+                     end_second=round(t["end_second"] + offset, 2), _capture_target=t) for t in targets
+                if t["kind"] in {"automatic", "vision_peak", "active_window"}]
+        return mine
+    offset = float(mine[0]["second"] - mine[0]["local_second"]) if mine else 0.0
+    return [dict(t, _capture_target=dict(t, second=t["local_second"], start_second=round(t["start_second"] - offset, 2),
+                                         end_second=round(t["end_second"] - offset, 2))) for t in mine]
+
+
 def materialize_capture_sequences(db, match, root: Path, evidence_dir: Path, *, max_targets=72, budget_seconds=180):
     from capture_turbo_routes import _read_state
     root, evidence_dir = Path(root), Path(evidence_dir)
@@ -72,7 +99,7 @@ def materialize_capture_sequences(db, match, root: Path, evidence_dir: Path, *, 
     with _MEDIA_LOCK:
         started = time.monotonic()
         state = _read_state(root)
-        targets = collect_sequence_targets(db, match, max_total=max_targets)
+        targets = _capture_part_targets(db, match, root, collect_sequence_targets(db, match, max_total=max_targets))
         done = 0
         errors = []
         state.update(media_status="running", media_targets=len(targets), media_updated_at=time.time())
@@ -81,7 +108,9 @@ def materialize_capture_sequences(db, match, root: Path, evidence_dir: Path, *, 
             if time.monotonic() - started > budget_seconds:
                 errors.append("Le temps de génération de ce lot est atteint ; la capture est conservée.")
                 break
-            window = capture_window(target, state)
+            local_target = target.get("_capture_target") or target  # P1-2521 : instants de la capture de la partie
+            shift = float(target["second"]) - float(local_target["second"])
+            window = capture_window(local_target, state)
             if window is None:
                 continue
             source_name = f"analysis_deep_{target['kind']}"
@@ -97,7 +126,7 @@ def materialize_capture_sequences(db, match, root: Path, evidence_dir: Path, *, 
                     artifact.title = target["title"]
                     artifact.note = (target["summary"] + " · Extrait de la capture fournie, remis à vitesse normale, sans audio. Horodatage selon la chronologie de capture.")[:1200]
                     artifact.second = target["second"]
-                    artifact.start_second, artifact.end_second = window["source_start"], window["source_end"]
+                    artifact.start_second, artifact.end_second = window["source_start"] + shift, window["source_end"] + shift
                     artifact.file_path, artifact.mime_type, artifact.is_downloadable = clip.name, "video/mp4", True
                     db.add(artifact)
                     db.commit()
@@ -108,7 +137,7 @@ def materialize_capture_sequences(db, match, root: Path, evidence_dir: Path, *, 
                                 and abs(a.second - target["second"]) < .45 and a.file_path
                                 and (evidence_dir / Path(a.file_path).name).exists() for a in match.media_artifacts)
                 if not has_image:
-                    image = create_screenshot(clip, evidence_dir, max(0., target["second"] - window["source_start"]))
+                    image = create_screenshot(clip, evidence_dir, max(0., float(local_target["second"]) - window["source_start"]))
                     db.add(MediaArtifact(match_id=match.id, event_id=target.get("event_id"), artifact_type="screenshot",
                         analysis_type=target["kind"], source=image_source, title=target["title"] + " · image clé",
                         note=target["summary"][:1200], second=target["second"], start_second=target["second"],

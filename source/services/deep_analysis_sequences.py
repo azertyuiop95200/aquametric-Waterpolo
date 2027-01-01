@@ -58,6 +58,56 @@ def _latest(db, model, match_id: int):
     )
 
 
+def part_analyses(db, match, model, latest) -> list[tuple]:
+    """P1-2521 : match en plusieurs liens YouTube capturés partie par partie (la dernière analyse est celle d'une
+    capture de partie) : ``[(analyse, début de la partie dans la chronologie du match, n° de partie)]`` — la plus
+    récente de chaque partie, comme le rapport agrégé. Avant, seule la dernière capture était lue et ses instants (ceux
+    de la vidéo de sa partie) pris pour des instants du match : galerie et ``sequence_manifest.csv`` sans les buts
+    candidats des autres parties, lien « replay source » vers la MAUVAISE vidéo (partie 1 au lieu de la partie 2).
+    Hors de ce cas : ``[(latest, 0.0, None)]`` (instants inchangés)."""
+    if latest is None:
+        return []
+    plain = [(latest, 0.0, None)]
+    if getattr(match, "video_path", None):
+        return plain
+    try:
+        from match_stats_models import MatchCapturePart
+        from match_stats_routes import _youtube_parts
+        from services.youtube_parts import capture_offset
+        parts = _youtube_parts(db, match.id)
+        if len(parts) < 2:
+            return plain
+        rows = db.scalars(select(MatchCapturePart).where(MatchCapturePart.match_id == match.id)
+                          .order_by(MatchCapturePart.id)).all()
+    except Exception:
+        return plain
+    attr = "vision_id" if model is VisionAnalysis else "autonomous_id"
+    if not any(getattr(r, attr) == latest.id for r in rows):
+        return plain
+    per_part = {}
+    for r in rows:  # la plus récente de chaque partie gagne
+        offset = capture_offset(parts, int(r.part or 0), r.offset_s)
+        if getattr(r, attr) and offset is not None:
+            per_part[int(r.part)] = (getattr(r, attr), float(offset))
+    out = []
+    for part, (analysis_id, offset) in sorted(per_part.items()):
+        analysis = db.get(model, analysis_id)
+        if analysis is not None and analysis.match_id == match.id:
+            out.append((analysis, offset, part))
+    return out or plain
+
+
+def _in_part(target: dict, offset: float, part) -> dict:
+    """P1-2521 : cible d'une capture de partie recalée sur la chronologie du match (instant local gardé)."""
+    if part is None:
+        return target
+    local = target["second"]
+    target.update(second=round(local + offset, 2), start_second=round(target["start_second"] + offset, 2),
+                  end_second=round(target["end_second"] + offset, 2), youtube_part=part, local_second=local,
+                  key=f"{target['key']}:p{part}")
+    return target
+
+
 def _label(value: str) -> str:
     """Libellé français d'un type d'événement (P3-65 : « Unclassified Action Candidate » affiché en anglais)."""
     from services.event_labels import event_label
@@ -254,8 +304,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             continue
         rows.append(_event_target(event))
 
-    auto = _latest(db, AutonomousAnalysis, match.id)
-    if auto:
+    for auto, offset, part in part_analyses(db, match, AutonomousAnalysis, _latest(db, AutonomousAnalysis, match.id)):
         candidates = db.scalars(
             select(AutonomousEventCandidate)
             .where(AutonomousEventCandidate.analysis_id == auto.id)
@@ -263,14 +312,14 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             .limit(40)
         ).all()
         for candidate in candidates:
-            rows.append(_target(
+            rows.append(_in_part(_target(
                 kind="automatic",
                 second=float(candidate.second or 0),
                 title=_candidate_title(candidate.event_type),
                 summary=candidate.summary or "Moment automatique à vérifier.",
                 confidence=_confidence_value(candidate.confidence_score, 0.0),
                 source=candidate.source or "automatic_candidate",
-            ))
+            ), offset, part))
 
     tactical = analyze_match_tactics(match)
     for seq in tactical.get("sequences", []) or []:
@@ -300,8 +349,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             source="tactical_engine",
         ))
 
-    vision = _latest(db, VisionAnalysis, match.id)
-    if vision:
+    for vision, v_offset, v_part in part_analyses(db, match, VisionAnalysis, _latest(db, VisionAnalysis, match.id)):
         samples = db.scalars(
             select(VisionSample)
             .where(VisionSample.analysis_id == vision.id)
@@ -323,7 +371,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
                 break
         for sample in selected:
             score = max(float(sample.action_score or 0), float(sample.active_score or 0))
-            rows.append(_target(
+            rows.append(_in_part(_target(
                 kind="vision_peak",
                 second=float(sample.second or 0),
                 title="Pic d'activité visuelle",
@@ -334,7 +382,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
                 ),
                 confidence=min(0.78, max(0.35, score)),
                 source="vision_sample",
-            ))
+            ), v_offset, v_part))
 
         for window in (_safe_json(vision.active_windows_json, []) or [])[:24]:
             start = float(window.get("start", 0) or 0)
@@ -343,7 +391,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             if duration < 4.0:
                 continue
             focus = start + duration / 2.0
-            rows.append(_target(
+            rows.append(_in_part(_target(
                 kind="active_window",
                 second=focus,
                 title="Fenêtre de jeu actif",
@@ -352,7 +400,7 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
                 start_second=start,
                 end_second=end,
                 source="vision_active_window",
-            ))
+            ), v_offset, v_part))
 
     return _dedupe_targets(rows, max_total=max_total)
 
@@ -640,12 +688,20 @@ def append_sequence_manifest(zip_buffer: io.BytesIO, cards: list[dict], root: st
             "summary": card["summary"],
         })
     rows = _with_file_part(rows, file_parts)
+    # P1-2521 : match en plusieurs liens YouTube : partie et instant dans la vidéo de la partie (``second`` = chronologie)
+    link_cols = ["partie_youtube", "instant_partie_s"] if any(c.get("youtube_part") for c in cards) else []
+    if link_cols:
+        for row, card in zip(rows, cards):
+            row.update(partie_youtube=card.get("youtube_part") or "", instant_partie_s=card.get("local_second", ""))
+    readme_extra = ("second / start_second / end_second = chronologie du match en plusieurs liens YouTube ; partie_youtube "
+                    "et instant_partie_s = lien et instant dans sa vidéo (les fenêtres « entre … s et … s » des résumés "
+                    "sont des instants de la vidéo de la partie).\n" if link_cols else "")
     with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             f"{root}/04_sequences/sequence_manifest.csv",
             _csv_text(
                 ["kind", "title", "second", "start_second", "end_second", "confidence", "confidence_label", "phase", "source", "downloadable", "external_url", "summary"]
-                + (PART_COLS if file_parts else []),
+                + (PART_COLS if file_parts else []) + link_cols,
                 rows,
             ),
         )
@@ -655,7 +711,7 @@ def append_sequence_manifest(zip_buffer: io.BytesIO, cards: list[dict], root: st
         )
         archive.writestr(
             f"{root}/04_sequences/README.txt",
-            "verified = fait confirmé ; automatic = candidat automatique ; tactical = séquence dérivée des événements tagués ; vision_peak/active_window = signaux visuels à contrôler. Les fenêtres de lecture sont partitionnées pour éviter tout doublon temporel entre cartes.\n",
+            "verified = fait confirmé ; automatic = candidat automatique ; tactical = séquence dérivée des événements tagués ; vision_peak/active_window = signaux visuels à contrôler. Les fenêtres de lecture sont partitionnées pour éviter tout doublon temporel entre cartes.\n" + readme_extra,
         )
     zip_buffer.seek(0)
     return zip_buffer
