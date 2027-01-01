@@ -308,6 +308,12 @@ def _gap_span(g):
     if p == q:
         return f"{period_label(p)} {_mmss(g['chrono_avant'])} → {_mmss(g['chrono_apres'])}{tail}"
     end = f"fin de {period_label(p)}" if g.get('chrono_apres') is None else f"{period_label(q)} {_mmss(g['chrono_apres'])}"
+    if g.get('chrono_apres') is None and g.get('debut_suivant_si') is not None:
+        # P2-2561 : le début de la période suivante manque peut-être aussi (comme le candidat de la page résultat)
+        from analytics.cli import SHORTEST_PERIOD_S
+        end += (f" (et début de {period_label(q)} : une période dure au moins {_mmss(SHORTEST_PERIOD_S)})"
+                if g.get('debut_suivant_sur') else
+                f" (et début de {period_label(q)} si les périodes durent plus de {_mmss(g['debut_suivant_si'])})")
     return f"{_gap_from(g)} → {end}{tail}"
 
 

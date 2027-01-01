@@ -150,6 +150,9 @@ def main():
                     help="passage 639 : Q2.mp4 s'ouvre sur un chrono arrêté (Q2 <q2-start> affiché N s, puis décompte)")
     ap.add_argument("--sans-xml", action="store_true",
                     help="passage 649 : importer seulement les deux vidéos (aucune timeline : pas de codage)")
+    ap.add_argument("--trois", action="store_true",
+                    help="passage 696 : 3e fichier Q3.mp4 (60 s, Q3 7:00 →, bandeau 3–1 dès le début = but de Granville "
+                         "entre Q2.mp4 et Q3.mp4, puis 3–2 à 30 s, but de Lille codé dans Q3.xml)")
     ap.add_argument("--bandeau-bas", action="store_true", help="passage 672 : bandeau en bas de l'image")
     ap.add_argument("--chrono-droite", action="store_true", help="passage 672 : chrono tout à droite (x=720)")
     ap.add_argument("--q1-sans-bandeau", action="store_true",
@@ -215,8 +218,13 @@ def main():
     files = [("video_file", (names[0], q1.read_bytes(), "video/mp4")),
              ("video_file", (names[1], q2.read_bytes(), "video/mp4")),
              ("files", (names[2], x1, "application/xml")), ("files", (names[3], x2, "application/xml"))]
+    if args.trois:  # passage 696 : vidéo assemblée de 3 fichiers importés
+        q3 = out / "Q3.mp4"
+        make_video(q3, 3, 420, [(0, 30, "3 - 1"), (30, 60, "3 - 2")], duration=60)
+        files.insert(2, ("video_file", ("Q3.mp4", q3.read_bytes(), "video/mp4")))
+        files.append(("files", ("Q3.xml", timeline([goal(30, 3, "6:30", "Lille", "9")]), "application/xml")))
     if args.sans_xml:
-        files = files[:2]
+        files = [f for f in files if f[0] == "video_file"]
     if args.doublon in ("video-reenc", "video-reenc-apres", "video-reenc-avant"):  # même partie réencodée : contenu différent octet pour octet
         # passage 661 : « video-reenc-apres » nomme la copie « Reprise Q1.mp4 » (triée APRÈS Q2.mp4 : copie d'une
         # partie séparée de l'original par un fichier d'une autre période)

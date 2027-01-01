@@ -181,6 +181,17 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False, a_side=None
                 gap['debut_sur_min'] = max(0, SHORTEST_PERIOD_S - int(ca)) + (int(cb) if cb is not None else 0)  # P2-2091
         if p_end != period:
             gap['periode_apres'] = p_end
+        if kind == 'period_end' and not quiet and g.get('clock_next_read') is not None:
+            # P2-2561 : fin de Qp non filmée où le score a changé, Qp+1 lue dès un chrono plus court qu'une période : le
+            # début de Qp+1 manque peut-être aussi (le but a pu y être marqué) ; dit, rien n'est compté en plus.
+            try:
+                floor = float(g['clock_next_read']) + float(g.get('video_elapsed_s') or 0)
+            except (TypeError, ValueError):
+                floor = None
+            if floor is not None and floor + 20 < ev.period_length(p_end, period_s, overtime_s):
+                gap['debut_suivant_si'] = int(round(floor))
+                if floor + 20 <= SHORTEST_PERIOD_S:
+                    gap['debut_suivant_sur'] = True
         if isinstance(g.get('file_switch'), dict):  # P2-2550 : au passage d'un fichier importé au suivant
             gap['passage_fichiers'] = dict(g['file_switch'])
         if g.get('uncaptured'):  # P2-2091 : passage du lien pas encore capturé (dans le lien, pas « non filmé »)

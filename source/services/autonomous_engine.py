@@ -1003,6 +1003,10 @@ def period_end_gaps(observations: list[dict], rate: float = 1.0, period_s: int |
                "second_before": float(prev.get("second", 0) or 0), "second_after": float(row.get("second", 0) or 0)}
         # P2-1475 : score retenu juste avant / juste après (but marqué pendant la fin / le début de période non filmé ?)
         _gap_scores(gap, stable, i, i + 1)
+        if not start_ok and rc is not None and p + 1 <= 4:
+            # P2-2561 : fin de Qp seule affirmée (durée non réglée) : chrono lu à l'ouverture de Qp+1, pour dire « et début
+            # de Qp+1 si les périodes durent plus de … » dans le rapport statistique (information, rien n'est compté)
+            gap["clock_next_read"] = rc
         gaps.append(gap)
     return gaps
 

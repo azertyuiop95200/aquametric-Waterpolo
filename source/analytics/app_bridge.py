@@ -7623,6 +7623,13 @@ def unfilmed_goal_pieces(diag):
                      + (f" → Q{p + 1} {mmss(ca)}" if ca is not None else ""))
         elif kind == "period_end" and cb is not None:
             label = f"Q{p} {mmss(cb)} → fin de Q{p}"
+            try:  # P2-2561 : Qp+1 lue dès un chrono plus court qu'une période : son début manque peut-être aussi
+                floor = float(g["clock_next_read"]) + float(g.get("video_elapsed_s") or 0)
+            except (KeyError, TypeError, ValueError):
+                floor = None
+            if floor is not None and p + 1 <= 4 and floor + 20 < 480:
+                label += (f" (et début de Q{p + 1} : une période dure au moins 3:00)" if floor + 20 <= 180
+                          else f" (et début de Q{p + 1} si les périodes durent plus de {mmss(round(floor))})")
         elif kind == "period_junction" and cb is not None and ca is not None:
             # P2-1531 : Qp lue jusqu'à 0:00 : le morceau manquant commence au début de Qp+1
             label = (f"début de Q{p + 1}" if float(cb) <= 1 else f"Q{p} {mmss(cb)}") + f" → Q{p + 1} {mmss(ca)}"
