@@ -293,6 +293,17 @@ def _gap_at(prep, g):
     return f"{prep} {where}"
 
 
+def _switch_tail(sw):
+    """« , au passage du fichier 1 au fichier 2 « Q2.mp4 » » (P2-2550) ; P2-2584 : match YouTube en plusieurs liens :
+    « , au passage de la vidéo 1 à la vidéo 2 (lien suivant du match) » ; '' sinon."""
+    if not (isinstance(sw, dict) and sw.get('from') and sw.get('to')):
+        return ''
+    if sw.get('link'):
+        return f", au passage de la vidéo {sw['from']} à la vidéo {sw['to']} (lien suivant du match)"
+    name = f" « {sw['name']} »" if sw.get('name') else ''
+    return f", au passage du fichier {sw['from']} au fichier {sw['to']}{name}"
+
+
 def _gap_span(g):
     """Morceau non filmé : « P2 5:00 → 3:20 », « P1 3:00 → fin de P1 », « début de P2 → P2 6:30 », « P1 3:00 → P2 6:30 »."""
     p, q = g['periode'], g.get('periode_apres') or g['periode']
@@ -300,11 +311,9 @@ def _gap_span(g):
     tail = f" (fin de la partie {g['non_capture']} du lien, pas encore capturée)" if g.get('non_capture') else ''
     if not tail and g.get('non_capture_fin'):  # P3-2160 : morceau dont seule une partie est dans le lien (pas capturée)
         tail = f" (dont la fin de la partie {g['non_capture_fin']} du lien, pas encore capturée)"
-    sw = g.get('passage_fichiers')
-    if not tail and isinstance(sw, dict) and sw.get('from') and sw.get('to'):
+    if not tail:
         # P2-2550 : morceau au passage d'un fichier vidéo importé au suivant (vidéo assemblée : fichiers qui ne se suivent pas)
-        name = f" « {sw['name']} »" if sw.get('name') else ''
-        tail = f", au passage du fichier {sw['from']} au fichier {sw['to']}{name}"
+        tail = _switch_tail(g.get('passage_fichiers'))
     if p == q:
         return f"{period_label(p)} {_mmss(g['chrono_avant'])} → {_mmss(g['chrono_apres'])}{tail}"
     end = f"fin de {period_label(p)}" if g.get('chrono_apres') is None else f"{period_label(q)} {_mmss(g['chrono_apres'])}"
@@ -323,10 +332,8 @@ def _gap_state_txt(g, what):
     suit « non filmé », jamais « « Q2.mp4 » non filmé », qui se lirait comme le fichier non filmé)."""
     state = 'non vu' if g.get('non_capture') or g.get('non_capture_fin') else 'non filmé'
     span = _gap_span(g)
-    sw = g.get('passage_fichiers')
-    if isinstance(sw, dict) and sw.get('from') and sw.get('to'):
-        name = f" « {sw['name']} »" if sw.get('name') else ''
-        tail = f", au passage du fichier {sw['from']} au fichier {sw['to']}{name}"
+    tail = _switch_tail(g.get('passage_fichiers'))
+    if tail:
         if span.endswith(tail):
             return f"{span[:-len(tail)]} {state}{tail} ({_gap_len(g)}, {what})"
     return f"{span} {state} ({_gap_len(g)}, {what})"

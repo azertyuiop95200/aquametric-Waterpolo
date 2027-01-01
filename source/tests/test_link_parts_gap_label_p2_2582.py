@@ -39,3 +39,18 @@ def test_link_switch_between():
     parts = [(1, 0.0), (2, 90.0)]
     assert link_switch_between(89.9, 90.0, parts)["from"] == 1
     assert link_switch_between(10.0, 20.0, parts) is None and link_switch_between(89.9, 90.0, [(1, 0.0)]) is None
+
+
+def test_stats_report_gap_names_link_switch():
+    """P2-2584 : rapport statistique (« Morceau du match absent des vidéos du match : début de P2 → P2 1:30 ») : le passage
+    d'un lien au suivant est dit, comme celui d'un fichier importé (P2-2550)."""
+    from analytics.cli import filmed_gaps
+    from analytics.report import _gap_span, _gap_state_txt
+    d = analysis_diagnostics(_auto(), [], period_s=420, team_names=("Granville", "Lille"))
+    gaps = filmed_gaps(d["unfilmed_gaps"], [{"periode": 1}, {"periode": 2}], 420)
+    assert len(gaps) == 1 and gaps[0]["passage_fichiers"]["link"] is True
+    assert _gap_span(gaps[0]) == "début de P2 → P2 1:30, au passage de la vidéo 1 à la vidéo 2 (lien suivant du match)"
+    assert _gap_state_txt(gaps[0], "non codé").startswith(
+        "début de P2 → P2 1:30 non filmé, au passage de la vidéo 1 à la vidéo 2 (lien suivant du match) (")
+    single = analysis_diagnostics(_auto(parts=False), [], period_s=420, team_names=("Granville", "Lille"))
+    assert "passage" not in _gap_span(filmed_gaps(single["unfilmed_gaps"], [{"periode": 1}, {"periode": 2}], 420)[0])

@@ -194,6 +194,8 @@ def filmed_gaps(trous, rows, period_s, overtime_s=None, quiet=False, a_side=None
                     gap['debut_suivant_sur'] = True
         if isinstance(g.get('file_switch'), dict):  # P2-2550 : au passage d'un fichier importé au suivant
             gap['passage_fichiers'] = dict(g['file_switch'])
+        elif isinstance(g.get('link_switch'), dict):  # P2-2584 : au passage d'un lien YouTube du match au suivant
+            gap['passage_fichiers'] = dict(g['link_switch'])
         if g.get('uncaptured'):  # P2-2091 : passage du lien pas encore capturé (dans le lien, pas « non filmé »)
             gap['non_capture'] = int(g['uncaptured'])
         elif g.get('uncaptured_end'):  # P3-2160 : seule la fin de la partie du lien est pas encore capturée
