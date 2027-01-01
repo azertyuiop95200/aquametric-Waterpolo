@@ -547,6 +547,12 @@ def score_flow_html(S):
                      if bounds else f"sur {_mmss(t['total'])} de périodes codées")
         parts.append(f"temps de jeu en tête : {E(n['A'])} {_mmss(t['A'])}, {E(n['B'])} {_mmss(t['B'])}, "
                      f"égalité {_mmss(t['egalite'])} ({scope})")
+    elif d.get('duree_contredite'):  # P1-2590 : durée réglée contredite par le tableau lu : temps écoulés faux
+        c = d['duree_contredite']
+        parts.append(f"temps passé en tête et plus longue période sans marquer non mesurés (le tableau lu par la vidéo "
+                     f"affiche {period_label(c['period'])} {_mmss(c['clock'])}, plus que les périodes de "
+                     f"{_mmss(c['length'])} réglées : temps de jeu calculés sur une durée sans doute fausse — vérifier la "
+                     "durée dans « Coder le match »)")
     elif d.get('periodes_manquantes'):
         gaps = ', '.join(f'{period_label(p)}' for p in d['periodes_manquantes'])
         parts.append(f'temps passé en tête et plus longue période sans marquer non mesurés ({gaps} {"non codée" if len(d['periodes_manquantes']) < 2 else "non codées"} : '
@@ -2333,10 +2339,22 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     silent = S.get('equipes_sans_action') or []
     if silent:  # P2-2444
         who = ' et '.join(E(S['noms'][T]) for T in silent)
-        banner_html += (f'<p class="sub warn" id="equipeSansAction" style="margin:8px 0 0">{who} : aucune action codée dans ce '
-                        f'codage (extrait d\'une seule équipe ?) — {"son" if len(silent) < 2 else "leur"} 0 n\'est pas un score mesuré ; '
-                        f'le score ne vaut que pour les actions saisies.</p>')
+        rej = S.get('buts_rejetes') or {}
+        # P2-2591 (sonde 699) : équipe dont la seule action (un but) a été rejetée à l'import : pas un « extrait d'une seule
+        # équipe ? » — la raison sûre est dite.
+        why = ('rejet' if all(int(rej.get(T) or 0) > 0 for T in silent) else '')
+        if why:
+            lost = ', '.join(f"{nb(int(rej[T]), 'but rejeté', 'buts rejetés')} de {E(S['noms'][T])}" for T in silent)
+            banner_html += (f'<p class="sub warn" id="equipeSansAction" style="margin:8px 0 0">{who} : aucune action comptée '
+                            f'dans ce codage ({lost} à l\'import, non compté{"s" if sum(int(rej[T]) for T in silent) > 1 else ""}'
+                            f' — à recoder) — {"son" if len(silent) < 2 else "leur"} 0 n\'est pas un score mesuré ; le score '
+                            f'ne vaut que pour les actions comptées.</p>')
+        else:
+            banner_html += (f'<p class="sub warn" id="equipeSansAction" style="margin:8px 0 0">{who} : aucune action codée dans ce '
+                            f'codage (extrait d\'une seule équipe ?) — {"son" if len(silent) < 2 else "leur"} 0 n\'est pas un score mesuré ; '
+                            f'le score ne vaut que pour les actions saisies.</p>')
     dv = S.get('debut_video')
+    no_time = bool((S.get('deroule_score') or {}).get('duree_contredite'))  # P1-2590 : temps en tête non mesuré
     if dv and dv.get('hors_lien'):  # lacune 650 (2) : capture depuis un curseur court, début sûrement hors du lien
         banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Capture commencée au curseur '
                         f'{_link_where(dv)} ({_mmss(dv["origin"])}) : {_link_start_txt(dv)} ; aucune action de ces moments '
@@ -2346,8 +2364,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
     elif dv:  # P2-1469 : codage d'une vidéo commencée en cours de période
         banner_html += (f'<p class="sub warn" id="debutVideo" style="margin:8px 0 0">Vidéo commencée à '
                         f'{period_label(dv["period"])} {_mmss(dv["clock"])} (première lecture du tableau) : début de '
-                        f'{period_label(dv["period"])} non filmé{_start_missing_txt(dv)} ; aucune action de ces moments n\'est codée, temps en '
-                        f'tête et périodes sans marquer mesurés à partir du début de la vidéo.</p>')
+                        f'{period_label(dv["period"])} non filmé{_start_missing_txt(dv)} ; aucune action de ces moments n\'est codée'
+                        + ('' if no_time else ', temps en tête et périodes sans marquer mesurés à partir du début de la vidéo')
+                        + '.</p>')
     sv = None if dv else S.get('debut_video_suppose')
     if sv and sv.get('hors_lien'):
         set_hint = ('' if sv.get('defaut_non_confirme') else  # P2-2180 : 8:00 déjà réglé, rien à régler
@@ -2408,8 +2427,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         banner_html += (f'<p class="sub warn" id="finVideo" style="margin:8px 0 0">Vidéo arrêtée à '
                         f'{period_label(fv["period"])} {_mmss(fv["clock"])} (dernière lecture du tableau) : fin de '
                         f'{period_label(fv["period"])}{" et " + ", ".join(later) if later else ""} non '
-                        f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés, temps en '
-                        f'tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo.</p>')
+                        f'{"filmées" if later else "filmée"} ; score et statistiques des seuls moments filmés'
+                        + ('' if no_time else ', temps en tête et périodes sans marquer mesurés jusqu\'à la fin de la vidéo')
+                        + '.</p>')
     fu = S.get('fin_video_non_codee')
     if fu:  # P2-1535 : vidéo arrêtée dans une période filmée après la dernière période codée (partie ajoutée non codée)
         p_lab = period_label(fu['period'])

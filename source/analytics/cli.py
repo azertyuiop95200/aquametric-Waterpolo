@@ -521,6 +521,17 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         # P2-1498 : morceaux non filmés sans changement de score dans le temps mesuré : temps en tête exact (score lu
         # au tableau avant et après), mais à ne pas appeler « jeu filmé ».
         S['deroule_score'] = dict(S['deroule_score'], trous_score_inchange=quiet)
+    longer = (meta or {}).get('duree_contredite')
+    if (isinstance(longer, dict) and longer.get('clock') is not None and (S.get('deroule_score') or {}).get('temps')
+            and int(longer['clock']) > int(period_s or ev.PERIOD_S) + 5):
+        # P1-2590 (sonde 699 : périodes réglées à 7:00, tableau lu « Q2 7:44 ») : temps en tête et plus longue période sans
+        # marquer sont des temps ÉCOULÉS calculés sur la durée réglée ; un chrono lu au-dessus de cette durée donne un temps
+        # négatif dans la période (« Granville 0:51 en tête … sur 1:21 de jeu filmé » : 1:00 de P1 moins les 0:09 de
+        # « P2 7:09 » sous 7:00). Non mesurés, raison dite ; changements en tête, écarts, séries (ordre des buts) gardés.
+        S['deroule_score'] = dict(S['deroule_score'], temps=None, disette_max=None,
+                                  duree_contredite={'period': int(longer.get('period') or 1),
+                                                    'clock': int(longer['clock']),
+                                                    'length': int(period_s or ev.PERIOD_S)})
     # P2-1501 : morceau non filmé (score inchangé) qui borne aussi le CODAGE (aucune action codée dedans) : avis sous le
     # score, comme la fin de vidéo (P2-1468) — les actions de ces moments ne sont pas codées.
     unfilmed = [g for g in quiet if not any(e.get('t') is not None and g['debut'] + 10 < e['t'] < g['fin'] - 10 for e in rows)]
