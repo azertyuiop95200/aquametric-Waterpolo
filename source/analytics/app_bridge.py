@@ -3818,6 +3818,7 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
 
     coded = {T: sum(1 for r in kept if r.get('_but') and r.get('_equipe') == T) for T in ('A', 'B')}
     active = {T for T in ('A', 'B') if any(r.get('_equipe') == T and not r.get('_tab') for r in kept)}
+    coded_periods = {period(r) for r in kept if not r.get('_tab')}
     out = []
     for label, sheet in sheets:
         only = (sheet_periods or {}).get(str(label)) or (sheet_periods or {}).get(str(label).split(' › ')[0])
@@ -3832,6 +3833,13 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                     name = f"MT{1 if min(periods) <= 2 else 2} (P{min(periods)}–P{max(periods)})"
                 else:
                     name = f'P{only}' if only <= 4 else f'Prol. {only - 4}'
+                if not any(p in coded_periods for p in periods):
+                    # P2-2450 : période déclarée sans aucune action codée (codage arrêté avant, partie non filmée) :
+                    # ses buts ne sont pas « manquants » — rien à comparer, c'est dit comme tel (pas un écart).
+                    out.append(f"{label} : tableau de totaux par équipe déclaré {name} — buts du tableau A {sheet['A']} – "
+                               f"{sheet['B']} B ; aucune action codée en {name} : période non codée, buts du tableau "
+                               f"non contrôlés (pas un écart du codage)")
+                    continue
                 out.append(f"{label} : tableau de totaux par équipe déclaré {name} — buts du tableau A {sheet['A']} – "
                            f"{sheet['B']} B, buts codés en {name} A {got['A']} – {got['B']} B : écart pour l'équipe "
                            f"{' et '.join(gaps)} (but manquant, en trop ou mal attribué ?) — à vérifier")
@@ -3843,7 +3851,9 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                    for T in ('A', 'B')}
             if any(score[T] != got[T] for T in active):
                 name = f'P{p}' if p <= 4 else f'Prol. {p - 4}'
-                details.append(f"{name} : feuille A {score['A']} – {score['B']} B, codé A {got['A']} – {got['B']} B")
+                details.append(f"{name} : feuille A {score['A']} – {score['B']} B, "
+                               + (f"codé A {got['A']} – {got['B']} B" if p in coded_periods
+                                  else "aucune action codée (période non codée, pas un écart)"))
         if gaps or details:
             where = f" ; par période — {' ; '.join(details)}" if details else ''
             out.append(f"{label} : feuille de totaux par équipe (pas ajoutée aux actions : les totaux du rapport sont recalculés à "

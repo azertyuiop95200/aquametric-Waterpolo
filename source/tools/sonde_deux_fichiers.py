@@ -79,7 +79,8 @@ def _xlsx_bytes(sheets):
 def _sheet_files(args, named):
     """named : [(nom_fichier_csv, nom_periode, texte)] → liste de fichiers à envoyer selon --xlsx."""
     xl = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    if args.xlsx == "classeur":
+    # passage 685 : un tableau d'équipes a déjà une colonne par équipe — pas d'onglet par équipe (classeur simple)
+    if args.xlsx == "classeur" or (args.xlsx == "classeur-equipes" and named[0][0].startswith("equipes")):
         return [("files", ("equipes.xlsx" if named[0][0].startswith("equipes") else "stats.xlsx", _xlsx_bytes([(p, t) for _, p, t in named]), xl))]
     if args.xlsx == "classeur-equipes":  # passage 675 : un onglet par équipe ET par période (« Granville Q1 », « Lille Q1 »…)
         tabs = []
@@ -287,7 +288,7 @@ def main():
     elif args.tableaux:
         goals = {1: ("2" if args.tableaux == "ecart" else "1", "0"), 2: ("1", "1"), 3: ("0", "0"), 4: ("0", "0")}
         ext = "xlsx" if args.xlsx == "fichiers" else "csv"
-        decl = [] if args.xlsx == "classeur" else [f"equipes_q{q}.{ext}={q}" for q in goals]
+        decl = [] if args.xlsx in ("classeur", "classeur-equipes") else [f"equipes_q{q}.{ext}={q}" for q in goals]
         r = client.post(f"/matches/{mid}/codage/import",
                         data={"mode": "ajouter", "periodes_fichiers": decl},
                         files=_sheet_files(args, [(f"equipes_q{q}.csv", f"Q{q}", f"Statistique;Granville;Lille\nButs;{g[0]};{g[1]}\n")
