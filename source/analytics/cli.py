@@ -353,6 +353,33 @@ def assumed_period_starts(observations, rows, period_s, overtime_s=None, known=N
     return out
 
 
+
+def _mark_link_switches(S, observations, shifts, off_video):
+    """P2-2540 : match YouTube capturé lien par lien (lectures de l'agrégat étiquetées ``partie``) : instants de la
+    chronologie du match, pas d'une vidéo ; fenêtre qui va de la fin d'un lien au début du suivant = « passage de la
+    vidéo 1 à la vidéo 2 », pas un saut dans la vidéo. Vidéo importée / lien unique : rien n'est posé."""
+    try:
+        from analytics.scoreboard_clock import _link_parts_of, link_switch_parts
+        if not observations or not _link_parts_of(observations):
+            return
+        S['chronologie_liens'] = True
+        for g in shifts or []:
+            sw = link_switch_parts(observations, g.get('debut_s'), g.get('fin_s'))
+            if sw:
+                g['passage_liens'] = list(sw)
+        for o in off_video or []:
+            if o.get('saut'):
+                sw = link_switch_parts(observations, o['saut']['avant'][0], o['saut']['apres'][0])
+                if sw:
+                    o['saut']['passage_liens'] = list(sw)
+        b = ((S.get('deroule_score') or {}).get('coupure_non_filmee') or {}).get('tableau')
+        if isinstance(b, dict):
+            sw = link_switch_parts(observations, b.get('debut_s'), b.get('fin_s'))
+            if sw:
+                b['passage_liens'] = list(sw)
+    except Exception:  # noqa: BLE001 — une précision de libellé ne casse jamais le rapport
+        return
+
 def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categorie='femmes', meta=None,
                     tracking=None, banner=None, title='Rapport de match', period_s=None, overtime_s=None,
                     pool_length=None, box_rows=None, rules=None, team_sheet=None):
@@ -468,6 +495,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
                                     meta.get('cote_equipe_a'), period_s or ev.PERIOD_S, overtime_s)
         if late:
             S['deroule_score'] = dict(S['deroule_score'], coupure_non_filmee=dict(cut, code_plus_tard=late))
+    _mark_link_switches(S, (meta or {}).get('observations_tableau'), shifts, off_video)  # P2-2540
     quiet = [g for g in filmed_gaps(trous, rows, period_s or ev.PERIOD_S, overtime_s, quiet=True)
              if (begin is None or g['debut'] >= begin) and (end is None or g['fin'] <= end)]
     if quiet and (S.get('deroule_score') or {}).get('temps'):

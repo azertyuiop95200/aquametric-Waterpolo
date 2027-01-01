@@ -281,8 +281,9 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
                 spans[key_of(e)] = {"span": _gap_span(hole), "seen": seen}
         if observations:  # P3-1680 : instant vidéo au saut de la vidéo, chrono codé dans le passage absent (P3-1670)
             from analytics.events import period_label
-            from analytics.scoreboard_clock import _fr, _mmss, unfilmed_jump_span, usable_readings
+            from analytics.scoreboard_clock import _fr, _mmss, link_switch_parts, unfilmed_jump_span, usable_readings
             readings = usable_readings(observations)
+            passages = {}
             for e in rows:
                 k = key_of(e) if e.get("video_s") is not None else None
                 span = None if k is None or k in spans else unfilmed_jump_span(e, readings)
@@ -290,6 +291,11 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
                     a, b = span
                     jumps[k] = (f"tableau lu {period_label(a[1])} {_mmss(a[2])} à {_fr(round(a[0], 1))} s puis "
                                 f"{period_label(b[1])} {_mmss(b[2])} à {_fr(round(b[0], 1))} s")
+                    sw = link_switch_parts(observations, a[0], b[0])
+                    if sw:  # P2-2540 : fin d'un lien YouTube du match, début du suivant (pas un saut dans une vidéo)
+                        passages[k] = f"de la vidéo {sw[0]} à la vidéo {sw[1]}"
+        else:
+            passages = {}
         for t in summary.get("timeline") or []:
             key = (t.get("periode"), t.get("chrono"), t.get("equipe"), t.get("video_s"))
             if isinstance(spans.get(key), dict):
@@ -302,6 +308,8 @@ def _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s) -> N
                 t["hors_video"] = spans[key]
             elif jumps.get(key):
                 t["hors_video_saut"] = jumps[key]
+                if passages.get(key):
+                    t["hors_video_passage"] = passages[key]
     except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
         return
 

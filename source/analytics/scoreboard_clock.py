@@ -43,14 +43,27 @@ def _span_unit(observations):
     return "s de la chronologie du match" if _link_parts_of(observations) else "s de vidéo"
 
 
-def _jump_name(observations, start, end):
-    """P2-2530 : « un saut de la vidéo » ; fenêtre [start, end] qui va de la fin d'un lien YouTube du match au début du
-    suivant : « au passage de la vidéo 1 à la vidéo 2 (lien suivant du match) » — ce n'est pas un saut DANS une vidéo."""
+def link_switch_parts(observations, start, end):
+    """P2-2540 : (vidéo d'avant, vidéo d'après) quand la fenêtre [start, end] de la chronologie du match va de la fin
+    d'un lien YouTube du match au début du suivant ; None sinon (vidéo importée, lien unique, fenêtre dans une vidéo)."""
     rows = _link_parts_of(observations)
+    try:
+        start, end = float(start), float(end)
+    except (TypeError, ValueError):
+        return None
     before = [p for sec, p in rows if sec <= start + 0.05]
     after = [p for sec, p in rows if sec >= end - 0.05]
     if before and after and before[-1] != after[0]:
-        return f"au passage de la vidéo {before[-1]} à la vidéo {after[0]} (lien suivant du match)", "ce passage"
+        return before[-1], after[0]
+    return None
+
+
+def _jump_name(observations, start, end):
+    """P2-2530 : « un saut de la vidéo » ; fenêtre [start, end] qui va de la fin d'un lien YouTube du match au début du
+    suivant : « au passage de la vidéo 1 à la vidéo 2 (lien suivant du match) » — ce n'est pas un saut DANS une vidéo."""
+    sw = link_switch_parts(observations, start, end)
+    if sw:
+        return f"au passage de la vidéo {sw[0]} à la vidéo {sw[1]} (lien suivant du match)", "ce passage"
     return "à un saut de la vidéo", "le saut"
 
 
@@ -279,7 +292,7 @@ def _mmss(seconds):
     return f'{whole // 60}:{whole % 60:02d}'
 
 
-def _shift_span(bad, ok):
+def _shift_span(bad, ok, unit="s de vidéo"):
     """P2-1393 : où se trouve l'écart constant dans la vidéo. Si les événements en écart forment un seul morceau
     continu (aucun événement concordant entre eux) et que d'autres concordent hors de ce morceau, le décalage est dit
     LIMITÉ à ce morceau (ex. une partie / un fichier codé à part) : à recaler là seulement."""
@@ -288,10 +301,11 @@ def _shift_span(bad, ok):
         return ""
     lo, hi = times[0], times[-1]
     if any(lo < t < hi for t in ok):
-        return f" (de {_fr(lo)} s à {_fr(hi)} s de vidéo, mêlés à des événements qui concordent)"
+        return f" (de {_fr(lo)} s à {_fr(hi)} {unit}, mêlés à des événements qui concordent)"
     side = "avant" if all(t < lo for t in ok) else "après" if all(t > hi for t in ok) else "avant et après"
-    return (f" (de {_fr(lo)} s à {_fr(hi)} s de vidéo ; les {len(ok)} événement(s) contrôlé(s) {side} concordent : "
-            "décalage limité à ce morceau de la vidéo — une partie ou un fichier codé à part ?)")
+    piece = ("décalage limité à ce morceau de la chronologie du match — un lien codé à part ?" if unit != "s de vidéo"
+             else "décalage limité à ce morceau de la vidéo — une partie ou un fichier codé à part ?")
+    return f" (de {_fr(lo)} s à {_fr(hi)} {unit} ; les {len(ok)} événement(s) contrôlé(s) {side} concordent : {piece})"
 
 
 def coding_vs_board(events, readings, names=None, observations=None):
@@ -310,7 +324,7 @@ def coding_vs_board(events, readings, names=None, observations=None):
             continue
         period, clock, reason = clock_at(video, readings)
         if reason:
-            jump = _unfilmed_jump(e, readings, names)  # P3-1670
+            jump = _unfilmed_jump(e, readings, names, observations)  # P3-1670
             if jump:
                 jumps.append(jump)
             continue
@@ -328,7 +342,7 @@ def coding_vs_board(events, readings, names=None, observations=None):
         median = deltas[len(deltas) // 2]
         if all(abs(d - median) <= 3 for d in deltas):
             return jumps + [f"Écart constant d'environ {abs(median):.0f} s entre le chrono codé et le tableau lu par la vidéo "
-                    f"sur {len(deltas)} des {checked} événements contrôlés{_shift_span(bad, ok)} — vidéo du codage "
+                    f"sur {len(deltas)} des {checked} événements contrôlés{_shift_span(bad, ok, _span_unit(observations))} — vidéo du codage "
                     "décalée ou autre fichier vidéo : synchronisation à vérifier."]
     out = []
     changes = _board_goal_changes(_score_readings(observations)) if observations else []
@@ -339,7 +353,7 @@ def coding_vs_board(events, readings, names=None, observations=None):
         who = names.get(e.get('equipe'), e.get('equipe', ''))
         kind = 'but' if e.get('type') == 'tir' and e.get('issue') == 'but' else e.get('type', '')  # P2-1520
         out.append(f"{who} {kind} codé P{e['periode']} {_mmss(e['chrono'])} ; le tableau lu à "
-                   f"{_fr(float(e['video_s']))} s de vidéo indique P{period} {_mmss(clock)} — "
+                   f"{_fr(float(e['video_s']))} {_span_unit(observations)} indique P{period} {_mmss(clock)} — "
                    + _which_is_wrong(e, readings, changes, period))
     if len(bad) > MAX_CHECK_MESSAGES:
         out.append(f"{len(bad) - MAX_CHECK_MESSAGES} autre(s) événement(s) codé(s) en écart avec le tableau — à vérifier.")
@@ -356,7 +370,7 @@ def _confirmed(readings, i, step):
     return a[1] == b[1] and b[0] - a[0] <= WIDE_GAP_S and _possible(a, b)
 
 
-def _unfilmed_jump(e, readings, names):
+def _unfilmed_jump(e, readings, names, observations=None):
     """P3-1670 : action codée avec un instant vidéo pris entre deux lectures de périodes différentes (saut de la
     vidéo : fin ou début de période non filmé, deux fichiers bout à bout) alors que sa période / son chrono codés
     tombent dans le passage absent de la vidéo : le chrono ne peut pas avoir couru autant en si peu de vidéo (il ne
@@ -368,7 +382,8 @@ def _unfilmed_jump(e, readings, names):
         return None
     prev, nxt = span
     v, coded_p, coded_c = float(e['video_s']), int(e['periode']), float(e['chrono'])
-    return _unfilmed_jump_text(e, prev, nxt, names, v, coded_p, coded_c)
+    return _unfilmed_jump_text(e, prev, nxt, names, v, coded_p, coded_c,
+                               link_switch_parts(observations, prev[0], nxt[0]))
 
 
 def unfilmed_jump_span(e, readings):
@@ -399,9 +414,16 @@ def unfilmed_jump_span(e, readings):
     return (prev, nxt) if impossible else None
 
 
-def _unfilmed_jump_text(e, prev, nxt, names, v, coded_p, coded_c):
+def _unfilmed_jump_text(e, prev, nxt, names, v, coded_p, coded_c, switch=None):
     who = (names or {}).get(e.get('equipe'), e.get('equipe', ''))
     kind = 'but' if e.get('type') == 'tir' and e.get('issue') == 'but' else e.get('type', '')
+    if switch:  # P2-2540 : fin d'un lien YouTube du match, début du suivant — pas un saut dans une vidéo
+        return (f"{who} {kind} codé P{coded_p} {_mmss(coded_c)} à {_fr(round(v, 1))} s de la chronologie du match : le "
+                f"tableau lit P{prev[1]} {_mmss(prev[2])} à {_fr(round(prev[0], 1))} s (fin de la vidéo {switch[0]}) puis "
+                f"P{nxt[1]} {_mmss(nxt[2])} à {_fr(round(nxt[0], 1))} s (début de la vidéo {switch[1]}) — ce moment du "
+                "match tombe entre les deux, filmé par aucun des deux liens (passage de la vidéo "
+                f"{switch[0]} à la vidéo {switch[1]}) : l'action n'est pas filmée et son instant ne la montre pas "
+                "(chrono codé ou instant à vérifier, rien n'est corrigé).")
     return (f"{who} {kind} codé P{coded_p} {_mmss(coded_c)} à {_fr(round(v, 1))} s de vidéo : le tableau lit "
             f"P{prev[1]} {_mmss(prev[2])} à {_fr(round(prev[0], 1))} s puis P{nxt[1]} {_mmss(nxt[2])} à "
             f"{_fr(round(nxt[0], 1))} s — ce moment du match tombe entre les deux, dans un passage absent de la vidéo "

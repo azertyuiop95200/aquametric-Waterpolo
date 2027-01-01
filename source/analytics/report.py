@@ -378,6 +378,17 @@ def _gap_len(g):
     return f"{_mmss(span)} de jeu"
 
 
+
+def _span_unit(S):
+    """P2-2540 : « s de vidéo » ; match YouTube capturé lien par lien : « s de la chronologie du match » (pas une vidéo)."""
+    return "s de la chronologie du match" if S.get('chronologie_liens') else "s de vidéo"
+
+
+def _link_switch_txt(win):
+    """P2-2540 : « , au passage de la vidéo 1 à la vidéo 2 » quand la fenêtre va d'un lien du match au suivant."""
+    sw = (win or {}).get('passage_liens')
+    return f", au passage de la vidéo {sw[0]} à la vidéo {sw[1]} (lien suivant du match)" if sw else ''
+
 def _duplicate_goal_groups(S):
     """P3-2170 : buts codés de la même équipe à la même période et au même chrono (doublon probable, contrôle de
     cohérence 4 de ``consistency``) : [(équipe, période, chrono, nombre)], dans l'ordre de la liste des buts."""
@@ -442,8 +453,8 @@ def score_flow_html(S):
             how = ("codé pour l'autre équipe (ou absent du codage)" if b.get('autre_equipe')
                    else "absent du codage à ce moment")
             bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : but{who} lu au tableau ({b['avant'][0]}–{b['avant'][1]} → "
-                          f"{b['apres'][0]}–{b['apres'][1]}, entre {_sc_fr(round(b['debut_s'], 1))} s et {_sc_fr(round(b['fin_s'], 1))} s "
-                          f"de vidéo) {how}, score codé faux ensuite")
+                          f"{b['apres'][0]}–{b['apres'][1]}, entre {_sc_fr(round(b['debut_s'], 1))} s et {_sc_fr(round(b['fin_s'], 1))} "
+                          f"{_span_unit(S)}{_link_switch_txt(b)}) {how}, score codé faux ensuite")
         elif cut and cut.get('code_plus_tard'):  # P2-2040 : but du morceau codé seulement après lui
             bounds.append(f"mesuré {_gap_at(_UNTIL, cut)} : "
                           f"{nb(cut['buts'], 'but')} marqué{'s' if cut['buts'] > 1 else ''} pendant un morceau absent de la vidéo "
@@ -550,7 +561,8 @@ def score_flow_html(S):
                     else f"entre {period_label(g['periode'])} {_mmss(g['chrono_avant'])} et {_mmss(g['chrono_apres'])}")
             items.append(f"but{who} codé à {period_label(g['periode'])} {_mmss(g['chrono_code'])}, lu au tableau {seen} "
                          f"({g['avant'][0]}–{g['avant'][1]} → {g['apres'][0]}–{g['apres'][1]}, entre "
-                         f"{_sc_fr(round(g['debut_s'], 1))} s et {_sc_fr(round(g['fin_s'], 1))} s de vidéo)")
+                         f"{_sc_fr(round(g['debut_s'], 1))} s et {_sc_fr(round(g['fin_s'], 1))} {_span_unit(S)}"
+                         f"{_link_switch_txt(g)})")
         more = f" et {len(shifts) - 5} autre(s)" if len(shifts) > 5 else ''
         parts.append('<span id="butsDecales">chrono codé différent du tableau : ' + ' ; '.join(items) + more
                      + " — temps en tête, plus longue période sans marquer et buts de dernière minute calculés d'après "
@@ -789,8 +801,8 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
         if mv:  # P2-1518 : instant vidéo codé loin du but lu au tableau (chrono codé juste)
             seen = (f"à {_fr1(mv['debut_s'])} s" if mv['debut_s'] == mv['fin_s']
                     else f"entre {_fr1(mv['debut_s'])} s et {_fr1(mv['fin_s'])} s")
-            play += (f' <span class="sub videoDecalee">instant vidéo codé ; but lu au tableau {seen} de vidéo, '
-                     'à vérifier</span>')
+            play += (f' <span class="sub videoDecalee">instant vidéo codé ; but lu au tableau {seen} '
+                     f'{_span_unit(S)[2:]}, à vérifier</span>')
         ov = S.get('codage_apres_video')
         if ov and g.get('t') is not None and g['t'] > ov['fin'] + 10:  # P2-1536 : but codé après l'arrêt de la vidéo
             play += (f' <span class="sub apresVideo">codé après la fin de la vidéo ({period_label(ov["period"])} '
@@ -798,16 +810,24 @@ def goals_table(S, video_link=None, video_parts=None, board_readings=None):
         off = off_video.get((g.get('equipe'), g.get('periode'), g.get('chrono'), g.get('video_s')))
         if off and off.get('saut'):  # P3-1680 : instant vidéo au saut de la vidéo, chrono dans le passage absent
             a, b = off['saut']['avant'], off['saut']['apres']
-            play += (f' <span class="sub horsVideo">instant vidéo au saut de la vidéo (tableau lu '
-                     f'{period_label(a[1])} {_mmss(a[2])} à {_fr1(a[0])} s puis {period_label(b[1])} {_mmss(b[2])} à '
-                     f'{_fr1(b[0])} s) : chrono codé dans le passage absent, ce but ne se voit pas à cet instant, '
-                     'à vérifier</span>')
+            sw = off['saut'].get('passage_liens')
+            if sw:  # P2-2540 : fin d'un lien YouTube du match, début du suivant : pas un saut dans une vidéo
+                play += (f' <span class="sub horsVideo">instant codé au passage de la vidéo {sw[0]} à la vidéo {sw[1]} '
+                         f'(lien suivant du match ; tableau lu {period_label(a[1])} {_mmss(a[2])} à {_fr1(a[0])} s puis '
+                         f'{period_label(b[1])} {_mmss(b[2])} à {_fr1(b[0])} s de la chronologie du match) : chrono codé '
+                         'dans le moment du match filmé par aucun des deux liens, ce but ne se voit pas à cet instant, '
+                         'à vérifier</span>')
+            else:
+                play += (f' <span class="sub horsVideo">instant vidéo au saut de la vidéo (tableau lu '
+                         f'{period_label(a[1])} {_mmss(a[2])} à {_fr1(a[0])} s puis {period_label(b[1])} {_mmss(b[2])} à '
+                         f'{_fr1(b[0])} s) : chrono codé dans le passage absent, ce but ne se voit pas à cet instant, '
+                         'à vérifier</span>')
         elif off and off.get('vu'):  # P2-2272 : le tableau montre ce but à l'instant vidéo codé
             vu = off['vu']
             play += (f' <span class="sub horsVideo">chrono codé dans un morceau absent de la vidéo '
                      f'({E(_gap_span(off["morceau"]))}), alors qu\'à l\'instant vidéo codé le tableau montre ce but '
                      f'({vu["avant"][0]}-{vu["avant"][1]} → {vu["apres"][0]}-{vu["apres"][1]} entre {_fr1(vu["debut"])} s '
-                     f'et {_fr1(vu["fin"])} s) : le but se voit à cet instant, c\'est le chrono codé qui est à vérifier</span>')
+                     f'et {_fr1(vu["fin"])} {"s de la chronologie du match" if S.get("chronologie_liens") else "s"}) : le but se voit à cet instant, c\'est le chrono codé qui est à vérifier</span>')
         elif off:  # P2-1527 : chrono codé dans un morceau absent de la vidéo : le lien ne montre pas ce but
             play += (f' <span class="sub horsVideo">chrono codé dans un morceau absent de la vidéo '
                      f'({E(_gap_span(off["morceau"]))}) : ce but ne se voit pas à cet instant, à vérifier</span>')
