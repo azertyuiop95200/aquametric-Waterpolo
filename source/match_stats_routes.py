@@ -1422,6 +1422,22 @@ def _score_order_named(text: str, names: tuple[str, str]) -> str:
             .replace(", équipe A non codée)", f", {a} non codée)").replace(", équipe B non codée)", f", {b} non codée)"))
 
 
+def _unique_checks(items: list) -> list:
+    """P3-2663 (sonde 706 `sonde_un_fichier_pause.py --reimport-after-parts …` : même XML importé puis réimporté, puis
+    feuilles et tableaux ajoutés) : « Match.xml : instant vidéo = DÉBUT de chaque clip … » écrit deux fois, mot pour mot,
+    dans les points à vérifier. Un même avis (préfixe « import précédent (date) : » mis à part) n'est gardé qu'une fois,
+    le premier venu (le plus récent)."""
+    import re
+    seen, out = set(), []
+    for item in items:
+        key = re.sub(r"^" + _PREVIOUS_IMPORT + r" \([^)]*\) : ", "", str(item)).strip()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
 def _carry_previous_checks(summary: dict, prev: dict, at) -> dict:
     """P2-2523 (lacune 690) : « Ajouter » un fichier (ou une feuille de totaux seule) écrasait le journal du dernier import :
     les points à vérifier des fichiers précédents (bonnet nommé « Alice » puis « Zoe », recouvrements entre fichiers),
@@ -1442,7 +1458,7 @@ def _carry_previous_checks(summary: dict, prev: dict, at) -> dict:
     for key, limit in (("video_checks", 6), ("ignored_columns", 10)):
         old = tag(prev.get(key))
         if old:
-            out[key] = (list(summary.get(key) or []) + old)[:limit]
+            out[key] = _unique_checks(list(summary.get(key) or []) + old)[:limit]
     try:
         kept = int(summary.get("kept") or 0)
     except (TypeError, ValueError):
@@ -1940,7 +1956,8 @@ def _last_import_file_checks(match: Match, coding) -> tuple[list[str], list[str]
     conflicts = [str(c).strip() for c in (summary.get("conflicts") or []) if str(c).strip()]
     # P2-2507 : « Instants vidéo retirés » (lien vidéo retiré, événement gardé et compté) rappelés avec les points à vérifier
     video = [str(c).strip() for c in (summary.get("video_checks") or []) if str(c).strip()][:6]
-    return ([c for c in conflicts if OVERLAP_MARK not in c][:8] + video, [c for c in conflicts if OVERLAP_MARK in c][:8])
+    return (_unique_checks([c for c in conflicts if OVERLAP_MARK not in c])[:8] + _unique_checks(video),  # P3-2663
+            _unique_checks([c for c in conflicts if OVERLAP_MARK in c])[:8])
 
 
 def _text_sha(text: str) -> str:
