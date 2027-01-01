@@ -7805,7 +7805,23 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
         note = _uncertain_match_note(coded_score, later_uncertain, a_side, source)
         if note:
             check = dict(check, message=f"{check['message']} {note}", uncertain_match=True)
-    return check
+    return _first_link_wording(check, ocr_score)
+
+
+def _first_link_wording(check, ocr_score):
+    """P3-2612 (suite de P3-2586) : match YouTube en plusieurs liens (``place`` du diagnostic à la chronologie du match,
+    P2-2532) : « les buts marqués avant le début de la vidéo », « (0 s : vidéo commencée en cours de match) » — il y a
+    plusieurs vidéos : « avant le début de la vidéo 1 (premier lien du match) », « (0 s de la chronologie du match : vidéo 1
+    commencée en cours de match) ». Vidéo importée / lien unique : inchangé."""
+    place = str((ocr_score or {}).get("place") or "")
+    if not check or not check.get("message") or "chronologie du match" not in place:
+        return check
+    msg = str(check["message"])
+    new = (msg.replace("avant le début de la vidéo ", "avant le début de la vidéo 1 (premier lien du match) ")
+              .replace(" s : vidéo commencée en cours de match)", " s de la chronologie du match : vidéo 1 commencée en cours de "
+                                                                    "match)")
+              .replace("correspond aux buts marqués pendant la vidéo :", "correspond aux buts marqués pendant les vidéos du match :"))
+    return check if new == msg else dict(check, message=new)
 
 
 def rejected_goals_note(check, coded_score, ocr_score, a_side, rejected, names, board_longer=""):
