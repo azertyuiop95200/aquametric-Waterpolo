@@ -58,3 +58,30 @@ def test_diagnostic_message_p2_2543():
     assert "absent de la vidéo" not in msg
     plain = analysis_diagnostics(_auto(False), [], team_names=("Granville", "Lille"))["message"]
     assert "Début de Q1 absent de la vidéo : " in plain and "Début de Q2 absent de la vidéo : " in plain
+
+
+def test_goals_reconciliation_p2_2544():
+    """P2-2544 : but lu au tableau sans candidat, « entre 89,9 s et 90,0 s (… passage absent de la vidéo …) » d'un match
+    en deux liens → chronologie du match, passage de la vidéo 1 à la vidéo 2, absent des vidéos du match."""
+    from services.analysis_diagnostics import goals_reconciliation
+
+    def o(s, p, c, h, a, part):
+        d = {"second": float(s), "period": p, "clock_seconds": c, "home_score": h, "away_score": a,
+             "ocr_confidence": .9, "roi_name": "top"}
+        return dict(d, partie=part) if part else d
+
+    def labels(parts):
+        pa, pb = (1, 2) if parts else (None, None)
+        obs = ([o(s, 1, 90 - s, 1 if s >= 32 else 0, 0, pa) for s in range(0, 90, 4)] + [o(89.9, 1, 0, 1, 0, pa)]
+               + [o(s, 2, 180 - s, 1, 1, pb) for s in range(90, 180, 4)])
+        r = goals_reconciliation(obs, [], {"left": 1, "right": 1, "second": 178.0},
+                                 {"left": "Granville", "right": "Lille"})
+        return [x["label"] for x in r["ranges"]]
+    two = labels(True)
+    assert two[0] == "Granville : but n° 1, entre 28,0 s et 32,0 s de la chronologie du match"
+    assert two[1].startswith("Lille : but n° 1, entre 89,9 s et 90,0 s de la chronologie du match, au passage de la "
+                             "vidéo 1 à la vidéo 2 (lien suivant du match) (lu en Q1 puis en Q2"), two[1]
+    assert "passage absent des vidéos du match" in two[1]
+    one = labels(False)
+    assert one[0] == "Granville : but n° 1, entre 28,0 s et 32,0 s"
+    assert "entre 89,9 s et 90,0 s (lu en Q1" in one[1] and "passage absent de la vidéo" in one[1]

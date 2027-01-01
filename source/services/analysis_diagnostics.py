@@ -585,6 +585,8 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
     def dropped_before(second) -> bool:
         return any(float(o.get("second", 0) or 0) < float(second) for o in impossible)
 
+    from analytics.scoreboard_clock import _link_parts_of, link_switch_parts
+    multi_link = bool(_link_parts_of(observations))
     for r in ranges:
         who = r["team"] or ("gauche du bandeau" if r["side"] == "left" else "droite du bandeau")
         which = (f"but n° {r['first_goal']}" if r["count"] == 1 else f"buts n° {r['first_goal']} à {r['last_goal']}")
@@ -609,6 +611,14 @@ def goals_reconciliation(observations: list, candidates: list, latest: dict | No
             when += ((f" : marqué{'s' if many else ''} avant le début de la vidéo, non filmé{'s' if many else ''}")
                      if r["end_second"] < VIDEO_START_S else
                      f" : marqué{'s' if many else ''} avant le début de la vidéo ou dans ses {_sec_fr(r['end_second'])} premières")
+        if multi_link:  # P2-2544 : match YouTube en plusieurs liens : chronologie du match, passage d'un lien au suivant
+            sw = (link_switch_parts(observations, r["start_second"], r["end_second"])
+                  if r["start_second"] is not None else None)
+            unit = " de la chronologie du match" + (
+                f", au passage de la vidéo {sw[0]} à la vidéo {sw[1]} (lien suivant du match)" if sw else "")
+            when = _in_match_videos(when.replace(" et " + _sec_fr(r["end_second"]),
+                                                 " et " + _sec_fr(r["end_second"]) + unit, 1)
+                                    if r["start_second"] is not None else when)
         r["label"] = f"{who} : {which}, {when}"
     unfilmed = sum(r["count"] for r in ranges if r["before_video"] and r["end_second"] < VIDEO_START_S)
     return {"total": total, "located": total - missing, "missing": missing, "unfilmed": unfilmed,
