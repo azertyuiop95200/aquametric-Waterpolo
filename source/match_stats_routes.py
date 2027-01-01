@@ -2011,6 +2011,27 @@ def _report_board_gap(report: str) -> str:
             + " — statistiques_*.csv comptent les buts codés tels quels (rien n’est corrigé).")
 
 
+def _report_board_checks_notes(report: str) -> list[str]:
+    """P2-2492 (sonde 689) : contrôles du chrono codé et des buts codés avec le tableau lu par la vidéo (en tête de
+    rapport_statistique.html, P1-64 / P2-1385) repris dans le README du dossier (muet avant)."""
+    import html as _html
+    out = []
+    for div_id, label in (("clockBoardCheck", "Chrono codé comparé au tableau lu par l’analyse vidéo"),
+                          ("goalBoardCheck", "Buts codés comparés au score lu au tableau par l’analyse vidéo")):
+        m = re.search(rf'<div[^>]*id="{div_id}"[^>]*>.*?<ul[^>]*>(.*?)</ul>', report or "", flags=re.S)
+        if not m:
+            continue
+        items = [re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", li))).strip().rstrip(".")
+                 for li in re.findall(r"<li>(.*?)</li>", m.group(1), flags=re.S)]
+        items = [i for i in items if i]
+        if items:
+            out.append(f"{label} : {nb(len(items), 'point à vérifier', 'points à vérifier')} (dits en tête de "
+                       "rapport_statistique.html, rien n’est corrigé) : "
+                       + _clip(" ; ".join(items[:5]), 700) + (f" ; et {len(items) - 5} autre(s)" if len(items) > 5 else ""))
+            out[-1] += "" if out[-1].endswith("…") else "."
+    return out
+
+
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
 
@@ -2055,6 +2076,7 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             _board = _report_board_gap(_report)
             if _board:
                 notes.append(_board)
+            notes.extend(_report_board_checks_notes(_report))
             if _nc:
                 notes.append(f"evenements_codes.csv : {nb(len(_nc), 'ligne non comptée', 'lignes non comptées')} par le "
                              f"rapport (score, buts et statistiques calculés sans {pl(len(_nc), 'elle', 'elles')}, rien n'est corrigé) : "
