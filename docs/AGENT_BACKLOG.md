@@ -440,7 +440,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
 
 ### 2027-01-01 ~13:45 UTC (passage 698) — EN COURS 2027-01-01T13:45Z (numéros 2580–2589)
 
-### 2027-01-01 ~12:42 UTC (passage 697) — EN COURS 2027-01-01T12:42Z (numéros 2570–2579)
+### 2027-01-01 ~12:42–13:35 UTC (passage 697)
+- Audit : CI de main verte ; passage 696 terminé (journal poussé) ; passage 697 marqué et poussé avant le code (numéros 2570–2579). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Lacunes 696 traitées, puis sondes 697 : `sonde_deux_fichiers.py --duree 7:00 --trois --feuilles juste` (durée réglée, 3 fichiers : cohérent ; « feuille juste » de la sonde ne compte pas le but du 3ᵉ fichier → écart signalé à raison), `sonde_un_fichier_pause.py --duree 7 --pause-board blank --tableaux juste` : **durée réglée 7:00 alors que le tableau lit Q2 7:48 — rien ne le disait** (P1-2573).
+- Items : **P2-2570** [x] (nom du fichier d'une vidéo seule : page résultat, 00_README, source.txt) ; **P2-2571** [x] (diagnostic : « et début de Q3 si les périodes durent plus de 7:03 ») ; **P2-2572** [x] (rapport portable : nom du fichier) ; **P1-2573** [x] (durée réglée contredite par le tableau : diagnostic, lignes rejetées à l'import) ; **P2-2574** [x] (page « Coder le match ») ; **P2-2575** [x] (en-tête « Périodes de 7:00 (paramètre du codage) »).
+- Tests : 3 nouveaux fichiers (`test_single_video_name_shown_p2_2570.py` 2, `test_diag_period_end_next_start_p2_2571.py` 3, `test_period_length_contradicted_p1_2573.py` 7) ; ciblés verts (349 exports / résultat / parties ; 1 026 diagnostics / périodes / tableau ; 701 imports ; 194 codage) ; suite complète LOCALE verte (8 447 passés, 33 sautés, OCR natif désélectionné ; jusqu'à P1-2573) ; CI GitHub `agent/p697`, `agent/p697b` vertes (P2-2570 → P1-2573 poussés sur main) ; `agent/p697c` (P2-2574/2575 + ce journal) poussée sur main seulement une fois verte : si ce journal manque sur main, elle n'y est pas.
+- Lacunes (non traitées) : « marqué avant le début de la vidéo » (`goals_reconciliation`) d'un match en plusieurs liens = avant le début du 1er lien (juste, non précisé) ; durée NON réglée (8:00 supposée) contredite par le tableau (Q2 9:14) : déjà dite (« période d'au moins 9:14 »), rien à faire.
+- Avancement estimé (dépôt) : fichier unique ~97,4 % · multi-fichiers ~98,5 % · YouTube ~98,5 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; sondes avec durée réglée fausse sur les autres entrées (plusieurs liens YouTube, vidéo assemblée).
 
 ### 2027-01-01 ~11:42–12:35 UTC (passage 696)
 - Audit : CI de main verte ; passage 695 terminé (journal poussé) ; passage 696 marqué et poussé avant le code (numéros 2560–2569). Remote remis sur `aquametric-Waterpolo` ; pip OK.
