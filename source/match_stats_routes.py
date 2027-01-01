@@ -1987,6 +1987,22 @@ def stats_report_download(match_id: int, request: Request, db: Session = Depends
         "Cache-Control": "private, no-store"})
 
 
+def _report_board_gap(report: str) -> str:
+    """P2-2482 : codage dont les buts diffèrent du tableau de score relu par la vidéo : la page et rapport_statistique.html
+    le disent en tête (« Contrôle avec le tableau de score relu par la vidéo : écart … »), le README du dossier ne disait
+    rien — statistiques_equipes.csv « Buts 1,1 » s'y lisait comme sûr. Seulement en cas d'écart (concordant : rien)."""
+    import html as _html
+    m = re.search(r'id="scoreBoardCheck" data-status="([a-z_]+)"[^>]*>Contrôle avec le tableau de score relu par la vidéo : '
+                  r'(.*?)(?:<span id="scoreBoardCheckDuplicates">(.*?)</span>)?</p>', report or "", flags=re.S)
+    if not m or m.group(1) == "concordant":
+        return ""
+    msg = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", m.group(2)))).strip()
+    dup = re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", m.group(3) or ""))).strip()
+    return ("Buts codés comparés au tableau de score relu par l’analyse vidéo (observation à vérifier) : "
+            + _clip(msg, 600) + (f" {_clip(dup, 300)}" if dup else "")
+            + " — statistiques_*.csv comptent les buts codés tels quels (rien n’est corrigé).")
+
+
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
 
@@ -2028,6 +2044,9 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                                                                                  overtime_s=_os)[1], _names(match, coding))
             except Exception:  # noqa: BLE001
                 _nc = []
+            _board = _report_board_gap(_report)
+            if _board:
+                notes.append(_board)
             if _nc:
                 notes.append(f"evenements_codes.csv : {nb(len(_nc), 'ligne non comptée', 'lignes non comptées')} par le "
                              f"rapport (score, buts et statistiques calculés sans {pl(len(_nc), 'elle', 'elles')}, rien n'est corrigé) : "
