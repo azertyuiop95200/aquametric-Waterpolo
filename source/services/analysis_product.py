@@ -573,9 +573,14 @@ def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> Non
             out.append(cand)
             continue
         offset, captured, duration, start = by_part[first]
-        summary = str(cand.get("summary") or "").replace(
-            " de vidéo plus tard (saut de la vidéo) :",
-            f" plus tard dans la chronologie du match, dont la fin de la partie {first} du lien pas encore capturée :")
+        from services.youtube_parts import JUMP_TXT, _link_switch_txt
+        summary = str(cand.get("summary") or "")
+        tail = f" plus tard dans la chronologie du match, dont la fin de la partie {first} du lien pas encore capturée :"
+        summary = summary.replace(JUMP_TXT, tail)
+        try:  # P2-2530 : texte de jonction déjà réécrit en « passage de la vidéo p à la vidéo p+1 »
+            summary = summary.replace(_link_switch_txt([int(across[0]), int(across[1])]), tail)
+        except (TypeError, ValueError, IndexError):
+            pass
         summary += (f" La partie {first} du lien n’est capturée que {short_part_span(captured, start)} (durée de la partie : "
                     f"{_mmss(duration)}) : de {_mmss(offset + captured)} à {_mmss(offset + duration)} de la chronologie du "
                     "match, rien n’est encore mesuré, et le but a pu être marqué dans ce passage (fin de période comprise) "

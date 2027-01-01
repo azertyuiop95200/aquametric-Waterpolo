@@ -23,6 +23,37 @@ def _fr(v, spec='g'):
     """Nombre à la française dans les messages (passage 188) : « 12,5 s », pas « 12.5 s »."""
     return format(v, spec).replace('.', ',')
 
+
+def _link_parts_of(observations):
+    """P2-2530 : parties (liens YouTube) des lectures d'un match capturé lien par lien (agrégat : chaque lecture porte
+    ``partie``, instants recalés sur la chronologie du match) ; [] pour une vidéo importée ou un lien unique."""
+    rows = []
+    for o in observations or []:
+        if not isinstance(o, dict) or o.get('partie') in (None, ''):
+            continue
+        try:
+            rows.append((float(o.get('second')), int(o.get('partie'))))
+        except (TypeError, ValueError):
+            continue
+    return sorted(rows) if len({p for _s, p in rows}) > 1 else []
+
+
+def _span_unit(observations):
+    """P2-2530 : « s de vidéo » ; match en plusieurs liens : « s de la chronologie du match » (il n'y a pas une vidéo)."""
+    return "s de la chronologie du match" if _link_parts_of(observations) else "s de vidéo"
+
+
+def _jump_name(observations, start, end):
+    """P2-2530 : « un saut de la vidéo » ; fenêtre [start, end] qui va de la fin d'un lien YouTube du match au début du
+    suivant : « au passage de la vidéo 1 à la vidéo 2 (lien suivant du match) » — ce n'est pas un saut DANS une vidéo."""
+    rows = _link_parts_of(observations)
+    before = [p for sec, p in rows if sec <= start + 0.05]
+    after = [p for sec, p in rows if sec >= end - 0.05]
+    if before and after and before[-1] != after[0]:
+        return f"au passage de la vidéo {before[-1]} à la vidéo {after[0]} (lien suivant du match)", "ce passage"
+    return "à un saut de la vidéo", "le saut"
+
+
 def usable_readings(observations):
     """Lectures fiables [(seconde vidéo, période, chrono restant s)] triées ; replays/pauses/faible confiance écartés."""
     out = []
@@ -632,12 +663,13 @@ def coded_goals_vs_board(events, observations, names=None, placed_goals=False, p
             if jump:
                 # P3-2131 (sonde 653 : même cas, périodes de 7:00 réglées) : ce changement lu enjambe un morceau absent de
                 # la vidéo (fin de la capture de la partie 1 → partie 2) — dit comme P2-2041, rien n'est déplacé.
+                name, after_name = _jump_name(observations, s0, s1)  # P2-2530
                 out.append(f"{who} but codé {when + ' ' if when else ''}{_coded_at(e, video)} ; le tableau lu affiche "
                            f"{left}–{right} sans changement de {_fr(round(start, 1))} s à {_fr(round(end, 1))} s, et il "
                            f"est passé de {sc0[0]}–{sc0[1]} à {left}–{right} juste avant, entre {_fr(round(s0, 1))} s et "
-                           f"{_fr(round(s1, 1))} s de vidéo, à un saut de la vidéo ({jump}), sans but codé à moins de "
+                           f"{_fr(round(s1, 1))} {_span_unit(observations)}, {name} ({jump}), sans but codé à moins de "
                            "20 s, alors que le total codé est celui du tableau : sans doute ce but, marqué pendant ce "
-                           "morceau absent de la vidéo, où il ne se voit pas, et codé après le saut — chrono et instant "
+                           f"morceau absent de la vidéo, où il ne se voit pas, et codé après {after_name} — chrono et instant "
                            "vidéo codés à vérifier.")
                 continue
             out.append(f"{who} but codé {when + ' ' if when else ''}{_coded_at(e, video)} ; le tableau lu affiche "
@@ -1266,16 +1298,18 @@ def board_goals_messages(events, observations, names=None, placed_goals=False, p
             # seul but codé hors de tout changement lu l'est APRÈS ce saut et le total codé est celui du tableau : ce n'est
             # pas un « but oublié au codage », c'est sans doute ce but-ci codé trop tard. Rien n'est déplacé.
             g, at = late
-            out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de "
-                       f"vidéo, à un saut de la vidéo ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
+            name, after_name = _jump_name(observations, s, e)  # P2-2530
+            out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} "
+                       f"{_span_unit(observations)}, {name} ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
                        f"vidéo, où il ne se voit pas ; le but de {names.get(g.get('equipe'), g.get('equipe'))} codé "
-                       f"P{g.get('periode')} {clock_label(g.get('chrono'))} ({_fr(round(at, 1))} s de vidéo), où le tableau "
+                       f"P{g.get('periode')} {clock_label(g.get('chrono'))} ({_fr(round(at, 1))} {_span_unit(observations)}), où le tableau "
                        "ne change pas, est le seul but codé hors d'un changement lu et le total codé est celui du "
-                       "tableau : sans doute ce but, codé après le saut — chrono et instant vidéo codés à vérifier.")
+                       f"tableau : sans doute ce but, codé après {after_name} — chrono et instant vidéo codés à vérifier.")
             continue
         if jump:  # P1-1526 : but marqué sans doute hors de la vidéo (2ᵉ fichier commencé en cours de période)
-            out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} s de "
-                       f"vidéo, à un saut de la vidéo ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
+            name, _after = _jump_name(observations, s, e)  # P2-2530
+            out.append(f"But lu au tableau ({a}–{b} → {c}–{d}) entre {_fr(round(s, 1))} s et {_fr(round(e, 1))} "
+                       f"{_span_unit(observations)}, {name} ({jump}) : le but a pu être marqué pendant ce morceau absent de la "
                        "vidéo, où il ne se voit pas (rien à coder depuis la vidéo) ; sinon but oublié au codage, ou "
                        f"{what} à vérifier.")
             continue
@@ -1574,6 +1608,9 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
         out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
                    + ("tableau d'équipes ou lecture du tableau de score" if source == 'tableau' else "feuille ou lecture du tableau")
                    + " à vérifier (rien n'est corrigé).")
+    if _link_parts_of(observations):
+        # P2-2530 : match en plusieurs liens : instants des lectures = chronologie du match, pas une vidéo de cette durée
+        out = [m.replace(" s de vidéo)", " s de la chronologie du match)") for m in out]
     return out
 
 

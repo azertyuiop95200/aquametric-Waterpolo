@@ -327,6 +327,13 @@ def _label(items, part: int) -> list:
     return rows
 
 
+JUMP_TXT = " de vidéo plus tard (saut de la vidéo) :"
+
+
+def _link_switch_txt(parts) -> str:
+    return f" plus tard dans la chronologie du match (passage de la vidéo {parts[0]} à la vidéo {parts[1]}) :"
+
+
 def junction_candidates(before: list[dict], after: list[dict], start_after: float, parts: tuple[int, int],
                         known: list[dict]) -> list[dict]:
     """P1-865 : buts et changements de période vus DE PART ET D'AUTRE de la jonction de deux vidéos qui se suivent.
@@ -359,7 +366,10 @@ def junction_candidates(before: list[dict], after: list[dict], start_after: floa
         out.append({
             "id": None, "second": round(float(cand.second), 3), "event_type": cand.event_type,
             "confidence": float(cand.confidence), "confidence_label": cand.confidence_label,
-            "summary": f"{cand.summary} Vu entre la fin de la vidéo {parts[0]} et le début de la vidéo {parts[1]}.",
+            # P2-2530 : « 0,1 s de vidéo plus tard (saut de la vidéo) » : il n'y a pas de saut dans une vidéo, c'est le
+            # passage d'un lien du match au suivant (instants recalés sur la chronologie du match).
+            "summary": f"{cand.summary.replace(JUMP_TXT, _link_switch_txt(parts))} Vu entre la fin de la vidéo "
+                       f"{parts[0]} et le début de la vidéo {parts[1]}.",
             "evidence": dict(ev, across_parts=list(parts)), "source": "youtube-parts-junction",
             "partie": parts[1] if float(cand.second) >= start_after else parts[0],
         })
