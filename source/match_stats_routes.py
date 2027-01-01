@@ -5623,11 +5623,14 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                               + _lone_periods_hint([n for n, _ in side_sheets], aliases))  # P2-1110
     from analytics.app_bridge import rejected_shots
     shots_rejected = rejected_shots(errors, raw_rows)  # P1-716
-    recode = []
+    from analytics.app_bridge import same_rejected_action
+    recode, recode_seen = [], {}
     for err in errors:
         if any(m in err for m in NOT_AN_ACTION_MARKERS):
             continue  # P2-2462 : ligne de totaux / bloc d'en-tête répété : pas une action à recoder (« Coder à la main : PTotal »)
         fields = rejected_row_for(err, raw_rows)
+        if fields and same_rejected_action(err, fields, recode_seen):
+            continue  # P2-2673 : même action rejetée dans deux sources (codage existant + fichier réimporté) : une fois
         if fields and len(recode) < 20:
             recode.append({"error": err[:260], **fields})
     errors = box_errors + errors

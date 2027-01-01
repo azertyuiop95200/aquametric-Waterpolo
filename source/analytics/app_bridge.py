@@ -62,6 +62,28 @@ PHASE_MAP = {'power_play': 'superiorite', 'penalty_kill': 'inferiorite', 'counte
 _REJECTED_GOAL_ISSUES = {'but', 'buts', 'goal', 'goals', 'gol'}
 
 
+_ACTION_KEY = ('periode', 'chrono', 'equipe', 'joueur', 'type', 'issue', 'situation')
+
+
+def same_rejected_action(error, fields, seen):
+    """P2-2673 (sonde 707 `sonde_un_fichier_pause.py --pause 60 --pause-board blank --q3-codage --reimport-after-parts
+    --duree 7`) : la même action rejetée deux fois dans un import, par deux SOURCES différentes (ligne du codage existant
+    et même ligne du fichier réimporté, « codage existant, ligne 3 » et « Match.xml, ligne 3 ») : vrai pour la seconde
+    (comptée une fois : « Dont 3 buts (Lille 2) » pour un seul but de Lille rejeté). Deux lignes identiques d'un MÊME
+    fichier restent comptées (doublon du fichier, pas du rejet). ``seen`` : dict tenu par l'appelant."""
+    if not isinstance(fields, dict) or not isinstance(error, str):
+        return False
+    key = tuple(str(fields.get(k) or '').strip().lower() for k in _ACTION_KEY)
+    if not any(key):
+        return False
+    source = error.partition(' : ')[0].partition(', ligne')[0].strip()
+    first = seen.get(key)
+    if first is None:
+        seen[key] = source
+        return False
+    return first != source
+
+
 def rejected_shots(errors, sink):
     """P1-716 : tirs parmi les lignes rejetées d'un import, par équipe ({'A': {'tirs', 'non_marques'}, ...}).
 
@@ -70,9 +92,10 @@ def rejected_shots(errors, sink):
     la réussite au tir affichée est alors SURESTIMÉE : le rapport doit le dire, pas seulement « N lignes rejetées »."""
     shot_types = {'tir'} | FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES | ON_TARGET_TYPES | set(SITUATION_SHOT_TYPES)
     out = {}
+    seen = {}
     for err in errors or []:
         fields = rejected_row_for(err, sink)
-        if not fields or fields.get('type') not in shot_types:
+        if not fields or fields.get('type') not in shot_types or same_rejected_action(err, fields, seen):  # P2-2673
             continue
         team = fields.get('equipe') if fields.get('equipe') in ('A', 'B') else '?'
         missed = (fields['type'] in (FAILED_SHOT_TYPES | FAILED_PENALTY_TYPES) or fields.get('issue') in _FAILED_SHOT_WORDS
