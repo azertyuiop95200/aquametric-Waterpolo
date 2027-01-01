@@ -2177,8 +2177,37 @@ def _compensating_period_gaps(gaps, play, period_of, names, halves, team, observ
     return out
 
 
+def _rejected_goals_in_period(rejected, p, halves, team, gap, names):
+    """P2-2670 (sonde 707 `sonde_un_fichier_pause.py --sans-bandeau --q3-codage --feuilles q3 --tableaux ecart --duree 7`) :
+    buts de ``team`` rejetés au dernier import dont la période (ou la mi-temps) est ``p``, quand il y en a au plus ``gap``
+    (buts manquants au codage) : « — le but de Lille codé P2 7:20, rejeté au dernier import (chrono invalide (période de
+    7:00) ; non compté), explique cet écart » ; "" sinon (rien n'est compté ni deviné)."""
+    rows = []
+    for r in rejected or []:
+        if not isinstance(r, dict) or r.get('equipe') != team:
+            continue
+        try:
+            q = int(str(r.get('periode')).strip().lstrip('PpQq'))
+        except (TypeError, ValueError):
+            continue
+        if (((1 if q <= 2 else 2) if q <= 4 else None) if halves else q) == p:
+            rows.append((q, str(r.get('chrono') or '').strip(), str(r.get('error') or '').partition(' : ')[2].strip()[:120]))
+    if not rows or gap <= 0 or len(rows) > gap:
+        return ''
+    n = len(rows)
+    what = ', '.join(f"P{q}{' ' + c if c else ''}" for q, c, _ in rows)
+    whys = sorted({w for _, _, w in rows if w})
+    reason = ' ; '.join(whys) + ' ; ' if whys else ''
+    who = names.get(team, team)
+    head = (f"le but de {who} codé {what}, rejeté au dernier import ({reason}non compté)" if n == 1 else
+            f"les {n} buts de {who} codés {what}, rejetés au dernier import ({reason}non comptés)")
+    tail = ((' explique cet écart' if n == 1 else ' expliquent cet écart') if n == gap else
+            f" {'en explique' if n == 1 else 'en expliquent'} {n} sur {gap}")
+    return f" — {head},{tail} (corriger la cause du rejet, ou le recoder)"
+
+
 def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None, unfilmed_pieces=None,
-                       other=None, observations=None, board_side=None):
+                       other=None, observations=None, board_side=None, rejected=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période
     (hors tirs au but). Messages : écart d'une période codée (« P1 : Granville 2 buts sur la feuille de P1, 1 codé ») ; périodes
     réglementaires sans aucune action codée : buts de leurs feuilles (« aucun but sur leurs feuilles : les écarts de buts ne viennent
@@ -2203,7 +2232,12 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
     P3-1950 : ``other`` = buts par période (ou mi-temps, même découpage) de L'AUTRE fichier importé (tableau d'équipes pour
     les feuilles par joueuse, feuilles par joueuse pour le tableau d'équipes) : une équipe en écart dont l'autre fichier
     compte autant de buts que le codage pour la même période le dit (« le tableau d'équipes de MT1 en compte 2, comme le
-    codage ») — l'écart vient alors plutôt du fichier contrôlé. Valeur absente : rien n'est dit. Rien n'est corrigé."""
+    codage ») — l'écart vient alors plutôt du fichier contrôlé. Valeur absente : rien n'est dit. Rien n'est corrigé.
+
+    P2-2670 : ``rejected`` (champs bruts période / chrono / équipe / erreur des buts rejetés au dernier import,
+    ``match_stats_routes._rejected_goal_rows``) : une équipe à qui il manque des buts dans une période codée où elle a des buts
+    rejetés (au plus autant que l'écart) le dit (« le but de Lille codé P2 7:20, rejeté au dernier import (…), explique cet
+    écart »). Rien n'est compté."""
     from analytics.events import SHOOTOUT
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not period_goals or not events:
@@ -2231,6 +2265,8 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                             and e.get('equipe') == T) for T in ('A', 'B')}
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
                      + _other_file_agrees(other, p, T, coded[T], label, team)
+                     + (_rejected_goals_in_period(rejected, p, halves, T, sheet[T] - coded[T], names)  # P2-2670
+                        if isinstance(sheet.get(T), int) and sheet[T] > coded[T] else '')
                      + (_coded_goals_on_board(play, _p, p, T, observations, board_side or (video_end or {}).get('a_side'))
                         if isinstance(sheet.get(T), int) and sheet[T] < coded[T] else '')  # P3-2301
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
