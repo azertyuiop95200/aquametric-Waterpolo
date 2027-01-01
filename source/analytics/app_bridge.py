@@ -3842,9 +3842,14 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                                f"{sheet['B']} B ; aucune action codée en {name} : période non codée, buts du tableau "
                                f"non contrôlés (pas un écart du codage)")
                     continue
+                # P2-2454 : mi-temps déclarée dont un seul quart est codé, tableau au-dessus du codage : l'écart peut venir
+                # du quart non codé (plus « but manquant, en trop ou mal attribué ? » seul).
+                unc = [p for p in periods if p not in coded_periods]
+                why = (f"P{unc[0]} sans aucune action codée : ses buts ne sont pas dans le codage, l'écart peut en venir"
+                       if unc and all(sheet[T] > got[T] for T in gaps) else "but manquant, en trop ou mal attribué ?")
                 out.append(f"{label} : tableau de totaux par équipe déclaré {name} — buts du tableau A {sheet['A']} – "
                            f"{sheet['B']} B, buts codés en {name} A {got['A']} – {got['B']} B : écart pour l'équipe "
-                           f"{' et '.join(gaps)} (but manquant, en trop ou mal attribué ?) — à vérifier")
+                           f"{' et '.join(gaps)} ({why}) — à vérifier")
             continue
         gaps = [T for T in sorted(active) if sheet[T] != coded[T]]
         details = []

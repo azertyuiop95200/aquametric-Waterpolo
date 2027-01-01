@@ -100,3 +100,14 @@ def test_half_sheet_gap_in_uncoded_half_p2_2452():
     assert len(out) == 1
     assert "l'écart peut en venir" in out[0]
     assert "MT2 (P3–P4) : feuille A 1 – 0 B, aucune action codée (mi-temps non codée, pas un écart)" in out[0]
+
+
+def test_declared_half_with_one_uncoded_quarter_p2_2454():
+    sheets = [("MT1.csv", {"A": 2, "B": 0})]
+    out = team_sheet_conflicts(sheets, _kept(), {"MT1.csv": (1, 2)})
+    assert len(out) == 1
+    assert ("buts codés en MT1 (P1–P2) A 1 – 0 B : écart pour l'équipe A (P2 sans aucune action codée : ses buts ne sont "
+            "pas dans le codage, l'écart peut en venir)") in out[0]
+    # tableau SOUS le codage : toujours une erreur possible du codage ou du fichier
+    out = team_sheet_conflicts([("MT1.csv", {"A": 0, "B": 0})], _kept(), {"MT1.csv": (1, 2)})
+    assert "(but manquant, en trop ou mal attribué ?)" in out[0]
