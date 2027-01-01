@@ -4495,6 +4495,31 @@ def _box_coding_comparison(db: Session, match: Match, box, coded_text: str):
     return events, compared, missing, period_note, scope
 
 
+def _box_gaps_with_rejected(gaps: list, match: Match, coding, names: tuple[str, str]) -> list:
+    """P2-2682 (sonde 708) : « Granville : 3 buts sur la feuille importée, 2 dans le codage. » alors que le 3ᵉ but de
+    Granville a été rejeté au dernier import (chrono invalide) : la cause sûre est dite quand les buts rejetés de l'équipe
+    font exactement l'écart (feuille au-dessus du codage). Rien n'est compté ni corrigé."""
+    try:
+        rej = _rejected_goals(match, coding) or {}
+    except Exception:  # noqa: BLE001
+        return gaps
+    if not any(rej.get(T) for T in ("A", "B")):
+        return gaps
+    out = []
+    for g in gaps:
+        text = str(g)
+        for T, name in zip(("A", "B"), names):
+            m = re.match(rf"^{re.escape(name)} : (\d+) buts? sur la feuille importée, (\d+) dans le codage\.$", text)
+            n = int(rej.get(T) or 0)
+            if m and n and int(m.group(1)) - int(m.group(2)) == n:
+                text = (text[:-1] + f" — {nb(n, 'but', 'buts')} de {name} {'rejeté' if n == 1 else 'rejetés'} à l'import, "
+                        f"{'non compté' if n == 1 else 'non comptés'} (à recoder) : {'il explique' if n == 1 else 'ils expliquent'} "
+                        "cet écart.")
+                break
+        out.append(text)
+    return out
+
+
 def box_coding_gaps_text(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
     """P2-2491 (sonde 689) : écarts feuille de totaux / codage (« Rouen : 4 buts sur la feuille importée, 2 dans le
     codage »), dits sur la page et dans le rapport, repris dans le README du dossier (muet avant). Vide sans écart."""
@@ -4504,6 +4529,7 @@ def box_coding_gaps_text(db: Session, match: Match, names: tuple[str, str], code
         return ""
     _events, compared, _missing, _note, scope = _box_coding_comparison(db, match, box, coded_text)
     gaps = box_score.compare_with_coding(rows, compared, {"A": names[0], "B": names[1]}) if compared else []
+    gaps = _box_gaps_with_rejected(gaps, match, _coding(db, match.id), names)  # P2-2682
     if not gaps:
         return ""
     shown = [str(g).strip().rstrip(".") for g in gaps[:6]]
@@ -4535,7 +4561,9 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                                 if sheet_goals else None)  # P2-2670
     period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves)  # P2-1565
     goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
-    return box_score.render_html(rows, label, box_score.compare_with_coding(rows, compared, label) if compared else [],
+    return box_score.render_html(rows, label, _box_gaps_with_rejected(  # P2-2682
+                                     box_score.compare_with_coding(rows, compared, label) if compared else [],
+                                     match, _coding(db, match.id), names),
                                  missing,
                                  ([period_note] if period_note else [])  # P1-1090
                                  + period_goals
