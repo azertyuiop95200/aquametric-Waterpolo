@@ -79,6 +79,20 @@ def match_analysis_workspace(match_id: int, request: Request, db: Session = Depe
         raw_limits = _json(latest_auto.limitations_json, [])
         auto_limitations = limitations_fr(raw_limits) if isinstance(raw_limits, list) else []
         periods = _json(latest_auto.periods_json, [])
+        # P3-2527 : match en plusieurs liens YouTube capturés partie par partie : rapport agrégé (toutes les parties,
+        # chronologie du match) au lieu de la dernière capture seule, comme la page résultat et le rapport coach.
+        from services.reporting import report_auto_inputs
+        proxy, merged = report_auto_inputs(db, match, latest_auto, candidates)
+        if proxy is not latest_auto:
+            candidates = merged
+            auto_summary = _json(proxy.summary_json, auto_summary)
+            try:
+                from services.analysis_product import cached_snapshot
+                agg = (cached_snapshot(db, match) or {}).get("automatic") or {}
+                periods = [p for p in agg.get("periods") or [] if isinstance(p, dict)] or periods
+                auto_limitations = [str(x) for x in agg.get("limitations") or []] or auto_limitations
+            except Exception:
+                pass
 
     statistics = build_match_statistics(match)
     player_evaluations = []

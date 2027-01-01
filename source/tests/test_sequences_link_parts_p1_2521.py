@@ -159,3 +159,13 @@ def test_interpreteur_toutes_les_parties_p3_2526():
     assert "00:32" in text and "02:11" in text and 'data-youtube-part="2"' in text
     assert "partie 2 du lien, 00:41 dans sa vidéo" in text
     assert "Rapport automatique agrégé de 2 parties YouTube" in text
+
+
+def test_espace_d_analyse_toutes_les_parties_p3_2527():
+    """P3-2527 : l'espace d'analyse (/match-analysis/{id}) ne montrait que la dernière capture."""
+    client = _client()
+    mid = _match(client)
+    page = client.get(f"/match-analysis/{mid}")
+    assert page.status_code == 200
+    assert 'data-youtube-part="1"' in page.text and 'data-youtube-part="2"' in page.text
+    assert "partie 2 du lien, 00:41 dans sa vidéo" in page.text

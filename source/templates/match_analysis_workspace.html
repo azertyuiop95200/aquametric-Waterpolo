@@ -140,7 +140,7 @@
   {% if candidates %}
   <h3>Timeline des moments à revoir</h3>
   {% for c in candidates %}
-  <div class="timeline-row"><b>{{ vclock(c.second) }}</b><span>{{ event_label(c.event_type) }}</span><span>{{ confidence_label_fr(c.confidence_label) }}</span>{# P3-2241 : codes bruts avant. #}<span>{{ c.summary }}</span></div>
+  <div class="timeline-row"><b>{{ vclock(c.second) }}</b><span>{{ event_label(c.event_type) }}{% if c.partie is defined and c.partie and c.local_second is not none %}<small class="youtube-part" data-youtube-part="{{c.partie}}"> · partie {{c.partie}} du lien, {{ vclock(c.local_second) }} dans sa vidéo</small>{% endif %}</span><span>{{ confidence_label_fr(c.confidence_label) }}</span>{# P3-2241 : codes bruts avant. #}<span>{{ c.summary }}</span></div>
   {% endfor %}
   {% else %}<p class="coverage-note">Aucun candidat automatique enregistré pour ce match. Lance l'analyse vidéo rapide ou utilise les événements vérifiés.</p>{% endif %}
 </section>
