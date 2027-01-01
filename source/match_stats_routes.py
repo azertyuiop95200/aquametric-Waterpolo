@@ -2032,6 +2032,26 @@ def _report_board_checks_notes(report: str) -> list[str]:
     return out
 
 
+def _report_box_checks_note(report: str, skip: tuple[str, ...] = ()) -> str:
+    """P2-2500 (sonde 690) : contrôles de la feuille de totaux importée dits sous « Feuille de match importée » de
+    rapport_statistique.html (minutes au-delà du match, fautes personnelles > 3, arrêts + buts > tirs adverses, gardiennes,
+    situations, feuilles de période / tableau de score lu P2-1565…) repris dans le README du dossier (muet avant). Les points
+    déjà dits dans la ligne feuille_totaux.csv (``skip`` : fragments de texte) ne sont pas répétés. '' sans point."""
+    import html as _html
+    m = re.search(r'<ul[^>]*id="boxMinutesCheck"[^>]*>(.*?)</ul>', report or "", flags=re.S)
+    if not m:
+        return ""
+    items = [re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", li))).strip().rstrip(".")
+             for li in re.findall(r"<li>(.*?)</li>", m.group(1), flags=re.S)]
+    items = [i for i in items if i and not any(k and k in i for k in skip)]
+    if not items:
+        return ""
+    out = (f"feuille_totaux.csv — contrôles de la feuille : {nb(len(items), 'point à vérifier', 'points à vérifier')} (dits "
+           "dans rapport_statistique.html, rien n’est corrigé) : " + _clip(" ; ".join(items[:6]), 900)
+           + (f" ; et {len(items) - 6} autre(s)" if len(items) > 6 else ""))
+    return out if out.endswith("…") else out + "."
+
+
 def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
     """Ajoute au dossier d'export le rapport statistique complet, le codage (CSV) et la feuille de totaux importée.
 
@@ -2207,6 +2227,14 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                          + (" — à vérifier : " + re.sub(r"^à vérifier\s*:\s*", "", _doubt.strip().rstrip("."), flags=re.I)
                             + " (rien n'est corrigé)" if _doubt.strip() else "")
                          + (f" — {_gaps} (rien n'est corrigé)" if _gaps else "") + ".")
+            try:  # P2-2500 : contrôles internes de la feuille (minutes, fautes, arrêts, gardiennes…) dits aussi dans le dossier
+                _skip = tuple(x for x in (_box_period_note(db, match).strip()[:60],  # P1-1090 : déjà dit (« partie du match »)
+                                          "impossible : chaque but encaissé" if _doubt.strip() else "") if x)
+                _checks = _report_box_checks_note(_report, _skip)
+            except Exception:
+                _checks = ""
+            if _checks:
+                notes.append(_checks)
             a_, b_ = _names(match, coding)
             archive.writestr(f"{root}/07_statistiques/feuille_totaux_equipes.csv",
                              "\ufeff" + _box_teams_csv(db, match, {"A": a_, "B": b_}))
