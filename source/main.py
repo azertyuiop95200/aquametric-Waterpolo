@@ -1402,6 +1402,8 @@ def report_page(match_id: int, request: Request, db: Session = Depends(get_db)):
     auto_candidates = []
     if auto:
         auto_candidates = db.scalars(select(AutonomousEventCandidate).where(AutonomousEventCandidate.analysis_id == auto.id).order_by(AutonomousEventCandidate.second)).all()
+    from services.reporting import report_auto_inputs
+    auto, auto_candidates = report_auto_inputs(db, match, auto, auto_candidates)  # P1-2525 : toutes les parties YouTube
     report = build_match_report(match, auto, auto_candidates)
     from services.coded_stats_notice import coded_stats_notice
     return render(request, "report.html", user=user, match=match, report=report, coded_notice=coded_stats_notice(db, match))
@@ -1420,6 +1422,8 @@ def report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
         .where(AutonomousEventCandidate.analysis_id == auto.id)
         .order_by(AutonomousEventCandidate.second)
     ).all() if auto else []
+    from services.reporting import report_auto_inputs
+    auto, candidates = report_auto_inputs(db, match, auto, candidates)  # P1-2525 : toutes les parties YouTube
     report = build_match_report(match, auto, candidates)
     return {
         "match": {"team": match.team.name, "opponent": match.opponent, "competition": match.competition, "date": match.match_date},
@@ -1427,7 +1431,9 @@ def report_json(match_id: int, request: Request, db: Session = Depends(get_db)):
         "headline": report["headline"],
         "data_quality": report["data_quality"],
         "auto_summary": report["auto_summary"],
-        "auto_candidates": [{"second": c.second, "event_type": c.event_type, "confidence": c.confidence_label, "summary": c.summary} for c in candidates],
+        "auto_candidates": [{"second": c.second, "event_type": c.event_type, "confidence": c.confidence_label, "summary": c.summary,
+                             **({"partie": c.partie, "instant_partie_s": c.local_second} if getattr(c, "partie", None) else {})}
+                            for c in candidates],
         "coded_stats": coded_stats_json(db, match),
     }
 

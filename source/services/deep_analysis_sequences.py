@@ -97,6 +97,25 @@ def part_analyses(db, match, model, latest) -> list[tuple]:
     return out or plain
 
 
+def _aggregate_candidate_keys(db, match) -> list[tuple[float, str]] | None:
+    """P1-2521 : (instant, type) des candidats du rapport agrégé des parties YouTube (doublons d'un passage revu retirés,
+    ``youtube_parts._drop_overlap_duplicates``) ; None si le rapport n'est pas agrégé ou illisible (rien n'est filtré)."""
+    try:
+        from services.analysis_product import cached_snapshot
+        snapshot = cached_snapshot(db, match) or {}
+    except Exception:
+        return None
+    if not snapshot.get("youtube_capture_parts"):
+        return None
+    out = []
+    for c in (snapshot.get("automatic") or {}).get("candidates") or []:
+        try:
+            out.append((float(c.get("second")), str(c.get("event_type") or "")))
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return out
+
+
 def _in_part(target: dict, offset: float, part) -> dict:
     """P1-2521 : cible d'une capture de partie recalée sur la chronologie du match (instant local gardé)."""
     if part is None:
@@ -304,7 +323,9 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             continue
         rows.append(_event_target(event))
 
-    for auto, offset, part in part_analyses(db, match, AutonomousAnalysis, _latest(db, AutonomousAnalysis, match.id)):
+    auto_parts = part_analyses(db, match, AutonomousAnalysis, _latest(db, AutonomousAnalysis, match.id))
+    kept_keys = _aggregate_candidate_keys(db, match) if any(p for _a, _o, p in auto_parts) else None
+    for auto, offset, part in auto_parts:
         candidates = db.scalars(
             select(AutonomousEventCandidate)
             .where(AutonomousEventCandidate.analysis_id == auto.id)
@@ -312,6 +333,10 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             .limit(40)
         ).all()
         for candidate in candidates:
+            if kept_keys is not None and not any(
+                    t == candidate.event_type and abs(sec - (float(candidate.second or 0) + offset)) <= 0.6
+                    for sec, t in kept_keys):
+                continue  # P1-2521 : doublon d'un passage revu (vidéo suivante qui remontre la précédente) retiré de l'agrégat
             rows.append(_in_part(_target(
                 kind="automatic",
                 second=float(candidate.second or 0),

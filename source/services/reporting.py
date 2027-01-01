@@ -85,3 +85,57 @@ def _score_readings(auto_analysis) -> int:
         return len(_valid_score_rows([r for r in rows if isinstance(r, dict)]))
     except (TypeError, ValueError):
         return 0
+
+
+def report_auto_inputs(db, match, auto, candidates):
+    """P1-2525 (sonde 692) : rapport coach (``/matches/{id}/report``, ``report.json``) d'un match en plusieurs liens YouTube
+    capturés partie par partie : il ne lisait que la DERNIÈRE capture (« 1 but candidat » sur 2, instant 0:41 de la vidéo
+    de la partie 2 donné comme instant du match). Désormais : les candidats du rapport agrégé (page résultat : chaque
+    partie, instants recalés sur la chronologie du match, doublons d'un passage revu retirés, ``partie`` dite), lectures
+    du score de toutes les parties, nombre de buts candidats recompté. Hors de ce cas : ``(auto, candidates)`` inchangés."""
+    import json
+    from types import SimpleNamespace
+    if auto is None:
+        return auto, candidates
+    try:
+        from services.analysis_product import cached_snapshot
+        snapshot = cached_snapshot(db, match) or {}
+    except Exception:
+        return auto, candidates
+    if not snapshot.get("youtube_capture_parts"):
+        return auto, candidates
+    automatic = snapshot.get("automatic") or {}
+    rows = [c for c in automatic.get("candidates") or [] if isinstance(c, dict)]
+    from services.analysis_diagnostics import link_part_offsets
+    offsets = dict(link_part_offsets(automatic))
+    merged = []
+    for c in rows:
+        try:
+            second = float(c.get("second") or 0)
+        except (TypeError, ValueError):
+            continue
+        try:
+            part = int(c.get("partie")) if c.get("partie") is not None else None
+        except (TypeError, ValueError):
+            part = None
+        local = round(second - offsets[part], 2) if part in offsets else None
+        merged.append(SimpleNamespace(second=round(second, 2), event_type=str(c.get("event_type") or ""),
+                                      confidence_label=str(c.get("confidence_label") or "LOW"),
+                                      confidence_score=c.get("confidence"), summary=str(c.get("summary") or ""),
+                                      source=str(c.get("source") or ""), partie=part if local is not None else None,
+                                      local_second=local))
+    try:
+        summary = json.loads(auto.summary_json or "{}")
+    except (TypeError, ValueError):
+        summary = {}
+    summary = dict(summary if isinstance(summary, dict) else {})
+    summary["goal_candidates"] = sum(c.event_type.startswith("goal_candidate_") for c in merged)
+    summary["multi_goal_score_windows"] = sum(c.event_type.startswith("score_change_window") for c in merged)
+    observations = [r for r in automatic.get("observations") or [] if isinstance(r, dict)]
+    summary["scoreboard_observations"] = len(observations)
+    summary["youtube_parts"] = list((snapshot.get("youtube_capture_parts") or {}).get("parts") or [])
+    proxy = SimpleNamespace(summary_json=json.dumps(summary, ensure_ascii=False, default=str),
+                            observations_json=json.dumps(observations, ensure_ascii=False, default=str),
+                            ocr_available=bool(getattr(auto, "ocr_available", False)))
+    merged.sort(key=lambda c: c.second)
+    return proxy, merged

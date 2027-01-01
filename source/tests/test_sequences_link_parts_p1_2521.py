@@ -112,3 +112,38 @@ def test_capture_de_partie_decoupe_aux_instants_de_sa_video():
     assert [t["second"] for t in out] == [131.7]
     local = out[0]["_capture_target"]
     assert (local["second"], local["start_second"], local["end_second"]) == (41.7, 37.7, 47.7)
+
+
+def test_rapport_coach_toutes_les_parties_p1_2525():
+    """P1-2525 : rapport coach et report.json ne lisaient que la dernière capture (« 1 but candidat », instant 0:41)."""
+    client = _client()
+    mid = _match(client)
+    data = client.get(f"/matches/{mid}/report.json").json()
+    got = [(c["second"], c.get("partie"), c.get("instant_partie_s")) for c in data["auto_candidates"]
+           if c["event_type"].startswith("goal_candidate_")]
+    assert got == [(32.1, 1, 32.1), (131.7, 2, 41.7)]
+    assert "2 buts candidats" in data["executive_summary"]
+    page = client.get(f"/matches/{mid}/report").text
+    assert 'data-youtube-part="2"' in page and "partie 2 du lien · 00:41 dans sa vidéo" in page
+
+
+def test_doublon_retire_de_l_agregat_pas_dans_la_galerie(monkeypatch):
+    """Candidat de la partie 2 retiré du rapport agrégé (doublon d'un passage revu) : pas de carte en double."""
+    import services.analysis_product as product
+    from db import SessionLocal
+    from models import Match
+    from services.deep_analysis_sequences import sequence_gallery
+    client = _client()
+    mid = _match(client)
+    real = product.cached_snapshot
+
+    def only_first(db, match):
+        snap = dict(real(db, match))
+        auto = dict(snap["automatic"])
+        auto["candidates"] = [c for c in auto["candidates"] if float(c["second"]) < 90]
+        snap["automatic"] = auto
+        return snap
+    monkeypatch.setattr(product, "cached_snapshot", only_first)
+    with SessionLocal() as db:
+        cards = [c for c in sequence_gallery(db, db.get(Match, mid)) if c["kind"] == "automatic"]
+    assert [c["second"] for c in cards] == [32.1]
