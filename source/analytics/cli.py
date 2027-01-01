@@ -530,6 +530,9 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
         cov = advanced.with_team_sheet(cov, team_sheet)
     html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps,
                         period_s=period_s, overtime_s=overtime_s, **kw)
+    if S.get('chronologie_liens'):  # P2-2542 : match en plusieurs liens : un morceau non filmé l'est par tous les liens
+        from analytics.scoreboard_clock import in_match_videos
+        html = in_match_videos(html)
     if categorie == 'hommes':  # P2-213 : rapport rédigé au féminin → accordé au masculin pour un match masculin
         from analytics.wording import masculinize_html, masculinize_text
         html = masculinize_html(html)

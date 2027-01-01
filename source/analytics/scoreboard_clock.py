@@ -40,6 +40,13 @@ def _link_parts_of(observations):
 
 
 _VIDEO_SECONDS = re.compile(r"(\d) s de vidéo(?! nouvelle)")
+_ABSENT_FROM_VIDEO = re.compile(r"\b(absent(?:e|s|es)?) de la vidéo\b")
+
+
+def in_match_videos(text):
+    """P2-2542 : match YouTube en plusieurs liens : « morceau absent de la vidéo » → « morceau absent des vidéos du
+    match » (aucun des liens ne le filme ; il n'y a pas une vidéo)."""
+    return _ABSENT_FROM_VIDEO.sub(r"\1 des vidéos du match", text) if isinstance(text, str) else text
 
 
 def _in_match_chronology(messages, observations):
@@ -48,8 +55,9 @@ def _in_match_chronology(messages, observations):
     if not messages or not _link_parts_of(observations):
         return messages
     if isinstance(messages, str):
-        return _VIDEO_SECONDS.sub(r"\1 s de la chronologie du match", messages)
-    return [_VIDEO_SECONDS.sub(r"\1 s de la chronologie du match", m) if isinstance(m, str) else m for m in messages]
+        return in_match_videos(_VIDEO_SECONDS.sub(r"\1 s de la chronologie du match", messages))
+    return [in_match_videos(_VIDEO_SECONDS.sub(r"\1 s de la chronologie du match", m)) if isinstance(m, str) else m
+            for m in messages]
 
 
 def _span_unit(observations):
