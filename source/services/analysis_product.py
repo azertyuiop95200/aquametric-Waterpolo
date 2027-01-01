@@ -1336,7 +1336,10 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             readme += (
                 f"\nMATCH YOUTUBE EN {len(link_parts)} LIENS (une vidéo par partie, une chronologie) : "
                 "06_sources/youtube_parts.csv donne chaque lien dans l'ordre et son début dans la chronologie du match "
-                "(vide = non calé : durée des parties précédentes inconnue).\n"
+                "(vide = non calé : durée des parties précédentes inconnue). Les instants des CSV (second, "
+                "start_second…) sont ceux de la chronologie du match ; la colonne partie de 04_sequences/auto_candidates.csv "
+                "(partie_youtube / instant_partie_s de sequence_manifest.csv) donne le lien, et les fenêtres « entre … s et "
+                "… s » des résumés sont des instants de la vidéo de cette partie.\n"  # P3-2522
             )
         if file_parts:
             readme += (

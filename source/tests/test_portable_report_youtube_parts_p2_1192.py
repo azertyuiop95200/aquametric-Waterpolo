@@ -58,6 +58,8 @@ def test_zip_sources_list_every_youtube_part_p2_1193():
     rows = list(csv.DictReader(io.StringIO(files["06_sources/youtube_parts.csv"])))
     assert [(r["partie"], r["video_id"], r["debut_s"]) for r in rows] == [("1", "dQw4w9WgXcQ", "0.0"), ("2", "9bZkp7q19f0", "")]
     assert "MATCH YOUTUBE EN 2 LIENS" in files["00_README.txt"]
+    # P3-2522 : instants des CSV = chronologie ; fenêtres des résumés = vidéo de la partie
+    assert "fenêtres « entre … s et … s » des résumés sont des instants de la vidéo de cette partie" in files["00_README.txt"]
     single = _create(client)
     z = zipfile.ZipFile(io.BytesIO(client.get(f"/matches/{single}/analysis/export.zip").content))
     assert not any(n.endswith("youtube_parts.csv") for n in z.namelist())
