@@ -432,6 +432,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~12:42 UTC (passage 697) — EN COURS 2027-01-01T12:42Z (numéros 2570–2579)
+
 ### 2027-01-01 ~11:42–12:35 UTC (passage 696)
 - Audit : CI de main verte ; passage 695 terminé (journal poussé) ; passage 696 marqué et poussé avant le code (numéros 2560–2569). Remote remis sur `aquametric-Waterpolo` ; pip OK.
 - Sondes 696 : `sonde_deux_fichiers.py --lille-goal-unfilmed` (lacune 695), nouvelle option `--trois` (vidéo assemblée de 3 fichiers, but de Granville entre Q2.mp4 et Q3.mp4 ; aussi `--duree 8:00 --feuilles juste`), `sonde_un_fichier_pause.py --reimport-after-parts [--position 1]` (vidéo importée seule puis complétée).
