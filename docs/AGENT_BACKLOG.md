@@ -462,6 +462,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 18:40 UTC (passage 703) — EN COURS 18:40 UTC (numéros 2630–2639)
+
 ### 2027-01-01 ~17:41–18:25 UTC (passage 702)
 - Audit : CI de main verte (dab6095 ; têtes suivantes `[skip ci]`) ; passage 701 terminé (journal sur main) ; passage 702 marqué et poussé avant le code (numéros 2620–2629). Remote remis sur `aquametric-Waterpolo` ; pip OK. Lacunes 701 revues : « pour le restaurer et l'enregistrer . » = avis caché par défaut (`unsaved_coding_notice`, `</a>.`), artefact de l'extraction texte comme P3-2601 : rien à corriger ; « Sup. –/0 » : exact (noté au 701), laissé.
 - Sondes 702 : `sonde_deux_fichiers.py --dater --sup-trou --feuilles mt-juste --tableaux juste --duree 8:00` (→ P3-2620, P3-2623), `--entetes-autres --q2-fige 20 --code-lille 6:30 --feuilles q12 --duree 7:00` (colonne « T » d'une feuille « Club;N°;Nom;G;T » listée « non lue » : voulu, « T » seul est ambigu — tirs ? temps ? —, P2-329) ; `sonde_youtube_capture.py --parties 2 --sans-but-lille --xml --tableaux ecart --duree 8` (rien de faux), `--parties 2 --debut 20 --duree-lien --xml --feuilles q12 --xlsx classeur` (→ P3-2622) ; `sonde_un_fichier_pause.py --tm-texte --sans-chrono --feuilles juste --tableaux mt-juste` (→ P3-2621).
