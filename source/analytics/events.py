@@ -1261,6 +1261,26 @@ def brutality_second_row(e, seen):
     return False
 
 
+def drop_minutes_if_length_contradicted(S, longer, period_s):
+    """P1-2600 (suite de P1-2590, sonde 699 : périodes réglées à 7:00, tableau lu « Q2 7:44 ») : le temps de jeu des
+    joueuses est un temps ÉCOULÉ calculé sur la durée réglée (une titulaire qui joue toute la P1 compte 7:00 même si la
+    période dure 8:00) ; quand le tableau lu par la vidéo contredit cette durée (chrono lu au-dessus de la durée EN
+    VIGUEUR + 5 s), les minutes ne sont plus mesurées (None, raison dans ``S['minutes_duree_contredite']``). Le +/- (ordre
+    des buts et des entrées / sorties) reste. Durée corrigée ensuite : rien ne change. Renvoie True si appliqué."""
+    if not (isinstance(longer, dict) and longer.get('clock') is not None and S.get('temps_de_jeu_disponible')):
+        return False
+    length = int(period_s or PERIOD_S)
+    if int(longer['clock']) <= length + 5:
+        return False
+    if not any(c.get('minutes') is not None for c in (S.get('joueuses') or {}).values()):
+        return False
+    for c in S['joueuses'].values():
+        c['minutes'] = None
+    S['minutes_duree_contredite'] = {'period': int(longer.get('period') or 1), 'clock': int(longer['clock']),
+                                     'length': length}
+    return True
+
+
 def playing_time(events):
     """Temps de jeu et +/- à partir des lignes entree / sortie (titulaires = entree au début de P1).
     P1-239 : une joueuse exclue pour le reste du match (3e faute personnelle — exclusion ou penalty concédé —, brutalité,

@@ -2168,6 +2168,12 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                 + ', '.join(f'{period_label(p)}' for p in S['temps_de_jeu_lacune'])
                 + (' non codée' if len(S['temps_de_jeu_lacune']) < 2 else ' non codées')
                 + ' (entrées, sorties et buts inconnus pendant ce temps).</p>')
+    if S.get('minutes_duree_contredite'):  # P1-2600 : temps de jeu calculé sur une durée de période contredite
+        c = S['minutes_duree_contredite']
+        note += (f'<p class="warn" id="minutesDureeContredite">Temps de jeu des joueuses non mesuré (« – ») : le tableau lu '
+                 f'par la vidéo affiche {period_label(c["period"])} {_mmss(c["clock"])}, plus que les périodes de '
+                 f'{_mmss(c["length"])} réglées — minutes calculées sur une durée sans doute fausse (vérifier la durée '
+                 'dans « Coder le match ») ; le +/- (ordre des buts et des entrées / sorties) reste mesuré.</p>')
     if not body:
         # P3-98 : aucune action de joueuse (ex. feuille de totaux seule) : un tableau à 19 colonnes sans aucune ligne et
         # l'alerte « temps de jeu indisponibles » s'affichaient ; une phrase dit maintenant que rien n'est mesuré.

@@ -845,8 +845,13 @@ def computed_stats(db: Session, match: Match) -> dict:
     text, category, _banner, (a, b) = _stats_source(db, match)
     period_s, overtime_s = _period_settings(db, match.id)
     length = pool_length(db, match.id)
+    try:  # P1-2600 : durée réglée contredite par le tableau lu : minutes des joueuses non mesurées (tableurs, fiches)
+        longer = _video_diag(db, match, "period_length_contradicted")
+    except Exception:  # noqa: BLE001 - jamais bloquant pour les statistiques
+        longer = None
     key = (hashlib.sha256((text or "").encode("utf-8", "surrogatepass")).hexdigest(), category, repr(length),
-           repr(period_s), repr(overtime_s), repr(rules), a, b)
+           repr(period_s), repr(overtime_s), repr(rules), a, b,
+           repr((longer or {}).get("clock")) if isinstance(longer, dict) else "")
     with _COMPUTED_LOCK:
         hit = _COMPUTED_CACHE.get(key)
         if hit is not None:
@@ -854,6 +859,7 @@ def computed_stats(db: Session, match: Match) -> dict:
             return copy.deepcopy(hit)
     rows, _errors = ev.load_events(text or "", period_s=period_s, overtime_s=overtime_s)
     stats = ev.compute(rows, match_pool(db, match, category), {"A": a, "B": b}, rules=rules)
+    ev.drop_minutes_if_length_contradicted(stats, longer, period_s)  # P1-2600
     with _COMPUTED_LOCK:
         _COMPUTED_CACHE[key] = copy.deepcopy(stats)
         while len(_COMPUTED_CACHE) > _COMPUTED_CACHE_SIZE:
@@ -2436,6 +2442,20 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
             # P2-2473 : codage partiel (périodes réglementaires sans aucune action) : les tableurs ne comptent que ce qui
             # est codé — « Buts 2,1 » de statistiques_equipes.csv se lisait comme le score du match, sans un mot dans le
             # dossier (la page et le rapport le disent) ; score final des fichiers de totaux importés rappelé.
+            _longer = _video_diag(db, match, "period_length_contradicted") if coding and coding.event_count else None
+            if (isinstance(_longer, dict) and _longer.get("clock") is not None
+                    and int(_longer["clock"]) > int(_period_settings(db, match.id)[0] or 480) + 5):
+                # P1-2600 (lacune 699) : durée réglée contredite par le tableau lu : temps écoulés non mesurés, dit aussi
+                # dans le dossier (la page et le rapport le disent).
+                from analytics.events import period_label as _pl
+                _len = int(_period_settings(db, match.id)[0] or 480)
+                _clk = int(_longer["clock"])
+                notes.append(f"Durée de période réglée ({_len // 60}:{_len % 60:02d}) contredite par le tableau lu par "
+                             f"l’analyse vidéo ({_pl(int(_longer.get('period') or 1))} {_clk // 60}:{_clk % 60:02d}) : "
+                             "temps passé en tête et plus longue période sans marquer (rapport_statistique.html)"
+                             + (", minutes des joueuses (colonne « minutes » de statistiques_joueuses.csv vide)"
+                                if stats.get("minutes_duree_contredite") else "")
+                             + " non mesurés — vérifier la durée dans « Coder le match » (rien n’est changé seul).")
             _missing = (stats.get("qualite") or {}).get("periodes_non_codees") or []
             if _missing and coding and coding.event_count:
                 _eq = stats.get("equipes") or {}

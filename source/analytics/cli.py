@@ -413,6 +413,7 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     pool = Pool.for_category(categorie, pool_length or (rules.pool_length(categorie) if rules else None))
     rows, errors = ev.load_events(csv_text, period_s=period_s or ev.PERIOD_S, overtime_s=overtime_s)
     S = ev.compute(rows, pool, {'A': team_names[0], 'B': team_names[1]}, rules=rules)
+    ev.drop_minutes_if_length_contradicted(S, (meta or {}).get('duree_contredite'), period_s)  # P1-2600
     rows, _shootout = ev.split_shootout(rows)  # la séance de tirs au but est rapportée à part (S['tirs_au_but'])
     end = filmed_end((meta or {}).get('fin_video'), rows, period_s or ev.PERIOD_S, overtime_s)
     begin = filmed_start((meta or {}).get('debut_video'), rows, period_s or ev.PERIOD_S, overtime_s)
@@ -558,6 +559,10 @@ def generate_report(csv_text, *, team_names=('Équipe A', 'Équipe B'), categori
     cov = advanced.with_box_sheet(advanced.coverage(rows, tracking=bool(tracking), tracked_shots=len(snaps)), box_rows)
     if not box_rows:
         cov = advanced.with_team_sheet(cov, team_sheet)
+    if S.get('minutes_duree_contredite'):  # P1-2600 : minutes non mesurées, +/- gardé
+        cov = [dict(r, statut='Partiel', prerequis='+/- mesuré ; minutes non mesurées (durée de période réglée contredite '
+                    'par le tableau lu : vérifier la durée dans « Coder le match »)')
+               if r.get('famille') == 'Temps de jeu, rotations' and r.get('statut') == 'Mesuré' else r for r in cov]
     html = report.build(S, title=title, meta=meta, pool=pool, banner=banner, events=rows, coverage=cov, snaps=snaps,
                         period_s=period_s, overtime_s=overtime_s, **kw)
     if S.get('chronologie_liens'):  # P2-2542 : match en plusieurs liens : un morceau non filmé l'est par tous les liens
