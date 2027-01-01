@@ -519,7 +519,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-01 ~01:40 UTC (passage 686) — EN COURS 2027-01-01 01:40 UTC (numéros 2460–2469)
+### 2027-01-01 ~01:40–02:30 UTC (passage 686)
+- Audit : CI de main verte (a172147) ; passage 685 marqué EN COURS depuis 00:45 mais encore actif (commits à 01:11, puis P2-2456 + journal pendant ce passage) : numéros distincts pris (2460–2469), passage 686 marqué et poussé avant le code ; rebase sur son travail sans conflit de code. Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sonde 686 (parcours « un / plusieurs fichiers de stats » hors sondes existantes) : CSV d'événements anglais (« Shot - Goal »…), deux CSV par mi-temps avec noms et accents différents, classeur à onglets par équipe (noms, « Nous / Adversaire », « Domicile / Visiteurs »), JSON imbriqué, doublons « 7:40 » / « 07:40 » entre fichiers, lignes de titre + ligne « Total », feuille de totaux seule, fichier de 320 actions (pages < 0,4 s). Statistiques relues à la main : justes.
+- Items : **P2-2460** [x] (rapport statistique complet téléchargeable seul) ; **P2-2461** [x] (onglets / fichiers « Domicile », « Home », « Blancs » → renvoi au réglage « Notre équipe », question posée) ; **P2-2462** [x] (ligne « Total » jamais proposée « Coder à la main ») ; **P3-2463** [x] (« meilleure buteuse … (4 buts sur les 4 de l'équipe) »).
+- Tests : 3 nouveaux fichiers (4 + 3 + 1 tests ; chacun échoue sans son correctif, vérifié) ; `test_coverage_box_sheet_p1_348` : 4 chaînes à la nouvelle formulation ; ciblés verts (151 exports / portable / résultat ; 1 215 analytics + questions d'import ; 408 équipe / domicile ; 55 recodage ; 101 points clés) ; 1re CI `agent/p686` rouge : `openpyxl` absent en CI (test réécrit avec le classeur minimal, note d'environnement ajoutée) ; CI GitHub `agent/p686` sur la tête rebasée avant la poussée sur main.
+- Lacunes (non traitées) : date écrite dans une ligne de titre ou dans l'objet `match` d'un JSON non lue (règles « actuelles supposées ») ; temps mort codé avec un bonnet affiché « Lille 9 » dans la chronologie (action d'équipe).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; sonde des parcours vidéo + fichiers de stats (formats non encore sondés).
 
 ### 2027-01-01 ~00:45–01:45 UTC (passage 685)
 - Audit : CI de main verte (b223562) ; aucun item EN COURS ; passage 685 marqué et poussé avant le code (numéros 2450–2459). Remote remis sur `aquametric-Waterpolo` ; pip OK.
