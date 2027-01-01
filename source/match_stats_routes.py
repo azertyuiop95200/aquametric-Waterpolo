@@ -1437,7 +1437,8 @@ def _remember_import(match: Match, coding, summary: dict, carry_from_revision=No
     summary = _carry_previous_rejections(match, summary, carry_from_revision)
     try:  # P1-2503 : empreinte de la feuille de totaux enregistrée, pour ne rappeler ses écarts « ligne Total » que tant qu'elle reste celle-ci
         from sqlalchemy.orm import object_session
-        _box = _box_score(object_session(match), match.id) if summary.get("box_checks") and object_session(match) else None
+        _box = _box_score(object_session(match), match.id) if (summary.get("box_checks") or summary.get("box_warnings")) \
+            and object_session(match) else None  # P1-2505 : aussi pour les notes de lecture / points à vérifier de la feuille
         if _box is not None and _box.csv_text:
             summary = {**summary, "box_sha": _text_sha(_box.csv_text)}
     except Exception:  # noqa: BLE001 — sans empreinte, le rappel ultérieur manque seulement
@@ -1844,12 +1845,39 @@ def _last_import_box_checks(db: Session, match: Match) -> tuple[str, list[str]]:
     return str(data.get("at") or ""), [str(c).strip() for c in (summary.get("box_checks") or []) if str(c).strip()][:6]
 
 
+def _last_import_box_warnings(db: Session, match: Match) -> list[str]:
+    """P1-2505 (sonde 690) : « Feuille de totaux : notes de lecture et points à vérifier » du dernier import (« Rouen : 2 joueuses
+    désignées par leur nom seul (f1.csv) et 2 par leur bonnet seul (f2.csv) — si ce sont les mêmes joueuses, elles sont comptées
+    deux fois ») : perdus après la page d'import comme P1-2503 ; mêmes conditions (feuille enregistrée inchangée). Les dates de
+    fichier (P1-2485) sont déjà dites dans les points à vérifier du rapport : pas répétées."""
+    import json
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+            or data.get("team_id") != int(match.team_id or 0):
+        return []
+    summary = data.get("summary") if isinstance(data.get("summary"), dict) else {}
+    box = _box_score(db, match.id)
+    if not summary.get("box_sha") or not box or not box.csv_text or _text_sha(box.csv_text) != summary.get("box_sha"):
+        return []
+    return [str(c).strip() for c in (summary.get("box_warnings") or [])
+            if str(c).strip() and not str(c).strip().lower().startswith("date écrite dans")][:6]
+
+
 def _box_total_recall_html(db: Session, match: Match) -> str:
     """P1-2503 : rappel persistant (page Statistiques, rapport exporté) des écarts avec la ligne Total de la feuille importée."""
     at, checks = _last_import_box_checks(db, match)
+    warnings = _last_import_box_warnings(db, match)  # P1-2505
+    extra = (f'<div id="boxWarningsRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
+             f'border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
+             f'<b>Feuille de totaux importée : notes de lecture et points à vérifier</b> (dernier import'
+             f'{", " + escape(at or "") if at else ""} ; lignes conservées telles quelles, rien n\'est corrigé) :'
+             f'<ul>{"".join(f"<li>{escape(c)}</li>" for c in warnings)}</ul></div>') if warnings else ""
     if not checks:
-        return ""
-    return (f'<div id="boxTotalRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
+        return extra
+    return extra + (f'<div id="boxTotalRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
             f'border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
             f'<b>Écart avec la ligne Total de la feuille de totaux importée</b> (dernier import{", " + escape(at) if at else ""} ; '
             f'les totaux du rapport sont recalculés depuis les lignes de joueuses lues — à vérifier, rien n\'est corrigé) :'
@@ -1859,9 +1887,13 @@ def _box_total_recall_html(db: Session, match: Match) -> str:
 def _box_total_readme_note(db: Session, match: Match) -> str:
     """P1-2503 : même rappel en une ligne (README de 07_statistiques)."""
     _at, checks = _last_import_box_checks(db, match)
+    warnings = _last_import_box_warnings(db, match)  # P1-2505
+    extra = ("feuille_totaux.csv — notes de lecture et points à vérifier de l'import (dit dans rapport_statistique.html ; "
+             "lignes conservées telles quelles, rien n'est corrigé) : "
+             + _clip(" ; ".join(c.rstrip(".") for c in warnings), 900) + ".") if warnings else ""
     if not checks:
-        return ""
-    return ("feuille_totaux.csv — ligne Total du fichier importé différente de la somme des lignes lues, à vérifier (dit dans "
+        return extra
+    return extra + ("\n" if extra else "") + ("feuille_totaux.csv — ligne Total du fichier importé différente de la somme des lignes lues, à vérifier (dit dans "
             "rapport_statistique.html ; les totaux viennent des lignes de joueuses, rien n'est corrigé) : "
             + _clip(" ; ".join(c.rstrip(".") for c in checks), 900) + ".")
 
