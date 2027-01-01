@@ -4106,6 +4106,24 @@ def _video_duration(match: Match, db: Session | None = None) -> float | None:
     return None
 
 
+def _file_date_notes(match: Match, originals) -> list[str]:
+    """P3-2471 : date écrite dans un fichier importé (ligne de titre « Date : 12/10/2024 », clé « date » d'un JSON) alors
+    que le match n'a pas de date : les règles actuelles étaient supposées sans un mot. La date n'est jamais appliquée seule
+    (ce peut être celle de l'export) ; elle est dite quand elle change les règles (avant juillet 2025)."""
+    from analytics.rules import CHANGE_DATE, RULES_BEFORE_2025, file_match_date, parse_match_date
+    if parse_match_date(getattr(match, "match_date", "") or ""):
+        return []
+    found = {}
+    for name, raw in originals or []:
+        day = file_match_date(raw) if raw is not None else None
+        if day and day < CHANGE_DATE:
+            found.setdefault(day, name)
+    return [f"date écrite dans « {name} » : {day.strftime('%d/%m/%Y')}, antérieure à juillet 2025 — non appliquée (peut être "
+            f"celle de l'export) : si c'est la date du match, la renseigner sur le match (règles d'avant juillet 2025 : "
+            f"exclusion {RULES_BEFORE_2025.exclusion_s} s, possession {RULES_BEFORE_2025.possession_s} s ; règles actuelles "
+            f"supposées en attendant)" for day, name in sorted(found.items())][:2]
+
+
 def _parse_absent_zero(value) -> bool:
     """P2-519 : case « joueuse absente d'une feuille de période = n'a pas joué (0) » : cochée ou non, jamais devinée."""
     v = (value if isinstance(value, str) else "").strip().lower()
@@ -4901,6 +4919,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
             prior_forms["label"] = "codage existant"
     forms_out: dict = {}
     conflicts: list[str] = [] if box_files else list(bundle_notes)
+    conflicts += _file_date_notes(match, originals)  # P3-2471
     from analytics.app_bridge import BOARD_READER, REJECTED_ROWS, rejected_row_for, PENDING_PART_INSTANTS
     raw_rows: dict = {}
     _sink = REJECTED_ROWS.set(raw_rows)  # P2-689 : champs bruts des lignes rejetées (pré-remplir le codage)

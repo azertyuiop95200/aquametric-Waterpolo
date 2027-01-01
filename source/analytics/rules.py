@@ -51,6 +51,43 @@ def parse_match_date(value):
         return None
 
 
+# P3-2471 : date ÉCRITE dans un fichier importé — ligne de titre étiquetée (« Date : 12/10/2024 », « Date du match;…»,
+# « Match date, … ») dans les 10 premières lignes, ou clé « date » / « match_date » d'un JSON (racine ou objet « match »).
+# Jamais appliquée seule (ce peut être la date de l'export) : seulement dite quand le match n'a pas de date.
+_LABELLED_DATE = re.compile(r'^\W*(?:date(?:\s+du\s+match)?|match\s+date|date\s+of\s+(?:the\s+)?match)\s*[:;,\t=]\s*"?\s*([0-9][0-9./-]{5,9})',
+                            re.I)
+
+
+def file_match_date(raw):
+    """Date d'un match écrite dans un fichier texte importé (octets ou texte), ou None."""
+    if isinstance(raw, (bytes, bytearray)):
+        head = bytes(raw[:20000])
+        if head[:2] in (b'PK', b'\xd0\xcf') or b'\x00' in head[:4096]:
+            return None  # classeur (binaire) : non lu ici
+        text = head.decode('utf-8-sig', errors='replace')
+    else:
+        text = str(raw or '')[:20000]
+    stripped = text.lstrip()
+    if stripped.startswith('{'):
+        import json
+        try:
+            doc = json.loads(text if isinstance(raw, str) else bytes(raw).decode('utf-8-sig', errors='replace'))
+        except (ValueError, TypeError):
+            return None
+        for obj in (doc.get('match') if isinstance(doc.get('match'), dict) else None, doc):
+            for key in ('date', 'match_date', 'date_match', 'matchDate'):
+                if isinstance(obj, dict) and isinstance(obj.get(key), str):
+                    day = parse_match_date(obj[key])
+                    if day:
+                        return day
+        return None
+    for line in text.splitlines()[:10]:
+        m = _LABELLED_DATE.match(line)
+        if m:
+            return parse_match_date(m.group(1))
+    return None
+
+
 def rules_for(match_date=None):
     """Règles du match. Date inconnue : règles actuelles (supposition que le rapport écrit)."""
     day = parse_match_date(match_date)
