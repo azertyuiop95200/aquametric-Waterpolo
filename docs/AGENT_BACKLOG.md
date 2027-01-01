@@ -525,7 +525,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-01 ~02:40 UTC (passage 687) — EN COURS 2027-01-01 02:40 UTC (numéros 2470–2479)
+### 2027-01-01 ~02:40–03:35 UTC (passage 687)
+- Audit : CI de main verte (a172147 ; têtes suivantes `[skip ci]`) ; aucun item EN COURS ; passage 687 marqué et poussé avant le code (numéros 2470–2479). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Lacunes 686 traitées, puis sonde 687 : dossier ZIP (README de 07_statistiques) relu pour un codage partiel + tableau d'équipes par mi-temps, un codage court d'une seule équipe, une feuille par joueuse incohérente ; JSON à objet « match » (noms, date) et noms d'équipes différents (refus clair, juste).
+- Items : **P3-2470** [x] (temps mort : plus attribué au bonnet codé) ; **P3-2471** [x] (date écrite dans le fichier — titre CSV, JSON, 1re feuille Excel — dite si le match n'a pas de date et qu'elle change les règles) ; **P3-2472** [x] (avis d'import coupé à la fin d'un mot) ; **P2-2473** [x] (ZIP : codage partiel dit, score final importé rappelé) ; **P2-2474** [x] (ZIP : 0 d'une équipe sans action dits non mesurés) ; **P1-2475** [x] (ZIP : feuille incohérente « à vérifier »).
+- Tests : 4 nouveaux fichiers / tests ajoutés (2 + 4 + 2 + 3 + 1), les nouveaux échouent sans leur correctif ; ciblés verts (729 chronologie / temps morts ; 122 exports 07_statistiques ; 15 tableaux d'équipes / recodage) ; suite complète locale : 8 343 passés, 4 échecs environnementaux attendus (rapidocr) ; CI GitHub `agent/p687` (verte, poussée sur main), `agent/p687b`, `agent/p687c` avant chaque poussée.
+- Lacunes (non traitées) : date stockée en nombre Excel (cellule date) non lue ; date d'une feuille de totaux importée seule (chemin à part) non lue.
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; relire le dossier ZIP (README, CSV) pour les autres cas à réserve (score lu au tableau, tirs rejetés, parties vidéo).
 
 ### 2027-01-01 ~01:40–02:30 UTC (passage 686)
 - Audit : CI de main verte (a172147) ; passage 685 marqué EN COURS depuis 00:45 mais encore actif (commits à 01:11, puis P2-2456 + journal pendant ce passage) : numéros distincts pris (2460–2469), passage 686 marqué et poussé avant le code ; rebase sur son travail sans conflit de code. Remote remis sur `aquametric-Waterpolo` ; pip OK.
