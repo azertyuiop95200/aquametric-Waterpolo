@@ -416,12 +416,125 @@ def near_duplicate_parts(video: Path, rows: list[dict]) -> list[dict]:
         return []
 
 
+OVERLAP_FPS = 8
+OVERLAP_MIN_S = 10.0
+OVERLAP_SAMPLES = 16
+
+
+def _gray_signature(video: Path, fps: int = OVERLAP_FPS, timeout: float = 900.0):
+    """Vignettes 32×18 en niveaux de gris de toute la vidéo, ``fps`` images par seconde (tableau uint8 N×18×32), ou None."""
+    import numpy as np
+    try:
+        proc = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-threads", "0", "-i", str(video), "-an",
+                               "-vf", f"fps={fps},scale=32:18:flags=area,format=gray", "-f", "rawvideo", "-"],
+                              capture_output=True, timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    data = proc.stdout or b""
+    if proc.returncode != 0 or len(data) < 32 * 18:
+        return None
+    return np.frombuffer(data[: len(data) // 576 * 576], dtype=np.uint8).reshape(-1, 18, 32)
+
+
+def _mmss(seconds: float) -> str:
+    total = int(round(float(seconds)))
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def overlapping_parts(video: Path, rows: list[dict], skip: list[dict] | None = None) -> list[dict]:
+    """P1-2640 : passage commun à deux parties de DURÉES différentes (copie recoupée d'un fichier, ou deux fichiers qui se
+    chevauchent) dans la vidéo assemblée ``video``, repéré par des images presque identiques sur au moins 10 s :
+    [{"parts": [i, j], "names": [a, b], "start": [s_i, s_j], "seconds": durée}] (index 1…n, débuts en secondes dans chaque
+    partie). Repère prudent : plan figé jamais signalé, la meilleure correspondance doit être nette et unique. Les paires
+    déjà signalées par ``near_duplicate_parts`` (``skip``) ne sont pas répétées. Vide si rien, vidéo illisible ou > 3 h."""
+    if len(rows) < 2:
+        return []
+    total = sum(float(r.get("duration") or 0) for r in rows)
+    if total <= 0 or total > 3 * 3600:  # ~2 min de décodage pour 32 min de 1080p (2 cœurs)
+        return []
+    done = {tuple(sorted(d.get("parts") or [])) for d in (skip or [])}
+    pairs = [(a, b) for a in range(len(rows)) for b in range(a + 1, len(rows)) if (a + 1, b + 1) not in done
+             and min(float(rows[a].get("duration") or 0), float(rows[b].get("duration") or 0)) >= OVERLAP_MIN_S]
+    if not pairs:
+        return []
+    try:
+        import numpy as np
+        sig = _gray_signature(Path(video))
+        if sig is None:
+            return []
+        # Luminosité moyenne de chaque vignette retirée : une copie réencodée peut décaler les niveaux (plage vidéo
+        # limitée / complète) sans changer l'image. Vignettes gardées en uint8 (3 h à 8 images/s : ~50 Mo), converties
+        # seulement aux instants comparés.
+        means = sig.reshape(len(sig), -1).mean(axis=1).astype(np.float32)
+        fps, min_ov = OVERLAP_FPS, int(OVERLAP_MIN_S * OVERLAP_FPS)
+
+        def frames(row):
+            start = int(round(float(row.get("offset") or 0) * fps))
+            end = min(len(sig), int(round((float(row.get("offset") or 0) + float(row.get("duration") or 0)) * fps)))
+            return sig[start:end], means[start:end]
+
+        def at(block, idx):
+            thumbs, avg = block
+            return thumbs[idx].astype(np.float32) - avg[idx][:, None, None]
+
+        found = []
+        for a, b in pairs:
+            fa, fb = frames(rows[a]), frames(rows[b])
+            n, m = len(fa[0]), len(fb[0])
+            if n < min_ov or m < min_ov:
+                continue
+            scores = []
+            for lag in range(-(m - min_ov), n - min_ov + 1):
+                j0, j1 = max(0, -lag), min(m, n - lag)
+                idx = np.linspace(j0, j1 - 1, OVERLAP_SAMPLES).round().astype(int)
+                scores.append((float(np.mean(np.abs(at(fa, idx + lag) - at(fb, idx)))), lag, j0, j1))
+            if len(scores) < 5:
+                continue
+            best = min(scores)
+            cross, lag, j0, j1 = best
+            median = float(np.median([s[0] for s in scores]))
+            idx = np.linspace(j0, j1 - 1, OVERLAP_SAMPLES).round().astype(int)
+            tb = at(fb, idx)
+            change = float(np.mean([np.mean(np.abs(tb[k] - tb[k + 1])) for k in range(len(idx) - 1)]))
+            # Plan large d'une piscine (petites joueuses sur un grand fond) : le changement au fil du passage reste sous
+            # 1 niveau de gris (mesuré 0,85), d'où des seuils relatifs : correspondance nette (écart ≤ 40 % de l'écart
+            # médian sur les autres placements, ≤ 60 % du changement au fil du passage, ≤ 3 niveaux ; mesuré : copie
+            # réduite à 640×360 et très compressée 0,34 de l'écart médian et 0,50 du changement, partie différente
+            # 0,95 et 1,04) ; plan figé ou presque (changement ou écart médian < 0,5 : bruit de compression) jamais signalé.
+            if (change >= 0.5 and median >= 0.5 and cross <= 3.0 and cross <= 0.6 * change
+                    and cross <= 0.4 * median):
+                found.append({"parts": [a + 1, b + 1],
+                              "names": [str(rows[a].get("name") or ""), str(rows[b].get("name") or "")],
+                              "start": [round((lag + j0) / fps, 1), round(j0 / fps, 1)],
+                              "seconds": round((j1 - j0) / fps, 1)})
+        return found
+    except Exception:
+        return []
+
+
+def overlap_sentence(d: dict) -> str:
+    """P1-2640 : phrase « à vérifier » d'un passage commun à deux parties (page résultat, 00_README)."""
+    (i, j), (a, b) = d["parts"], d["names"]
+    (si, sj), secs = d["start"], float(d["seconds"])
+    return (f"parties {i} (« {a} ») et {j} (« {b} ») : images presque identiques sur {_mmss(secs)} — de {_mmss(si)} de la "
+            f"partie {i} et de {_mmss(sj)} de la partie {j} — sans doute le même passage dans les deux fichiers (copie "
+            "recoupée, ou fichiers qui se chevauchent). Dans ce cas, la vidéo assemblée montre ce passage deux fois : ses "
+            "actions, temps de jeu et lectures du tableau y sont vus en double. Rien n’est retiré automatiquement : si c’est "
+            "le cas, réimporter la vidéo sans ce doublon.")
+
+
 def _with_near_duplicates(video: Path, manifest: dict) -> dict:
-    found = near_duplicate_parts(Path(video), list(manifest.get("parts") or []))
+    rows = list(manifest.get("parts") or [])
+    found = near_duplicate_parts(Path(video), rows)
     if found:
         manifest["near_duplicates"] = found
     else:
         manifest.pop("near_duplicates", None)
+    overlaps = overlapping_parts(Path(video), rows, skip=found)  # P1-2640
+    if overlaps:
+        manifest["overlapping_parts"] = overlaps
+    else:
+        manifest.pop("overlapping_parts", None)
     return manifest
 
 

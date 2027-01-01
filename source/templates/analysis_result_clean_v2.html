@@ -141,6 +141,7 @@
     {% if mute_parts and mute_parts|length == video_parts|length %}<p class="evidence-note">Aucun des fichiers n’a de piste son : la détection des sifflets n’est pas possible sur ce match (non mesuré, pas « aucun sifflet »).</p>
     {% elif mute_parts %}<p class="evidence-note">{{mute_parts|length}} fichier{{'s' if mute_parts|length > 1 else ''}} sans piste son : un silence y a été ajouté pour garder le son des autres parties aligné. Aucun sifflet ne peut être détecté dans ces parties (non mesuré, pas « aucun sifflet »).</p>{% endif %}
     {% for d in video_near_duplicates or [] %}<p class="evidence-note" id="nearDuplicateParts" style="color:#8a5a00"><strong>À vérifier :</strong> parties {{d.parts[0]}} (« {{d.names[0]}} ») et {{d.parts[1]}} (« {{d.names[1]}} ») de même durée, aux images presque identiques aux mêmes instants — sans doute le même passage importé deux fois (copie réencodée). Dans ce cas, la vidéo assemblée le montre deux fois : ses actions, temps de jeu et lectures du tableau y sont vus en double. Rien n’est retiré automatiquement : si c’est une copie, réimporter la vidéo sans ce fichier.</p>{% endfor %}
+    {% for t in video_overlapping_parts or [] %}<p class="evidence-note" id="overlappingParts" style="color:#8a5a00"><strong>À vérifier :</strong> {{ t }}</p>{% endfor %}
   </section>
   {% endif %}
 

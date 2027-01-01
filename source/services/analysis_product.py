@@ -1393,9 +1393,19 @@ def build_analysis_zip(db, match, evidence_dir: Path) -> io.BytesIO:
             try:  # P1-2632 : même passage importé deux fois (copie réencodée), repéré à l'assemblage
                 from analysis_product_routes import UPLOAD_DIR
                 from services.video_parts import read_manifest
-                near = (read_manifest(Path(UPLOAD_DIR) / Path(match.video_path).name) or {}).get("near_duplicates") or []
+                from services.video_parts import overlap_sentence
+                _parts_manifest = read_manifest(Path(UPLOAD_DIR) / Path(match.video_path).name) or {}
+                near = _parts_manifest.get("near_duplicates") or []
+                overlaps = []  # P1-2640 : copie recoupée / fichiers qui se chevauchent (durées différentes)
+                for _d in _parts_manifest.get("overlapping_parts") or []:
+                    try:
+                        overlaps.append(overlap_sentence(_d))
+                    except (KeyError, TypeError, ValueError):
+                        continue
             except Exception:  # noqa: BLE001 - jamais bloquant pour l'export
-                near = []
+                near, overlaps = [], []
+            for _t in overlaps:
+                readme += f"À VÉRIFIER : {_t}\n"
             for d in near:
                 readme += (
                     f"À VÉRIFIER : parties {d['parts'][0]} (« {d['names'][0]} ») et {d['parts'][1]} (« {d['names'][1]} ») "

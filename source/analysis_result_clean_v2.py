@@ -74,6 +74,23 @@ def _video_near_duplicates(match) -> list[dict]:
     return list((manifest or {}).get("near_duplicates") or [])
 
 
+def _video_overlapping_parts(match) -> list[str]:
+    """P1-2640 : passages communs à deux parties de durées différentes (copie recoupée, fichiers qui se chevauchent)."""
+    if match.video_source != "upload" or not match.video_path:
+        return []
+    from pathlib import Path
+    from analysis_product_routes import UPLOAD_DIR
+    from services.video_parts import overlap_sentence, read_manifest
+    manifest = read_manifest(UPLOAD_DIR / Path(match.video_path).name)
+    out = []
+    for d in (manifest or {}).get("overlapping_parts") or []:
+        try:
+            out.append(overlap_sentence(d))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
 def _single_video_name(match, parts: list[dict]) -> str:
     """P2-2570 : nom d'origine d'une vidéo importée seule (« Q3.mp4 »), gardé par P1-2562 — la page disait seulement
     « Fichier vidéo importé. ». Vide pour une vidéo assemblée (ses fichiers sont dans le tableau des parties), un lien,
@@ -966,6 +983,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "category": category_label(getattr(match.team, "category", "")) if getattr(match.team, "category", "") else "Non précisée",  # P3-73
             "video_parts": video_parts,
             "video_near_duplicates": _video_near_duplicates(match) if video_parts else [],  # P1-2632
+            "video_overlapping_parts": _video_overlapping_parts(match) if video_parts else [],  # P1-2640
             "video_file_name": _single_video_name(match, video_parts),  # P2-2570
             "video_unreadable": _video_unreadable(match, snapshot),  # P1-359
             "parts_append": _parts_append_state(match, snapshot),  # P2-1250
