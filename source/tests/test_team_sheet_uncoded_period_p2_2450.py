@@ -111,3 +111,24 @@ def test_declared_half_with_one_uncoded_quarter_p2_2454():
     # tableau SOUS le codage : toujours une erreur possible du codage ou du fichier
     out = team_sheet_conflicts([("MT1.csv", {"A": 0, "B": 0})], _kept(), {"MT1.csv": (1, 2)})
     assert "(but manquant, en trop ou mal attribué ?)" in out[0]
+
+
+def test_import_half_rows_form_checked_per_half_p2_2455():
+    """Forme « 1re mi-temps ; 3 ; 1 » importée avec les actions (P1–P2 codées 2 – 1, P3–P4 non codées) : l'écart de la
+    1re mi-temps, entièrement codée, n'est pas mis sur le compte des périodes non codées."""
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    client.post("/register", data={"name": "Coach", "email": f"p2455-{uuid.uuid4().hex[:10]}@example.com",
+                                   "password": "password123"})
+    actions = ("periode,chrono,equipe,joueur,type,issue\n1,07:00,A,4,tir,but\n2,06:30,A,7,tir,but\n"
+               "2,05:00,B,5,tir,but\n")
+    files = [("actions.csv", actions),
+             ("equipes.csv", "Statistique;Rouen;Nice\n1re mi-temps;3;1\n2e mi-temps;0;0\nButs;3;1\n")]
+    r = client.post("/stats/import/new", files=[("files", (n, t.encode(), "text/csv")) for n, t in files],
+                    data={"team_name": "Rouen", "category": "Women", "opponent": "Nice"}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    html = client.get(r.headers["location"]).text
+    assert "MT1 (P1–P2) : feuille Rouen 3 – 1 Nice, codé Rouen 2 – 1 Nice" in html
+    assert "écart pour Rouen (but manquant, en trop ou mal attribué ?)" in html
+    assert "l'écart peut en venir" not in html

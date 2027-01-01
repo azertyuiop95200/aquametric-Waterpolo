@@ -5605,7 +5605,15 @@ def merge_csv_files(files, conflicts=None, aliases=None, part_offsets=None, peri
                 if (len(parts) > 1 or len(files) > 1) and team_goal_sheet(text, aliases) is not None:
                     # P2-408 : contrôle du score ; P2-491 : aussi un FICHIER de totaux par équipe importé à côté des
                     # fichiers d'actions (avant : rejeté « colonnes obligatoires absentes »).
-                    team_sheets.append((label, team_goal_sheet(text, aliases)))
+                    goal_sheet = team_goal_sheet(text, aliases)
+                    if 'periodes' not in goal_sheet and 'mi_temps' not in goal_sheet:
+                        # P2-2455 : forme « 1re mi-temps ; 3 ; 1 » (P2-1206, lue par read_team_sheet) : score par mi-temps
+                        # gardé pour le contrôle de chaque mi-temps (P2-2453).
+                        from analytics.team_sheet import read_team_sheet
+                        read = read_team_sheet(text, aliases) or {}
+                        if read.get('mi_temps') and not read.get('periodes'):
+                            goal_sheet = {**goal_sheet, 'mi_temps': read['mi_temps']}
+                    team_sheets.append((label, goal_sheet))
                 elif known_names is not None and len(parts) > 1 and read_roster(label, text, aliases, file_team) is not None:
                     pass  # P1-952 : onglet « Effectif » déjà lu (noms), pas une feuille ignorée
                 elif len(parts) > 1:  # feuille annexe d'un classeur (Infos, Effectif…) : dite, pas bloquante
