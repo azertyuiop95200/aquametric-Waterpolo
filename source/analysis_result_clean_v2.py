@@ -247,6 +247,23 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
             summary["coherence"] = list(summary.get("coherence") or []) + coded_goal_team_mismatch(rows, readings, a_side, names)
         _mark_off_video(db, match, coding, summary, diag, period_s, overtime_s)  # P2-1527
         summary["last_import_rejected"] = _last_import_rejected(match, coding)  # P2-796
+        try:  # P2-2604 : but lu au tableau dont le but codé a été rejeté à l'import : nommé (comme la page Statistiques)
+            from match_stats_routes import _rejected_goal_rows
+            rejected_rows = _rejected_goal_rows(match, coding)
+            if rejected_rows and readings and summary.get("coherence"):
+                from analytics.events import load_events
+                from analytics.scoreboard_clock import board_goals_messages
+                from services.analysis_product import _explicit_period_s
+                _rows2, _errs2 = load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+                _ps = _explicit_period_s(db, match, readings)
+                before = board_goals_messages(_rows2, readings, names, placed_goals=True, period_s=_ps)
+                after = board_goals_messages(_rows2, readings, names, placed_goals=True, period_s=_ps,
+                                             rejected=rejected_rows)
+                swap = {old: new for old, new in zip(before, after) if old != new}
+                if swap and len(before) == len(after):
+                    summary["coherence"] = [swap.get(m, m) for m in summary["coherence"]]
+        except Exception:  # noqa: BLE001 — précision facultative
+            pass
         try:  # P1-2163 : lignes du codage enregistré que le calcul ne compte pas (durée de période réglée après l'import…)
             from analytics.events import load_events
             from match_stats_routes import coding_rows_not_counted
