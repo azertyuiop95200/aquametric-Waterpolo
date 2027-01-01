@@ -50,3 +50,13 @@ def test_silent_team_said_in_export_readme_p2_2474():
     assert ("Nice : aucune action codée dans ce codage (extrait d'une seule équipe ?) — ses 0 (buts, tirs…) dans "
             "statistiques_equipes.csv / statistiques_periodes.csv ne sont pas des valeurs mesurées") in text
     assert "aucune action codée dans ce codage" not in _readme([("actions.csv", ACTIONS)])
+
+
+def test_silent_team_goal_rejected_said_p2_2591():
+    """P2-2591 : la seule action de Nice (un but au chrono impossible) rejetée à l'import : la raison sûre est dite."""
+    one = "periode,chrono,equipe,joueur,type,issue\n" + "".join(
+        f"{p},0{7 - i}:00,A,4,tir,{'but' if i % 2 else 'arret'}\n" for p in (1, 2, 3, 4) for i in range(3))
+    text = _readme([("actions.csv", one + "2,09:30,B,5,tir,but\n")])
+    assert ("Nice : aucune action comptée dans ce codage (1 but rejeté de Nice au dernier import, à recoder) — ses 0 "
+            "(buts, tirs…)") in text, text
+    assert "extrait d'une seule équipe" not in text

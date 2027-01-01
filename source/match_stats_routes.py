@@ -967,6 +967,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "lectures_tableau": _goal_list_readings(db, match),  # P2-1480
                                          "observations_tableau": _score_observations(db, match),  # P2-1509
                                          "duree_periode_reglee": _period_length_set(db, match.id, _score_observations(db, match)),  # P2-1522, P2-2190
+                                         "duree_contredite": _video_diag(db, match, "period_length_contradicted"),  # P1-2590
                                          "cote_equipe_a": _coded_a_side(db, match, (a, b))},  # P2-1512
                                    banner=banner, title=f"{a} – {b} · statistiques", box_rows=_box_rows(db, match),
                                    team_sheet=_team_sheet(db, match))
@@ -2447,7 +2448,16 @@ def append_statistics_to_zip(zip_buffer, db: Session, match: Match, root: str):
                              "pas le match entier (rien n'est complété)"
                              + (f" ; score final d'après les fichiers de totaux importés : {_final}" if _final else "") + ".")
             _silent = [T for T in (stats.get("equipes_sans_action") or []) if T in ("A", "B")]
-            if _silent and coding and coding.event_count and stats.get("noms"):
+            _rej = _rejected_goals(match, coding) if _silent and coding else {}
+            _lost = [T for T in _silent if int((_rej or {}).get(T) or 0) > 0]
+            if _silent and _lost == _silent and coding and coding.event_count and stats.get("noms"):
+                # P2-2591 : seule action de l'équipe (un but) rejetée à l'import : raison sûre, pas « extrait d'une seule équipe ? »
+                notes.append(f"{' et '.join(stats['noms'][T] for T in _silent)} : aucune action comptée dans ce codage ("
+                             + ", ".join(f"{_rej[T]} but{'s' if int(_rej[T]) > 1 else ''} rejeté{'s' if int(_rej[T]) > 1 else ''}"
+                                         f" de {stats['noms'][T]}" for T in _silent)
+                             + " au dernier import, à recoder) — ses 0 (buts, tirs…) dans statistiques_equipes.csv / "
+                             "statistiques_periodes.csv ne sont pas des valeurs mesurées.")
+            elif _silent and coding and coding.event_count and stats.get("noms"):
                 # P2-2474 : codage d'une seule équipe (extrait court, P1-245) : ses 0 restent dans les tableurs, comme dans le
                 # rapport, mais le dossier ne disait pas qu'ils ne sont pas mesurés (la page et le rapport le disent, P2-2444).
                 notes.append(f"{' et '.join(stats['noms'][T] for T in _silent)} : aucune action codée dans ce codage (extrait "
