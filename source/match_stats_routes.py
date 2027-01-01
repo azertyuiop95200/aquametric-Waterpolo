@@ -3752,7 +3752,11 @@ def _imported_final_score(db: Session, match: Match) -> str:
             return (f"{goals['A']} – {goals['B']} ("
                     + (("tableau d'équipes importé, qui compte aussi des buts sans joueuse ; feuille par joueuse : "
                         f"{'?' if player['A'] is None else player['A']} – {'?' if player['B'] is None else player['B']}")
-                       if plain else "tableau d'équipes importé" if from_sheet else "feuille par joueuse importée")
+                       if plain else "tableau d'équipes importé" if from_sheet else "feuille par joueuse importée"
+                       # P3-2630 (sonde 703) : tableau d'équipes du match entier au même score que la feuille : la source ne
+                       # citait que la feuille, alors que la réserve qui suit parle du tableau d'équipes.
+                       + (" et tableau d'équipes importé, même score"
+                          if sheet and all(goals[T] == (sheet.get(T) or {}).get("buts") for T in ("A", "B")) else ""))
                     + both
                     + _one_check_word(_final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
                                       + team_doubt

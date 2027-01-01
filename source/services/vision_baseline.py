@@ -800,7 +800,10 @@ def scan_local_video(video_path: Path, evidence_dir: Path, target_samples: int =
             # la seule couleur de l'eau (« Fenêtre de jeu actif · 90 s » sur un plan figé) la contredisait.
             windows, active_seconds = [], 0.0
         candidates = _scoreboard_candidates(raw_frames)
-        moments = _interesting_moments(signals)
+        # P2-2631 (sonde 703) : plan figé dont l'image change d'un coup (bandeau retiré pendant une pause) : la limite dit « ni
+        # aucun moment d'action n'est proposé », mais ces sauts d'image devenaient des « Action non classée candidate — Forte
+        # activité visuelle détectée » (page résultat, galerie) : même règle que les fenêtres (P1-531).
+        moments = [] if video_type == "still_video_candidate" else _interesting_moments(signals)
         contact_sheet = _create_contact_sheet(contact_frames, evidence_dir)
         limitations = [
             "Analyse visuelle de base non entraînée : ce n'est pas un détecteur d'événements de water-polo.",
