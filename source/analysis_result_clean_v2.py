@@ -264,6 +264,10 @@ def _stats_summary(db, match, snapshot: dict | None = None) -> dict | None:
                                                          board_longer=_rejected_goals_board_longer(db, match, coding))
         except Exception:  # noqa: BLE001 — une précision facultative ne casse jamais la page
             pass
+        if (summary.get("score_check") or {}).get("message"):  # P3-2660 : bloc « Statistiques complètes » en « P2 »
+            from match_stats_routes import _p_periods
+            summary["score_check"] = {**summary["score_check"],
+                                      "message": _p_periods(str(summary["score_check"]["message"]))}
         if a_side and readings:  # P2-1387 : but codé pour l'autre équipe que celle du but lu au tableau au même moment
             from analytics.events import load_events
             from analytics.scoreboard_clock import coded_goal_team_mismatch
