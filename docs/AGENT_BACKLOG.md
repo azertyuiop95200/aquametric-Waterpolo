@@ -404,7 +404,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-01 ~06:40 UTC (passage 691) — EN COURS 2027-01-01 06:42 UTC (numéros 2510–2519 ; thème : parcours vidéo hors fichiers de stats, pas les rappels d'import du 690)
+### 2027-01-01 ~06:40–07:40 UTC (passage 691)
+- Audit : CI de main verte ; passage 690 encore actif (commits à 06:14, marqué depuis 05:42) : numéros distincts (2510–2519) et thème distinct (parcours vidéo, pas les rappels d'import), marquage poussé avant le code ; rebase final sur son P2-2507 + journal (conflit de backlog seulement). Remote remis sur `aquametric-Waterpolo` ; pip OK.
+- Sonde 691 (parcours vidéo SANS fichier de stats) : vidéo seule avec bandeau (couverture partielle, 3 buts candidats), deux parties vidéo, vidéo sans bandeau, lien YouTube en 2 parties jamais capturé ; pages résultat / rapport / Statistiques / tableurs justes et prudents ; seul le sommaire 00_README.txt du dossier ZIP était muet.
+- Items : **P2-2510** [x] (ZIP : couverture vidéo, lectures, candidats, dernier score relu) ; **P2-2511** [x] (ZIP : analyse en échec / en cours / pas faite) ; **P2-2512** [x] (ZIP : lien jamais capturé) ; **P3-2513** [x] (ZIP : analyse sans lecture du tableau).
+- Tests : `tests/test_export_readme_video_state_p2_2510.py` (8 ; tous échouent sans le correctif, la section n'existant pas) ; ciblés verts (549 exports / snapshot ; 21 après rebase) ; CI GitHub `agent/p691`, `agent/p691b` (~25 min par exécution désormais, pas 2–3).
+- Lacunes (non traitées) : README de 07_statistiques d'un match vidéo seul : score relu dit, couverture partielle non (dite dans 00_README désormais) ; tableurs de codage d'un match non codé = en-têtes seuls (voulu).
+- Avancement estimé (dépôt) : fichier unique ~97 % · multi-fichiers ~98 % · YouTube ~98 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 ; P1-1411 / P1-644 ; sonder le dossier ZIP d'une capture YouTube en plusieurs parties (youtube_parts.csv, candidats entre parties).
 
 ### 2027-01-01 ~05:40–06:45 UTC (passage 690)
 - Audit : CI de main verte (2268427) ; passage 689 terminé (journal poussé) ; passage 690 marqué et poussé avant le code (numéros 2500–2509). Remote remis sur `aquametric-Waterpolo` ; pip OK (réinstallé).
