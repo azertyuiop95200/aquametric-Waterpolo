@@ -189,3 +189,19 @@ def test_api_performance_toutes_les_parties_p3_2528():
                 walk(v)
     walk(data)
     assert found == [32.1, 131.7]
+
+
+def test_periodes_des_motifs_de_but_p3_2529():
+    """P3-2529 : périodes des motifs de but lues dans la dernière capture seule (instants de sa vidéo)."""
+    import json as _json
+    from db import SessionLocal
+    from models import AutonomousAnalysis
+    from services.team_scoring_patterns import _period_at, _periods
+    client = _client()
+    mid = _match(client)
+    with SessionLocal() as db:
+        for i, a in enumerate(db.query(AutonomousAnalysis).filter_by(match_id=mid).order_by(AutonomousAnalysis.id)):
+            a.periods_json = _json.dumps([{"period": i + 1, "start_second": 0, "end_second": 89.9, "confidence": "HIGH"}])
+        db.commit()
+        periods = _periods(db, mid)
+    assert _period_at(131.7, periods) == 2 and _period_at(32.1, periods) == 1  # avant : Q2 pour 0–89,9 s, rien à 131,7 s

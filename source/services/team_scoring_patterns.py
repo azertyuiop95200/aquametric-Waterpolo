@@ -70,6 +70,15 @@ def _periods(db, match_id: int):
     )
     if not row:
         return []
+    try:  # P3-2529 : match en plusieurs liens YouTube : périodes de l'agrégat (chronologie du match), pas de la dernière capture
+        from models import Match
+        from services.analysis_product import cached_snapshot
+        match = db.get(Match, match_id)
+        snapshot = cached_snapshot(db, match) if match is not None else {}
+        if (snapshot or {}).get("youtube_capture_parts"):
+            return [p for p in ((snapshot.get("automatic") or {}).get("periods") or []) if isinstance(p, dict)]
+    except Exception:
+        pass
     try:
         data = json.loads(row.periods_json or "[]")
         return data if isinstance(data, list) else []
