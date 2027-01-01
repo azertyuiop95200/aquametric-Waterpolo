@@ -1322,7 +1322,11 @@ def insights(S, spatial=None):
     series = S['meilleure_serie']
     if cut and (S.get('deroule_score') or {}).get('serie_max'):
         series = S['deroule_score']['serie_max']
-        serie = (lambda n, base=serie: base(n) + f" (séries comptées {_gap_at(_UNTIL, cut)} : score codé faux ensuite)")
+        # P3-2602 (sonde 700, lien YouTube en 2 parties) : but du morceau codé plus tard (P2-2040) : « ensuite » seul disait
+        # le score codé faux jusqu'à la fin ; le déroulé dit « jusqu'au but de Lille codé P2 0:50 » : mêmes mots ici.
+        until = f", jusqu'au {_late_goals_txt(S, cut)}" if cut.get('code_plus_tard') else ''
+        serie = (lambda n, base=serie, until=until: base(n) + f" (séries comptées {_gap_at(_UNTIL, cut)} : score codé faux "
+                 f"ensuite{until})")
     def _regular(p):
         try:
             return int(p) <= 4

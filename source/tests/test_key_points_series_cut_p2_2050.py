@@ -33,3 +33,14 @@ def test_without_unfilmed_goal_series_unchanged():
     html, _ = generate_report(CSV, team_names=("Granville", "Lille"), meta={"observations_tableau": obs, "cote_equipe_a": "left"})
     assert "plus longue série : 2 buts consécutifs." in html
     assert "séries comptées" not in html
+
+
+def test_key_points_series_until_the_goal_coded_later_p3_2602():
+    """P3-2602 (sonde 700) : but de Lille du morceau non filmé codé plus tard (P2-2040) : le déroulé dit « jusqu'au but de
+    Lille codé P2 0:10 », les points clés disaient seulement « score codé faux ensuite » (jusqu'à la fin ?)."""
+    late = CSV + "2,0:10,B,9,tir,but\n"
+    html, errors = generate_report(late, team_names=("Granville", "Lille"), meta=dict(META))
+    assert not errors
+    assert "jusqu'au but de Lille codé P2 0:10" in html.split('id="derouleScore"')[1].split("</p>")[0]
+    assert ("(séries comptées jusqu'au début de P2 : score codé faux ensuite, jusqu'au but de Lille codé P2 0:10)"
+            in html), html.split('id="pointsCles"')[1][:3000] if 'id="pointsCles"' in html else ""
