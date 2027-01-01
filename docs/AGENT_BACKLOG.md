@@ -399,6 +399,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-01 ~06:40 UTC (passage 691) — EN COURS 2027-01-01 06:42 UTC (numéros 2510–2519 ; thème : parcours vidéo hors fichiers de stats, pas les rappels d'import du 690)
+
 ### 2027-01-01 ~05:40 UTC (passage 690) — EN COURS 2027-01-01 05:42 UTC (numéros 2500–2509)
 
 ### 2027-01-01 ~04:40–06:00 UTC (passage 689)
