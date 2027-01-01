@@ -2185,6 +2185,27 @@ def _compensating_period_gaps(gaps, play, period_of, names, halves, team, observ
     return out
 
 
+def _duplicate_goals_in_period(play, period_of, p, team, extra):
+    """P2-2672 (sonde 707 `sonde_deux_fichiers.py --doublon xml2 --chevauchement --chevauchement-variante joueur`) : la feuille
+    (ou le tableau d'équipes) de la période compte moins de buts de ``team`` que le codage, qui contient des buts de cette
+    équipe codés au même instant (doublon probable, contrôles de cohérence) : « — dont 2 buts codés au même instant (P1 1:45) :
+    doublon probable, qui explique cet écart ». "" sinon. Rien n'est retiré."""
+    from collections import Counter
+    seen = Counter((e.get('periode'), e.get('chrono')) for e in play
+                   if period_of(e) == p and e.get('type') == 'tir' and e.get('issue') == 'but' and e.get('equipe') == team
+                   and e.get('chrono') is not None)
+    groups = [(q, c, n) for (q, c), n in sorted(seen.items(), key=lambda kv: (str(kv[0][0]), -float(kv[0][1]))) if n > 1]
+    if not groups:
+        return ''
+    try:
+        items = ', '.join(f"{n} buts codés au même instant (P{int(q)} {int(float(c)) // 60}:{int(float(c)) % 60:02d})"
+                          for q, c, n in groups)
+    except (TypeError, ValueError):
+        return ''
+    excess = sum(n - 1 for _, _, n in groups)
+    return f" — dont {items} : doublon probable" + (', qui explique cet écart' if excess == extra else '')
+
+
 def _rejected_goals_in_period(rejected, p, halves, team, gap, names):
     """P2-2670 (sonde 707 `sonde_un_fichier_pause.py --sans-bandeau --q3-codage --feuilles q3 --tableaux ecart --duree 7`) :
     buts de ``team`` rejetés au dernier import dont la période (ou la mi-temps) est ``p``, quand il y en a au plus ``gap``
@@ -2276,6 +2297,7 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                      + (_rejected_goals_in_period(rejected, p, halves, T, sheet[T] - coded[T], names)  # P2-2670
                         if isinstance(sheet.get(T), int) and sheet[T] > coded[T] else '')
                      + (_coded_goals_on_board(play, _p, p, T, observations, board_side or (video_end or {}).get('a_side'))
+                        + _duplicate_goals_in_period(play, _p, p, T, coded[T] - sheet[T])  # P2-2672
                         if isinstance(sheet.get(T), int) and sheet[T] < coded[T] else '')  # P3-2301
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
             gaps[p] = {T: sheet[T] - coded[T] for T in ('A', 'B') if isinstance(sheet.get(T), int)}
