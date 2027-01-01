@@ -86,8 +86,8 @@ def test_key_points_from_box_sheet_only_p2_323():
             {'equipe': 'A', 'joueur': '7', 'buts': 2, 'tirs': 3},
             {'equipe': 'B', 'joueur': '5', 'buts': 2, 'tirs': 4}, {'equipe': 'B', 'joueur': '9', 'buts': 2, 'tirs': 5}]
     pts = box_score.key_points(rows, names)
-    assert pts[0] == 'Meilleure buteuse Granville : #4 Alice (3 buts sur 5).'
-    assert pts[1] == 'Meilleures buteuses Rivales : #5, #9 (2 buts chacune sur 4).'
+    assert pts[0] == "Meilleure buteuse Granville : #4 Alice (3 buts sur les 5 de l'équipe)."
+    assert pts[1] == "Meilleures buteuses Rivales : #5, #9 (2 buts chacune sur les 4 de l'équipe)."
     assert pts[2].startswith('Réussite au tir : Granville 56 % (5/9), Rivales 44 % (4/9).')
     assert box_score.key_points(rows, names, masculine=True)[0].startswith('Meilleur buteur Granville')
     # Une ligne sans buts : meilleure buteuse et réussite de cette équipe non établies.
@@ -107,7 +107,7 @@ def test_stats_page_key_points_use_the_sheet(monkeypatch):
     match_id = int(r.headers["location"].split("/")[2])
     html = client.get(f"/matches/{match_id}/statistiques").text
     assert "Pas assez de données codées" not in html
-    assert "Meilleure buteuse Granville : #4 (3 buts sur 5)." in html and "Granville 56 % (5/9)" in html
+    assert "Meilleure buteuse Granville : #4 (3 buts sur les 5 de l'équipe)." in html and "Granville 56 % (5/9)" in html
 
 
 def test_mens_match_box_sections_are_masculine():
@@ -126,4 +126,4 @@ def test_mens_match_box_sections_are_masculine():
     assert "Totaux par joueur " in box and "joueuse" not in box
     cmp = html[html.find('id="cmpFeuille"'):]
     assert "lignes de joueurs" in cmp[:cmp.find('</div>')]
-    assert "Meilleur buteur Granville : #4 (3 buts sur 5)." in html
+    assert "Meilleur buteur Granville : #4 (3 buts sur les 5 de l'équipe)." in html
