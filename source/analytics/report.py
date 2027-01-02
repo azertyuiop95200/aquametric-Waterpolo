@@ -1191,7 +1191,7 @@ def _files_period_goals_notes(S, ranked, regular):
     lui donnent 2 buts en P1 : la meilleure période / la régularité ne valent que pour les buts codés. Pour chaque équipe dont
     elles sont dites (``ranked``) et chaque fichier qui donne les buts par quart : périodes CODÉES où le fichier compte autrement
     que le codage. Constat « à vérifier » ; rien n'est corrigé."""
-    out = []
+    out, found = [], {}
     for f in S.get('buts_periodes_fichiers') or []:
         per_file = f.get('periodes') or {}
         for T in ranked:
@@ -1218,11 +1218,12 @@ def _files_period_goals_notes(S, ranked, regular):
                     diffs.append(f"{v} but{'s' if v > 1 else ''} en {period_label(p)} ({int(coded[p] or 0)} codé"
                                  f"{'s' if int(coded[p] or 0) > 1 else ''})")
             if diffs:
-                out.append(f"D'après les {f.get('doc')}, {E(X['nom'])} marque {', '.join(diffs)} : meilleure période et "
-                           "régularité ci-dessus ne valent que pour les buts codés — à vérifier."
-                           if str(f.get('doc', '')).startswith('feuilles') else
-                           f"D'après le {f.get('doc')}, {E(X['nom'])} marque {', '.join(diffs)} : meilleure période et "
-                           "régularité ci-dessus ne valent que pour les buts codés — à vérifier.")
+                found.setdefault((T, tuple(diffs)), []).append(str(f.get('doc') or ''))
+    # P3-2733 (sonde 713) : feuilles par joueuse et tableau d'équipes qui comptent pareil -> une seule phrase, les deux cités
+    for (T, diffs), docs in found.items():
+        who = ' et '.join(f"les {d}" if d.startswith('feuilles') else f"le {d}" for d in docs)
+        out.append(f"D'après {who}, {E(S['equipes'][T]['nom'])} marque {', '.join(diffs)} : meilleure période et "
+                   "régularité ci-dessus ne valent que pour les buts codés — à vérifier.")
     return out
 
 

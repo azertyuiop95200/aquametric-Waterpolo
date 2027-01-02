@@ -26,3 +26,18 @@ def test_mi_temps_pas_entierement_codee_non_comparee():
     text = "periode,chrono,equipe,joueur,type,issue\n1,6:00,A,4,tir,but\n2,5:20,B,9,tir,but\n2,4:50,A,7,tir,but\n"
     f = {"doc": "tableau d'équipes importé", "mi_temps": True, "periodes": {1: {"A": 2, "B": 1}, 2: {"A": 3, "B": 0}}}
     assert "D'après" not in _keys({"buts_periodes_fichiers": [f]}, text)
+
+
+def test_feuilles_et_tableau_au_meme_compte_une_phrase_p3_2733():
+    """P3-2733 (sonde 713 `sonde_deux_fichiers.py --duree 8:00 --code-lille 6:30 --feuilles mt-ecart --tableaux mt-ecart --xlsx
+    fichiers`) : deux phrases mot pour mot (feuilles puis tableau d'équipes) — désormais une seule, les deux fichiers cités."""
+    per = {1: {"A": 3, "B": 1}, 2: {"A": 2, "B": 0}}
+    files = [{"doc": "feuilles par joueuse de mi-temps importées", "mi_temps": True, "periodes": per},
+             {"doc": "tableau d'équipes importé", "mi_temps": True, "periodes": per}]
+    keys = _keys({"buts_periodes_fichiers": files})
+    assert keys.count("D'après") == 1, keys
+    assert ("D'après les feuilles par joueuse de mi-temps importées et le tableau d'équipes importé, Granville marque 3 buts "
+            "en 1re mi-temps (P1 + P2 : 2 codés)") in keys, keys
+    other = [files[0], {**files[1], "periodes": {1: {"A": 2, "B": 1}, 2: {"A": 3, "B": 0}}}]
+    keys = _keys({"buts_periodes_fichiers": other})
+    assert keys.count("D'après") == 2 and "D'après le tableau d'équipes importé, Granville marque 3 buts en 2e mi-temps" in keys, keys
