@@ -8346,8 +8346,41 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
         return msg
     checked = "le tableau d'équipes" if team else ("la feuille" if len(before) == 1 else "les feuilles")
     verb = "sont" if checked == "les feuilles" else "est"
+    also = _other_same_upto(goals, end_q)  # P3-2831
+    if also:
+        checked, verb = checked + also, "sont"
     return (msg.rstrip() + f" Le codage compte aussi {sl}–{sr} jusqu'à la fin de P{end_q}, comme ce tableau : {checked} {verb} "
             "plutôt à vérifier.")
+
+
+def _other_same_upto(goals, end_q):
+    """P3-2831 (sonde 723 : feuilles par joueuse de période et tableau d'équipes tous deux Granville 2 – 0 Lille en P1, tableau de
+    score lu et codage 1–0 à la fin de P1) : « … comme ce tableau : la feuille est plutôt à vérifier » taisait que L'AUTRE fichier
+    importé (``goals['other']``, même découpage) compte exactement les mêmes buts par période jusqu'à P{end_q}, donc le même
+    écart. Renvoie « et le tableau d'équipes (même score jusqu'à P1) » / « et les feuilles par joueuse (…) » ou ''."""
+    try:
+        other = (goals or {}).get("other")
+        if not isinstance(other, dict):
+            return ""
+        halves = bool(goals.get("halves"))
+        if bool(other.get("halves")) != halves:
+            return ""
+        keys = [int(k) for k in goals if k not in ("halves", "doc", "other", "coded")
+                and (2 * int(k) if halves else int(k)) <= int(end_q)]
+        if not keys:
+            return ""
+        for k in keys:
+            a = goals.get(k, goals.get(str(k)))
+            b = other.get(k, other.get(str(k)))
+            if not isinstance(a, dict) or not isinstance(b, dict) or any(int(a[T]) != int(b[T]) for T in ("A", "B")):
+                return ""
+        # chaque période de P1 à P{end_q} doit être comptée (pas de trou)
+        if sorted(keys) != list(range(1, max(keys) + 1)):
+            return ""
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return ""
+    who = "les feuilles par joueuse" if goals.get("doc") == "tableau" else "le tableau d'équipes"
+    return f" et {who} (même score jusqu'à {'MT' if halves else 'P'}{max(keys)})"
 
 
 def _sheet_period_end_coded(msg, period, ocr_score, a_side, goals, coded):
@@ -8376,6 +8409,9 @@ def _sheet_period_end_coded(msg, period, ocr_score, a_side, goals, coded):
     many = not team and msg.lstrip().startswith("Buts des feuilles")
     checked = "le tableau d'équipes" if team else ("les feuilles" if many else "la feuille")
     verb = "sont" if many else "est"
+    also = _other_same_upto(goals, period)  # P3-2831
+    if also:
+        checked, verb = checked + also, "sont"
     return (msg.rstrip() + f" Le codage compte aussi {l}–{r} jusqu'à la fin de P{period}, comme le tableau lu : {checked} "
             f"{verb} plutôt à vérifier.")
 
