@@ -661,7 +661,11 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
         periods = _shift(a.get("periods") or [], offset, part)
         for p in periods:
             if isinstance(p, dict):
-                name = p.get("label") or p.get("period") or p.get("name")
+                name = p.get("label") or p.get("name")
+                if name in (None, "") and p.get("period") not in (None, ""):
+                    # P3-2772 : numéro de période seul (« Partie 1 · 1 », lu comme un nombre) → « Partie 1 · P1 »
+                    per = p.get("period")
+                    name = f"P{per}" if isinstance(per, int) and not isinstance(per, bool) else per
                 p["label"] = f"Partie {part} · {name}" if name not in (None, "") else f"Partie {part}"
         automatic["periods"] += periods
         readings[part] = (offset, _shift(a.get("observations") or [], offset, part))
