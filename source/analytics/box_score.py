@@ -2115,6 +2115,55 @@ def _coded_goals_on_board(play, period_of, p, T, observations, a_side):
     return f" (le tableau de score lu par la vidéo montre {what} : {', '.join(parts)})"
 
 
+def board_confirms_team_sheet_period_gap(checks, events, names, observations, a_side):
+    """P3-2840 (sonde 724 `sonde_deux_fichiers.py --trois --feuilles juste --tableaux ecart --dater --duree 8:00`) : avis
+    d'import « equipes_q3.csv : tableau de totaux par équipe déclaré P3 — buts du tableau Granville 0 – 0 Lille, buts codés
+    en P3 Granville 0 – 1 Lille : écart pour Lille (but manquant, en trop ou mal attribué ?) — à vérifier » laissait croire à
+    un but codé en trop, alors que le tableau de score lu par la vidéo montre ce but (la page Statistiques le dit, P3-2301).
+    Pour chaque équipe en écart dont le tableau de période compte MOINS de buts que le codage de cette période et dont le
+    tableau lu montre des buts codés : « — pour Lille, le tableau de score lu par la vidéo montre ce but codé en P3 (…) » et,
+    quand il les montre tous, « : le tableau d'équipes est plutôt à vérifier ». Côté du bandeau non prouvé, aucune lecture,
+    tableau au-dessus du codage, mi-temps déclarée : inchangé. Rien n'est corrigé."""
+    if not checks or not observations or a_side not in ('left', 'right'):
+        return checks
+    na, nb_ = (names or {}).get('A', 'A'), (names or {}).get('B', 'B')
+    pat = re.compile(rf"^(.+ : tableau de totaux par équipe déclaré P(\d) — buts du tableau {re.escape(na)} (\d+) – (\d+) "
+                     rf"{re.escape(nb_)}, buts codés en P\d {re.escape(na)} (\d+) – (\d+) {re.escape(nb_)} : écart pour "
+                     rf".+? \(but manquant, en trop ou mal attribué \?\))(.*) — à vérifier$")
+
+    def _p(e):
+        try:
+            return int(e.get('periode'))
+        except (TypeError, ValueError):
+            return None
+
+    out = []
+    for c in checks:
+        text = str(c)
+        m = pat.match(text)
+        if not m:
+            out.append(c)
+            continue
+        p = int(m.group(2))
+        sheet = {'A': int(m.group(3)), 'B': int(m.group(4))}
+        coded = {'A': int(m.group(5)), 'B': int(m.group(6))}
+        adds = []
+        for T, name in (('A', na), ('B', nb_)):
+            if sheet[T] >= coded[T]:
+                continue
+            seen = _coded_goals_on_board(events or [], _p, p, T, observations, a_side).strip()
+            if not seen:
+                continue
+            seen = seen[1:-1] if seen.startswith('(') and seen.endswith(')') else seen
+            every = 'montre ce but codé' in seen or re.search(r'montre ces \d+ buts codés', seen)
+            adds.append(f"pour {name}, {seen}" + (" : le tableau d'équipes est plutôt à vérifier" if every else ""))
+        if not adds:
+            out.append(c)
+            continue
+        out.append(f"{m.group(1)} — {' ; '.join(adds)}{m.group(7)} — à vérifier")
+    return out
+
+
 def board_confirms_goal_gaps(gaps, events, names, observations, a_side):
     """P2-2690 (sonde 709 `sonde_deux_fichiers.py --chevauchement --dater-fin --q1-sans-bandeau --feuilles q12 --tableaux ecart
     --xlsx classeur-equipes --duree 7:00`) : « Lille : 0 but sur la feuille importée, 1 dans le codage. » (feuille SOUS le

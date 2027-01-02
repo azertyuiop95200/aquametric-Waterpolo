@@ -2201,10 +2201,12 @@ def _box_total_readme_note(db: Session, match: Match) -> str:
             + _clip(" ; ".join(c.rstrip(".") for c in checks), 900) + ".")
 
 
-def _score_column_recall_html(match: Match, coding) -> str:
+def _score_column_recall_html(match: Match, coding, db: Session | None = None) -> str:
     """P1-2502 : rappel persistant (page Statistiques, rapport exporté) des écarts avec la colonne score du fichier importé."""
     at, checks = _last_import_score_checks(match, coding)
     points, overlaps = _last_import_file_checks(match, coding)  # P1-2504
+    if db is not None:
+        points = _team_sheet_checks_with_board(db, match, points, coding)  # P3-2840
     extra = ((f'<div id="importChecksRecall" role="note" style="font:14px system-ui;margin:10px 28px;padding:8px 14px;'
               f'border-radius:10px;border:1px solid #f59e0b;background:rgba(245,158,11,.08)">'
               + (f'<b>Points à vérifier dans les fichiers importés</b> (dernier import{", " + escape(at) if at else ""} ; lignes '
@@ -2300,6 +2302,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
         conflict_html = (f'<p><b>{n_conf} {"recouvrement" if n_conf < 2 else "recouvrements"} entre fichiers à vérifier</b> '
                          f'(même instant et même action, détails différents ; les deux lignes sont conservées) :</p>'
                          f'<ul>{conflict_lines}</ul>') if conflict_lines else ''
+        checks = _team_sheet_checks_with_board(db, match, checks)  # P3-2840
         check_lines = "".join(f"<li>{escape(c)}</li>" for c in checks)
         if check_lines:
             conflict_html += (f'<p id="importChecks"><b>Points à vérifier dans les fichiers</b> (lignes conservées '
@@ -2350,7 +2353,7 @@ def stats_report(match_id: int, request: Request, db: Session = Depends(get_db))
                        f'{conflict_html}{_recode_links_html(match, summary.get("recode"), _names(match, _coding(db, match.id)))}</div>')
     else:
         import_html = _last_import_html(match, _coding(db, match.id), db)
-        import_html += _score_column_recall_html(match, _coding(db, match.id))  # P1-2502
+        import_html += _score_column_recall_html(match, _coding(db, match.id), db)  # P1-2502
         import_html += _box_total_recall_html(db, match)  # P1-2503
         import_html += _ignored_columns_recall_html(db, match, _coding(db, match.id))  # P2-2506
     menu = ("position:absolute;z-index:20;margin-top:6px;display:grid;gap:2px;padding:6px;border:1px solid #8884;"
@@ -2459,7 +2462,7 @@ def build_stats_report_export(db: Session, match: Match, coding=None) -> str:
     report = build_stats_report(db, match)
     coding = coding if coding is not None else _coding(db, match.id)
     rejected = _last_import_html(match, coding, db)  # P2-688
-    rejected += _score_column_recall_html(match, coding)  # P1-2502
+    rejected += _score_column_recall_html(match, coding, db)  # P1-2502
     rejected += _box_total_recall_html(db, match)  # P1-2503
     rejected += _ignored_columns_recall_html(db, match, coding)  # P2-2506
     if rejected:
@@ -4941,6 +4944,25 @@ def _box_gaps_with_rejected(gaps: list, match: Match, coding, names: tuple[str, 
                 break
         out.append(text)
     return out
+
+
+def _team_sheet_checks_with_board(db: Session, match: Match, checks: list, coding=None) -> list:
+    """P3-2840 (sonde 724) : écart d'un tableau d'équipes de période déclarée SOUS le codage dont le tableau de score lu par la
+    vidéo montre les buts codés : dit dans l'avis d'import et son rappel (``box_score.board_confirms_team_sheet_period_gap``).
+    Jamais bloquant, rien n'est corrigé."""
+    if not checks or not any("tableau de totaux par équipe déclaré P" in str(c) for c in checks):
+        return checks
+    try:
+        from analytics.events import load_events
+        coding = coding if coding is not None else _coding(db, match.id)
+        period_s, overtime_s = _period_settings(db, match.id)
+        events = load_events((coding.csv_text if coding else "") or "", period_s=period_s, overtime_s=overtime_s)[0]
+        names = _names(match, coding)
+        label = {"A": names[0], "B": names[1]}
+        return box_score.board_confirms_team_sheet_period_gap(checks, events, label, _score_observations(db, match),
+                                                              _board_side(db, match, label))
+    except Exception:  # noqa: BLE001 — un avis facultatif ne casse jamais la page
+        return checks
 
 
 def _box_gaps_with_board(db: Session, match: Match, gaps: list, compared, names: tuple[str, str]) -> list:
