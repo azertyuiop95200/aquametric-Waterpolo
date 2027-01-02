@@ -8459,7 +8459,10 @@ def _sheet_periods_other(period, ocr_score, a_side, sheet_period_goals, waiting=
     team = goals.get("doc") == "tableau"
     o_lab = ("la feuille par joueuse" if team else "le tableau d'équipes") + (
         f" jusqu'à la fin de MT{mine_end // 2}" if o_halves else (" de P1" if mine_end == 1 else f" de P1 à P{mine_end}"))
-    return (msg + f" {o_lab[0].upper() + o_lab[1:]} compte {oa}–{ob}, comme le tableau de score lu : "
+    verb = "compte"
+    if team and not o_halves and mine_end > 1:  # P3-2861 : feuilles par joueuse de période en attente (P2-2852), au pluriel
+        o_lab, verb = f"les feuilles par joueuse de P1 à P{mine_end} reçues (pas encore additionnées)", "comptent"
+    return (msg + f" {o_lab[0].upper() + o_lab[1:]} {verb} {oa}–{ob}, comme le tableau de score lu : "
             f"{'le tableau d’équipes' if team else 'la feuille'} est plutôt à vérifier.")
 
 
