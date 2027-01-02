@@ -3691,7 +3691,8 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
     if box_partial and box_rows:  # P3-1891 : feuille d'une partie du match seulement : ses totaux ne se comparent pas au tableau
         notes.append(f"feuille par joueuse non comparée à ce tableau : {box_partial}")
     else:
-        notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label, more_goals=True)  # P1-1214, P3-1691 : écarts avec la feuille par joueuse
+        notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label, more_goals=True,
+                                         coded=coded_goals)  # P1-1214, P3-1691, P3-2730 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
                      f"{coded_goals['B']} : " + (rejected_gap or "but manquant, en trop ou mal attribué ?"

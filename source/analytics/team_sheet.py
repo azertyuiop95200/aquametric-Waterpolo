@@ -330,7 +330,7 @@ def complete_goals(goals, sheet):
     return {T: sheet[T]['buts'] if goals.get(T) is None or sheet[T]['buts'] > goals[T] else goals[T] for T in ('A', 'B')}
 
 
-def box_gaps(sheet, rows, names=None, more_goals=False):
+def box_gaps(sheet, rows, names=None, more_goals=False, coded=None):
     """P1-1214 : écarts entre le tableau d'équipes et la feuille par joueuse importés pour le même match (somme des lignes de
     joueuses), dits « à vérifier » — rien n'est corrigé. Avant : la réussite au tir des points clés (feuille, 6/13) et
     celle du tableau (6/15) se contredisaient sans un mot, et « Aucune incohérence détectée ». Un indicateur n'est comparé
@@ -339,7 +339,11 @@ def box_gaps(sheet, rows, names=None, more_goals=False):
 
     P3-1691 : ``more_goals`` (section « Tableau de totaux par équipe importé » de la page Statistiques, où P2-1210 n'est
     pas affiché quand le match est codé) : un tableau qui compte PLUS de buts que la feuille le dit aussi (« 1 but de cette
-    équipe sans joueuse sur la feuille »)."""
+    équipe sans joueuse sur la feuille »).
+
+    P3-2730 : ``coded`` (buts codés par équipe, {'A', 'B'}) : quand le codage compte exactement comme la feuille, ces buts « sans
+    joueuse » ne sont pas codés non plus — le dire (« mais le codage en compte aussi 2, comme la feuille : but absent du codage
+    aussi, ou tableau à vérifier ») au lieu de laisser croire le tableau sûr."""
     if not sheet or not rows:
         return []
     names = names or {'A': 'A', 'B': 'B'}
@@ -356,8 +360,13 @@ def box_gaps(sheet, rows, names=None, more_goals=False):
             if stat == 'buts' and sheet[T][stat] > total:
                 if more_goals:
                     n = sheet[T][stat] - total
+                    like = (isinstance(coded, dict) and isinstance(coded.get(T), (int, float))
+                            and not isinstance(coded.get(T), bool) and int(coded[T]) == total)
                     gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {total} sur la feuille par joueuse "
-                                f"({n} but{'s' if n > 1 else ''} de cette équipe sans joueuse sur la feuille)")
+                                f"({n} but{'s' if n > 1 else ''} de cette équipe sans joueuse sur la feuille)"
+                                + (f" — mais le codage en compte aussi {total}, comme la feuille : "
+                                   f"but{'s' if n > 1 else ''} absent{'s' if n > 1 else ''} du codage aussi, ou tableau à vérifier"
+                                   if like else ""))
                 continue
             gaps.append(f"{names[T]} {sheet[T][stat]} dans le tableau, {total} sur la feuille par joueuse")
         if gaps:
