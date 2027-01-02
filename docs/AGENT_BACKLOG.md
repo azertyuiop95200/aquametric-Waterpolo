@@ -443,6 +443,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-02 ~12:41 UTC (passage 721) — EN COURS 2027-01-02T12:41Z (numéros 2810–2819)
+
 ### 2027-01-02 ~11:40–12:20 UTC (passage 720)
 - Audit : CI de main verte (1807b4b ; têtes suivantes `[skip ci]`) ; aucun item EN COURS ; passage 720 marqué et poussé avant le code (numéros 2800–2809). Remote remis sur `aquametric-Waterpolo` ; pip OK (Python 3.13). Scripts recréés : `/tmp/claude-0/sonde.sh <nom> <script> args…` et `/tmp/claude-0/runsuite.sh <commit> <n>` (deux moitiés parallèles, ~15 min).
 - Sondes 720 : `sonde_un_fichier_pause.py --pause 30 --tm-exclusion --tm-vide 20 --feuilles juste --tableaux juste --xlsx fichiers --duree 8` (→ P2-2800 ; temps en tête, disettes, exclusion / temps mort recalculés : exacts) ; `sonde_youtube_capture.py --vitesse 1 --lien-doublon --feuilles mt-juste --tableaux ecart --xml --duree 8` (→ P3-2801, P3-2802).
