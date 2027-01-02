@@ -1562,7 +1562,7 @@ def build_auto_summary(observations: list[dict], periods: list[dict], candidates
         "next_required_models": ["lecture fine du tableau d'affichage", "détection des joueuses / équipes", "suivi du ballon", "classification possession / événements"],
         "scientific_honesty": (
             "Un but ne peut venir que d'un passage stable à +1 au tableau d'affichage pour une seule équipe. "
-            "Ralentis, pauses entre quarts-temps, écrans finaux, remises à zéro et pics visuels ne créent jamais de but. "
+            "Ralentis, pauses entre périodes, écrans finaux, remises à zéro et pics visuels ne créent jamais de but. "
             "L'activité visuelle peut indiquer où revoir, mais ne prouve jamais l'instant réel du but."
         ),
     }

@@ -2205,6 +2205,27 @@ def _board_end_confirms_coding(gaps, play, period_of, p, T, observations, a_side
     return f" — {agree} : {'le tableau' if team else 'la feuille'} est plutôt à vérifier"
 
 
+def _shorten_repeated_board_end(lines, comp, gaps, play, period_of, observations, a_side, halves):
+    """P3-2731 (lacune 710–712) : écarts de période qui se compensent — la ligne de la période (P3-2705) et celle des écarts qui se
+    compensent (P3-2320) répétaient mot pour mot « le tableau de score lu par la vidéo en fin de P1 (1–0 à 89,9 s de la vidéo)
+    compte 1 but de cette équipe jusqu'à P1, comme le codage ». La ligne de la période garde le constat en bref et renvoie au
+    détail ; rien d'autre ne change."""
+    if halves or not comp or not observations:
+        return lines
+    out = list(lines)
+    for p in sorted(gaps):
+        for T in ('A', 'B'):
+            agree = _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side)
+            if not agree or not any(agree in c for c in comp):
+                continue
+            label = _PERIOD_NAMES.get(p, f'P{p}')
+            short = (f"le tableau de score lu par la vidéo compte comme le codage jusqu'à {label} (détail avec les écarts "
+                     f"qui se compensent, ci-dessous)")
+            out = [line.replace(f" — {agree} : ", f" — {short} : ", 1) if line.startswith(f"{label} : ") else line
+                   for line in out]
+    return out
+
+
 def _compensating_period_gaps(gaps, play, period_of, names, halves, team, observations=None, a_side=None):
     """P3-1961 (sonde 636, `sonde_deux_fichiers.py --doublon xml2 --feuilles ecart --sup-trou`) : feuille de P1 « Granville 2 buts,
     1 codé » et feuille de P2 « Granville 1 but, 2 codés » étaient dites comme deux écarts sans lien, alors qu'ils se compensent
@@ -2401,8 +2422,10 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
                                                           + (_rejected_goals_in_period(rejected, p, halves, T, sheet[T], names)
                                                              if isinstance(sheet.get(T), int) else '')  # P2-2670
                                                           for T in ('A', 'B') if sheet.get(T)) + f', non codé(s) ({why}).')
-    out += _compensating_period_gaps(gaps, play, _p, names, halves, team, observations,  # P3-1961
+    comp = _compensating_period_gaps(gaps, play, _p, names, halves, team, observations,  # P3-1961
                                      board_side or (video_end or {}).get('a_side'))  # P3-2301
+    out = _shorten_repeated_board_end(out, comp, gaps, play, _p, observations,
+                                      board_side or (video_end or {}).get('a_side'), halves) + comp  # P3-2731
     if silent and out:  # seulement pour situer un écart (sinon rien à expliquer)
         out.append(f"{', '.join(silent)} sans action codée : aucun but "
                    + (('à son tableau' if len(silent) < 2 else 'à leurs tableaux') if team else ('sur sa feuille' if len(silent) < 2 else 'sur leurs feuilles'))
