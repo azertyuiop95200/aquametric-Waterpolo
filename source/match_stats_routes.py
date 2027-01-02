@@ -1307,6 +1307,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                         _sheet_period_goals_arg(db, match, box.csv_text) if rows and not team_total
                                         else _team_period_goals_arg(team),  # P3-1617, P3-1720, P3-1800
                                         _team_period_goals_arg(team) if rows and not team_total and not partial
+                                        # P2-2852 : feuilles par joueuse de période reçues, en attente (tableau d'équipes contrôlé)
+                                        else _pending_period_goals(db, match) if partial and team_total
                                         else None), db, match),  # P2-2674
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
                 if check and (not rows or team_total):  # P2-1618 : tableau d'équipes seul (ou qui donne le score) : nommé comme tel
@@ -3459,27 +3461,53 @@ def _box_period_note(db: Session, match: Match) -> str:
             + _pending_sheets_goals_text(db, match, pending))
 
 
+def _pending_period_goals(db: Session, match: Match) -> dict | None:
+    """P2-2852 : buts par QUART des feuilles par joueuse de période reçues, en attente des périodes manquantes (P1-1090), lus et
+    vérifiés comme ``_pending_sheets_goals_text`` ; seulement pour des feuilles par quart et des buts tous présents (une case
+    vide n'est jamais prise pour zéro). None sinon."""
+    try:
+        pending = _box_period_sheets(db, match)
+        if not pending or pending.get("kind") != "Q":
+            return None
+        goals = _pending_goals_checked(db, match, pending)
+        if not goals or any(not isinstance(g.get(T), int) for g in goals.values() for T in ("A", "B")):
+            return None
+        return {int(p): {T: int(g[T]) for T in ("A", "B")} for p, g in goals.items()}
+    except Exception:
+        return None
+
+
+def _pending_goals_checked(db: Session, match: Match, pending: dict) -> dict | None:
+    """Buts de chaque feuille de période reçue ({période: {'A', 'B'}}), None si une feuille ne se lit pas ou si la lecture de la
+    feuille affichée ne redonne pas exactement les buts enregistrés (équipes mal reconnues)."""
+    kind, sheets = pending["kind"], pending["sheets"]
+    if len(sheets) < 2:
+        return None
+    a, b = _names(match, _coding(db, match.id))
+    goals = box_score.period_goal_totals([(nm, p, t) for p, (nm, t) in sorted(sheets.items())], team_aliases(a, b) or None,
+                                         names={"A": a, "B": b})
+    if not goals or set(goals) != set(sheets):
+        return None
+    box = _box_score(db, match.id)
+    stored = box_score.from_csv(box.csv_text) if box and box.csv_text else []
+    shown = goals.get(_shown_period(pending)) or {}
+    for T in ("A", "B"):
+        mine = [r for r in stored if r.get("equipe") == T]
+        if not mine or any("buts" not in r for r in mine) or shown.get(T) != sum(r["buts"] for r in mine):
+            return None
+    return goals
+
+
 def _pending_sheets_goals_text(db: Session, match: Match, pending: dict) -> str:
     """P2-2380 : buts de chaque feuille par joueuse de période reçue (en attente des périodes manquantes) et leur somme, lus avec les
     mêmes noms d'équipe que la feuille enregistrée. '' si une feuille ne se lit pas, ou si la lecture de la feuille affichée ne redonne
     pas exactement les buts enregistrés (équipes mal reconnues : rien n'est affiché plutôt qu'un chiffre douteux)."""
     try:
         kind, sheets = pending["kind"], pending["sheets"]
-        if len(sheets) < 2:
+        goals = _pending_goals_checked(db, match, pending)
+        if not goals:
             return ""
         a, b = _names(match, _coding(db, match.id))
-        names = {"A": a, "B": b}
-        goals = box_score.period_goal_totals([(nm, p, t) for p, (nm, t) in sorted(sheets.items())], team_aliases(a, b) or None,
-                                             names=names)
-        if not goals or set(goals) != set(sheets):
-            return ""
-        box = _box_score(db, match.id)
-        stored = box_score.from_csv(box.csv_text) if box and box.csv_text else []
-        shown = goals.get(_shown_period(pending)) or {}
-        for T in ("A", "B"):
-            mine = [r for r in stored if r.get("equipe") == T]
-            if not mine or any("buts" not in r for r in mine) or shown.get(T) != sum(r["buts"] for r in mine):
-                return ""
         def score(g):
             return " – ".join("?" if g.get(T) is None else str(g[T]) for T in ("A", "B"))
         parts = " ; ".join(f"{_period_list(kind, [p])} (« {sheets[p][0][:30]} ») {a} {score(goals[p])} {b}" for p in sorted(goals))

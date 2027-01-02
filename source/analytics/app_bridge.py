@@ -8613,6 +8613,31 @@ def _sheet_periods_none_after(period, ocr_score, a_side, sheet_period_goals):
     return f"{doc} de {names}", names
 
 
+def _half_quarter_sheets_note(clock, ocr_score, a_side, sheet_period_goals):
+    """P2-2852 (sonde 725 `sonde_youtube_capture.py --debut 30 --vitesse 1 --lille-saut --feuilles q12 --tableaux mt-ecart --xlsx
+    classeur-equipes --avant-capture --duree 7`) : tableau d'équipes de mi-temps contrôlé, vidéo arrêtée à la fin de P1 : « seuls
+    des buts marqués en P2 (non filmée) peuvent expliquer l'écart, sinon le tableau d'équipes ou la lecture du tableau de score »
+    taisait que les feuilles par joueuse de P1 et P2 reçues (en attente de P3, P4 : ``sheet_period_goals['other']`` par quart)
+    comptent en P1 le score lu à la fin de P1 et aucun but en P2. Côtés du bandeau prouvés seulement. Renvoie la phrase ou ''."""
+    goals = sheet_period_goals or {}
+    other = goals.get("other")
+    if not (goals.get("halves") and goals.get("doc") == "tableau" and isinstance(other, dict)) or other.get("halves"):
+        return ""
+    if a_side not in ("left", "right") or clock is None or float(clock) > 0:
+        return ""
+    try:
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        p1 = {T: int(other[1][T]) for T in ("A", "B")}
+        p2 = {T: int(other[2][T]) for T in ("A", "B")}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return ""
+    ba, bb = (l, r) if a_side == "left" else (r, l)
+    if (p1["A"], p1["B"]) != (ba, bb) or p2["A"] + p2["B"]:
+        return ""
+    return (f" Les feuilles par joueuse de P1 et P2 reçues (pas encore additionnées) comptent {ba}–{bb} en P1, comme le tableau "
+            "lu à la fin de P1, et aucun but en P2 : le tableau d'équipes de MT1 est plutôt à vérifier (rien n'est corrigé).")
+
+
 def _sheet_half_none_after(period, ocr_score, a_side, sheet_period_goals):
     """P3-1810 (lacune 620) : vidéo (ou captures) arrêtée en P1, fichiers de MI-TEMPS complets (MT1, MT2) dont celui de MT2 ne
     compte aucun but, cumul de MT1 différent du dernier score lu mais qui peut le compléter (aucune équipe déjà au-dessus au
@@ -8673,6 +8698,7 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
             msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) ; d'après {half_doc}, aucun but n'est marqué "
                    f"après P2 : seuls des buts marqués {when} peuvent expliquer l'écart, sinon {half_short} ou la lecture "
                    f"du tableau{' de score' if 'équipes' in half_short else ''} ; le total de la feuille n'est donc pas vérifié par le tableau.")
+            msg += _half_quarter_sheets_note(clock, ocr_score, a_side, sheet_period_goals)  # P2-2852
         else:
             msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
                    "de la feuille n'est donc pas vérifié par le tableau.")
