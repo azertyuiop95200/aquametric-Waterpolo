@@ -8,7 +8,7 @@ import re
 import zipfile
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from models import (
     AutonomousAnalysis,
@@ -382,6 +382,16 @@ def collect_sequence_targets(db, match, *, max_total: int = 72) -> list[dict]:
             .limit(100)
         ).all()
         selected: list[VisionSample] = []
+        # P2-2800 (sonde 720 `sonde_un_fichier_pause.py --tm-exclusion --tm-vide 20 …`) : plan figé (limite « Aucun mouvement
+        # mesurable … ni aucun moment d'action n'est proposé ») dont le bandeau disparaît pendant un temps mort : deux sauts
+        # d'image devenaient des « Pic d'activité visuelle » (galerie de la page résultat). Même règle que
+        # ``vision_baseline`` (P2-2631) : vidéo classée figée ET mouvement moyen des échantillons sous le seuil → aucun pic.
+        if str(getattr(vision, "video_type", "") or "") == "still_video_candidate":
+            mean_motion = db.scalar(
+                select(func.avg(VisionSample.motion_score)).where(VisionSample.analysis_id == vision.id)
+            )
+            if mean_motion is not None and float(mean_motion) < MIN_MOTION_FOR_MOMENT:
+                samples = []
         for sample in samples:
             if float(sample.active_score or 0) < 0.34:
                 continue
