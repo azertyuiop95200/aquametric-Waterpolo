@@ -355,7 +355,7 @@ def _link_switch_txt(parts) -> str:
 
 
 def junction_candidates(before: list[dict], after: list[dict], start_after: float, parts: tuple[int, int],
-                        known: list[dict]) -> list[dict]:
+                        known: list[dict], period_s: int | None = None) -> list[dict]:
     """P1-865 : buts et changements de période vus DE PART ET D'AUTRE de la jonction de deux vidéos qui se suivent.
 
     Chaque partie est analysée seule : une vidéo finie à 3–2 et la suivante commencée à 4–2 ne donnaient aucun candidat,
@@ -373,7 +373,8 @@ def junction_candidates(before: list[dict], after: list[dict], start_after: floa
 
     seen = {key(c.get("event_type"), c.get("evidence") or {}) for c in known}
     out = []
-    for cand in infer_candidates(list(before) + list(after), []):
+    # P3-2774 : durée de période RÉGLÉE (comme une capture seule, P2-1528) : début de période absent chiffré
+    for cand in infer_candidates(list(before) + list(after), [], period_s=period_s):
         ev = cand.evidence
         start, end = ev.get("bracket_start_second"), ev.get("bracket_end_second")
         if start is None or end is None or not float(start) < start_after:
@@ -593,7 +594,7 @@ def mark_short_parts_refilmed(short: list[dict] | None, windows: list[dict] | No
     return items
 
 
-def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
+def aggregate_captures(captures: list[dict], total_parts: int, period_s: int | None = None) -> dict:
     """Agrège les dernières analyses de chaque partie capturée en une chronologie de match.
 
     ``captures`` : ``[{part, offset_s, vision: dict|None, automatic: dict|None}]`` (forme du snapshot,
@@ -678,7 +679,7 @@ def aggregate_captures(captures: list[dict], total_parts: int) -> dict:
     for part, (offset, rows) in readings.items():  # P1-865
         if part - 1 in readings:
             automatic["candidates"] += junction_candidates(readings[part - 1][1], rows, offset, (part - 1, part),
-                                                           automatic["candidates"])
+                                                           automatic["candidates"], period_s=period_s)
     for key in ("periods", "observations", "candidates"):
         automatic[key].sort(key=lambda r: float(r.get("second", r.get("start", 0)) or 0) if isinstance(r, dict) else 0)
     automatic["candidates"] = _drop_spikes_across_parts(automatic["observations"], automatic["candidates"])

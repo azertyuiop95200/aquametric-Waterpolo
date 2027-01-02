@@ -526,7 +526,12 @@ def _youtube_parts_aggregate(db, match, vision, auto) -> dict | None:
                          "vision": _vision_payload(v) if v else None,
                          "automatic": _automatic_payload(db, a) if a else None})
     total = len(parts) or max(per_part or [0])
-    aggregate = aggregate_captures(captures, max([total, *per_part]))
+    try:  # P3-2774 : durée de période réglée (confirmée par les lectures du bandeau des parties) pour les jonctions
+        set_period_s = _explicit_period_s(db, match, [o for c in captures
+                                                      for o in ((c.get("automatic") or {}).get("observations") or [])])
+    except Exception:  # noqa: BLE001
+        set_period_s = None
+    aggregate = aggregate_captures(captures, max([total, *per_part]), period_s=set_period_s)
     short = _short_captured_parts(db, rows, per_part, parts)  # P2-1731
     if 1 in per_part and isinstance(aggregate, dict):
         # P2-1920 : partie 1 capturée depuis le curseur du lien (&t=465s) : de 0:00 au curseur, rien n'est capturé
