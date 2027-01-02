@@ -2202,7 +2202,10 @@ def _board_end_confirms_coding(gaps, play, period_of, p, T, observations, a_side
     agree = _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side)
     if not agree:
         return ''
-    return f" — {agree} : {'le tableau' if team else 'la feuille'} est plutôt à vérifier"
+    # P3-2801 (sonde 720) : « le tableau est plutôt à vérifier » juste après « le tableau de score lu par la vidéo … » se
+    # lisait comme le tableau de score : c'est le tableau d'équipes importé qui est en cause.
+    doc = "le tableau d'équipes" if team else 'la feuille'
+    return f" — {agree} : {doc} est plutôt à vérifier"
 
 
 def _shorten_repeated_board_end(lines, comp, gaps, play, period_of, observations, a_side, halves):

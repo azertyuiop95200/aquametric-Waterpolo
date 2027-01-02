@@ -20,7 +20,7 @@ def test_board_end_confirms_coding_in_same_line():
         "P1 : Granville 2 buts sur la feuille de P1, 1 codé — le tableau de score lu par la vidéo en fin de P1 (1–0 à 89,9 s "
         "de la vidéo) compte 1 but de cette équipe jusqu'à P1, comme le codage : la feuille est plutôt à vérifier"), out
     team = period_goal_checks({1: {"A": 2, "B": 0}}, EVENTS, NAMES, observations=READINGS, board_side="left", doc="tableau")
-    assert ": le tableau est plutôt à vérifier" in team[0], team
+    assert ": le tableau d'équipes est plutôt à vérifier" in team[0], team  # P3-2801 : tableau d'équipes nommé
 
 
 def test_nothing_without_proven_side_or_when_board_counts_like_sheet():
