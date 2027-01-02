@@ -1667,8 +1667,25 @@ def _other_cum_agrees(other, keys, k, read):
     return tuple(total) if tuple(total) == tuple(read) else None
 
 
+def _coded_cum_agrees(coded, end_period, read):
+    """P3-2780 : buts codés cumulés de P1 à ``end_period`` quand toutes ces périodes sont codées et que le cumul égale ``read``
+    (A, B) ; None sinon."""
+    if not coded or not read:
+        return None
+    total = [0, 0]
+    for p in range(1, int(end_period) + 1):
+        v = coded.get(p)
+        if not isinstance(v, dict):
+            return None
+        try:
+            total = [total[0] + int(v['A']), total[1] + int(v['B'])]
+        except (KeyError, TypeError, ValueError):
+            return None
+    return tuple(total) if tuple(total) == tuple(read) else None
+
+
 def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, halves=False, source='feuille',
-                           pending=None, other=None):
+                           pending=None, other=None, coded=None):
     """P2-1565 : feuilles par joueuse de période (ou de mi-temps) additionnées comparées au score lu au tableau EN FIN de
     période. Score des feuilles cumulé depuis P1 (toutes les feuilles précédentes doivent avoir leurs buts) ; comparé
     seulement quand le tableau a été lu de façon stable en fin de cette période (``_period_end_scores``). Côtés du bandeau
@@ -1681,7 +1698,11 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
     ``txt``) : une fin de période non lue qui y tombe est dite « pas encore capturée ».
     P2-2691 (sonde 709) : ``other`` = buts par période (même découpage) de L'AUTRE fichier importé (tableau d'équipes pour
     une feuille par joueuse, et inversement) : quand son cumul jusqu'à la fin de la période égale le score lu au tableau
-    (côtés du bandeau prouvés), le fichier contrôlé est dit « plutôt à vérifier » au lieu de « feuille ou lecture »."""
+    (côtés du bandeau prouvés), le fichier contrôlé est dit « plutôt à vérifier » au lieu de « feuille ou lecture ».
+    P3-2780 (sonde 718) : ``coded`` = buts codés par période (quarts 1…4, seulement les périodes où une action est codée) : quand
+    le codage cumulé jusqu'à la fin de la période (toutes les périodes précédentes codées) égale le score lu au tableau (côtés
+    prouvés), même conclusion (« le codage compte aussi … comme le tableau lu : la feuille est plutôt à vérifier ») — la ligne
+    de la période le disait déjà (P3-2705), la ligne « Fin de P1 » laissait le doute entre feuille et lecture."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not period_goals:
         return []
@@ -1763,6 +1784,13 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
             out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
                        f"{what} compte {names['A']} {agree[0]} – {agree[1]} {names['B']}, comme le tableau lu : {checked} "
                        "est plutôt à vérifier (rien n'est corrigé).")
+            continue
+        by_coding = _coded_cum_agrees(coded, end_period, (a, b) if a_side in ('left', 'right') else None)
+        if by_coding:
+            checked = "le tableau d'équipes" if source == 'tableau' else 'la feuille'
+            out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
+                       f"le codage compte aussi {names['A']} {by_coding[0]} – {by_coding[1]} {names['B']} jusqu'à P{end_period}, "
+                       f"comme le tableau lu : {checked} est plutôt à vérifier (rien n'est corrigé).")
             continue
         out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
                    + ("tableau d'équipes ou lecture du tableau de score" if source == 'tableau' else "feuille ou lecture du tableau")

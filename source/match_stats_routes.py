@@ -1069,7 +1069,8 @@ def build_stats_report(db: Session, match: Match) -> str:
         if not per and sheet.get("mi_temps"):
             per, halves = sheet["mi_temps"], True
         board_notes = _period_sheets_board_checks(db, match, per, {"A": a, "B": b}, halves, source="tableau",  # P2-1566
-                                                  other=_box_period_goals_other(db, match, halves))  # P2-2691
+                                                  other=_box_period_goals_other(db, match, halves),  # P2-2691
+                                                  coded=_coded_period_goals(events) if has_shots else None)  # P3-2780
         html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "",
                                                                   _box_rows(db, match), board_notes,
                                                                   _refilmed_merges(match, coding),
@@ -4799,8 +4800,25 @@ def _box_team_checks(db: Session, match: Match, names: dict) -> list[str]:
         return []
 
 
+def _coded_period_goals(events) -> dict:
+    """P3-2780 : buts codés par période (quarts, hors tirs au but) des seules périodes où une action est codée."""
+    from analytics.events import SHOOTOUT
+    out: dict = {}
+    for e in events or []:
+        if e.get("situation") == SHOOTOUT:
+            continue
+        try:
+            p = int(e.get("periode"))
+        except (TypeError, ValueError):
+            continue
+        row = out.setdefault(p, {"A": 0, "B": 0})
+        if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") in ("A", "B"):
+            row[e["equipe"]] += 1
+    return out
+
+
 def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, label: dict, halves: bool,
-                                source: str = "feuille", other: dict | None = None) -> list[str]:
+                                source: str = "feuille", other: dict | None = None, coded: dict | None = None) -> list[str]:
     """P2-1565 : feuilles par joueuse de période additionnées comparées au score lu au tableau en fin de période (sonde 590 :
     feuille de P1 « Granville 2 buts » alors que le tableau lisait 1–0 à P1 0:00, non dit quand le codage concorde avec le tableau)."""
     if not sheet_goals:
@@ -4822,7 +4840,7 @@ def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, la
     except Exception:
         ocr, pending = None, []
     return period_sheets_vs_board(sheet_goals, observations, a_side=coded_team_side(label, ocr), names=label, halves=halves,
-                                  source=source, pending=pending, other=other)  # P2-2691
+                                  source=source, pending=pending, other=other, coded=coded)  # P2-2691 ; P3-2780
 
 
 def _box_coding_comparison(db: Session, match: Match, box, coded_text: str):
@@ -4958,7 +4976,8 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                                 rejected=_rejected_goal_rows(match, _coding(db, match.id))
                                                 if sheet_goals else None)  # P2-2670
     period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves, other=_other_period_goals(  # P2-1565
-        _team_period_goals_arg(_team_sheet(db, match)), sheet_halves) if sheet_goals else None)  # P2-2691
+        _team_period_goals_arg(_team_sheet(db, match)), sheet_halves) if sheet_goals else None,  # P2-2691
+        coded=_coded_period_goals(events) if sheet_goals else None)  # P3-2780
     goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
     return box_score.render_html(rows, label, _box_gaps_with_team_sheet(db, match, _box_gaps_with_board(  # P3-2713
                                      db, match, _box_gaps_with_rejected(  # P2-2682
