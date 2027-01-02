@@ -3950,8 +3950,35 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                        + (f" : écart pour l'équipe {' et '.join(gaps)}{why}"
                           if gaps else " : même score final mais répartition par période différente")
                        + _inactive_team_note(sheet, coded, active)  # P3-2735
+                       + _sheet_gap_duplicates(kept, gaps, sheet, coded)  # P3-2820
                        + f"{where} — à vérifier")
     return out
+
+
+def _sheet_gap_duplicates(kept, gaps, sheet, coded):
+    """P3-2820 (lacune 721, sonde `sonde_deux_fichiers.py --chevauchement --chevauchement-variante joueur --doublon
+    video-reenc-avant …`) : avis d'import « buts de la feuille A 3 – 1 B, buts codés A 2 – 1 B : écart pour l'équipe A » sans
+    rappeler que 2 buts codés de l'équipe A sont au même instant (doublon probable, dit ailleurs sur la page). Même règle que
+    les sections (``box_score._duplicate_goals_in_period``) : même équipe, même période, même chrono. Rien n'est retiré."""
+    from collections import Counter
+    parts = []
+    for T in gaps:
+        seen = Counter((str(r.get('periode') or '').strip(), str(r.get('chrono') or '').strip()) for r in kept
+                       if r.get('_but') and r.get('_equipe') == T and str(r.get('chrono') or '').strip())
+        groups = [(p, c, n) for (p, c), n in seen.items() if n > 1 and p]
+        if not groups:
+            continue
+        excess = sum(n - 1 for _, _, n in groups)
+        items = ', '.join(f"{n} buts de l'équipe {T} au même instant (P{p} {c})" for p, c, n in sorted(groups))
+        if coded[T] - sheet[T] == excess:
+            tail = ', qui explique cet écart'
+        elif sheet[T] > coded[T]:
+            tail = (f" (sans ce doublon, {coded[T] - excess} but{'s' if coded[T] - excess > 1 else ''} codé"
+                    f"{'s' if coded[T] - excess > 1 else ''} : l'écart serait de {sheet[T] - coded[T] + excess})")
+        else:
+            tail = ''
+        parts.append(f" ; parmi les buts codés, {items} : doublon probable{tail}")
+    return ''.join(parts)
 
 
 _ASSIST_TRUE_MARKS = {'x', '✓', '✔'}
