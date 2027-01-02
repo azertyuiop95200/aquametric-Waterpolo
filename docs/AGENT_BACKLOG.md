@@ -456,7 +456,14 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
-### 2027-01-02 ~17:41 UTC (passage 726) — EN COURS 2027-01-02 17:41 UTC (numéros 2860–2869)
+### 2027-01-02 ~17:41–19:00 UTC (passage 726)
+- Audit : CI de main en cours sur deeaf70 (précédentes vertes) ; aucun item EN COURS ; passage 726 marqué et poussé avant le code (numéros 2860–2869). Remote remis sur `aquametric-Waterpolo` ; pip OK. Scripts recréés : `/tmp/claude-0/sonde.sh <nom> <script> args…` (sonde ~2 min) et `/tmp/claude-0/runsuite.sh <n>` (arbre courant, deux moitiés parallèles ~22 min, `nohup … &`). Horloge `date -u` très lente dans cette session.
+- Sondes 726 : `sonde_youtube_capture.py --sans-but-lille --feuilles q12 --tableaux mt-ecart --duree 8` (→ P2-2860), `sonde_youtube_capture.py --parties 2 --sans-but-lille --feuilles q12 --tableaux mt-ecart --duree 8` (→ P3-2861), `sonde_deux_fichiers.py --trois --doublon video-reenc --feuilles mt-ecart --tableaux juste --duree 8:00`, `sonde_un_fichier_pause.py --pause 30 --feuilles ecart --tableaux ecart --xlsx fichiers --tm-exclusion --duree 8`, `sonde_deux_fichiers.py --lille-goal-unfilmed --feuilles q12 --tableaux mt-ecart --xlsx fichiers --duree 8:00`, `sonde_un_fichier_pause.py --pause 20 --q1-coupe 30 --feuilles q12 --tableaux mt-juste --duree 8`, `sonde_youtube_capture.py --debut 30 --recapture courte-apres --feuilles juste --tableaux ecart --xml --duree 7` (rien de faux trouvé dans ces cinq-là).
+- Items : **P2-2860**, **P3-2861** [x].
+- Tests : 2 fichiers nouveaux (5 contrôles) ; ciblés verts (44 contrôles score / tableau lu / « plutôt à vérifier »). Suite complète sur fad6975 (P2-2860) : 8 670 verts, 4 échecs environnementaux attendus (rapidocr ×3, tesseract ×1) → poussé ; suite complète sur 9b979e8 (P3-2861) : 8 672 verts, mêmes 4 échecs environnementaux → poussé.
+- Avancement estimé (dépôt) : fichier unique ~98,3 % · multi-fichiers ~99,4 % · YouTube ~99,4 % (en ligne : bloqué par P0-886 / P1-530).
+- Prochaines priorités : P0-886 / P0-887 (humain) ; décisions P3-2393 / P1-1092 / P2-1106 / P3-2734 / P3-2743 et lacune 719 (1) ; P1-1411 / P1-644.
+- Lacunes (non traitées) : (1) « (dernière capture du lien arrêtée avant (dernière capture du lien plus courte qu’une capture précédente) : … » (parenthèses imbriquées, `app_bridge` ~l. 8033) : texte exact exigé par `tests/test_score_check_short_recapture_p3_2191.py`, laissé ; (2) P2-2860 : cas « feuilles toutes égales au tableau lu en cours de P1 » laissé sans phrase (test P2-2852 le veut vide).
 
 ### 2027-01-02 ~16:41–17:40 UTC (passage 725)
 - Audit : CI de main verte (86b0b08) ; passage 724 marqué à 15:40 (plus de 50 min, journal déjà écrit) ; passage 725 marqué et poussé avant le code (numéros 2850–2859). pip OK. Scripts recréés : `/tmp/claude-0/sonde.sh <nom> <script> args…` (sonde ~2 min) et `/tmp/claude-0/runsuite.sh <n>` (arbre courant, deux moitiés parallèles ~22 min, à lancer avec `nohup … &`).
