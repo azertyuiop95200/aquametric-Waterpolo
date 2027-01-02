@@ -3847,6 +3847,18 @@ def _period_team_sheet(table, aliases=None):
     return {'A': sum(v['A'] for v in periods.values()), 'B': sum(v['B'] for v in periods.values()), 'periodes': periods}
 
 
+def _inactive_team_note(sheet, coded, active):
+    """P3-2735 (sonde 713 `sonde_un_fichier_pause.py --pause 30 --q3-codage --feuilles mt-ecart --tableaux mt-ecart --xlsx
+    classeur-equipes --duree 7`) : « buts de la feuille A 3 – 1 B, buts codés A 2 – 0 B : écart pour l'équipe A » taisait l'équipe
+    B (aucune action comptée : son seul but rejeté à l'import) — son écart n'était ni dit ni expliqué. Dit comme non comparé."""
+    quiet = [T for T in ('A', 'B') if T not in active and isinstance(sheet.get(T), int) and sheet[T] != coded.get(T)]
+    if not quiet or len(quiet) == 2:
+        return ''
+    T = quiet[0]
+    return (f" ; équipe {T} : {sheet[T]} but{'s' if sheet[T] > 1 else ''} à la feuille, aucune action comptée au codage "
+            "(codage d'une seule équipe, ou ses actions rejetées) : non comparée")
+
+
 def team_sheet_conflicts(sheets, kept, sheet_periods=None):
     """P2-408 : écart entre le score d'une feuille « Bilan » par équipe et les buts codés (hors tirs au but).
     Rien n'est corrigé : l'écart est dit. Aucun tir codé : rien à contrôler. Équipe sans aucune action codée (codage
@@ -3937,6 +3949,7 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                        f"A {coded['A']} – {coded['B']} B"
                        + (f" : écart pour l'équipe {' et '.join(gaps)}{why}"
                           if gaps else " : même score final mais répartition par période différente")
+                       + _inactive_team_note(sheet, coded, active)  # P3-2735
                        + f"{where} — à vérifier")
     return out
 

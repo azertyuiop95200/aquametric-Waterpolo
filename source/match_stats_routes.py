@@ -1719,6 +1719,7 @@ def _sheet_score_names(note: str, label: dict) -> str:
         return note
     note = re.sub(r"\bA (\d+) – (\d+) B\b", lambda m: f"{label['A']} {m.group(1)} – {m.group(2)} {label['B']}", note)
     note = re.sub(r"\b(\d+ buts?) de l'équipe ([AB])\b", lambda m: f"{m.group(1)} de {label[m.group(2)]}", note)  # P2-2702
+    note = re.sub(r"; équipe ([AB]) : ", lambda m: f"; {label[m.group(1)]} : ", note)  # P3-2735
     return re.sub(r"écart pour l'équipe ([AB](?: et [AB])?)\b",
                   lambda m: "écart pour " + " et ".join(label[t] for t in m.group(1).split(" et ")), note)
 
