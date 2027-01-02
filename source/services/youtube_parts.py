@@ -311,8 +311,28 @@ def _shift(value, offset: float, part: int):
             else:
                 out[key] = _shift(item, offset, part)
         out.setdefault("partie", part)
+        _shift_summary_window(value, out, offset)
         return out
     return value
+
+
+def _shift_summary_window(raw: dict, out: dict, offset: float) -> None:
+    """P3-2714 (sonde 711 `sonde_youtube_capture.py --parties 2 --xml …`) : candidat d'une partie recalé sur la chronologie du
+    match (« Partie YouTube 2 (instant dans la chronologie du match) », ▶ 02:11) dont le résumé gardait la fenêtre du bandeau
+    dans la vidéo de la partie (« Bandeau confirmé 1-0 → 1-1 entre 38,5 s et 41,7 s ») : fenêtre réécrite avec les mêmes
+    instants recalés que ``evidence.bracket_start/end_second`` (128,4 s et 131,6 s). Seulement si le texte contient exactement
+    la fenêtre d'origine ; sinon rien n'est touché."""
+    try:
+        summary, ev = out.get("summary"), raw.get("evidence") or {}
+        if not isinstance(summary, str) or not offset:
+            return
+        a, b = float(ev["bracket_start_second"]), float(ev["bracket_end_second"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return
+    sec = lambda v: f"{float(v):.1f}".replace(".", ",") + " s"  # noqa: E731 : même format que autonomous_engine._sec
+    old = f"entre {sec(a)} et {sec(b)}"
+    if old in summary:
+        out["summary"] = summary.replace(old, f"entre {sec(a + offset)} et {sec(b + offset)}", 1)
 
 
 def _label(items, part: int) -> list:
