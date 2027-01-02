@@ -435,6 +435,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-02 ~09:41 UTC (passage 718) — EN COURS 2027-01-02T09:41Z (numéros 2780–2789)
+
 ### 2027-01-02 ~08:42–09:35 UTC (passage 717)
 - Audit : CI de main verte (8bd0a29 ; têtes suivantes `[skip ci]`) ; aucun item EN COURS ; passage 717 marqué et poussé avant le code (numéros 2770–2779). Remote remis sur `aquametric-Waterpolo` ; pip OK (Python 3.13). Scripts recréés : `/tmp/claude-0/sonde.sh <nom> <script> args…` et `/tmp/claude-0/runsuite.sh <commit> <n>` (worktree, deux moitiés parallèles, ~21 min).
 - Sondes 717 : `sonde_deux_fichiers.py --sup-trou --code-lille 6:30 --feuilles ecart --tableaux ecart --xlsx classeur --duree 7:00` (→ P3-2771, P3-2773 ; déroulé / temps en tête recalculés : exacts) ; `sonde_youtube_capture.py --parties 2 --debut 30 --lille-saut --feuilles q12 --tableaux ecart --xml --xlsx fichiers --duree 7` (→ P3-2770 confirmé, P3-2772, P3-2774 ; relancée après correctifs : « Partie 1 · P1 », « environ 330 s de jeu, périodes de 7:00 », « dernier chrono lu au tableau : P2 » vérifiés) ; `sonde_un_fichier_pause.py --pause 30 --tm-exclusion --dater --feuilles mt-juste --tableaux ecart --xlsx fichiers --duree 8` (temps en tête 1:50 / 0:00 / 1:10 sur 3:00, disettes 2:10 / 2:00 recalculés : exacts) ; `sonde_deux_fichiers.py --trois --q2-fige 10 --feuilles mt-juste --tableaux juste --xlsx classeur-equipes --sans-chrono --duree 8:00` (XML sans chrono rejetés : rien de faux relevé).
