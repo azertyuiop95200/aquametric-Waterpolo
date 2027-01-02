@@ -401,6 +401,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-02 ~02:40 UTC (passage 711) — EN COURS 2027-01-02T02:41Z (numéros 2710–2719)
+
 ### 2027-01-02 ~01:40–02:30 UTC (passage 710)
 - Audit : CI de main verte (532e436) ; aucun item EN COURS ; passage 710 marqué et poussé avant le code (numéros 2700–2709). Remote remis sur `aquametric-Waterpolo` ; pip OK. Travail en worktree (`/tmp/claude-0/wt`) pendant la suite complète (deux moitiés parallèles, script `runsuite.sh` : ~17 min).
 - Items : **P2-2700**, **P2-2701** (poussés après suite 1), **P2-2702**, **P3-2703**, **P3-2704**, **P3-2705** (un commit chacun).
