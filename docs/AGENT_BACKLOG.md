@@ -456,6 +456,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-02 ~18:41 UTC (passage 727) — EN COURS 2027-01-02 18:41 UTC (numéros 2870–2879)
+
 ### 2027-01-02 ~17:41–19:00 UTC (passage 726)
 - Audit : CI de main en cours sur deeaf70 (précédentes vertes) ; aucun item EN COURS ; passage 726 marqué et poussé avant le code (numéros 2860–2869). Remote remis sur `aquametric-Waterpolo` ; pip OK. Scripts recréés : `/tmp/claude-0/sonde.sh <nom> <script> args…` (sonde ~2 min) et `/tmp/claude-0/runsuite.sh <n>` (arbre courant, deux moitiés parallèles ~22 min, `nohup … &`). Horloge `date -u` très lente dans cette session.
 - Sondes 726 : `sonde_youtube_capture.py --sans-but-lille --feuilles q12 --tableaux mt-ecart --duree 8` (→ P2-2860), `sonde_youtube_capture.py --parties 2 --sans-but-lille --feuilles q12 --tableaux mt-ecart --duree 8` (→ P3-2861), `sonde_deux_fichiers.py --trois --doublon video-reenc --feuilles mt-ecart --tableaux juste --duree 8:00`, `sonde_un_fichier_pause.py --pause 30 --feuilles ecart --tableaux ecart --xlsx fichiers --tm-exclusion --duree 8`, `sonde_deux_fichiers.py --lille-goal-unfilmed --feuilles q12 --tableaux mt-ecart --xlsx fichiers --duree 8:00`, `sonde_un_fichier_pause.py --pause 20 --q1-coupe 30 --feuilles q12 --tableaux mt-juste --duree 8`, `sonde_youtube_capture.py --debut 30 --recapture courte-apres --feuilles juste --tableaux ecart --xml --duree 7` (rien de faux trouvé dans ces cinq-là).
