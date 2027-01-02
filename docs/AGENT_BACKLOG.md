@@ -450,6 +450,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-02 ~16:41 UTC (passage 725) — EN COURS 2027-01-02 16:41 UTC (numéros 2850–2859)
+
 ### 2027-01-02 ~15:41–16:45 UTC (passage 724)
 - Audit : CI de main en cours sur d6f8231 (précédentes vertes ; têtes suivantes `[skip ci]`) ; aucun item EN COURS ; passage 724 marqué et poussé avant le code (numéros 2840–2849). Remote remis sur `aquametric-Waterpolo` ; pip OK. Scripts recréés : `/tmp/claude-0/sonde.sh <nom> <script> args…` et `/tmp/claude-0/runsuite.sh <n>` (arbre courant, deux moitiés parallèles, ~20 min) — **le lancer en arrière-plan (`nohup … &`) : l'outil shell coupe à 10 min**.
 - Sonde 724 : `sonde_deux_fichiers.py --trois --feuilles juste --tableaux ecart --dater --duree 8:00` → P3-2840 ; relancée après correctif : vérifié (avis d'import, page Statistiques).
