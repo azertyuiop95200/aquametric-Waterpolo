@@ -42,3 +42,17 @@ def test_nothing_when_counts_differ_or_team_unknown():
     assert msr._team_sheet_conflicts_rejected([CONFLICT], [dict(GOAL, equipe="")], []) == [CONFLICT]
     assert msr._team_sheet_conflicts_rejected([CONFLICT], [dict(GOAL, issue="rate")], []) == [CONFLICT]
     assert msr._team_sheet_conflicts_rejected([CONFLICT], [], []) == [CONFLICT]
+
+
+def test_rejected_goal_explains_one_team_only_p3_2741():
+    """P3-2741 : buts rejetés = écart d'une seule équipe (l'autre garde un écart sans but rejeté) : dit pour cette équipe."""
+    conflict = CONFLICT.replace("buts codés A 2 – 1 B", "buts codés A 2 – 0 B").replace(
+        "(but manquant, en trop ou mal attribué ?)", "(but manquant, en trop ou mal attribué ?) ; équipe B : 1 but à la "
+        "feuille, aucune action comptée au codage (codage d'une seule équipe, ou ses actions rejetées) : non comparée")
+    out = msr._team_sheet_conflicts_rejected([conflict], [dict(GOAL, equipe="B")], [])
+    assert out[0].endswith("non comparée — 1 but de l'équipe B rejeté dans cet import, non compté (à recoder) : il explique "
+                           "l'écart de cette équipe (seulement) — à vérifier")
+    assert "— 1 but de Lille rejeté dans cet import" in msr._overlap_team_names(out, ("Granville", "Lille"))[0]
+    # deux buts rejetés de B pour un écart de 1 : rien
+    two = [dict(GOAL, equipe="B"), dict(GOAL, equipe="B", chrono="6:00")]
+    assert msr._team_sheet_conflicts_rejected([conflict], two, []) == [conflict]

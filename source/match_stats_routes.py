@@ -1589,6 +1589,17 @@ def _team_sheet_conflicts_rejected(conflicts: list, current: list, previous: lis
                 c = (c[:-len(" — à vérifier")] + f" — {who} {'rejeté' if total == 1 else 'rejetés'} {where}, "
                      f"{'non compté' if total == 1 else 'non comptés'} (à recoder) : "
                      f"{'il explique' if total == 1 else 'ils expliquent'} cet écart — à vérifier")
+            elif all(not count[T] or gap[T] == count[T] for T in "AB"):
+                # P3-2741 (lacune 713) : les buts rejetés font exactement l'écart d'UNE équipe, l'autre garde un écart sans
+                # but rejeté (sonde `sonde_un_fichier_pause.py --pause 30 --q3-codage … --xlsx classeur-equipes`) : avant, rien
+                # n'était dit (règle « tout l'écart »). L'écart de l'autre équipe reste « à vérifier ».
+                T = next(T for T in "AB" if count[T])
+                where = ("dans cet import" if tags == {"cur"} else "à l'import précédent" if tags == {"prev"}
+                         else "à l'import (celui-ci et le précédent)")
+                one = count[T] == 1
+                c = (c[:-len(" — à vérifier")] + f" — {nb(count[T], 'but', 'buts')} de l'équipe {T} "
+                     f"{'rejeté' if one else 'rejetés'} {where}, {'non compté' if one else 'non comptés'} (à recoder) : "
+                     f"{'il explique' if one else 'ils expliquent'} l'écart de cette équipe (seulement) — à vérifier")
         out.append(c)
     return out
 
