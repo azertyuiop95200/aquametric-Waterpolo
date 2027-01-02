@@ -1079,7 +1079,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                                                                  or _video_end_pending(db, match),
                                                                                  {"A": a, "B": b}) if (per and has_shots) else None,  # P3-2000
                                                                   _unfilmed_pieces(db, match) if (per and has_shots) else None,  # P3-1840
-                                                                  _box_partial_scope(db, match),  # P3-1891
+                                                                  _box_partial_with_pending(db, match, sheet, (a, b)),  # P3-1891, P2-2853
                                                                   _box_period_goals_other(db, match, halves) if (per and has_shots) else None,  # P3-1950
                                                                   (_score_observations(db, match), _board_side(db, match, {"A": a, "B": b}))
                                                                   if (per and has_shots) else None,  # P3-2301
@@ -3475,6 +3475,49 @@ def _pending_period_goals(db: Session, match: Match) -> dict | None:
         return {int(p): {T: int(g[T]) for T in ("A", "B")} for p, g in goals.items()}
     except Exception:
         return None
+
+
+def _box_partial_with_pending(db: Session, match: Match, sheet: dict | None, names) -> str:
+    """P2-2853 (sonde 725 YouTube : feuilles par joueuse Q1, Q2 reçues en attente de Q3, Q4 ; tableau d'équipes par mi-temps) :
+    « feuille par joueuse non comparée à ce tableau : … » taisait que les feuilles reçues couvrent déjà des périodes entières du
+    tableau (MT1 = P1 + P2) : leurs buts y sont comparés (« ; feuilles reçues comparées au tableau en MT1 : Granville 1 – 1
+    Lille, tableau d'équipes de MT1 2 – 1 : écart pour Granville »). Rien n'est additionné ni corrigé ; '' sans feuille partielle."""
+    partial = _box_partial_scope(db, match)
+    if not partial or not sheet:
+        return partial
+    try:
+        pend = _pending_period_goals(db, match)
+        if not pend:
+            return partial
+        per, halves = sheet.get("periodes") or {}, False
+        if not per and sheet.get("mi_temps"):
+            per, halves = sheet["mi_temps"], True
+        per = {int(k): v for k, v in per.items()}
+        pairs = []
+        for key, quarters in (((1, (1, 2)), (2, (3, 4))) if halves else tuple((q, (q,)) for q in (1, 2, 3, 4))):
+            if key not in per or any(q not in pend for q in quarters):
+                continue
+            team = per[key]
+            if not all(isinstance(team.get(T), int) for T in ("A", "B")):
+                continue
+            mine = {T: sum(pend[q][T] for q in quarters) for T in ("A", "B")}
+            pairs.append((f"MT{key}" if halves else f"P{key}", mine, {T: team[T] for T in ("A", "B")}))
+    except Exception:  # noqa: BLE001
+        return partial
+    if not pairs:
+        return partial
+    a, b = names
+    labs = ", ".join(lab for lab, _m, _t in pairs)
+    gaps = [(lab, m, t) for lab, m, t in pairs if m != t]
+    if not gaps:
+        return partial + f" ; feuilles reçues comparées au tableau en {labs} : mêmes buts"
+    parts = []
+    for lab, m, t in gaps:
+        who = " et ".join(n for T, n in (("A", a), ("B", b)) if m[T] != t[T])
+        parts.append(f"en {lab} : feuilles {a} {m['A']} – {m['B']} {b}, tableau d'équipes {t['A']} – {t['B']} (écart pour {who})")
+    same = [lab for lab, m, t in pairs if m == t]
+    return (partial + " ; feuilles reçues comparées au tableau" + (" " if len(parts) == 1 else " — ") + ", ".join(parts)
+            + (f", mêmes buts en {', '.join(same)}" if same else ""))
 
 
 def _pending_goals_checked(db: Session, match: Match, pending: dict) -> dict | None:
