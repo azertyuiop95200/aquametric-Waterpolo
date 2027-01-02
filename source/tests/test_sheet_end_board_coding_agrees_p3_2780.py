@@ -50,3 +50,25 @@ def test_coded_period_goals():
               {"periode": 2, "type": "faute", "equipe": "B"},
               {"periode": 5, "type": "tir", "issue": "but", "equipe": "B", "situation": "tirs_au_but"}]
     assert _coded_period_goals(events) == {1: {"A": 1, "B": 0}, 2: {"A": 0, "B": 0}}
+
+
+# P3-2781 (sonde 718 `sonde_youtube_capture.py --parties 2 --sans-but-lille --feuilles ecart --tableaux mt-ecart --xml
+# --xml-decalage 3 --xlsx classeur --duree 8`) : fin de P1 non lue, tableau lu ensuite en P2 1:30 « 1–0 » alors que la feuille
+# de P1 compte 2 – 0 ; le codage de P1 compte déjà 1 but de Granville, autant que ce tableau : la feuille est plutôt en cause.
+OBS_LATER = [_obs(5, 1, 85, 0, 0), _obs(20, 1, 70, 1, 0), _obs(40, 1, 50, 1, 0),
+             _obs(90, 2, 90, 1, 0), _obs(100, 2, 80, 1, 0), _obs(110, 2, 70, 1, 0)]
+
+
+def test_board_read_later_bounds_coding():
+    base = period_sheets_vs_board({1: {"A": 2, "B": 0}}, OBS_LATER, a_side="left", names=NAMES)
+    assert base and "(un score ne redescend pas ; rien n'est corrigé)." in base[0]
+    msgs = period_sheets_vs_board({1: {"A": 2, "B": 0}}, OBS_LATER, a_side="left", names=NAMES,
+                                  coded={1: {"A": 1, "B": 0}, 2: {"A": 0, "B": 0}})
+    assert msgs == [base[0].replace("(un score ne redescend pas ; rien n'est corrigé).",
+                                    "(un score ne redescend pas ; le codage compte déjà Granville 1 but jusqu'à P1, autant que "
+                                    "ce tableau lu ensuite : la feuille est plutôt à vérifier ; rien n'est corrigé).")]
+    # Codage au-dessous du tableau lu ensuite (but non codé possible), période non codée : inchangé.
+    assert period_sheets_vs_board({1: {"A": 2, "B": 0}}, OBS_LATER, a_side="left", names=NAMES,
+                                  coded={1: {"A": 0, "B": 0}}) == base
+    assert period_sheets_vs_board({1: {"A": 2, "B": 0}}, OBS_LATER, a_side="left", names=NAMES,
+                                  coded={2: {"A": 1, "B": 0}}) == base

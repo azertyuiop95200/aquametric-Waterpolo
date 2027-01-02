@@ -1566,7 +1566,8 @@ def _pending_end_txt(pending, end_period, before, after_second):
     return 'fin de période non lue au tableau'
 
 
-def _board_behind_sheets(next_p, k, cum, first, a_side, names, source, halves, end_period, pending=None, stable=None):
+def _board_behind_sheets(next_p, k, cum, first, a_side, names, source, halves, end_period, pending=None, stable=None,
+                         coded=None):
     """P2-1721 : fin de la période non lue, mais le tableau lu au début de la période SUIVANTE (première lecture stable) compte
     MOINS de buts pour une équipe que les feuilles (ou le tableau d'équipes) cumulées jusqu'à la fin de cette période : un score
     ne redescend pas, l'un des deux est faux (avant : rien, seul le tableau en avance était dit, P2-1692). Côtés inconnus : seul
@@ -1599,10 +1600,24 @@ def _board_behind_sheets(next_p, k, cum, first, a_side, names, source, halves, e
         where = 'que sur les feuilles'
     last = (stable or {}).get(end_period)
     head = _pending_end_txt(pending, end_period, last[1] if last else None, second)
+    # P3-2781 (sonde 718) : le tableau lu ensuite borne les buts marqués jusqu'à la fin de la période (un score ne redescend
+    # pas) ; quand le codage (périodes 1…fin toutes codées) compte déjà autant, pour chaque équipe en retard, que ce tableau,
+    # le codage est complet pour elle et la feuille (ou le tableau d'équipes) est plutôt en cause, comme le dit la ligne de
+    # la période quand la fin est lue (P3-2705). Côtés non prouvés : inchangé.
+    by_coding = ''
+    if a_side in ('left', 'right') and coded:
+        upto = _coded_cum_upto(coded, end_period)
+        behind_t = [T for T, v in (('A', a), ('B', b)) if v < cum[T]]
+        if upto and behind_t and all(upto[0 if T == 'A' else 1] == (a if T == 'A' else b) for T in behind_t):
+            checked = "le tableau d'équipes" if source == 'tableau' else 'la feuille'
+            counts = ' et '.join(f"{names[T]} {upto[0 if T == 'A' else 1]} but{'s' if upto[0 if T == 'A' else 1] > 1 else ''}"
+                                 for T in behind_t)
+            by_coding = (f" ; le codage compte déjà {counts} jusqu'à P{end_period}, autant que ce tableau lu ensuite : "
+                         f"{checked} est plutôt à vérifier")
     return (f"P{end_period} ({head}) : tableau lu ensuite en P{next_p} {_mmss(clock)} "
             f"({_fr(round(second, 1))} s de vidéo) {read}, alors que {doc} compte{'nt' if doc.startswith('les ') else ''} "
             f"{names['A']} {cum['A']} – {cum['B']} {names['B']} jusqu'à la fin de P{end_period} : {who} pendant P{next_p} "
-            f"{where} à la fin de P{end_period} — {tail} (un score ne redescend pas ; rien n'est corrigé).")
+            f"{where} à la fin de P{end_period} — {tail} (un score ne redescend pas{by_coding} ; rien n'est corrigé).")
 
 
 def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves, end_period=None):
@@ -1665,6 +1680,22 @@ def _other_cum_agrees(other, keys, k, read):
         except (KeyError, TypeError, ValueError, AttributeError):
             return None
     return tuple(total) if tuple(total) == tuple(read) else None
+
+
+def _coded_cum_upto(coded, end_period):
+    """P3-2781 : buts codés (A, B) cumulés de P1 à ``end_period``, toutes ces périodes codées ; None sinon."""
+    if not coded:
+        return None
+    total = [0, 0]
+    for p in range(1, int(end_period) + 1):
+        v = coded.get(p)
+        if not isinstance(v, dict):
+            return None
+        try:
+            total = [total[0] + int(v['A']), total[1] + int(v['B'])]
+        except (KeyError, TypeError, ValueError):
+            return None
+    return tuple(total)
 
 
 def _coded_cum_agrees(coded, end_period, read):
@@ -1731,7 +1762,7 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
             if ahead:
                 out.append(ahead)
             behind = _board_behind_sheets(end_period + 1, k, cum, first, a_side, names, source, halves, end_period,
-                                          pending=pending, stable=stable)
+                                          pending=pending, stable=stable, coded=coded)
             if behind:  # P2-1721
                 out.append(behind)
                 # P3-1860 (sonde 626) : écart au début de la période suivante retenu comme écart de cette période — la fin de
