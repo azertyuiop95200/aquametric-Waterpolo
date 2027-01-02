@@ -2192,6 +2192,19 @@ def _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side):
             f"{board} but{'s' if board > 1 else ''} de cette équipe jusqu'à {label}, comme le codage")
 
 
+def _board_end_confirms_coding(gaps, play, period_of, p, T, observations, a_side, halves, team):
+    """P3-2705 (lacune 708) : feuille (ou tableau d'équipes) de période au-dessus du codage (« Granville 2 buts sur la feuille de
+    P1, 1 codé ») alors que le tableau de score lu par la vidéo en fin de P1 compte, pour cette équipe, autant de buts que le
+    codage jusqu'à P1 (``_board_period_end_agrees``, mêmes conditions : côté du bandeau prouvé, score de fin de période retenu,
+    périodes 1…p codées) : dit dans la même ligne (avant : seulement au contrôle suivant). Quarts seulement ; '' sinon."""
+    if halves:
+        return ''
+    agree = _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side)
+    if not agree:
+        return ''
+    return f" — {agree} : {'le tableau' if team else 'la feuille'} est plutôt à vérifier"
+
+
 def _compensating_period_gaps(gaps, play, period_of, names, halves, team, observations=None, a_side=None):
     """P3-1961 (sonde 636, `sonde_deux_fichiers.py --doublon xml2 --feuilles ecart --sup-trou`) : feuille de P1 « Granville 2 buts,
     1 codé » et feuille de P2 « Granville 1 but, 2 codés » étaient dites comme deux écarts sans lien, alors qu'ils se compensent
@@ -2343,17 +2356,19 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
         if p in coded_periods:
             coded = {T: sum(1 for e in play if _p(e) == p and e.get('type') == 'tir' and e.get('issue') == 'but'
                             and e.get('equipe') == T) for T in ('A', 'B')}
+            gaps[p] = {T: sheet[T] - coded[T] for T in ('A', 'B') if isinstance(sheet.get(T), int)}
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
                      + _other_file_agrees(other, p, T, coded[T], label, team,
                                           duplicate=bool(isinstance(sheet.get(T), int) and sheet[T] < coded[T]
                                                          and _duplicate_goals_in_period(play, _p, p, T, coded[T] - sheet[T])))
-                     + (_rejected_goals_in_period(rejected, p, halves, T, sheet[T] - coded[T], names)  # P2-2670
+                     + ((_rejected_goals_in_period(rejected, p, halves, T, sheet[T] - coded[T], names)  # P2-2670
+                         or _board_end_confirms_coding(gaps, play, _p, p, T, observations,
+                                                       board_side or (video_end or {}).get('a_side'), halves, team))
                         if isinstance(sheet.get(T), int) and sheet[T] > coded[T] else '')
                      + (_coded_goals_on_board(play, _p, p, T, observations, board_side or (video_end or {}).get('a_side'))
                         + _duplicate_goals_in_period(play, _p, p, T, coded[T] - sheet[T])  # P2-2672
                         if isinstance(sheet.get(T), int) and sheet[T] < coded[T] else '')  # P3-2301
                      for T in ('A', 'B') if sheet.get(T) is not None and sheet[T] != coded[T]]
-            gaps[p] = {T: sheet[T] - coded[T] for T in ('A', 'B') if isinstance(sheet.get(T), int)}
             if diffs:
                 more = any(sheet.get(T) is not None and sheet[T] > coded[T] for T in ('A', 'B'))
                 end_txt = ((_coded_period_unfilmed_pieces(unfilmed_pieces, p, halves,  # P3-1840 ; P3-2081
