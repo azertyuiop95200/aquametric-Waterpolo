@@ -1084,8 +1084,10 @@ def build_stats_report(db: Session, match: Match) -> str:
                                                                   _rejected_goal_rows(match, coding) if (per and has_shots)
                                                                   else None,  # P2-2670
                                                                   # P2-2681 : but rejeté à l'import qui fait tout l'écart du score
-                                                                  _rejected_goals_whole_gap(match, coding, {
+                                                                  (_rejected_goals_whole_gap(match, coding, {
                                                                       T: int(sheet[T]["buts"]) - coded[T] for T in ("A", "B")})
+                                                                   or _rejected_goals_partial_gap(match, coding, {  # P3-2711
+                                                                      T: int(sheet[T]["buts"]) - coded[T] for T in ("A", "B")}))
                                                                   if coded and all(isinstance(sheet.get(T, {}).get("buts"), int)
                                                                                    for T in ("A", "B")) else "")
                    + "</main>", 1).replace(
@@ -4281,6 +4283,28 @@ def _rejected_goals_whole_gap(match: Match, coding, gap: dict) -> str:
     return (f"{' et '.join(parts)} {'rejeté' if total == 1 else 'rejetés'} à l'import, "
             f"{'non compté' if total == 1 else 'non comptés'} (à recoder) — {'il explique' if total == 1 else 'ils expliquent'} "
             "tout l'écart")
+
+
+def _rejected_goals_partial_gap(match: Match, coding, gap: dict) -> str:
+    """P3-2711 (sonde 711 `sonde_un_fichier_pause.py --pause 30 --q3-codage --dater --feuilles mt-juste --tableaux ecart --xlsx
+    classeur-equipes --duree 7`) : tableau d'équipes 3 – 1, buts codés 2 – 0 : « but manquant, en trop ou mal attribué ? » alors
+    que le but de Lille rejeté à l'import fait exactement l'écart de Lille (P2-2681 ne traitait que l'écart entier). → « 1 but de
+    Lille rejeté à l'import, non compté (à recoder) : il explique l'écart de Lille ; Granville : but manquant, en trop ou mal
+    attribué ? ». Seulement si une équipe est exactement expliquée et que l'autre garde un écart ; '' sinon."""
+    try:
+        rej = _rejected_goals(match, coding) or {}
+        exact = [T for T in ("A", "B") if int(gap.get(T) or 0) > 0 and int(rej.get(T) or 0) == int(gap[T])]
+        rest = [T for T in ("A", "B") if T not in exact and int(gap.get(T) or 0) != 0]
+        if len(exact) != 1 or not rest:
+            return ""
+        names = dict(zip(("A", "B"), _names(match, coding)))
+    except Exception:  # noqa: BLE001
+        return ""
+    T, U = exact[0], rest[0]
+    n = int(gap[T])
+    return (f"{nb(n, 'but', 'buts')} de {names[T]} {'rejeté' if n == 1 else 'rejetés'} à l'import, "
+            f"{'non compté' if n == 1 else 'non comptés'} (à recoder) : {'il explique' if n == 1 else 'ils expliquent'} "
+            f"l'écart de {names[T]} ; {names[U]} : but manquant, en trop ou mal attribué ?")
 
 
 def _rejected_goals_cause(match: Match, coding, lacking: set) -> str:
