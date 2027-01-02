@@ -3241,6 +3241,11 @@ def _team_sheet_wording(message: str) -> str:
                      ("dans la feuille de totaux", "dans le tableau d'équipes"),
                      ("d'après la feuille, aucun but", "d'après le tableau d'équipes, aucun but")):
         message = message.replace(old, new)
+    # P3-2811 (lacune 720 (3)) : « le total du tableau d'équipes n'est pas vérifié par le tableau » : « le tableau » se lisait
+    # comme le tableau d'équipes qui vient d'être cité ; c'est le tableau de score lu par la vidéo qui ne le vérifie pas.
+    for old in ("le total du tableau d'équipes n'est pas vérifié par le tableau.",
+                "le total du tableau d'équipes n'est donc pas vérifié par le tableau."):
+        message = message.replace(old, old[:-1] + " de score.")
     return message
 
 

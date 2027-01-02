@@ -22,7 +22,7 @@ def test_ecart_dans_la_periode_de_l_arret_nomme_tableau_d_equipes():
     # P3-1780 : le tableau d'équipes ne compte aucun but en P2–P4 : l'écart n'est plus attribué aux périodes non filmées
     assert msg.endswith("; d'après le tableau d'équipes de P2, P3, P4, aucun but n'est marqué après P1 : l'écart ne vient pas de "
                         "P2, P3, P4 (non filmées), "
-                        "le total du tableau d'équipes n'est pas vérifié par le tableau. Buts du tableau d'équipes de P1 : "
+                        "le total du tableau d'équipes n'est pas vérifié par le tableau de score. Buts du tableau d'équipes de P1 : "
                         "2–1, alors que le tableau de score affichait 1–0 à ce moment : à vérifier (but marqué à la fin de P1 "
                         "après la dernière lecture, tableau d'équipes ou lecture du tableau de score)."), msg
 
