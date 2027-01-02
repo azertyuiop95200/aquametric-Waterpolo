@@ -3154,6 +3154,27 @@ def _goal_free_txt(missing_periods, goal_free, halves=False):
             f"viennent pas de {'ces périodes' if many else 'cette période'}.")
 
 
+def _drop_silent_covered(lines, goal_free):
+    """P3-2760 : retire la ligne « P3, P4 sans action codée : aucun but … » (``period_goal_checks``) dont toutes les périodes
+    (MT1 = P1–P2, MT2 = P3–P4) sont déjà dites sans but dans l'avis « périodes sans événement codé » (P3-1700)."""
+    try:
+        free = {int(p) for p in goal_free or []}
+    except (TypeError, ValueError):
+        return lines
+    out = []
+    for line in lines or []:
+        m = re.match(r"^((?:P|MT)\d(?:, (?:P|MT)\d)*) sans action codée : aucun but ", str(line))
+        if m:
+            qs = set()
+            for lab in m.group(1).split(", "):
+                k = int(lab[-1])
+                qs |= {2 * k - 1, 2 * k} if lab.startswith("MT") else {k}
+            if qs <= free:
+                continue
+        out.append(line)
+    return out
+
+
 def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_warnings=None, video_end=None,
                 goal_free=None, goal_free_halves=False):
     """Section HTML « Feuille de match importée » pour le rapport statistique.
@@ -3241,6 +3262,10 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             extra = _goal_free_txt(missing_periods, goal_free, goal_free_halves)
             if extra and disc.endswith('</p>'):
                 disc = disc[:-4] + E(extra) + '</p>'
+                # P3-2760 (sonde 716) : la même précision était redite plus bas par le contrôle période par période
+                # (« P3, P4 sans action codée : aucun but sur leurs feuilles de période (…) ») : ligne retirée quand
+                # l'avis ci-dessus couvre déjà toutes ses périodes.
+                minutes_warnings = _drop_silent_covered(minutes_warnings, goal_free)
     if minutes_warnings:
         disc += ('<ul class="warn" id="boxMinutesCheck">' + ''.join(f'<li>{E(m)}</li>' for m in minutes_warnings) + '</ul>')
     return ('<section id="feuilleTotaux"><h2>Feuille de match importée (totaux)</h2>'
