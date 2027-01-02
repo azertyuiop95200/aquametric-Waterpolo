@@ -1198,6 +1198,17 @@ def _files_period_goals_notes(S, ranked, regular):
             X = S['equipes'][T]
             coded = {p: v for p, v in (X.get('buts_periode') or {}).items() if regular(p)}
             diffs = []
+            if f.get('mi_temps'):  # P2-2732 : fichier par mi-temps — MT1 = P1 + P2, MT2 = P3 + P4, seulement si les deux quarts sont codés
+                coded = {int(p): int(v or 0) for p, v in coded.items() if str(p).isdigit()}
+                for h, (q1, q2) in ((1, (1, 2)), (2, (3, 4))):
+                    v = (per_file.get(h) or per_file.get(str(h)) or {}).get(T)
+                    if q1 not in coded or q2 not in coded or not isinstance(v, int) or isinstance(v, bool):
+                        continue
+                    c = coded[q1] + coded[q2]
+                    if v != c:
+                        diffs.append(f"{v} but{'s' if v > 1 else ''} en {'1re' if h == 1 else '2e'} mi-temps "
+                                     f"({period_label(q1)} + {period_label(q2)} : {c} codé{'s' if c > 1 else ''})")
+                coded = {}
             for p in sorted(coded, key=lambda q: int(q) if str(q).isdigit() else 99):
                 try:
                     v = (per_file.get(int(p)) or per_file.get(str(p)) or {}).get(T)

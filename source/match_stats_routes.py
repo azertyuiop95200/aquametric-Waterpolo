@@ -3242,7 +3242,8 @@ def _with_other_goals(goals_arg: dict | None, other: dict | None) -> dict | None
 def _file_period_goals(db: Session, match: Match) -> list:
     """P2-2726 : buts par QUART de chaque fichier importé qui en donne (feuilles par joueuse de période additionnées,
     tableau d'équipes par période), pour les points clés (« meilleure période » / « régularité » du codage comparées aux
-    fichiers). [{'doc': …, 'periodes': {p: {'A': n, 'B': n}}}] ; [] sinon (mi-temps, feuille partielle : non comparés)."""
+    fichiers). [{'doc': …, 'periodes': {p: {'A': n, 'B': n}}}] ; [] sinon (feuille partielle : non comparée). P2-2732 : fichiers par
+    mi-temps gardés avec ``'mi_temps': True`` ({1: MT1, 2: MT2})."""
     out = []
     try:
         box = _box_score(db, match.id)
@@ -3250,13 +3251,16 @@ def _file_period_goals(db: Session, match: Match) -> list:
             goals, halves = _box_period_goals(db, match, box.csv_text)
             if goals and not halves:
                 out.append({"doc": "feuilles par joueuse de période importées", "periodes": goals})
+            elif goals:  # P2-2732 : feuilles de mi-temps, comparées aux deux quarts codés de chaque mi-temps
+                out.append({"doc": "feuilles par joueuse de mi-temps importées", "periodes": goals, "mi_temps": True})
     except Exception:  # noqa: BLE001
         pass
     try:
         team = _team_period_goals_arg(_team_sheet(db, match))
-        if team and not team.get("halves"):
+        if team:
             out.append({"doc": "tableau d'équipes importé",
-                        "periodes": {p: v for p, v in team.items() if isinstance(p, int)}})
+                        "periodes": {p: v for p, v in team.items() if isinstance(p, int)},
+                        **({"mi_temps": True} if team.get("halves") else {})})  # P2-2732
     except Exception:  # noqa: BLE001
         pass
     return out
