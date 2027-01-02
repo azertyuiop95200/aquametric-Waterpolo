@@ -2323,6 +2323,30 @@ def _rejected_goals_in_period(rejected, p, halves, team, gap, names):
     return f" — {head},{tail} (corriger la cause du rejet, ou le recoder)"
 
 
+def shorten_repeated_end_verdict(period_lines, end_lines):
+    """P3-2810 (lacune 720 (1)) : la ligne de la période (P3-2705, « P1 : Granville 2 buts au tableau d'équipes de P1, 1 codé — le
+    tableau de score lu par la vidéo en fin de P1 … compte … comme le codage : le tableau d'équipes est plutôt à vérifier ») puis
+    la ligne « Fin de P1 : … — le codage compte aussi … jusqu'à P1, comme le tableau lu : le tableau d'équipes est plutôt à
+    vérifier (rien n'est corrigé) » (P3-2780) disaient deux fois la même conclusion. Quand la ligne de la période le dit déjà
+    (même période, même fichier mis en cause, même raison : le codage), la ligne « Fin de P1 » garde le constat et renvoie à la
+    conclusion de la période au lieu de répéter le verdict. Rien d'autre ne change."""
+    if not period_lines or not end_lines:
+        return list(end_lines or [])
+    out = []
+    for line in end_lines:
+        m = re.match(r"Fin de P(\d) : .* — le codage compte aussi .* jusqu'à P\1, comme le tableau lu : "
+                     r"(le tableau d'équipes|la feuille) est plutôt à vérifier \(rien n'est corrigé\)\.$", line or '')
+        if m:
+            p, doc = m.group(1), m.group(2)
+            said = any(str(pl or '').startswith(f'P{p} : ') and f"jusqu'à P{p}" in pl and 'comme le codage' in pl
+                       and f'{doc} est plutôt à vérifier' in pl for pl in period_lines)
+            if said:
+                line = line[:line.rindex(', comme le tableau lu : ')] + (
+                    f", comme le tableau lu (même conclusion que pour P{p} ci-dessus ; rien n'est corrigé).")
+        out.append(line)
+    return out
+
+
 def period_goal_checks(period_goals, events, names=None, halves=False, doc='feuille', video_end=None, unfilmed_pieces=None,
                        other=None, observations=None, board_side=None, rejected=None):
     """P2-1562 : buts des feuilles par joueuse de CHAQUE période (``period_goal_totals``) comparés aux buts codés de la même période

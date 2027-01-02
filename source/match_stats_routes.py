@@ -3784,7 +3784,7 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
                                               observations=board[0] if board else None,  # P3-2301
                                               board_side=board[1] if board else None,
                                               rejected=rejected)  # P2-2670
-    notes += list(board_notes or [])  # P2-1566 : score par période du tableau comparé au tableau de score lu en fin de période
+    notes += box_score.shorten_repeated_end_verdict(notes, board_notes)  # P2-1566 ; P3-2810 : score par période du tableau comparé au tableau de score lu en fin de période
     gaps = team_sheet_mod.coding_gaps(sheet, events or [], label, refilmed=refilmed)  # P2-795, P3-1631
     per = team_sheet_mod.periods_text(sheet, label)
     return ('<section id="tableauEquipes"><h2>Tableau de totaux par équipe importé</h2>'
@@ -4993,9 +4993,10 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                                 board_side=_board_side(db, match, label) if sheet_goals else None,
                                                 rejected=_rejected_goal_rows(match, _coding(db, match.id))
                                                 if sheet_goals else None)  # P2-2670
-    period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves, other=_other_period_goals(  # P2-1565
-        _team_period_goals_arg(_team_sheet(db, match)), sheet_halves) if sheet_goals else None,  # P2-2691
-        coded=_coded_period_goals(events) if sheet_goals else None)  # P3-2780
+    period_goals += box_score.shorten_repeated_end_verdict(period_goals, _period_sheets_board_checks(  # P3-2810
+        db, match, sheet_goals, label, sheet_halves, other=_other_period_goals(  # P2-1565
+            _team_period_goals_arg(_team_sheet(db, match)), sheet_halves) if sheet_goals else None,  # P2-2691
+        coded=_coded_period_goals(events) if sheet_goals else None))  # P3-2780
     goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
     return box_score.render_html(rows, label, _box_gaps_with_team_sheet(db, match, _box_gaps_with_board(  # P3-2713
                                      db, match, _box_gaps_with_rejected(  # P2-2682
