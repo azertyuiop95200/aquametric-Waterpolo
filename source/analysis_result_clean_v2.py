@@ -935,7 +935,12 @@ def _imported_final_detail_safe(db, match, stats_summary) -> str:
         return ""
 
 
-def _vision_limits(vision: dict) -> list:
+_WRONG_FILE_TXT = "vérifier que le bon fichier a été importé"
+_WRONG_TAB_TXT = ("vérifier que l'onglet partagé montrait bien la vidéo du match en lecture pendant la capture "
+                  "(capture d'un lien YouTube, pas un fichier importé)")
+
+
+def _vision_limits(vision: dict, capture: bool = False) -> list:
     """P3-2712 (sonde 711 `sonde_youtube_capture.py --parties 2 --xml --feuilles ecart --tableaux mt-juste --xlsx fichiers
     --duree 8`) : limites de la Vision d'un match YouTube en plusieurs liens : chaque limite commune aux captures était écrite
     « Partie 1 : … » puis « Partie 2 : … » (6 fois deux). Même regroupement que ``_automatic_limits`` (P3-2230 / P3-2651) :
@@ -964,10 +969,19 @@ def _vision_limits(vision: dict) -> list:
             out.append(f"Partie {parts[0]} : {text}")
         else:
             out.append(f"Parties {', '.join(str(n) for n in parts)} : {text}")
+    if capture:
+        # P3-2720 (lacune 711) : plan figé d'une capture YouTube : « vérifier que le bon fichier a été importé » alors
+        # qu'aucun fichier n'a été importé — la vidéo vient de l'onglet partagé.
+        out = [t.replace(_WRONG_FILE_TXT, _WRONG_TAB_TXT) for t in out]
     return out
 
 
-def _automatic_limits(automatic: dict, vision: dict, keep_overlap: bool = False) -> list:
+def _is_link_capture(match) -> bool:
+    """Match analysé depuis un lien (capture d'onglet), pas depuis un fichier importé."""
+    return str(getattr(match, "video_source", "") or "") in {"youtube", "url"}
+
+
+def _automatic_limits(automatic: dict, vision: dict, keep_overlap: bool = False, capture: bool = False) -> list:
     """P3-2230 : limites de la lecture automatique (``automatic.limitations``), jamais rendues sur cette page (seules
     celles de la Vision l'étaient) — dont, pour un lien YouTube en plusieurs parties, les limites de chaque capture
     (lecture accélérée recalée, images non conservées…). Les limites identiques de plusieurs parties sont regroupées
@@ -1001,6 +1015,8 @@ def _automatic_limits(automatic: dict, vision: dict, keep_overlap: bool = False)
             out.append(f"Partie {parts[0]} : {text}")
         else:
             out.append(f"Parties {', '.join(str(n) for n in parts)} : {text}")
+    if capture:  # P3-2720
+        out = [t.replace(_WRONG_FILE_TXT, _WRONG_TAB_TXT) for t in out]
     return out
 
 
@@ -1030,8 +1046,9 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "imported_final_score": _imported_final_score_safe(db, match, stats_summary),
             "vision": snapshot.get("vision") or {},
             "automatic": automatic,
-            "automatic_limits": _automatic_limits(automatic, snapshot.get("vision") or {}),  # P3-2230
-            "vision_limits": _vision_limits(snapshot.get("vision") or {}),  # P3-2712
+            "automatic_limits": _automatic_limits(automatic, snapshot.get("vision") or {},
+                                                  capture=_is_link_capture(match)),  # P3-2230, P3-2720
+            "vision_limits": _vision_limits(snapshot.get("vision") or {}, capture=_is_link_capture(match)),  # P3-2712, P3-2720
             "for_verified": _verified_side(events, "for"),
             "against_verified": _verified_side(events, "against"),
             "period_rows": _period_rows(snapshot),
@@ -1094,9 +1111,9 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'imported_final_detail': _imported_final_detail_safe(db, match, stats_summary),
         # P3-2240 : limites de la lecture automatique (dont celles de chaque capture YouTube) : avant, seules celles
         # de la Vision étaient reprises dans le rapport exporté.
-        'vision_limits': _vision_limits(snapshot.get('vision') or {}),  # P3-2712
+        'vision_limits': _vision_limits(snapshot.get('vision') or {}, capture=_is_link_capture(match)),  # P3-2712, P3-2720
         'automatic_limits': _automatic_limits(snapshot.get('automatic') or {}, snapshot.get('vision') or {},
-                                              keep_overlap=True),
+                                              keep_overlap=True, capture=_is_link_capture(match)),
     }
 
 
