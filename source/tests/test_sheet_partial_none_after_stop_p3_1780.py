@@ -17,7 +17,7 @@ def test_aucun_but_apres_la_periode_de_l_arret():
     chk = _check()
     msg = chk["message"]
     assert chk["status"] == "partiel", chk
-    assert ("la vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : Q2 6:30, à 120,0 s) ; d'après les "
+    assert ("la vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : P2 6:30, à 120,0 s) ; d'après les "
             "feuilles de P3, P4, aucun but n'est marqué après P2 : l'écart ne vient pas de P3, P4 (non filmées), le total de "
             "la feuille n'est pas vérifié par le tableau.") in msg, msg
     assert "les buts marqués ensuite n'ont pas été filmés" not in msg

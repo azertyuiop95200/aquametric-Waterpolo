@@ -16,17 +16,17 @@ def test_feuille_au_dessus_du_tableau_cause_dite():
     assert check["status"] == "partiel"
     assert check["message"].endswith(
         "égal pour une équipe, en dessous pour l'autre : les captures du lien s'arrêtent avant la fin du match (dernier "
-        "chrono lu au tableau : Q3 0:10, à 1430,3 s ; partie 3 du lien pas encore capturée) : les buts marqués ensuite "
+        "chrono lu au tableau : P3 0:10, à 1430,3 s ; partie 3 du lien pas encore capturée) : les buts marqués ensuite "
         "n'ont pas encore été vus, le total de la feuille n'est donc pas vérifié par le tableau."), check["message"]
     video = score_check({"A": 2, "B": 1}, OCR, source="feuille", a_side="left", video_end=END)["message"]
-    assert ("la vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : Q3 0:10, à 1430,3 s) : les buts "
+    assert ("la vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : P3 0:10, à 1430,3 s) : les buts "
             "marqués ensuite n'ont pas été filmés") in video and "capturée" not in video
 
 
 def test_feuille_egale_au_tableau_fin_non_verifiee():
     check = score_check({"A": 1, "B": 1}, OCR, source="feuille", a_side="left", video_end=CAPT)
     assert check["status"] == "concordant"
-    assert ("Tableau relu seulement jusqu'à Q3 0:10, à 1430,3 s (captures du lien arrêtées avant la fin du match ; "
+    assert ("Tableau relu seulement jusqu'à P3 0:10, à 1430,3 s (captures du lien arrêtées avant la fin du match ; "
             "partie 3 du lien pas encore capturée) : d'après la feuille, aucun but n'est marqué ensuite ; la fin du match "
             "n'est pas vérifiée par le tableau.") in check["message"], check["message"]
     video = score_check({"A": 1, "B": 1}, OCR, source="feuille", video_end=END)["message"]

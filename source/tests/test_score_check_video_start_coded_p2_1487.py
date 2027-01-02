@@ -33,7 +33,7 @@ def test_codage_egal_au_tableau_au_debut_ecart_dans_les_buts_filmes():
     check = score_check({"A": 5, "B": 5}, {"left": 6, "right": 5, "second": 60.0}, a_side="left",
                         start_score={"left": 4, "right": 3, "second": 0.0}, start_coded=start)
     assert check["status"] == "ecart" and check["start_score_match"] is True
-    assert ("À la première lecture du tableau (Q3 5:00, à 0,0 s : vidéo commencée en cours de match, tableau à 4–3), "
+    assert ("À la première lecture du tableau (P3 5:00, à 0,0 s : vidéo commencée en cours de match, tableau à 4–3), "
             "le codage donnait 4–3, comme le tableau : l'écart porte sur les buts marqués pendant la vidéo.") in check["message"]
 
 

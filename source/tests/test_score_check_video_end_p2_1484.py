@@ -20,7 +20,7 @@ def test_score_at_video_end_matches_board():
     assert end == {"A": 0, "B": 0, "after": 6, "period": 1, "clock": 450.0, "second": 29.75}
     check = score_check({"A": 4, "B": 2}, {"left": 0, "right": 0, "second": 29.75}, end_score=end)
     assert check["status"] == "partiel" and check["end_score_match"] is True
-    assert ("À la fin de la vidéo (dernier chrono lu au tableau : Q1 7:30, à 29,8 s), le codage donnait 0–0, comme le "
+    assert ("À la fin de la vidéo (dernier chrono lu au tableau : P1 7:30, à 29,8 s), le codage donnait 0–0, comme le "
             "tableau : les 6 buts codés après ce moment n'ont pas été filmés") in check["message"]
     # Vidéo arrêtée en Q2 à 5:00 : 2–1 codé à ce moment.
     end = coded_score_at_video_end(rows, {"period": 2, "clock": 300, "second": 600})

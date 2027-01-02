@@ -17,7 +17,7 @@ def test_buts_codes_apres_les_captures_pas_encore_vus():
     check = score_check({"A": 4, "B": 2}, {"left": 0, "right": 0, "second": 29.75}, end_score=end)
     msg = check["message"]
     assert check["status"] == "partiel" and check["end_score_match"] is True
-    assert ("À la fin des captures du lien (dernier chrono lu au tableau : Q1 7:30, à 29,8 s ; partie 3 du lien pas encore "
+    assert ("À la fin des captures du lien (dernier chrono lu au tableau : P1 7:30, à 29,8 s ; partie 3 du lien pas encore "
             "capturée), le codage donnait 0–0, comme le tableau : les 6 buts codés après ce moment n'ont pas encore été vus, "
             "le score final codé n'est donc pas vérifié par le tableau.") in msg, msg
     assert "filmé" not in msg and "vidéo arrêtée" not in msg
@@ -33,7 +33,7 @@ def test_periodes_non_codees_apres_les_captures_pas_non_filmees():
     check = score_check({"A": 1, "B": 0}, OCR, missing_periods=[3, 4], a_side="left", video_end_bounded=bounded)
     msg = check["message"]
     assert check.get("missing_after_video_end")
-    assert ("périodes 3, 4 sans événement codé, pas encore mesurées (captures arrêtées à Q2 7:01, à 149,8 s, dernier chrono "
+    assert ("périodes 3, 4 sans événement codé, pas encore mesurées (captures arrêtées à P2 7:01, à 149,8 s, dernier chrono "
             "lu au tableau ; partie 3 du lien pas encore capturée) : elles n’expliquent pas cet écart. Le codage s'arrête "
             "avec les captures") in msg, msg
     assert "non filmées" not in msg

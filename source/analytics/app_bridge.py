@@ -8104,7 +8104,7 @@ def _filmed_only_until_end(coded_score, ocr_score, start_score, end_score, a_sid
            f"Le codage correspond aux buts marqués pendant la vidéo jusqu'à sa fin : le tableau affichait déjà {sl}–{sr} à sa "
            "première lecture")
         + f" ({_fr_num(since)} s : vidéo commencée en cours de match), puis {l}–{r}{at}, soit +{dl} / +{dr} "
-        f"({order}), et le codage donnait {ea}–{eb} au dernier chrono lu (Q{period} {clock_txt}) ; {goals} "
+        f"({order}), et le codage donnait {ea}–{eb} au dernier chrono lu (P{period} {clock_txt}) ; {goals} "
         + (f"({waiting})" if waiting else "(vidéo arrêtée avant la fin du match)") + f" : le score codé ({a}–{b}) n'est donc pas vérifié par le tableau ; "
         f"{'le but marqué' if before == 1 else f'les {before} buts marqués'} avant le début de la vidéo "
         f"{'n’est' if before == 1 else 'ne sont'} pas dans le codage."))
@@ -8171,7 +8171,7 @@ def _video_start_coded_note(start_coded, a_side):
         return None
     clock_txt = f"{int(clock // 60)}:{int(clock % 60):02d}"
     at = f", à {_fr_num(start_coded['second'])} s" if start_coded.get("second") is not None else ""
-    moment = (f"À la première lecture du tableau (Q{period} {clock_txt}{at} : vidéo commencée en cours de match, "
+    moment = (f"À la première lecture du tableau (P{period} {clock_txt}{at} : vidéo commencée en cours de match, "
               f"tableau à {l}–{r})")
     if a_side in ("left", "right"):
         same = ((l, r) if a_side == "left" else (r, l)) == (a, b)
@@ -8499,7 +8499,7 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
     at = (f", à {video_end['place']}" if video_end.get("place") else  # P2-2532 : match en plusieurs liens
           f", à {_fr_num(video_end['second'])} s" if video_end.get("second") is not None else "")
     waiting = _uncaptured_txt(video_end)
-    where = f"dernier chrono lu au tableau : Q{period} {clock_txt}{at}" + (f" ; {waiting}" if waiting else "")
+    where = f"dernier chrono lu au tableau : P{period} {clock_txt}{at}" + (f" ; {waiting}" if waiting else "")
     msg = str(check.get("message", ""))
     vague = "la lecture du tableau peut s'arrêter avant la fin du match."
     if check.get("status") == "partiel" and msg.endswith(vague):
@@ -8529,7 +8529,7 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
         return dict(check, message=msg, video_end=True)
     if check.get("status") == "concordant":
         stop = "captures du lien arrêtées avant la fin du match" if waiting else "vidéo arrêtée avant la fin du match"
-        msg = (f"{msg} Tableau relu seulement jusqu'à Q{period} {clock_txt}{at} ({stop}"
+        msg = (f"{msg} Tableau relu seulement jusqu'à P{period} {clock_txt}{at} ({stop}"
                + (f" ; {waiting}" if waiting else "") + ") : d'après la feuille, aucun "
                "but n'est marqué ensuite ; la fin du match n'est pas vérifiée par le tableau.")
         msg += _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting or False, clock, video_end.get("period_start"), video_end.get("prev_period_end")) or ""  # P3-1617
@@ -8613,15 +8613,15 @@ def _missing_after_video_end_note(missing_periods, video_end):
     waiting = _uncaptured_txt(video_end)
     if waiting and _later_beyond_links(video_end):  # P3-2274 : périodes suivantes dans aucun lien du match
         return (f", non {'filmée' if len(missing) < 2 else 'filmées'} (dans aucun lien du match : captures arrêtées à "
-                f"Q{period} {clock_txt}{at}, dernier chrono lu au tableau ; {waiting}) : "
+                f"P{period} {clock_txt}{at}, dernier chrono lu au tableau ; {waiting}) : "
                 f"{'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} pas cet écart. Le codage s'arrête avec "
                 "les captures : des buts des moments capturés manquent au codage ou y sont attribués à la mauvaise équipe.")
     if waiting:  # P3-1614 : captures du lien arrêtées avant les dernières parties : pas « non filmée »
-        return (f", pas encore {'mesurée' if len(missing) < 2 else 'mesurées'} (captures arrêtées à Q{period} {clock_txt}{at}, "
+        return (f", pas encore {'mesurée' if len(missing) < 2 else 'mesurées'} (captures arrêtées à P{period} {clock_txt}{at}, "
                 f"dernier chrono lu au tableau ; {waiting}) : {'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} "
                 "pas cet écart. Le codage s'arrête avec les captures : des buts des moments capturés manquent au codage ou y "
                 "sont attribués à la mauvaise équipe.")
-    return (f", non {'filmée' if len(missing) < 2 else 'filmées'} (vidéo arrêtée à Q{period} {clock_txt}{at}, dernier "
+    return (f", non {'filmée' if len(missing) < 2 else 'filmées'} (vidéo arrêtée à P{period} {clock_txt}{at}, dernier "
             f"chrono lu au tableau) : {'elle n’explique' if len(missing) < 2 else 'elles n’expliquent'} pas cet écart. "
             "Le codage s'arrête avec la vidéo : des buts des moments filmés manquent au codage ou y sont attribués à la "
             "mauvaise équipe.")
@@ -8639,8 +8639,8 @@ def _video_end_note(end_score, ocr_score, a_side):
     at = (f", à {end_score['place']}" if end_score.get("place") else  # P2-2532
           f", à {_fr_num(end_score['second'])} s" if end_score.get("second") is not None else "")
     waiting = _uncaptured_txt(end_score)  # P3-1614
-    moment = (f"À la fin des captures du lien (dernier chrono lu au tableau : Q{period} {clock_txt}{at} ; {waiting})"
-              if waiting else f"À la fin de la vidéo (dernier chrono lu au tableau : Q{period} {clock_txt}{at})")
+    moment = (f"À la fin des captures du lien (dernier chrono lu au tableau : P{period} {clock_txt}{at} ; {waiting})"
+              if waiting else f"À la fin de la vidéo (dernier chrono lu au tableau : P{period} {clock_txt}{at})")
     if a_side in ("left", "right"):
         same = ((l, r) if a_side == "left" else (r, l)) == (a, b)
     else:

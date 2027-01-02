@@ -15,7 +15,7 @@ def test_codage_juste_jusqu_a_la_fin_de_la_video():
     assert msg.startswith("Le codage correspond aux buts marqués pendant la vidéo jusqu'à sa fin : le tableau affichait "
                           "déjà 4–3 à sa première lecture (0,0 s : vidéo commencée en cours de match), puis 5–4 à 120 s, "
                           "soit +1 / +1")
-    assert "le codage donnait 1–1 au dernier chrono lu (Q3 2:00) ; le but codé après ce moment n'a pas été filmé" in msg
+    assert "le codage donnait 1–1 au dernier chrono lu (P3 2:00) ; le but codé après ce moment n'a pas été filmé" in msg
     assert "le score codé (2–1) n'est donc pas vérifié par le tableau" in msg
     assert "alors que le tableau affichait" not in msg and "Écart" not in msg
 

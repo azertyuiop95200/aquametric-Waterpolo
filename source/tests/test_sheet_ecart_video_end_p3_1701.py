@@ -6,7 +6,7 @@ from analytics.app_bridge import score_check
 
 END = {"period": 3, "clock": 420.0, "second": 209.8, "later_periods": [4]}
 OCR = {"left": 3, "right": 1, "second": 209.8}
-STOP = "La vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : Q3 7:00, à 209,8 s) : "
+STOP = "La vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : P3 7:00, à 209,8 s) : "
 
 
 def test_cotes_connus_une_equipe_au_dessus_l_autre_en_dessous():
@@ -32,7 +32,7 @@ def test_tableau_seulement_au_dessus_rien_ajoute_et_cotes_inconnus():
 
 def test_captures_du_lien_en_attente_et_inchange_sans_arret():
     c = score_check({"A": 2, "B": 2}, OCR, source="feuille", a_side="left", video_end=dict(END, uncaptured_parts=[3]))
-    assert ("Les captures du lien s'arrêtent avant la fin du match (dernier chrono lu au tableau : Q3 7:00, à 209,8 s ; "
+    assert ("Les captures du lien s'arrêtent avant la fin du match (dernier chrono lu au tableau : P3 7:00, à 209,8 s ; "
             "partie 3 du lien pas encore capturée) : des buts marqués ensuite, pas encore vus, peuvent expliquer") in c["message"]
     plain = score_check({"A": 2, "B": 2}, OCR, source="feuille", a_side="left")
     assert plain["message"].endswith("attribués à la mauvaise équipe dans la feuille de totaux."), plain["message"]

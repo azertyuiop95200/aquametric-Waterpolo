@@ -17,7 +17,7 @@ def test_mt2_sans_but_arret_en_fin_de_p1():
     chk = _check()
     msg = chk["message"]
     assert chk["status"] == "partiel", chk
-    assert ("la vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : Q1 0:00, à 89,9 s) ; d'après le tableau "
+    assert ("la vidéo s'arrête avant la fin du match (dernier chrono lu au tableau : P1 0:00, à 89,9 s) ; d'après le tableau "
             "d'équipes de MT2, aucun but n'est marqué après P2 : seuls des buts marqués en P2 (non filmée) peuvent expliquer "
             "l'écart, sinon le tableau d'équipes ou la lecture du tableau de score ; le total de la feuille n'est donc pas vérifié par "
             "le tableau.") in msg, msg

@@ -23,7 +23,7 @@ def test_periodes_non_filmees_n_expliquent_pas_l_ecart():
     assert check["status"] == "ecart" and check.get("missing_after_video_end")
     msg = check["message"]
     assert "égal pour une équipe, au-dessus pour l'autre ; périodes 3, 4 sans événement codé, non filmées (vidéo arrêtée " \
-           "à Q2 7:01, à 149,8 s, dernier chrono lu au tableau) : elles n’expliquent pas cet écart." in msg, msg
+           "à P2 7:01, à 149,8 s, dernier chrono lu au tableau) : elles n’expliquent pas cet écart." in msg, msg
     assert "le codage incomplet peut l'expliquer" not in msg and "au-dessus pour chaque équipe" not in msg
     # sans borne (fin de vidéo inconnue) : phrase habituelle, mot « égal » juste
     plain = score_check({"A": 1, "B": 0}, OCR, missing_periods=[3, 4], a_side="left")["message"]
