@@ -1530,6 +1530,65 @@ def _carry_previous_rejections(match: Match, summary: dict, revision) -> dict:
     return out
 
 
+def _previous_recode(match: Match, revision) -> list:
+    """P2-2702 : lignes à recoder gardées par le dernier import, reprises par un import « Ajouter » (même règle que
+    ``_carry_previous_rejections`` : codage inchangé depuis, même révision) ; [] sinon."""
+    import json
+    if revision is None:
+        return []
+    try:
+        data = json.loads(_import_log_path(match).read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("owner_id") != int(match.owner_id) \
+                or data.get("team_id") != int(match.team_id or 0) or data.get("revision") != int(revision or 0):
+            return []
+        return [r for r in ((data.get("summary") or {}).get("recode") or []) if isinstance(r, dict)]
+    except (OSError, ValueError, TypeError, AttributeError):
+        return []
+
+
+_TEAM_SHEET_GAP = re.compile(r"feuille de totaux par équipe \(pas ajoutée aux actions.*?buts de la feuille A (\d+) – (\d+) B, "
+                             r"buts codés A (\d+) – (\d+) B : écart pour l'équipe ")
+
+
+def _team_sheet_conflicts_rejected(conflicts: list, current: list, previous: list) -> list:
+    """P2-2702 (reste de P2-2681) : avis d'import « equipes.xlsx : feuille de totaux par équipe … buts de la feuille A 3 – 1 B,
+    buts codés A 2 – 1 B : écart pour l'équipe A (but manquant, en trop ou mal attribué ?) » alors que le but manquant a été
+    rejeté (chrono invalide…) dans cet import ou à l'import précédent repris par « Ajouter » : dit seulement quand les buts
+    rejetés (hors penalty / tirs au but, même action comptée une fois) égalent EXACTEMENT l'écart de chaque équipe (tableau au-
+    dessus du codage) ; équipe d'un but rejeté inconnue : rien. Rien n'est corrigé."""
+    def goals(rows, tag):
+        return [(tag, r) for r in rows or [] if isinstance(r, dict) and r.get("type") == "tir" and r.get("issue") == "but"
+                and str(r.get("situation") or "") not in ("penalty", "tir_au_but", "tirs_au_but")]
+    seen, count, tags = set(), {"A": 0, "B": 0}, set()
+    for tag, r in goals(current, "cur") + goals(previous, "prev"):
+        key = (str(r.get("periode")), str(r.get("chrono")), str(r.get("equipe")), str(r.get("joueur")))
+        if key in seen:
+            continue
+        seen.add(key)
+        if r.get("equipe") not in ("A", "B"):
+            return conflicts
+        count[r["equipe"]] += 1
+        tags.add(tag)
+    if not any(count.values()):
+        return conflicts
+    out = []
+    for c in conflicts or []:
+        m = _TEAM_SHEET_GAP.search(c) if isinstance(c, str) else None
+        if m and c.endswith(" — à vérifier"):
+            sa, sb, ca, cb = (int(x) for x in m.groups())
+            gap = {"A": sa - ca, "B": sb - cb}
+            if all(gap[T] == count[T] for T in "AB"):
+                total = sum(gap.values())
+                where = ("dans cet import" if tags == {"cur"} else "à l'import précédent" if tags == {"prev"}
+                         else "à l'import (celui-ci et le précédent)")
+                who = " et ".join(f"{nb(gap[T], 'but', 'buts')} de l'équipe {T}" for T in "AB" if gap[T])
+                c = (c[:-len(" — à vérifier")] + f" — {who} {'rejeté' if total == 1 else 'rejetés'} {where}, "
+                     f"{'non compté' if total == 1 else 'non comptés'} (à recoder) : "
+                     f"{'il explique' if total == 1 else 'ils expliquent'} cet écart — à vérifier")
+        out.append(c)
+    return out
+
+
 def _remember_import(match: Match, coding, summary: dict, carry_from_revision=None) -> dict:
     import json
     summary = _carry_previous_rejections(match, summary, carry_from_revision)
@@ -1655,6 +1714,7 @@ def _sheet_score_names(note: str, label: dict) -> str:
     if "de totaux par équipe" not in note:
         return note
     note = re.sub(r"\bA (\d+) – (\d+) B\b", lambda m: f"{label['A']} {m.group(1)} – {m.group(2)} {label['B']}", note)
+    note = re.sub(r"\b(\d+ buts?) de l'équipe ([AB])\b", lambda m: f"{m.group(1)} de {label[m.group(2)]}", note)  # P2-2702
     return re.sub(r"écart pour l'équipe ([AB](?: et [AB])?)\b",
                   lambda m: "écart pour " + " et ".join(label[t] for t in m.group(1).split(" et ")), note)
 
@@ -5791,6 +5851,8 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     video_checks = [c for c in conflicts if c.startswith("instant vidéo")]
     conflicts = [c for c in conflicts if not c.startswith("colonne score") and not c.startswith(IGNORED_PREFIX)
                  and not c.startswith("instant vidéo")]
+    # P2-2702 : écart du tableau d'équipes importé avec le codage fait exactement des buts rejetés (cet import ou le précédent)
+    conflicts = _team_sheet_conflicts_rejected(conflicts, recode, _previous_recode(match, carry_from))
     refilmed = _refilmed_counts(conflicts)  # P3-1631 : avant les noms d'équipes (codes A / B)
     conflicts = _overlap_team_names(conflicts, _names(match, coding))  # P3-1170
     request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
