@@ -4026,8 +4026,9 @@ def _imported_final_score(db: Session, match: Match) -> str:
                        + (" et tableau d'équipes importé, même score"
                           if sheet and all(goals[T] == (sheet.get(T) or {}).get("buts") for T in ("A", "B")) else ""))
                     + both
-                    + _one_check_word(_final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows)
-                                      + team_doubt
+                    + _one_check_word(_merge_team_total_into_board_doubt(
+                        _final_score_board_doubt(db, match, sheet if from_sheet else None, None if from_sheet else rows),
+                        team_doubt)
                                       + (_final_score_below_coded_doubt(db, match, goals)
                                          or _final_score_uncoded_gap_doubt(
                                              db, match, goals, sheet if from_sheet else None,
@@ -4103,6 +4104,24 @@ def _final_score_below_coded_doubt(db: Session, match: Match, goals: dict) -> st
                 f"final pour {who} — but codé en trop ou mal attribué, ou fichier importé faux (un score ne redescend pas)")
     except Exception:
         return ""
+
+
+_TEAM_AGREES_BOARD = "(le tableau d'équipes compte comme le tableau lu"
+_TEAM_TOTAL_SAYS = " ; à vérifier : le tableau d'équipes importé dit "
+
+
+def _merge_team_total_into_board_doubt(board: str, team_doubt: str) -> str:
+    """P3-2850 (sonde 725 YouTube : feuilles de mi-temps 2 – 1, tableau d'équipes 1 – 1 comme le tableau lu) : en-tête « … feuille
+    de MT1 différente du tableau de score lu par la vidéo en fin de P2 (le tableau d'équipes compte comme le tableau lu : feuille
+    plutôt en cause) ; le tableau d'équipes importé dit 1 – 1 ; … » : le tableau d'équipes cité deux fois de suite. Son total est
+    placé dans la parenthèse (« (le tableau d'équipes importé, 1 – 1 au total, compte comme le tableau lu : … ») et la réserve
+    séparée retirée. Rien n'est corrigé ; autre cas (réserve absente, autre forme) : les deux textes mis bout à bout, inchangés."""
+    if _TEAM_AGREES_BOARD in board and team_doubt.startswith(_TEAM_TOTAL_SAYS) and board.count(_TEAM_AGREES_BOARD) == 1:
+        score = team_doubt[len(_TEAM_TOTAL_SAYS):]
+        if re.fullmatch(r"\d+ – \d+", score):
+            return board.replace(_TEAM_AGREES_BOARD,
+                                 f"(le tableau d'équipes importé, {score} au total, compte comme le tableau lu")
+    return board + team_doubt
 
 
 def _one_check_word(text: str) -> str:
