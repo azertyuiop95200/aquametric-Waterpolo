@@ -3901,9 +3901,12 @@ def team_sheet_conflicts(sheets, kept, sheet_periods=None):
                 unc = [p for p in periods if p not in coded_periods]
                 why = (f"P{unc[0]} sans aucune action codée : ses buts ne sont pas dans le codage, l'écart peut en venir"
                        if unc and all(sheet[T] > got[T] for T in gaps) else "but manquant, en trop ou mal attribué ?")
+                in_periods = [r for r in kept if period(r) in periods]
                 out.append(f"{label} : tableau de totaux par équipe déclaré {name} — buts du tableau A {sheet['A']} – "
                            f"{sheet['B']} B, buts codés en {name} A {got['A']} – {got['B']} B : écart pour l'équipe "
-                           f"{' et '.join(gaps)} ({why}) — à vérifier")
+                           f"{' et '.join(gaps)} ({why})"
+                           + _sheet_gap_duplicates(in_periods, gaps, sheet, got)  # P3-2821
+                           + " — à vérifier")
             continue
         gaps = [T for T in sorted(active) if sheet[T] != coded[T]]
         details = []
