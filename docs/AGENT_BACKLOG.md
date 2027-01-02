@@ -454,6 +454,8 @@ Légende : [ ] à faire · [x] fait · [~] partiel/bloqué. Marque « EN COURS <
   V14, V16). Suite possible : V7 dans V14 (868 lignes, nombreux points de remplacement `v7.x` des tests) — gain faible.
 ## Journal
 
+### 2027-01-02 ~17:41 UTC (passage 726) — EN COURS 2027-01-02 17:41 UTC (numéros 2860–2869)
+
 ### 2027-01-02 ~16:41–17:40 UTC (passage 725)
 - Audit : CI de main verte (86b0b08) ; passage 724 marqué à 15:40 (plus de 50 min, journal déjà écrit) ; passage 725 marqué et poussé avant le code (numéros 2850–2859). pip OK. Scripts recréés : `/tmp/claude-0/sonde.sh <nom> <script> args…` (sonde ~2 min) et `/tmp/claude-0/runsuite.sh <n>` (arbre courant, deux moitiés parallèles ~22 min, à lancer avec `nohup … &`).
 - Sondes 725 : `sonde_un_fichier_pause.py --pause 30 --q1-coupe 20 --tm-texte --feuilles mt-juste --tableaux juste --xlsx classeur-equipes --duree 8` (temps en tête / disettes recalculés : exacts ; rien de faux), `sonde_deux_fichiers.py --q2-fige 20 --lille-goal-unfilmed --feuilles q12 --tableaux juste --entetes-autres --duree 7:00` (colonne « T » non lue : décision connue), `sonde_youtube_capture.py --parties 2 --recapture courte-avant --recapture-partie 2 --sans-but-lille --feuilles mt-ecart --tableaux juste --xml --xml-decalage 2 --duree 8` (→ P3-2850), `sonde_un_fichier_pause.py --pause 20 --pause-board blank --q3-codage --sans-chrono --dater --feuilles q3 --tableaux mt-juste --duree 8` (→ P2-2851), `sonde_youtube_capture.py --debut 30 --vitesse 1 --lille-saut --feuilles q12 --tableaux mt-ecart --xlsx classeur-equipes --avant-capture --duree 7` (→ P2-2852, P2-2853) ; toutes relancées après correctif : vérifié.
