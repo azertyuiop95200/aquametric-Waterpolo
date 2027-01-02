@@ -1620,7 +1620,7 @@ def _board_behind_sheets(next_p, k, cum, first, a_side, names, source, halves, e
             f"{where} à la fin de P{end_period} — {tail} (un score ne redescend pas{by_coding} ; rien n'est corrigé).")
 
 
-def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves, end_period=None):
+def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves, end_period=None, coded=None):
     """P2-1692 : fin de période non lue, mais le tableau lu PENDANT la période compte déjà plus de buts pour une équipe que
     les feuilles (ou le tableau d'équipes) cumulées jusqu'à la FIN de cette période : un score ne redescend pas, l'un des
     deux est faux. Dit « à vérifier », rien n'est corrigé ; un tableau qui compte moins (buts marqués plus tard) : rien."""
@@ -1659,10 +1659,42 @@ def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves
         head, until = f'fin de MT{k}, P{end_period}, non lue au tableau', f'MT{k} (P{end_period})'
     else:
         head, until = f'fin de P{end_period} non lue au tableau', f'P{end_period}'
+    # P3-2790 (sonde 719) : le tableau lu pendant la période compte déjà plus de buts qu'un fichier jusqu'à la fin de la
+    # période ; quand les buts codés avant la fin de cette période (périodes non codées comptées pour rien : minimum) en
+    # comptent au moins autant pour chaque équipe en avance, deux sources disent plus de buts que le fichier : celui-ci est
+    # plutôt à vérifier (comme P3-2781 pour un tableau en retard). Côtés non prouvés : inchangé.
+    by_coding = ''
+    if a_side in ('left', 'right') and coded:
+        low = _coded_cum_at_least(coded, end_period)
+        ahead_t = [T for T, v in (('A', a), ('B', b)) if v > cum[T]]
+        if low and ahead_t and all(low[0 if T == 'A' else 1] >= (a if T == 'A' else b) for T in ahead_t):
+            checked = "le tableau d'équipes" if source == 'tableau' else 'la feuille'
+            counts = ' et '.join(f"{names[T]} {low[0 if T == 'A' else 1]} but{'s' if low[0 if T == 'A' else 1] > 1 else ''}"
+                                 for T in ahead_t)
+            by_coding = (f" ; le codage compte aussi {counts} avant la fin de {until}, au moins autant que ce tableau lu : "
+                         f"{checked} est plutôt à vérifier")
     return (f"P{period} ({head}) : tableau lu en P{period} {_mmss(clock)} "
             f"({_fr(round(second, 1))} s de vidéo) {read}, alors que {doc} compte{'nt' if doc.startswith('les ') else ''} "
             f"{names['A']} {cum['A']} – {cum['B']} {names['B']} jusqu'à la fin de {until} : {who} {where} — {tail} "
-            "(un score ne redescend pas ; rien n'est corrigé).")
+            f"(un score ne redescend pas{by_coding} ; rien n'est corrigé).")
+
+
+def _coded_cum_at_least(coded, end_period):
+    """P3-2790 : buts codés (A, B) de P1 à ``end_period`` ; une période non codée compte pour rien (minimum des buts marqués
+    d'après le codage). None si aucune de ces périodes n'est codée ou valeur illisible."""
+    if not coded:
+        return None
+    total, seen = [0, 0], False
+    for p in range(1, int(end_period) + 1):
+        v = coded.get(p)
+        if not isinstance(v, dict):
+            continue
+        try:
+            total = [total[0] + int(v['A']), total[1] + int(v['B'])]
+        except (KeyError, TypeError, ValueError):
+            return None
+        seen = True
+    return tuple(total) if seen else None
 
 
 def _other_cum_agrees(other, keys, k, read):
@@ -1757,7 +1789,8 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
         if not board:
             # P2-1692 : mi-temps : lecture de P2, sinon de P1 (dans la 1re mi-temps)
             read_p = next((p for p in ((end_period, end_period - 1) if halves else (end_period,)) if p in stable), None)
-            ahead = (_board_ahead_of_sheets(read_p, k, cum, stable, a_side, names, source, halves, end_period)
+            ahead = (_board_ahead_of_sheets(read_p, k, cum, stable, a_side, names, source, halves, end_period,
+                                            coded=coded)
                      if read_p else None)
             if ahead:
                 out.append(ahead)
