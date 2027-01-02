@@ -4644,8 +4644,36 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
         where += (", ".join(spots[:-1]) + " et " if len(spots) > 1 else "") + spots[-1]
     else:
         where += "en fin de " + (", ".join(f"P{p}" for p in periods[:-1]) + " et " if len(periods) > 1 else "") + f"P{periods[-1]}"
+    both = _board_doubt_other_same(db, match, what, per, halves, periods, sheet)
+    if both:
+        return " ; à vérifier : " + what + both + " différents" + where
     return (" ; à vérifier : " + what + " différent" + ("es" if what == "feuilles" else "e" if what.startswith("feuille ") else "")
             + where + _board_doubt_other_agrees(db, match, what, per, label, halves, periods, sheet))
+
+
+def _board_doubt_other_same(db: Session, match: Match, what: str, per: dict, halves: bool, periods: list[int],
+                            sheet: dict | None = None) -> str:
+    """P3-2830 (sonde 723 : feuilles par joueuse et tableau d'équipes de P1 tous deux 2–0, tableau de score lu 1–0 en fin de P1) :
+    l'en-tête « Score final 3 – 1 (feuille par joueuse importée et tableau d'équipes importé, même score ; à vérifier : feuille de P1
+    différente du tableau de score lu … » ne nommait que la feuille, alors que L'AUTRE fichier importé compte exactement les mêmes
+    buts jusqu'à la dernière période en cause (il contredit donc le tableau lu de la même façon). Renvoie « et tableau d'équipes
+    (même score jusqu'à P1) » ou '' (autre fichier absent, autre découpage, une valeur manquante ou un score différent : '')."""
+    try:
+        if what == "tableau d'équipes":
+            other, who = _box_period_goals_other(db, match, halves), "feuilles par joueuse"
+        else:
+            team = sheet if sheet is not None else _team_sheet(db, match)
+            other, who = _other_period_goals(_team_period_goals_arg(team), halves), "tableau d'équipes"
+        if not other or not per or not periods:
+            return ""
+        last = max(periods)
+        for p in range(1, last + 1):
+            a, b = (per or {}).get(p), other.get(p)
+            if not a or not b or any(not isinstance(a.get(T), int) or a.get(T) != b.get(T) for T in ("A", "B")):
+                return ""
+    except Exception:
+        return ""
+    return f" et {who} (même score jusqu'à {'MT' if halves else 'P'}{last})"
 
 
 def _board_doubt_other_agrees(db: Session, match: Match, what: str, per: dict, label: dict, halves: bool,
