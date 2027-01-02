@@ -3354,3 +3354,36 @@ def render_html(rows, names, discrepancies=None, missing_periods=None, minutes_w
             + '</p>' + disc +
             '<div style="overflow-x:auto"><table class="sortable"><thead><tr><th>Joueuse</th>'
             + ''.join(f'<th>{LABELS[s]}{" (min:s)" if s == "minutes" else ""}</th>' for s in cols) + f'</tr></thead><tbody>{body}</tbody><tfoot>{foot}</tfoot></table></div></section>')  # totaux hors du tri
+
+
+def excess_in_uncoded_periods(sheet_goals: dict, halves: bool, coded: dict, team: str, excess: int) -> str:
+    """P2-2851 (sonde 725 `sonde_un_fichier_pause.py --pause 20 --pause-board blank --q3-codage --sans-chrono --dater --feuilles q3
+    --tableaux mt-juste --duree 8`) : « Lille : 2 buts sur la feuille importée, 1 dans le codage — le tableau d'équipes importé en
+    compte 1, comme le codage : la feuille est plutôt à vérifier », alors que le but en trop de la feuille est en P3, période sans
+    aucune action codée (non filmée) : le codage ne peut rien y départager. Renvoie les périodes non codées qui portent
+    exactement l'excès de la feuille (« P3 », « P3, P4 », « MT2 ») quand, dans chaque période codée, la feuille compte autant de
+    buts de cette équipe que le codage ; '' sinon (valeur absente, mi-temps à moitié codée, écart ailleurs)."""
+    if not sheet_goals or excess <= 0:
+        return ""
+    try:
+        coded_p = {int(p): v for p, v in (coded or {}).items()}
+        groups = {1: (1, 2), 2: (3, 4)} if halves else {p: (p,) for p in (1, 2, 3, 4)}
+        uncoded, extra = [], 0
+        for key, quarters in groups.items():
+            row = sheet_goals.get(key) or sheet_goals.get(str(key)) or {}
+            val = row.get(team)
+            if not isinstance(val, int):
+                return ""
+            done = [q for q in quarters if q in coded_p]
+            if not done:
+                if val:
+                    uncoded.append(f"MT{key}" if halves else f"P{key}")
+                    extra += val
+                continue
+            if len(done) != len(quarters):
+                return ""
+            if val != sum(int((coded_p[q] or {}).get(team) or 0) for q in quarters):
+                return ""
+    except (TypeError, ValueError, AttributeError):
+        return ""
+    return ", ".join(uncoded) if uncoded and extra == excess else ""

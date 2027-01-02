@@ -5014,13 +5014,28 @@ def _box_gaps_with_team_sheet(db: Session, match: Match, gaps: list, names: tupl
         team = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
     except Exception:  # noqa: BLE001
         return gaps
+    try:  # P2-2851 : buts des feuilles de période et buts codés par période (écart situé dans des périodes non codées ?)
+        box = _box_score(db, match.id)
+        per_goals, halves = _box_period_goals(db, match, box.csv_text if box else "")
+        coded = _with_coded_goals({"x": 1}, db, match) if per_goals else None
+        coded = (coded or {}).get("coded") or {}
+    except Exception:  # noqa: BLE001
+        per_goals, halves, coded = {}, False, {}
     out = []
     for g in gaps:
         text = str(g)
         for T, name in zip(("A", "B"), names):
             m = re.match(rf"^{re.escape(name)} : (\d+) buts? sur la feuille importée, (\d+) dans le codage\.$", text)
             if m and isinstance(team[T], int) and team[T] == int(m.group(2)) != int(m.group(1)):
-                text = text[:-1] + f" — le tableau d'équipes importé en compte {team[T]}, comme le codage : la feuille est plutôt à vérifier."
+                where = box_score.excess_in_uncoded_periods(per_goals, halves, coded, T, int(m.group(1)) - int(m.group(2)))
+                if where:
+                    n = int(m.group(1)) - int(m.group(2))
+                    text = (text[:-1] + f" — le tableau d'équipes importé en compte {team[T]}, comme le codage, mais "
+                            f"{'ce but' if n == 1 else f'ces {n} buts'} de la feuille {'est' if n == 1 else 'sont'} en "
+                            f"{where} ({'période non codée' if ',' not in where else 'périodes non codées'}) : le codage ne "
+                            "départage pas la feuille et le tableau d'équipes, l'un des deux est à vérifier.")
+                else:
+                    text = text[:-1] + f" — le tableau d'équipes importé en compte {team[T]}, comme le codage : la feuille est plutôt à vérifier."
                 break
         out.append(text)
     return out
