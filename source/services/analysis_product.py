@@ -583,8 +583,13 @@ def _mark_junctions_after_short_parts(aggregate: dict, short: list[dict]) -> Non
             pass
         summary += (f" La partie {first} du lien n’est capturée que {short_part_span(captured, start)} (durée de la partie : "
                     f"{_mmss(duration)}) : de {_mmss(offset + captured)} à {_mmss(offset + duration)} de la chronologie du "
-                    "match, rien n’est encore mesuré, et le but a pu être marqué dans ce passage (fin de période comprise) "
-                    f"— recapturer la partie {first} en entier.")
+                    "match, rien n’est encore mesuré, et "
+                    # P3-2742 (sonde 714 `sonde_youtube_capture.py --parties 2 --sans-but-lille --xml --feuilles juste`) :
+                    # un changement de période n'est pas un but — « le but a pu être marqué » n'avait pas de sens.
+                    + ("la fin de la période a pu s’y jouer (un but de ce passage serait un candidat de score à part) "
+                       if cand.get("event_type") == "period_change_candidate"
+                       else "le but a pu être marqué dans ce passage (fin de période comprise) ")
+                    + f"— recapturer la partie {first} en entier.")
         out.append(dict(cand, summary=summary, evidence=dict(ev, short_part_before=first)))
     automatic["candidates"] = out
 

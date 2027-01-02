@@ -38,3 +38,14 @@ def test_junction_after_complete_part_unchanged():
     agg = _agg()
     _mark_junctions_after_short_parts(agg, [])
     assert agg["automatic"]["candidates"][0]["summary"] == SUMMARY
+
+
+def test_period_change_junction_not_called_a_goal_p3_2742():
+    """P3-2742 : candidat « changement de période » vu entre deux parties : plus « le but a pu être marqué »."""
+    agg = {"automatic": {"candidates": [{"event_type": "period_change_candidate", "evidence": {"across_parts": [1, 2]},
+                                         "summary": "Changement de période au tableau d'affichage : Q1 → Q2."}]}}
+    _mark_junctions_after_short_parts(agg, [{"part": 1, "offset_s": 0.0, "captured_s": 50.0, "duration_s": 90.0}])
+    out = agg["automatic"]["candidates"][0]["summary"]
+    assert "le but a pu" not in out
+    assert out.endswith("de 0:50 à 1:30 de la chronologie du match, rien n’est encore mesuré, et la fin de la période a pu "
+                        "s’y jouer (un but de ce passage serait un candidat de score à part) — recapturer la partie 1 en entier.")
