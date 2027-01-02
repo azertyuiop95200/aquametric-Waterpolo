@@ -2400,8 +2400,10 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
         banner_html = (f'<p class="sub warn" id="scorePartiel" style="margin:8px 0 0">Score partiel : {"période" if len(missing) < 2 else "périodes"} '
                        f'{", ".join(map(str, missing))} sans aucun événement codé.'
                        # P2-1217 : score final des fichiers de totaux importés, jusque-là seulement en fin de rapport
-                       + (f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
-                          'détaillées.' if meta.get('score_final_importe') else '') + '</p>') + banner_html
+                       + ((f' Score final {E(meta["score_final_importe"])}, sans chronologie ; '
+                           f'{E(meta["score_final_importe_detail"])}.' if meta.get('score_final_importe_detail') else  # P2-2710
+                           f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
+                           'détaillées.') if meta.get('score_final_importe') else '') + '</p>') + banner_html
     silent = S.get('equipes_sans_action') or []
     if silent:  # P2-2444
         who = ' et '.join(E(S['noms'][T]) for T in silent)

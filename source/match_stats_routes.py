@@ -958,6 +958,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "score_feuille_source": _box_only_score_source(db, match),
                                          "score_feuille_doute": _box_score_conceded_doubt(db, match, (a, b)),  # P1-2421
                                          "score_final_importe": _imported_final_score(db, match),
+                                         "score_final_importe_detail": _imported_final_uncoded_detail(db, match),  # P2-2710
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
                                          "buts_rejetes": _rejected_goals(match, coding),  # P3-1620
@@ -4043,6 +4044,75 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
                                             any(goals[T] - unc[T] > coded[T] for T in ("A", "B")),
                                             per=per, events=events)
                 + _rejected_goals_cause(match, coding, {T for T in ("A", "B") if goals[T] - unc[T] > coded[T]}))
+    except Exception:
+        return ""
+
+
+def _imported_final_uncoded_detail(db: Session, match: Match) -> str:
+    """P2-2710 (sonde 711 `sonde_deux_fichiers.py --dater --feuilles q12 --tableaux juste --duree 8:00`) : en-tête d'un codage
+    partiel « Score final 2 – 1 (tableau d'équipes importé …), sans chronologie : les périodes non codées n'y sont pas
+    détaillées » alors que le fichier source de ce score donne lui-même les buts des périodes non codées (P3 0 – 0, P4 0 – 0)
+    et que, ajoutés au score codé, ils font exactement ce score final. → « buts des périodes non codées d'après le tableau
+    d'équipes importé : P3 0 – 0, P4 0 – 0 (sans chronologie) ; avec le score codé (2 – 1), ils font exactement ce score
+    final ». Même choix de source que ``_imported_final_score`` (feuille par joueuse du match entier, sinon tableau d'équipes
+    du match entier ; score pris dans les deux fichiers : rien) ; valeur absente jamais prise pour zéro ; écart non expliqué :
+    '' (dit par ``_final_score_uncoded_gap_doubt``). Rien n'est compté."""
+    try:
+        from analytics.events import load_events, missing_regular_periods, split_shootout
+        rows, sheet = _box_rows(db, match), _team_sheet(db, match)
+        if rows and _box_period_note(db, match).strip():
+            rows = None
+        if _is_video_journal_box(db, match) or _is_video_journal_team_sheet(db, match):
+            return ""
+        if sheet and _team_sheet_scope(db, match, [])[1]:
+            sheet = None
+        if rows:
+            goals = _box_goals(db, match)
+            if goals["A"] is None or goals["B"] is None:
+                return ""
+            totals = box_score.team_totals(rows)
+            if sheet and any(goals[T] != totals[T].get("buts") for T in ("A", "B")):
+                if not all(goals[T] == (sheet.get(T) or {}).get("buts") for T in ("A", "B")):
+                    return ""  # score pris dans les deux fichiers
+                src = "tableau"
+            else:
+                src = "feuille"
+        elif sheet:
+            goals = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
+            src = "tableau"
+        else:
+            return ""
+        if not all(isinstance(goals.get(T), int) for T in ("A", "B")):
+            return ""
+        coding = _coding(db, match.id)
+        period_s, overtime_s = _period_settings(db, match.id)
+        events = split_shootout(load_events(coding.csv_text if coding else "", period_s=period_s, overtime_s=overtime_s)[0])[0]
+        missing = missing_regular_periods(events)
+        if (not events or not missing or any((_int_or_none(e.get("periode")) or 0) > 4 for e in events)
+                or not any(e.get("type") == "tir" for e in events)):
+            return ""
+        coded = {T: sum(1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T)
+                 for T in ("A", "B")}
+        if src == "tableau":
+            per, halves = sheet.get("periodes") or {}, False
+            if not per and sheet.get("mi_temps"):
+                per, halves = sheet["mi_temps"], True
+            doc = "le tableau d'équipes importé"
+        else:
+            box = _box_score(db, match.id)
+            per, halves = _box_period_goals(db, match, box.csv_text if box else "")
+            doc = "la feuille par joueuse importée"
+        found = _uncoded_goals(per, halves, {int(p) for p in missing})
+        if not found:
+            return ""
+        labels, unc, per = found
+        if not all(goals[T] - unc[T] == coded[T] for T in ("A", "B")):
+            return ""
+        keys = [int(lab[2:] if halves else lab[1:]) for lab in labels]
+        detail = ", ".join(f"{lab} {per[k]['A']} – {per[k]['B']}" for lab, k in zip(labels, keys))
+        what = "mi-temps non codées" if halves else "périodes non codées"
+        return (f"buts des {what} d'après {doc} : {detail} (sans chronologie) ; avec le score codé "
+                f"({coded['A']} – {coded['B']}), ils font exactement ce score final")
     except Exception:
         return ""
 

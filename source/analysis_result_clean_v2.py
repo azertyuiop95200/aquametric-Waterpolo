@@ -924,6 +924,17 @@ def _imported_final_score_safe(db, match, stats_summary) -> str:
         return ""
 
 
+def _imported_final_detail_safe(db, match, stats_summary) -> str:
+    """P2-2710 : ``match_stats_routes._imported_final_uncoded_detail`` (codage partiel seulement)."""
+    if not stats_summary or not stats_summary.get("missing_periods"):
+        return ""
+    try:
+        from match_stats_routes import _imported_final_uncoded_detail
+        return _imported_final_uncoded_detail(db, match)
+    except Exception:
+        return ""
+
+
 def _automatic_limits(automatic: dict, vision: dict, keep_overlap: bool = False) -> list:
     """P3-2230 : limites de la lecture automatique (``automatic.limitations``), jamais rendues sur cette page (seules
     celles de la Vision l'étaient) — dont, pour un lien YouTube en plusieurs parties, les limites de chaque capture
@@ -1046,6 +1057,8 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'team_sheet_report': _team_sheet_report(db, match, snapshot),
         # P2-1219 : codage partiel + feuille / tableau du match entier : score final importé rappelé dans l'avertissement.
         'imported_final_score': _imported_final_score_safe(db, match, stats_summary),
+        # P2-2710 : buts des périodes non codées donnés par ce fichier, qui expliquent exactement l'écart avec le score codé.
+        'imported_final_detail': _imported_final_detail_safe(db, match, stats_summary),
         # P3-2240 : limites de la lecture automatique (dont celles de chaque capture YouTube) : avant, seules celles
         # de la Vision étaient reprises dans le rapport exporté.
         'automatic_limits': _automatic_limits(snapshot.get('automatic') or {}, snapshot.get('vision') or {},
