@@ -429,7 +429,9 @@ def tracking_start(job_id: int, payload: StartPayload, request: Request, db: Ses
         raise HTTPException(status_code=400, detail="Bonnets jaunes et ballon jaune se confondent : indiquer la vraie couleur du ballon.")
     start = min(payload.start_s, max(0.0, job.duration_s - 1))
     end = payload.end_s if payload.end_s and payload.end_s > start else job.duration_s
-    end = min(end, job.duration_s or end, start + MAX_SEGMENT_S)
+    end = min(end, job.duration_s or end)
+    if WEB_DEMO_MODE or os.getenv("AQUAMETRIC_LOCAL", "0") != "1":
+        end = min(end, start + MAX_SEGMENT_S)
     # Mêmes noms d'équipes pour les deux sources : Gemini « for » = équipe A, « against » = équipe B.
     job.team_a_name = _clean_name(payload.team_a_name, job.team_a_name)
     job.team_b_name = _clean_name(payload.team_b_name, job.team_b_name)
@@ -592,7 +594,11 @@ def _submit_job(job_id: int):
     if RUN_SYNC:
         _run_job(job_id)
     else:
-        EXECUTOR.submit(_run_job, job_id)
+        try:
+            EXECUTOR.submit(_run_job, job_id)
+        except Exception:
+            _ACTIVE.discard(job_id)
+            raise
 
 
 def resume_interrupted(db, owner_id: int) -> list[int]:
@@ -608,7 +614,12 @@ def resume_interrupted(db, owner_id: int) -> list[int]:
         job.status, job.progress = "queued", 0
         job.message = "Reprise après redémarrage du logiciel (calibration déjà faite réutilisée)"
         db.commit()
-        _submit_job(job.id)
+        try:
+            _submit_job(job.id)
+        except RuntimeError as exc:
+            job.message = f"Reprise impossible, à réessayer : {exc}"
+            db.commit()
+            continue
         out.append(job.id)
     return out
 

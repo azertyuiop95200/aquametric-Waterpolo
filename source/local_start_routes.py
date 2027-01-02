@@ -171,20 +171,23 @@ def _place_video(src: Path, d: Path) -> Path:
 def _probe(dest: Path, d: Path) -> dict:
     import cv2
     cap = cv2.VideoCapture(str(dest))
-    if not cap.isOpened():
-        raise ValueError("Vidéo illisible.")
-    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
-    n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    cap.set(cv2.CAP_PROP_POS_FRAMES, min(n - 1, int(fps * 5)) if n > 0 else 0)
-    ok, frame = cap.read()
-    if not ok:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+    try:
+        if not cap.isOpened():
+            raise ValueError("Vidéo illisible.")
+        fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, min(n - 1, int(fps * 5)) if n > 0 else 0)
         ok, frame = cap.read()
-    cap.release()
+        if not ok:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = cap.read()
+    finally:
+        cap.release()
     if not ok:
         raise ValueError("Impossible d'extraire une image de la vidéo.")
-    cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    if not cv2.imwrite(str(d / "frame.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 90]):
+        raise ValueError("Impossible d’enregistrer l’image de référence.")
     return {"width": w, "height": h, "fps": float(fps), "duration_s": round(n / fps, 1) if fps else 0.0}
 
 
@@ -215,7 +218,6 @@ def _import_one(db, user, src: Path, a: str, b: str):
     job.video_name = src.name[:255]
     job.title = f"{src.parent.name} · {src.name}"[:200]
     db.add(job)
-    db.commit()
     return job
 
 
@@ -254,7 +256,19 @@ def start_local(request: Request, video_path: list[str] = Form([]), other_path: 
         try:
             jobs.append(_import_one(db, user, p, a, b))
         except ValueError as e:
+            directories = [_dir(job) for job in jobs]
+            db.rollback()
+            for directory in directories:
+                shutil.rmtree(directory, ignore_errors=True)
             return back(f"Lecture impossible : {e}")
+    directories = [_dir(job) for job in jobs]
+    try:
+        db.commit()
+    except Exception:
+        # Commit outcome may be ambiguous (e.g. connection lost after commit).
+        # Preserve staged files for recovery rather than delete persisted videos.
+        db.rollback()
+        raise
     match = launch_match(db, user, jobs, a, b, request)
     return RedirectResponse(f"/analyser/match/{match.id}", status_code=303)
 
@@ -264,10 +278,6 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
     calibration automatique ; les fichiers sont analysés l'un après l'autre puis regroupés en un seul match."""
     _schema(db)
     st = _auto_settings(jobs, a, b)
-    for job in jobs:
-        tracking.tracking_start(job.id, tracking.StartPayload(
-            team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
-            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
     base = title.strip() or (jobs[0].title or "").split(" · ")[0]
     match = LocalMatch(owner_id=user.id, team_a_name=st["a"], team_b_name=st["b"],
                        title=(f"{base} · {st['a']} – {st['b']}")[:200],
@@ -275,6 +285,10 @@ def launch_match(db, user, jobs, a: str, b: str, request: Request, title: str = 
                        colors_json=json.dumps({k: v for k, v in st.items() if k not in ("a", "b")}, ensure_ascii=False))
     db.add(match)
     db.commit()
+    for job in jobs:
+        tracking.tracking_start(job.id, tracking.StartPayload(
+            team_a_name=st["a"], team_a_color=st["team_a_color"], team_b_name=st["b"],
+            team_b_color=st["team_b_color"], ball_color=st["ball_color"]), request, db)
     return match
 
 
