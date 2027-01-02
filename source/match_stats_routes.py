@@ -4749,6 +4749,35 @@ def _box_gaps_with_board(db: Session, match: Match, gaps: list, compared, names:
         return gaps
 
 
+def _box_gaps_with_team_sheet(db: Session, match: Match, gaps: list, names: tuple[str, str]) -> list:
+    """P3-2713 (sonde 711 `sonde_youtube_capture.py --parties 2 --xml --feuilles ecart --tableaux mt-juste --xlsx fichiers
+    --duree 8`) : « Granville : 2 buts sur la feuille importée, 1 dans le codage. » taisait que le tableau d'équipes importé
+    (match entier) en compte aussi 1, comme le codage → « — le tableau d'équipes importé en compte 1, comme le codage : la
+    feuille est plutôt à vérifier. » Seulement pour une feuille et un tableau du match entier et une ligne pas encore
+    expliquée (but rejeté, tableau de score lu : P2-2682 / P2-2690). Rien n'est corrigé."""
+    if not gaps:
+        return gaps
+    try:
+        if _box_period_note(db, match).strip() or _is_video_journal_team_sheet(db, match):
+            return gaps
+        sheet = _team_sheet(db, match)
+        if not sheet or _team_sheet_scope(db, match, [])[1]:
+            return gaps
+        team = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
+    except Exception:  # noqa: BLE001
+        return gaps
+    out = []
+    for g in gaps:
+        text = str(g)
+        for T, name in zip(("A", "B"), names):
+            m = re.match(rf"^{re.escape(name)} : (\d+) buts? sur la feuille importée, (\d+) dans le codage\.$", text)
+            if m and isinstance(team[T], int) and team[T] == int(m.group(2)) != int(m.group(1)):
+                text = text[:-1] + f" — le tableau d'équipes importé en compte {team[T]}, comme le codage : la feuille est plutôt à vérifier."
+                break
+        out.append(text)
+    return out
+
+
 def box_coding_gaps_text(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
     """P2-2491 (sonde 689) : écarts feuille de totaux / codage (« Rouen : 4 buts sur la feuille importée, 2 dans le
     codage »), dits sur la page et dans le rapport, repris dans le README du dossier (muet avant). Vide sans écart."""
@@ -4760,6 +4789,7 @@ def box_coding_gaps_text(db: Session, match: Match, names: tuple[str, str], code
     gaps = box_score.compare_with_coding(rows, compared, {"A": names[0], "B": names[1]}) if compared else []
     gaps = _box_gaps_with_rejected(gaps, match, _coding(db, match.id), names)  # P2-2682
     gaps = _box_gaps_with_board(db, match, gaps, compared, names)  # P2-2690
+    gaps = _box_gaps_with_team_sheet(db, match, gaps, names)  # P3-2713
     if not gaps:
         return ""
     shown = [str(g).strip().rstrip(".") for g in gaps[:6]]
@@ -4792,9 +4822,10 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
     period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves, other=_other_period_goals(  # P2-1565
         _team_period_goals_arg(_team_sheet(db, match)), sheet_halves) if sheet_goals else None)  # P2-2691
     goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
-    return box_score.render_html(rows, label, _box_gaps_with_board(db, match, _box_gaps_with_rejected(  # P2-2682
-                                     box_score.compare_with_coding(rows, compared, label) if compared else [],
-                                     match, _coding(db, match.id), names), compared, names),  # P2-2690
+    return box_score.render_html(rows, label, _box_gaps_with_team_sheet(db, match, _box_gaps_with_board(  # P3-2713
+                                     db, match, _box_gaps_with_rejected(  # P2-2682
+                                         box_score.compare_with_coding(rows, compared, label) if compared else [],
+                                         match, _coding(db, match.id), names), compared, names), names),  # P2-2690
                                  missing,
                                  ([period_note] if period_note else [])  # P1-1090
                                  + period_goals
