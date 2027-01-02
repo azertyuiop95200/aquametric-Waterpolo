@@ -2039,9 +2039,12 @@ def _coded_period_unfilmed_pieces(pieces, p, halves, lacking=None, a_side=None, 
     return ''.join(out)
 
 
-def _other_file_agrees(other, p, T, coded, label, team):
+def _other_file_agrees(other, p, T, coded, label, team, duplicate=False):
     """P3-1950 : « (le tableau d'équipes de MT1 en compte 2, comme le codage) » quand l'autre fichier importé compte, pour cette
-    équipe et cette période, autant de buts que le codage ; '' sinon (ou valeur absente)."""
+    équipe et cette période, autant de buts que le codage ; '' sinon (ou valeur absente).
+
+    P3-2703 (lacune 708) : ``duplicate`` = le codage de cette période contient des buts de l'équipe codés au même instant
+    (doublon probable, P2-2672, dit juste après) : l'accord de l'autre fichier n'est plus présenté comme une confirmation."""
     try:
         value = (other or {}).get(p, {}).get(T)
     except AttributeError:
@@ -2049,6 +2052,9 @@ def _other_file_agrees(other, p, T, coded, label, team):
     if not isinstance(value, int) or isinstance(value, bool) or value != coded:
         return ''
     what = f"la feuille par joueuse de {label}" if team else f"le tableau d'équipes de {label}"
+    if duplicate:
+        return (f" ({what} en compte {value}, comme le codage — mais deux buts de la même équipe au même chrono sont très "
+                "improbables : ce fichier est aussi à vérifier)")
     return f" ({what} en compte {value}, comme le codage)"
 
 
@@ -2338,7 +2344,9 @@ def period_goal_checks(period_goals, events, names=None, halves=False, doc='feui
             coded = {T: sum(1 for e in play if _p(e) == p and e.get('type') == 'tir' and e.get('issue') == 'but'
                             and e.get('equipe') == T) for T in ('A', 'B')}
             diffs = [f"{names[T]} {nb(sheet[T])} {on} {label}, {coded[T]} codé{'s' if coded[T] > 1 else ''}"
-                     + _other_file_agrees(other, p, T, coded[T], label, team)
+                     + _other_file_agrees(other, p, T, coded[T], label, team,
+                                          duplicate=bool(isinstance(sheet.get(T), int) and sheet[T] < coded[T]
+                                                         and _duplicate_goals_in_period(play, _p, p, T, coded[T] - sheet[T])))
                      + (_rejected_goals_in_period(rejected, p, halves, T, sheet[T] - coded[T], names)  # P2-2670
                         if isinstance(sheet.get(T), int) and sheet[T] > coded[T] else '')
                      + (_coded_goals_on_board(play, _p, p, T, observations, board_side or (video_end or {}).get('a_side'))
