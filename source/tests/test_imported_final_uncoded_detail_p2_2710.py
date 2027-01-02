@@ -46,3 +46,6 @@ def test_unexplained_gap_keeps_previous_wording():
     for t in _pages(a=4):
         assert "font exactement ce score final" not in t
         assert "Score final 4 – 1" in t
+        # La réserve cite déjà les buts du tableau dans les périodes non codées : plus « n'y sont pas détaillées ».
+        assert "non expliqué par les périodes non codées (tableau d'équipes de P3, P4 : 1 – 0)" in t, t[:4000]
+        assert "les périodes non codées n'y sont pas détaillées" not in t

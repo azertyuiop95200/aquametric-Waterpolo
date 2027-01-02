@@ -2402,6 +2402,9 @@ def build(S, *, title='Rapport de match', meta=None, spatial=None, physics=None,
                        # P2-1217 : score final des fichiers de totaux importés, jusque-là seulement en fin de rapport
                        + ((f' Score final {E(meta["score_final_importe"])}, sans chronologie ; '
                            f'{E(meta["score_final_importe_detail"])}.' if meta.get('score_final_importe_detail') else  # P2-2710
+                           f' Score final {E(meta["score_final_importe"])}, sans chronologie.'
+                           # P2-2710 : la réserve cite déjà les buts du fichier dans les périodes non codées
+                           if 'par les périodes non codées (' in str(meta['score_final_importe']) else
                            f' Score final {E(meta["score_final_importe"])}, sans chronologie : les périodes non codées n\'y sont pas '
                            'détaillées.') if meta.get('score_final_importe') else '') + '</p>') + banner_html
     silent = S.get('equipes_sans_action') or []
