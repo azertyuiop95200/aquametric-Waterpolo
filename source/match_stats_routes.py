@@ -1944,7 +1944,8 @@ def _rejected_count_text(data: dict, count: int) -> str:
     if carried and carried == count:
         return f'{base} à l\'import précédent, toujours {pl(count, "non compté", "non comptés")}'
     tail = f' (dont {carried} à l\'import précédent)' if carried else ''
-    return f'{base}, {pl(count, "non compté", "non comptés")}{tail}'
+    return (f'{base}, {pl(count, "non compté", "non comptés")}{tail}'
+            + _rejected_twice_text((data or {}).get("summary") if isinstance(data, dict) else None, count))  # P3-2704
 
 
 def _board_longer_rejection_html(db, match: Match, errors) -> str:
@@ -2179,6 +2180,19 @@ def _score_column_readme_note(match: Match, coding) -> str:
     return "\n".join(lines)
 
 
+def _rejected_twice_text(summary, errors: int) -> str:
+    """P3-2704 (lacune 707) : « 3 lignes rejetées … Dont 2 buts » après P2-2673 (même action rejetée dans deux sources, comptée
+    une fois dans les buts / tirs rejetés et les liens « Coder à la main ») sans dire pourquoi les nombres diffèrent."""
+    try:
+        twice = int((summary or {}).get("rejected_twice") or 0)
+    except (AttributeError, TypeError, ValueError):
+        return ""
+    if twice <= 0 or twice >= errors:
+        return ""
+    return (f" — dont {nb(twice, 'ligne qui répète', 'lignes qui répètent')} une action déjà rejetée dans une autre source "
+            "(codage existant ou autre fichier) : même action, comptée une fois dans les actions à recoder")
+
+
 def _import_counts(summary):
     """Compteurs du bandeau d'import. P3-77 : « 0 événement retenu » (feuille de totaux seule, sans action datée) et
     « 0 doublon entre fichiers ignoré » (un seul fichier) n'apprenaient rien et se lisaient comme un import raté."""
@@ -2199,6 +2213,7 @@ def _import_counts(summary):
     rejected = f'{errors} {pl(errors, "ligne ou fichier rejeté", "lignes ou fichiers rejetés")}'
     if 0 < carried <= errors:
         rejected += f" (dont {carried} à l'import précédent, toujours non {pl(carried, 'comptée', 'comptées')})"
+    rejected += _rejected_twice_text(summary, errors)
     parts.append(rejected)
     if dups or files > 1:
         parts.append(nb(dups, "doublon entre fichiers ignoré", "doublons entre fichiers ignorés"))
@@ -5789,12 +5804,13 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
     from analytics.app_bridge import rejected_shots
     shots_rejected = rejected_shots(errors, raw_rows)  # P1-716
     from analytics.app_bridge import same_rejected_action
-    recode, recode_seen = [], {}
+    recode, recode_seen, rejected_twice = [], {}, 0
     for err in errors:
         if any(m in err for m in NOT_AN_ACTION_MARKERS):
             continue  # P2-2462 : ligne de totaux / bloc d'en-tête répété : pas une action à recoder (« Coder à la main : PTotal »)
         fields = rejected_row_for(err, raw_rows)
         if fields and same_rejected_action(err, fields, recode_seen):
+            rejected_twice += 1  # P3-2704 : dit à côté du nombre de lignes rejetées
             continue  # P2-2673 : même action rejetée dans deux sources (codage existant + fichier réimporté) : une fois
         if fields and len(recode) < 20:
             recode.append({"error": err[:260], **fields})
@@ -5866,6 +5882,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                                        "box_checks": [_clip(c, 400) for c in box_checks[:6]],
                                        "box_warnings": [_clip(c, 500) for c in box_warnings[:4]],
                                        "recode": recode, "rejected_shots": shots_rejected, "existing": existing,
+                                       **({"rejected_twice": rejected_twice} if rejected_twice else {}),
                                        **({"refilmed": refilmed} if refilmed else {}),
                                        **({"team_sheet": side_sheet_note} if side_sheet_note else {})},
                                        carry_from_revision=carry_from)
