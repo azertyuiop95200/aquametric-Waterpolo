@@ -3633,6 +3633,29 @@ def _join_notes(notes) -> str:
     return text + "." if dotted and not text.endswith(".") else text
 
 
+def _player_sheet_goals(box_rows) -> dict | None:
+    """Buts par équipe de la feuille par joueuse (somme des lignes) ; None si une équipe n'a pas de ligne ou une case « buts » vide."""
+    out = {}
+    for T in ("A", "B"):
+        mine = [r for r in (box_rows or []) if isinstance(r, dict) and r.get("equipe") == T]
+        if not mine or not all(isinstance(r.get("buts"), (int, float)) for r in mine):
+            return None
+        out[T] = int(sum(r["buts"] for r in mine))
+    return out
+
+
+def _player_sheet_like_coding(box_rows, coded_goals) -> str:
+    """P2-2723 (sonde 712 `sonde_youtube_capture.py --avant-capture --feuilles juste --tableaux ecart --xml --duree 8`) : « score du
+    tableau 2 – 1, buts codés 1 – 1 : but manquant, en trop ou mal attribué ? » sans dire que la feuille par joueuse importée compte
+    aussi 1 – 1, comme le codage (l'en-tête le disait, avec le tableau de score lu). Constat seulement (rien n'est conclu ni corrigé)."""
+    sums = _player_sheet_goals(box_rows)
+    if not sums or not coded_goals or any(coded_goals.get(T) is None for T in ("A", "B")):
+        return ""
+    if any(int(coded_goals[T]) != sums[T] for T in ("A", "B")):
+        return ""
+    return f" — la feuille par joueuse importée compte aussi {sums['A']} – {sums['B']}, comme le codage"
+
+
 def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict | None, events=None, scope: str = "",
                         box_rows=None, board_notes=None, refilmed=None, video_end=None, unfilmed_pieces=None,
                         box_partial: str = "", other_goals=None, board=None, rejected=None,
@@ -3647,7 +3670,8 @@ def _team_sheet_section(sheet: dict, names: tuple[str, str], coded_goals: dict |
         notes += team_sheet_mod.box_gaps(sheet, box_rows or [], label, more_goals=True)  # P1-1214, P3-1691 : écarts avec la feuille par joueuse
     if coded_goals is not None and (coded_goals["A"], coded_goals["B"]) != (sheet["A"]["buts"], sheet["B"]["buts"]):
         notes.append(f"score du tableau {team_sheet_mod.score(sheet)}, buts codés {coded_goals['A']} – "
-                     f"{coded_goals['B']} : " + (rejected_gap or "but manquant, en trop ou mal attribué ?"))  # P2-2681
+                     f"{coded_goals['B']} : " + (rejected_gap or "but manquant, en trop ou mal attribué ?"
+                                                  + ("" if box_partial else _player_sheet_like_coding(box_rows, coded_goals))))  # P2-2681, P2-2723
     if coded_goals is not None:  # P2-1567 : score par période (ou mi-temps) du tableau comparé aux buts codés de chaque période
         per_goals, halves = sheet.get("periodes") or {}, False
         if not per_goals and sheet.get("mi_temps"):
