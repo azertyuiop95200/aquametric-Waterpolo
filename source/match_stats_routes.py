@@ -1593,6 +1593,48 @@ def _team_sheet_conflicts_rejected(conflicts: list, current: list, previous: lis
     return out
 
 
+_TEAM_SHEET_PERIOD_GAP = re.compile(r"(MT(\d) \(P\d–P\d\)|P(\d)) : feuille A (\d+) – (\d+) B, codé A (\d+) – (\d+) B(?: \(P\d sans action codée\))?")
+
+
+def _team_sheet_conflicts_unfilmed_end(db: Session, match: Match, conflicts: list) -> list:
+    """P3-2740 (lacune 713, sonde `sonde_un_fichier_pause.py --pause 30 --q3-codage --feuilles mt-ecart --tableaux mt-ecart --xlsx
+    classeur-equipes --duree 7`) : avis d'import « … ; par période — MT1 (P1–P2) : feuille A 3 – 1 B, codé A 2 – 0 B — à vérifier »
+    sans rappeler que la fin de MT1 n'est pas filmée (vidéo arrêtée en P2 6:30), alors que les sections Tableau d'équipes / Feuille
+    le disent. Même clause que ces sections (``_coded_period_end_unfilmed`` : seulement si le tableau compte plus de buts que le
+    codage dans cette période et que le dernier score lu ne l'exclut pas). Rien n'est corrigé."""
+    if not any(isinstance(c, str) and "par période — " in c for c in conflicts or []):
+        return conflicts
+    try:
+        from analytics.box_score import _coded_period_end_unfilmed
+        video_end = _video_diag(db, match, "video_end_unfilmed") or _video_end_pending(db, match)
+        if not video_end:
+            return conflicts
+        try:
+            video_end = _end_with_side(db, match, video_end, dict(zip(("A", "B"), _names(match, _coding(db, match.id)))))
+        except Exception:  # noqa: BLE001 — côtés inconnus : règle du total seule
+            pass
+    except Exception:  # noqa: BLE001 — sans diagnostic vidéo : avis inchangé
+        return conflicts
+
+    def add(m):
+        halves = bool(m.group(2))
+        p = int(m.group(2) or m.group(3))
+        sa, sb, ca, cb = (int(m.group(i)) for i in (4, 5, 6, 7))
+        lacking = {T for T, s, c in (("A", sa, ca), ("B", sb, cb)) if s > c}
+        if not lacking:
+            return m.group(0)
+        upto = {"A": sa, "B": sb} if p == 1 else None  # cumul du tableau jusqu'à cette période connu seulement pour la 1re
+        return m.group(0) + _coded_period_end_unfilmed(video_end, p, halves, f"MT{p}" if halves else f"P{p}", upto, lacking)
+
+    out = []
+    for c in conflicts:
+        if isinstance(c, str) and "feuille de totaux par équipe" in c and "par période — " in c:
+            head, tail = c.split("par période — ", 1)
+            c = head + "par période — " + _TEAM_SHEET_PERIOD_GAP.sub(add, tail)
+        out.append(c)
+    return out
+
+
 def _remember_import(match: Match, coding, summary: dict, carry_from_revision=None) -> dict:
     import json
     summary = _carry_previous_rejections(match, summary, carry_from_revision)
@@ -6048,6 +6090,7 @@ def _coding_import(match_id: int, request: Request, db: Session, *, files, mode,
                  and not c.startswith("instant vidéo")]
     # P2-2702 : écart du tableau d'équipes importé avec le codage fait exactement des buts rejetés (cet import ou le précédent)
     conflicts = _team_sheet_conflicts_rejected(conflicts, recode, _previous_recode(match, carry_from))
+    conflicts = _team_sheet_conflicts_unfilmed_end(db, match, conflicts)  # P3-2740
     refilmed = _refilmed_counts(conflicts)  # P3-1631 : avant les noms d'équipes (codes A / B)
     conflicts = _overlap_team_names(conflicts, _names(match, coding))  # P3-1170
     request.session["stats_import"] = _remember_import(match, coding, {**archive_info, **kept_info, "files": len(uploads), "kept": len(parsed), "duplicates": duplicates,
