@@ -935,6 +935,38 @@ def _imported_final_detail_safe(db, match, stats_summary) -> str:
         return ""
 
 
+def _vision_limits(vision: dict) -> list:
+    """P3-2712 (sonde 711 `sonde_youtube_capture.py --parties 2 --xml --feuilles ecart --tableaux mt-juste --xlsx fichiers
+    --duree 8`) : limites de la Vision d'un match YouTube en plusieurs liens : chaque limite commune aux captures était écrite
+    « Partie 1 : … » puis « Partie 2 : … » (6 fois deux). Même regroupement que ``_automatic_limits`` (P3-2230 / P3-2651) :
+    sans préfixe si toutes les parties capturées l'ont, sinon « Parties 1, 3 : … ». Texte sans préfixe gardé tel quel, à sa
+    place ; rien n'est retiré. La liste brute de ``vision`` n'est pas modifiée."""
+    import re
+    order, parts_of = [], {}
+    for item in (vision or {}).get("limitations") or []:
+        if not isinstance(item, str) or not item.strip():
+            continue
+        text, part = item.strip(), None
+        m = re.match(r"Partie (\d+) : (.+)$", text, re.S)
+        if m:
+            part, text = int(m.group(1)), m.group(2).strip()
+        if text not in parts_of:
+            order.append(text)
+            parts_of[text] = []
+        if part is not None and part not in parts_of[text]:
+            parts_of[text].append(part)
+    out, every = [], {n for parts in parts_of.values() for n in parts}
+    for text in order:
+        parts = sorted(parts_of[text])
+        if not parts or (len(parts) > 1 and set(parts) == every):
+            out.append(text)
+        elif len(parts) == 1:
+            out.append(f"Partie {parts[0]} : {text}")
+        else:
+            out.append(f"Parties {', '.join(str(n) for n in parts)} : {text}")
+    return out
+
+
 def _automatic_limits(automatic: dict, vision: dict, keep_overlap: bool = False) -> list:
     """P3-2230 : limites de la lecture automatique (``automatic.limitations``), jamais rendues sur cette page (seules
     celles de la Vision l'étaient) — dont, pour un lien YouTube en plusieurs parties, les limites de chaque capture
@@ -999,6 +1031,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "vision": snapshot.get("vision") or {},
             "automatic": automatic,
             "automatic_limits": _automatic_limits(automatic, snapshot.get("vision") or {}),  # P3-2230
+            "vision_limits": _vision_limits(snapshot.get("vision") or {}),  # P3-2712
             "for_verified": _verified_side(events, "for"),
             "against_verified": _verified_side(events, "against"),
             "period_rows": _period_rows(snapshot),
@@ -1061,6 +1094,7 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'imported_final_detail': _imported_final_detail_safe(db, match, stats_summary),
         # P3-2240 : limites de la lecture automatique (dont celles de chaque capture YouTube) : avant, seules celles
         # de la Vision étaient reprises dans le rapport exporté.
+        'vision_limits': _vision_limits(snapshot.get('vision') or {}),  # P3-2712
         'automatic_limits': _automatic_limits(snapshot.get('automatic') or {}, snapshot.get('vision') or {},
                                               keep_overlap=True),
     }

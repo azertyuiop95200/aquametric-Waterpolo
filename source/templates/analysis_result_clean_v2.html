@@ -248,7 +248,7 @@
         <p><strong>Aucun rapport Vision finalisé.</strong></p>
         <p class="evidence-note">La page ne transforme pas l’absence d’analyse en statistiques nulles.</p>
       {% endif %}
-      {% if vision.limitations %}<div class="evidence-note"><b>Limites :</b> {{vision.limitations|join(" · ")}}</div>{% endif %}
+      {% if vision.limitations %}<div class="evidence-note"><b>Limites :</b> {{(vision_limits or vision.limitations)|join(" · ")}}</div>{% endif %}
       {# P3-2230 : limites de la lecture automatique (tableau de score, candidats), avant jamais rendues ici. #}
       {% if automatic_limits %}<div class="evidence-note" id="automaticLimits"><b>Limites de la lecture automatique :</b> {{automatic_limits|join(" · ")}}</div>{% endif %}
     </section>
