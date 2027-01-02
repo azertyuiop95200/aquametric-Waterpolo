@@ -139,7 +139,10 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
                           f"entre {_fr_s(placed['low'])} et {_fr_s(placed['high'])} s")
                 detail = " · ".join(x for x in (detail, f"instant vidéo non codé : situé d'après le chrono lu au tableau "
                                                         f"({window}), à vérifier") if x)
-        rows.append(dict(second=second, source=SOURCE_CODED,
+        # P2-2701 : instant du but codé (codé, ou situé d'après le chrono lu au tableau) pour le rapprocher d'un but candidat
+        goal_s = (second if e.get("type") == "tir" and e.get("issue") == "but" and e.get("situation") != "tirs_au_but"
+                  else None)
+        rows.append(dict(second=second, source=SOURCE_CODED, **({"_goal_s": goal_s} if goal_s is not None else {}),
                          action=e.get("type") or "", coded_label=e.get("type_label") or "", team=names.get(e.get("equipe"), e.get("equipe") or ""),
                          who=" · ".join(x for x in (str(e.get("joueur") or ""), str(e.get("nom") or "")) if x),  # P2-230
                          detail=detail,
@@ -163,7 +166,14 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         # P3-2030 : lectures de fin de période et de début de la suivante à moins d'une seconde l'une de l'autre (captures
         # YouTube successives) : le temps de jeu se lit de chaque côté de la fin de période (`board_period_end`).
         across_end = ev.get("time_precision") == "score_bracket_across_period_end"
+        window = None
+        if str(c.get("event_type") or "").startswith("goal_candidate_"):
+            lo, hi = _second(ev.get("bracket_start_second")), _second(ev.get("bracket_end_second"))
+            sec = _second(c.get("second"))
+            if sec is not None:
+                window = (lo if lo is not None and lo <= sec else sec, hi if hi is not None and hi >= sec else sec)
         rows.append(dict(second=_second(c.get("second")), source=SOURCE_CANDIDATE,
+                         **({"_goal_window": window} if window else {}),
                          action=c.get("event_type") or "", team=side_team, who="",
                          detail=" · ".join(x for x in (c.get("summary") or "", (label if label.lower().startswith("confiance") else f"confiance {label.lower()}") if label else "",
                                                        "équipe = côté du bandeau où son nom a été lu" if side_team else "") if x),
@@ -186,6 +196,7 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         rows.append(dict(second=_second(a.get("second")), source=SOURCE_CANDIDATE, action=a.get("action") or "",
                          team=a.get("team") or "", who=a.get("who") or "", detail=a.get("detail") or "",
                          match_time="", url=""))
+    _pair_board_goals(rows)
     timed = sorted((r for r in rows if r["second"] is not None), key=lambda r: r["second"])
     untimed = [r for r in rows if r["second"] is None]
     ordered = timed + untimed
@@ -201,6 +212,39 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
     return dict(rows=ordered[:max_rows], total=len(ordered), truncated=len(ordered) > max_rows,
                 counts=counts, timed_counts=timed_counts, untimed=len(untimed),
                 sources=sum(1 for v in counts.values() if v))
+
+
+PAIR_MARGIN_S = 20.0  # même marge que le contrôle des buts codés avec le tableau (scoreboard_clock.GOAL_MARGIN_S)
+
+
+def _pair_board_goals(rows) -> None:
+    """P2-2701 (lacune 709) : but candidat du bandeau (fenêtre du changement de score) et but codé AVEC instant vidéo à moins
+    de 20 s de cette fenêtre, de la même équipe (ou équipe du candidat inconnue), en correspondance UNE À UNE : les deux
+    lignes restent séparées (rien n'est fusionné ni compté de plus), chacune dit « même but probable » que l'autre, à
+    confirmer. Plusieurs buts codés proches d'un candidat (ou l'inverse) : rien n'est dit. Clés internes retirées."""
+    goals = [r for r in rows if "_goal_s" in r]
+    cands = [r for r in rows if "_goal_window" in r]
+    near = {}
+    for ci, c in enumerate(cands):
+        lo, hi = c["_goal_window"]
+        near[ci] = [gi for gi, g in enumerate(goals)
+                    if lo - PAIR_MARGIN_S <= g["_goal_s"] <= hi + PAIR_MARGIN_S and (not c.get("team") or c["team"].casefold() == str(g.get("team") or "").casefold())]
+    for ci, gis in near.items():
+        if len(gis) != 1 or sum(1 for v in near.values() if gis[0] in v) != 1:
+            continue
+        c, g = cands[ci], goals[gis[0]]
+        placed = "situé d'après le chrono lu" in (g.get("detail") or "")
+        g_at = (f"{g.get('match_time') or ''}, " + ("situé vers " if placed else "")
+                + f"{video_clock(g['_goal_s'])} de vidéo" + (" d'après son chrono" if placed else "")).strip(", ")
+        lo, hi = c["_goal_window"]
+        c_at = (f"vers {video_clock(lo)}" if hi - lo < 1 else f"entre {video_clock(lo)} et {video_clock(hi)}") + " de vidéo"
+        c["detail"] = " · ".join(x for x in (c.get("detail"), f"même but probable que le but codé de {g.get('team') or '?'} "
+                                             f"({g_at}) : lignes gardées séparées, à confirmer") if x)
+        g["detail"] = " · ".join(x for x in (g.get("detail"), f"changement de score lu au bandeau {c_at} : même but probable, "
+                                             "à confirmer") if x)
+    for r in rows:
+        r.pop("_goal_s", None)
+        r.pop("_goal_window", None)
 
 
 def review_candidates(timeline: dict | None, team_a: str = "", team_b: str = "", max_rows: int = 300) -> dict:
