@@ -4006,7 +4006,10 @@ def _imported_final_score(db: Session, match: Match) -> str:
                                              db, match, goals, sheet if from_sheet else None,
                                              # P1-2360 : score pris dans les deux fichiers → chaque équipe lue dans le sien
                                              team_src=({T: ("feuille" if goals[T] == player[T] and goals[T] != (sheet.get(T) or {}).get("buts")
-                                                            else "tableau") for T in ("A", "B")} if both else None))))
+                                                            else "tableau") for T in ("A", "B")} if both else None),
+                                             # P3-2751 : tableau d'équipes du match au même score que la feuille
+                                             same_sheet=(sheet if sheet and not from_sheet and all(
+                                                 goals[T] == (sheet.get(T) or {}).get("buts") for T in ("A", "B")) else None))))
                     + ")")  # P3-1790
         if sheet and not rows:
             team_goals = {T: (sheet.get(T) or {}).get("buts") for T in ("A", "B")}
@@ -4082,7 +4085,7 @@ def _one_check_word(text: str) -> str:
 
 
 def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet: dict | None,
-                                    team_src: dict | None = None) -> str:
+                                    team_src: dict | None = None, same_sheet: dict | None = None) -> str:
     """P3-1790 (sonde 619) : en-tête d'un codage partiel « score codé 2 – 1, partiel : périodes 3, 4 non codées · score final 3 – 1
     (tableau d'équipes importé) » alors que le fichier importé donne lui-même 0 but aux périodes non codées (tableau de MT2 0 – 0) :
     l'en-tête laissait croire que l'écart venait des périodes non codées. Buts du fichier dans les périodes non codées (période par
@@ -4116,6 +4119,10 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
             box = _box_score(db, match.id)
             per, halves = _box_period_goals(db, match, box.csv_text if box else "")
             doc = None
+            if halves and same_sheet is not None and _halves_partly_coded(missing) and same_sheet.get("periodes"):
+                # P3-2751 (sonde 715) : feuilles de MI-TEMPS, P4 seule non codée (MT2 codée en partie : inséparable) ; le tableau
+                # d'équipes du match, au MÊME score, donne ses buts par quart : l'écart est contrôlé avec lui.
+                per, halves, doc = same_sheet["periodes"], False, "tableau d'équipes"
         per = {int(k): v for k, v in (per or {}).items()}
         miss = {int(p) for p in missing}
         if halves:
@@ -4155,6 +4162,12 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
                 + _rejected_goals_cause(match, coding, {T for T in ("A", "B") if goals[T] - unc[T] > coded[T]}))
     except Exception:
         return ""
+
+
+def _halves_partly_coded(missing) -> bool:
+    """P3-2751 : une mi-temps dont un quart seulement est non codé (ses buts de fichier de mi-temps ne se séparent pas)."""
+    miss = {int(p) for p in (missing or [])}
+    return any(len({2 * h - 1, 2 * h} & miss) == 1 for h in (1, 2))
 
 
 def _imported_final_uncoded_detail(db: Session, match: Match) -> str:
@@ -4211,6 +4224,10 @@ def _imported_final_uncoded_detail(db: Session, match: Match) -> str:
             box = _box_score(db, match.id)
             per, halves = _box_period_goals(db, match, box.csv_text if box else "")
             doc = "la feuille par joueuse importée"
+            if (halves and sheet and sheet.get("periodes") and _halves_partly_coded(missing)
+                    and all(goals[T] == (sheet.get(T) or {}).get("buts") for T in ("A", "B"))):
+                # P3-2751 : feuilles de mi-temps inséparables, tableau d'équipes par quart au même score
+                per, halves, doc = sheet["periodes"], False, "le tableau d'équipes importé"
         found = _uncoded_goals(per, halves, {int(p) for p in missing})
         if not found:
             return ""
