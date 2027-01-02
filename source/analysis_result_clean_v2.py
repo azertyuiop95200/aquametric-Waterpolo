@@ -708,6 +708,52 @@ def _team_sheet_summary(db, match, snapshot: dict | None = None) -> dict | None:
             "rejected_goals": _team_sheet_rejected_goals(db, match)}  # P2-2681
 
 
+def _box_gaps_with_coding(gaps: list, stats_summary: dict | None) -> list:
+    """P3-2725 (sonde 712 `sonde_deux_fichiers.py --duree 8:00 --code-lille 6:30 --feuilles ecart --tableaux juste --xlsx fichiers`) :
+    page résultat / rapport exporté : « Tableau de totaux par équipe importé aussi, différent de la feuille par joueuse : Buts :
+    Granville 2 dans le tableau, 3 sur la feuille par joueuse » sans dire lequel des deux compte comme le codage (la page
+    Statistiques le dit, P3-2713). → « … (le codage, P1, P2 seulement, en compte 2, comme le tableau) ». Constat seulement."""
+    import re
+    if not gaps or not stats_summary:
+        return list(gaps or [])
+    names = stats_summary.get("names") or {}
+    score = stats_summary.get("score") or {}
+    by_name = {str(names.get(T)): T for T in ("A", "B") if names.get(T)}
+    scope = ""
+    if stats_summary.get("missing_periods"):
+        coded = stats_summary.get("period_labels") or [f"P{p}" for p in stats_summary.get("periods") or []]
+        scope = f", {', '.join(str(x) for x in coded)} seulement," if coded else ""
+    out = []
+    for g in gaps:
+        text = str(g)
+        if not text.startswith("Buts : "):
+            out.append(text)
+            continue
+        parts = []
+        for part in text[len("Buts : "):].split(" ; "):
+            m = re.match(r"^(.+?) (\d+) dans le tableau, (\d+) sur la feuille par joueuse$", part)
+            T = by_name.get(m.group(1)) if m else None
+            coded = score.get(T) if T else None
+            if m and isinstance(coded, int):
+                if coded == int(m.group(2)):
+                    part += f" (le codage{scope} en compte {coded}, comme le tableau)"
+                elif coded == int(m.group(3)):
+                    part += f" (le codage{scope} en compte {coded}, comme la feuille)"
+            parts.append(part)
+        out.append("Buts : " + " ; ".join(parts))
+    return out
+
+
+def _with_coded_box_gaps(summary: dict | None, stats_summary: dict | None, key: str) -> dict | None:
+    """P3-2725 : ``summary[key]`` (écarts tableau d'équipes / feuille par joueuse) complété par ``_box_gaps_with_coding``."""
+    if not summary or not summary.get(key):
+        return summary
+    try:
+        return {**summary, key: _box_gaps_with_coding(summary[key], stats_summary)}
+    except Exception:  # noqa: BLE001
+        return summary
+
+
 def _team_sheet_rejected_goals(db, match) -> dict | None:
     """P2-2681 : buts rejetés au dernier import, par équipe ({'A': n, 'B': n}), pour dire « 1 but de Granville rejeté à
     l'import, non compté — il explique tout l'écart » à côté de « différent du score codé » ; None si aucun ou équipe
@@ -1068,7 +1114,7 @@ def clean_analysis_result(match_id: int, request: Request, db: Session = Depends
             "timebase_notice": _timebase_notice(db, match) if stats_summary else "",
             "unified_timeline": _unified_timeline(snapshot, stats_summary, db, match),
             "box_score": _box_score_summary(db, match, snapshot),
-            "team_sheet": _team_sheet_summary(db, match, snapshot),
+            "team_sheet": _with_coded_box_gaps(_team_sheet_summary(db, match, snapshot), stats_summary, "box_gaps"),  # P3-2725
             "video_journal_notice": _video_journal_notice(db, match),  # P1-1467
             "tracking_state": _tracking_state(db, match),
             "video_prefix": _video_prefix(db, match),
@@ -1104,7 +1150,7 @@ def portable_report_context(db, match, snapshot: dict, export_media: list) -> di
         'youtube_parts': _youtube_parts(db, match),
         'box_score': _box_score_summary(db, match, snapshot),
         # P2-1201 : tableau de totaux par équipe importé — le rapport exporté n'en disait rien (« Buts : non mesuré »).
-        'team_sheet_report': _team_sheet_report(db, match, snapshot),
+        'team_sheet_report': _with_coded_box_gaps(_team_sheet_report(db, match, snapshot), stats_summary, 'checks'),  # P3-2725
         # P2-1219 : codage partiel + feuille / tableau du match entier : score final importé rappelé dans l'avertissement.
         'imported_final_score': _imported_final_score_safe(db, match, stats_summary),
         # P2-2710 : buts des périodes non codées donnés par ce fichier, qui expliquent exactement l'écart avec le score codé.
