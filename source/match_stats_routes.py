@@ -4233,11 +4233,20 @@ def _imported_final_uncoded_detail(db: Session, match: Match) -> str:
         if not found:
             return ""
         labels, unc, per = found
+        with_rejected = ""
         if not all(goals[T] - unc[T] == coded[T] for T in ("A", "B")):
-            return ""
+            # P3-2770 : écart restant fait exactement par les buts rejetés au dernier import (dit dans l'en-tête, P2-2603)
+            rej = _rejected_goals(match, coding) or {}
+            if rej.get("?") or not all(goals[T] - unc[T] - coded[T] == int(rej.get(T) or 0) for T in ("A", "B")):
+                return ""
+            if "tout l'écart" not in _imported_final_score(db, match):
+                return ""  # l'en-tête ne dit pas que ces buts rejetés font l'écart : rien
+            with_rejected = "rejected"
         keys = [int(lab[2:] if halves else lab[1:]) for lab in labels]
         detail = ", ".join(f"{lab} {per[k]['A']} – {per[k]['B']}" for lab, k in zip(labels, keys))
         what = "mi-temps non codées" if halves else "périodes non codées"
+        if with_rejected:  # l'en-tête dit déjà que les buts rejetés font tout le reste de l'écart
+            return f"buts des {what} d'après {doc} : {detail} (sans chronologie)"
         return (f"buts des {what} d'après {doc} : {detail} (sans chronologie) ; avec le score codé "
                 f"({coded['A']} – {coded['B']}), ils font exactement ce score final")
     except Exception:
