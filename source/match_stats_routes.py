@@ -4158,7 +4158,8 @@ def _final_score_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet
                 f"({doc} de {', '.join(labels)} : {unc['A']} – {unc['B']})"
                 + _uncoded_gap_unfilmed_end(db, match, miss, halves,
                                             any(goals[T] - unc[T] > coded[T] for T in ("A", "B")),
-                                            per=per, events=events)
+                                            per=per, events=events,
+                                            gap_teams={T for T in ("A", "B") if goals[T] - unc[T] > coded[T]})
                 + _rejected_goals_cause(match, coding, {T for T in ("A", "B") if goals[T] - unc[T] > coded[T]}))
     except Exception:
         return ""
@@ -4326,7 +4327,8 @@ def _mixed_uncoded_gap_doubt(db: Session, match: Match, goals: dict, sheet: dict
             return f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) : {full}"
         return (f" ; à vérifier : écart avec le score codé ({coded['A']} – {coded['B']}) non expliqué par les périodes non codées "
                 f"pour {' et '.join(parts)}"
-                + _uncoded_gap_unfilmed_end(db, match, miss, halves0, bool(lacking), per=(r0[2] if r0 else None), events=events)
+                + _uncoded_gap_unfilmed_end(db, match, miss, halves0, bool(lacking), per=(r0[2] if r0 else None), events=events,
+                                            gap_teams=lacking)
                 + _rejected_goals_cause(match, coding, lacking))
     except Exception:
         return ""
@@ -4467,7 +4469,7 @@ def _period_file_may_lack_coded_goals(per: dict | None, events: list | None, key
 
 
 def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: bool, more: bool,
-                              per: dict | None = None, events: list | None = None) -> str:
+                              per: dict | None = None, events: list | None = None, gap_teams: set | None = None) -> str:
     """P3-1850 (lacune 624) : écart du score final avec le score codé non expliqué par les périodes non codées, la vidéo s'arrêtant
     PENDANT une période codée (chrono lu non nul) : « ; fin de MT1 non filmée (vidéo arrêtée en P2 6:30) : des buts marqués ensuite
     peuvent manquer au codage » — cause possible, dite seulement quand le fichier compte PLUS de buts que le codage (``more``) ;
@@ -4501,7 +4503,10 @@ def _uncoded_gap_unfilmed_end(db: Session, match: Match, missing: set, halves: b
                         qs = {2 * k - 1, 2 * k} if halves else {k}
                         piece_lacking[k] = {T for T in ("A", "B") if v[T] > sum(
                             1 for e in events if e.get("type") == "tir" and e.get("issue") == "but" and e.get("equipe") == T
-                            and _int_or_none(e.get("periode")) in qs)}
+                            and _int_or_none(e.get("periode")) in qs)
+                            # P3-2753 (sonde 715) : équipe sans écart au score final (écarts de période qui se compensent) :
+                            # son morceau n'explique pas l'écart du score final
+                            and (gap_teams is None or T in gap_teams)}
             out = "".join(_coded_period_unfilmed_pieces(pieces, k, halves, piece_lacking.get(k), piece_side, events)  # P3-2111
                           for k in coded_keys)
         video_end = _video_diag(db, match, "video_end_unfilmed") or _video_end_pending(db, match)
