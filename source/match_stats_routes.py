@@ -4264,7 +4264,7 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
                     bper, bhalves = _box_period_goals(db, match, box.csv_text)
                     bnotes = _period_sheets_board_checks(db, match, bper, label, bhalves)
                     if _new_gap_periods(bnotes):
-                        notes, halves, what = bnotes, bhalves, "feuilles"
+                        notes, halves, what, per = bnotes, bhalves, "feuilles", bper
         else:
             box = _box_score(db, match.id)
             per, halves = _box_period_goals(db, match, box.csv_text if box else "")
@@ -4283,7 +4283,7 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
                         tper, thalves = team["mi_temps"], True
                     tnotes = _period_sheets_board_checks(db, match, tper, label, thalves, source="tableau")
                     if _new_gap_periods(tnotes):
-                        notes, halves, what = tnotes, thalves, "tableau d'équipes"
+                        notes, halves, what, per = tnotes, thalves, "tableau d'équipes", tper
     except Exception:
         return ""
     # « même écart qu'à la fin de la période précédente » : pas un nouvel écart, la période fautive est déjà dite
@@ -4314,7 +4314,33 @@ def _final_score_board_doubt(db: Session, match: Match, sheet: dict | None, rows
     else:
         where += "en fin de " + (", ".join(f"P{p}" for p in periods[:-1]) + " et " if len(periods) > 1 else "") + f"P{periods[-1]}"
     return (" ; à vérifier : " + what + " différent" + ("es" if what == "feuilles" else "e" if what.startswith("feuille ") else "")
-            + where)
+            + where + _board_doubt_other_agrees(db, match, what, per, label, halves, periods, sheet))
+
+
+def _board_doubt_other_agrees(db: Session, match: Match, what: str, per: dict, label: dict, halves: bool,
+                              periods: list[int], sheet: dict | None = None) -> str:
+    """P2-2700 (lacune 709) : en-tête « Score final … ; à vérifier : feuille de MT1 différente du tableau de score lu par la vidéo
+    en fin de P2 » alors que L'AUTRE fichier importé (tableau d'équipes pour une feuille par joueuse, et inversement) compte, à la
+    fin de chaque période en cause, le score lu au tableau (P2-2691, contrôle détaillé : « … est plutôt à vérifier ») : l'en-tête
+    laissait le doute entre fichier et lecture. Renvoie « (le tableau d'équipes compte comme le tableau lu : feuille plutôt en
+    cause) » ou '' (rien n'est corrigé ; côtés du bandeau non prouvés, autre découpage ou autre fichier absent : '')."""
+    try:
+        if what == "tableau d'équipes":
+            other, source, who, checked = _box_period_goals_other(db, match, halves), "tableau", "la feuille par joueuse", what
+        else:
+            team = sheet if sheet is not None else _team_sheet(db, match)
+            other = _other_period_goals(_team_period_goals_arg(team), halves)
+            source, who, checked = "feuille", "le tableau d'équipes", "feuille"
+        if not other or not per:
+            return ""
+        notes = _period_sheets_board_checks(db, match, per, label, halves, source=source, other=other)
+    except Exception:
+        return ""
+    gaps = [n for n in notes or [] if "même écart" not in n
+            for m in [re.match(r"(?:Fin de )?P(\d)\b", n)] if m and int(m.group(1)) in periods]
+    if not gaps or not all("plutôt à vérifier" in n for n in gaps):
+        return ""
+    return f" ({who} compte comme le tableau lu : {checked} plutôt en cause)"
 
 
 def _one_sided_sheet_goals(rows, names: tuple[str, str]) -> str:
