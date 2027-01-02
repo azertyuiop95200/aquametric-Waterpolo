@@ -1103,8 +1103,10 @@ def _across_period_jump_note(prev: dict, row: dict, time_scale: float = 1.0, per
     if period_s:  # P2-1528 : durée réglée : plus de « si les périodes durent … »
         if end_missing:
             # P3-2581 : « fin de Q2 absents » → accord au singulier quand seule la fin manque
+            # P3-2750 (sonde 715) : quantité de jeu absente dite (« au moins … s de jeu », comme le diagnostic `unfilmed_gaps`)
+            gone = int(round(max(before - elapsed, before + max(0.0, period_s - after) - elapsed)))
             body = (f"fin de Q{p}{f' et début de Q{q} absents' if start_maybe else ' absente'} de la vidéo (périodes de "
-                    f"{_mmss(period_s)}) ; le but a pu y être marqué, hors de la vidéo")
+                    f"{_mmss(period_s)}), soit au moins {gone} s de jeu ; le but a pu y être marqué, hors de la vidéo")
         else:
             body = (f"le début de Q{q} n'est pas filmé (environ {int(round(period_s - start_floor))} s de jeu, périodes de "
                     f"{_mmss(period_s)}) et le but a pu y être marqué, hors de la vidéo (pas forcément à la sirène)")
