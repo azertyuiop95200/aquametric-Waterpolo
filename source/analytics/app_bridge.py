@@ -8304,6 +8304,14 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
         agree = oa == ob == l == r
     if not agree:
         return msg
+    try:  # P3-2773 : la feuille contrôlée compte déjà comme le tableau lu (« comme le tableau à ce moment ») : rien à ajouter
+        mine = [v for k, v in goals.items() if k not in ("halves", "doc")
+                and (2 * int(k) if halves else int(k)) <= mine_end]
+        ma, mb = sum(int(v["A"]) for v in mine), sum(int(v["B"]) for v in mine)
+        if (ma, mb) == (oa, ob):
+            return msg
+    except (TypeError, ValueError, KeyError, AttributeError):
+        pass
     team = goals.get("doc") == "tableau"
     o_lab = ("la feuille par joueuse" if team else "le tableau d'équipes") + (
         f" jusqu'à la fin de MT{mine_end // 2}" if o_halves else (" de P1" if mine_end == 1 else f" de P1 à P{mine_end}"))
