@@ -1310,7 +1310,8 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                                         # P2-2852 : feuilles par joueuse de période reçues, en attente (tableau d'équipes contrôlé)
                                         else _pending_period_goals(db, match) if partial and team_total
                                         else None), db, match),  # P2-2674
-                                    later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
+                                    later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"),  # P2-1478
+                                    team_names={"A": names[0], "B": names[1]})  # P2-2860
                 if check and (not rows or team_total):  # P2-1618 : tableau d'équipes seul (ou qui donne le score) : nommé comme tel
                     check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
     if not check:

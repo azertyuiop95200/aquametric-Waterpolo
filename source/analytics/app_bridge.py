@@ -7778,7 +7778,7 @@ def _fr_num(value):
 
 def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, source="codage", a_side=None, start_score=None,
                 later_uncertain=None, end_score=None, start_coded=None, reading_coded=None, video_end_bounded=None,
-                unfilmed_pieces=None, video_end=None, sheet_period_goals=None, capture_short=None):
+                unfilmed_pieces=None, video_end=None, sheet_period_goals=None, capture_short=None, team_names=None):
     """Compare le score codé ({'A','B'}) au dernier score relu au tableau ({'left','right','second'}).
 
     L'ordre gauche/droite du bandeau n'est pas relié aux équipes : seule la paire non ordonnée est
@@ -7833,7 +7833,8 @@ def score_check(coded_score, ocr_score, shootout=None, missing_periods=None, sou
     if check and source == "feuille" and video_end and not shootout:
         # P2-1615 : feuille de totaux, vidéo (ou captures du lien) arrêtée avant la fin du match : dit pourquoi le tableau
         # peut rester sous le total de la feuille, et qu'un total égal ne vérifie pas la fin du match.
-        check = _sheet_video_end_check(check, video_end, ocr_score, a_side, sheet_period_goals, coded_score)
+        check = _sheet_video_end_check(check, video_end, ocr_score, a_side, sheet_period_goals, coded_score,
+                                       team_names)  # P2-2860
     if (check and check.get("status") == "partiel" and reading_coded and not end_score and (not start_score or start_coded)
             and not shootout and source != "feuille"):
         # P2-1492 : vidéo commencée en cours de match mais codage du match entier (``start_coded``) : le score codé à la
@@ -8638,6 +8639,56 @@ def _half_quarter_sheets_note(clock, ocr_score, a_side, sheet_period_goals):
             "lu à la fin de P1, et aucun but en P2 : le tableau d'équipes de MT1 est plutôt à vérifier (rien n'est corrigé).")
 
 
+def _goals_txt(n):
+    return f"{n} but" + ("s" if n > 1 else "")
+
+
+def _mid_p1_quarter_sheets_note(clock, ocr_score, a_side, sheet_period_goals, team_names, at_txt, later):
+    """P2-2860 (sonde 726 `sonde_youtube_capture.py --sans-but-lille --feuilles q12 --tableaux mt-ecart --duree 8`, lacune 725 (2)) :
+    tableau d'équipes de mi-temps contrôlé, vidéo arrêtée EN COURS de P1 (chrono lu > 0) : « seuls des buts marqués à la fin de P1
+    ou en P2 peuvent expliquer l'écart » valait pour les deux équipes, alors que les feuilles par joueuse de P1 et P2 reçues (en
+    attente) départagent équipe par équipe : but de la feuille de P1 absent du tableau lu et compté aussi par le tableau d'équipes
+    → marqué dans la fin de P1 non filmée (cohérent) ; feuilles égales au tableau lu mais tableau d'équipes au-dessus → l'un des
+    deux fichiers est à vérifier. Seulement si au moins une équipe est ainsi expliquée (côtés prouvés, noms connus). '' sinon."""
+    goals = sheet_period_goals or {}
+    other = goals.get("other")
+    if not (goals.get("halves") and goals.get("doc") == "tableau" and isinstance(other, dict)) or other.get("halves"):
+        return ""
+    if a_side not in ("left", "right") or clock is None or float(clock) <= 0 or not team_names:
+        return ""
+    try:
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        p1 = {T: int(other[1][T]) for T in ("A", "B")}
+        p2 = {T: int(other[2][T]) for T in ("A", "B")}
+        mt1 = goals.get(1, goals.get("1"))
+        team = {T: int(mt1[T]) for T in ("A", "B")}
+        names = {T: str(team_names[T]) for T in ("A", "B")}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return ""
+    board = dict(zip(("A", "B"), (l, r) if a_side == "left" else (r, l)))
+    if any(p1[T] < board[T] for T in ("A", "B")):
+        return ""
+    parts, explained = [], False
+    for T in ("A", "B"):
+        sheets = p1[T] + p2[T]
+        extra = p1[T] - board[T]
+        if sheets == team[T] and extra > 0:
+            explained = True
+            parts.append(f"pour {names[T]}, {'le but' if extra == 1 else f'les {extra} buts'} de la feuille de P1 absent"
+                         f"{'s' if extra > 1 else ''} du tableau lu {at_txt} peu{'ven' if extra > 1 else ''}t avoir été "
+                         f"marqué{'s' if extra > 1 else ''} dans la fin de P1 ({later}), comme le compte aussi le tableau "
+                         "d'équipes de MT1")
+        elif sheets != team[T]:
+            how = ("autant que le tableau lu en P1, et aucun autre d'après la feuille dans la fin de P1"
+                   if extra == 0 else f"dont {_goals_txt(extra)} en P1 non vu{'s' if extra > 1 else ''} au tableau lu")
+            parts.append(f"pour {names[T]}, les feuilles comptent {_goals_txt(sheets)} en MT1 ({how}), le tableau d'équipes "
+                         f"de MT1 en compte {team[T]} : l'un des deux fichiers est à vérifier")
+    if not explained:
+        return ""
+    return (f" Les feuilles par joueuse de P1 et P2 reçues (pas encore additionnées) comptent {p1['A']}–{p1['B']} en P1 et "
+            f"{p2['A']}–{p2['B']} en P2 : " + " ; ".join(parts) + " (rien n'est corrigé).")
+
+
 def _sheet_half_none_after(period, ocr_score, a_side, sheet_period_goals):
     """P3-1810 (lacune 620) : vidéo (ou captures) arrêtée en P1, fichiers de MI-TEMPS complets (MT1, MT2) dont celui de MT2 ne
     compte aucun but, cumul de MT1 différent du dernier score lu mais qui peut le compléter (aucune équipe déjà au-dessus au
@@ -8661,7 +8712,8 @@ def _sheet_half_none_after(period, ocr_score, a_side, sheet_period_goals):
     return ("le tableau d'équipes de MT2" if team else "la feuille de MT2"), ("le tableau d'équipes" if team else "la feuille")
 
 
-def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_period_goals=None, sheet_goals=None):
+def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_period_goals=None, sheet_goals=None,
+                           team_names=None):
     """P2-1615 : contrôle feuille de totaux / tableau quand ``video_end`` (``video_end_unfilmed`` du diagnostic : période,
     chrono, instant, parties du lien pas encore capturées) dit que la vidéo, ou les captures du lien YouTube, s'arrêtent
     avant la fin du match. « partiel » : la phrase vague « la lecture du tableau peut s'arrêter avant la fin du match »
@@ -8699,6 +8751,8 @@ def _sheet_video_end_check(check, video_end, ocr_score=None, a_side=None, sheet_
                    f"après P2 : seuls des buts marqués {when} peuvent expliquer l'écart, sinon {half_short} ou la lecture "
                    f"du tableau{' de score' if 'équipes' in half_short else ''} ; le total de la feuille n'est donc pas vérifié par le tableau.")
             msg += _half_quarter_sheets_note(clock, ocr_score, a_side, sheet_period_goals)  # P2-2852
+            msg += _mid_p1_quarter_sheets_note(clock, ocr_score, a_side, sheet_period_goals, team_names,  # P2-2860
+                                               at[2:] if at else "", later)
         else:
             msg = (msg[:-len(vague)] + f"{stop} avant la fin du match ({where}) : les buts marqués ensuite {unseen}, le total "
                    "de la feuille n'est donc pas vérifié par le tableau.")

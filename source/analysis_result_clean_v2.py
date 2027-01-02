@@ -606,7 +606,8 @@ def _box_score_summary(db, match, snapshot: dict | None = None) -> dict | None:
                                  # P3-2692 (sonde 709) : tableau d'équipes joint, comme sur la page Statistiques (P2-2674)
                                  else _with_other_goals(_sheet_period_goals_arg(db, match, box.csv_text),
                                                         _team_period_goals_arg(_team_sheet(db, match)))), db, match),  # P3-1617
-                            later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
+                            later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"),  # P2-1478
+                            team_names=dict(zip(("A", "B"), _names(match, None))))  # P2-2860
         if check and team_total:
             check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
     # P2-276 : score de l'en-tête seulement si la feuille donne les buts de CHAQUE joueuse des deux équipes
