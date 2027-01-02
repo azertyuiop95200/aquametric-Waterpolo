@@ -8283,6 +8283,9 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
     goals = dict(sheet_period_goals or {})
     coded = goals.pop("coded", None)
     msg = _sheet_periods_other(period, ocr_score, a_side, goals, waiting, clock, start, prev_end)
+    if (msg and coded and a_side in ("left", "right") and "compte déjà moins de buts que" not in msg
+            and f"à la fin de P{period} (chrono à 0:00)" in msg):
+        return _sheet_period_end_coded(msg, period, ocr_score, a_side, goals, coded)
     if not msg or not coded or a_side not in ("left", "right") or "compte déjà moins de buts que" not in msg:
         return msg
     try:
@@ -8315,6 +8318,36 @@ def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, w
     verb = "sont" if checked == "les feuilles" else "est"
     return (msg.rstrip() + f" Le codage compte aussi {sl}–{sr} jusqu'à la fin de P{end_q}, comme ce tableau : {checked} {verb} "
             "plutôt à vérifier.")
+
+
+def _sheet_period_end_coded(msg, period, ocr_score, a_side, goals, coded):
+    """P3-2802 (sonde 720 `sonde_youtube_capture.py --vitesse 1 --lien-doublon --feuilles mt-juste --tableaux ecart --xml
+    --duree 8`) : « Buts du tableau d'équipes de P1 : 2–1, alors que le tableau de score affichait 1–1 à la fin de P1 (chrono à
+    0:00) : à vérifier (tableau d'équipes ou lecture du tableau de score). » taisait que le codage de P1 compte aussi 1–1,
+    comme le tableau lu (la page Statistiques le dit, P3-2780). Toutes les périodes 1…p codées, côtés du bandeau prouvés,
+    score entier égal → « Le codage compte aussi 1–1 jusqu'à la fin de P1, comme le tableau lu : le tableau d'équipes est
+    plutôt à vérifier. » Sinon : message inchangé. Rien n'est corrigé."""
+    try:
+        l, r = int(ocr_score["left"]), int(ocr_score["right"])
+        ba, bb = (l, r) if a_side == "left" else (r, l)
+        ca = cb = 0
+        for q in range(1, int(period) + 1):
+            v = coded.get(q) if isinstance(coded, dict) else None
+            if v is None:
+                v = coded.get(str(q)) if isinstance(coded, dict) else None
+            if not isinstance(v, dict):
+                return msg
+            ca, cb = ca + int(v["A"]), cb + int(v["B"])
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return msg
+    if (ca, cb) != (ba, bb):
+        return msg
+    team = goals.get("doc") == "tableau"
+    many = not team and msg.lstrip().startswith("Buts des feuilles")
+    checked = "le tableau d'équipes" if team else ("les feuilles" if many else "la feuille")
+    verb = "sont" if many else "est"
+    return (msg.rstrip() + f" Le codage compte aussi {l}–{r} jusqu'à la fin de P{period}, comme le tableau lu : {checked} "
+            f"{verb} plutôt à vérifier.")
 
 
 def _sheet_periods_other(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None, start=None,
