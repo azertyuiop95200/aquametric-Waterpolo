@@ -2109,6 +2109,50 @@ def _coded_goals_on_board(play, period_of, p, T, observations, a_side):
     return f" (le tableau de score lu par la vidéo montre {what} : {', '.join(parts)})"
 
 
+def board_confirms_goal_gaps(gaps, events, names, observations, a_side):
+    """P2-2690 (sonde 709 `sonde_deux_fichiers.py --chevauchement --dater-fin --q1-sans-bandeau --feuilles q12 --tableaux ecart
+    --xlsx classeur-equipes --duree 7:00`) : « Lille : 0 but sur la feuille importée, 1 dans le codage. » (feuille SOUS le
+    codage) taisait que le tableau de score lu par la vidéo montre ce but codé (le contrôle par période du tableau d'équipes
+    le disait, P3-2301). Ajoute « — le tableau de score lu par la vidéo montre ce but codé en P1 (…) » et, quand il montre
+    TOUS les buts codés de l'équipe, « : la feuille est plutôt à vérifier ». Côté du bandeau non prouvé, aucune lecture,
+    feuille au-dessus du codage : inchangé. Rien n'est corrigé."""
+    if not gaps or not observations or a_side not in ('left', 'right'):
+        return gaps
+    out = []
+    for g in gaps:
+        text = str(g)
+        for T in ('A', 'B'):
+            name = (names or {}).get(T, T)
+            m = re.match(rf"^{re.escape(name)} : (\d+) buts? sur la feuille importée, (\d+) dans le codage\.$", text)
+            if not m or int(m.group(1)) >= int(m.group(2)):
+                continue
+            goals = [e for e in events or [] if e.get('equipe') == T and e.get('type') == 'tir' and e.get('issue') == 'but']
+            seen = []
+            for e in goals:
+                try:
+                    gp = _PERIOD_NAMES.get(int(e.get('periode')), f"P{e.get('periode')}")
+                except (TypeError, ValueError):
+                    continue
+                shown = _board_shows_goal(e, observations, a_side, gp)
+                if shown:
+                    seen.append(shown)
+            if not seen:
+                break
+            head = "le tableau de score lu par la vidéo montre ce but "
+            if len(seen) == 1:
+                what = seen[0].replace('montre ce but', 'montre ce but codé' if len(goals) == 1
+                                       else 'montre un de ces buts codés', 1)
+            else:
+                parts = [s[len(head):] if s.startswith(head) else s for s in seen]
+                what = (f"le tableau de score lu par la vidéo montre "
+                        + (f"ces {len(seen)} buts codés" if len(seen) == len(goals) else f"{len(seen)} de ces {len(goals)} buts codés")
+                        + f" : {', '.join(parts)}")
+            text = text[:-1] + f" — {what}" + (" : la feuille est plutôt à vérifier." if len(seen) == len(goals) else ".")
+            break
+        out.append(text)
+    return out
+
+
 def _board_period_end_agrees(gaps, play, period_of, p, T, observations, a_side):
     """P3-2320 (sonde 672, `sonde_deux_fichiers.py --sup-trou --q2-start 300 --sans-chrono --dater --feuilles ecart`) : écarts
     de période qui se compensent (feuille de P1 « 2 buts, 1 codé », de P2 « 1 but, 2 codés ») dont le but codé le plus proche

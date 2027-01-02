@@ -1650,8 +1650,25 @@ def _board_ahead_of_sheets(period, k, cum, stable, a_side, names, source, halves
             "(un score ne redescend pas ; rien n'est corrigé).")
 
 
+def _other_cum_agrees(other, keys, k, read):
+    """P2-2691 : cumul des buts de l'autre fichier de la 1re période jusqu'à ``k`` (inclus) quand il égale ``read`` (A, B) ;
+    None sinon (valeur absente : jamais prise pour zéro)."""
+    if not other or not read:
+        return None
+    total = [0, 0]
+    for key in keys:
+        if key > k:
+            break
+        try:
+            v = other.get(key) or {}
+            total = [total[0] + int(v['A']), total[1] + int(v['B'])]
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return None
+    return tuple(total) if tuple(total) == tuple(read) else None
+
+
 def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, halves=False, source='feuille',
-                           pending=None):
+                           pending=None, other=None):
     """P2-1565 : feuilles par joueuse de période (ou de mi-temps) additionnées comparées au score lu au tableau EN FIN de
     période. Score des feuilles cumulé depuis P1 (toutes les feuilles précédentes doivent avoir leurs buts) ; comparé
     seulement quand le tableau a été lu de façon stable en fin de cette période (``_period_end_scores``). Côtés du bandeau
@@ -1661,7 +1678,10 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
 
     P2-1566 : ``source`` = « tableau » pour le score par période (ou par mi-temps) d'un tableau de totaux par équipe importé.
     P3-1900 : ``pending`` = passages pas encore capturés des parties du lien capturées trop court (``from_s``, ``to_s``,
-    ``txt``) : une fin de période non lue qui y tombe est dite « pas encore capturée »."""
+    ``txt``) : une fin de période non lue qui y tombe est dite « pas encore capturée ».
+    P2-2691 (sonde 709) : ``other`` = buts par période (même découpage) de L'AUTRE fichier importé (tableau d'équipes pour
+    une feuille par joueuse, et inversement) : quand son cumul jusqu'à la fin de la période égale le score lu au tableau
+    (côtés du bandeau prouvés), le fichier contrôlé est dit « plutôt à vérifier » au lieu de « feuille ou lecture »."""
     names = names or {'A': 'Équipe A', 'B': 'Équipe B'}
     if not period_goals:
         return []
@@ -1734,6 +1754,16 @@ def period_sheets_vs_board(period_goals, observations, a_side=None, names=None, 
                        "précédente (aucun écart nouveau dans cette période).")
             continue
         last_diff = diff
+        agree = _other_cum_agrees(other, keys, k, (a, b) if a_side in ('left', 'right') else None)
+        if agree:
+            what = ('la feuille par joueuse' if source == 'tableau' else "le tableau d'équipes") + (
+                (' de la 1re mi-temps' if k == 1 else ' des deux mi-temps') if halves
+                else (' de P1' if k == 1 else f' de P1 à P{k}'))
+            checked = "le tableau d'équipes" if source == 'tableau' else 'la feuille'
+            out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
+                       f"{what} compte {names['A']} {agree[0]} – {agree[1]} {names['B']}, comme le tableau lu : {checked} "
+                       "est plutôt à vérifier (rien n'est corrigé).")
+            continue
         out.append(f"Fin de P{end_period} : {sheets} {names['A']} {cum['A']} – {cum['B']} {names['B']}, {where} {read} — "
                    + ("tableau d'équipes ou lecture du tableau de score" if source == 'tableau' else "feuille ou lecture du tableau")
                    + " à vérifier (rien n'est corrigé).")

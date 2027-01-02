@@ -169,4 +169,8 @@ def test_result_box_check_uses_team_sheet_periods_when_it_gives_the_score(monkey
     # tableau qui ne donne pas tout le score (plus petit pour Lille : buts de la feuille gardés) : feuilles par joueuse, mot inchangé
     team.update({"B": {"buts": 0}})
     out = res._box_score_summary(None, MATCH, {"diagnostics": {"latest_repeated_score": {"left": 1, "right": 1}}})
-    assert calls[-1][1] == {1: {"A": 1, "B": 1}} and "feuille importée" in out["score_check"]["message"]
+    # P3-2692 : le tableau d'équipes est joint sous la clé « other » (comme sur la page Statistiques, P2-2674) ; les buts des
+    # feuilles par joueuse passés restent exactement les mêmes.
+    assert {k: v for k, v in calls[-1][1].items() if k != "other"} == {1: {"A": 1, "B": 1}}
+    assert calls[-1][1]["other"] == team["periodes"]
+    assert "feuille importée" in out["score_check"]["message"]

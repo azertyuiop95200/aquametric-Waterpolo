@@ -1066,7 +1066,8 @@ def build_stats_report(db: Session, match: Match) -> str:
         per, halves = sheet.get("periodes") or {}, False
         if not per and sheet.get("mi_temps"):
             per, halves = sheet["mi_temps"], True
-        board_notes = _period_sheets_board_checks(db, match, per, {"A": a, "B": b}, halves, source="tableau")  # P2-1566
+        board_notes = _period_sheets_board_checks(db, match, per, {"A": a, "B": b}, halves, source="tableau",  # P2-1566
+                                                  other=_box_period_goals_other(db, match, halves))  # P2-2691
         html = html.replace("</main>", _team_sheet_section(sheet, (a, b), coded, events, scope if has_shots else "",
                                                                   _box_rows(db, match), board_notes,
                                                                   _refilmed_merges(match, coding),
@@ -3121,7 +3122,20 @@ def _sheet_period_goals_arg(db: Session, match: Match, box_text: str) -> dict | 
 def _other_period_goals(goals_arg: dict | None, halves: bool) -> dict | None:
     """P3-1950 : buts par période de l'autre fichier importé ({période: {'A', 'B'}}), seulement s'il a le même découpage
     (quarts ou mi-temps) que le fichier contrôlé ; None sinon."""
-    if not goals_arg or bool(goals_arg.get("halves")) != bool(halves):
+    if not goals_arg:
+        return None
+    if halves and not goals_arg.get("halves"):
+        # P2-2691 (sonde 709) : autre fichier par QUARTS, fichier contrôlé par mi-temps : MT1 = P1 + P2, MT2 = P3 + P4,
+        # seulement quand les deux quarts ont leurs buts (une valeur absente n'est jamais prise pour zéro).
+        out = {}
+        for h, (q1, q2) in ((1, (1, 2)), (2, (3, 4))):
+            a, b = goals_arg.get(q1), goals_arg.get(q2)
+            try:
+                out[h] = {T: int(a[T]) + int(b[T]) for T in ("A", "B")}
+            except (KeyError, TypeError, ValueError):
+                continue
+        return out or None
+    if bool(goals_arg.get("halves")) != bool(halves):
         return None
     return {k: v for k, v in goals_arg.items() if isinstance(k, int)} or None
 
@@ -4453,7 +4467,7 @@ def _box_team_checks(db: Session, match: Match, names: dict) -> list[str]:
 
 
 def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, label: dict, halves: bool,
-                                source: str = "feuille") -> list[str]:
+                                source: str = "feuille", other: dict | None = None) -> list[str]:
     """P2-1565 : feuilles par joueuse de période additionnées comparées au score lu au tableau en fin de période (sonde 590 :
     feuille de P1 « Granville 2 buts » alors que le tableau lisait 1–0 à P1 0:00, non dit quand le codage concorde avec le tableau)."""
     if not sheet_goals:
@@ -4475,7 +4489,7 @@ def _period_sheets_board_checks(db: Session, match: Match, sheet_goals: dict, la
     except Exception:
         ocr, pending = None, []
     return period_sheets_vs_board(sheet_goals, observations, a_side=coded_team_side(label, ocr), names=label, halves=halves,
-                                  source=source, pending=pending)
+                                  source=source, pending=pending, other=other)  # P2-2691
 
 
 def _box_coding_comparison(db: Session, match: Match, box, coded_text: str):
@@ -4527,6 +4541,19 @@ def _box_gaps_with_rejected(gaps: list, match: Match, coding, names: tuple[str, 
     return out
 
 
+def _box_gaps_with_board(db: Session, match: Match, gaps: list, compared, names: tuple[str, str]) -> list:
+    """P2-2690 (sonde 709) : écart de buts feuille par joueuse / codage (feuille sous le codage) dont le tableau de score lu
+    par la vidéo montre les buts codés : dit (``box_score.board_confirms_goal_gaps``). Jamais bloquant."""
+    if not gaps or not compared:
+        return gaps
+    try:
+        label = {"A": names[0], "B": names[1]}
+        return box_score.board_confirms_goal_gaps(gaps, compared, label, _score_observations(db, match),
+                                                  _board_side(db, match, label))
+    except Exception:  # noqa: BLE001
+        return gaps
+
+
 def box_coding_gaps_text(db: Session, match: Match, names: tuple[str, str], coded_text: str) -> str:
     """P2-2491 (sonde 689) : écarts feuille de totaux / codage (« Rouen : 4 buts sur la feuille importée, 2 dans le
     codage »), dits sur la page et dans le rapport, repris dans le README du dossier (muet avant). Vide sans écart."""
@@ -4537,6 +4564,7 @@ def box_coding_gaps_text(db: Session, match: Match, names: tuple[str, str], code
     _events, compared, _missing, _note, scope = _box_coding_comparison(db, match, box, coded_text)
     gaps = box_score.compare_with_coding(rows, compared, {"A": names[0], "B": names[1]}) if compared else []
     gaps = _box_gaps_with_rejected(gaps, match, _coding(db, match.id), names)  # P2-2682
+    gaps = _box_gaps_with_board(db, match, gaps, compared, names)  # P2-2690
     if not gaps:
         return ""
     shown = [str(g).strip().rstrip(".") for g in gaps[:6]]
@@ -4566,11 +4594,12 @@ def _box_score_html(db: Session, match: Match, names: tuple[str, str], coded_tex
                                                 board_side=_board_side(db, match, label) if sheet_goals else None,
                                                 rejected=_rejected_goal_rows(match, _coding(db, match.id))
                                                 if sheet_goals else None)  # P2-2670
-    period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves)  # P2-1565
+    period_goals += _period_sheets_board_checks(db, match, sheet_goals, label, sheet_halves, other=_other_period_goals(  # P2-1565
+        _team_period_goals_arg(_team_sheet(db, match)), sheet_halves) if sheet_goals else None)  # P2-2691
     goal_free = _goal_free_periods(missing, sheet_goals, sheet_halves)  # P3-1700
-    return box_score.render_html(rows, label, _box_gaps_with_rejected(  # P2-2682
+    return box_score.render_html(rows, label, _box_gaps_with_board(db, match, _box_gaps_with_rejected(  # P2-2682
                                      box_score.compare_with_coding(rows, compared, label) if compared else [],
-                                     match, _coding(db, match.id), names),
+                                     match, _coding(db, match.id), names), compared, names),  # P2-2690
                                  missing,
                                  ([period_note] if period_note else [])  # P1-1090
                                  + period_goals
