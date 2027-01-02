@@ -23,7 +23,9 @@ def build_match_report(match, auto_analysis=None, auto_candidates=None):
     pp_against = [e for e in against_events if getattr(getattr(e, 'context_meta', None), 'phase_tag', '') == 'power_play']
     team_shots = sum(counts_for.get(x, 0) for x in ('shot_on_target','shot_off_target','shot_blocked','goal'))
     headline = [
-        {"label": "Score tagué", "value": f"{counts_for.get('goal',0) if for_events else '—'}–{counts_against.get('goal',0) if against_events else '—'}", "detail": "échantillon confirmé seulement ; pas le score final du match"},
+        # P3-2754 (sonde 715) : aucun événement vérifié → « — » comme les autres cartes (plus « —–— »)
+        {"label": "Score tagué", "value": (f"{counts_for.get('goal',0) if for_events else '—'}–{counts_against.get('goal',0) if against_events else '—'}"
+                                           if for_events or against_events else None), "detail": "échantillon confirmé seulement ; pas le score final du match"},
         {"label": "Tirs de l'équipe", "value": team_shots if for_events else None, "detail": "tentatives visibles vérifiées, buts compris"},
         {"label": "Pertes de balle", "value": counts_for.get('turnover', 0) + counts_for.get('bad_pass', 0) if for_events else None, "detail": "pertes de possession de l'équipe dans l'échantillon confirmé"},
         {"label": "Contres + interceptions", "value": counts_for.get('block', 0) + counts_for.get('interception', 0) if for_events else None, "detail": "actions défensives de l'équipe dans l'échantillon confirmé"},
