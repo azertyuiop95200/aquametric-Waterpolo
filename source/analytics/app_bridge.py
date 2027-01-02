@@ -8275,6 +8275,50 @@ def _start_behind_previous(sheets, period, start, a_side, halves, team, prev_end
 
 def _sheet_periods_at_video_end(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None, start=None,
                                 prev_end=None):
+    """P3-2782 (sonde 718) : ``sheet_period_goals['coded']`` = buts codés par quart (périodes où une action est codée) : quand le
+    tableau lu en retard sur les fichiers des périodes précédentes (« le tableau lu en P2 1:30 (1–0, première lecture de P2)
+    compte déjà moins de buts que la feuille de P1 ») compte, pour chaque équipe en retard, autant de buts que le codage de
+    ces périodes (toutes codées ; côtés du bandeau prouvés ; score entier égal), c'est dit : « Le codage compte aussi 1–0 jusqu'à
+    la fin de P1, comme ce tableau : la feuille est plutôt à vérifier. » (comme la page Statistiques, P3-2780 / P3-2781)."""
+    goals = dict(sheet_period_goals or {})
+    coded = goals.pop("coded", None)
+    msg = _sheet_periods_other(period, ocr_score, a_side, goals, waiting, clock, start, prev_end)
+    if not msg or not coded or a_side not in ("left", "right") or "compte déjà moins de buts que" not in msg:
+        return msg
+    try:
+        base = {k: v for k, v in goals.items() if k != "other"}
+        halves = bool(base.pop("halves", False))
+        team = base.pop("doc", "feuille") == "tableau"
+        sheets = sorted(((2 * int(k) if halves else int(k)), int(k), {T: int(v[T]) for T in ("A", "B")})
+                        for k, v in base.items())
+        behind = _start_behind_previous(sheets, period, start, a_side, halves, team, prev_end)
+        if not behind:
+            return msg
+        _at, sl, sr, _lab = behind
+        ba, bb = (sl, sr) if a_side == "left" else (sr, sl)
+        before = [(e, g) for e, _k, g in sheets if e < period]
+        end_q = max(e for e, _g in before)
+        pa, pb = sum(g["A"] for _e, g in before), sum(g["B"] for _e, g in before)
+        ca = cb = 0
+        for q in range(1, end_q + 1):
+            v = coded.get(q) if isinstance(coded, dict) else None
+            if v is None:
+                v = coded.get(str(q)) if isinstance(coded, dict) else None
+            if not isinstance(v, dict):
+                return msg
+            ca, cb = ca + int(v["A"]), cb + int(v["B"])
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return msg
+    if (ca, cb) != (ba, bb):
+        return msg
+    checked = "le tableau d'équipes" if team else ("la feuille" if len(before) == 1 else "les feuilles")
+    verb = "sont" if checked == "les feuilles" else "est"
+    return (msg.rstrip() + f" Le codage compte aussi {sl}–{sr} jusqu'à la fin de P{end_q}, comme ce tableau : {checked} {verb} "
+            "plutôt à vérifier.")
+
+
+def _sheet_periods_other(period, ocr_score, a_side, sheet_period_goals, waiting=True, clock=None, start=None,
+                         prev_end=None):
     """P2-2674 : enveloppe de ``_sheet_periods_core`` — ``sheet_period_goals['other']`` (buts par période de L'AUTRE fichier
     importé, ``{'halves': bool, période: {'A','B'}}``) : quand la feuille contrôlée s'écarte du dernier score lu et que l'autre
     fichier, cumulé jusqu'à la même fin de période, compte exactement ce score, c'est dit (« le tableau d'équipes de P1 à P2
@@ -8445,7 +8489,7 @@ def _sheet_periods_none_after(period, ocr_score, a_side, sheet_period_goals):
     """P3-1780 (lacune 617) : fichiers de période qui couvrent le match et ne comptent AUCUN but après la période où la vidéo
     (ou les captures) s'arrête, alors que leur cumul jusqu'à cette période diffère du dernier score lu : « les buts marqués
     ensuite n'ont pas été filmés » serait contredit par ces fichiers. Renvoie (« les feuilles de P3, P4 », « P3, P4 ») ou None."""
-    goals = dict(sheet_period_goals or {})
+    goals = {k: v for k, v in (sheet_period_goals or {}).items() if k not in ("other", "coded")}  # P2-2783
     halves = bool(goals.pop("halves", False))
     team = goals.pop("doc", "feuille") == "tableau"
     try:
@@ -8475,7 +8519,7 @@ def _sheet_half_none_after(period, ocr_score, a_side, sheet_period_goals):
     compte aucun but, cumul de MT1 différent du dernier score lu mais qui peut le compléter (aucune équipe déjà au-dessus au
     tableau) : les buts qui manquent ne peuvent venir que de la fin de P1 et de P2 (MT1), pas de P3 / P4. Renvoie (« le tableau
     d'équipes de MT2 », « le tableau d'équipes ») ou None (P3-1780 couvre les arrêts en fin de mi-temps)."""
-    goals = dict(sheet_period_goals or {})
+    goals = {k: v for k, v in (sheet_period_goals or {}).items() if k not in ("other", "coded")}  # P2-2783
     if not goals.pop("halves", False) or period != 1:
         return None
     team = goals.pop("doc", "feuille") == "tableau"

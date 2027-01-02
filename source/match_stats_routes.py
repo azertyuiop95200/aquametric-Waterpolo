@@ -1303,11 +1303,11 @@ def _scoreboard_check_html(db: Session, match: Match, coding: MatchStatCoding | 
                 check = score_check(goals, ocr, source="feuille",
                                     a_side=coded_team_side({"A": names[0], "B": names[1]}, ocr),  # P2-577
                                     video_end=((snapshot or {}).get("diagnostics") or {}).get("video_end_unfilmed"),  # P2-1615
-                                    sheet_period_goals=_with_other_goals(
+                                    sheet_period_goals=_with_coded_goals(_with_other_goals(  # P3-2782
                                         _sheet_period_goals_arg(db, match, box.csv_text) if rows and not team_total
                                         else _team_period_goals_arg(team),  # P3-1617, P3-1720, P3-1800
                                         _team_period_goals_arg(team) if rows and not team_total and not partial
-                                        else None),  # P2-2674
+                                        else None), db, match),  # P2-2674
                                     later_uncertain=((snapshot or {}).get("diagnostics") or {}).get("later_uncertain_scores"))  # P2-1478
                 if check and (not rows or team_total):  # P2-1618 : tableau d'équipes seul (ou qui donne le score) : nommé comme tel
                     check = dict(check, message=_team_sheet_wording(str(check.get("message", ""))))
@@ -3285,6 +3285,24 @@ def _box_period_goals_other(db: Session, match: Match, halves: bool) -> dict | N
     except Exception:
         return None
     return _other_period_goals({**goals, **({"halves": True} if box_halves else {})}, halves) if goals else None
+
+
+def _with_coded_goals(goals_arg: dict | None, db: Session, match: Match) -> dict | None:
+    """P3-2782 : buts codés par quart (``_coded_period_goals``) joints à ``sheet_period_goals`` (clé « coded »), pour que le
+    contrôle du score avec le tableau lu dise quand le codage compte comme le tableau lu en retard sur les feuilles."""
+    if not goals_arg:
+        return goals_arg
+    try:
+        from analytics import events as ev
+        coding = _coding(db, match.id)
+        if not coding or not coding.csv_text:
+            return goals_arg
+        period_s, overtime_s = _period_settings(db, match.id)
+        rows, _errors = ev.load_events(coding.csv_text or "", period_s=period_s, overtime_s=overtime_s)
+        coded = _coded_period_goals(rows)
+    except Exception:
+        return goals_arg
+    return {**goals_arg, "coded": coded} if coded else goals_arg
 
 
 def _with_other_goals(goals_arg: dict | None, other: dict | None) -> dict | None:
