@@ -167,7 +167,10 @@ def unified_timeline(coded=None, verified=None, candidates=None, video_actions=N
         # YouTube successives) : le temps de jeu se lit de chaque côté de la fin de période (`board_period_end`).
         across_end = ev.get("time_precision") == "score_bracket_across_period_end"
         window = None
-        if str(c.get("event_type") or "").startswith("goal_candidate_"):
+        etype = str(c.get("event_type") or "")
+        # P3-2752 (sonde 715) : fenêtre « variation du score » d'un seul but de ce côté (ex. capture d'une partie arrêtée
+        # avant le but codé) : appariée comme un but candidat, une à une, jamais comptée
+        if etype.startswith("goal_candidate_") or (etype.startswith("score_change_window_") and ev.get("delta") == 1):
             lo, hi = _second(ev.get("bracket_start_second")), _second(ev.get("bracket_end_second"))
             sec = _second(c.get("second"))
             if sec is not None:
