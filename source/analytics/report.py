@@ -1185,6 +1185,36 @@ def _serie(n):
 SHOTS_ONLY_ROWS = ('Tirs', 'Réussite au tir %', 'Tirs cadrés %', 'Arrêts gardienne', 'Arrêts %')
 
 
+def _files_period_goals_notes(S, ranked, regular):
+    """P2-2726 (sonde 712 `sonde_deux_fichiers.py --duree 8:00 --code-lille 6:30 --feuilles ecart --tableaux juste --xlsx
+    fichiers`) : « Granville marque autant dans chaque période (1 but) » alors que les feuilles par joueuse de période importées
+    lui donnent 2 buts en P1 : la meilleure période / la régularité ne valent que pour les buts codés. Pour chaque équipe dont
+    elles sont dites (``ranked``) et chaque fichier qui donne les buts par quart : périodes CODÉES où le fichier compte autrement
+    que le codage. Constat « à vérifier » ; rien n'est corrigé."""
+    out = []
+    for f in S.get('buts_periodes_fichiers') or []:
+        per_file = f.get('periodes') or {}
+        for T in ranked:
+            X = S['equipes'][T]
+            coded = {p: v for p, v in (X.get('buts_periode') or {}).items() if regular(p)}
+            diffs = []
+            for p in sorted(coded, key=lambda q: int(q) if str(q).isdigit() else 99):
+                try:
+                    v = (per_file.get(int(p)) or per_file.get(str(p)) or {}).get(T)
+                except (TypeError, ValueError):
+                    v = None
+                if isinstance(v, int) and v != int(coded[p] or 0):
+                    diffs.append(f"{v} but{'s' if v > 1 else ''} en {period_label(p)} ({int(coded[p] or 0)} codé"
+                                 f"{'s' if int(coded[p] or 0) > 1 else ''})")
+            if diffs:
+                out.append(f"D'après les {f.get('doc')}, {E(X['nom'])} marque {', '.join(diffs)} : meilleure période et "
+                           "régularité ci-dessus ne valent que pour les buts codés — à vérifier."
+                           if str(f.get('doc', '')).startswith('feuilles') else
+                           f"D'après le {f.get('doc')}, {E(X['nom'])} marque {', '.join(diffs)} : meilleure période et "
+                           "régularité ci-dessus ne valent que pour les buts codés — à vérifier.")
+    return out
+
+
 def insights(S, spatial=None):
     A, B = S['equipes']['A'], S['equipes']['B']
     out = []
@@ -1481,6 +1511,7 @@ def insights(S, spatial=None):
         out.append(f"{nb(total, 'but rejeté', 'buts rejetés')} au dernier import ({', '.join(parts)}, instant inconnu) "
                    f"{'n’est' if total == 1 else 'ne sont'} pas compté{'' if total == 1 else 's'} dans la meilleure période et la "
                    "régularité ci-dessus — à recoder pour les établir.")
+    out.extend(_files_period_goals_notes(S, ranked, _regular))  # P2-2726
     for T in 'AB':
         X = S['equipes'][T]
         pz, c, tr = X.get('passes', {}), X.get('choix_tir', {}), X.get('transitions', {})

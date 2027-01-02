@@ -962,6 +962,7 @@ def build_stats_report(db: Session, match: Match) -> str:
                                          "tirs_non_marques_rejetes": _rejected_unscored_shots(match, coding),
                                          "bonnets_tirs_rejetes": _rejected_unscored_caps(match, coding),
                                          "buts_rejetes": _rejected_goals(match, coding),  # P3-1620
+                                         "buts_periodes_fichiers": _file_period_goals(db, match),  # P2-2726
                                          "fin_video": _video_diag(db, match, "video_end_unfilmed"),  # P2-1468
                                          "debut_video": _video_diag(db, match, "video_start_in_period"),  # P2-1469
                                          "debut_video_suppose": _video_diag(db, match, "assumed_video_start"),  # P2-1880
@@ -3236,6 +3237,29 @@ def _with_other_goals(goals_arg: dict | None, other: dict | None) -> dict | None
     if not goals_arg or not other:
         return goals_arg
     return {**goals_arg, "other": {k: v for k, v in other.items() if k != "doc"}}
+
+
+def _file_period_goals(db: Session, match: Match) -> list:
+    """P2-2726 : buts par QUART de chaque fichier importé qui en donne (feuilles par joueuse de période additionnées,
+    tableau d'équipes par période), pour les points clés (« meilleure période » / « régularité » du codage comparées aux
+    fichiers). [{'doc': …, 'periodes': {p: {'A': n, 'B': n}}}] ; [] sinon (mi-temps, feuille partielle : non comparés)."""
+    out = []
+    try:
+        box = _box_score(db, match.id)
+        if box and box.csv_text and not _box_partial_scope(db, match):
+            goals, halves = _box_period_goals(db, match, box.csv_text)
+            if goals and not halves:
+                out.append({"doc": "feuilles par joueuse de période importées", "periodes": goals})
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        team = _team_period_goals_arg(_team_sheet(db, match))
+        if team and not team.get("halves"):
+            out.append({"doc": "tableau d'équipes importé",
+                        "periodes": {p: v for p, v in team.items() if isinstance(p, int)}})
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def _team_period_goals_arg(sheet: dict | None) -> dict | None:
